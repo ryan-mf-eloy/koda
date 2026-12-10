@@ -1,4 +1,11 @@
-import { linkMentions, mentionedAgents, mentionId } from './mentions';
+import {
+  deleteMention,
+  linkMentions,
+  mentionedAgents,
+  mentionId,
+  mentionRanges,
+  splitMentions,
+} from './mentions';
 
 const agents = [
   { id: 'nova', name: 'Nova' },
@@ -30,5 +37,30 @@ describe('mentions', () => {
     expect(mentionId('#mention:nova')).toBe('nova');
     expect(mentionId('https://example.com')).toBeUndefined();
     expect(mentionId(undefined)).toBeUndefined();
+  });
+
+  it('finds mention ranges and splits text around them', () => {
+    expect(
+      mentionRanges('hi @nova and @Rune.', agents).map((r) => [r.start, r.end, r.target.id]),
+    ).toEqual([
+      [3, 8, 'nova'],
+      [13, 18, 'rune'],
+    ]);
+    expect(splitMentions('hi @nova!', agents)).toEqual([
+      { kind: 'text', text: 'hi ' },
+      { kind: 'mention', text: '@nova', target: agents[0] },
+      { kind: 'text', text: '!' },
+    ]);
+    expect(splitMentions('no mentions', agents)).toEqual([{ kind: 'text', text: 'no mentions' }]);
+  });
+
+  it('deletes a whole mention with backspace after it or delete before it', () => {
+    expect(deleteMention('hi @nova ok', 8, 'Backspace', agents)).toEqual({
+      text: 'hi  ok',
+      caret: 3,
+    });
+    expect(deleteMention('hi @nova ok', 3, 'Delete', agents)).toEqual({ text: 'hi  ok', caret: 3 });
+    expect(deleteMention('hi @nova ok', 7, 'Backspace', agents)).toBeNull();
+    expect(deleteMention('hi @novx', 8, 'Backspace', agents)).toBeNull();
   });
 });

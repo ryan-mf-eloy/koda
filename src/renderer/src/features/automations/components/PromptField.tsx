@@ -47,6 +47,7 @@ export function PromptField({ value, onChange, agents, skills }: PromptFieldProp
   const menu = usePromptMentions(value, caret, agents, skills);
   const refs = useMemo(() => ({ agents, skills }), [agents, skills]);
   const segments = useMemo(() => tokenizePrompt(value, refs), [value, refs]);
+  const byId = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const { markerRef, menuRef, position } = useMenuPosition(menu.open, mirror, [value, caret]);
 
   // Keep the highlight scrolled with the textarea and as wide as its text (minus a scrollbar).
@@ -98,6 +99,7 @@ export function PromptField({ value, onChange, agents, skills }: PromptFieldProp
         <PromptHighlight
           ref={mirror}
           segments={segments}
+          agents={byId}
           markerAt={menu.open ? menu.start : null}
           markerRef={markerRef}
           className={cn(

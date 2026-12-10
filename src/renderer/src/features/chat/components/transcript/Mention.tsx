@@ -1,33 +1,36 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { cn } from '@/shared/lib/cn';
+import { Tooltip } from '@/design-system/primitives';
 import { useChat } from '../chat-context';
+import { AgentMentionToken } from '../mention/AgentMentionToken';
 
 export interface MentionProps {
   agentId: string;
+  /** Fallback text (`@Name`) when the agent is unknown. */
   children: ReactNode;
 }
 
-const chip =
-  'rounded-sm bg-info-soft px-0.5 font-medium text-info decoration-info/40 underline-offset-2';
-
-/** `@Nova` in a message: a quiet highlight that opens the agent's chat. */
+/** `@Nova` in a message: the agent's tiny mascot and name, opening its chat or page. */
 export function Mention({ agentId, children }: MentionProps) {
   const { t } = useTranslation('chat');
   const { agentById, agentHref } = useChat();
   const agent = agentById(agentId);
+  if (!agent) return <span className="font-medium text-accent">{children}</span>;
   const href = agentHref(agentId);
-  if (!agent || !href) return <span className={chip}>{children}</span>;
+  if (!href) return <AgentMentionToken agent={agent} />;
+  const label = t(href.startsWith('/chat/') ? 'agent.openChat' : 'agent.openPage', {
+    name: agent.name,
+  });
   return (
-    <Link
-      to={href}
-      aria-label={t(href.startsWith('/chat/') ? 'agent.openChat' : 'agent.openPage', {
-        name: agent.name,
-      })}
-      className={cn(chip, 'transition-colors duration-(--duration-fast) hover:underline')}
-    >
-      {children}
-    </Link>
+    <Tooltip content={label}>
+      <Link
+        to={href}
+        aria-label={label}
+        className="rounded-xs underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-line-strong focus-visible:outline-none"
+      >
+        <AgentMentionToken agent={agent} />
+      </Link>
+    </Tooltip>
   );
 }

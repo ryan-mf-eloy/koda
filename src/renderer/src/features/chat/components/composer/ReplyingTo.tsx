@@ -4,6 +4,7 @@ import { IconButton } from '@/design-system/primitives';
 import { messagePreview } from '../model';
 import { useChatStore } from '../model';
 import { useChat } from '../chat-context';
+import { MentionText } from '../mention/MentionText';
 
 /** "Replying to Nova: …" strip at the top of the composer. */
 export function ReplyingTo() {
@@ -23,7 +24,7 @@ export function ReplyingTo() {
       <CornerUpLeft strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
       <span className="shrink-0 text-fg-muted">{t('composer.replyingTo', { name })}</span>
       <span className="min-w-0 flex-1 truncate text-fg-secondary">
-        {messagePreview(original, 100)}
+        <MentionText text={messagePreview(original, 100)} />
       </span>
       <IconButton
         label={t('composer.cancelReply')}

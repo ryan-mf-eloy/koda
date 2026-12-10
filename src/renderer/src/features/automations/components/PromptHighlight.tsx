@@ -1,9 +1,12 @@
 import type { ReactNode, Ref } from 'react';
+import type { Agent } from '@/domain';
 import type { PromptSegment } from '../lib/prompt-tokens';
-import { promptTokenClass } from './prompt-token-style';
+import { PromptToken } from './PromptToken';
 
 export interface PromptHighlightProps {
   segments: PromptSegment[];
+  /** Agents by id, for the avatars of mentions. */
+  agents: Map<string, Agent>;
   /** Where to put an empty marker (the `@` being completed), to place the menu under it. */
   markerAt: number | null;
   markerRef?: Ref<HTMLSpanElement>;
@@ -17,6 +20,7 @@ export interface PromptHighlightProps {
  */
 export function PromptHighlight({
   segments,
+  agents,
   markerAt,
   markerRef,
   className,
@@ -42,9 +46,12 @@ export function PromptHighlight({
       segment.kind === 'text' ? (
         <span key={index}>{segment.text}</span>
       ) : (
-        <span key={index} className={promptTokenClass[segment.kind]}>
-          {segment.text}
-        </span>
+        <PromptToken
+          key={index}
+          segment={segment}
+          agent={segment.kind === 'agent' ? agents.get(segment.id) : undefined}
+          variant="field"
+        />
       ),
     );
     offset = end;

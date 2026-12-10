@@ -59,3 +59,67 @@ export function linkMentions(markdown: string, targets: MentionTarget[]): string
 export function mentionId(href: string | undefined): string | undefined {
   return href?.startsWith(MENTION_HREF) ? href.slice(MENTION_HREF.length) : undefined;
 }
+
+/** Where a recognised `@Name` sits in plain text: `start` is the `@`, `end` is past the name. */
+export interface MentionRange<T extends MentionTarget = MentionTarget> {
+  start: number;
+  end: number;
+  target: T;
+}
+
+/** Every recognised mention in plain text, in order. */
+export function mentionRanges<T extends MentionTarget>(
+  text: string,
+  targets: T[],
+): MentionRange<T>[] {
+  const pattern = mentionPattern(targets);
+  if (!pattern || !text.includes('@')) return [];
+  const ranges: MentionRange<T>[] = [];
+  for (const match of text.matchAll(pattern)) {
+    const target = byName(targets, match[2] ?? '');
+    if (!target) continue;
+    const start = (match.index ?? 0) + (match[1]?.length ?? 0);
+    ranges.push({ start, end: start + 1 + (match[2]?.length ?? 0), target });
+  }
+  return ranges;
+}
+
+/** Plain text cut into text runs and mentions, for inline rendering. */
+export type MentionSegment<T extends MentionTarget = MentionTarget> =
+  { kind: 'text'; text: string } | { kind: 'mention'; text: string; target: T };
+
+export function splitMentions<T extends MentionTarget>(
+  text: string,
+  targets: T[],
+): MentionSegment<T>[] {
+  const segments: MentionSegment<T>[] = [];
+  let at = 0;
+  for (const range of mentionRanges(text, targets)) {
+    if (range.start > at) segments.push({ kind: 'text', text: text.slice(at, range.start) });
+    segments.push({
+      kind: 'mention',
+      text: text.slice(range.start, range.end),
+      target: range.target,
+    });
+    at = range.end;
+  }
+  if (at < text.length) segments.push({ kind: 'text', text: text.slice(at) });
+  return segments;
+}
+
+/**
+ * Backspace right after a mention (or Delete right before one) removes the whole `@Name`.
+ * Returns the new text and caret, or null when the key should act normally.
+ */
+export function deleteMention(
+  text: string,
+  caret: number,
+  key: 'Backspace' | 'Delete',
+  targets: MentionTarget[],
+): { text: string; caret: number } | null {
+  const range = mentionRanges(text, targets).find((r) =>
+    key === 'Backspace' ? r.end === caret : r.start === caret,
+  );
+  if (!range) return null;
+  return { text: text.slice(0, range.start) + text.slice(range.end), caret: range.start };
+}

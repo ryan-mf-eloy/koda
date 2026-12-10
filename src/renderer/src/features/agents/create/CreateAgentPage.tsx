@@ -70,10 +70,10 @@ export function CreateAgentPage() {
   const errors = showErrors ? validateStep(step, form, takenNames) : {};
   const index = creationSteps.indexOf(step);
 
-  const goTo = (next: CreationStep) => {
+  const goTo = (next: CreationStep, options: { fresh?: boolean } = {}) => {
     viewport.current?.scrollTo({ top: 0 });
     setDirection(creationSteps.indexOf(next) < index ? -1 : 1);
-    setFresh(false);
+    setFresh(options.fresh ?? false);
     setShowErrors(false);
     setStep(next);
     setVisited((current) => new Set(current).add(next));
@@ -127,7 +127,10 @@ export function CreateAgentPage() {
               errors={errors}
               onChange={patch}
               onReplace={setForm}
-              onApplyTemplate={() => signal('applied')}
+              onApplyTemplate={() => {
+                signal('applied');
+                goTo('identity', { fresh: true });
+              }}
               onEditStep={goTo}
               direction={direction}
               fresh={fresh}
