@@ -19,12 +19,12 @@ describe('attachmentArtifact', () => {
   });
 
   it('maps pdf, markdown and documents', () => {
-    const at = (name: string, mime = 'application/octet-stream') =>
+    const type = (name: string, mime = 'application/octet-stream') =>
       attachmentArtifact({ name, sizeBytes: 1, mime }, at, name)?.type;
-    expect(at('brief.pdf', 'application/pdf')).toBe('pdf');
-    expect(at('review.md', 'text/markdown')).toBe('markdown');
-    expect(at('notes.docx')).toBe('document');
-    expect(at('deck.pptx')).toBe('slides');
+    expect(type('brief.pdf', 'application/pdf')).toBe('pdf');
+    expect(type('review.md', 'text/markdown')).toBe('markdown');
+    expect(type('notes.docx')).toBe('document');
+    expect(type('deck.pptx')).toBe('slides');
   });
 
   it('leaves out what the viewer cannot show', () => {
