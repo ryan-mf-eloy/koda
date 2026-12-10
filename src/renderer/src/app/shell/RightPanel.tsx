@@ -61,12 +61,13 @@ export function RightPanel({ overlay }: RightPanelProps) {
         initial={false}
         animate={
           overlay
-            ? { width: width, x: visible ? 0 : 24, opacity: visible ? 1 : 0 }
-            : { width: visible ? width + GAP : 0, x: 0, opacity: visible ? 1 : 0 }
+            ? { width: width, x: visible ? 0 : 24 }
+            : { width: visible ? width + GAP : 0, x: 0 }
         }
         transition={transition}
         className={cn(
-          'h-full shrink-0',
+          'h-full shrink-0 transition-opacity duration-(--duration-base)',
+          visible ? 'opacity-100' : 'opacity-0',
           overlay
             ? 'absolute top-0 right-1 bottom-0 z-30 rounded-xl shadow-lg'
             : 'relative overflow-hidden',
