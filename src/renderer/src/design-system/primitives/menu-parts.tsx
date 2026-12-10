@@ -22,7 +22,7 @@ function useParts(): typeof RDropdownMenu {
 const itemBase = cn(
   'relative flex min-h-control-sm cursor-default items-center gap-2 rounded-sm px-2 text-sm text-fg outline-none select-none',
   'data-[disabled]:pointer-events-none data-[disabled]:text-fg-faint data-[highlighted]:bg-hover',
-  "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "[&_svg]:shrink-0 [&_svg:not([class*='size-']):not(.km)]:size-4",
 );
 
 const iconSlot = 'flex size-4 shrink-0 items-center justify-center text-fg-muted';

@@ -62,11 +62,11 @@ export function CardsBlock({ block }: CardsBlockProps) {
       ) : null}
       {carousel ? (
         // Keyboard users scroll the strip itself, so the scroller must take focus.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         <div
           ref={track}
           role="region"
           aria-label={block.title ?? t('cards.label')}
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           tabIndex={0}
           className="-mx-1 snap-x snap-mandatory scroll-px-1 [scrollbar-width:none] overflow-x-auto rounded-md px-1 pb-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >

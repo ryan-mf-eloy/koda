@@ -71,7 +71,7 @@ export function Combobox<V extends string = string>({
             !current && 'text-fg-faint',
           )}
         >
-          {current?.icon}
+          {current ? (current.triggerIcon ?? current.icon) : null}
           {current?.label ?? placeholder}
         </span>
         <ChevronsUpDown strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
@@ -109,15 +109,14 @@ export function Combobox<V extends string = string>({
                   }}
                   className={cn(
                     'flex min-h-control-md cursor-default gap-2 rounded-sm px-2 py-1.5 text-sm text-fg select-none',
-                    'data-[disabled=true]:opacity-50 data-[selected=true]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0',
-                    option.description ? 'items-start' : 'items-center',
+                    'data-[disabled=true]:opacity-50 data-[selected=true]:bg-hover [&_svg]:shrink-0 [&_svg:not(.km)]:size-4',
+                    // Icons and avatars sit centred against the label and its description.
+                    'items-center',
                     option.value === value && 'font-medium',
                   )}
                 >
                   {option.icon ? (
-                    <span className={cn('text-fg-muted', option.description && 'mt-0.5')}>
-                      {option.icon}
-                    </span>
+                    <span className="flex shrink-0 items-center text-fg-muted">{option.icon}</span>
                   ) : null}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{option.label}</span>
@@ -131,7 +130,6 @@ export function Combobox<V extends string = string>({
                     strokeWidth={1.75}
                     className={cn(
                       'size-3.5! text-fg-secondary',
-                      option.description && 'mt-0.5',
                       option.value === value ? 'opacity-100' : 'opacity-0',
                     )}
                   />
