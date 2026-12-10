@@ -1,4 +1,4 @@
-import { MoreHorizontal } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ContextMenu, IconButton, Menu } from '@/design-system/primitives';
@@ -118,7 +118,7 @@ export function SidebarRow({
             onOpenChange={setMenuOpen}
             trigger={
               <IconButton label={t('row.actions')} size="sm" className="hover:bg-active">
-                <MoreHorizontal strokeWidth={1.75} />
+                <Ellipsis strokeWidth={1.75} />
               </IconButton>
             }
           >

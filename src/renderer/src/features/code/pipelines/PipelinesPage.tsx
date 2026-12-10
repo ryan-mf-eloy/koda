@@ -1,4 +1,4 @@
-import { Workflow } from 'lucide-react';
+import { CirclePlay } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
@@ -17,7 +17,7 @@ import { PipelineRow } from './PipelineRow';
 export function PipelinesPage() {
   const { repoId = '' } = useParams();
   const { t } = useTranslation('code');
-  usePageTab({ title: t('tabs.pipelines'), icon: <Workflow strokeWidth={1.75} /> });
+  usePageTab({ title: t('tabs.pipelines'), icon: <CirclePlay strokeWidth={1.75} /> });
   const { repo } = useRepo(repoId);
   const pipelines = useResource(() => services.code.pipelines(repoId), [repoId]);
   const statuses = useReviewStore((s) => s.statuses);

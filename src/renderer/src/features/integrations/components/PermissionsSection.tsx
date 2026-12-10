@@ -1,4 +1,3 @@
-import { TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Integration } from '@/domain';
 import { Badge, Switch } from '@/design-system/primitives';
@@ -22,17 +21,16 @@ export function PermissionsSection({ integration }: PermissionsSectionProps) {
       title={t('drawer.permissions')}
       meta={t('drawer.permissionsCount', { granted, total: integration.scopes.length })}
     >
-      <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+      <ul className="flex flex-col divide-y divide-line">
         {integration.scopes.map((scope) => {
           const id = `scope-${integration.id}-${scope.id}`;
           return (
-            <li key={scope.id} className="flex items-start gap-3 px-3 py-2.5">
+            <li key={scope.id} className="flex items-start gap-3 py-2.5">
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <label htmlFor={id} className="flex items-center gap-1.5 text-sm font-medium">
                   {text.scope(integration.id, scope).label}
                   {scope.risky ? (
-                    <Badge tone="warning" size="sm" className="gap-1">
-                      <TriangleAlert strokeWidth={1.75} className="size-2.5" />
+                    <Badge tone="warning" size="sm" dot>
                       {t('risky')}
                     </Badge>
                   ) : null}

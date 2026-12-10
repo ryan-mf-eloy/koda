@@ -1,4 +1,4 @@
-import { Copy, MessageSquare, MoreHorizontal, Pause, Play, Trash2, Upload } from 'lucide-react';
+import { Copy, MessageSquare, Ellipsis, Pause, Play, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -96,7 +96,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           align="end"
           trigger={
             <IconButton label={t('common:actions.more')} size="md">
-              <MoreHorizontal strokeWidth={1.75} />
+              <Ellipsis strokeWidth={1.75} />
             </IconButton>
           }
         >

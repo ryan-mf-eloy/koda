@@ -72,14 +72,178 @@ export interface DiffFile {
   hunks: DiffHunk[];
 }
 
+/**
+ * Icon keys a block may name (cards, list rows, link stacks). Features map each key to one icon;
+ * the domain never references an icon library.
+ */
+export type BlockIcon =
+  | 'file'
+  | 'doc'
+  | 'sheet'
+  | 'slides'
+  | 'image'
+  | 'video'
+  | 'code'
+  | 'link'
+  | 'task'
+  | 'pull-request'
+  | 'issue'
+  | 'pipeline'
+  | 'calendar'
+  | 'mail'
+  | 'person'
+  | 'location'
+  | 'package'
+  | 'chart'
+  | 'book'
+  | 'bug'
+  | 'rocket';
+
+/** Leading visual of a card or list row. */
+export type BlockVisual =
+  | { kind: 'icon'; icon: BlockIcon }
+  | { kind: 'brand'; brand: string }
+  | { kind: 'agent'; agentId: ID }
+  | { kind: 'person'; name: string };
+
+/** A button or link at the end of a card or row. */
+export interface BlockAction {
+  label: string;
+  /** In-app route (`/tasks/task-1`) or an external URL. */
+  href?: string;
+}
+
+/** Open Graph data of a shared URL, resolved when the message was written. */
+export interface LinkPreview {
+  url: string;
+  /** `og:site_name`, or the host. */
+  site: string;
+  title: string;
+  description?: string;
+  /** `og:image` (a data URL in this phase: no remote loads). */
+  image?: string;
+  imageAlt?: string;
+  /** Small site icon (data URL). */
+  favicon?: string;
+  /** A known brand key draws its real logo instead of the favicon. */
+  brand?: string;
+  author?: string;
+  publishedAt?: ISODate;
+  /** `og:video`: shows a poster with a play button and the duration. */
+  video?: { durationSeconds: number };
+}
+
+export interface LinkBlock extends LinkPreview {
+  type: 'link';
+  /** `large`: image on top (default when there is an image). `compact`: thumbnail on the right. */
+  layout?: 'large' | 'compact';
+}
+
+/** One image or video in a gallery. `src` is the image, or the video's poster. */
+export interface MediaItem {
+  id: ID;
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+  /** Set for videos. */
+  video?: { durationSeconds: number };
+}
+
+export interface CardItem {
+  id: ID;
+  title: string;
+  /** One supporting sentence. */
+  description?: string;
+  /** Counts, dates, owners: joined with `·` on one line. */
+  meta?: string;
+  /** Cover image (data URL). Without one, `visual` is drawn on a tile. */
+  image?: string;
+  visual?: BlockVisual;
+  action?: BlockAction;
+}
+
+export interface CardsBlock {
+  type: 'cards';
+  title?: string;
+  /** `grid` wraps in two or three columns; `carousel` scrolls sideways. */
+  layout: 'grid' | 'carousel';
+  cards: CardItem[];
+}
+
+export interface ListItem {
+  id: ID;
+  title: string;
+  secondary?: string;
+  meta?: string;
+  visual?: BlockVisual;
+  action?: BlockAction;
+  /** Set on checklists: the row gets a checkbox. */
+  checked?: boolean;
+}
+
+export interface ListBlock {
+  type: 'list';
+  title?: string;
+  items: ListItem[];
+  /** Rows shown before "Show N more". Default 5. */
+  limit?: number;
+}
+
+export interface StatItem {
+  label: string;
+  /** Already formatted ("$12.4k", "4,812", "17.3%"). */
+  value: string;
+  delta?: {
+    /** Formatted change ("+12%", "−3"). */
+    value: string;
+    direction: 'up' | 'down' | 'flat';
+    /** Whether the change is good news; colours the delta. Default: up is good. */
+    good?: boolean;
+  };
+  /** Recent values for a filled sparkline. */
+  trend?: number[];
+  hint?: string;
+}
+
+export interface StatsBlock {
+  type: 'stats';
+  title?: string;
+  items: StatItem[];
+}
+
+export interface ChartSeriesData {
+  name: string;
+  values: number[];
+  /** A brand key (provider, integration) colours the series with the brand's colour. */
+  brand?: string;
+}
+
+export interface ChartBlock {
+  type: 'chart';
+  title: string;
+  /** One sentence under the title (period, source). */
+  description?: string;
+  chart: 'line' | 'bar' | 'area' | 'donut';
+  /** Bars and areas stack their series. */
+  stacked?: boolean;
+  series: ChartSeriesData[];
+  labels: string[];
+  /** Suffix of every value ("%", "ms"). */
+  unit?: string;
+  /** Value format: `percent` takes 0–100 values, `currency` is USD. Default `number`. */
+  format?: 'number' | 'percent' | 'currency' | 'tokens';
+}
+
 /** Every rich element a message can contain. Rendered by features/chat BlockRenderer. */
 export type MessageBlock =
   | { type: 'text'; markdown: string }
   | { type: 'code'; language: string; code: string; filename?: string }
   | { type: 'diff'; file: DiffFile }
   | {
+      /** A gallery of images and videos (mosaic, opens in a lightbox). */
       type: 'images';
-      images: { id: ID; src: string; alt: string; width: number; height: number }[];
+      images: MediaItem[];
     }
   | {
       type: 'audio';
@@ -88,24 +252,18 @@ export type MessageBlock =
       waveform: number[];
       transcript?: string;
     }
+  | LinkBlock
   | {
-      type: 'link';
-      url: string;
-      title: string;
-      description: string;
-      site: string;
-      image?: string;
+      /** Several links shared together: rendered as one tidy stack. */
+      type: 'links';
+      links: LinkPreview[];
     }
+  | CardsBlock
+  | ListBlock
+  | StatsBlock
   | { type: 'file'; name: string; sizeBytes: number; mime: string }
   | { type: 'table'; columns: string[]; rows: string[][]; caption?: string }
-  | {
-      type: 'chart';
-      title: string;
-      chart: 'line' | 'bar' | 'area' | 'donut';
-      series: { name: string; values: number[] }[];
-      labels: string[];
-      unit?: string;
-    }
+  | ChartBlock
   | {
       /** The agent asks before doing something consequential. */
       type: 'decision';
@@ -138,7 +296,10 @@ export type MessageBlock =
   | { type: 'ci'; repoId: ID; pipelineId: ID }
   | { type: 'issue'; repoId: ID; number: number }
   | { type: 'artifact'; artifactId: ID; agentId: ID }
-  | { type: 'sources'; sources: { title: string; url: string; site: string }[] }
+  | {
+      type: 'sources';
+      sources: Pick<LinkPreview, 'title' | 'url' | 'site' | 'brand' | 'favicon'>[];
+    }
   | { type: 'memory'; text: string }
   | { type: 'error'; title: string; detail: string; retryable: boolean }
   | {
@@ -154,6 +315,8 @@ export type MessageBlock =
       event: 'started' | 'update' | 'finished' | 'failed';
       name: string;
       providerId: ID;
+      /** Model id or slug the worker runs on (draws its logo). */
+      model?: string;
       conversationId?: ID;
       at: ISODate;
       summary?: string;

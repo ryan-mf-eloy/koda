@@ -84,7 +84,7 @@ export function PrivacySection() {
         </SettingRow>
         <SettingRow id="exportData">
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             loading={exporting}
             icon={<Download strokeWidth={1.75} className="size-4" />}
@@ -97,12 +97,12 @@ export function PrivacySection() {
 
       <SettingGroup id="danger" tone="danger">
         <SettingRow id="clearMemory">
-          <Button size="sm" variant="danger" onClick={() => ask('memory')}>
+          <Button size="md" variant="danger" onClick={() => ask('memory')}>
             {t('actions.clearMemory')}
           </Button>
         </SettingRow>
         <SettingRow id="deleteAll">
-          <Button size="sm" variant="danger" onClick={() => ask('delete')}>
+          <Button size="md" variant="danger" onClick={() => ask('delete')}>
             {t('actions.deleteAll')}
           </Button>
         </SettingRow>

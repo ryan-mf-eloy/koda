@@ -1,8 +1,8 @@
 import {
-  Brain,
   FilePen,
   FilePlus2,
   FileText,
+  Lightbulb,
   Globe,
   Search,
   SquareTerminal,
@@ -20,6 +20,6 @@ export const toolIcons: Record<ToolCall['kind'], LucideIcon> = {
   run: SquareTerminal,
   search: Search,
   web: Globe,
-  think: Brain,
+  think: Lightbulb,
   tool: Wrench,
 };

@@ -17,6 +17,7 @@ import { useAutomationsStore } from '../store/automations-store';
 import { AutomationEditor } from './AutomationEditor';
 import { AutomationMenu } from './AutomationMenu';
 import { AutomationSwitch } from './AutomationSwitch';
+import { AutomationsSkeleton } from './AutomationsSkeleton';
 import { AutomationsSidePanel } from './AutomationsSidePanel';
 import { useAutomationsData } from './use-automations-data';
 import { useTriggerLabel } from './use-trigger-label';
@@ -56,7 +57,7 @@ export function AutomationDetailPage() {
       <Page>
         <PageHeader title={<Skeleton className="h-4 w-40" />} icon={back} />
         <PageBody>
-          <Skeleton lines={8} />
+          <AutomationsSkeleton />
         </PageBody>
       </Page>
     );

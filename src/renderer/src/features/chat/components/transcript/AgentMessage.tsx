@@ -1,63 +1,73 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
-import type { Agent, Message } from '@/domain';
+import type { Agent, AgentMood, Message } from '@/domain';
 import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
-import { useHueText } from '../model';
 import { AgentBlocks } from './AgentBlocks';
 import { MessageToolbar } from './MessageToolbar';
 import { ReactionBar } from './ReactionBar';
 import { ReplyReference } from './ReplyReference';
+
+/** Moods worth animating: the agent is doing something right now. */
+const live: AgentMood[] = ['thinking', 'working', 'speaking', 'waiting', 'error'];
 
 export interface AgentMessageProps {
   message: Message;
   agent?: Agent;
   /** First message of a group: avatar, name and time. */
   showHeader: boolean;
+  /** Mood of the group's avatar. */
+  mood: AgentMood;
   streaming: boolean;
 }
 
-/** An agent's message: avatar in a 40px gutter, name in the agent's hue, then open blocks. */
+/**
+ * An agent's message: the mascot (in its current mood) in a 56px gutter, then name and time, then
+ * the blocks as open content. Follow-ups in the same group show their time in the gutter on hover.
+ */
 export const AgentMessage = memo(function AgentMessage({
   message,
   agent,
   showHeader,
+  mood,
   streaming,
 }: AgentMessageProps) {
   const { t, i18n } = useTranslation('chat');
-  const color = useHueText(agent?.mascot.hue);
   const time = formatTime(message.createdAt, i18n.language);
   const name = agent?.name ?? t('transcript.unknownAgent');
+  const animated = live.includes(mood);
 
   return (
     <article
       data-message-id={message.id}
       aria-label={t('transcript.messageFrom', { name, time })}
+      aria-busy={streaming || undefined}
       className={cn(
-        'group/message relative -mx-2 rounded-lg px-2',
-        showHeader ? 'pt-1.5 pb-1' : 'py-1',
+        'group/message relative -mx-3 rounded-xl px-3 transition-colors duration-(--duration-fast) hover:bg-hover/40',
+        showHeader ? 'pt-2 pb-1.5' : 'py-1.5',
       )}
     >
       {message.replyToId ? (
-        <div className="pl-10">
+        <div className="pl-14">
           <ReplyReference messageId={message.replyToId} />
         </div>
       ) : null}
       <div className="flex">
-        <div className="flex w-10 shrink-0 justify-start">
+        <div className="flex w-14 shrink-0 justify-start">
           {showHeader && agent ? (
             <AgentAvatar
-              agent={{ ...agent, mood: streaming ? 'speaking' : 'idle' }}
-              size="md"
-              showStatus={false}
-              animated={streaming}
+              agent={{ ...agent, mood }}
+              size="lg"
+              showStatus={animated}
+              animated={animated}
               label={null}
+              className="-mt-0.5"
             />
           ) : (
             <time
               dateTime={message.createdAt}
-              className="pt-0.5 text-2xs text-fg-faint tabular opacity-0 transition-opacity duration-(--duration-fast) group-hover/message:opacity-100"
+              className="w-11 pt-0.5 text-right text-2xs text-fg-muted tabular opacity-0 transition-opacity duration-(--duration-fast) group-hover/message:opacity-100"
             >
               {time.replace(/\s?[AP]M$/i, '')}
             </time>
@@ -66,19 +76,20 @@ export const AgentMessage = memo(function AgentMessage({
         <div className="min-w-0 flex-1">
           {showHeader ? (
             <div className="flex h-5 items-baseline gap-2">
-              <span className="text-sm font-medium" style={{ color }}>
-                {name}
+              <span className="shrink-0 text-sm font-medium text-fg">{name}</span>
+              <span className="min-w-0 truncate text-xs text-fg-muted">
+                {agent?.role ? `${agent.role} · ` : null}
+                <time dateTime={message.createdAt} className="tabular">
+                  {time}
+                </time>
               </span>
-              <time dateTime={message.createdAt} className="text-xs text-fg-muted tabular">
-                {time}
-              </time>
             </div>
           ) : null}
           <AgentBlocks
             message={message}
-            agentId={agent?.id}
+            agent={agent}
             streaming={streaming}
-            className={showHeader ? 'mt-1' : undefined}
+            className={showHeader ? 'mt-1.5' : undefined}
           />
           <ReactionBar message={message} />
         </div>

@@ -35,6 +35,21 @@ describe('buildUsageReport', () => {
     }
   });
 
+  it.each(ranges)('splits daily cost by provider and plan vs API (%s)', (range) => {
+    const report = buildUsageReport(range);
+    for (const p of report.series) {
+      const split = Object.values(p.costByProvider).reduce((a, b) => a + b, 0);
+      expect(split).toBeCloseTo(p.costUsd, 6);
+    }
+    const share = report.byProvider.reduce((sum, row) => sum + row.share, 0);
+    expect(share).toBeCloseTo(1, 6);
+    const anthropic = report.byProvider.find((row) => row.id === 'anthropic');
+    expect(anthropic?.plan?.name).toBeTruthy();
+    expect(anthropic!.apiCostUsd).toBeLessThan(anthropic!.costUsd);
+    const local = report.byProvider.find((row) => row.local);
+    expect(local?.apiCostUsd).toBe(0);
+  });
+
   it('has seven agents, a 7×24 heatmap in 0..1 and about 25 sessions', () => {
     const report = buildUsageReport('30d');
     expect(report.byAgent).toHaveLength(7);

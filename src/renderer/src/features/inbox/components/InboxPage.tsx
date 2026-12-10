@@ -123,7 +123,7 @@ export function InboxPage() {
       />
       <div ref={bodyRef} className="flex min-h-0 flex-1">
         {!ready ? (
-          <InboxSkeleton wide={wide} />
+          <InboxSkeleton />
         ) : caughtUp ? (
           <CaughtUp
             spec={agents.get('nova')?.mascot}

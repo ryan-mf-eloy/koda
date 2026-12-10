@@ -1,69 +1,120 @@
-import type { Integration } from '@/domain';
-import { categoryCounts, filterIntegrations } from './filter';
+import type { Integration, McpServer } from '@/domain';
+import { catalogSections, matchesQuery, PREVIEW_ROWS, type CatalogSection } from './filter';
 
 const make = (
   id: string,
   category: Integration['category'],
-  status: Integration['status'] = 'available',
-  popular = false,
+  extra: Partial<Integration> = {},
 ): Integration => ({
   id,
   name: id[0]!.toUpperCase() + id.slice(1),
   brand: id,
   category,
   description: id,
-  status,
+  status: 'available',
+  accounts: [],
   scopes: [],
   agentIds: [],
-  popular,
+  ...extra,
+});
+
+const server = (id: string, transport: McpServer['transport']): McpServer => ({
+  id,
+  name: id,
+  transport,
+  endpoint: transport === 'stdio' ? `npx ${id}` : `https://${id}.dev`,
+  status: 'running',
+  toolCount: 1,
 });
 
 const list = [
-  make('github', 'code', 'connected', true),
+  make('github', 'code', { status: 'connected' }),
   make('gitlab', 'code'),
-  make('slack', 'communication', 'connected'),
-  make('gmail', 'communication', 'needs-attention'),
+  make('sentry', 'code', { recommended: true }),
+  make('vercel', 'code', { recommended: true }),
+  make('postgres', 'code'),
+  make('slack', 'communication', { status: 'connected', recommended: true }),
+  make('gmail', 'communication', { status: 'needs-attention' }),
   make('figma', 'design'),
 ];
+const servers = [server('fs', 'stdio'), server('remote', 'http')];
 
-describe('filterIntegrations', () => {
-  it('returns everything on All, popular first then by name', () => {
-    const result = filterIntegrations(list, { tab: 'all', category: 'all', query: '' });
-    expect(result.map((item) => item.id)).toEqual(['github', 'figma', 'gitlab', 'gmail', 'slack']);
+const ids = (section: CatalogSection | undefined) =>
+  section?.items.map((item) =>
+    item.kind === 'integration' ? item.integration.id : item.server.id,
+  );
+
+describe('catalogSections', () => {
+  it('on All: recommended (not set up), local servers, categories, remote servers', () => {
+    const sections = catalogSections(list, servers, 'all');
+    expect(sections.map((section) => section.id)).toEqual([
+      'recommended',
+      'local',
+      'code',
+      'communication',
+      'design',
+      'remote',
+    ]);
+    expect(ids(sections[0])).toEqual(['sentry', 'vercel']);
   });
 
-  it('keeps connected and needs-attention on the Connected tab', () => {
-    const result = filterIntegrations(list, { tab: 'connected', category: 'all', query: '' });
-    expect(result.map((item) => item.id).sort()).toEqual(['github', 'gmail', 'slack']);
+  it('previews long categories with a View all', () => {
+    const code = catalogSections(list, servers, 'all').find((section) => section.id === 'code')!;
+    expect(code.items).toHaveLength(PREVIEW_ROWS);
+    expect(code.total).toBe(5);
+    expect(code.viewAll).toBe('code');
+    const design = catalogSections(list, servers, 'all').find((s) => s.id === 'design')!;
+    expect(design.viewAll).toBeUndefined();
   });
 
-  it('combines category and search', () => {
-    expect(
-      filterIntegrations(list, { tab: 'all', category: 'code', query: 'lab' }).map((i) => i.id),
-    ).toEqual(['gitlab']);
-    expect(filterIntegrations(list, { tab: 'all', category: 'design', query: 'git' })).toEqual([]);
+  it('shows a category in full, sorted by name', () => {
+    const [code] = catalogSections(list, servers, 'code');
+    expect(ids(code)).toEqual(['github', 'gitlab', 'postgres', 'sentry', 'vercel']);
+    expect(code!.viewAll).toBeUndefined();
   });
 
-  it('combines tab, category and search', () => {
-    const result = filterIntegrations(list, { tab: 'connected', category: 'code', query: 'GIT' });
-    expect(result.map((item) => item.id)).toEqual(['github']);
+  it('lists connected and needs-attention on Connected', () => {
+    expect(ids(catalogSections(list, servers, 'connected')[0])).toEqual([
+      'github',
+      'gmail',
+      'slack',
+    ]);
   });
 
-  it('ignores surrounding whitespace in the query', () => {
-    expect(
-      filterIntegrations(list, { tab: 'all', category: 'all', query: '  figma ' }),
-    ).toHaveLength(1);
+  it('splits MCP servers by where they run', () => {
+    const sections = catalogSections(list, servers, 'mcp');
+    expect(sections.map((section) => [section.id, ids(section)])).toEqual([
+      ['local', ['fs']],
+      ['remote', ['remote']],
+    ]);
+  });
+
+  it('searches integrations and servers together, ignoring the pill', () => {
+    const [results] = catalogSections(list, servers, 'design', '  RE ');
+    expect(ids(results)).toEqual(['postgres', 'remote']);
+  });
+
+  it('returns nothing for a search with no match', () => {
+    expect(catalogSections(list, servers, 'all', 'zzz')).toEqual([]);
   });
 });
 
-describe('categoryCounts', () => {
-  it('counts per category for the current tab and search', () => {
-    const counts = categoryCounts(list, { tab: 'all', query: '' });
-    expect(counts).toMatchObject({ all: 5, code: 2, communication: 2, design: 1, data: 0 });
-  });
-
-  it('applies the tab and search but not the selected category', () => {
-    const counts = categoryCounts(list, { tab: 'connected', query: 'g' });
-    expect(counts).toMatchObject({ all: 2, code: 1, communication: 1, design: 0 });
+describe('matchesQuery', () => {
+  it('matches account names and handles', () => {
+    const item = make('slack', 'communication', {
+      accounts: [
+        {
+          id: 'a',
+          name: 'Koda Community',
+          handle: 'koda.slack.com',
+          status: 'connected',
+          connectedAt: '',
+          agentIds: [],
+          isDefault: true,
+        },
+      ],
+    });
+    expect(matchesQuery(item, 'community')).toBe(true);
+    expect(matchesQuery(item, 'discord')).toBe(false);
   });
 });

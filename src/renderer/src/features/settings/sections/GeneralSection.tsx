@@ -85,7 +85,7 @@ export function GeneralSection() {
           }
         >
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             onClick={() => {
               const next = FOLDERS[(FOLDERS.indexOf(s.workspaceFolder) + 1) % FOLDERS.length]!;

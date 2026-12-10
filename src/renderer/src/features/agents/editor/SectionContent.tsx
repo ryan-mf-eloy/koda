@@ -12,6 +12,7 @@ import { OverviewSection } from '../sections/OverviewSection';
 import { PermissionsSection } from '../sections/PermissionsSection';
 import { RoutinesSection } from '../sections/RoutinesSection';
 import { SkillsSection } from '../sections/SkillsSection';
+import { StorageSection } from '../sections/StorageSection';
 import { ToolsSection } from '../sections/ToolsSection';
 
 export interface SectionContentProps {
@@ -34,6 +35,7 @@ export function SectionContent({ section, onSelectSection }: SectionContentProps
         {section === 'skills' ? <SkillsSection /> : null}
         {section === 'routines' ? <RoutinesSection /> : null}
         {section === 'artifacts' ? <ArtifactsSection /> : null}
+        {section === 'storage' ? <StorageSection /> : null}
         {section === 'permissions' ? <PermissionsSection /> : null}
         {section === 'danger' ? <DangerSection /> : null}
       </motion.div>

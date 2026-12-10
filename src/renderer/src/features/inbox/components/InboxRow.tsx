@@ -16,7 +16,10 @@ export interface InboxRowProps {
   onOpen: () => void;
 }
 
-/** 56px row: kind glyph, agent, title (bold when unread), one-line body, time; actions on hover. */
+/**
+ * 60px row: the agent's avatar (or the kind glyph when no agent is involved), title (bold when
+ * unread), the kind icon and one line of body, time; actions on hover.
+ */
 export function InboxRow({
   item,
   agent,
@@ -36,23 +39,30 @@ export function InboxRow({
         onDoubleClick={onOpen}
         aria-current={selected || undefined}
         className={cn(
-          'flex h-14 w-full items-center gap-3 rounded-md pr-3 pl-4 text-left transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-line-strong',
+          'flex h-15 w-full items-center gap-3 rounded-md pr-3 pl-4 text-left transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-line-strong',
           selected ? 'bg-selected' : 'hover:bg-hover',
         )}
       >
         <span
           aria-hidden
           className={cn(
-            'absolute left-1.5 size-1.5 rounded-full bg-info transition-opacity',
+            'absolute left-1.5 size-1.5 rounded-full bg-fg transition-opacity',
             item.read ? 'opacity-0' : 'opacity-100',
           )}
         />
-        <KindGlyph kind={item.kind} label={t(`kinds.${item.kind}`)} />
+        {agent ? (
+          <AgentAvatar
+            agent={agent}
+            size="md"
+            animated={false}
+            showStatus={false}
+            ringClassName={selected ? 'ring-transparent' : 'ring-canvas'}
+          />
+        ) : (
+          <KindGlyph kind={item.kind} className="size-8.5 rounded-full" />
+        )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
-            {agent ? (
-              <AgentAvatar agent={agent} size="xs" animated={false} showStatus={false} />
-            ) : null}
             <span
               className={cn(
                 'truncate text-sm',
@@ -62,7 +72,10 @@ export function InboxRow({
               {item.title}
             </span>
           </span>
-          <span className="truncate text-xs text-fg-muted">{item.body}</span>
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-muted">
+            <KindGlyph kind={item.kind} size="sm" label={t(`kinds.${item.kind}`)} />
+            <span className="truncate">{item.body}</span>
+          </span>
         </span>
         <Timestamp
           date={item.at}

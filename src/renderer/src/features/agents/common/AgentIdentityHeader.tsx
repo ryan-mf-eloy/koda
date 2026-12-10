@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Agent } from '@/domain';
-import { Badge } from '@/design-system/primitives';
+import { StatusDot } from '@/design-system/primitives';
 import { Mascot, mascotPalette } from '@/design-system/mascots';
 import { moodTone } from '../lib/moods';
 
@@ -8,32 +8,33 @@ export interface AgentIdentityHeaderProps {
   agent: Agent;
 }
 
-/** Big mascot on a soft hue halo, name, role and the live status line. */
+/** Big mascot on a soft halo, then name + role, and one status line (mood · what it is doing). */
 export function AgentIdentityHeader({ agent }: AgentIdentityHeaderProps) {
   const { t } = useTranslation('agents');
   const palette = mascotPalette(agent.mascot.hue);
+  const tone = moodTone[agent.mood];
   return (
-    <div className="flex items-center gap-3 px-1">
+    <div className="flex items-center gap-4 px-1">
       <div
-        className="flex size-20 shrink-0 items-center justify-center rounded-2xl"
+        className="flex size-24 shrink-0 items-center justify-center rounded-3xl"
         style={{
-          background: `radial-gradient(circle at 50% 45%, ${palette.soft}, transparent 72%)`,
+          background: `radial-gradient(circle at 50% 50%, ${palette.soft}, transparent 72%)`,
         }}
       >
-        <Mascot spec={agent.mascot} mood={agent.mood} size="xl" label={agent.name} />
+        <Mascot spec={agent.mascot} mood={agent.mood} size={88} label={agent.name} />
       </div>
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-baseline gap-2">
           <h2 className="truncate text-lg font-medium">{agent.name}</h2>
-          <span className="truncate text-xs text-fg-muted">{agent.role}</span>
+          <span className="truncate text-sm text-fg-muted">{agent.role}</span>
         </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <Badge tone={moodTone[agent.mood]} dot size="sm" className="shrink-0">
-            {t(`common:mood.${agent.mood}`)}
-          </Badge>
-        </div>
-        <p className="line-clamp-2 text-xs text-fg-secondary">
-          {agent.activity ?? agent.description}
+        <p className="flex min-w-0 items-start gap-1.5 text-sm text-fg-secondary">
+          <StatusDot
+            tone={tone}
+            label={t(`common:mood.${agent.mood}`)}
+            className="mt-1.5 shrink-0"
+          />
+          <span className="line-clamp-2">{agent.activity ?? t(`common:mood.${agent.mood}`)}</span>
         </p>
       </div>
     </div>

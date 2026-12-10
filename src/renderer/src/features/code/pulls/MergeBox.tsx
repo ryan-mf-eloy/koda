@@ -13,20 +13,13 @@ export interface MergeBoxProps {
 }
 
 const look: Record<MergeState, { box: string; icon: string; Icon: typeof GitMerge }> = {
-  merged: { box: 'border-ai-line bg-ai-soft', icon: 'text-ai', Icon: GitMerge },
-  closed: {
-    box: 'border-danger-line bg-danger-soft',
-    icon: 'text-danger',
-    Icon: GitPullRequestClosed,
-  },
-  'changes-requested': {
-    box: 'border-danger-line bg-danger-soft',
-    icon: 'text-danger',
-    Icon: CircleAlert,
-  },
-  failing: { box: 'border-danger-line bg-danger-soft', icon: 'text-danger', Icon: CircleAlert },
-  pending: { box: 'border-warning-line bg-warning-soft', icon: 'text-warning', Icon: Loader },
-  ready: { box: 'border-success-line bg-success-soft', icon: 'text-success', Icon: CircleCheck },
+  // A neutral card for every state: the icon carries the colour, so the side panel stays calm.
+  merged: { box: 'border-line bg-surface', icon: 'text-ai', Icon: GitMerge },
+  closed: { box: 'border-line bg-surface', icon: 'text-danger', Icon: GitPullRequestClosed },
+  'changes-requested': { box: 'border-line bg-surface', icon: 'text-danger', Icon: CircleAlert },
+  failing: { box: 'border-line bg-surface', icon: 'text-danger', Icon: CircleAlert },
+  pending: { box: 'border-line bg-surface', icon: 'text-warning', Icon: Loader },
+  ready: { box: 'border-success-line bg-surface', icon: 'text-success', Icon: CircleCheck },
 };
 
 const METHODS: MergeMethod[] = ['squash', 'merge', 'rebase'];

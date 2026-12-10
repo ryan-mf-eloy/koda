@@ -9,6 +9,7 @@ const point = (tokens: number) => ({
   cachedTokens: tokens / 4,
   costUsd: tokens / 1000,
   requests: tokens / 100,
+  costByProvider: { anthropic: (tokens / 1000) * 0.75, openai: (tokens / 1000) * 0.25 },
 });
 
 const row = (id: string, share: number) => ({
@@ -32,6 +33,27 @@ const report: UsageReport = {
     trend: { tokens: 0, costUsd: 0, requests: 0 },
   },
   series: [point(400), point(600)],
+  byProvider: [
+    {
+      id: 'anthropic',
+      brand: 'anthropic',
+      label: 'Anthropic',
+      apiCostUsd: 0.25,
+      costUsd: 0.75,
+      tokens: 750,
+      share: 0.75,
+      plan: { name: 'Max', monthlyUsd: 200, costUsd: 46, used: 0.5 },
+    },
+    {
+      id: 'openai',
+      brand: 'openai',
+      label: 'OpenAI',
+      apiCostUsd: 0.25,
+      costUsd: 0.25,
+      tokens: 250,
+      share: 0.25,
+    },
+  ],
   byModel: [row('opus', 0.75), row('haiku', 0.25)],
   byAgent: [row('rune', 0.6), row('nova', 0.4)],
   byProject: [row('acme-web', 1)],
@@ -72,6 +94,9 @@ describe('applyFilters', () => {
     const filtered = applyFilters(report, { agentId: 'rune' });
     expect(filtered.totals.tokens).toBe(600);
     expect(filtered.series[0]!.inputTokens).toBe(120);
+    expect(filtered.series[0]!.costByProvider.anthropic).toBeCloseTo(0.4 * 0.75 * 0.6, 6);
+    expect(filtered.byProvider.map((r) => r.tokens)).toEqual([450, 150]);
+    expect(filtered.byProvider[0]!.plan?.costUsd).toBe(46);
     expect(filtered.byAgent).toHaveLength(1);
     expect(filtered.byAgent[0]!.share).toBe(1);
     expect(filtered.byModel.map((r) => r.tokens)).toEqual([450, 150]);

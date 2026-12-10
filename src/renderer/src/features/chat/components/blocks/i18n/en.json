@@ -55,7 +55,9 @@
     }
   },
   "sources": {
-    "title": "Sources"
+    "title": "Sources",
+    "count_one": "{{count}} source",
+    "count_other": "{{count}} sources"
   },
   "memory": {
     "saved": "Saved to memory",
@@ -184,12 +186,53 @@
     "failed_other": "{{count}} failed"
   },
   "worker": {
-    "started": "Started worker <b>{{name}}</b>",
-    "update": "Update from worker <b>{{name}}</b>",
-    "finished": "Worker <b>{{name}}</b> finished",
-    "failed": "Worker <b>{{name}}</b> failed",
     "open": "Open worker {{name}}",
-    "showSummary": "Show summary",
-    "hideSummary": "Hide summary"
+    "kind": {
+      "started": "Worker started",
+      "update": "Worker update",
+      "finished": "Worker finished",
+      "failed": "Worker failed"
+    },
+    "state": {
+      "started": "Working",
+      "update": "Update",
+      "finished": "Done",
+      "failed": "Failed"
+    }
+  },
+  "links": {
+    "title": "Links",
+    "count_one": "{{count}} link",
+    "count_other": "{{count}} links",
+    "showMore_one": "Show {{count}} more link",
+    "showMore_other": "Show {{count}} more links",
+    "showLess": "Show fewer"
+  },
+  "cards": {
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} items",
+    "previous": "Scroll back",
+    "next": "Scroll forward"
+  },
+  "list": {
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} items",
+    "progress": "{{done}} of {{total}} done",
+    "showMore_one": "Show {{count}} more",
+    "showMore_other": "Show {{count}} more",
+    "showLess": "Show fewer"
+  },
+  "stats": {
+    "up": "Up",
+    "down": "Down",
+    "flat": "No change"
+  },
+  "chart": {
+    "total": "Total"
+  },
+  "video": {
+    "play": "Play video: {{title}}",
+    "pause": "Pause",
+    "replay": "Play again"
   }
 }

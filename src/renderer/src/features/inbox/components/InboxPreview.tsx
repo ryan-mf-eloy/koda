@@ -59,8 +59,8 @@ export function InboxPreview({
               >
                 {item.title}
               </h2>
-              <div className="flex items-center gap-2 text-sm">
-                {agent ? <AgentAvatar agent={agent} size="md" /> : null}
+              <div className="flex items-center gap-3 text-sm">
+                {agent ? <AgentAvatar agent={agent} size="lg" /> : null}
                 <span className="flex min-w-0 flex-col">
                   <span className="font-medium text-fg">{agent?.name ?? t('system')}</span>
                   <span className="text-xs text-fg-muted">

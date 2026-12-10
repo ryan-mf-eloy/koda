@@ -12,7 +12,7 @@ import { AgentCard } from './AgentCard';
 import { AgentCardSkeleton } from './AgentCardSkeleton';
 
 const gridStagger = stagger();
-const grid = 'grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4';
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(340px,1fr))] gap-4';
 
 export function AgentGrid() {
   const { t } = useTranslation('agents');

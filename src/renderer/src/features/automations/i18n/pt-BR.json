@@ -236,5 +236,6 @@
   "commands": {
     "go": "Ir para Automações",
     "new": "Nova automação"
-  }
+  },
+  "loading": "Reunindo automações…"
 }

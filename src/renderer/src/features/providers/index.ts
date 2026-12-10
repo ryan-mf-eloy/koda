@@ -1,4 +1,4 @@
-import { Cpu, PlusCircle } from 'lucide-react';
+import { CirclePlus, Cpu } from 'lucide-react';
 import type { FeatureManifest } from '@/shared/feature';
 import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
@@ -22,7 +22,7 @@ export const providersFeature: FeatureManifest = {
       id: 'providers.add',
       titleKey: 'commands.add',
       group: 'create',
-      icon: PlusCircle,
+      icon: CirclePlus,
       keywords: ['provider', 'api key', 'model', 'connect'],
       run: ({ navigate }) => {
         navigate('/providers');

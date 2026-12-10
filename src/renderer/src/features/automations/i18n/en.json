@@ -236,5 +236,6 @@
   "commands": {
     "go": "Go to Automations",
     "new": "New automation"
-  }
+  },
+  "loading": "Gathering automations…"
 }

@@ -10,3 +10,4 @@ export * from '../lib/pending';
 export * from '../lib/reveal';
 export * from '../lib/use-hue-text';
 export * from '../store/chat-store';
+export * from '../lib/message-mood';

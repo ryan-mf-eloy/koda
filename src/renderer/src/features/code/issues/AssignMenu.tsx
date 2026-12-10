@@ -34,7 +34,7 @@ export function AssignMenu({ loading, onAssign }: AssignMenuProps) {
         <MenuItem
           key={agent.id}
           icon={
-            <AgentAvatar agent={agent} size="xs" showStatus={false} animated={false} label={null} />
+            <AgentAvatar agent={agent} size="sm" showStatus={false} animated={false} label={null} />
           }
           onSelect={() => onAssign(agent.id)}
         >

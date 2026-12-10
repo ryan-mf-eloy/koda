@@ -1,12 +1,11 @@
 import { useTranslation } from 'react-i18next';
+import { ModelIcon } from '@/design-system/brands';
 import { Drawer, KeyValue, Switch } from '@/design-system/primitives';
 import { formatContext, formatPrice } from '../lib/models';
 import { allModels, useProviders } from '../store';
 import { CapabilityList } from './CapabilityList';
 import { ModelUsedBy } from './ModelUsedBy';
-import { ProviderGlyph } from './ProviderGlyph';
 import { SetDefaultMenu } from './SetDefaultMenu';
-import { TierBadge } from './TierBadge';
 
 /** Side drawer with everything about one model. */
 export function ModelDrawer() {
@@ -41,18 +40,19 @@ export function ModelDrawer() {
       {model && provider ? (
         <>
           <div className="flex items-start gap-3">
-            <ProviderGlyph provider={provider} />
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-inset text-fg">
+              <ModelIcon model={model.slug} provider={provider.brand} size={24} label={null} />
+            </span>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex items-center gap-2 text-sm">
-                <span className="font-medium">{provider.name}</span>
-                <TierBadge tier={model.tier} />
-              </div>
+              <span className="text-sm text-fg-muted">
+                {provider.name} · {t(`tier.${model.tier}`)}
+              </span>
               {model.description ? (
                 <p className="text-sm text-fg-secondary">{model.description}</p>
               ) : null}
             </div>
           </div>
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2.5">
+          <div className="flex min-h-13 items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5">
             <span className="flex flex-col">
               <label htmlFor="model-drawer-enabled" className="text-sm font-medium">
                 {t('drawer.enabled')}

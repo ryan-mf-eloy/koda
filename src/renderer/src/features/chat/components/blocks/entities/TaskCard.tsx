@@ -31,7 +31,7 @@ export function TaskCard({ taskId }: TaskCardProps) {
   return (
     <BlockCard
       narrow
-      className="group flex items-start gap-3 p-3 transition-colors duration-(--duration-fast) hover:border-line-strong hover:bg-raised"
+      className="group flex items-start gap-2.5 p-3.5 transition-colors duration-(--duration-fast) hover:border-line-strong hover:bg-raised"
     >
       <StatusGlyph
         status={taskGlyph[task.status]}
@@ -43,8 +43,8 @@ export function TaskCard({ taskId }: TaskCardProps) {
           to={`/tasks/${task.id}`}
           className="flex min-w-0 items-baseline gap-2 outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-line-strong"
         >
-          <span className="shrink-0 font-mono text-xs text-fg-muted">{task.key}</span>
           <span className="truncate text-sm font-medium text-fg">{task.title}</span>
+          <span className="shrink-0 font-mono text-xs text-fg-muted">{task.key}</span>
         </Link>
         <div className="flex items-center gap-3 text-xs text-fg-muted">
           <span>{t(`task.status.${task.status}`)}</span>

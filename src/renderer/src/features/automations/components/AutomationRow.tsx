@@ -9,7 +9,6 @@ import { AutomationMenu } from './AutomationMenu';
 import { AutomationSwitch } from './AutomationSwitch';
 import { RunSparkline } from './RunSparkline';
 import { RunStatusGlyph } from './RunStatusGlyph';
-import { TriggerIcon } from './TriggerIcon';
 import { useTriggerLabel } from './use-trigger-label';
 
 export interface AutomationRowProps {
@@ -17,7 +16,10 @@ export interface AutomationRowProps {
   agent: Agent | undefined;
 }
 
-/** 64px card: trigger, name, chip, agent, last/next run, history, switch, `⋯`. */
+/**
+ * 60px row inside the list card: the agent who runs it (its mood shows on the avatar), name and
+ * trigger, last run, next run, recent history, switch and `⋯`.
+ */
 export function AutomationRow({ automation, agent }: AutomationRowProps) {
   const { t, i18n } = useTranslation('automations');
   const triggerLabel = useTriggerLabel();
@@ -35,8 +37,8 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
   return (
     <div
       className={cn(
-        'group relative flex h-16 items-center gap-3 rounded-lg border border-line bg-surface px-4 @lg:gap-4',
-        'transition-[border-color,background-color] duration-(--duration-fast) hover:border-line-strong',
+        'group relative flex h-15 items-center gap-3 px-4 @lg:gap-4',
+        'transition-colors duration-(--duration-fast) hover:bg-hover',
       )}
     >
       <div
@@ -45,25 +47,20 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
           paused && 'opacity-55',
         )}
       >
-        <TriggerIcon kind={automation.trigger.kind} />
+        {agent ? (
+          <AgentAvatar agent={agent} size="md" ringClassName="ring-surface" label={agent.name} />
+        ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
           <Link
             to={`/automations/${automation.id}`}
-            className="truncate text-sm font-medium text-fg outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-ring"
+            className="truncate text-sm font-medium text-fg outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-ring"
           >
             {automation.name}
           </Link>
-          <p className="truncate text-xs text-fg-muted">{automation.description}</p>
+          <p className="truncate text-xs text-fg-muted">
+            {[triggerLabel(automation), agent?.name].filter(Boolean).join(' · ')}
+          </p>
         </div>
-        <span className="hidden w-40 shrink-0 @2xl:block">
-          <span className="inline-flex max-w-full items-center rounded-sm bg-hover px-1.5 py-0.5 text-xs text-fg-secondary">
-            <span className="truncate">{triggerLabel(automation)}</span>
-          </span>
-        </span>
-        <span className="hidden w-24 shrink-0 items-center gap-1.5 text-xs text-fg-secondary @4xl:flex">
-          {agent ? <AgentAvatar agent={agent} size="xs" /> : null}
-          <span className="truncate">{agent?.name}</span>
-        </span>
         <span className="hidden w-16 shrink-0 items-center gap-1.5 text-xs text-fg-muted tabular @lg:flex">
           {last ? (
             <>

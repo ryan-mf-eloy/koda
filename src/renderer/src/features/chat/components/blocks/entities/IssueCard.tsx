@@ -1,7 +1,7 @@
 import { CircleDot, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router';
 import { BrandIcon } from '@/design-system/brands';
-import { Badge, Tag } from '@/design-system/primitives';
+import { Tag } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
@@ -25,7 +25,7 @@ export function IssueCard({ repoId, number }: IssueCardProps) {
   return (
     <BlockCard
       narrow
-      className="flex items-start gap-3 p-3 transition-colors duration-(--duration-fast) hover:border-line-strong hover:bg-raised"
+      className="flex items-start gap-2.5 p-3.5 transition-colors duration-(--duration-fast) hover:border-line-strong hover:bg-raised"
     >
       <span className="relative mt-0.5 shrink-0">
         <CircleDot
@@ -39,14 +39,12 @@ export function IssueCard({ repoId, number }: IssueCardProps) {
           to={`/code/${issue.repoId}/issues`}
           className="flex min-w-0 items-baseline gap-2 outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-line-strong"
         >
-          <span className="shrink-0 font-mono text-xs text-fg-muted">#{issue.number}</span>
           <span className="truncate text-sm font-medium text-fg">{issue.title}</span>
+          <span className="shrink-0 font-mono text-xs text-fg-muted">#{issue.number}</span>
         </Link>
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
           <BrandIcon brand={issue.source} size={12} label={null} />
-          <Badge size="sm" tone={issue.state === 'open' ? 'success' : 'ai'}>
-            {t(`issue.state.${issue.state}`)}
-          </Badge>
+          <span>{t(`issue.state.${issue.state}`)}</span>
           {issue.labels.map((label) => (
             <Tag key={label.name} hue={label.hue} size="sm">
               {label.name}

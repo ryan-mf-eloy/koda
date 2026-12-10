@@ -70,7 +70,7 @@ export function SidebarRail() {
               onClick={(event) => go(href, event)}
             >
               {conversation.kind === 'channel' ? (
-                <AgentStack agents={members} layout="cluster" size="md" />
+                <AgentStack agents={members} layout="grid" size="md" />
               ) : members[0] ? (
                 <AgentAvatar agent={members[0]} size="md" ringClassName="ring-frame" label={null} />
               ) : null}

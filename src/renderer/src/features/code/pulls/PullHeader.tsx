@@ -13,7 +13,7 @@ export interface PullHeaderProps {
 
 function BranchChip({ name }: { name: string }) {
   return (
-    <span className="inline-flex h-5 max-w-56 items-center truncate rounded-sm bg-info-soft px-1.5 font-mono text-xs text-info">
+    <span className="inline-flex h-5 max-w-56 items-center truncate rounded-sm bg-hover px-1.5 font-mono text-xs text-fg-secondary">
       {name}
     </span>
   );
@@ -36,7 +36,7 @@ export function PullHeader({ pr }: PullHeaderProps) {
       </h2>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-fg-secondary">
         <PullStateBadge state={pr.state} />
-        <AuthorAvatar author={pr.author} size="xs" />
+        <AuthorAvatar author={pr.author} size="sm" />
         <span className="font-medium text-fg">{pr.author.name}</span>
         <span className="text-fg-muted">
           {pr.state === 'merged' ? t('pulls.merged') : t('pulls.wantsToMerge')}

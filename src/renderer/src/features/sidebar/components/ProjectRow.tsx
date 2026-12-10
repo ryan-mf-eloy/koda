@@ -48,7 +48,7 @@ export function ProjectRow({ repo, section, index, isLast }: ProjectRowProps) {
       onDrop={drop.onDrop}
       trailing={
         host ? (
-          <span className="flex h-4.5 max-w-24 items-center gap-1 rounded-sm border border-line px-1.5 text-2xs text-fg-muted">
+          <span className="flex max-w-24 items-center gap-1.5 text-2xs text-fg-muted">
             <span
               aria-hidden
               className={cn(

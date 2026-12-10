@@ -11,14 +11,14 @@ What the team is working on. Owner: `features/tasks`.
 
 ### Board
 
-Columns: **Needs you** (amber header, only when non-empty) · **Planned** · **In progress** ·
+Columns: **Needs you** (only when non-empty; same neutral header as the other columns) · **Planned** · **In progress** ·
 **In review** · **Done**. Column: header with status glyph, name, count, `+`; body scrolls
 independently; 280px wide; the board scrolls horizontally.
 
 Card (`bg-surface`, `rounded-lg`, 12px padding): key (mono, muted) + priority icon on the top row;
 title (2 lines max); labels as tags; footer with assignee avatar (`sm`, live mood), subtask progress
-`2/5`, link glyphs (PR, conversation), due date (red when overdue). Needs-you cards show the waiting
-reason in an amber inset.
+`2/5`, a PR glyph when one is linked, due date (red when overdue). Needs-you cards show the waiting
+reason in a neutral `bg-inset` well.
 
 Drag and drop between columns and within a column: the card lifts (shadow + 2° tilt), a placeholder
 shows the drop slot, columns highlight when hovered. Keyboard alternative: card menu → "Move to ▸".

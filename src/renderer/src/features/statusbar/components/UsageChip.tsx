@@ -4,6 +4,7 @@ import type { Provider, UsageWindow } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
 import { AnimatedNumber, Meter } from '@/design-system/primitives';
 import { formatDuration, formatPercent } from '@/shared/lib/format';
+import { cn } from '@/shared/lib/cn';
 import { usePreferences } from '@/shared/preferences';
 import type { UsageLevel } from '../lib/overflow';
 import { byTightest, CRITICAL_AT, displayRatio, usageTone, WARN_AT } from '../lib/usage';
@@ -18,10 +19,19 @@ export interface UsageChipProps {
 }
 
 const percent = (value: number) => `${Math.round(value)}%`;
+/** Only the number takes the tone; the chip itself stays neutral. */
+const toneText = {
+  neutral: undefined,
+  warning: 'font-medium text-fg',
+  danger: 'font-medium text-danger',
+} as const;
 const resetIn = (window: UsageWindow) =>
   formatDuration(window.resetsInSeconds - (window.resetsInSeconds % 60));
 
-/** `[glyph] [mini bar] 42% 2h 48m · 59% 4d 6h` for one provider. */
+/**
+ * `[logo] [mini bar] 83% 4d 6h` for one provider: only its tightest window, so several providers fit
+ * without a wall of numbers. Every window is listed in the popover. `compact` drops the reset time.
+ */
 export function UsageChip({ provider, level, measure }: UsageChipProps) {
   const { t } = useTranslation('statusbar');
   const usageLabel = useUsageLabel();
@@ -29,7 +39,8 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
   const compact = usePreferences((state) => state.statusBarDetail === 'compact');
   const sorted = byTightest(provider.usage);
   const tightest = sorted[0];
-  const windows = compact ? sorted.slice(0, 1) : provider.usage;
+  const windows = sorted.slice(0, 1);
+  const showReset = level !== 'no-label' && !compact;
   const tone = usageTone(tightest?.used ?? 0);
 
   return (
@@ -38,7 +49,7 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
       tone={tone}
       label={`${t('usage.chip', { provider: provider.name })}: ${windows
         .map((w) =>
-          [formatPercent(displayRatio(w.used, mode)), level !== 'no-label' && resetIn(w)]
+          [formatPercent(displayRatio(w.used, mode)), showReset && resetIn(w)]
             .filter(Boolean)
             .join(' '),
         )
@@ -63,11 +74,17 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
             {index > 0 ? <span className="opacity-50">·</span> : null}
             <span className="flex items-center gap-1">
               {measure ? (
-                <span className="tabular">{formatPercent(displayRatio(window.used, mode))}</span>
+                <span className={cn('tabular', toneText[tone])}>
+                  {formatPercent(displayRatio(window.used, mode))}
+                </span>
               ) : (
-                <AnimatedNumber value={displayRatio(window.used, mode) * 100} format={percent} />
+                <AnimatedNumber
+                  value={displayRatio(window.used, mode) * 100}
+                  format={percent}
+                  className={toneText[tone]}
+                />
               )}
-              {level !== 'no-label' ? <span>{resetIn(window)}</span> : null}
+              {showReset ? <span>{resetIn(window)}</span> : null}
             </span>
           </Fragment>
         ))}

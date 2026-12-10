@@ -1,4 +1,4 @@
-import { Clock, Webhook, Zap } from 'lucide-react';
+import { CalendarClock, Webhook, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SegmentedControl } from '@/design-system/primitives';
 import type { AutomationDraft, TriggerKind } from '../lib/draft';
@@ -22,7 +22,11 @@ export function WhenFields({ draft, automationId, onChange }: WhenFieldsProps) {
         value={draft.triggerKind}
         onValueChange={(triggerKind) => onChange({ triggerKind })}
         options={[
-          { value: 'schedule', label: t('trigger.schedule'), icon: <Clock strokeWidth={1.75} /> },
+          {
+            value: 'schedule',
+            label: t('trigger.schedule'),
+            icon: <CalendarClock strokeWidth={1.75} />,
+          },
           { value: 'event', label: t('trigger.event'), icon: <Zap strokeWidth={1.75} /> },
           { value: 'webhook', label: t('trigger.webhook'), icon: <Webhook strokeWidth={1.75} /> },
         ]}

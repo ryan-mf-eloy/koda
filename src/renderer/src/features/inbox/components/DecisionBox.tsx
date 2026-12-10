@@ -10,7 +10,10 @@ export interface DecisionBoxProps {
   agentName?: string;
 }
 
-/** Pending decision, styled like the chat decision block: amber accent, what will happen, options. */
+/**
+ * Pending decision, styled like the chat decision block: an amber edge, who is asking, what will
+ * happen, options. The question itself is the preview's heading, so it is not repeated here.
+ */
 export function DecisionBox({ item, agentName }: DecisionBoxProps) {
   const { t } = useTranslation('inbox');
   const choice = useInboxStore((state) => state.decisions[item.id]);
@@ -29,12 +32,9 @@ export function DecisionBox({ item, agentName }: DecisionBoxProps) {
     <section className="relative overflow-hidden rounded-lg border border-line bg-surface">
       <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-warning" />
       <div className="flex flex-col gap-3 p-4 pl-5">
-        <div className="flex flex-col gap-1">
-          <p className="text-2xs font-medium text-warning">
-            {t('decision.needs', { name: agentName ?? t('decision.someone') })}
-          </p>
-          <p className="text-sm font-medium text-fg">{item.title}</p>
-        </div>
+        <p className="text-sm font-medium text-fg">
+          {t('decision.needs', { name: agentName ?? t('decision.someone') })}
+        </p>
         {steps.length ? (
           <div className="rounded-md bg-inset px-3 py-2.5">
             <p className="mb-1.5 text-xs font-medium text-fg-muted">{t('decision.willHappen')}</p>

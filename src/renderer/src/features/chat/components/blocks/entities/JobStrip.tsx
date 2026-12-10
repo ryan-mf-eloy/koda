@@ -17,14 +17,14 @@ export function JobStrip({ jobs }: { jobs: PipelineJob[] }) {
   const { t } = useBlocksT();
   if (jobs.length === 0) return null;
   return (
-    <ul className="mx-3 mb-3 flex gap-0.5" aria-label={t('ci.jobs')}>
+    <ul className="ml-6.5 flex gap-0.5" aria-label={t('ci.jobs')}>
       {jobs.map((job) => (
         <li key={job.id} className="flex-1">
           <Tooltip content={`${job.name} · ${t(`ci.status.${job.status}`)}`}>
             <span
               role="img"
               tabIndex={-1}
-              className={cn('block h-1.5 rounded-full', tone[job.status])}
+              className={cn('block h-1 rounded-full', tone[job.status])}
               aria-label={`${job.name}: ${t(`ci.status.${job.status}`)}`}
             />
           </Tooltip>

@@ -1,4 +1,5 @@
 import type {
+  ProviderUsageRow,
   ReportRange,
   SessionUsageRow,
   UsageBreakdownRow,
@@ -6,7 +7,7 @@ import type {
   UsageReport,
 } from '@/domain';
 import { agents } from './agents';
-import { models } from './providers';
+import { models, providers } from './providers';
 import { ago } from './time';
 
 /** Owned by features/reports. Deterministic: same range (and same day) → same report. */
@@ -113,7 +114,9 @@ function costOf(input: number, output: number, cached: number, prices: Prices): 
   );
 }
 
-function point(date: Date, tokens: number, blend: Prices, random: () => number): UsagePoint {
+type RawPoint = Omit<UsagePoint, 'costByProvider'>;
+
+function point(date: Date, tokens: number, blend: Prices, random: () => number): RawPoint {
   const cachedShare = SPLIT.cached * jitter(random, 0.1);
   const outputShare = SPLIT.output * jitter(random, 0.12);
   const inputTokens = Math.round(tokens * (1 - cachedShare - outputShare));
@@ -130,7 +133,7 @@ function point(date: Date, tokens: number, blend: Prices, random: () => number):
 }
 
 /** `count` points ending now; `shift` periods back gives the previous period for trends. */
-function buildSeries(range: ReportRange, blend: Prices, shift = 0): UsagePoint[] {
+function buildSeries(range: ReportRange, blend: Prices, shift = 0): RawPoint[] {
   const count = rangePoints[range];
   const random = rng(`series-${range}-${shift}`);
   if (range === '24h') {
@@ -152,10 +155,75 @@ function buildSeries(range: ReportRange, blend: Prices, shift = 0): UsagePoint[]
   });
 }
 
-const sum = (points: UsagePoint[], pick: (p: UsagePoint) => number) =>
+const sum = (points: RawPoint[], pick: (p: RawPoint) => number) =>
   points.reduce((total, p) => total + pick(p), 0);
 
-const totalTokens = (p: UsagePoint) => p.inputTokens + p.outputTokens + p.cachedTokens;
+const totalTokens = (p: RawPoint) => p.inputTokens + p.outputTokens + p.cachedTokens;
+
+/**
+ * How each provider is paid for. A plan has a fixed monthly price; `apiShare` is the part of its
+ * work billed through an API key on top (CI jobs, scripts). Providers without a plan are all API.
+ */
+const SUBSCRIPTIONS: Record<string, { name: string; monthlyUsd: number; apiShare: number }> = {
+  anthropic: { name: 'Max 20x', monthlyUsd: 200, apiShare: 0.14 },
+  openai: { name: 'ChatGPT Plus', monthlyUsd: 20, apiShare: 0.62 },
+};
+
+const RANGE_DAYS: Record<ReportRange, number> = { '24h': 1, '7d': 7, '30d': 30, '90d': 90 };
+
+/** Groups model rows by provider, with plan and API spend. Sorted by estimated cost. */
+function providerRows(byModel: UsageBreakdownRow[], range: ReportRange): ProviderUsageRow[] {
+  const totalCost = byModel.reduce((total, row) => total + row.costUsd, 0);
+  const rows = providers.flatMap((provider): ProviderUsageRow[] => {
+    const own = byModel.filter((row) =>
+      models.some((m) => m.id === row.id && m.providerId === provider.id),
+    );
+    if (own.length === 0) return [];
+    const costUsd = own.reduce((total, row) => total + row.costUsd, 0);
+    const tokens = own.reduce((total, row) => total + row.tokens, 0);
+    const local = provider.auth === 'local';
+    const sub = SUBSCRIPTIONS[provider.id];
+    const tightest = [...provider.usage].sort((a, b) => b.used - a.used)[0];
+    return [
+      {
+        id: provider.id,
+        brand: provider.brand,
+        label: provider.name,
+        plan: sub
+          ? {
+              name: provider.plan ?? sub.name,
+              monthlyUsd: sub.monthlyUsd,
+              costUsd: (sub.monthlyUsd * RANGE_DAYS[range]) / 30,
+              used: tightest?.used ?? 0,
+              limitLabel: tightest?.label,
+            }
+          : undefined,
+        apiCostUsd: local ? 0 : costUsd * (sub ? sub.apiShare : 1),
+        local: local || undefined,
+        costUsd,
+        tokens,
+        share: totalCost > 0 ? costUsd / totalCost : 0,
+      },
+    ];
+  });
+  return rows.sort((a, b) => b.costUsd - a.costUsd);
+}
+
+/** Splits each point's cost across providers, jittered around their overall share. */
+function withProviderCost(
+  points: RawPoint[],
+  rows: ProviderUsageRow[],
+  random: () => number,
+): UsagePoint[] {
+  return points.map((p) => {
+    const weights = rows.map((row) => row.share * jitter(random, 0.35));
+    const total = weights.reduce((a, b) => a + b, 0) || 1;
+    const costByProvider = Object.fromEntries(
+      rows.map((row, i) => [row.id, (p.costUsd * weights[i]!) / total]),
+    );
+    return { ...p, costByProvider };
+  });
+}
 
 function trendOf(current: number, previous: number): number {
   return previous > 0 ? current / previous - 1 : 0;
@@ -315,13 +383,13 @@ export function buildUsageReport(range: ReportRange): UsageReport {
     { input: 0, output: 0 },
   );
 
-  const series = buildSeries(range, blend);
+  const rawSeries = buildSeries(range, blend);
   const previous = buildSeries(range, blend, 1);
-  const tokens = sum(series, totalTokens);
-  const costUsd = sum(series, (p) => p.costUsd);
-  const requests = sum(series, (p) => p.requests);
-  const cached = sum(series, (p) => p.cachedTokens);
-  const input = sum(series, (p) => p.inputTokens);
+  const tokens = sum(rawSeries, totalTokens);
+  const costUsd = sum(rawSeries, (p) => p.costUsd);
+  const requests = sum(rawSeries, (p) => p.requests);
+  const cached = sum(rawSeries, (p) => p.cachedTokens);
+  const input = sum(rawSeries, (p) => p.inputTokens);
 
   // Rescale model costs so the breakdown adds up exactly to the series total.
   const rawModels = modelRows(modelWeights, tokens, random);
@@ -329,6 +397,8 @@ export function buildUsageReport(range: ReportRange): UsageReport {
   const byModel = rawModels
     .map((row) => ({ ...row, costUsd: modelCost > 0 ? (row.costUsd / modelCost) * costUsd : 0 }))
     .sort((a, b) => b.costUsd - a.costUsd);
+  const byProvider = providerRows(byModel, range);
+  const series = withProviderCost(rawSeries, byProvider, rng(`providers-${range}`));
 
   const totals = { tokens, costUsd, requests };
   const byAgent = shareRows(
@@ -375,6 +445,7 @@ export function buildUsageReport(range: ReportRange): UsageReport {
       },
     },
     series,
+    byProvider,
     byModel,
     byAgent,
     byProject,

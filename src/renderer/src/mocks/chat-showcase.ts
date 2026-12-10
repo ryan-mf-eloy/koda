@@ -1,9 +1,11 @@
 import type { DiffFile, Message, MessageBlock } from '@/domain';
+import { richShowcaseMessages } from './chat-showcase-rich';
 import { ago } from './time';
 
 /**
  * The `dm-rune` conversation: Maya and Rune ship the pricing page (acme-web #412).
  * It exercises every `MessageBlock` type at least once — the chat blocks gallery renders it too.
+ * The data and link blocks live in `chat-showcase-rich.ts`.
  */
 
 const conversationId = 'dm-rune';
@@ -540,6 +542,7 @@ export const showcaseMessages: Message[] = [
         event: 'started',
         name: 'e2e-triage',
         providerId: 'openai',
+        model: 'gpt-6-mini',
         conversationId: 's-checks',
         at: ago(148),
         summary: 'Reproduce the WebKit failure in checkout.spec.ts and find the first bad commit.',
@@ -558,6 +561,7 @@ export const showcaseMessages: Message[] = [
         event: 'update',
         name: 'e2e-triage',
         providerId: 'openai',
+        model: 'gpt-6-mini',
         conversationId: 's-checks',
         at: ago(136),
         summary:
@@ -568,6 +572,7 @@ export const showcaseMessages: Message[] = [
         event: 'finished',
         name: 'e2e-triage',
         providerId: 'openai',
+        model: 'gpt-6-mini',
         conversationId: 's-checks',
         at: ago(131),
         summary:
@@ -578,6 +583,7 @@ export const showcaseMessages: Message[] = [
         event: 'failed',
         name: 'visual-diff',
         providerId: 'anthropic',
+        model: 'claude-haiku-5-5',
         at: ago(130),
         summary: 'Percy token expired — the visual snapshot job could not start.',
       },
@@ -679,22 +685,31 @@ export const showcaseMessages: Message[] = [
             title: 'Pricing — plans for teams of all sizes',
             url: 'https://linear.app/pricing',
             site: 'linear.app',
+            brand: 'linear',
           },
           {
             title: 'Notion pricing plans',
             url: 'https://www.notion.com/pricing',
             site: 'notion.com',
+            brand: 'notion',
           },
           {
             title: 'Figma plans and pricing',
             url: 'https://www.figma.com/pricing',
             site: 'figma.com',
+            brand: 'figma',
           },
-          { title: 'Vercel pricing', url: 'https://vercel.com/pricing', site: 'vercel.com' },
+          {
+            title: 'Vercel pricing',
+            url: 'https://vercel.com/pricing',
+            site: 'vercel.com',
+            brand: 'vercel',
+          },
         ],
       },
       {
         type: 'link',
+        layout: 'compact',
         url: 'https://www.priceintelligently.com/blog/saas-pricing-page-best-practices',
         title: 'Pricing page best practices: what 300 SaaS companies teach us',
         description:
@@ -749,6 +764,7 @@ export const showcaseMessages: Message[] = [
       launchForm,
     ],
   },
+  ...richShowcaseMessages,
   {
     id: 'rune-m11',
     conversationId,

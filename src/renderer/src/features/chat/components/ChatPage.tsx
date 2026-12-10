@@ -1,4 +1,4 @@
-import { Code2, Hash, MessageSquare } from 'lucide-react';
+import { CodeXml, Hash, MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
@@ -42,7 +42,7 @@ async function loadChat(conversationId: string) {
 const kindIcon = {
   dm: <MessageSquare strokeWidth={1.75} />,
   channel: <Hash strokeWidth={1.75} />,
-  session: <Code2 strokeWidth={1.75} />,
+  session: <CodeXml strokeWidth={1.75} />,
 } as const;
 
 /** `/chat/:conversationId` — a dm, a channel or a coding session. */

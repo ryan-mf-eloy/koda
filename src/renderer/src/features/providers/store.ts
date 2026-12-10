@@ -24,6 +24,7 @@ export interface NewProvider {
 interface ProvidersState extends ProvidersData {
   status: 'idle' | 'loading' | 'ready';
   tab: ProvidersTab;
+  /** Provider whose detail is open in the Providers tab; `null` shows the list. */
   selectedId: ID | null;
   addOpen: boolean;
   /** Model shown in the Models tab drawer. */
@@ -36,7 +37,8 @@ interface ProvidersState extends ProvidersData {
   load: () => Promise<void>;
   hydrate: (data: ProvidersData) => void;
   setTab: (tab: ProvidersTab) => void;
-  select: (id: ID) => void;
+  /** Opens a provider's detail; `null` goes back to the list. */
+  select: (id: ID | null) => void;
   setAddOpen: (open: boolean) => void;
   openModel: (id: ID | null) => void;
 
@@ -110,7 +112,6 @@ export const useProviders = create<ProvidersState>((set, get) => {
         defaults: { ...defaults },
         agents,
         fallback: { modelId: pickFallback(providers, defaults), enabled: true },
-        selectedId: get().selectedId ?? providers[0]?.id ?? null,
         status: 'ready',
       }),
 
@@ -155,8 +156,7 @@ export const useProviders = create<ProvidersState>((set, get) => {
         set((state) => ({
           providers: state.providers.filter((provider) => provider.id !== providerId),
           customIds: state.customIds.filter((id) => id !== providerId),
-          selectedId:
-            state.selectedId === providerId ? (state.providers[0]?.id ?? null) : state.selectedId,
+          selectedId: state.selectedId === providerId ? null : state.selectedId,
         }));
         return;
       }

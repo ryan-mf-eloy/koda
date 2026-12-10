@@ -9,7 +9,7 @@ Bottom: workspace utilities. Owner: `features/sidebar`.
    it a `+` button with a menu: New chat, New agent, New channel, New task, New automation, Add
    project.
 2. **Destinations** — fixed rows with icon, label and optional count:
-   Inbox (unread count) · Tasks (needs-you count, amber) · Automations · Agents · Reports.
+   Inbox (unread count) · Tasks (needs-you count; a small amber dot marks it, the number stays neutral) · Automations · Agents · Reports.
 3. **Sections** — from `services.sidebar.sections()`. Built-in kinds `agents`, `channels`,
    `projects`, plus any number of `custom` sections (e.g. "Launch").
    - Header: name in `text-2xs font-medium text-fg-muted`; chevron and actions (`+`, `⋯`) appear on
@@ -23,15 +23,18 @@ Bottom: workspace utilities. Owner: `features/sidebar`.
 
 ## Rows
 
-**Conversation row (dm)** — 44px: agent avatar (`md`, with status), then two lines: name + role tag
-on the first, last message preview on the second (`text-xs text-fg-muted`, one line). Right: relative
-time; unread count badge replaces the time when > 0. Unread rows have a **bold** name and `text-fg`
+**Conversation row (dm)** — 48px: agent avatar (`md` in a 36px slot, with status), then two lines:
+name on the first, last message preview on the second (`text-xs text-fg-muted`, one line). No role
+tag. Right: relative time; a neutral unread count (`bg-active text-fg`, muted conversations: text
+only) replaces the time when > 0. Unread rows have a **bold** name and a `text-fg-secondary`
 preview.
 
-**Conversation row (channel)** — same, but the avatar is an `AgentStack` cluster and the name is
-prefixed with `#`.
+**Conversation row (channel)** — same, but the avatar is an `AgentStack layout="grid"` and the name
+is prefixed with `#`.
 
-**Project row** — repo icon, `owner/name`, host chip. Expands to its worktrees:
+**Agent row** — 44px: `md` avatar, name and role (`text-xs text-fg-muted`) on two lines.
+
+**Project row** — repo icon, `owner/name`, host label (plain text, no box). Expands to its worktrees:
 
 - Worktree row: status glyph (working/needs-you/done/failed/idle), name, `primary` tag, and on the
   second line the branch in mono. Right: `+36 −3` and a red dot when checks fail.

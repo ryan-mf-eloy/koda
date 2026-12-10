@@ -5,6 +5,8 @@ import { ActivityHeatmapCard } from './ActivityHeatmapCard';
 import { BudgetCard } from './BudgetCard';
 import { CostByAgentCard } from './CostByAgentCard';
 import { CostByModelCard } from './CostByModelCard';
+import { ProviderPlansCard } from './ProviderPlansCard';
+import { SpendCard } from './SpendCard';
 import { StatRow } from './StatRow';
 import { UsageChartCard } from './UsageChartCard';
 
@@ -16,7 +18,10 @@ export interface OverviewTabProps {
   models: Model[];
 }
 
-/** Stats, the usage chart, cost breakdowns, activity heatmap and budget. */
+/**
+ * Plans vs API per provider, spend by provider per day, headline stats, the usage chart, cost
+ * breakdowns, activity heatmap and budget.
+ */
 export function OverviewTab({ report, agents }: OverviewTabProps) {
   // Changes whenever the visible data changes, so charts replay their entrance.
   const animationKey = `${report.range}-${Math.round(report.totals.tokens)}`;
@@ -30,6 +35,12 @@ export function OverviewTab({ report, agents }: OverviewTabProps) {
       initial="hidden"
       animate="visible"
     >
+      <motion.div variants={item}>
+        <ProviderPlansCard rows={report.byProvider} />
+      </motion.div>
+      <motion.div variants={item}>
+        <SpendCard report={report} animationKey={animationKey} />
+      </motion.div>
       <motion.div variants={item}>
         <StatRow report={report} animationKey={animationKey} />
       </motion.div>

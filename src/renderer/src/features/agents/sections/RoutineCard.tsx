@@ -1,4 +1,4 @@
-import { Clock, MoreHorizontal, Play, Webhook, Zap, type LucideIcon } from 'lucide-react';
+import { CalendarClock, Ellipsis, Play, Webhook, Zap, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Routine } from '@/domain';
@@ -8,7 +8,7 @@ import { useDescribeCron } from '../common/use-describe-cron';
 import { formatFromNow } from '../lib/time';
 
 const triggerIcon: Record<Routine['trigger']['kind'], LucideIcon> = {
-  schedule: Clock,
+  schedule: CalendarClock,
   event: Zap,
   webhook: Webhook,
 };
@@ -90,7 +90,7 @@ export function RoutineCard({ routine, onChange, onEdit, onDelete }: RoutineCard
           align="end"
           trigger={
             <IconButton size="sm" label={t('common:actions.more')}>
-              <MoreHorizontal strokeWidth={1.75} />
+              <Ellipsis strokeWidth={1.75} />
             </IconButton>
           }
         >

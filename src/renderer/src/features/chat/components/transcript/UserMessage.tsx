@@ -36,12 +36,12 @@ export const UserMessage = memo(function UserMessage({ message }: UserMessagePro
       <div className="flex max-w-[80%] items-end gap-2">
         <time
           dateTime={message.createdAt}
-          className="mb-2 shrink-0 text-2xs text-fg-faint tabular opacity-0 transition-opacity duration-(--duration-fast) group-hover/message:opacity-100"
+          className="mb-2.5 shrink-0 text-2xs text-fg-muted tabular opacity-0 transition-opacity duration-(--duration-fast) group-hover/message:opacity-100"
         >
           {time}
         </time>
         {message.blocks.length ? (
-          <div className="min-w-0 rounded-bubble bg-raised px-3.5 py-2 text-fg shadow-sm">
+          <div className="min-w-0 rounded-bubble bg-raised px-4 py-2.5 text-fg">
             {message.blocks.map((block, index) => (
               <BlockRenderer
                 key={index}

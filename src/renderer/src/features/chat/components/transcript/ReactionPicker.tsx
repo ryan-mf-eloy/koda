@@ -19,7 +19,7 @@ export function ReactionPicker({ onPick, onOpenChange }: ReactionPickerProps) {
       onOpenChange={onOpenChange}
       className="flex gap-0.5 p-1"
       trigger={
-        <IconButton label={t('toolbar.react')} size="sm">
+        <IconButton label={t('toolbar.react')} size="xs">
           <SmilePlus strokeWidth={1.75} />
         </IconButton>
       }

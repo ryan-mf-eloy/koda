@@ -1,4 +1,4 @@
-import { Download, Link2, MoreHorizontal, Pin, Trash2 } from 'lucide-react';
+import { Download, Link2, Ellipsis, Pin, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -38,7 +38,7 @@ export function HeaderActions() {
         align="end"
         trigger={
           <IconButton label={t('common:actions.more')}>
-            <MoreHorizontal strokeWidth={1.75} />
+            <Ellipsis strokeWidth={1.75} />
           </IconButton>
         }
       >

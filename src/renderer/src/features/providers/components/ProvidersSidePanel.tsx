@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { ModelIcon } from '@/design-system/brands';
 import { Meter, Stat } from '@/design-system/primitives';
 import { formatPercent } from '@/shared/lib/format';
 import { useUsageLabel } from '../lib/use-usage-label';
@@ -69,14 +70,18 @@ export function ProvidersSidePanel() {
 
       <section className="flex flex-col gap-1">
         <h2 className="pb-1 text-2xs font-medium text-fg-muted">{t('panel.defaults')}</h2>
-        {roles.map((role) => (
-          <div key={role} className="flex h-7 items-center justify-between gap-2">
-            <span className="text-fg-muted">{t(`defaults.roles.${role}.title`)}</span>
-            <span className="truncate font-medium">
-              {models.find((model) => model.id === defaults[role])?.name ?? '—'}
-            </span>
-          </div>
-        ))}
+        {roles.map((role) => {
+          const model = models.find((item) => item.id === defaults[role]);
+          return (
+            <div key={role} className="flex h-7 items-center justify-between gap-2">
+              <span className="text-fg-muted">{t(`defaults.roles.${role}.title`)}</span>
+              <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                {model ? <ModelIcon model={model.slug} size={14} label={null} /> : null}
+                <span className="truncate">{model?.name ?? '—'}</span>
+              </span>
+            </div>
+          );
+        })}
       </section>
     </div>
   );

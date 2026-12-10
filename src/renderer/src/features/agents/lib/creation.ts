@@ -6,6 +6,7 @@ import type {
   ReasoningEffort,
   Skill,
 } from '@/domain';
+import { defaultStorage } from './storage';
 
 export const creationSteps = ['start', 'identity', 'brain', 'abilities', 'review'] as const;
 export type CreationStep = (typeof creationSteps)[number];
@@ -181,6 +182,7 @@ export function formToAgent(form: CreationForm, id: string, now: string): Agent 
     skills: form.skills.map((skill, i) => ({ ...skill, id: `${id}-s${i + 1}` })),
     routines: [],
     artifacts: [],
+    storage: defaultStorage(form.name.trim() || id),
     permissions: {
       mode: 'ask',
       canSendMessages: false,

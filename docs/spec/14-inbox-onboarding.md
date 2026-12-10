@@ -7,8 +7,9 @@ Everything that happened while you were away, most urgent first.
 - Header: title, unread count, "Mark all as read", filter tabs: **All** · **Needs you** ·
   **Mentions** · **Finished** · **Failed**.
 - Two-pane on wide windows: list (420px) + preview. On narrow, list only.
-- Row (56px): kind glyph tinted by meaning (decision amber, finished green, failed red, mention
-  blue, automation neutral, review violet), agent avatar, title (bold when unread), one-line body,
+- Row (60px): agent avatar (`md`; a kind glyph when there is no agent), title (bold when unread), a
+  one-line body led by a small kind glyph coloured by meaning (decision amber, finished green,
+  failed red, others muted),
   time; hover actions: mark read, snooze, open.
 - Preview: the item's content with the relevant action inline — a decision renders the decision box
   (same component style as chat), a finished task shows its summary and "Open conversation", a

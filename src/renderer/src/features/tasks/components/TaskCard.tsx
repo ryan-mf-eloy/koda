@@ -1,4 +1,4 @@
-import { CircleDot, GitPullRequest, ListChecks, MessageSquare } from 'lucide-react';
+import { GitPullRequest, ListChecks } from 'lucide-react';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, Task } from '@/domain';
@@ -24,13 +24,11 @@ export interface TaskCardProps {
   className?: string;
 }
 
-const linkIcons = {
-  'pull-request': GitPullRequest,
-  conversation: MessageSquare,
-  issue: CircleDot,
-} as const;
-
-/** Board card: key + priority, title, labels, then assignee, subtasks, links and due date. */
+/**
+ * Board card: key + priority, title, labels, then assignee, subtasks, an open pull request and
+ * the due date. What the agent is waiting on sits in a neutral well; the column already says
+ * "Needs you", so the card stays uncoloured.
+ */
 export function TaskCard({
   task,
   agent,
@@ -43,9 +41,7 @@ export function TaskCard({
 }: TaskCardProps) {
   const { t } = useTranslation('tasks');
   const progress = subtaskProgress(task);
-  const kinds = (['pull-request', 'conversation', 'issue'] as const).filter((kind) =>
-    task.links.some((link) => link.kind === kind),
-  );
+  const hasPull = task.links.some((link) => link.kind === 'pull-request');
 
   return (
     <article
@@ -90,12 +86,12 @@ export function TaskCard({
       <LabelTags labels={task.labels} />
 
       {task.status === 'needs-you' && task.waitingReason ? (
-        <p className="rounded-md border border-warning-line bg-warning-soft px-2 py-1.5 text-xs text-fg-secondary">
+        <p className="rounded-md bg-inset px-2 py-1.5 text-xs leading-4.5 text-fg-secondary">
           <span className="line-clamp-3">{task.waitingReason}</span>
         </p>
       ) : null}
 
-      <footer className="flex h-5 items-center gap-2.5 text-xs text-fg-muted">
+      <footer className="flex h-6 items-center gap-2.5 text-xs text-fg-muted">
         <AssigneeAvatar agent={agent} size="sm" tooltip={false} ringClassName="ring-surface" />
         {progress.total > 0 ? (
           <span
@@ -109,18 +105,14 @@ export function TaskCard({
             {progress.done}/{progress.total}
           </span>
         ) : null}
-        {kinds.map((kind) => {
-          const Icon = linkIcons[kind];
-          return (
-            <Icon
-              key={kind}
-              strokeWidth={1.75}
-              className="size-3.5"
-              role="img"
-              aria-label={t(`links.${kind}`)}
-            />
-          );
-        })}
+        {hasPull ? (
+          <GitPullRequest
+            strokeWidth={1.75}
+            className="size-3.5"
+            role="img"
+            aria-label={t('links.pull-request')}
+          />
+        ) : null}
         <span className="flex-1" />
         <DueDate task={task} />
       </footer>

@@ -1,6 +1,17 @@
 import { create } from 'zustand';
-import type { Agent, ID, Integration, McpServer } from '@/domain';
+import type { Agent, ID, Integration, IntegrationAccount, McpServer } from '@/domain';
 import { services } from '@/services';
+import {
+  addAccount,
+  grantAgent,
+  nextAccount,
+  reconnectAccount,
+  removeAccount,
+  revokeAgent,
+  setAccountAgents,
+  setDefaultAccount,
+  summarize,
+} from './lib/accounts';
 
 export type AgentAccessLevel = 'off' | 'read' | 'write';
 
@@ -8,6 +19,12 @@ export interface AgentAccess {
   access: AgentAccessLevel;
   askFirst: boolean;
 }
+
+/**
+ * What the connect dialog does: connect for the first time, add another account, or sign an
+ * expired account in again.
+ */
+export type ConnectMode = { kind: 'new' } | { kind: 'add' } | { kind: 'reconnect'; accountId: ID };
 
 /** integrationId → agentId → access. */
 export type AccessMap = Record<ID, Record<ID, AgentAccess>>;
@@ -25,19 +42,29 @@ interface IntegrationsState extends IntegrationsData {
   drawerId: ID | null;
   /** Integration in the connect dialog. */
   connectId: ID | null;
+  connectMode: ConnectMode;
   mcpDialogOpen: boolean;
+  /** MCP server whose log is open. */
+  logId: ID | null;
   /** Name pre-filled in the MCP dialog (from a search with no results). */
   mcpPrefill: string;
 
   load: () => Promise<void>;
   hydrate: (data: IntegrationsData) => void;
   openDrawer: (id: ID | null) => void;
-  openConnect: (id: ID | null) => void;
+  /** Opens the connect dialog; the mode defaults from the integration's accounts. */
+  openConnect: (id: ID | null, mode?: ConnectMode) => void;
   setMcpDialogOpen: (open: boolean, prefill?: string) => void;
+  openLog: (id: ID | null) => void;
 
-  connect: (id: ID, account?: string) => void;
+  /** Finishes the connect dialog for `mode`; returns the account that was added or signed in. */
+  connect: (id: ID, mode?: ConnectMode) => IntegrationAccount | undefined;
+  /** Removes every account. */
   disconnect: (id: ID) => void;
-  grantAgents: (id: ID, agentIds: ID[]) => void;
+  disconnectAccount: (id: ID, accountId: ID) => void;
+  setDefaultAccount: (id: ID, accountId: ID) => void;
+  /** Which agents may use one account (defaults to the default account). */
+  grantAgents: (id: ID, agentIds: ID[], accountId?: ID) => void;
   toggleScope: (id: ID, scopeId: ID) => void;
   setAgentAccess: (id: ID, agentId: ID, access: AgentAccessLevel) => void;
   setAskFirst: (id: ID, agentId: ID, askFirst: boolean) => void;
@@ -68,10 +95,26 @@ export function buildAccess(integrations: Integration[], agents: Agent[]): Acces
   return map;
 }
 
-const agentIdsWithAccess = (row: Record<ID, AgentAccess>): ID[] =>
-  Object.entries(row)
-    .filter(([, value]) => value.access !== 'off')
-    .map(([agentId]) => agentId);
+/** Agents now using the integration get at least Read; agents no longer using it go Off. */
+export function syncAccess(row: Record<ID, AgentAccess>, agentIds: ID[]): Record<ID, AgentAccess> {
+  const ids = new Set([...Object.keys(row), ...agentIds]);
+  return Object.fromEntries(
+    [...ids].map((agentId) => {
+      const current = row[agentId] ?? { access: 'off', askFirst: true };
+      const using = agentIds.includes(agentId);
+      if (using && current.access === 'off') return [agentId, { ...current, access: 'read' }];
+      if (!using && current.access !== 'off') return [agentId, { ...current, access: 'off' }];
+      return [agentId, current];
+    }),
+  );
+}
+
+/** The mode the dialog opens in when the caller doesn't say. */
+function defaultMode(integration: Integration | undefined): ConnectMode {
+  const broken = integration?.accounts.find((account) => account.status !== 'connected');
+  if (broken) return { kind: 'reconnect', accountId: broken.id };
+  return integration?.accounts.length ? { kind: 'add' } : { kind: 'new' };
+}
 
 export const useIntegrations = create<IntegrationsState>((set, get) => {
   const patch = (id: ID, change: (integration: Integration) => Integration) =>
@@ -84,11 +127,22 @@ export const useIntegrations = create<IntegrationsState>((set, get) => {
       mcpServers: state.mcpServers.map((item) => (item.id === id ? change(item) : item)),
     }));
 
-  const setRow = (id: ID, update: (row: Record<ID, AgentAccess>) => Record<ID, AgentAccess>) => {
-    const row = update({ ...(get().access[id] ?? {}) });
-    set((state) => ({ access: { ...state.access, [id]: row } }));
-    patch(id, (integration) => ({ ...integration, agentIds: agentIdsWithAccess(row) }));
+  /** Applies an account change and keeps the access map in step with who may use it. */
+  const change = (id: ID, update: (integration: Integration) => Integration) => {
+    patch(id, (integration) => update(integration));
+    const next = get().integrations.find((item) => item.id === id);
+    if (!next) return;
+    set((state) => ({
+      access: { ...state.access, [id]: syncAccess(state.access[id] ?? {}, next.agentIds) },
+    }));
   };
+
+  const setAccess = (id: ID, agentId: ID, value: Partial<AgentAccess>) =>
+    set((state) => {
+      const row = state.access[id] ?? {};
+      const current = row[agentId] ?? { access: 'off', askFirst: true };
+      return { access: { ...state.access, [id]: { ...row, [agentId]: { ...current, ...value } } } };
+    });
 
   return {
     integrations: [],
@@ -98,7 +152,9 @@ export const useIntegrations = create<IntegrationsState>((set, get) => {
     access: {},
     drawerId: null,
     connectId: null,
+    connectMode: { kind: 'new' },
     mcpDialogOpen: false,
+    logId: null,
     mcpPrefill: '',
 
     load: async () => {
@@ -114,10 +170,13 @@ export const useIntegrations = create<IntegrationsState>((set, get) => {
 
     hydrate: ({ integrations, mcpServers, agents }) =>
       set({
-        integrations: integrations.map((item) => ({
-          ...item,
-          scopes: item.scopes.map((s) => ({ ...s })),
-        })),
+        integrations: integrations.map((item) =>
+          summarize({
+            ...item,
+            accounts: item.accounts.map((account) => ({ ...account })),
+            scopes: item.scopes.map((s) => ({ ...s })),
+          }),
+        ),
         mcpServers: [...mcpServers],
         agents,
         access: buildAccess(integrations, agents),
@@ -125,43 +184,39 @@ export const useIntegrations = create<IntegrationsState>((set, get) => {
       }),
 
     openDrawer: (drawerId) => set({ drawerId }),
-    openConnect: (connectId) => set({ connectId }),
-    setMcpDialogOpen: (mcpDialogOpen, mcpPrefill = '') => set({ mcpDialogOpen, mcpPrefill }),
-
-    connect: (id, account) =>
-      patch(id, (integration) => ({
-        ...integration,
-        status: 'connected',
-        account: account ?? integration.account ?? 'acme · maya@acme.dev',
-        connectedAt: new Date().toISOString(),
+    openConnect: (connectId, mode) =>
+      set((state) => ({
+        connectId,
+        connectMode: mode ?? defaultMode(state.integrations.find((item) => item.id === connectId)),
       })),
+    setMcpDialogOpen: (mcpDialogOpen, mcpPrefill = '') => set({ mcpDialogOpen, mcpPrefill }),
+    openLog: (logId) => set({ logId }),
 
-    disconnect: (id) => {
-      setRow(id, (row) =>
-        Object.fromEntries(
-          Object.keys(row).map((agentId) => [agentId, { access: 'off', askFirst: true }]),
-        ),
-      );
-      patch(id, (integration) => ({
-        ...integration,
-        status: 'available',
-        account: undefined,
-        connectedAt: undefined,
-        agentIds: [],
-      }));
+    connect: (id, mode) => {
+      const integration = get().integrations.find((item) => item.id === id);
+      if (!integration) return undefined;
+      const how = mode ?? get().connectMode;
+      if (how.kind === 'reconnect') {
+        change(id, (item) => reconnectAccount(item, how.accountId));
+        return get()
+          .integrations.find((item) => item.id === id)
+          ?.accounts.find((account) => account.id === how.accountId);
+      }
+      const account = nextAccount(integration);
+      change(id, (item) => addAccount(item, account));
+      return account;
     },
 
-    grantAgents: (id, agentIds) =>
-      setRow(id, (row) => {
-        const ids = new Set([...Object.keys(row), ...agentIds]);
-        return Object.fromEntries(
-          [...ids].map((agentId) => [
-            agentId,
-            agentIds.includes(agentId)
-              ? { access: row[agentId]?.access === 'write' ? 'write' : 'read', askFirst: true }
-              : { access: 'off', askFirst: row[agentId]?.askFirst ?? true },
-          ]),
-        );
+    disconnect: (id) => change(id, (integration) => summarize({ ...integration, accounts: [] })),
+
+    disconnectAccount: (id, accountId) => change(id, (item) => removeAccount(item, accountId)),
+
+    setDefaultAccount: (id, accountId) => change(id, (item) => setDefaultAccount(item, accountId)),
+
+    grantAgents: (id, agentIds, accountId) =>
+      change(id, (item) => {
+        const target = accountId ?? item.accounts.find((account) => account.isDefault)?.id;
+        return target ? setAccountAgents(item, target, agentIds) : item;
       }),
 
     toggleScope: (id, scopeId) =>
@@ -172,17 +227,14 @@ export const useIntegrations = create<IntegrationsState>((set, get) => {
         ),
       })),
 
-    setAgentAccess: (id, agentId, access) =>
-      setRow(id, (row) => ({
-        ...row,
-        [agentId]: { askFirst: row[agentId]?.askFirst ?? true, access },
-      })),
+    setAgentAccess: (id, agentId, access) => {
+      setAccess(id, agentId, { access });
+      patch(id, (item) =>
+        access === 'off' ? revokeAgent(item, agentId) : grantAgent(item, agentId),
+      );
+    },
 
-    setAskFirst: (id, agentId, askFirst) =>
-      setRow(id, (row) => ({
-        ...row,
-        [agentId]: { access: row[agentId]?.access ?? 'off', askFirst },
-      })),
+    setAskFirst: (id, agentId, askFirst) => setAccess(id, agentId, { askFirst }),
 
     toggleMcp: (id) =>
       patchMcp(id, (server) => ({

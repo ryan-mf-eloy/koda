@@ -1,4 +1,4 @@
-import { GitBranch, Sparkles, Timer } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, toast } from '@/design-system/primitives';
@@ -44,37 +44,36 @@ export function CiCard({ repoId, pipelineId }: CiCardProps) {
   };
 
   return (
-    <BlockCard narrow className="flex flex-col">
-      <div className="flex items-start gap-3 p-3">
+    <BlockCard narrow className="flex flex-col gap-3 p-4">
+      <div className="flex min-w-0 items-start gap-2.5">
         <CheckGlyph status={pipeline.status} className="mt-0.5 size-4" />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <Link to={href} className="flex min-w-0 items-baseline gap-2 rounded-xs hover:underline">
-            <span className="shrink-0 text-sm font-medium text-fg">{pipeline.name}</span>
-            <span className="truncate text-sm text-fg-secondary">{pipeline.commitMessage}</span>
+            <span className="truncate text-sm font-medium text-fg">{pipeline.commitMessage}</span>
           </Link>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
-            <span className="flex items-center gap-1 font-mono">
-              <GitBranch strokeWidth={1.75} className="size-3" aria-hidden />
-              {pipeline.branch}
-            </span>
-            <span className="font-mono">{pipeline.commitSha.slice(0, 7)}</span>
-            {pipeline.durationSeconds !== undefined ? (
-              <span className="flex items-center gap-1 tabular">
-                <Timer strokeWidth={1.75} className="size-3" aria-hidden />
-                {formatDuration(pipeline.durationSeconds)}
-              </span>
-            ) : null}
+          <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
+            <span>{pipeline.name}</span>
+            <span aria-hidden>·</span>
             <span>{t(`ci.status.${pipeline.status}`)}</span>
+            {pipeline.durationSeconds !== undefined ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className="tabular">{formatDuration(pipeline.durationSeconds)}</span>
+              </>
+            ) : null}
+            <span aria-hidden>·</span>
+            <span className="truncate font-mono">
+              {pipeline.branch} @ {pipeline.commitSha.slice(0, 7)}
+            </span>
           </p>
         </div>
       </div>
       <JobStrip jobs={jobs} />
       {failing ? (
-        <div className="mx-3 mb-3 flex items-center gap-2 rounded-md border border-danger-line bg-danger-soft py-1.5 pr-1.5 pl-2.5">
-          <CheckGlyph status="failure" />
+        <div className="flex min-w-0 items-center gap-2 pl-6.5">
           <p className="min-w-0 flex-1 truncate text-xs">
-            <span className="font-medium text-fg">{failing.name}</span>
-            <span className="text-fg-secondary">
+            <span className="font-medium text-danger">{failing.name}</span>
+            <span className="text-fg-muted">
               {' '}
               · {t('ci.jobFailed')}
               {failing.durationSeconds ? ` · ${formatDuration(failing.durationSeconds)}` : ''}
@@ -86,7 +85,6 @@ export function CiCard({ repoId, pipelineId }: CiCardProps) {
           <Button
             size="sm"
             variant="secondary"
-            className="bg-surface"
             icon={<Sparkles strokeWidth={1.75} />}
             loading={fix === 'asking'}
             disabled={fix === 'asked'}

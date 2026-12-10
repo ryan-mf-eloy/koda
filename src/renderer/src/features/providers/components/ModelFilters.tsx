@@ -2,13 +2,7 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { IconButton, SearchInput, Select } from '@/design-system/primitives';
-import {
-  capabilities,
-  tiers,
-  type ModelFilter,
-  type ModelSort,
-  type ModelSortKey,
-} from '../lib/models';
+import { capabilities, type ModelFilter, type ModelSort, type ModelSortKey } from '../lib/models';
 
 export interface ModelFiltersProps {
   providers: Provider[];
@@ -21,7 +15,7 @@ export interface ModelFiltersProps {
 
 const sortKeys: ModelSortKey[] = ['name', 'input', 'output', 'context'];
 
-/** Search, provider / capability / tier filters and sort for the Models tab. */
+/** Search, provider and capability filters and sort for the Models tab. */
 export function ModelFilters({
   providers,
   filter,
@@ -42,7 +36,7 @@ export function ModelFilters({
         placeholder={t('models.search')}
         aria-label={t('models.search')}
         clearLabel={t('common:actions.clear')}
-        containerClassName="w-56"
+        containerClassName="w-48"
       />
       <Select
         size="sm"
@@ -67,17 +61,6 @@ export function ModelFilters({
             value: capability,
             label: t(`capability.${capability}`),
           })),
-        ]}
-      />
-      <Select
-        size="sm"
-        aria-label={t('models.filters.tier')}
-        value={filter.tier}
-        onValueChange={(tier) => set({ tier: tier as ModelFilter['tier'] })}
-        className="w-32"
-        options={[
-          { value: 'all', label: t('models.filters.anyTier') },
-          ...tiers.map((tier) => ({ value: tier, label: t(`tier.${tier}`) })),
         ]}
       />
       <span className="ml-auto shrink-0 text-xs whitespace-nowrap text-fg-muted tabular">

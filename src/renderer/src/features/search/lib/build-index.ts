@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { FolderGit2, GitPullRequest, GitPullRequestDraft, GitMerge, Zap } from 'lucide-react';
+import { FolderGit2, GitPullRequest, GitPullRequestDraft, GitMerge, Workflow } from 'lucide-react';
 import type { AgentStatus } from '@/design-system/primitives';
 import type {
   Agent,
@@ -137,7 +137,7 @@ export function buildIndex(
         .filter(Boolean)
         .join(' · '),
       keywords: [automation.description],
-      leading: { kind: 'icon', icon: Zap },
+      leading: { kind: 'icon', icon: Workflow },
       href: `/automations/${automation.id}`,
     });
   }

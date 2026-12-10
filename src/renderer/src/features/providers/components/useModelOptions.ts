@@ -1,26 +1,34 @@
 import { createElement } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ID } from '@/domain';
-import { ProviderIcon } from '@/design-system/brands';
+import { ModelIcon } from '@/design-system/brands';
 import type { SelectOption } from '@/design-system/primitives';
-import { selectableModels } from '../lib/models';
+import { unavailableReason } from '../lib/status';
 import { useProviders } from '../store';
 
-/** Combobox options for every usable model, plus the current one if it has since been turned off. */
+/**
+ * Combobox options for every model: usable ones first with their provider underneath, then the
+ * rest disabled with the reason (turned off, provider not connected, key rejected). The current
+ * value stays selectable so the field never shows an empty choice.
+ */
 export function useModelOptions(current?: ID): SelectOption[] {
+  const { t } = useTranslation('providers');
   const providers = useProviders((state) => state.providers);
-  const usable = selectableModels(providers);
-  const extra = usable.some((model) => model.id === current)
-    ? []
-    : providers.flatMap((provider) => provider.models).filter((model) => model.id === current);
-  return [...usable, ...extra].map((model) => {
-    const provider = providers.find((item) => item.id === model.providerId);
-    return {
-      value: model.id,
-      label: model.name,
-      description: provider?.name,
-      icon: provider
-        ? createElement(ProviderIcon, { brand: provider.brand, label: null })
-        : undefined,
-    };
-  });
+  const options = providers.flatMap((provider) =>
+    provider.models.map((model) => {
+      const reason = unavailableReason(model, provider);
+      return {
+        value: model.id,
+        label: model.name,
+        description: reason ? t(`unavailable.${reason}`, { name: provider.name }) : provider.name,
+        icon: createElement(ModelIcon, {
+          model: model.slug,
+          provider: provider.brand,
+          label: null,
+        }),
+        disabled: reason !== null && model.id !== current,
+      };
+    }),
+  );
+  return [...options.filter((option) => !option.disabled), ...options.filter((o) => o.disabled)];
 }

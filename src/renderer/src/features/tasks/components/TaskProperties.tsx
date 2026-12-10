@@ -53,7 +53,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
       <Row label={t('fields.status')} htmlFor={id('status')}>
         <Select
           id={id('status')}
-          size="sm"
+          size="md"
           value={task.status}
           onValueChange={(status) => update(task.id, { status })}
           options={allStatuses.map((status) => ({
@@ -71,7 +71,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
       >
         <Combobox
           id={id('assignee')}
-          size="sm"
+          size="md"
           value={task.assigneeAgentId ?? UNASSIGNED}
           onValueChange={(value) =>
             update(task.id, { assigneeAgentId: value === UNASSIGNED ? undefined : value })
@@ -94,7 +94,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
         />
         {assignee ? (
           <IconButton
-            size="sm"
+            size="md"
             label={t('fields.openAgent', { name: assignee.name })}
             onClick={() => navigate(`/agents/${assignee.id}`)}
           >
@@ -105,7 +105,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
       <Row label={t('fields.priority')} htmlFor={id('priority')}>
         <Select
           id={id('priority')}
-          size="sm"
+          size="md"
           value={task.priority}
           onValueChange={(priority) => update(task.id, { priority })}
           options={priorities.map((priority) => ({
@@ -129,7 +129,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
         <Input
           id={id('due')}
           type="date"
-          size="sm"
+          size="md"
           value={toDateInput(task.dueAt)}
           onChange={(event) =>
             update(task.id, {

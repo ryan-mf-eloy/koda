@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import { Spinner } from '@/design-system/primitives';
 import { BrandTile } from './BrandTile';
 import { KodaLink } from './KodaLink';
 
@@ -16,11 +15,10 @@ export function ConnectingStep({ name, brand, apiKey }: ConnectingStepProps) {
   return (
     <div className="flex flex-col items-center gap-4 py-6 text-center" aria-live="polite">
       <KodaLink active>
-        <BrandTile brand={brand} size="lg" />
+        <BrandTile brand={brand} size="xl" />
       </KodaLink>
       <div className="flex flex-col items-center gap-1">
         <p className="flex items-center gap-2 text-base font-medium">
-          <Spinner size={14} className="text-fg-muted" />
           {t(apiKey ? 'connect.verifying' : 'connect.waiting', { name })}
         </p>
         <p className="text-sm text-fg-muted">

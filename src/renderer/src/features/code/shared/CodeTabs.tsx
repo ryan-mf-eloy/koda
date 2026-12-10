@@ -1,4 +1,4 @@
-import { CircleDot, FileDiff, GitPullRequest, SquareTerminal, Workflow } from 'lucide-react';
+import { CircleDot, FileDiff, GitPullRequest, SquareTerminal, CirclePlay } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Tabs } from '@/design-system/primitives';
@@ -65,7 +65,7 @@ export function CodeTabs({ repoId, worktreeId, value }: CodeTabsProps) {
               {latest ? <CheckGlyph status={latest.status} size={12} /> : null}
             </span>
           ),
-          icon: <Workflow strokeWidth={1.75} />,
+          icon: <CirclePlay strokeWidth={1.75} />,
         },
         {
           value: 'terminal',

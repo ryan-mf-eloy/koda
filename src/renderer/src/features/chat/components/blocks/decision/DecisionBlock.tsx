@@ -18,7 +18,7 @@ export interface DecisionBlockProps {
   compact?: boolean;
 }
 
-/** The agent asks before acting. Amber accent while pending; one line once answered. */
+/** The agent asks before acting. Amber hairline and label while pending; one line once answered. */
 export function DecisionBlock({ block: input, onChange, compact }: DecisionBlockProps) {
   const { t } = useBlocksT();
   const [block, update] = useControlledBlock(input, onChange);
@@ -83,7 +83,7 @@ export function DecisionBlock({ block: input, onChange, compact }: DecisionBlock
       narrow={!compact}
       role="group"
       aria-label={block.title}
-      className={cn('flex flex-col', compact ? 'gap-2 p-3 pl-4' : 'gap-3 p-4 pl-5')}
+      className={cn('flex flex-col', compact ? 'gap-2.5 p-3' : 'gap-3.5 p-4')}
     >
       <div className="flex flex-col gap-1">
         <p className="flex items-center gap-1.5 text-2xs font-medium text-warning">
@@ -100,7 +100,7 @@ export function DecisionBlock({ block: input, onChange, compact }: DecisionBlock
         ) : null}
       </div>
       {block.details?.length && !compact ? (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md border border-line bg-inset px-3 py-2.5 text-xs">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 border-t border-line pt-3 text-sm">
           {block.details.map((detail) => (
             <div key={detail.label} className="contents">
               <dt className="text-fg-muted">{detail.label}</dt>

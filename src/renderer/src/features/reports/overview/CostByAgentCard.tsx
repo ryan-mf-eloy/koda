@@ -30,13 +30,13 @@ export function CostByAgentCard({ rows, agents, animationKey }: CostByAgentCardP
             <Link
               key={row.id}
               to={`/agents/${row.id}`}
-              className="-mx-2 grid h-8 grid-cols-[7.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 rounded-md px-2 transition-colors duration-(--duration-fast) hover:bg-hover"
+              className="-mx-2 grid h-9 grid-cols-[8rem_minmax(0,1fr)_4.5rem] items-center gap-3 rounded-md px-2 transition-colors duration-(--duration-fast) hover:bg-hover"
             >
               <span className="flex min-w-0 items-center gap-2">
                 {agent ? (
                   <AgentAvatar
                     agent={agent}
-                    size="xs"
+                    size="sm"
                     showStatus={false}
                     animated={false}
                     label={null}

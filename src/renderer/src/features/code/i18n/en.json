@@ -379,5 +379,6 @@
     "clear": "Clear",
     "close": "Close {{name}}",
     "empty": "No terminals. Click to open one."
-  }
+  },
+  "loading": "Reading the repository…"
 }

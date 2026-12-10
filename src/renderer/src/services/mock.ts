@@ -1,4 +1,5 @@
 import { agents, agentTemplates } from '@/mocks/agents';
+import { artifactContent } from '@/mocks/artifact-content';
 import { messagesByConversation, slashCommands } from '@/mocks/chat';
 import {
   issues,
@@ -31,6 +32,7 @@ export const mockServices: KodaServices = {
     list: () => ok(agents),
     get: (id) => ok(agents.find((agent) => agent.id === id)),
     templates: () => ok(agentTemplates),
+    artifactContent: (artifact) => ok(artifactContent(artifact)),
   },
   chat: {
     conversations: () => ok(conversations),

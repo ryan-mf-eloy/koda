@@ -82,7 +82,18 @@ export function applyFilters(report: UsageReport, filters: ReportFilters): Usage
       cachedTokens: Math.round(scale(p.cachedTokens)),
       costUsd: scale(p.costUsd),
       requests: Math.round(scale(p.requests)),
+      costByProvider: Object.fromEntries(
+        Object.entries(p.costByProvider).map(([id, cost]) => [id, scale(cost)]),
+      ),
     })),
+    byProvider: report.byProvider
+      .map((row) => ({
+        ...row,
+        costUsd: scale(row.costUsd),
+        apiCostUsd: scale(row.apiCostUsd),
+        tokens: Math.round(scale(row.tokens)),
+      }))
+      .filter((row) => row.tokens > 0),
     byAgent: only(report.byAgent, filters.agentId, factor, fm * fp),
     byModel: only(report.byModel, filters.modelId, factor, fa * fp),
     byProject: only(report.byProject, filters.projectId, factor, fa * fm),

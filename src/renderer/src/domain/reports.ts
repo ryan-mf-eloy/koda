@@ -1,4 +1,5 @@
 import type { ID, ISODate } from './common';
+import type { ProviderBrand } from './platform';
 
 export type ReportRange = '24h' | '7d' | '30d' | '90d';
 
@@ -9,6 +10,39 @@ export interface UsagePoint {
   cachedTokens: number;
   costUsd: number;
   requests: number;
+  /** `costUsd` split by provider id (API-price estimate). Sums to `costUsd`. */
+  costByProvider: Record<ID, number>;
+}
+
+/**
+ * How one provider was paid for in the range: a subscription plan (fixed price, usage limits)
+ * and/or pay-as-you-go API spend. `costUsd` is the API-price estimate of everything it ran.
+ */
+export interface ProviderUsageRow {
+  id: ID;
+  brand: ProviderBrand;
+  label: string;
+  /** Subscription, when work runs through one. */
+  plan?: {
+    name: string;
+    /** List price per month. */
+    monthlyUsd: number;
+    /** The plan's price prorated to the range. */
+    costUsd: number;
+    /** 0–1 of the tightest usage limit right now. */
+    used: number;
+    /** Name of that limit ("Weekly", "5h"…). */
+    limitLabel?: string;
+  };
+  /** Billed through an API key in the range. */
+  apiCostUsd: number;
+  /** Runs on the user's own machine: no bill. */
+  local?: boolean;
+  /** API-price estimate of all its work, plan included. */
+  costUsd: number;
+  tokens: number;
+  /** 0–1 share of the report's estimated cost. */
+  share: number;
 }
 
 export interface UsageBreakdownRow {
@@ -48,6 +82,7 @@ export interface UsageReport {
     trend: { tokens: number; costUsd: number; requests: number };
   };
   series: UsagePoint[];
+  byProvider: ProviderUsageRow[];
   byModel: UsageBreakdownRow[];
   byAgent: UsageBreakdownRow[];
   byProject: UsageBreakdownRow[];

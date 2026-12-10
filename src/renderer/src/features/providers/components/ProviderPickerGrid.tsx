@@ -1,7 +1,8 @@
-import { Check, Cpu } from 'lucide-react';
+import { Cpu } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
+import { ProviderGlyph } from './ProviderGlyph';
 import { cn } from '@/shared/lib/cn';
 
 export type ProviderChoice =
@@ -13,7 +14,7 @@ export interface ProviderPickerGridProps {
 }
 
 const tile =
-  'flex h-20 flex-col items-center justify-center gap-2 rounded-lg border border-line bg-surface px-2 text-sm transition-colors duration-(--duration-fast) hover:border-line-strong hover:bg-raised active:scale-[0.98] disabled:pointer-events-none';
+  'flex h-24 flex-col items-center justify-center gap-2 rounded-lg border border-line bg-surface px-2 text-sm transition-colors duration-(--duration-fast) hover:border-line-strong hover:bg-raised active:scale-[0.98] disabled:pointer-events-none';
 
 /** Step 1 of "Add provider": every known provider plus custom endpoints. */
 export function ProviderPickerGrid({ providers, onPick }: ProviderPickerGridProps) {
@@ -28,34 +29,27 @@ export function ProviderPickerGrid({ providers, onPick }: ProviderPickerGridProp
             type="button"
             disabled={added}
             onClick={() => onPick({ kind: 'catalog', provider })}
-            className={cn(tile, 'relative')}
+            className={cn(tile, 'relative', added && 'cursor-default')}
           >
-            <ProviderIcon
-              brand={provider.brand}
-              size={22}
-              label={null}
-              className={cn(added && 'opacity-50')}
-            />
-            <span className={cn('font-medium', added && 'text-fg-muted')}>{provider.name}</span>
-            {added ? (
-              // Just the tick in the corner: a text label collides with the glyph on narrow tiles.
-              <span
-                title={t('add.added')}
-                className="absolute top-2 right-2 flex size-4 items-center justify-center rounded-full bg-success-soft text-success"
-              >
-                <Check strokeWidth={2.5} className="size-3" aria-hidden />
-                <span className="sr-only">{t('add.added')}</span>
-              </span>
-            ) : null}
+            <ProviderGlyph provider={provider} size="md" />
+            <span className="flex flex-col items-center leading-4">
+              <span className="font-medium">{provider.name}</span>
+              {/* Already added: say so instead of greying the tile out. */}
+              {added ? <span className="text-xs text-fg-muted">{t('add.added')}</span> : null}
+            </span>
           </button>
         );
       })}
       <button type="button" onClick={() => onPick({ kind: 'compatible' })} className={tile}>
-        <ProviderIcon brand="custom" size={22} label={null} />
+        <span className="flex size-9 items-center justify-center rounded-lg bg-inset">
+          <ProviderIcon brand="custom" size={20} label={null} />
+        </span>
         <span className="text-center leading-4 font-medium">{t('add.compatible')}</span>
       </button>
       <button type="button" onClick={() => onPick({ kind: 'local' })} className={tile}>
-        <Cpu strokeWidth={1.75} className="size-5.5" />
+        <span className="flex size-9 items-center justify-center rounded-lg bg-inset">
+          <Cpu strokeWidth={1.75} className="size-5" />
+        </span>
         <span className="text-center leading-4 font-medium">{t('add.local')}</span>
       </button>
     </div>

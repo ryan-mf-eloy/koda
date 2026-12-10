@@ -72,6 +72,7 @@ export function BreakdownDetail({ kind, report, row, agent }: BreakdownDetailPro
           series={[{ name: row.label, values: rowSeries(report, row, metric), color }]}
           labels={report.series.map((p) => pointLabel(p.date, report.range, f.locale))}
           height={200}
+          stacked
           formatValue={format}
           label={t('detail.chartLabel', { name: row.label })}
         />

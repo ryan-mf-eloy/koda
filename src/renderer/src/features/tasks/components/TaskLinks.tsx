@@ -26,7 +26,7 @@ export function TaskLinks({ links }: TaskLinksProps) {
           <li key={`${link.kind}:${link.href}`}>
             <Link
               to={link.href}
-              className="inline-flex h-control-sm items-center gap-1.5 rounded-md border border-line bg-surface px-2 text-xs text-fg-secondary transition-colors duration-(--duration-fast) outline-none hover:border-line-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
+              className="inline-flex h-control-sm items-center gap-1.5 rounded-md bg-hover px-2 text-xs text-fg-secondary transition-colors duration-(--duration-fast) outline-none hover:bg-active hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
             >
               <Icon strokeWidth={1.75} className="size-3.5 text-fg-muted" aria-hidden />
               <span className="sr-only">{t(`links.${link.kind}`)}: </span>

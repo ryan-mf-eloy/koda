@@ -49,7 +49,6 @@ export function BoardColumn({
   const placeholderBefore = over ? drag.beforeId : undefined;
   const count = visible.length + (over ? 1 : 0);
   const layout = reduced ? { duration: 0 } : { duration: duration.slow, ease: ease.out };
-  const needsYou = status === 'needs-you';
 
   const placeholder = drag ? (
     <motion.div
@@ -90,16 +89,9 @@ export function BoardColumn({
         over ? 'bg-hover ring-1 ring-line-strong' : 'bg-transparent',
       )}
     >
-      <header
-        className={cn(
-          'group flex h-9 shrink-0 items-center gap-2 px-2.5',
-          needsYou && 'mx-1 mt-1 rounded-lg bg-warning-soft',
-        )}
-      >
+      <header className="group flex h-9 shrink-0 items-center gap-2 px-2.5">
         <TaskStatusGlyph status={status} />
-        <h2 className={cn('text-sm font-medium', needsYou ? 'text-warning' : 'text-fg')}>
-          {t(`status.${status}`)}
-        </h2>
+        <h2 className="text-sm font-medium text-fg">{t(`status.${status}`)}</h2>
         <span className="text-xs text-fg-muted tabular">{count}</span>
         <span className="flex-1" />
         <IconButton
@@ -118,7 +110,7 @@ export function BoardColumn({
       >
         {items}
         {visible.length === 0 && !over ? (
-          <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-line text-xs text-fg-faint">
+          <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-line text-xs text-fg-muted">
             {t('column.empty')}
           </div>
         ) : null}

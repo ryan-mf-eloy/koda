@@ -51,11 +51,11 @@ export function IssueRow({ issue, assigneeId, selected, onOpen }: IssueRowProps)
       </span>
       <span className="flex-1" />
       <span className="flex shrink-0 items-center gap-3 text-xs text-fg-muted">
-        <span className="flex w-5 justify-center">
+        <span className="flex w-6 justify-center">
           {assignee ? (
             <AgentAvatar
               agent={assignee}
-              size="xs"
+              size="sm"
               showStatus={false}
               animated={false}
               label={t('issues.assignedTo', { name: assignee.name })}

@@ -2,7 +2,8 @@ import { RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Shortcut } from '@/domain';
-import { Button, ConfirmDialog, SearchInput, Skeleton, toast } from '@/design-system/primitives';
+import { Button, ConfirmDialog, SearchInput, toast } from '@/design-system/primitives';
+import { MascotLoader } from '@/design-system/mascots';
 import { services, useResource } from '@/services';
 import { useSettingsSearch } from '../lib/search-context';
 import { useSettingsStore } from '../lib/settings-store';
@@ -31,7 +32,7 @@ export function ShortcutsSection() {
   const label = (s: Shortcut) => t(`shortcutLabels.${s.id}`, { defaultValue: s.label });
   const visible = filterShortcuts(all, query, label);
 
-  if (defaults.status !== 'ready') return <Skeleton lines={8} />;
+  if (defaults.status !== 'ready') return <MascotLoader variant="inline" className="py-6" />;
 
   const assign = (id: string, keys: string[], unbind?: string) => {
     const next = { ...overrides, [id]: keys };

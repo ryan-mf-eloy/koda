@@ -1,4 +1,4 @@
-import { Brain } from 'lucide-react';
+import { Lightbulb } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ReasoningEffort } from '@/domain';
 import { Slider } from '@/design-system/primitives';
@@ -28,7 +28,7 @@ export function EffortControl({ value, onChange }: EffortControlProps) {
         }))}
       />
       <p className="flex items-start gap-2 rounded-md bg-inset px-3 py-2 text-xs text-fg-secondary">
-        <Brain strokeWidth={1.75} className="mt-px size-3.5 shrink-0 text-ai" />
+        <Lightbulb strokeWidth={1.75} className="mt-px size-3.5 shrink-0 text-ai" />
         {t(`model.efforts.${value}.description`)}
       </p>
     </div>

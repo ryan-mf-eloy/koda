@@ -1,10 +1,10 @@
 import {
   CircleDot,
+  CirclePlay,
   FileDiff,
   GitPullRequest,
   GitPullRequestCreateArrow,
   SquareTerminal,
-  Workflow,
 } from 'lucide-react';
 import type { FeatureManifest } from '@/shared/feature';
 import en from './i18n/en.json';
@@ -44,7 +44,7 @@ export const codeFeature: FeatureManifest = {
       id: 'code.pipelines',
       titleKey: 'commands.pipelines',
       group: 'navigation',
-      icon: Workflow,
+      icon: CirclePlay,
       keywords: ['ci', 'cd', 'build', 'actions', 'acme/web'],
       run: ({ navigate }) => navigate('/code/acme-web/pipelines'),
     },

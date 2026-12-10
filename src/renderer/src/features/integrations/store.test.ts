@@ -1,26 +1,40 @@
-import type { Agent, Integration } from '@/domain';
+import type { Agent, Integration, IntegrationAccount } from '@/domain';
 import { useIntegrations } from './store';
 
 const agent = (id: string, tools: Agent['tools'] = []): Agent => ({ id, name: id, tools }) as Agent;
 
-const integration = (
-  id: string,
-  status: Integration['status'],
-  agentIds: string[] = [],
-): Integration => ({
+const account = (id: string, extra: Partial<IntegrationAccount> = {}): IntegrationAccount => ({
+  id,
+  name: id,
+  handle: `${id}@acme.dev`,
+  status: 'connected',
+  connectedAt: '2026-11-01T00:00:00.000Z',
+  agentIds: [],
+  isDefault: false,
+  ...extra,
+});
+
+const integration = (id: string, accounts: IntegrationAccount[] = []): Integration => ({
   id,
   name: id,
   brand: id,
   category: 'code',
   description: '',
-  status,
+  accounts,
+  status: accounts.length ? 'connected' : 'available',
   scopes: [{ id: 'read', label: 'Read', description: '', granted: true }],
-  agentIds,
+  agentIds: [...new Set(accounts.flatMap((item) => item.agentIds))],
 });
 
 function seed() {
   useIntegrations.getState().hydrate({
-    integrations: [integration('github', 'connected', ['nova']), integration('figma', 'available')],
+    integrations: [
+      integration('github', [
+        account('acme', { isDefault: true, agentIds: ['nova'] }),
+        account('home', { status: 'expired' }),
+      ]),
+      integration('figma'),
+    ],
     mcpServers: [
       {
         id: 'fs',
@@ -58,20 +72,63 @@ describe('integrations store', () => {
     expect(access.rune).toEqual({ access: 'off', askFirst: true });
   });
 
-  it('connects an available integration', () => {
-    useIntegrations.getState().connect('figma', 'acme · maya@acme.dev');
-    expect(get('figma')).toMatchObject({ status: 'connected', account: 'acme · maya@acme.dev' });
-    expect(get('figma').connectedAt).toBeDefined();
+  it('summarizes accounts on hydrate', () => {
+    expect(get('github')).toMatchObject({
+      status: 'needs-attention',
+      account: 'acme · acme@acme.dev',
+    });
   });
 
-  it('disconnect clears the account and every agent’s access', () => {
+  it('connects an available integration with a first, default account', () => {
+    const { openConnect, connect } = useIntegrations.getState();
+    openConnect('figma');
+    expect(useIntegrations.getState().connectMode).toEqual({ kind: 'new' });
+    const added = connect('figma');
+    expect(get('figma').status).toBe('connected');
+    expect(get('figma').accounts).toEqual([
+      expect.objectContaining({ id: added!.id, isDefault: true }),
+    ]);
+  });
+
+  it('opens a broken integration in reconnect mode and signs the account in again', () => {
+    const { openConnect, connect } = useIntegrations.getState();
+    openConnect('github');
+    expect(useIntegrations.getState().connectMode).toEqual({
+      kind: 'reconnect',
+      accountId: 'home',
+    });
+    expect(connect('github')?.status).toBe('connected');
+    expect(get('github').status).toBe('connected');
+  });
+
+  it('adds another account without changing the default', () => {
+    const { connect } = useIntegrations.getState();
+    const added = connect('github', { kind: 'add' })!;
+    expect(get('github').accounts).toHaveLength(3);
+    expect(get('github').accounts.find((item) => item.isDefault)?.id).toBe('acme');
+    useIntegrations.getState().grantAgents('github', ['rune'], added.id);
+    expect(get('github').agentIds.sort()).toEqual(['nova', 'rune']);
+    expect(useIntegrations.getState().access.github!.rune!.access).toBe('read');
+  });
+
+  it('sets the default and disconnects one account at a time', () => {
+    const { setDefaultAccount, disconnectAccount } = useIntegrations.getState();
+    setDefaultAccount('github', 'home');
+    expect(get('github').accounts[0]!.id).toBe('home');
+    disconnectAccount('github', 'home');
+    expect(get('github').accounts.map((item) => item.id)).toEqual(['acme']);
+    expect(get('github').accounts[0]!.isDefault).toBe(true);
+    expect(get('github').status).toBe('connected');
+  });
+
+  it('disconnect removes every account and every agent’s access', () => {
     useIntegrations.getState().disconnect('github');
     expect(get('github')).toMatchObject({ status: 'available', account: undefined, agentIds: [] });
     expect(useIntegrations.getState().access.github!.nova!.access).toBe('off');
   });
 
   it('granting agents after connecting updates the agent list', () => {
-    useIntegrations.getState().connect('figma');
+    useIntegrations.getState().connect('figma', { kind: 'new' });
     useIntegrations.getState().grantAgents('figma', ['rune']);
     expect(get('figma').agentIds).toEqual(['rune']);
     expect(useIntegrations.getState().access.figma!.rune).toEqual({

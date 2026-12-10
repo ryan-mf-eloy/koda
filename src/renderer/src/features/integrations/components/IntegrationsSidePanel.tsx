@@ -12,7 +12,11 @@ export function IntegrationsSidePanel() {
   const agents = useIntegrations((state) => state.agents);
   const openConnect = useIntegrations((state) => state.openConnect);
   const connected = integrations.filter((item) => item.status !== 'available').length;
-  const attention = integrations.filter((item) => item.status === 'needs-attention');
+  const attention = integrations.flatMap((integration) =>
+    integration.accounts
+      .filter((account) => account.status !== 'connected')
+      .map((account) => ({ integration, account })),
+  );
   const brokenServers = servers.filter((server) => server.status === 'error');
   const activity = integrations
     .flatMap((integration) =>
@@ -39,15 +43,21 @@ export function IntegrationsSidePanel() {
       {attention.length + brokenServers.length > 0 ? (
         <section className="flex flex-col gap-2">
           <h2 className="text-2xs font-medium text-fg-muted">{t('panel.attention')}</h2>
-          {attention.map((integration) => (
-            <div key={integration.id} className="flex items-center gap-2">
+          {attention.map(({ integration, account }) => (
+            <div key={account.id} className="flex items-center gap-2">
               <StatusDot tone="warning" pulse />
               <BrandIcon brand={integration.brand} size={14} className="text-fg-muted" />
-              <span className="min-w-0 flex-1 truncate">
-                {t('panel.tokenExpired', { name: integration.name })}
+              <span className="min-w-0 flex-1 truncate" title={account.handle}>
+                {t('panel.tokenExpired', { name: integration.name, account: account.handle })}
               </span>
-              <Button size="sm" variant="ghost" onClick={() => openConnect(integration.id)}>
-                {t('fix')}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  openConnect(integration.id, { kind: 'reconnect', accountId: account.id })
+                }
+              >
+                {t('attention.reconnect')}
               </Button>
             </div>
           ))}

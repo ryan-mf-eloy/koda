@@ -188,5 +188,23 @@
   "commands": {
     "go": "Go to Reports",
     "budget": "Set monthly budget"
+  },
+  "loading": "Crunching the numbers…",
+  "plans": {
+    "title": "Plans and API",
+    "summary": "{{api}} on API keys · {{plans}} in plans for this period",
+    "plan": "{{name}} · {{price}}/mo",
+    "payg": "API key · pay as you go",
+    "local": "Runs on this computer · no bill",
+    "limit": "{{label}} limit used",
+    "api": "API",
+    "planCost": "plan"
+  },
+  "spend": {
+    "daily": "Daily cost",
+    "meta": "{{sessions}} sessions · API estimate · {{cache}} cache hits",
+    "share": "{{share}} of cost",
+    "tokens": "{{tokens}} tokens",
+    "total": "Total"
   }
 }

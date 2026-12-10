@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Sparkles, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -30,7 +30,7 @@ import { useCreateAgent } from './use-create-agent';
 
 export function CreateAgentPage() {
   const { t } = useTranslation('agents');
-  usePageTab({ title: t('create.title'), icon: <Sparkles strokeWidth={1.75} /> });
+  usePageTab({ title: t('create.title'), icon: <Bot strokeWidth={1.75} /> });
   const [params] = useSearchParams();
   const templates = useTemplates();
   const agents = useAgentList();

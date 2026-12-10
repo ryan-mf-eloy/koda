@@ -1,103 +1,95 @@
-import { ArrowUpRight, ChevronDown } from 'lucide-react';
-import { useState } from 'react';
-import { Trans } from 'react-i18next';
+import { ArrowUpRight, CircleCheck, CircleX, MessageSquareText } from 'lucide-react';
 import { Link } from 'react-router';
-import type { ProviderBrand } from '@/domain';
-import { ProviderIcon } from '@/design-system/brands';
-import { Collapse } from '@/design-system/motion';
+import { ModelIcon } from '@/design-system/brands';
+import { Shimmer } from '@/design-system/motion';
 import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
+import { BlockCard } from '../BlockCard';
+import { BrandMark, isProviderBrand } from '../shared/BrandMark';
 import { Markdown } from '../text/Markdown';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
-import { WorkerStatus } from './WorkerStatus';
-
-const brands: ProviderBrand[] = [
-  'anthropic',
-  'openai',
-  'google',
-  'xai',
-  'openrouter',
-  'ollama',
-  'mistral',
-  'deepseek',
-];
-
-function toBrand(providerId: string): ProviderBrand {
-  return brands.find((brand) => brand === providerId) ?? 'openrouter';
-}
 
 export interface WorkerBlockProps {
   block: BlockOf<'worker'>;
 }
 
-/** Sub-agent row: "Started worker tax-rules ↗ 3:02 PM ⌄", expanding to its summary. */
+/**
+ * A sub-agent card: the model's logo on a tile, the worker's name (opens its session), its state
+ * and time, and its latest summary. Started workers shimmer "Working"; finished and failed ones
+ * get one coloured mark.
+ */
 export function WorkerBlock({ block }: WorkerBlockProps) {
   const { t, i18n } = useBlocksT();
-  const [open, setOpen] = useState(block.event === 'failed');
-  const expandable = Boolean(block.summary);
+  const failed = block.event === 'failed';
+  const time = formatTime(block.at, i18n.language);
+  const name = <span className="truncate text-sm font-medium text-fg">{block.name}</span>;
 
   return (
-    <div className="flex min-w-0 flex-col">
-      <div className="flex min-h-7 min-w-0 items-center gap-2 text-sm">
-        <span className="relative flex size-5 shrink-0 items-center justify-center rounded-sm border border-line bg-surface text-fg-secondary">
-          <ProviderIcon brand={toBrand(block.providerId)} size={12} label={null} />
-          <WorkerStatus event={block.event} />
-        </span>
-        <p
-          className={cn(
-            'min-w-0 truncate',
-            block.event === 'failed' ? 'text-danger' : 'text-fg-secondary',
-          )}
-        >
-          <Trans
-            t={t}
-            i18nKey={`worker.${block.event}`}
-            values={{ name: block.name }}
-            components={{ b: <strong className="font-medium text-fg" /> }}
-          />
-        </p>
-        {block.conversationId ? (
-          <Link
-            to={`/chat/${block.conversationId}`}
-            aria-label={t('worker.open', { name: block.name })}
-            className="flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-muted transition-colors hover:bg-hover hover:text-fg"
-          >
-            <ArrowUpRight strokeWidth={1.75} className="size-3.5" aria-hidden />
-          </Link>
+    <BlockCard narrow tone={failed ? 'danger' : 'neutral'} className="flex gap-3 p-3 pr-3.5">
+      <span className="relative flex size-8 shrink-0 items-center justify-center rounded-md bg-inset text-fg-secondary">
+        {block.model ? (
+          <ModelIcon model={block.model} size={16} label={null} />
+        ) : isProviderBrand(block.providerId) ? (
+          <BrandMark brand={block.providerId} size={16} />
         ) : null}
-        <time dateTime={block.at} className="shrink-0 text-xs text-fg-muted tabular">
-          {formatTime(block.at, i18n.language)}
-        </time>
-        {expandable ? (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={open ? t('worker.hideSummary') : t('worker.showSummary')}
-            onClick={() => setOpen((value) => !value)}
-            className="flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-muted transition-colors hover:bg-hover hover:text-fg"
-          >
-            <ChevronDown
-              strokeWidth={1.75}
-              aria-hidden
-              className={cn(
-                'size-3.5 transition-transform duration-(--duration-base)',
-                open && 'rotate-180',
-              )}
-            />
-          </button>
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          {block.conversationId ? (
+            <Link
+              to={`/chat/${block.conversationId}`}
+              aria-label={t('worker.open', { name: block.name })}
+              className="group flex min-w-0 items-center gap-1 rounded-xs hover:underline"
+            >
+              {name}
+              <ArrowUpRight
+                strokeWidth={1.75}
+                aria-hidden
+                className="size-3.5 shrink-0 text-fg-muted group-hover:text-fg"
+              />
+            </Link>
+          ) : (
+            name
+          )}
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs">
+            <WorkerState event={block.event} />
+          </span>
+        </div>
+        <p className="truncate text-xs text-fg-muted">
+          {t(`worker.kind.${block.event}`)} · <time dateTime={block.at}>{time}</time>
+        </p>
+        {block.summary ? (
+          <div className={cn('mt-1 text-fg-secondary', failed && 'text-fg')}>
+            <Markdown compact>{block.summary}</Markdown>
+          </div>
         ) : null}
       </div>
-      <Collapse open={open && expandable}>
-        <div
-          className={cn(
-            'mt-1 ml-2.5 border-l pl-4.5 text-fg-secondary',
-            block.event === 'failed' ? 'border-danger-line' : 'border-line',
-          )}
-        >
-          <Markdown compact>{block.summary ?? ''}</Markdown>
-        </div>
-      </Collapse>
-    </div>
+    </BlockCard>
+  );
+}
+
+function WorkerState({ event }: { event: BlockOf<'worker'>['event'] }) {
+  const { t } = useBlocksT();
+  const label = t(`worker.state.${event}`);
+  if (event === 'started') return <Shimmer className="text-fg-secondary">{label}</Shimmer>;
+  if (event === 'update') {
+    return (
+      <>
+        <MessageSquareText strokeWidth={1.75} className="size-3.5 text-fg-muted" aria-hidden />
+        <span className="text-fg-secondary">{label}</span>
+      </>
+    );
+  }
+  const Icon = event === 'finished' ? CircleCheck : CircleX;
+  return (
+    <>
+      <Icon
+        strokeWidth={1.75}
+        aria-hidden
+        className={cn('size-3.5', event === 'finished' ? 'text-success' : 'text-danger')}
+      />
+      <span className="text-fg-secondary">{label}</span>
+    </>
   );
 }

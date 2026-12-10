@@ -1,14 +1,14 @@
-import { AtSign, CircleCheck, CircleX, GitPullRequest, Hand, Zap } from 'lucide-react';
+import { AtSign, CircleCheck, CircleX, GitPullRequest, Hand, Workflow } from 'lucide-react';
 import type { InboxKind } from '../lib/inbox-logic';
 import { cn } from '@/shared/lib/cn';
 
 const glyphs: Record<InboxKind, { icon: typeof Hand; tone: string }> = {
-  decision: { icon: Hand, tone: 'bg-warning-soft text-warning' },
-  finished: { icon: CircleCheck, tone: 'bg-success-soft text-success' },
-  failed: { icon: CircleX, tone: 'bg-danger-soft text-danger' },
-  mention: { icon: AtSign, tone: 'bg-info-soft text-info' },
-  automation: { icon: Zap, tone: 'bg-hover text-fg-muted' },
-  review: { icon: GitPullRequest, tone: 'bg-ai-soft text-ai' },
+  decision: { icon: Hand, tone: 'text-warning' },
+  finished: { icon: CircleCheck, tone: 'text-success' },
+  failed: { icon: CircleX, tone: 'text-danger' },
+  mention: { icon: AtSign, tone: 'text-fg-muted' },
+  automation: { icon: Workflow, tone: 'text-fg-muted' },
+  review: { icon: GitPullRequest, tone: 'text-fg-muted' },
 };
 
 export interface KindGlyphProps {
@@ -19,7 +19,10 @@ export interface KindGlyphProps {
   className?: string;
 }
 
-/** The item kind as a small tinted square: amber decision, green finished, red failed… */
+/**
+ * The item kind as a bare icon. Only states that matter are coloured (amber decision, green
+ * finished, red failed); mentions, reviews and automations stay neutral.
+ */
 export function KindGlyph({ kind, size = 'md', label, className }: KindGlyphProps) {
   const { icon: Icon, tone } = glyphs[kind];
   return (
@@ -28,13 +31,13 @@ export function KindGlyph({ kind, size = 'md', label, className }: KindGlyphProp
       aria-label={label}
       aria-hidden={label ? undefined : true}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-md',
-        size === 'md' ? 'size-7' : 'size-5 rounded-sm',
+        'inline-flex shrink-0 items-center justify-center',
+        size === 'md' ? 'size-7 rounded-md bg-hover' : 'size-3.5',
         tone,
         className,
       )}
     >
-      <Icon strokeWidth={1.75} className={size === 'md' ? 'size-4' : 'size-3'} />
+      <Icon strokeWidth={1.75} className={size === 'md' ? 'size-4' : 'size-3.5'} />
     </span>
   );
 }

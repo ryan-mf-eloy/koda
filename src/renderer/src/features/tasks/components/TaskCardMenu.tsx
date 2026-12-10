@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Copy, ExternalLink, MoreHorizontal, Signal, XCircle } from 'lucide-react';
+import { ArrowRightLeft, Copy, ExternalLink, Ellipsis, Signal, CircleX } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Task } from '@/domain';
 import {
@@ -49,7 +49,7 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
           data-no-drag
           className={cn('relative z-10', className)}
         >
-          <MoreHorizontal {...icon} />
+          <Ellipsis {...icon} />
         </IconButton>
       }
     >
@@ -106,7 +106,7 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
           <MenuSeparator />
           <MenuItem
             tone="danger"
-            icon={<XCircle {...icon} />}
+            icon={<CircleX {...icon} />}
             onSelect={() => move(task.id, 'cancelled', null)}
           >
             {t('actions.cancelTask')}

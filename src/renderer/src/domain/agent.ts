@@ -106,13 +106,108 @@ export interface Routine {
   nextRunAt?: ISODate;
 }
 
+/** What an artifact is, which decides how it is previewed. */
+export type ArtifactType =
+  | 'sheet' // xlsx, Google Sheets, csv
+  | 'pdf'
+  | 'image'
+  | 'document' // docx, Google Docs
+  | 'markdown'
+  | 'slides' // pptx, Google Slides
+  | 'code'
+  | 'page' // a web page (html)
+  | 'chart';
+
+/** Whose file format it is: Microsoft Office, Google Workspace, or a plain/open format. */
+export type ArtifactSource = 'microsoft' | 'google' | 'plain';
+
+/** Where an artifact came from. */
+export interface ArtifactOrigin {
+  kind: 'conversation' | 'task';
+  /** Conversation id or task id. */
+  id: ID;
+  /** Human label, e.g. "#launch" or "KODA-44". */
+  label: string;
+}
+
 export interface Artifact {
   id: ID;
+  /** File name shown to the user. */
   title: string;
+  /**
+   * Coarse kind, kept for older callers (chat cards). New code reads `type`, which is precise
+   * (pdf, markdown and chart fold into document / document / image here).
+   */
   kind: 'document' | 'page' | 'code' | 'image' | 'sheet' | 'slides';
+  type: ArtifactType;
+  source: ArtifactSource;
+  /** File extension without the dot (`xlsx`, `gsheet`, `md`, `ts`…). */
+  extension: string;
   summary: string;
+  createdAt: ISODate;
   updatedAt: ISODate;
-  sizeBytes?: number;
+  sizeBytes: number;
+  /** The agent that produced it. */
+  agentId: ID;
+  origin?: ArtifactOrigin;
+  /** Path inside the agent's output folder, e.g. `~/Koda/agents/nova/launch-plan.docx`. */
+  path: string;
+  /** Images: has an alpha channel (previewed on a checkerboard). */
+  transparent?: boolean;
+}
+
+/** Preview data for one artifact, by type (mock content in this phase). */
+export type ArtifactContent =
+  | { type: 'sheet'; sheets: ArtifactSheet[] }
+  | { type: 'pdf'; pages: ArtifactDocBlock[][] }
+  | { type: 'document'; pages: ArtifactDocBlock[][] }
+  | { type: 'markdown'; markdown: string }
+  | { type: 'image'; width: number; height: number; transparent: boolean; hue: number }
+  | { type: 'slides'; slides: { title: string; bullets: string[] }[] }
+  | { type: 'code'; language: string; code: string }
+  | { type: 'page'; url: string; title: string; blocks: ArtifactDocBlock[] }
+  | { type: 'chart'; labels: string[]; series: { name: string; values: number[] }[] };
+
+export interface ArtifactSheet {
+  name: string;
+  /** Header row first. Numbers stay numbers so they can be formatted. */
+  rows: (string | number | null)[][];
+  /** Per-column number format, by column index. */
+  formats?: Record<number, 'currency' | 'percent' | 'integer'>;
+}
+
+export type ArtifactDocBlock =
+  | { kind: 'h1' | 'h2' | 'p'; text: string }
+  | { kind: 'list'; items: string[]; ordered?: boolean }
+  | { kind: 'table'; rows: string[][] };
+
+/** Disk use of one agent, by category, in bytes. */
+export interface StorageBreakdown {
+  artifacts: number;
+  memory: number;
+  knowledge: number;
+  cache: number;
+}
+
+/** A folder, besides the output folder, the agent may use. */
+export interface AllowedDirectory {
+  path: string;
+  access: 'read' | 'write';
+}
+
+export interface AgentStorage {
+  /** Sum of the breakdown. */
+  usedBytes: number;
+  /** `null` = unlimited. */
+  limitBytes: number | null;
+  breakdown: StorageBreakdown;
+  /** Folder the agent writes its outputs to. */
+  outputDir: string;
+  /** Only write inside the output folder (and the extra folders with write access). */
+  restrictToOutputDir: boolean;
+  extraDirs: AllowedDirectory[];
+  /** When the cache was last cleared. */
+  lastCleanedAt?: ISODate;
 }
 
 export interface AgentToolGrant {
@@ -159,6 +254,7 @@ export interface Agent {
   skills: Skill[];
   routines: Routine[];
   artifacts: Artifact[];
+  storage: AgentStorage;
   permissions: AgentPermissions;
   recentActivity: AgentActivity[];
   /** 0–1 share of the context window in use. */

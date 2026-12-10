@@ -59,5 +59,6 @@
   "commands": {
     "goTo": "Go to inbox",
     "markAllRead": "Mark all inbox items as read"
-  }
+  },
+  "loading": "Sorting your inbox…"
 }

@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import type { TerminalSession } from '@/domain';
-import { IconButton, Skeleton, Tooltip } from '@/design-system/primitives';
+import { IconButton, Tooltip } from '@/design-system/primitives';
+import { MascotLoader } from '@/design-system/mascots';
 import { services, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { cn } from '@/shared/lib/cn';
@@ -110,7 +111,7 @@ export function TerminalPage() {
         </IconButton>
       </div>
       {fixtures.status !== 'ready' ? (
-        <Skeleton className="m-4 flex-1" />
+        <MascotLoader variant="page" className="flex-1" />
       ) : active ? (
         <div
           className={cn(

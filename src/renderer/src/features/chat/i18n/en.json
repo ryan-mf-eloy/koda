@@ -15,7 +15,12 @@
     "unknownAgent": "Agent",
     "messageFrom": "{{name}} at {{time}}",
     "messageFromYou": "You at {{time}}",
-    "attachment": "Attachment"
+    "attachment": "Attachment",
+    "isThinking": "{{name}} is thinking",
+    "historyLoading": "Loading earlier messages",
+    "historyStart": "This is the start of the conversation",
+    "historyStartDm": "This is the start of your conversation with {{name}}",
+    "loading": "Loading messages"
   },
   "reactions": {
     "label": "{{emoji}} {{count}}, toggle your reaction",

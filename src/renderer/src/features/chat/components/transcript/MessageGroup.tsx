@@ -1,4 +1,4 @@
-import type { MessageGroupItem } from '../model';
+import { useChatStore, messageMood, type MessageGroupItem } from '../model';
 import { useChat } from '../chat-context';
 import { AgentMessage } from './AgentMessage';
 import { SystemMessage } from './SystemMessage';
@@ -9,14 +9,18 @@ export interface MessageGroupProps {
   streamingId?: string;
 }
 
-/** Messages from one author in a row; only the first shows the avatar and name. */
+/**
+ * Messages from one author in a row; only the first shows the avatar and name. The avatar's mood
+ * follows the group's latest message (speaking, working, waiting on you…).
+ */
 export function MessageGroup({ item, streamingId }: MessageGroupProps) {
-  const { agentById } = useChat();
+  const { agentById, conversation } = useChat();
+  const phase = useChatStore((state) => state.chats[conversation.id]?.phase ?? 'idle');
   const { author, messages } = item;
 
   if (author.kind === 'user') {
     return (
-      <div className="flex flex-col items-end gap-1">
+      <div className="flex flex-col items-end gap-0.5">
         {messages.map((message) => (
           <UserMessage key={message.id} message={message} />
         ))}
@@ -33,6 +37,8 @@ export function MessageGroup({ item, streamingId }: MessageGroupProps) {
     );
   }
   const agent = agentById(author.agentId);
+  const last = messages.at(-1);
+  const mood = last ? messageMood(last, last.id === streamingId, phase) : 'idle';
   return (
     <div className="flex flex-col">
       {messages.map((message, index) => (
@@ -41,6 +47,7 @@ export function MessageGroup({ item, streamingId }: MessageGroupProps) {
           message={message}
           agent={agent}
           showHeader={index === 0}
+          mood={mood}
           streaming={message.id === streamingId}
         />
       ))}

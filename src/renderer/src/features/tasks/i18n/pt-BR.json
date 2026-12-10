@@ -161,5 +161,6 @@
     "keyboardHint": "Alt mais seta para a esquerda ou direita move o cartão para outra coluna. Alt mais seta para cima ou para baixo muda a ordem.",
     "moved": "{{key}} movida para {{status}}, posição {{position}} de {{total}}.",
     "reordered": "{{key}} movida para a posição {{position}} de {{total}}."
-  }
+  },
+  "loading": "Reunindo tarefas…"
 }

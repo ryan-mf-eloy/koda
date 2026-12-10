@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Agent, PermissionMode, ReasoningEffort } from '@/domain';
 import { Button, SegmentedControl, Select, Skeleton, Switch } from '@/design-system/primitives';
-import { ProviderIcon } from '@/design-system/brands';
+import { ModelIcon } from '@/design-system/brands';
 import { services, useResource } from '@/services';
 import { useAgentsStore } from '../store/agents-store';
 import { efforts } from '../lib/effort';
@@ -28,7 +28,7 @@ export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
         .map((model) => ({
           value: `${provider.id}::${model.id}`,
           label: model.name,
-          icon: <ProviderIcon brand={provider.brand} size={14} label={null} />,
+          icon: <ModelIcon model={model.id} provider={provider.brand} size={14} label={null} />,
         })),
     );
 

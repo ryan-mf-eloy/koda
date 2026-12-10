@@ -25,15 +25,13 @@ export function UpcomingStrip({ runs, agents }: UpcomingStripProps) {
         {t('upcoming.title')}
       </h2>
       {runs.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line px-4 py-3 text-sm text-fg-muted">
-          {t('upcoming.none')}
-        </p>
+        <p className="py-2 text-sm text-fg-muted">{t('upcoming.none')}</p>
       ) : (
         <motion.ol
           variants={parent}
           initial="hidden"
           animate="visible"
-          className="relative grid grid-cols-5 gap-2 before:absolute before:top-[15px] before:right-6 before:left-6 before:h-px before:bg-line"
+          className="relative grid grid-cols-5 gap-2 before:absolute before:top-[17px] before:right-6 before:left-6 before:h-px before:bg-line"
         >
           {runs.map(({ automation, at }) => {
             const agent = agents.get(automation.agentId);
@@ -47,8 +45,8 @@ export function UpcomingStrip({ runs, agents }: UpcomingStripProps) {
                   to={`/automations/${automation.id}`}
                   className="group flex min-w-0 flex-col items-center gap-1.5 rounded-lg px-2 pb-2 text-center outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <span className="relative z-10 flex size-8 items-center justify-center rounded-full border border-line bg-canvas">
-                    {agent ? <AgentAvatar agent={agent} size="sm" showStatus={false} /> : null}
+                  <span className="relative z-10 flex size-9 items-center justify-center rounded-full bg-canvas">
+                    {agent ? <AgentAvatar agent={agent} size="md" showStatus={false} /> : null}
                   </span>
                   <span className="text-sm font-medium text-fg tabular">
                     {formatNextRun(at.toISOString(), t)}

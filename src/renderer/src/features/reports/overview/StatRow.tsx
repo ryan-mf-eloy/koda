@@ -10,7 +10,7 @@ export interface StatRowProps {
   animationKey: string;
 }
 
-/** Total cost · Tokens · Requests · Cache hit rate. */
+/** Tokens · Requests · Cache hit rate (the total cost leads the spend card above). */
 export function StatRow({ report, animationKey }: StatRowProps) {
   const { t } = useTranslation('reports');
   const f = useFormatters();
@@ -18,18 +18,7 @@ export function StatRow({ report, animationKey }: StatRowProps) {
   const vsPrevious = t(`stats.vs.${report.range}`);
 
   return (
-    <div className="grid grid-cols-2 gap-3 @4xl:grid-cols-4">
-      <StatCard
-        label={t('stats.cost')}
-        value={totals.costUsd}
-        format={f.cost}
-        trend={totals.trend.costUsd}
-        invertTrend
-        hint={vsPrevious}
-        spark={sparkValues(series, (p) => p.costUsd)}
-        sparkColor={chartSeries[2]}
-        animationKey={animationKey}
-      />
+    <div className="grid gap-3 @2xl:grid-cols-3">
       <StatCard
         label={t('stats.tokens')}
         value={totals.tokens}

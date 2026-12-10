@@ -97,7 +97,7 @@ export function SettingsPage() {
         </PageBody>
       </div>
       <RightPanelContent>
-        <SettingsRightPanel section={active} />
+        <SettingsRightPanel />
       </RightPanelContent>
     </Page>
   );

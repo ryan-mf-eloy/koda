@@ -26,13 +26,13 @@ export function AgentPicker({ agents, value, onValueChange, label }: AgentPicker
             aria-pressed={on}
             onClick={() => toggle(agent.id)}
             className={cn(
-              'flex h-control-xl items-center gap-2 rounded-md border px-2 text-left text-sm transition-colors duration-(--duration-fast) active:scale-[0.98]',
+              'flex h-12 items-center gap-2 rounded-md border px-2 text-left text-sm transition-colors duration-(--duration-fast) active:scale-[0.98]',
               on
                 ? 'border-line-strong bg-selected text-fg'
                 : 'border-line text-fg-secondary hover:bg-hover hover:text-fg',
             )}
           >
-            <AgentAvatar agent={agent} size="sm" showStatus={false} animated={false} label={null} />
+            <AgentAvatar agent={agent} size="md" showStatus={false} animated={false} label={null} />
             <span className="min-w-0 flex-1 truncate">{agent.name}</span>
             <span
               className={cn(

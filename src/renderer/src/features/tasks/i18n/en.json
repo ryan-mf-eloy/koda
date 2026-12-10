@@ -161,5 +161,6 @@
     "keyboardHint": "Alt plus Left or Right arrow moves the card to another column. Alt plus Up or Down arrow reorders it.",
     "moved": "{{key}} moved to {{status}}, position {{position}} of {{total}}.",
     "reordered": "{{key}} moved to position {{position}} of {{total}}."
-  }
+  },
+  "loading": "Gathering tasks…"
 }

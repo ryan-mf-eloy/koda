@@ -1,4 +1,4 @@
-import { Check, Plug } from 'lucide-react';
+import { Check, Server } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { brandLabel, ProviderIcon } from '@/design-system/brands';
 import { cn } from '@/shared/lib/cn';
@@ -28,7 +28,7 @@ export function ProviderCard({ provider, selected, connected, onSelect }: Provid
       )}
     >
       {provider === 'other' ? (
-        <Plug strokeWidth={1.75} className="size-5" />
+        <Server strokeWidth={1.75} className="size-5" />
       ) : (
         <ProviderIcon brand={provider} size={20} label={null} />
       )}

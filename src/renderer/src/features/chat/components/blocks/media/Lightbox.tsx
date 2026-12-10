@@ -3,10 +3,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Dialog as RDialog } from 'radix-ui';
 import { scaleIn, fade, useVariants } from '@/design-system/motion';
 import { IconButton } from '@/design-system/primitives';
-import type { BlockOf } from '../types';
+import type { MediaItem } from '@/domain';
 import { useBlocksT } from '../use-blocks-t';
+import { VideoPlayer } from './VideoPlayer';
 
-type Image = BlockOf<'images'>['images'][number];
+type Image = MediaItem;
 
 export interface LightboxProps {
   images: Image[];
@@ -15,7 +16,7 @@ export interface LightboxProps {
   onIndexChange: (index: number | null) => void;
 }
 
-/** Full-window image viewer: scale-in, arrow keys and buttons to move, Esc to close. */
+/** Full-window viewer: scale-in, arrow keys and buttons to move, Esc to close. Videos play. */
 export function Lightbox({ images, index, onIndexChange }: LightboxProps) {
   const { t } = useBlocksT();
   const backdrop = useVariants(fade);
@@ -54,16 +55,35 @@ export function Lightbox({ images, index, onIndexChange }: LightboxProps) {
               className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 p-12 outline-none"
             >
               <RDialog.Title className="sr-only">{image.alt}</RDialog.Title>
-              <motion.img
-                key={image.id}
-                src={image.src}
-                alt={image.alt}
-                variants={panel}
-                initial="hidden"
-                animate="visible"
-                exit="exit"
-                className="max-h-full min-h-0 max-w-full rounded-lg border border-line object-contain shadow-lg"
-              />
+              {image.video ? (
+                <motion.div
+                  key={image.id}
+                  variants={panel}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                  className="flex max-h-full min-h-0 w-full max-w-4xl items-center justify-center"
+                >
+                  <VideoPlayer
+                    poster={image.src}
+                    title={image.alt}
+                    durationSeconds={image.video.durationSeconds}
+                    autoPlay
+                    className="aspect-video w-full rounded-xl shadow-lg"
+                  />
+                </motion.div>
+              ) : (
+                <motion.img
+                  key={image.id}
+                  src={image.src}
+                  alt={image.alt}
+                  variants={panel}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                  className="max-h-full min-h-0 max-w-full rounded-xl object-contain shadow-lg"
+                />
+              )}
               <p className="flex items-center gap-2 text-xs text-fg-muted">
                 <span className="max-w-md truncate text-fg-secondary">{image.alt}</span>
                 {many ? (

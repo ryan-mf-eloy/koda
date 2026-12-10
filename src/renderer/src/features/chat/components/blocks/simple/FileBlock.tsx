@@ -46,8 +46,8 @@ export function FileBlock({ block }: FileBlockProps) {
     });
 
   return (
-    <BlockCard narrow className="flex items-center gap-3 p-2.5 pr-2">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-secondary">
+    <BlockCard narrow className="flex items-center gap-3 p-3 pr-3.5">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-inset text-fg-secondary">
         <Icon strokeWidth={1.75} className="size-4.5" aria-hidden />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">

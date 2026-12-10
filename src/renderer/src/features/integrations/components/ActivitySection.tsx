@@ -26,9 +26,9 @@ export function ActivitySection({ integration, agents }: ActivitySectionProps) {
           {items.map((item) => {
             const agent = agents.find((candidate) => candidate.id === item.agentId);
             return (
-              <li key={item.id} className="flex h-row items-center gap-2 text-sm">
+              <li key={item.id} className="flex min-h-9 items-center gap-2 text-sm">
                 {agent ? (
-                  <AgentAvatar agent={agent} size="xs" showStatus={false} animated={false} />
+                  <AgentAvatar agent={agent} size="sm" showStatus={false} animated={false} />
                 ) : null}
                 <span className="shrink-0 font-medium">{agent?.name}</span>
                 <span className="min-w-0 flex-1 truncate text-fg-secondary" title={item.action}>

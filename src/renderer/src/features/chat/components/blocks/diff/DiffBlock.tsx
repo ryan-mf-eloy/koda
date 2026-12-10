@@ -1,6 +1,6 @@
 import { FileDiff } from 'lucide-react';
 import { Link as RouterLink } from 'react-router';
-import { Badge, Link } from '@/design-system/primitives';
+import { Link } from '@/design-system/primitives';
 import { useScrollFocusable } from '@/shared/hooks/use-scroll-focusable';
 import { BlockCard, BlockCardHeader } from '../BlockCard';
 import type { BlockContext, BlockOf } from '../types';
@@ -8,11 +8,12 @@ import { useBlocksT } from '../use-blocks-t';
 import { DiffHunkView } from './DiffHunkView';
 import { useChangesHref } from './use-changes-href';
 
+/** File status is quiet text; only additions and deletions get their colour. */
 const statusTone = {
-  modified: 'info',
-  added: 'success',
-  deleted: 'danger',
-  renamed: 'neutral',
+  modified: 'font-sans text-fg-muted',
+  added: 'font-sans text-success',
+  deleted: 'font-sans text-danger',
+  renamed: 'font-sans text-fg-muted',
 } as const;
 
 export interface DiffBlockProps {
@@ -30,6 +31,7 @@ export function DiffBlock({ block, context }: DiffBlockProps) {
   return (
     <BlockCard>
       <BlockCardHeader
+        variant="bar"
         icon={<FileDiff strokeWidth={1.75} />}
         title={
           <span className="font-mono font-normal text-fg-secondary" title={file.path}>
@@ -39,9 +41,7 @@ export function DiffBlock({ block, context }: DiffBlockProps) {
         }
         meta={
           <span className="flex items-center gap-2 font-mono">
-            <Badge tone={statusTone[file.status]} size="sm">
-              {t(`diff.status.${file.status}`)}
-            </Badge>
+            <span className={statusTone[file.status]}>{t(`diff.status.${file.status}`)}</span>
             <span className="text-success">+{file.added}</span>
             <span className="-ml-1 text-danger">−{file.removed}</span>
           </span>

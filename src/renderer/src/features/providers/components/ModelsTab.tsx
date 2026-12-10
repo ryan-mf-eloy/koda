@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PageBody, PageToolbar } from '@/design-system/primitives';
+import { ProviderIcon } from '@/design-system/brands';
+import { EmptyState, PageBody, PageToolbar } from '@/design-system/primitives';
+import { Mascot } from '@/design-system/mascots';
 import {
   emptyFilter,
   filterModels,
@@ -10,9 +12,11 @@ import {
 } from '../lib/models';
 import { allModels, useProviders } from '../store';
 import { ModelFilters } from './ModelFilters';
-import { ModelsTable } from './ModelsTable';
+import { ModelRow } from './ModelRow';
 
-/** Every model across providers with search, filters and sort. */
+const puzzled = { seed: 'models-none', shape: 'bean', hue: 'sky', accessory: 'none' } as const;
+
+/** Every model, grouped under its provider, with search, filters and sort. */
 export function ModelsTab() {
   const { t } = useTranslation('providers');
   const providers = useProviders((state) => state.providers);
@@ -23,6 +27,12 @@ export function ModelsTab() {
     const names = Object.fromEntries(providers.map((provider) => [provider.id, provider.name]));
     return sortModels(filterModels(allModels(providers), filter, names), sort);
   }, [providers, filter, sort]);
+  const groups = providers
+    .map((provider) => ({
+      provider,
+      models: rows.filter((model) => model.providerId === provider.id),
+    }))
+    .filter((group) => group.models.length > 0);
 
   return (
     <>
@@ -36,8 +46,40 @@ export function ModelsTab() {
           count={rows.length}
         />
       </PageToolbar>
-      <PageBody padded={false}>
-        <ModelsTable models={rows} empty={t('models.noMatch')} />
+      <PageBody maxWidth="md" className="@container flex flex-col gap-8 px-8 pt-6 pb-12">
+        {groups.length === 0 ? (
+          <EmptyState
+            icon={<Mascot spec={puzzled} mood="thinking" size="xl" />}
+            title={t('models.noMatch')}
+            description={t('models.noMatchHint')}
+          />
+        ) : (
+          groups.map(({ provider, models }) => (
+            <section
+              key={provider.id}
+              aria-labelledby={`models-${provider.id}`}
+              className="flex flex-col gap-1"
+            >
+              <h2
+                id={`models-${provider.id}`}
+                className="flex items-center gap-2 text-sm font-medium text-fg-secondary"
+              >
+                <ProviderIcon brand={provider.brand} size={16} label={null} />
+                {provider.name}
+                {provider.status !== 'connected' ? (
+                  <span className="text-xs font-normal text-fg-muted">
+                    {t(`models.groupStatus.${provider.status}`)}
+                  </span>
+                ) : null}
+              </h2>
+              <ul className="flex flex-col">
+                {models.map((model) => (
+                  <ModelRow key={model.id} model={model} provider={provider} />
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
       </PageBody>
     </>
   );

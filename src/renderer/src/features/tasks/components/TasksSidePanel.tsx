@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import type { Agent, Task } from '@/domain';
 import { ListRow, SectionHeader } from '@/design-system/primitives';
-import { AgentAvatar } from '@/design-system/mascots';
+import { AgentAvatar, mascotHueColor } from '@/design-system/mascots';
 import { allStatuses, closedStatuses } from '../lib/meta';
 import { TaskStatusGlyph } from './TaskStatusGlyph';
 
@@ -30,14 +30,14 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
     <div className="flex flex-col gap-4 p-3">
       <section>
         <SectionHeader title={t('panel.overview')} />
-        <dl className="grid grid-cols-2 gap-1.5 px-1">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 px-2">
           {allStatuses.map((status) => (
-            <div key={status} className="flex items-center gap-2 rounded-md bg-surface px-2 py-1.5">
+            <div key={status} className="flex h-7 items-center gap-2">
               <TaskStatusGlyph status={status} />
-              <dt className="min-w-0 flex-1 truncate text-xs text-fg-muted">
+              <dt className="min-w-0 flex-1 truncate text-xs text-fg-secondary">
                 {t(`status.${status}`)}
               </dt>
-              <dd className="text-sm font-medium tabular">
+              <dd className="text-sm text-fg tabular">
                 {tasks.filter((task) => task.status === status).length}
               </dd>
             </div>
@@ -70,14 +70,17 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
             <li key={agent.id}>
               <Link
                 to={`/agents/${agent.id}`}
-                className="-mx-1 flex items-center gap-2 rounded-sm px-1 py-0.5 text-xs transition-colors duration-(--duration-fast) outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+                className="-mx-1 flex h-8 items-center gap-2 rounded-md px-1 text-xs transition-colors duration-(--duration-fast) outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
               >
-                <AgentAvatar agent={agent} size="xs" label={null} />
-                <span className="w-12 truncate text-fg-secondary">{agent.name}</span>
+                <AgentAvatar agent={agent} size="sm" label={null} ringClassName="ring-canvas" />
+                <span className="w-14 truncate text-fg-secondary">{agent.name}</span>
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
                   <span
-                    className="block h-full rounded-full bg-fg-muted"
-                    style={{ width: `${(count / max) * 100}%` }}
+                    className="block h-full rounded-full"
+                    style={{
+                      width: `${(count / max) * 100}%`,
+                      background: mascotHueColor(agent.mascot.hue),
+                    }}
                   />
                 </span>
                 <span className="w-4 text-right text-fg-muted tabular">{count}</span>

@@ -82,6 +82,24 @@ export interface IntegrationActivity {
   result: 'success' | 'failure' | 'pending';
 }
 
+/** One signed-in account of an integration (a GitHub user or org, a Slack workspace, a mailbox). */
+export interface IntegrationAccount {
+  id: ID;
+  /** Person, workspace or organisation, e.g. "Acme" or "Maya Costa". */
+  name: string;
+  /** Handle, email or domain shown under the name, e.g. "maya@acme.dev", "acme.slack.com". */
+  handle: string;
+  /** Picture; initials of `name` when missing. */
+  avatarUrl?: string;
+  /** `expired`: the token needs a new sign-in. `error`: the service rejected the account. */
+  status: 'connected' | 'expired' | 'error';
+  connectedAt: ISODate;
+  /** Agents allowed to act through this account. */
+  agentIds: ID[];
+  /** Used when an agent doesn't pick an account. Exactly one per connected integration. */
+  isDefault: boolean;
+}
+
 export interface Integration {
   id: ID;
   name: string;
@@ -89,12 +107,22 @@ export interface Integration {
   brand: string;
   category: IntegrationCategory;
   description: string;
+  /** Every signed-in account, default first. Empty when not connected. */
+  accounts: IntegrationAccount[];
+  /**
+   * Summary of `accounts`: `available` with none, `needs-attention` when any account is expired
+   * or failing, else `connected`.
+   */
   status: 'connected' | 'available' | 'needs-attention';
+  /** Summary: the default account as "name · handle". */
   account?: string;
   scopes: IntegrationScope[];
+  /** Summary: agents that may use any of the accounts. */
   agentIds: ID[];
+  /** Summary: when the first account was connected. */
   connectedAt?: ISODate;
-  popular?: boolean;
+  /** Suggested in "Recommended for you" while not connected. */
+  recommended?: boolean;
   /** How the user connects it. Default `oauth`. */
   auth?: 'oauth' | 'api-key';
   /** Most recent tool calls, newest first. */

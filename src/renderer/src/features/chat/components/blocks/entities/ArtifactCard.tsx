@@ -1,4 +1,12 @@
-import { Code2, FileText, Globe, Image, Presentation, Sheet, type LucideIcon } from 'lucide-react';
+import {
+  FileCode2,
+  FileText,
+  Image,
+  LayoutTemplate,
+  Presentation,
+  Sheet,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { Artifact } from '@/domain';
 import { Button } from '@/design-system/primitives';
@@ -11,8 +19,8 @@ import { EntitySkeleton, EntityUnavailable } from './EntityState';
 
 export const artifactIcons: Record<Artifact['kind'], LucideIcon> = {
   document: FileText,
-  page: Globe,
-  code: Code2,
+  page: LayoutTemplate,
+  code: FileCode2,
   image: Image,
   sheet: Sheet,
   slides: Presentation,
@@ -40,14 +48,14 @@ export function ArtifactCard({ artifactId, agentId }: ArtifactCardProps) {
   const Icon = artifactIcons[artifact.kind];
 
   return (
-    <BlockCard narrow className="flex items-center gap-3 p-3">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-secondary">
+    <BlockCard narrow className="flex items-center gap-3 p-3 pr-3.5">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-inset text-fg-secondary">
         <Icon strokeWidth={1.75} className="size-4.5" aria-hidden />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="truncate text-sm font-medium text-fg">{artifact.title}</p>
         <p className="line-clamp-1 text-xs text-fg-secondary">{artifact.summary}</p>
-        <p className="text-2xs text-fg-muted tabular">
+        <p className="text-xs text-fg-muted tabular">
           {t(`artifact.kind.${artifact.kind}`)} ·{' '}
           {formatRelative(artifact.updatedAt, new Date(), i18n.language)}
           {artifact.sizeBytes ? ` · ${formatBytes(artifact.sizeBytes)}` : ''}

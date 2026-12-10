@@ -4,24 +4,27 @@ import { cn } from '@/shared/lib/cn';
 export type BlockCardTone = 'neutral' | 'warning' | 'danger' | 'success';
 
 export interface BlockCardProps extends HTMLAttributes<HTMLDivElement> {
-  /** `warning` adds the amber left accent of pending requests; `danger` tints the whole card. */
+  /** A hairline in the state's colour. The surface stays neutral; the header carries the label. */
   tone?: BlockCardTone;
-  /** Narrow cards (links, files, entities) stop at a readable width. */
+  /** Narrow cards (links, files, entities, requests) stop at a readable width. */
   narrow?: boolean;
   ref?: Ref<HTMLDivElement>;
 }
 
-/** The one frame every rich block shares: surface, hairline border, large radius. */
+/**
+ * The one container every rich block shares: surface, hairline border, `rounded-xl`. A card holds
+ * rows and text, never another bordered card.
+ */
 export function BlockCard({ tone = 'neutral', narrow, className, ...props }: BlockCardProps) {
   return (
     <div
       className={cn(
-        'relative w-full min-w-0 overflow-hidden rounded-lg border',
+        'relative w-full min-w-0 overflow-hidden rounded-xl border bg-surface',
         narrow ? 'max-w-xl' : 'max-w-full',
-        tone === 'danger' ? 'border-danger-line bg-danger-soft' : 'border-line bg-surface',
+        tone === 'neutral' && 'border-line',
+        tone === 'warning' && 'border-warning-line',
+        tone === 'danger' && 'border-danger-line',
         tone === 'success' && 'border-success-line',
-        tone === 'warning' &&
-          'before:absolute before:inset-y-0 before:left-0 before:w-0.75 before:bg-warning',
         className,
       )}
       {...props}
@@ -32,26 +35,54 @@ export function BlockCard({ tone = 'neutral', narrow, className, ...props }: Blo
 export interface BlockCardHeaderProps {
   icon?: ReactNode;
   title: ReactNode;
-  /** Quiet text after the title (language, counts). */
+  /** Quiet text after the title (language, counts, "2 of 5"). */
   meta?: ReactNode;
   /** Right-aligned controls. */
   actions?: ReactNode;
+  /**
+   * `bar`: a 40px strip with a hairline under it, for blocks whose body is an inset (code, diff).
+   * `plain` (default): no line; the body follows after a little space.
+   */
+  variant?: 'plain' | 'bar';
   className?: string;
 }
 
-/** Thin header row used by code, diff, chart and plan cards. */
-export function BlockCardHeader({ icon, title, meta, actions, className }: BlockCardHeaderProps) {
+/** The header every block uses: icon · title · meta … actions. */
+export function BlockCardHeader({
+  icon,
+  title,
+  meta,
+  actions,
+  variant = 'plain',
+  className,
+}: BlockCardHeaderProps) {
   return (
     <div
       className={cn(
-        'flex h-9 min-w-0 items-center gap-2 border-b border-line pr-1.5 pl-3 text-xs',
+        'flex min-w-0 items-center gap-2',
+        variant === 'bar'
+          ? 'h-10 border-b border-line pr-1.5 pl-3.5 text-xs'
+          : 'min-h-7 px-4 pt-3 text-sm',
         className,
       )}
     >
-      {icon ? <span className="flex shrink-0 text-fg-muted [&_svg]:size-3.5">{icon}</span> : null}
-      <span className="min-w-0 truncate font-medium text-fg-secondary">{title}</span>
-      {meta ? <span className="shrink-0 text-fg-muted tabular">{meta}</span> : null}
-      <span className="ml-auto flex shrink-0 items-center gap-0.5">{actions}</span>
+      {icon ? (
+        <span className="flex shrink-0 text-fg-muted [&_svg]:size-4 [&_svg]:stroke-[1.75]">
+          {icon}
+        </span>
+      ) : null}
+      <span
+        className={cn(
+          'min-w-0 truncate font-medium',
+          variant === 'bar' ? 'text-fg-secondary' : 'text-fg',
+        )}
+      >
+        {title}
+      </span>
+      {meta ? <span className="shrink-0 text-xs text-fg-muted tabular">{meta}</span> : null}
+      {actions ? (
+        <span className="ml-auto flex shrink-0 items-center gap-0.5">{actions}</span>
+      ) : null}
     </div>
   );
 }

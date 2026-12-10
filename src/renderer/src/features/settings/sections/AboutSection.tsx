@@ -71,7 +71,7 @@ export function AboutSection() {
           }
         >
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             loading={update === 'checking'}
             icon={<RefreshCw strokeWidth={1.75} className="size-4" />}

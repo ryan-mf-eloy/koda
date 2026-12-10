@@ -1,6 +1,8 @@
 import type {
   Agent,
   AgentTemplate,
+  Artifact,
+  ArtifactContent,
   Automation,
   Conversation,
   Host,
@@ -44,6 +46,8 @@ export interface KodaServices {
     list(): Promise<Agent[]>;
     get(id: ID): Promise<Agent | undefined>;
     templates(): Promise<AgentTemplate[]>;
+    /** Preview content for an artifact; `undefined` when it cannot be previewed. */
+    artifactContent(artifact: Artifact): Promise<ArtifactContent | undefined>;
   };
   chat: {
     conversations(): Promise<Conversation[]>;

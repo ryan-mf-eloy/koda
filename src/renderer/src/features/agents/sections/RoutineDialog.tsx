@@ -1,4 +1,4 @@
-import { Clock, Webhook, Zap } from 'lucide-react';
+import { CalendarClock, Webhook, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentToolGrant, Routine, RoutineTrigger } from '@/domain';
@@ -130,7 +130,7 @@ function RoutineForm({ agentId, tools, routine, onSave, onCancel, onSaved }: Rou
             {
               value: 'schedule',
               label: t('routines.trigger.schedule'),
-              icon: <Clock strokeWidth={1.75} />,
+              icon: <CalendarClock strokeWidth={1.75} />,
             },
             {
               value: 'event',
