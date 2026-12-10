@@ -1,0 +1,472 @@
+# L16 — Integrations and accounts
+
+Milestone M5 (Telegram bridge behaviour M7). Module `src/core/integrations`. Depends on L02
+(storage), L03 (vault, Secure Form), L09 (grants feed the guardrail decision), L12 (skills shipped
+with integrations), L15 (MCP client, OAuth engine, consent, namespacing). L20 consumes the GitHub
+and GitLab accounts for forge work and push credentials.
+
+## 1. Purpose and scope
+
+Covers:
+
+- The **declarative integration catalogue**: a versioned JSON file bundled with the app, where each
+  entry is a **native connector** (GitHub, GitLab, the Telegram bridge) or a **remote/local MCP
+  server + skills + listing text**.
+- The exact, feasible auth path of **every** integration the UI lists, for an open-source desktop
+  app with no Koda backend, or its removal from the initial catalogue with the reason (§5.2).
+- Who hosts the CIMD document and what it contains (§5.3).
+- Connect flows (new, add account, reconnect), the multi-account model, token refresh and expiry,
+  granted scopes, the per-account activity log, disconnect with revocation, derivation of the
+  `Integration` summary fields, and agent tool grants.
+
+Does not cover: MCP transport, OAuth protocol steps and tool hashing (L15); how a grant becomes
+`allow | ask | deny` (L09); forge API use (L20); inbound Telegram messages as conversations or
+triggers (L18, L19); knowledge sync from connected sources (L13).
+
+Screens served: Integrations page (catalogue, rows, filters, search including account names and
+handles), integration drawer (Accounts, Agents, Permissions, Activity), connect dialog (three
+steps), Integrations side panel ("needs attention" accounts), Settings → Integrations summary,
+Settings → Git profile account picker (via L20), agent editor tool grants.
+
+## 2. Data model
+
+### 2.1 Catalogue (bundled file, not a table)
+
+`resources/catalogue/integrations.json`, validated by a Zod schema in `src/contracts` at build time
+and at boot. It changes only with app releases (signed updates, L29); there is no remote refresh,
+so no unsigned data can add endpoints. Schema (abridged):
+
+```ts
+{ version: number;                         // monotonically increasing, e.g. 3
+  entries: {
+    id: string; name: string; brand: string; category: IntegrationCategory;
+    description: string;                   // English fallback; renderer translates by id (use-catalog-text)
+    recommended?: boolean;
+    kind: 'native' | 'remote-mcp' | 'local-mcp' | 'bridge';
+    connector?: 'github' | 'gitlab' | 'telegram';           // kind native | bridge
+    mcp?: { url?: string;                                    // remote-mcp, or loopback for local-mcp
+            servers?: string[];                              // extra URLs sharing one credential
+            launch?: { kind: 'npm' | 'pypi' | 'binary'; name: string; version: string;
+                       integrity: string; args: string[]; envKey?: string };   // local-mcp
+            toolPrefix?: string[] };                         // tool filter when servers are shared
+    auth: AuthMethod[];                     // ordered; first available is the default (§5.1)
+    identity: { tool?: string; map?: Record<'id'|'name'|'handle'|'avatar', string> } | 'native' | 'ask';
+    scopes: { id: string; label: string; description: string; risky?: boolean;
+              access: 'read' | 'write'; oauthScopes?: string[]; tools: string[];   // glob patterns
+              riskClasses?: RiskClass[]; defaultEnabled: boolean }[];
+    skills?: string[];                      // built-in skill ids installed with the integration (L12)
+    multiAccount: boolean;                  // false for "this computer" entries
+    gate?: 'm5-verify';                     // see §5.2
+  }[] }
+```
+
+`AuthMethod` is one of `{ type: 'oauth-mcp' }` (L15 discovery; CIMD → pre-registered → DCR),
+`{ type: 'device', clientId, scopes }`, `{ type: 'oauth-pkce', clientId, authorizeUrl, tokenUrl }`,
+`{ type: 'byo-oauth', guideUrl, manifest? }`, `{ type: 'token', header, prefix, guideUrl }`,
+`{ type: 'secret-url' }`, `{ type: 'connection-string', envKey }`, `{ type: 'cli', binary: 'gh' |
+'glab' }`, `{ type: 'none' }`.
+
+### 2.2 Tables
+
+`integration_accounts`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | TEXT PK | no | | `acc_<ulid>` |
+| `integration_id` | TEXT | no | | catalogue id |
+| `external_id` | TEXT | no | | stable id from identity (user/workspace id); `local` for single-machine entries |
+| `name` / `handle` | TEXT | no | | from identity or typed by the user |
+| `avatar_blob_id` | TEXT | yes | | avatar fetched once through the Core (L14 blob); never a remote URL in the view |
+| `base_url` | TEXT | yes | | GitHub Enterprise / GitLab self-managed / Datadog site |
+| `auth_method` | TEXT | no | | `AuthMethod.type` used |
+| `grant_id` | TEXT | yes | | FK `mcp_oauth_grants.id` (L15) for OAuth methods |
+| `secret_ref` | TEXT | yes | | `secret://…` for token / secret URL / connection string / bot token |
+| `client_id` | TEXT | yes | | FK `mcp_oauth_clients.id` for device / PKCE / BYO |
+| `granted_scopes` | TEXT | no | `''` | space-separated, as returned by the service |
+| `status` | TEXT | no | `'connected'` | `connected` \| `expired` \| `error` |
+| `status_reason` | TEXT | yes | | `token_rejected`, `refresh_failed`, `missing_scope`, `sso_required`, `suspended`, `cli_logged_out`, `token_expiring` |
+| `expires_at` | INTEGER | yes | | for tokens with a known expiry (GitLab PAT, OAuth refresh limit) |
+| `is_default` | INTEGER | no | 0 | |
+| `connected_at` / `last_used_at` / `checked_at` | INTEGER | no / yes / yes | | |
+
+Indexes: `UNIQUE(integration_id, external_id, IFNULL(base_url,''))`,
+`UNIQUE(integration_id) WHERE is_default = 1` (partial), `(status)`.
+
+`integration_account_agents(account_id TEXT FK ON DELETE CASCADE, agent_id TEXT FK agents ON DELETE
+CASCADE, PRIMARY KEY(account_id, agent_id))` — agents allowed to act through one account.
+
+`integration_grants(integration_id TEXT, agent_id TEXT FK ON DELETE CASCADE, access TEXT
+'off'|'read'|'write' DEFAULT 'off', ask_first INTEGER DEFAULT 1, updated_at INTEGER, PRIMARY
+KEY(integration_id, agent_id))` — the per-agent access level the drawer and the agent editor show;
+the source of `Agent.tools` (L10 view).
+
+`integration_scope_policy(integration_id TEXT, scope_id TEXT, enabled INTEGER, PRIMARY
+KEY(integration_id, scope_id))` — rows only where the user changed the catalogue default.
+
+`integration_activity`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT PK | no | `iac_<ulid>` |
+| `account_id` | TEXT | no | FK ON DELETE CASCADE |
+| `integration_id` | TEXT | no | denormalised for the drawer query |
+| `agent_id` | TEXT | yes | null for user or system actions (connect, refresh) |
+| `run_id` | TEXT | yes | link to the run (L06) |
+| `tool` | TEXT | yes | exposed tool name |
+| `action_key` | TEXT | no | message key, e.g. `integration.activity.tool_call`, `integration.activity.refresh_failed` |
+| `action_params_json` | TEXT | no | `{ tool, title, target? }`; never arguments' secret values |
+| `result` | TEXT | no | `success` \| `failure` \| `pending` |
+| `at` | INTEGER | no | |
+
+Index `(integration_id, at DESC)`, `(account_id, at DESC)`. Retention: newest 500 rows per account
+and at most 90 days (pruned daily by the L18 maintenance job).
+
+Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, deadline).
+
+## 3. Contract
+
+### 3.1 Queries
+
+| Name | Input | Output | Principal | Errors |
+| --- | --- | --- | --- | --- |
+| `integrations.list` | `{}` | `Integration[]` — whole catalogue with summaries (bounded by catalogue size, ≤ 100, so not paged) | remote-allowed | — |
+| `integrations.get` | `{ id }` | `Integration` + `methods: ConnectMethod[]` + `grants: {agentId, access, askFirst}[]` | remote-allowed | `integrations.not_found` |
+| `integrations.listActivity` | `{ integrationId, accountId?, cursor?, limit≤50 }` | page of `IntegrationActivity` | remote-allowed | |
+| `integrations.connectMethods` | `{ id, mode }` | `ConnectMethod[]` (`type`, `available`, `detected?` e.g. `gh` logged in as `@maya`) | local-only | |
+
+### 3.2 Commands
+
+| Name | Input | Output | Principal | Errors |
+| --- | --- | --- | --- | --- |
+| `integrations.startConnect` | `{ id, mode: {kind:'new'}\|{kind:'add'}\|{kind:'reconnect', accountId}, method, input? }` — `input` carries a token / client id / URL / base URL typed into the Secure Form (L03) | `{ flowId }` | local-only | `integrations.method_unavailable`, `integrations.not_found` |
+| `integrations.cancelConnect` | `{ flowId }` | `{ ok }` | local-only | |
+| `integrations.nameAccount` | `{ flowId, name, handle }` (when identity is `ask`) | `{ ok }` | local-only | |
+| `integrations.setDefaultAccount` | `{ id, accountId }` | `Integration` | remote-with-approval | `integrations.account_not_found` |
+| `integrations.setAccountAgents` | `{ id, accountId, agentIds }` | `Integration` | widening: local-only; narrowing: remote-allowed | |
+| `integrations.setAgentAccess` | `{ id, agentId, access, askFirst }` | `Integration` + grants | widening (`off→read`, `read→write`, `askFirst→false`): local-only; narrowing: remote-allowed | |
+| `integrations.setScopeEnabled` | `{ id, scopeId, enabled }` | `Integration` (+ `reconsent: accountId[]` when enabling needs new OAuth scopes) | enabling: local-only; disabling: remote-allowed | |
+| `integrations.disconnectAccount` | `{ id, accountId }` | `Integration` | local-only (remote: remote-with-approval) | |
+| `integrations.disconnectAll` | `{ id }` | `Integration` | same | |
+| `integrations.checkAccount` | `{ id, accountId }` | account view (runs the identity probe) | remote-allowed | |
+
+### 3.3 Streams
+
+| Name | Input | Items | Principal |
+| --- | --- | --- | --- |
+| `integrations.connectFlow` | `{ flowId }` | `{ state: 'opening-browser' }`, `{ state: 'awaiting-user', deviceCode?: { userCode, verificationUri, expiresAt } }`, `{ state: 'exchanging' }`, `{ state: 'probing-identity' }`, `{ state: 'needs-name' }`, `{ state: 'completed', accountId }`, `{ state: 'failed', error: KodaError }`, `{ state: 'cancelled' }` | local-only |
+
+### 3.4 Events
+
+Emitted (topic `integrations`): `integration.account_connected`, `integration.account_reconnected`,
+`integration.account_expired` (inbox "needs you", side panel), `integration.account_errored`,
+`integration.account_removed`, `integration.default_changed`, `integration.grants_changed`,
+`integration.scopes_changed`. Consumed: `mcp.auth_required` (→ account `expired`),
+`mcp.tools_changed` (integration servers), `agent.deleted` (cascade), `tool.completed` with an
+`integrationAccountId` (→ activity row, L08).
+
+## 4. State machines
+
+### 4.1 Account
+
+| State | Event | Next | Who |
+| --- | --- | --- | --- |
+| — | connect flow completes (new/add) | `connected` | local-desktop |
+| `connected` | refresh fails / 401 after refresh / CLI logged out | `expired` (event, inbox) | system |
+| `connected` | enabling a scope whose OAuth scope is not granted | `expired` (`missing_scope`) | system |
+| `connected` | 403 with SSO-required, suspension, org removed | `error` | system |
+| `connected` | known `expires_at` within 7 days | `connected` + reason `token_expiring` (inbox once) | system |
+| `expired` / `error` | reconnect flow completes with the same `external_id` | `connected` | local-desktop |
+| `expired` / `error` | `checkAccount` succeeds (e.g. SSO authorised in browser) | `connected` | any allowed principal |
+| any | disconnect | removed (revocation §5.7) | local-desktop / approved device |
+
+### 4.2 Connect flow
+
+| State | Event | Next |
+| --- | --- | --- |
+| `starting` | method `oauth-mcp` / `oauth-pkce` / `byo-oauth` | `opening-browser` → `awaiting-user` |
+| `starting` | method `device` | `awaiting-user` (with device code) |
+| `starting` | method `token` / `secret-url` / `connection-string` / `cli` / `none` | `probing-identity` |
+| `awaiting-user` | callback / device grant approved | `exchanging` → `probing-identity` |
+| `awaiting-user` | denied / expired (device code lifetime, or 10 min) / cancel | `failed` / `failed` / `cancelled` |
+| `probing-identity` | identity ok, new `external_id` (new/add) | `completed` |
+| `probing-identity` | identity ok, `external_id` already connected (new/add) | `failed` `integrations.account_exists` (token revoked if just minted) |
+| `probing-identity` | reconnect, `external_id` differs | `failed` `integrations.account_mismatch` (token discarded) |
+| `probing-identity` | identity `ask` | `needs-name` → `completed` after `nameAccount` |
+| `probing-identity` | probe fails (401/403/network) | `failed` with the mapped error |
+
+Only one flow per integration at a time; a second `startConnect` cancels the first.
+
+## 5. Rules and limits
+
+### 5.1 Connect method selection
+
+`connectMethods` returns the entry's `auth` list in order, each marked `available`:
+`cli` is available only when the binary exists and `gh auth token --hostname <h>` /
+`glab config get token --host <h>` exits 0; `device` requires the catalogue client id; `byo-oauth`
+is always available and shows the guide. The dialog preselects the first available method.
+
+### 5.2 Catalogue: auth path per integration
+
+Legend — **Kind**: N native, R remote MCP, L local MCP, B bridge. **Gate** `m5-verify`: the vendor
+behaviour below is checked by the M5 catalogue verification test (§10 #14) against the live
+endpoint before release; an entry whose check fails ships hidden (`gate` keeps it out of
+`integrations.list`) instead of half-working.
+
+| Integration | Kind | Endpoint / API | Auth path (default first) | Client registration | Expiry and refresh | Revocation on disconnect | Gate |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GitHub | N | `api.github.com` (GHES: `base_url/api/v3`) via octokit (L20) | 1. reuse `gh` login (token read on demand, never copied); 2. **device flow** with Koda's OAuth App (scopes `repo read:org workflow user:email`); 3. fine-grained PAT. GHES: device flow with a BYO OAuth App client id, or PAT | Koda maintainers register one GitHub OAuth App "Koda" with device flow enabled; only its public client id ships | OAuth App and PAT tokens do not expire on a clock; validity checked on 401; PAT expiry read from the `github-authentication-token-expiration` header | revoking an OAuth App token needs the client secret, which Koda does not have: Koda deletes it locally and opens `github.com/settings/connections/applications/<client_id>`; PAT: opens token settings; `gh`: untouched | — |
+| GitLab | N | `gitlab.com/api/v4` or `base_url` via `@gitbeaker/rest` | 1. reuse `glab` login; 2. **device authorization grant** with Koda's GitLab.com application (scopes `api read_user`); 3. PAT. Self-managed: device grant with a BYO application id, or PAT | Koda maintainers register a non-confidential application on gitlab.com; client id ships | access token 2 h; refresh with the public client (no secret) | `POST /oauth/revoke` with `client_id` (works for public clients); PAT: opens token settings | — |
+| Linear | R | `https://mcp.linear.app/mcp` | `oauth-mcp` | DCR (CIMD when advertised) | per AS; refresh via L15 | RFC 7009 if advertised | m5-verify |
+| Jira | R | `https://mcp.atlassian.com/v1/mcp`, tools filtered to Jira | `oauth-mcp` | DCR; one client shared with Confluence | per AS | RFC 7009 if advertised | m5-verify |
+| Confluence | R | same server as Jira, tools filtered to Confluence | `oauth-mcp` | shared DCR client, separate grant | per AS | RFC 7009 | m5-verify |
+| Slack | R | `https://mcp.slack.com/mcp` | **BYO Slack app**: Koda shows a ready app manifest (user scopes, MCP enabled, token rotation off); the user creates the app in their workspace, installs it and pastes the `xoxp-` user token into the Secure Form; sent as `Authorization: Bearer` | the user's own internal app (Slack admits MCP clients that are internal or Marketplace apps) | user tokens without rotation do not expire; 401 → `expired` | `auth.revoke` with the token | m5-verify |
+| Notion | R | `https://mcp.notion.com/mcp` | `oauth-mcp` | DCR | per AS | RFC 7009 if advertised | m5-verify |
+| Figma | L | `http://127.0.0.1:3845/mcp`, served by the Figma desktop app's Dev Mode MCP server | `none` (loopback, the user enables it in Figma); one account "This computer" | none | n/a; unreachable → row `error` "Open Figma desktop" | none needed | m5-verify |
+| Sentry | R | `https://mcp.sentry.dev/mcp` | `oauth-mcp` | DCR | per AS | RFC 7009 if advertised | m5-verify |
+| Stripe | R | `https://mcp.stripe.com` | `token`: a **restricted key** (`rk_…`) as Bearer; the key's permissions are the real scope boundary, so the guide lists the permissions per catalogue scope | none | no expiry; 401 → `expired` | key cannot be revoked by API: opens Dashboard → API keys | m5-verify |
+| Telegram | B | Bot API `api.telegram.org`, long polling `getUpdates` (no public webhook) | `token`: bot token from @BotFather; plus pairing: only Telegram user ids the user pairs with a one-time code may talk to agents (L18/L19) | none | no expiry; 401 → `expired` | token deleted; guide says `/revoke` in BotFather | — (ships M7) |
+| Supabase | R | `https://mcp.supabase.com/mcp?read_only=true` (`read_only=false` only while the write scope is enabled) | `oauth-mcp` | DCR | per AS | RFC 7009 if advertised | m5-verify |
+| Cloudflare | R | `https://bindings.mcp.cloudflare.com/mcp`, `https://observability.mcp.cloudflare.com/mcp`, `https://dns-analytics.mcp.cloudflare.com/mcp` | `token`: a scoped Cloudflare API token as Bearer to these three Cloudflare-owned servers (one credential, three connections) | none | token expiry if the user set one; 401 → `expired` | opens dashboard token page | m5-verify |
+| Datadog | R | Datadog MCP server URL for the account's site (US1, US3, US5, EU1, AP1, AP2), stored in `base_url` | `token`: API key + application key headers (`DD_API_KEY`, `DD_APPLICATION_KEY`); the guide asks for a scoped application key | none | no expiry; 401/403 → `expired` | opens key pages | m5-verify |
+| Hugging Face | R | `https://huggingface.co/mcp` | `token`: fine-grained access token as Bearer | none | user-set expiry; 401 → `expired` | opens token settings | m5-verify |
+| Docker | L | `docker mcp gateway run` (Docker Desktop MCP Toolkit), launch kind `binary` with the resolved `docker` path | `none`; one account "This computer"; Docker Desktop holds the per-tool secrets | none | n/a; gateway missing → `mcp.runtime_missing` | none | m5-verify |
+| Asana | R | `https://mcp.asana.com/v2/mcp` | `byo-oauth`: the user registers an app in the Asana developer console with redirect `http://127.0.0.1/oauth/callback`, pastes client id (and secret, kept in the vault); PKCE S256 | the user's own app | per AS; refresh | RFC 7009 if advertised | m5-verify |
+| ClickUp | R | `https://mcp.clickup.com/mcp` | `oauth-mcp` | DCR or CIMD | per AS | RFC 7009 if advertised | m5-verify |
+| Airtable | R | `https://mcp.airtable.com/mcp` | `token`: personal access token (scoped to chosen bases) as Bearer | none | no clock expiry; 401 → `expired` | opens token page | m5-verify |
+| Intercom | R | `https://mcp.intercom.com/mcp` (US-hosted workspaces; others get `integrations.region_unsupported`) | `oauth-mcp` | DCR | per AS | RFC 7009 if advertised | m5-verify |
+| PagerDuty | R | `https://mcp.pagerduty.com/mcp` | `token`: user API token, header `Authorization: Token token=<key>` | none | no expiry; 401 → `expired` | opens user settings | m5-verify |
+| MongoDB | L | npm `mongodb-mcp-server` (MongoDB, Inc.), exact version + integrity, `--readOnly` unless the write scope is on (consent hash includes it) | `connection-string` into the vault, passed as the server's documented env key | none | n/a; auth errors in tool results → `error` | none (string deleted) | m5-verify |
+| Redis | L | PyPI `redis-mcp-server` (Redis, Inc.) via `uvx`, exact version | `connection-string` (`redis://` / `rediss://` URL) as the server's documented env key | none | n/a | none | m5-verify |
+| HubSpot | R | `https://mcp.hubspot.com` | `byo-oauth`: the user creates the MCP auth app HubSpot requires in their developer account, loopback redirect, PKCE | the user's own app | refresh via AS | RFC 7009 if advertised | m5-verify |
+| Zapier | R | the user's personal Zapier MCP server URL | `secret-url`: the URL embeds a credential, so it is stored in the vault and shown masked | none | n/a; 401 → `expired` | opens mcp.zapier.com to rotate | m5-verify |
+
+**Cut from the initial catalogue** (not returned by `integrations.list`; the "Add MCP server"
+dialog stays available for any of them):
+
+| Integration | Reason | Re-entry condition |
+| --- | --- | --- |
+| Gmail, Google Calendar, Google Drive | Gmail and full Drive scopes are restricted (Google verification plus a yearly CASA assessment for a shipped client); Calendar scopes are sensitive (verification). A BYO Desktop client in "Testing" status gets refresh tokens that expire every 7 days. No vendor-hosted MCP with DCR/CIMD was verified. | a Google-hosted Workspace MCP with DCR/CIMD, or a native connector for BYO clients of Workspace "Internal" apps |
+| Discord | no vendor MCP; a bot needs the gateway and the privileged message-content intent; one chat bridge (Telegram) ships first | after the Telegram bridge is stable (post-M7) |
+| Vercel | Vercel's MCP server admits only clients Vercel has reviewed; Koda is not reviewed | Vercel accepts Koda's CIMD client |
+| Postgres | no maintained vendor MCP server (the reference server is archived) | a maintained vendor server |
+| Bitbucket | no native connector in M6 and no vendor MCP for Bitbucket Cloud; `GitProvider 'bitbucket'` is hidden (L20) | a native forge connector |
+| Trello | no vendor MCP; the REST API needs a native connector | vendor MCP |
+| Dropbox | no verified vendor MCP; a native connector belongs to L13 knowledge sync, not M5 | L13 native connector |
+| Zoom | OAuth requires a reviewed Marketplace app; no DCR | vendor MCP with DCR |
+| WhatsApp | Cloud API needs Meta business verification and a public webhook for inbound messages | none planned |
+| Shopify | no vendor Admin MCP; Admin API needs a per-store custom app and a native connector | vendor Admin MCP |
+| YouTube | no vendor MCP; the Data API key reaches public metadata only, not transcripts | vendor MCP |
+| Webhooks | not an account: inbound webhooks are an automation trigger (L18) and outbound calls are the `web` tool (L08) | — (moves to Automations) |
+
+The six `recommended` entries become Notion, Linear, Sentry, Supabase, Cloudflare and Datadog
+(Vercel is cut).
+
+### 5.3 CIMD document and pre-registered clients
+
+- `KODA_CIMD_URL` = `https://ryan-mf-eloy.github.io/koda/oauth/client.json`, a constant in
+  `src/contracts`. It is served by the project's GitHub Pages from the repository folder
+  `site/oauth/client.json`, published by a Pages workflow; changes need a maintainer-reviewed PR. If
+  the project moves, the new URL is a new client id and old grants keep working until refresh fails.
+- Content: `{ "client_id": KODA_CIMD_URL, "client_name": "Koda", "client_uri":
+  "https://github.com/ryan-mf-eloy/koda", "logo_uri": "<same origin>/oauth/logo.png",
+  "redirect_uris": ["http://127.0.0.1/oauth/callback", "http://localhost/oauth/callback"],
+  "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+  "token_endpoint_auth_method": "none" }`.
+- It is a public client: anyone can present this client id. Protection comes from PKCE, the
+  loopback-only redirect and the user seeing the consent screen; Koda never claims otherwise.
+- The GitHub OAuth App and GitLab.com application are registered by the maintainers under the
+  project account; their ids are in the catalogue. No client secret is shipped anywhere.
+
+### 5.4 Multi-account model
+
+- Each account has its own credential (grant or secret ref) and its own client instance: one
+  octokit/gitbeaker instance or one MCP client connection per account. OAuth client registrations
+  (L15 `mcp_oauth_clients`) are shared per issuer; tokens never are.
+- Exactly one default per integration while any account exists (partial unique index). The first
+  account is the default; removing the default promotes the first `connected` account by
+  `connected_at`, else the oldest. Order: default first, then oldest (same as `lib/accounts.ts`).
+- An account is reachable by an agent only if the agent is in `integration_account_agents` for it
+  **and** the agent's `integration_grants.access` is not `off`.
+- Consistency (Core-enforced, same as the store's `grantAgent`/`revokeAgent`/`syncAccess`):
+  setting access from `off` to `read`/`write` adds the agent to the default account when it is on
+  none; setting `off` removes it from every account; an agent added to an account with access `off`
+  gets `read`.
+- Tool routing: an agent with one usable account calls tools unchanged. With two or more, Koda adds
+  an optional `account` argument (enum of handles) to that integration's tool schemas; omitted →
+  default account if usable, else the first usable in order. The argument is removed before the
+  call reaches the server.
+- Search matches account `name` and `handle` (served in `Integration.accounts`).
+
+### 5.5 Scopes and grants
+
+- `Integration.scopes` = catalogue scopes; `granted` = the scope policy (catalogue
+  `defaultEnabled` overridden by `integration_scope_policy`). A disabled scope removes its tools
+  (glob match on tool names) for every agent at once.
+- Enabling a scope whose `oauthScopes` some account lacks (per `granted_scopes`) marks those
+  accounts `expired` with reason `missing_scope`; the dialog opens in reconnect mode for the default
+  one; the new authorization requests the union of enabled scopes.
+- Access mapping: `read` exposes tools of enabled scopes with `access: 'read'`; `write` exposes all
+  enabled scopes' tools. Risk classes = L15 §5.7 ∪ the scope's `riskClasses`; `risky` scopes add
+  `send` at least. `askFirst = true` makes L09 return `ask` for every non-`read` tool call through
+  this integration by this agent; `askFirst = false` defers to the agent's mode.
+- Defaults: a newly allowed agent gets `read`, `askFirst = true`.
+
+### 5.6 Refresh, expiry and health
+
+- OAuth grants refresh per L15 §5.8. Device-flow GitLab tokens refresh at 80 % of lifetime.
+- Token and secret-URL accounts are probed (identity call, or MCP `ping` + `tools/list` when the
+  identity is `ask`) at most every 6 h while idle and on any 401/403.
+- `gh`/`glab` accounts read the token on each client creation (cached in memory 10 min); a non-zero
+  exit marks the account `expired` with `cli_logged_out`.
+- GitHub `X-GitHub-SSO: required` → `error` + `sso_required`, with the URL from the header shown as
+  the action; `checkAccount` clears it.
+
+### 5.7 Disconnect
+
+Per account, in order: stop its MCP connections and client instance; revoke per §5.2 (failures are
+logged as an activity row, never block); delete its secrets and grant row; delete its agent links
+and activity; reassign default (§5.4); emit `integration.account_removed`. Git profiles that point
+at it keep the id and show the "needs sign-in" warning (L20). When the last account goes, every
+`integration_grants` row of the integration becomes `off` (the UI's `syncAccess`). Disconnect all
+repeats this for each account.
+
+### 5.8 Identity
+
+`native`: GitHub `GET /user` (+ `/user/emails` primary when `email` is null), GitLab `GET /user`.
+`tool`: the catalogue names an MCP tool (e.g. a "whoami" tool) and a field map; the call uses the new
+grant only. `ask`: the success step asks for a name and handle (prefilled with the integration name
+and the host). Avatars are fetched once by the Core, size ≤ 256 KiB, stored as a blob.
+
+### 5.9 Activity log
+
+Every tool call routed through an account writes one row at start (`pending`) and updates it at the
+end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with params `{ title }`
+(the tool's title, else name) and an optional short `target` the tool result declares (e.g.
+`#412`); native connectors use specific keys (`integration.activity.pr_opened`, `…pushed`,
+`…review_submitted`, `…job_rerun`). System rows: `connected`, `refresh_failed`, `revoked`.
+
+### 5.10 Limits
+
+| Item | Value |
+| --- | --- |
+| Accounts per integration | 10 |
+| Concurrent connect flows | 1 per integration, 3 in total |
+| Device code polling | the service's `interval` (min 5 s), slowed by 5 s on `slow_down` |
+| Browser flow timeout | 10 min |
+| Activity shown in the drawer | 5 newest; full list paged by 50 |
+| Identity probe timeout | 15 s |
+
+## 6. Failure and recovery
+
+| Failure | User sees | Retry |
+| --- | --- | --- |
+| Browser closed / denied | dialog step 1 with "Sign-in was cancelled" / "denied" | user restarts |
+| Device code expired | "Code expired" + "Get a new code" | user |
+| Same account added twice | `integrations.account_exists` naming the handle | — |
+| Reconnect signed in as someone else | `integrations.account_mismatch` | user retries with the right account |
+| Refresh fails | account `expired`, row "Reconnect", side panel line, inbox item; runs needing it hold | after reconnect |
+| Gate-hidden entry | absent from the catalogue | next release |
+| Vendor MCP down | account stays `connected`; tool calls fail with `mcp.*`; row shows nothing until 3 consecutive failures, then `error` | automatic recovery on the next success |
+| Revocation fails on disconnect | account removed anyway; activity row `revoke_failed` with the link to revoke manually | — |
+| Vault unreadable (L03) | every account `error` with `secrets_unreadable`; recovery flow is L03's | — |
+
+## 7. Security
+
+| Threat | Control |
+| --- | --- |
+| Shipping secrets in an open-source binary | only public client ids ship; BYO secrets go to the vault |
+| Token theft through the renderer | tokens never cross the contract; views carry no credential fields |
+| Cross-account misuse by a prompt-injected agent | separate client instances; the `account` argument is limited to accounts the agent may use; L09 asks on non-read calls when `askFirst` |
+| Using a token outside its audience | MCP grants are resource-bound (L15); native tokens go only to their API host; push credentials via the L20 askpass channel only |
+| Impersonating Koda's client id | PKCE + loopback redirect; consent screen shows the redirect is local |
+| Remote device widening access | widening commands are `local-only` (§3.2) |
+| Telegram bridge strangers | paired user ids only; unpaired messages are dropped and counted |
+| Slack manifest over-scoping | the manifest requests only the scopes of the catalogue entry; the guide shows them |
+| Malicious avatars / remote content | avatars proxied once into blobs; no remote URL rendered |
+
+## 8. Performance
+
+- `integrations.list` is one query joining accounts and agent links: ≤ 20 ms for 100 entries and
+  200 accounts. Catalogue parsed once at boot (≤ 5 ms).
+- Identity probes and refreshes run off the request path; the UI updates from the change feed.
+- No polling for idle integrations except the 6-hourly probe, staggered by account id.
+
+## 9. UI mapping
+
+| UI | Source |
+| --- | --- |
+| `services.integrations.list()` | `integrations.list` |
+| `Integration.status` / `account` / `agentIds` / `connectedAt` | derived in the Core exactly as `features/integrations/lib/accounts.ts#summarize` (worst status; default "name · handle"; union; earliest) |
+| `IntegrationAccount.avatarUrl` | `koda-blob:` URL of the stored avatar |
+| `useIntegrations.connect(id, mode)` | `startConnect` + `connectFlow` stream (replaces `nextAccount` simulation) |
+| `disconnect`, `disconnectAccount`, `setDefaultAccount`, `grantAgents` | the matching commands |
+| `setAgentAccess`, `setAskFirst`, `access` map | `setAgentAccess`; the map comes from `get().grants` (replaces `buildAccess`) |
+| `toggleScope` | `setScopeEnabled` |
+| Activity section | `integrations.listActivity` (5 newest) |
+| Side panel "needs attention" | accounts with status ≠ `connected` |
+| Settings → Git account picker | accounts of `github`/`gitlab` (L20) |
+
+UI changes required:
+
+1. `Integration.auth` becomes `'oauth' | 'api-key' | 'local' | 'byo'`; the connect step shows a
+   method choice when more than one is available, a device-code panel (user code with copy,
+   "Open <host>"), a BYO form (client id, optional secret, guide link, Slack manifest copy), and a
+   base-URL field for GitHub Enterprise / GitLab self-managed / Datadog site.
+2. `IntegrationActivity.action` becomes `{ key, params }`, translated by the renderer.
+3. Success step: name and handle fields when identity is `ask`.
+4. Entries with `multiAccount: false` hide "Add account".
+5. Cut entries disappear from the desktop build; the mock transport may keep its fixtures.
+6. "Request it" opens the project's GitHub issue form in the browser (no RPC).
+
+## 10. Acceptance criteria
+
+1. The bundled catalogue validates against the Zod schema; every id in
+   `src/renderer/src/mocks/integrations.ts` appears either as an entry or in the cut table of this
+   document (test parses both lists).
+2. `integrations.list` returns summaries equal to `lib/accounts.ts#summarize` for the same accounts
+   (shared fixture test).
+3. Adding a second account with the same `external_id` fails with `integrations.account_exists`
+   and the just-minted token is revoked (fake AS records the revocation).
+4. Reconnect with a different identity fails with `integrations.account_mismatch`; the account keeps
+   its id, default flag and agent links on success.
+5. Removing the default account promotes the oldest `connected` account; the partial unique index
+   rejects two defaults.
+6. With two usable accounts, the agent's tool schema contains an `account` enum of exactly those
+   handles; the server never receives the `account` argument.
+7. An agent not linked to account B cannot route a call to B even if it names B
+   (`guardrail.denied`).
+8. Setting access `off` removes the agent from every account; setting `read` on an unlinked agent
+   links it to the default account.
+9. Disabling a scope removes its tools from the next model step for all agents; enabling a scope that
+   needs a missing OAuth scope marks the account `expired` with `missing_scope`.
+10. GitHub device flow against a fake server: polling respects `interval` and `slow_down`; the
+    token lands in the vault and the account identity comes from `/user`.
+11. `gh` reuse: the token is never written to the database or vault (DB and vault scan after
+    connect).
+12. Disconnect calls the revocation endpoint where the table says so, deletes the secret, and keeps
+    a Git profile's reference with its warning state.
+13. Activity rows are written `pending` then `success`/`failure` for each routed call, contain no
+    argument values marked secret, and are pruned to 500 per account.
+14. The catalogue verification test (manual CI job, network) fetches each `m5-verify` endpoint's
+    PRM/AS metadata or probe and asserts the documented auth path; a failing entry is marked
+    hidden in the release catalogue.
+15. Widening commands (`setAgentAccess` to `write`, `setScopeEnabled(true)`) with a `device:`
+    principal fail with `auth.forbidden`; narrowing ones succeed.
+
+## 11. Open contract additions
+
+1. L00 §4.1: ID prefix `iac_` (integration activity). `KODA_CIMD_URL` constant in `src/contracts`.
+2. L00 §4.6: change-feed topic `integration:<id>` for drawer-level updates.
+3. L08: tool results may declare `target` for the activity line; native forge tools report
+   `integrationAccountId` on `tool.completed`.
+4. L09: decision input includes `integration_grants` (access, askFirst) and the scope risk classes
+   (§5.5); widening/narrowing principal rule.
+5. L10: `Agent.tools` view is assembled from `integration_grants`.
+6. L12: built-in skills referenced by catalogue `skills` ship in the app bundle.
+7. L13: `KnowledgeSourceBrand` values `google-drive`, `dropbox`, `onedrive`, `sharepoint` are hidden
+   until a connector exists; `notion`, `confluence`, `github` use the accounts defined here.
+8. L18 / L19: Telegram bridge behaviour (pairing, inbound messages, outbound replies) and the
+   Webhooks entry moving to Automations.
+9. L03: Secure Form targets `integrations.startConnect.input`; vault refs owned by accounts are
+   deleted on disconnect.
+10. L29: Pages workflow publishing `site/oauth/client.json` and the catalogue verification job.
