@@ -125,7 +125,8 @@
   --ai-solid: #6c3fcf;
   --track: #b4b4bb;
   --effort-thumb-bg: #ffffff;
-  --effort-thumb-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.12);
+  --effort-thumb-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.12);
 
   --diff-add-bg: rgb(22 163 74 / 0.1);
   --diff-add-strong: rgb(22 163 74 / 0.22);

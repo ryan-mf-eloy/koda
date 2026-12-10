@@ -242,7 +242,9 @@ export function ModelSelect({
               ))}
             </Command.List>
           </Command>
-          {footer ? <div className="shrink-0 border-t border-line px-3 py-2.5">{footer}</div> : null}
+          {footer ? (
+            <div className="shrink-0 border-t border-line px-3 py-2.5">{footer}</div>
+          ) : null}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
