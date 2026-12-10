@@ -135,7 +135,8 @@
   --row-height: 28px;
 }
 
-@theme {
+/* `inline` so utilities read the raw token and re-theme inside a nested [data-theme]. */
+@theme inline {
   /* Reset Tailwind palettes: only tokens are allowed. */
   --color-*: initial;
 
@@ -186,7 +187,9 @@
   --color-diff-add-strong: var(--diff-add-strong);
   --color-diff-del: var(--diff-del-bg);
   --color-diff-del-strong: var(--diff-del-strong);
+}
 
+@theme {
   /* Typography */
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono:

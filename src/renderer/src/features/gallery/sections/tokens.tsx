@@ -46,8 +46,8 @@ function Tokens() {
               <div
                 className="size-12 rounded-md border"
                 style={{
-                  background: `var(--color-${name}-soft)`,
-                  borderColor: `var(--color-${name}-line)`,
+                  background: `color-mix(in oklab, var(--${name}) var(--tint-soft), transparent)`,
+                  borderColor: `color-mix(in oklab, var(--${name}) var(--tint-line), transparent)`,
                 }}
               />
             </div>

@@ -1,3 +1,5 @@
+import blocksEn from '@/features/chat/components/blocks/i18n/en.json';
+import blocksPtBR from '@/features/chat/components/blocks/i18n/pt-BR.json';
 import { features } from './registry';
 
 /** Flattens nested translation objects into dotted keys. */
@@ -20,4 +22,8 @@ describe('feature registry', () => {
       expect(keysOf(feature.locales['pt-BR']).sort()).toEqual(keysOf(feature.locales.en).sort());
     },
   );
+
+  it('chat blocks have the same keys in every locale', () => {
+    expect(keysOf(blocksPtBR).sort()).toEqual(keysOf(blocksEn).sort());
+  });
 });
