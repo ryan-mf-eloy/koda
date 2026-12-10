@@ -38,7 +38,9 @@ export function MoodStrip({ spec, value, onChange, columns = 8, className }: Moo
           )}
         >
           <Mascot spec={spec} mood={mood} size="md" animated={value === mood} />
-          <span className="w-full truncate text-center text-2xs">{t(`common:mood.${mood}`)}</span>
+          <span className="w-full text-center text-2xs leading-tight text-balance break-words">
+            {t(`common:mood.${mood}`)}
+          </span>
         </button>
       ))}
     </div>

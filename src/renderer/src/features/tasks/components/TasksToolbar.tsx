@@ -40,7 +40,7 @@ export function TasksToolbar({ tasks, agents }: TasksToolbarProps) {
           placeholder={t('toolbar.search')}
           aria-label={t('toolbar.search')}
           size="sm"
-          containerClassName="w-56"
+          containerClassName="w-56 min-w-28 shrink"
         />
         <span className="mx-1 h-4 w-px bg-line" aria-hidden />
         {filterKeys.map((key) => (
@@ -78,7 +78,11 @@ export function TasksToolbar({ tasks, agents }: TasksToolbarProps) {
           size="sm"
           checked={view.showClosed}
           onCheckedChange={view.setShowClosed}
-          label={<span className="text-xs text-fg-secondary">{t('toolbar.showClosed')}</span>}
+          label={
+            <span className="text-xs whitespace-nowrap text-fg-secondary">
+              {t('toolbar.showClosed')}
+            </span>
+          }
         />
       </PageToolbar>
 

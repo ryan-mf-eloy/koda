@@ -61,7 +61,13 @@ export function IdentitySection() {
               {t('identity.shuffle')}
             </Button>
           </div>
-          <MoodStrip spec={draft.mascot} value={mood} onChange={setMood} columns={4} className="p-2" />
+          <MoodStrip
+            spec={draft.mascot}
+            value={mood}
+            onChange={setMood}
+            columns={4}
+            className="p-2"
+          />
         </div>
         <MascotPicker
           className="rounded-xl border border-line bg-surface p-4 [&>div:first-child]:hidden"

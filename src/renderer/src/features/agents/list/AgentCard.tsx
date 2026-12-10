@@ -95,7 +95,7 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
           <Link to={`/agents/${agent.id}?section=identity`}>{t('actions.configure')}</Link>
         </Button>
         {agent.workingCount > 0 ? (
-          <span className="ml-auto pr-2 text-xs text-fg-muted tabular">
+          <span className="ml-auto min-w-0 truncate pr-2 text-xs text-fg-muted tabular">
             {t('list.working', { count: agent.workingCount })}
           </span>
         ) : null}

@@ -29,7 +29,7 @@ export function TaskList({ tasks, agents, agentOrder, selectedId, onOpen }: Task
   const groups = groupTasks(tasks, groupBy, agentOrder);
 
   return (
-    <div className="px-4 pt-2 pb-6" role="list" aria-label={t('view.list')}>
+    <div className="@container px-4 pt-2 pb-6" role="list" aria-label={t('view.list')}>
       <div
         className={cn(
           listGrid,
@@ -40,7 +40,7 @@ export function TaskList({ tasks, agents, agentOrder, selectedId, onOpen }: Task
         <span />
         <span>{t('columns.key')}</span>
         <span>{t('columns.title')}</span>
-        <span>{t('fields.labels')}</span>
+        <span className="hidden @2xl:block">{t('fields.labels')}</span>
         <span>{t('fields.assignee')}</span>
         <span>{t('fields.priority')}</span>
         <span className="text-right">{t('columns.updated')}</span>
