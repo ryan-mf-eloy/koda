@@ -6,6 +6,15 @@ tasks, schedule automations, review their code and watch what they cost — all 
 > **Status:** early. The interface is complete and runs on mock data. Agent execution, providers and
 > integrations are the next phase.
 
+## Screenshots
+
+|                                                               |                                                          |
+| ------------------------------------------------------------- | -------------------------------------------------------- |
+| ![Channel chat](docs/screenshots/chat-channel-dark.png)       | ![Rich chat blocks](docs/screenshots/chat-rich-dark.png) |
+| ![Tasks board, light theme](docs/screenshots/tasks-light.png) | ![Pull request](docs/screenshots/code-pull-dark.png)     |
+
+More in [`docs/screenshots/`](docs/screenshots).
+
 ## Run it
 
 ```bash
