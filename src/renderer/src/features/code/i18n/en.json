@@ -264,14 +264,14 @@
       "changes-requested": "Changes requested",
       "failing_one": "{{count}} check failing",
       "failing_other": "{{count}} checks failing",
-      "pending": "Checks running",
+      "pending": "Waiting on checks or review",
       "ready": "Ready to merge"
     },
     "description": {
       "closed": "This pull request was closed.",
       "changes-requested": "A reviewer asked for changes. Address them before merging.",
       "failing": "Fix the failing checks or re-run them before merging.",
-      "pending": "Merging unlocks when every check finishes.",
+      "pending": "Merging unlocks when every check finishes and a reviewer approves.",
       "ready": "Approved, all checks passed, no conflicts with {{branch}}."
     },
     "mergedInto": "Into {{branch}} with {{method}}",

@@ -264,14 +264,14 @@
       "changes-requested": "Alterações solicitadas",
       "failing_one": "{{count}} verificação falhando",
       "failing_other": "{{count}} verificações falhando",
-      "pending": "Verificações em andamento",
+      "pending": "Aguardando verificações ou revisão",
       "ready": "Pronto para mesclar"
     },
     "description": {
       "closed": "Este pull request foi fechado.",
       "changes-requested": "Um revisor pediu alterações. Resolva antes de mesclar.",
       "failing": "Corrija as verificações que falharam ou rode de novo antes de mesclar.",
-      "pending": "A mesclagem libera quando todas as verificações terminarem.",
+      "pending": "A mesclagem libera quando as verificações terminarem e um revisor aprovar.",
       "ready": "Aprovado, verificações ok e sem conflitos com {{branch}}."
     },
     "mergedInto": "Em {{branch}} com {{method}}",

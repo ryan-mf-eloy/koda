@@ -51,6 +51,7 @@ export function mergeState(pr: MergeInput): MergeState {
   const summary = summarizeChecks(pr.checks);
   if (summary.failed > 0) return 'failing';
   if (summary.running > 0 || pr.state === 'draft') return 'pending';
+  if (pr.reviewDecision === 'review-required') return 'pending';
   return 'ready';
 }
 
