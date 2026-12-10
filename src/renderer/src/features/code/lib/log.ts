@@ -5,6 +5,8 @@ export type LogTone = 'error' | 'success' | 'warning' | 'command' | 'muted' | 'p
 export function classifyLogLine(line: string): LogTone {
   const text = line.trim();
   if (!text) return 'plain';
+  // A `> 16 |` source pointer marks the failing line, so it is an error, not a command.
+  if (/^>\s*\d+ \|/.test(text)) return 'error';
   if (text.startsWith('$ ') || text.startsWith('> ')) return 'command';
   if (/^(✘|✗|×|FAIL\b)|\bError\b|Error:|AssertionError|ENOENT|\bfailed\b|^>\s*\d+ \|/.test(text))
     return 'error';
