@@ -105,7 +105,7 @@ test.describe('agents', () => {
     const next = main(page).getByRole('button', { name: 'Next', exact: true });
 
     await main(page).getByRole('button', { name: 'PR reviewer', exact: true }).click();
-    await main(page).getByRole('button', { name: 'Generate' }).click();
+    await main(page).getByRole('textbox', { name: 'Commit message' }).fill('Summarize handoff');
     await expect(
       main(page).getByRole('heading', { level: 2, name: 'Give it an identity' }),
     ).toBeVisible();
@@ -289,7 +289,7 @@ test.describe('code', () => {
 
     const stageAll = main(page).getByRole('button', { name: 'Stage all files' });
     if (await stageAll.isVisible()) await stageAll.click();
-    await main(page).getByRole('button', { name: 'Generate' }).click();
+    await main(page).getByRole('textbox', { name: 'Commit message' }).fill('Summarize handoff');
     await main(page)
       .getByRole('button', { name: /^Commit \d/ })
       .click();
