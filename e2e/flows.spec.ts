@@ -302,6 +302,35 @@ test.describe('code', () => {
   });
 });
 
+test.describe('git profiles', () => {
+  test('adds a profile in settings and a project commits as it', async ({ page }) => {
+    await page.goto('/#/settings/git');
+    await main(page).getByRole('button', { name: 'Add profile' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Add profile' });
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Side project');
+    await dialog.getByRole('textbox', { name: 'Author name' }).fill('Maya Side');
+    await dialog.getByRole('textbox', { name: 'Author email' }).fill('maya@side.dev');
+    await dialog.getByRole('button', { name: 'Add profile' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(main(page).getByText('Side project')).toBeVisible();
+
+    // Same document: the profile lives in memory, so move with the hash, not a reload.
+    await page.evaluate(() => {
+      window.location.hash = '#/code/acme-web/changes/wt-checkout';
+    });
+    await expect(main(page).getByText('Committing as Maya Costa')).toBeVisible();
+    await main(page)
+      .getByRole('button', { name: /change Git profile/ })
+      .first()
+      .click();
+    await page.getByRole('menuitemradio', { name: /Side project/ }).click();
+
+    await expect(main(page).getByText('Committing as Maya Side')).toBeVisible();
+    await expect(page.getByText('acme/web now uses Side project')).toBeVisible();
+  });
+});
+
 test.describe('tasks', () => {
   test('moves a task with its "Move to" menu', async ({ page }) => {
     await page.goto('/#/tasks');

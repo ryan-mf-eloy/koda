@@ -21,7 +21,7 @@
     "shortcuts": "Atalhos de teclado. Clique em um atalho para gravar outro.",
     "providers": "Provedores de modelos conectados ao Koda.",
     "integrations": "Apps e serviços que seus agentes podem usar.",
-    "git": "Branches, commits e pull requests criados pelos seus agentes.",
+    "git": "Perfis, branches, commits e pull requests dos seus agentes.",
     "privacy": "O que o Koda guarda e o que sai da sua máquina.",
     "about": "Versão, atualizações e quem faz o Koda."
   },
@@ -39,6 +39,7 @@
     "delivery": "Entrega",
     "providers": "Provedores",
     "integrations": "Integrações",
+    "profiles": "Perfis",
     "branches": "Branches",
     "commits": "Commits",
     "pullRequests": "Pull requests",
@@ -156,6 +157,10 @@
       "label": "Integrações conectadas",
       "description": "Ferramentas que seus agentes podem acessar."
     },
+    "gitProfiles": {
+      "label": "Perfis do Git",
+      "description": "Cada perfil define quem assina o trabalho: a conta do GitHub, GitLab ou Bitbucket, nome e e-mail do autor e chave de assinatura."
+    },
     "branchPrefix": {
       "label": "Prefixo padrão de branch",
       "description": "Adicionado às branches que seus agentes criam."
@@ -167,14 +172,6 @@
     "worktreePath": {
       "label": "Criar worktrees em",
       "description": "Pasta para worktrees lado a lado."
-    },
-    "commitAuthor": {
-      "label": "Autor dos commits",
-      "description": "Nome e e-mail nos commits feitos no Koda."
-    },
-    "signCommits": {
-      "label": "Assinar commits",
-      "description": "Assina os commits com sua chave SSH ou GPG."
     },
     "coAuthor": {
       "label": "Agente como coautor",
@@ -274,8 +271,6 @@
       "15m": "A cada 15 minutos",
       "60m": "A cada hora"
     },
-    "authorName": "Nome",
-    "authorEmail": "E-mail",
     "collected": {
       "crashes": "Relatórios de falhas e mensagens de erro",
       "performance": "Tempo de abertura e de carregamento das telas",
@@ -438,5 +433,86 @@
     "themeLight": "Mudar para o tema claro",
     "themeSystem": "Usar o tema do sistema",
     "language": "Trocar idioma (Português ↔ English)"
+  },
+  "profiles": {
+    "intro": "Cada projeto escolhe o perfil com que seus agentes fazem commits, push e abrem pull requests. Projetos sem escolha usam o padrão.",
+    "add": "Adicionar perfil",
+    "empty": "Nenhum perfil ainda. Adicione um para que seus agentes saibam como assinar os commits.",
+    "default": "Padrão",
+    "projects_zero": "Nenhum projeto",
+    "projects_one": "{{count}} projeto",
+    "projects_other": "{{count}} projetos",
+    "signed": "Assinado · {{kind}}",
+    "localOnly": "Só local",
+    "menu": "Mais ações para {{label}}",
+    "makeDefault": "Tornar padrão",
+    "duplicate": "Duplicar",
+    "remove": "Remover",
+    "copy": "cópia",
+    "problem": {
+      "expired": "A conta do {{service}} precisa entrar de novo.",
+      "error": "O {{service}} recusou esta conta.",
+      "missing": "Esta conta não está mais conectada ao {{service}}."
+    },
+    "signInAgain": "Entrar de novo",
+    "services": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "bitbucket": "Bitbucket",
+      "local": "Só local"
+    },
+    "signingKinds": {
+      "none": "Nenhuma",
+      "ssh": "SSH",
+      "gpg": "GPG"
+    },
+    "dialog": {
+      "addTitle": "Adicionar perfil",
+      "editTitle": "Editar perfil",
+      "description": "A conta e a identidade que os agentes usam nos projetos que escolhem este perfil.",
+      "label": "Nome",
+      "labelPlaceholder": "Acme — trabalho",
+      "service": "Serviço",
+      "account": "Conta",
+      "noAccounts": "Nenhuma conta do {{service}} conectada ainda.",
+      "connect": "Conectar uma conta",
+      "localHint": "Só commits. Os agentes não fazem push nem abrem pull requests com ele.",
+      "authorName": "Nome do autor",
+      "authorEmail": "E-mail do autor",
+      "signing": "Assinatura",
+      "sshKey": "Chave SSH",
+      "gpgKey": "ID da chave GPG",
+      "sshPlaceholder": "SHA256:… ou ~/.ssh/id_ed25519.pub",
+      "gpgPlaceholder": "3AA5 C343 7156 7BD2",
+      "save": "Salvar perfil",
+      "create": "Adicionar perfil"
+    },
+    "errors": {
+      "label": "Dê um nome ao perfil.",
+      "label-taken": "Outro perfil já tem este nome.",
+      "name": "Informe o nome do autor.",
+      "email": "Informe um e-mail válido.",
+      "account": "Escolha uma conta.",
+      "key": "Informe a chave."
+    },
+    "removeDialog": {
+      "title": "Remover “{{label}}”?",
+      "description": "Os agentes deixam de usar este perfil.",
+      "move_one": "O projeto dele passa para",
+      "move_other": "Os {{count}} projetos dele passam para",
+      "newDefault": "Novo perfil padrão",
+      "newDefaultHint": "Os projetos que usavam “{{label}}” passam para ele.",
+      "last": "É o seu único perfil. Os projetos ficam sem perfil até você adicionar outro.",
+      "confirm": "Remover perfil"
+    },
+    "toasts": {
+      "removed": "Perfil “{{label}}” removido",
+      "defaultChanged": "“{{label}}” agora é o perfil padrão"
+    },
+    "usedByAccount": "{{account}}: usada por {{labels}}",
+    "accountStatus": {
+      "expired": "precisa entrar de novo",
+      "error": "recusada"
+    }
   }
 }

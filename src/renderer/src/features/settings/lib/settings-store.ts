@@ -17,9 +17,6 @@ export interface SettingsValues {
   dndTo: string;
   badge: boolean;
   branchPrefix: string;
-  authorName: string;
-  authorEmail: string;
-  signCommits: boolean;
   autoFetch: 'off' | '5m' | '15m' | '60m';
   worktreePath: string;
   draftPrs: boolean;
@@ -43,9 +40,6 @@ export const settingsDefaults: SettingsValues = {
   dndTo: '08:00',
   badge: true,
   branchPrefix: 'koda/',
-  authorName: 'Maya Costa',
-  authorEmail: 'maya@acme.dev',
-  signCommits: false,
   autoFetch: '15m',
   worktreePath: '~/Koda/worktrees',
   draftPrs: true,

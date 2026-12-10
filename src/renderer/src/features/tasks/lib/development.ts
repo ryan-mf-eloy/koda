@@ -24,6 +24,7 @@ export const simulatedTriggers: WorkflowTrigger[] = [
   'pr-opened',
   'review-requested',
   'changes-requested',
+  'pr-approved',
   'pr-merged',
   'checks-failed',
 ];
@@ -41,8 +42,9 @@ export function upcomingTriggers(development: TaskDevelopment | undefined): Work
       return ['pr-opened', 'review-requested'];
     case 'open':
     case 'changes-requested':
-      return ['review-requested', 'pr-merged'];
+      return ['review-requested', 'pr-approved', 'pr-merged'];
     case 'review-requested':
+      return ['pr-approved', 'pr-merged'];
     case 'approved':
       return ['pr-merged'];
     default:
@@ -111,6 +113,8 @@ export function simulateDevelopment(
       return { ...development, branch, pull: { ...pull, stage: 'review-requested' } };
     case 'changes-requested':
       return { ...development, branch, pull: { ...pull, stage: 'changes-requested' } };
+    case 'pr-approved':
+      return { ...development, branch, pull: { ...pull, stage: 'approved', checks: 'passing' } };
     case 'checks-failed':
       return { ...development, branch, pull: { ...pull, checks: 'failing' } };
     case 'pr-merged':

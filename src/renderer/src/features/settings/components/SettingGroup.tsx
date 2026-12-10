@@ -8,6 +8,8 @@ export interface SettingGroupProps {
   id: string;
   /** Optional line under the title. */
   description?: ReactNode;
+  /** A button at the end of the title line (e.g. "Add profile"). */
+  action?: ReactNode;
   /** Danger zone styling. */
   tone?: 'default' | 'danger';
   children: ReactNode;
@@ -18,6 +20,7 @@ export interface SettingGroupProps {
 export function SettingGroup({
   id,
   description,
+  action,
   tone = 'default',
   children,
   className,
@@ -31,14 +34,17 @@ export function SettingGroup({
       className={cn('flex flex-col gap-2', className)}
       aria-labelledby={`settings-group-${id}`}
     >
-      <div className="flex flex-col gap-0.5 px-1">
-        <h3
-          id={`settings-group-${id}`}
-          className={cn('text-xs font-medium text-fg-muted', tone === 'danger' && 'text-danger')}
-        >
-          {t(`groups.${id}`)}
-        </h3>
-        {description ? <p className="text-xs text-fg-muted">{description}</p> : null}
+      <div className="flex items-end gap-3 px-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h3
+            id={`settings-group-${id}`}
+            className={cn('text-xs font-medium text-fg-muted', tone === 'danger' && 'text-danger')}
+          >
+            {t(`groups.${id}`)}
+          </h3>
+          {description ? <p className="text-xs text-fg-muted">{description}</p> : null}
+        </div>
+        {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
       </div>
       <div
         className={cn(

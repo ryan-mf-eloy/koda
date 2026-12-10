@@ -18,6 +18,7 @@ import type {
   Pipeline,
   Provider,
   PullRequest,
+  GitProfile,
   Repo,
   ReportRange,
   Shortcut,
@@ -113,6 +114,8 @@ export interface KodaServices {
     hosts(): Promise<Host[]>;
     repos(): Promise<Repo[]>;
     repo(id: ID): Promise<Repo | undefined>;
+    /** The user's Git profiles; one is the default. */
+    gitProfiles(): Promise<GitProfile[]>;
     sourceControl(worktreeId: ID): Promise<SourceControlState | undefined>;
     pullRequests(repoId: ID): Promise<PullRequest[]>;
     pullRequest(repoId: ID, number: number): Promise<PullRequest | undefined>;

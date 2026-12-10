@@ -41,6 +41,7 @@ export const triggerGroups: { source: 'agent' | 'git'; triggers: WorkflowTrigger
       'pr-opened',
       'review-requested',
       'changes-requested',
+      'pr-approved',
       'checks-failed',
       'pr-merged',
       'pr-closed',

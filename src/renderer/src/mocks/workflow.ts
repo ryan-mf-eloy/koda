@@ -52,6 +52,7 @@ export const taskWorkflow: TaskWorkflow = {
     { trigger: 'pr-opened', stateId: 'in-review' },
     { trigger: 'review-requested', stateId: 'in-review' },
     { trigger: 'changes-requested', stateId: 'in-progress' },
+    { trigger: 'pr-approved', stateId: null },
     { trigger: 'checks-failed', stateId: null },
     { trigger: 'pr-merged', stateId: 'staging' },
     { trigger: 'pr-closed', stateId: 'cancelled' },

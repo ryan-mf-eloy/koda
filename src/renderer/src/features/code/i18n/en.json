@@ -27,6 +27,20 @@
     "worktrees": "Worktrees",
     "primary": "primary"
   },
+  "profile": {
+    "title": "Agents in this project work as",
+    "change": "change Git profile",
+    "default": "Default",
+    "add": "Add a Git profile",
+    "useDefault": "Use the default profile",
+    "manage": "Manage profiles",
+    "blocked": "{{service}} account — this project is on {{host}}",
+    "nowUses": "{{project}} now uses {{label}}",
+    "nowFollows": "{{project}} now follows the default profile, {{label}}",
+    "committingAs": "Committing as {{name}}",
+    "signed": "Signed",
+    "openingAs": "Opening as {{handle}}"
+  },
   "notFound": {
     "title": "Project not found",
     "description": "It may have been removed, or it lives on a host that is offline.",

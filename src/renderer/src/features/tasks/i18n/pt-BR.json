@@ -242,6 +242,7 @@
     "pr-opened": "o pull request for aberto",
     "review-requested": "uma revisão for solicitada",
     "changes-requested": "mudanças forem solicitadas",
+    "pr-approved": "o pull request for aprovado",
     "checks-failed": "as verificações falharem",
     "pr-merged": "o pull request for mesclado",
     "pr-closed": "o pull request for fechado"
@@ -256,6 +257,7 @@
     "pr-opened": "pull request aberto",
     "review-requested": "revisão solicitada",
     "changes-requested": "mudanças solicitadas",
+    "pr-approved": "pull request aprovado",
     "checks-failed": "verificações falharam",
     "pr-merged": "pull request mesclado",
     "pr-closed": "pull request fechado"

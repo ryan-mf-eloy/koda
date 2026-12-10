@@ -7,6 +7,7 @@ import { Button, EmptyState, Page, PageHeader, Skeleton } from '@/design-system/
 import { services, useResource } from '@/services';
 import { useRepo } from '../hooks/use-repo';
 import { CodeTabs, type CodeTab } from './CodeTabs';
+import { GitProfileButton } from './GitProfileButton';
 import { HostChip } from './HostChip';
 import { WorktreeSwitcher } from './WorktreeSwitcher';
 
@@ -14,12 +15,12 @@ export interface CodeFrameProps {
   repoId: string;
   tab: CodeTab;
   worktreeId?: string;
-  /** Extra buttons in the header, before the host chip. */
+  /** Extra buttons in the header, before the Git profile and the host chip. */
   actions?: ReactNode;
   children: ReactNode;
 }
 
-/** The project header every Code route shares: repo, host, worktree switcher and tabs. */
+/** The project header every Code route shares: repo, Git profile, host, worktree switcher and tabs. */
 export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFrameProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
@@ -66,6 +67,7 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
           repo && worktree ? (
             <>
               {actions}
+              <GitProfileButton repo={repo} />
               <span className="hidden @3xl/code:flex">
                 <HostChip
                   host={repo.host}

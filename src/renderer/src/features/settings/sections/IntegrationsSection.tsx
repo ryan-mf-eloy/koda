@@ -1,13 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { BrandIcon } from '@/design-system/brands';
 import { services, useResource } from '@/services';
+import { useGitProfiles } from '@/shared/git-profiles';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SummaryList } from '../components/SummaryList';
+import { profilesUsingAccount } from '../lib/git-profile-view';
 
 export function IntegrationsSection() {
   const { t } = useTranslation('settings');
   const integrations = useResource(() => services.integrations.list(), []);
+  const { profiles } = useGitProfiles();
   const items = integrations.data
     ?.filter((i) => i.status !== 'available')
     .map((i) => ({
@@ -15,6 +18,13 @@ export function IntegrationsSection() {
       icon: <BrandIcon brand={i.brand} label={null} />,
       name: i.name,
       detail: i.account,
+      // Accounts that Git profiles act through say which ones.
+      notes: i.accounts.flatMap((account) => {
+        const labels = profilesUsingAccount(profiles, i.id, account.id);
+        return labels.length
+          ? [t('profiles.usedByAccount', { account: account.name, labels: labels.join(', ') })]
+          : [];
+      }),
       status:
         i.status === 'connected'
           ? { tone: 'success' as const, label: t('common:status.connected') }

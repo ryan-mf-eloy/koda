@@ -9,6 +9,7 @@ import {
   Pin,
   PinOff,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MenuItem, MenuSeparator, MenuSub, toast } from '@/design-system/primitives';
 import { canDrop } from '../lib/sidebar-model';
@@ -26,12 +27,14 @@ export interface RowMenuProps {
   sectionId: string;
   /** Conversation rows get read/mute/pin; others only move, open and archive. */
   unread?: number;
+  /** Row-specific items shown first, before moving and opening. */
+  leading?: ReactNode;
 }
 
 const icon = { strokeWidth: 1.75 } as const;
 
 /** Actions shared by the row ⋯ menu and its context menu. */
-export function RowMenu({ rowKey, itemRef, name, href, sectionId, unread }: RowMenuProps) {
+export function RowMenu({ rowKey, itemRef, name, href, sectionId, unread, leading }: RowMenuProps) {
   const { t } = useTranslation('sidebar');
   const { openInNewTab } = useSidebarNav();
   const sections = useSidebarStore((state) => state.sections) ?? [];
@@ -71,6 +74,12 @@ export function RowMenu({ rowKey, itemRef, name, href, sectionId, unread }: RowM
           >
             {muted ? t('row.unmute') : t('row.mute')}
           </MenuItem>
+          <MenuSeparator />
+        </>
+      ) : null}
+      {leading ? (
+        <>
+          {leading}
           <MenuSeparator />
         </>
       ) : null}

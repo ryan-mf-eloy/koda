@@ -1,0 +1,60 @@
+import { ChevronsUpDown, UserRoundPlus } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
+import type { Repo } from '@/domain';
+import { useRepoGitProfile } from '@/shared/git-profiles';
+import { GitProfileMenu } from '../shared/GitProfileMenu';
+import { GitProviderMark } from '@/design-system/brands';
+
+export interface CommitIdentityProps {
+  repo: Repo;
+}
+
+const row =
+  'flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs text-fg-secondary transition-colors duration-(--duration-fast) hover:bg-hover hover:text-fg';
+
+/** "Committing as …" above the commit button; opens the project's Git profile picker. */
+export function CommitIdentity({ repo }: CommitIdentityProps) {
+  const { t } = useTranslation('code');
+  const navigate = useNavigate();
+  const { profile } = useRepoGitProfile(repo);
+
+  if (!profile) {
+    return (
+      <button type="button" className={row} onClick={() => navigate('/settings/git')}>
+        <UserRoundPlus aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0" />
+        <span className="truncate">{t('profile.add')}</span>
+      </button>
+    );
+  }
+
+  return (
+    <GitProfileMenu
+      repo={repo}
+      side="top"
+      align="start"
+      trigger={
+        <button type="button" className={row}>
+          <GitProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate">
+              {t('profile.committingAs', { name: profile.authorName })}
+            </span>
+            <span className="flex min-w-0 items-center gap-1 text-fg-muted">
+              <span className="truncate">&lt;{profile.authorEmail}&gt;</span>
+              {profile.signing.kind !== 'none' ? (
+                <span className="shrink-0">· {t('profile.signed')}</span>
+              ) : null}
+            </span>
+          </span>
+          <span className="sr-only">, {t('profile.change')}</span>
+          <ChevronsUpDown
+            aria-hidden
+            strokeWidth={1.75}
+            className="size-3.5 shrink-0 text-fg-muted"
+          />
+        </button>
+      }
+    />
+  );
+}

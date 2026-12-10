@@ -142,5 +142,15 @@
       "done": "Concluído",
       "failed": "Falhou"
     }
+  },
+  "gitProfile": {
+    "label": "Perfil de Git",
+    "default": "Padrão",
+    "useDefault": "Usar o perfil padrão",
+    "manage": "Gerenciar perfis…",
+    "add": "Adicionar perfil de Git…",
+    "blocked": "Conta do {{service}} — este projeto está no {{host}}",
+    "nowUses": "{{project}} agora usa {{label}}",
+    "nowFollows": "{{project}} agora segue o perfil padrão, {{label}}"
   }
 }
