@@ -1,4 +1,4 @@
-# Koda
+# Contributing to Koda
 
 Open source desktop app (Electron, macOS + Windows) for working with a team of AI agents.
 **Current phase: UI only.** Every screen runs on mock data; there is no real AI, git or network code yet.

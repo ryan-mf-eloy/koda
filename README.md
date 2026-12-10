@@ -33,7 +33,7 @@ pnpm e2e          # end-to-end smoke tests
 pnpm screenshots  # capture every screen for visual review
 ```
 
-Start with [CLAUDE.md](./CLAUDE.md) for the project rules, then [docs/](./docs) for the product spec,
+Start with [CONTRIBUTING.md](./CONTRIBUTING.md) for the project rules, then [docs/](./docs) for the product spec,
 design system and architecture.
 
 ## License
