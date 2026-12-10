@@ -55,7 +55,7 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
           <span className="line-clamp-2 text-sm text-fg-secondary">{agent.description}</span>
           <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs text-fg-muted">
             <AgentModelIcon modelId={agent.modelId} providerId={agent.providerId} />
-            <span className="min-w-0 truncate">{modelName ?? agent.modelId}</span>
+            <span className="min-w-12 truncate">{modelName ?? agent.modelId}</span>
             <span aria-hidden>·</span>
             {paused ? (
               <span className="shrink-0">{t('list.paused')}</span>
@@ -64,14 +64,6 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
                 {t(`common:mood.${agent.mood}`)}
               </Badge>
             )}
-            {agent.workingCount > 0 && !paused ? (
-              <>
-                <span aria-hidden>·</span>
-                <span className="shrink-0 tabular">
-                  {t('list.working', { count: agent.workingCount })}
-                </span>
-              </>
-            ) : null}
           </span>
         </span>
       </Link>

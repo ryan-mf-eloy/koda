@@ -19,7 +19,8 @@ export const walkthroughVideo: MessageBlock = {
   url: 'https://acme.com/videos/checkout-v2',
   site: 'Acme',
   title: 'Checkout v2 in 90 seconds',
-  description: 'A quick tour of the new pricing page and the one-tap checkout, recorded on staging.',
+  description:
+    'A quick tour of the new pricing page and the one-tap checkout, recorded on staging.',
   image: videoPoster({ hue: 265, pattern: 'stack', kicker: 'Product tour', title: 'Checkout v2' }),
   imageAlt: 'Poster of the checkout v2 tour',
   favicon: favicon('A', 265),
@@ -308,7 +309,12 @@ const gallery: MessageBlock = {
   images: [
     {
       id: 'g-video',
-      src: videoPoster({ hue: 265, pattern: 'stack', kicker: 'Screen recording', title: 'Checkout' }),
+      src: videoPoster({
+        hue: 265,
+        pattern: 'stack',
+        kicker: 'Screen recording',
+        title: 'Checkout',
+      }),
       alt: 'Screen recording of a full checkout on staging',
       width: 1280,
       height: 720,

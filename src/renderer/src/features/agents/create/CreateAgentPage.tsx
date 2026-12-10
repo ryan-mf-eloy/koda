@@ -95,7 +95,7 @@ export function CreateAgentPage() {
     <Page className="relative">
       <PageHeader
         title={t('create.title')}
-        icon={<Sparkles strokeWidth={1.75} />}
+        icon={<Bot strokeWidth={1.75} />}
         actions={
           <IconButton label={t('common:actions.close')} onClick={() => navigate('/agents')}>
             <X strokeWidth={1.75} />

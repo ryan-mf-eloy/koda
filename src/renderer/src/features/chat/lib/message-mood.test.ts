@@ -31,9 +31,9 @@ describe('messageMood', () => {
 
   it('waits on an unanswered decision, relaxes once answered', () => {
     expect(messageMood(message([decision]), false, 'idle')).toBe('waiting');
-    expect(
-      messageMood(message([{ ...decision, resolvedOptionId: 'yes' }]), false, 'idle'),
-    ).toBe('idle');
+    expect(messageMood(message([{ ...decision, resolvedOptionId: 'yes' }]), false, 'idle')).toBe(
+      'idle',
+    );
   });
 
   it('looks troubled after reporting an error', () => {

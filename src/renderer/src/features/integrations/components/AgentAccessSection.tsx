@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Integration } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { SegmentedControl, Switch } from '@/design-system/primitives';
-import { cn } from '@/shared/lib/cn';
 import { useIntegrations, type AgentAccessLevel } from '../store';
 import { DrawerSection } from './DrawerSection';
 
@@ -40,7 +39,7 @@ export function AgentAccessSection({ integration, agents }: AgentAccessSectionPr
                   animated={false}
                   label={null}
                 />
-                <span className={cn('flex min-w-0 flex-1 flex-col', off && 'opacity-60')}>
+                <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-medium">{agent.name}</span>
                   <span className="truncate text-xs text-fg-muted">{agent.role}</span>
                 </span>

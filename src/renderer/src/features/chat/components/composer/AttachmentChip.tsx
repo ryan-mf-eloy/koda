@@ -22,7 +22,7 @@ function iconFor(mime: string) {
 export function AttachmentChip({ attachment, onRemove }: AttachmentChipProps) {
   const { t } = useTranslation('chat');
   return (
-    <span className="inline-flex h-8 max-w-60 items-center gap-2 rounded-lg border border-line bg-surface pr-1 pl-2 text-xs">
+    <span className="inline-flex h-7 max-w-60 items-center gap-1.5 rounded-md bg-hover pr-1 pl-2 text-xs">
       {iconFor(attachment.mime)}
       <span className="min-w-0 truncate font-medium text-fg">{attachment.name}</span>
       {attachment.sizeBytes > 0 ? (

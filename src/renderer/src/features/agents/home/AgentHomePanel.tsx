@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EmptyState, ScrollArea, Skeleton, Tabs } from '@/design-system/primitives';
-import { Mascot } from '@/design-system/mascots';
+import { EmptyState, ScrollArea, Tabs } from '@/design-system/primitives';
+import { Mascot, MascotLoader } from '@/design-system/mascots';
 import { services, useResource } from '@/services';
 import { useAgent } from '../store/use-agents';
 import { HomeFilesTab } from './HomeFilesTab';
@@ -26,16 +26,7 @@ export function AgentHomePanel({ agentId }: AgentHomePanelProps) {
   const tasks = useResource(() => services.tasks.list(), []);
 
   if (agent.status === 'loading' || tasks.status === 'loading') {
-    return (
-      <div className="flex flex-col gap-4 p-3" aria-busy>
-        <Skeleton className="h-8 w-48" />
-        <div className="flex items-center gap-3">
-          <Skeleton className="size-16 rounded-full" />
-          <Skeleton lines={2} className="flex-1" />
-        </div>
-        <Skeleton lines={5} />
-      </div>
-    );
+    return <MascotLoader variant="page" />;
   }
 
   if (!agent.data) {

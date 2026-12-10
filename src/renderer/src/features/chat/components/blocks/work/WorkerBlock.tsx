@@ -1,7 +1,6 @@
-import { ArrowUpRight, CircleCheck, CircleX, MessageSquareText } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { ModelIcon } from '@/design-system/brands';
-import { Shimmer } from '@/design-system/motion';
 import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
@@ -9,6 +8,7 @@ import { BrandMark, isProviderBrand } from '../shared/BrandMark';
 import { Markdown } from '../text/Markdown';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
+import { WorkerState } from './WorkerState';
 
 export interface WorkerBlockProps {
   block: BlockOf<'worker'>;
@@ -66,30 +66,5 @@ export function WorkerBlock({ block }: WorkerBlockProps) {
         ) : null}
       </div>
     </BlockCard>
-  );
-}
-
-function WorkerState({ event }: { event: BlockOf<'worker'>['event'] }) {
-  const { t } = useBlocksT();
-  const label = t(`worker.state.${event}`);
-  if (event === 'started') return <Shimmer className="text-fg-secondary">{label}</Shimmer>;
-  if (event === 'update') {
-    return (
-      <>
-        <MessageSquareText strokeWidth={1.75} className="size-3.5 text-fg-muted" aria-hidden />
-        <span className="text-fg-secondary">{label}</span>
-      </>
-    );
-  }
-  const Icon = event === 'finished' ? CircleCheck : CircleX;
-  return (
-    <>
-      <Icon
-        strokeWidth={1.75}
-        aria-hidden
-        className={cn('size-3.5', event === 'finished' ? 'text-success' : 'text-danger')}
-      />
-      <span className="text-fg-secondary">{label}</span>
-    </>
   );
 }

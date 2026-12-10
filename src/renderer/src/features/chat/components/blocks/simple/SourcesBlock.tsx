@@ -61,7 +61,7 @@ export function SourcesBlock({ block }: SourcesBlockProps) {
                 href={source.url}
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-8 min-w-0 items-center gap-2.5 rounded-md px-1.5 text-sm outline-none transition-colors duration-(--duration-fast) hover:bg-hover focus-visible:ring-2 focus-visible:ring-line-strong"
+                className="flex h-8 min-w-0 items-center gap-2.5 rounded-md px-1.5 text-sm transition-colors duration-(--duration-fast) outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-line-strong"
               >
                 <span className="w-3 shrink-0 text-right text-xs text-fg-muted tabular">
                   {index + 1}

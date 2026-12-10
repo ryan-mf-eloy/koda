@@ -60,7 +60,7 @@ export function VideoPlayer({
           type="button"
           onClick={playback.toggle}
           aria-label={t('video.play', { title })}
-          className="absolute inset-0 flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-line-strong focus-visible:ring-inset"
+          className="absolute inset-0 flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-strong"
         >
           <span className="flex size-12 items-center justify-center rounded-full bg-canvas/75 text-fg shadow-md backdrop-blur-sm transition-transform duration-(--duration-fast) ease-out group-hover/video:scale-105">
             <Play strokeWidth={1.75} className="ml-0.5 size-5" fill="currentColor" />

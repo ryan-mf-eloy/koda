@@ -31,7 +31,7 @@ export function SendButton({ mode, disabled, onSend, onStop, kbd }: SendButtonPr
         disabled={!stop && disabled}
         onClick={stop ? onStop : onSend}
         className={cn(
-          'relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-accent-fg shadow-sm',
+          'relative flex size-control-md shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-accent-fg shadow-sm',
           'transition-[background-color,opacity,transform] duration-(--duration-fast) ease-out hover:bg-accent-hover active:scale-[0.94]',
           'disabled:pointer-events-none disabled:opacity-30',
         )}

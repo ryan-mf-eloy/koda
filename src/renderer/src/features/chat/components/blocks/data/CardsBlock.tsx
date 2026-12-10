@@ -22,7 +22,10 @@ export function CardsBlock({ block }: CardsBlockProps) {
   const scroll = (direction: 1 | -1) => {
     const element = track.current;
     if (!element) return;
-    element.scrollBy({ left: direction * element.clientWidth * 0.8, behavior: reduced ? 'auto' : 'smooth' });
+    element.scrollBy({
+      left: direction * element.clientWidth * 0.8,
+      behavior: reduced ? 'auto' : 'smooth',
+    });
   };
 
   return (
@@ -37,10 +40,20 @@ export function CardsBlock({ block }: CardsBlockProps) {
           </span>
           {carousel ? (
             <span className="ml-auto flex items-center gap-0.5">
-              <IconButton size="xs" variant="ghost" label={t('cards.previous')} onClick={() => scroll(-1)}>
+              <IconButton
+                size="xs"
+                variant="ghost"
+                label={t('cards.previous')}
+                onClick={() => scroll(-1)}
+              >
                 <ChevronLeft strokeWidth={1.75} />
               </IconButton>
-              <IconButton size="xs" variant="ghost" label={t('cards.next')} onClick={() => scroll(1)}>
+              <IconButton
+                size="xs"
+                variant="ghost"
+                label={t('cards.next')}
+                onClick={() => scroll(1)}
+              >
                 <ChevronRight strokeWidth={1.75} />
               </IconButton>
             </span>
@@ -51,7 +64,7 @@ export function CardsBlock({ block }: CardsBlockProps) {
         ref={track}
         className={cn(
           carousel
-            ? '-mx-1 flex snap-x snap-mandatory gap-3 scroll-px-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]'
+            ? '-mx-1 flex snap-x snap-mandatory scroll-px-1 [scrollbar-width:none] gap-3 overflow-x-auto px-1 pb-1'
             : cn('grid gap-3', columns === 3 ? 'grid-cols-3' : 'grid-cols-2'),
         )}
       >

@@ -1,10 +1,10 @@
 import { BrandIcon } from '@/design-system/brands';
-import { AgentAvatar } from '@/design-system/mascots';
 import { Avatar } from '@/design-system/primitives';
 import type { BlockVisual } from '@/domain';
-import { services, useResource } from '@/services';
 import { cn } from '@/shared/lib/cn';
+import { AgentVisual } from './AgentVisual';
 import { blockIcons } from './block-icons';
+import { visualTile } from './visual-tile';
 
 export interface BlockVisualViewProps {
   visual: BlockVisual;
@@ -12,12 +12,6 @@ export interface BlockVisualViewProps {
   size?: 32 | 40 | 48;
   className?: string;
 }
-
-const tile: Record<NonNullable<BlockVisualViewProps['size']>, string> = {
-  32: 'size-8 rounded-md [&_svg]:size-4',
-  40: 'size-10 rounded-lg [&_svg]:size-4.5',
-  48: 'size-12 rounded-xl [&_svg]:size-5',
-};
 
 const avatarSize = { 32: 'lg', 40: 'xl', 48: 'xl' } as const;
 
@@ -39,7 +33,7 @@ export function BlockVisualView({ visual, size = 32, className }: BlockVisualVie
       aria-hidden
       className={cn(
         'flex shrink-0 items-center justify-center bg-inset text-fg-secondary',
-        tile[size],
+        visualTile[size],
         className,
       )}
     >
@@ -54,23 +48,5 @@ export function BlockVisualView({ visual, size = 32, className }: BlockVisualVie
         />
       ) : null}
     </span>
-  );
-}
-
-const mascotSize = { 32: 'md', 40: 'md', 48: 'lg' } as const;
-
-function AgentVisual({ agentId, size }: { agentId: string; size: 32 | 40 | 48 }) {
-  const agent = useResource(() => services.agents.get(agentId), [agentId]);
-  if (agent.status !== 'ready' || !agent.data) {
-    return <span aria-hidden className={cn('shrink-0 rounded-full bg-inset', tile[size])} />;
-  }
-  return (
-    <AgentAvatar
-      agent={agent.data}
-      size={mascotSize[size]}
-      showStatus={false}
-      animated={false}
-      label={null}
-    />
   );
 }

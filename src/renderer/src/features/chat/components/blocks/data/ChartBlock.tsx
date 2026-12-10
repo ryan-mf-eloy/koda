@@ -55,8 +55,7 @@ export function ChartBlock({ block }: ChartBlockProps) {
     color: item.color,
     value: format(totals[index] ?? 0),
     share: formatShare(totals[index] ?? 0, total),
-    icon:
-      !donut && brands[index] ? <BrandMark brand={brands[index]} size={16} color /> : undefined,
+    icon: !donut && brands[index] ? <BrandMark brand={brands[index]} size={16} color /> : undefined,
   }));
   const side = donut || block.stacked;
   const shared = {

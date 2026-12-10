@@ -1,13 +1,10 @@
-import { ChevronDown, Link2, Play } from 'lucide-react';
+import { ChevronDown, Link2 } from 'lucide-react';
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import type { LinkPreview } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard, BlockCardHeader } from '../BlockCard';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
-import { LinkFavicon } from './LinkFavicon';
-import { linkMeta } from './link-meta';
+import { LinkRow } from './LinkRow';
 
 /** Rows shown before "Show N more". */
 export const LINKS_VISIBLE = 3;
@@ -54,37 +51,5 @@ export function LinksBlock({ block }: LinksBlockProps) {
         </button>
       ) : null}
     </BlockCard>
-  );
-}
-
-function LinkRow({ link }: { link: LinkPreview }) {
-  const { i18n } = useTranslation();
-  return (
-    <li>
-      <a
-        href={link.url}
-        target="_blank"
-        rel="noreferrer"
-        className="group flex items-center gap-3 rounded-lg px-2.5 py-2 outline-none transition-colors duration-(--duration-fast) hover:bg-hover focus-visible:ring-2 focus-visible:ring-line-strong"
-      >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-inset">
-          <LinkFavicon link={link} size={16} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium text-fg">{link.title}</span>
-          <span className="truncate text-xs text-fg-muted">{linkMeta(link, i18n.language)}</span>
-        </span>
-        {link.image ? (
-          <span className="relative h-9 w-14 shrink-0 overflow-hidden rounded-md bg-inset">
-            <img src={link.image} alt="" className="size-full object-cover" />
-            {link.video ? (
-              <span className="absolute inset-0 flex items-center justify-center bg-canvas/30">
-                <Play strokeWidth={1.75} className="size-3.5 text-fg" fill="currentColor" />
-              </span>
-            ) : null}
-          </span>
-        ) : null}
-      </a>
-    </li>
   );
 }

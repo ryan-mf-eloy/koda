@@ -36,7 +36,7 @@ export function ReactionBar({ message, align = 'start' }: ReactionBarProps) {
           className={cn(
             'flex h-6 items-center gap-1 rounded-full px-2 text-xs tabular transition-colors duration-(--duration-fast)',
             reaction.mine
-              ? 'bg-selected font-medium text-fg ring-1 ring-line-strong ring-inset'
+              ? 'bg-selected font-medium text-fg ring-1 ring-inset ring-line-strong'
               : 'bg-hover text-fg-secondary hover:bg-active',
           )}
         >

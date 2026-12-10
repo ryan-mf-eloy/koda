@@ -5,6 +5,14 @@ import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 
 export { AgentHomePanel, type AgentHomePanelProps } from './home/AgentHomePanel';
+export { ArtifactViewer, type ArtifactViewerProps } from './artifacts/viewer/ArtifactViewer';
+export { ArtifactViewerHost } from './artifacts/viewer/ArtifactViewerHost';
+export {
+  closeArtifactViewer,
+  openArtifact,
+  type OpenArtifactOptions,
+} from './artifacts/viewer/viewer-store';
+export { ArtifactThumbnail } from './artifacts/ArtifactThumbnail';
 
 const teamCommands: Command[] = [
   ['nova', 'Nova'],

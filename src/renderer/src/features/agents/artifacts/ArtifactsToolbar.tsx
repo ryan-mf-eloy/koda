@@ -79,7 +79,7 @@ export function ArtifactsToolbar(props: ArtifactsToolbarProps) {
         placeholder={t('artifacts.search')}
         aria-label={t('artifacts.search')}
         clearLabel={t('common:actions.clear')}
-        className="w-full sm:w-56"
+        containerClassName="w-full sm:w-56"
       />
       <Select<ArtifactType | 'all'>
         size="sm"
@@ -98,7 +98,7 @@ export function ArtifactsToolbar(props: ArtifactsToolbarProps) {
         value={props.sort}
         onValueChange={props.onSortChange}
         options={artifactSorts.map((sort) => ({ value: sort, label: t(`artifacts.sort.${sort}`) }))}
-        className="w-36"
+        className="w-48"
       />
       <span className="flex-1" />
       <SegmentedControl<ArtifactView>

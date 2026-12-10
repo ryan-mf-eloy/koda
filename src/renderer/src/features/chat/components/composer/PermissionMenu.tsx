@@ -17,7 +17,7 @@ export interface PermissionMenuProps {
   onChange: (mode: PermissionMode) => void;
 }
 
-/** What the agent may do without asking. Full access is shown in amber. */
+/** What the agent may do without asking. The default (ask) shows only its icon; full access is amber. */
 export function PermissionMenu({ value, onChange }: PermissionMenuProps) {
   const { t } = useTranslation('chat');
   const Icon = icons[value];
@@ -28,13 +28,13 @@ export function PermissionMenu({ value, onChange }: PermissionMenuProps) {
       trigger={
         <Button
           variant="ghost"
-          size="sm"
+          size="md"
           aria-label={t('composer.permission', { mode: t(`common:permission.${value}`) })}
-          className={cn('h-control-md gap-1.5 px-2', full && 'text-warning hover:text-warning')}
+          className={cn('px-2', full && 'text-warning hover:text-warning')}
           icon={<Icon strokeWidth={1.75} className="size-3.5" />}
           iconRight={<ChevronDown strokeWidth={1.75} className="size-3 opacity-60" />}
         >
-          {t(`common:permission.${value}`)}
+          {value === 'ask' ? null : t(`common:permission.${value}`)}
         </Button>
       }
       contentClassName="w-72"

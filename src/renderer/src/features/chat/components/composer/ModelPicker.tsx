@@ -2,20 +2,13 @@ import { Command } from 'cmdk';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ProviderIcon } from '@/design-system/brands';
+import { ModelIcon, ProviderIcon } from '@/design-system/brands';
 import { Button, Popover, SegmentedControl } from '@/design-system/primitives';
-import type { Model, ReasoningEffort } from '@/domain';
+import type { ReasoningEffort } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useChat } from '../chat-context';
 
 const efforts: ReasoningEffort[] = ['low', 'medium', 'high', 'max'];
-
-/** "$" … "$$$$" from the output price; local models are free. */
-export function priceTier(model: Model): string {
-  if (model.tier === 'local') return '';
-  const price = model.outputPricePerMTok;
-  return price < 2 ? '$' : price < 10 ? '$$' : price < 40 ? '$$$' : '$$$$';
-}
 
 export interface ModelPickerProps {
   modelId: string;
@@ -43,10 +36,15 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
       trigger={
         <Button
           variant="ghost"
-          size="sm"
-          className="h-control-md max-w-56 gap-1.5 px-2"
+          size="md"
+          className="max-w-56 px-2"
           icon={
-            provider ? <ProviderIcon brand={provider.brand} size={14} label={null} /> : undefined
+            <ModelIcon
+              model={model?.slug ?? modelId}
+              provider={provider?.brand}
+              size={14}
+              label={null}
+            />
           }
           iconRight={<ChevronDown strokeWidth={1.75} className="size-3 opacity-60" />}
         >
@@ -91,11 +89,15 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
                     }}
                     className="flex h-row cursor-default items-center gap-2 rounded-md px-2 text-sm data-[selected=true]:bg-hover"
                   >
+                    <ModelIcon
+                      model={m.slug}
+                      provider={p.brand}
+                      size={14}
+                      label={null}
+                      className="text-fg-secondary"
+                    />
                     <span className="min-w-0 flex-1 truncate text-fg">{m.name}</span>
                     <span className="text-xs text-fg-muted">{t(`composer.tier.${m.tier}`)}</span>
-                    <span className="w-8 text-right font-mono text-2xs text-fg-faint">
-                      {priceTier(m)}
-                    </span>
                     <Check
                       strokeWidth={1.75}
                       className={cn(

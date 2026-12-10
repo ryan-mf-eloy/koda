@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import {
-  Badge,
   Button,
   IconButton,
   Menu,
   MenuItem,
   MenuSeparator,
+  StatusDot,
   toast,
 } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
@@ -60,23 +60,23 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
         aria-label={t('editor.editLook')}
         className="rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <Mascot spec={draft.mascot} mood={paused ? 'sleeping' : draft.mood} size="lg" />
+        <Mascot spec={draft.mascot} mood={paused ? 'sleeping' : draft.mood} size={56} />
       </button>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-baseline gap-2">
           <InlineName value={draft.name} onChange={(name) => setField('name', name)} />
-          <span className="min-w-0 truncate rounded-sm bg-hover px-1.5 py-px text-xs font-medium text-fg-secondary">
-            {draft.role}
-          </span>
-          {paused ? (
-            <Badge size="sm">{t('list.paused')}</Badge>
-          ) : (
-            <Badge size="sm" dot tone={moodTone[draft.mood]}>
-              {t(`common:mood.${draft.mood}`)}
-            </Badge>
-          )}
+          <span className="min-w-0 truncate text-sm text-fg-muted">{draft.role}</span>
         </div>
-        <p className="truncate text-xs text-fg-muted">{draft.activity ?? draft.description}</p>
+        <p className="flex min-w-0 items-center gap-1.5 text-sm text-fg-secondary">
+          <StatusDot
+            tone={paused ? 'neutral' : moodTone[draft.mood]}
+            label={paused ? t('list.paused') : t(`common:mood.${draft.mood}`)}
+            className="shrink-0"
+          />
+          <span className="truncate">
+            {paused ? t('list.paused') : (draft.activity ?? t(`common:mood.${draft.mood}`))}
+          </span>
+        </p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <Button asChild size="sm" variant="secondary" icon={<MessageSquare strokeWidth={1.75} />}>

@@ -339,7 +339,7 @@ const dmNova: Message[] = [
           title: 'Launch email draft',
           description: 'Sage’s draft, proofread by Juno.',
           meta: 'Doc · 2 min read',
-          visual: { kind: 'icon', icon: 'mail' },
+          image: cardCover({ hue: 28, pattern: 'stack', kicker: 'Email', title: 'Launch day' }),
           action: { label: 'Open' },
         },
         {
