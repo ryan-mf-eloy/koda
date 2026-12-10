@@ -62,7 +62,7 @@ export const automations: Automation[] = [
     prompt:
       'Good morning. Summarize what changed since {{last_run}} across #launch, open pull requests and ' +
       'the task board. Start with anything that needs Maya today, then risks for the Friday launch ' +
-      '(follow @skill:launch-checklist and flag what @Rune or @Juno still owe), then a short ' +
+      '(follow @/launch-checklist and flag what @Rune or @Juno still owe), then a short ' +
       '"done overnight" list. Keep it under 150 words.',
     destination: { kind: 'conversation', label: 'Nova' },
     enabled: true,
