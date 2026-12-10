@@ -61,7 +61,7 @@ const catalog: CatalogEntry[] = [
       account('gh-acme', 'Acme', 'maya@acme.dev', 38 * DAY, ['nova', 'rune', 'juno', 'bolt'], {
         isDefault: true,
       }),
-      account('gh-maya', 'Maya Costa', '@maya-costa', 9 * DAY, ['rune']),
+      account('gh-maya', 'Maya Costa', '@maya-costa', 9 * DAY, ['rune'], { status: 'expired' }),
     ],
     scopes: [
       scope('repo:read', 'Read repositories', 'Clone, browse files and read commit history.'),

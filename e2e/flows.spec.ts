@@ -329,6 +329,67 @@ test.describe('git profiles', () => {
   });
 });
 
+test.describe('closing round', () => {
+  test('mentions an agent in automation instructions', async ({ page }) => {
+    await page.goto('/#/automations/auto-1');
+    const field = main(page).getByRole('combobox', { name: 'Instructions' });
+    await field.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(' @Ech');
+    await page.getByRole('option', { name: /Echo/ }).first().click();
+    await expect(field).toHaveValue(/@Echo\s*$/);
+    // Backspace takes the whole mention, never half of it.
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await expect(field).not.toHaveValue(/@Ech/);
+  });
+
+  test('connects a knowledge source while creating an agent', async ({ page }) => {
+    await page.goto('/#/agents/new');
+    const next = main(page).getByRole('button', { name: 'Next', exact: true });
+    await next.click();
+    await main(page).getByRole('textbox', { name: 'Name', exact: true }).fill('Iris');
+    await main(page).getByRole('textbox', { name: 'Role', exact: true }).fill('Reviewer');
+    await next.click();
+    await main(page).getByRole('textbox').last().fill('# Role\nYou review pull requests.');
+    await next.click();
+
+    await main(page)
+      .getByRole('button', { name: /^Notion/ })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Connect Notion' });
+    await dialog.getByRole('checkbox').first().check();
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(main(page).getByRole('list', { name: 'Knowledge' })).toContainText('Notion');
+  });
+
+  test('picks a model and the maximum effort in the composer', async ({ page }) => {
+    await page.goto('/#/chat/dm-nova');
+    const model = main(page).getByRole('combobox', { name: 'Model' });
+    await model.click();
+    await page.getByRole('option', { name: /Claude Sonnet 5.5/ }).click();
+    await expect(model).toContainText('Claude Sonnet 5.5');
+
+    await model.click();
+    const effort = page.getByRole('slider', { name: 'Effort' });
+    await effort.focus();
+    await page.keyboard.press('End');
+    await expect(effort).toHaveAttribute('aria-valuetext', 'Max');
+    await page.keyboard.press('Escape');
+    await expect(model).toContainText(/max/i);
+  });
+
+  test('"Sign in again" on a Git profile opens the account in Integrations', async ({ page }) => {
+    await page.goto('/#/settings/git');
+    await main(page).getByRole('link', { name: 'Sign in again' }).click();
+    await expect(page).toHaveURL(/#\/integrations/);
+    const drawer = page.getByRole('dialog').first();
+    await expect(drawer).toContainText('@maya-costa');
+    await expect(drawer.getByRole('button', { name: /Reconnect/ }).first()).toBeVisible();
+  });
+});
+
 test.describe('tasks', () => {
   test('moves a task with its "Move to" menu', async ({ page }) => {
     await page.goto('/#/tasks');
