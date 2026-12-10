@@ -29,6 +29,8 @@ export interface CartesianFrameProps {
   /** `point`: first and last index touch the edges (lines). `band`: slots (bars). */
   mode: 'point' | 'band';
   tooltipRows: (index: number) => ChartTooltipRow[];
+  /** Optional summary row under the series rows (stacked totals). */
+  tooltipTotal?: (index: number) => { name: string; value: string };
   label?: string;
   className?: string;
   children: (layout: CartesianLayout, hovered: number | null) => ReactNode;
@@ -50,6 +52,7 @@ export function CartesianFrame({
   formatValue,
   mode,
   tooltipRows,
+  tooltipTotal,
   label,
   className,
   children,
@@ -121,7 +124,8 @@ export function CartesianFrame({
                   x2={plot.right}
                   y1={y(tick)}
                   y2={y(tick)}
-                  stroke="var(--line)"
+                  stroke={i === 0 ? 'var(--line-strong)' : 'var(--line)'}
+                  strokeDasharray={i === 0 ? undefined : '2 4'}
                   shapeRendering="crispEdges"
                 />
                 <text
@@ -163,6 +167,7 @@ export function CartesianFrame({
         <ChartTooltip
           title={labels[hovered]}
           rows={tooltipRows(hovered)}
+          total={tooltipTotal?.(hovered)}
           className="absolute top-1 z-10"
           style={flip ? { right: width - tooltipLeft + 12 } : { left: tooltipLeft + 12 }}
         />

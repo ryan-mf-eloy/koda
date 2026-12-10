@@ -50,10 +50,10 @@ export function Field({
     >
       <div className={cn('flex flex-col gap-1.5', className)}>
         <div className="flex items-baseline justify-between gap-2">
-          <label htmlFor={id} className="text-xs font-medium text-fg-secondary">
+          <label htmlFor={id} className="text-sm font-medium text-fg-secondary">
             {label}
           </label>
-          {optional ? <span className="text-2xs text-fg-muted">{optionalLabel}</span> : null}
+          {optional ? <span className="text-xs text-fg-muted">{optionalLabel}</span> : null}
         </div>
         {children}
         {message ? (

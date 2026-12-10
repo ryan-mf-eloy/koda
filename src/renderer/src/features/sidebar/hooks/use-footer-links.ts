@@ -1,4 +1,5 @@
-import { Blocks, CircleHelp, Cpu, Settings, type LucideIcon } from 'lucide-react';
+import { CircleHelp, type LucideIcon } from 'lucide-react';
+import { conceptIcons as c } from '@/design-system/icons';
 import { useTranslation } from 'react-i18next';
 import { toast } from '@/design-system/primitives';
 import { useSidebarNav } from './use-sidebar-nav';
@@ -26,9 +27,9 @@ export function useFooterLinks(): FooterLink[] {
   });
 
   return [
-    link('integrations', Blocks, '/integrations'),
-    link('models', Cpu, '/providers'),
-    link('settings', Settings, '/settings', ['mod', ',']),
+    link('integrations', c.integration, '/integrations'),
+    link('models', c.provider, '/providers'),
+    link('settings', c.settings, '/settings', ['mod', ',']),
     {
       id: 'help',
       icon: CircleHelp,

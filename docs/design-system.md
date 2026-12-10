@@ -70,7 +70,7 @@ numbers that change or align.
 - Control heights: `h-control-sm` 24 · `h-control-md` 28 (default) · `h-control-lg` 32 · `h-control-xl` 36. Rows: `h-row` (32, or 28 in compact density).
 - Radius: `rounded-xs` 4 (kbd, checkbox) · `rounded-sm` 6 (badges, small buttons) · `rounded-md` 8 (controls, rows) · `rounded-lg` 10 (cards, inputs) · `rounded-xl` 14 (panels, dialogs) · `rounded-2xl` 20 (composer, large cards) · `rounded-bubble` 18 (chat bubbles) · `rounded-full`.
 - Page padding 24px; card padding 16px; panel padding 12px; list row padding-x 8px.
-- Icons: lucide, `strokeWidth={1.75}`, 16px in controls and rows (`size-4`), 14px in dense meta (`size-3.5`), 20px in the rail.
+- Icons: lucide, `strokeWidth={1.75}`, 16px in controls and rows (`size-4`), 14px in dense meta (`size-3.5`), 20px in the rail. See [Icons](#icons).
 
 ### Elevation
 
@@ -151,10 +151,15 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 ### Brands (`@/design-system/brands`)
 
-`ProviderIcon` (`brand`: a `ProviderBrand`, including `custom` for hand-added endpoints) and
-`BrandIcon` (integrations; unknown brands fall back to a monogram). Both take `size` and `label`
-(`null` = decorative). `brandLabel(brand)` gives the display name. Simple original monochrome
-glyphs, not vendor logos.
+Real vendor logos, bundled (no remote loads; the CSP stays `default-src 'self'`). See [Icons](#icons) for sources and the trademark note.
+
+- `ProviderIcon` — `brand`: a `ProviderBrand`. Company logos (Anthropic, OpenAI, Google, xAI, OpenRouter, Ollama, Mistral, DeepSeek). `custom` is a neutral lucide `Server`.
+- `ModelIcon` — `model`: a model id or API slug (`claude-opus-5-5`, `meta-llama/llama-4-maverick`, `qwen3-coder:32b`); `provider` is the fallback. Draws the family's product logo (Claude, GPT → OpenAI, Grok, Gemini, Gemma, Llama → Meta, Qwen, DeepSeek, Mistral/Codestral). Prefer it in model pickers and per-model rows; use `ProviderIcon` for provider rows.
+- `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Brands in neither package (Slack today) and unknown keys draw a `Monogram`.
+- Shared props: `size` (designed for 14 / 16 / 20 / 24 / 32; logos are inset so they match a lucide icon of the same size), `label` (`null` = decorative, default = brand name), `color` (vendor colours; default monochrome `currentColor`), `className`.
+- Monochrome is the default everywhere. Use `color` only where the logo is the content: catalog tiles, chart legends, provider cards. Never colour a logo inside a row, menu or chip.
+- `brandColor(key)` → hex or `undefined`, from the packages' data, for chart series and legend dots (features must not hard-code hex). Monochrome brands (OpenAI, xAI, Ollama, GitHub, Notion, Vercel…) return `undefined`: use the chart palette for them. Anthropic returns Claude's colour.
+- Also: `brandLabel(key)`, `modelFamily(id)`, `Monogram` (`text`, `size`, `label`).
 
 ### Charts (`@/design-system/charts`)
 
@@ -199,6 +204,48 @@ Each agent is a small character drawn from a `MascotSpec { seed, shape, hue, eye
 `AgentAvatar` adds status: a 2px ring segment that rotates for `working`, a pulsing yellow dot for
 `waiting`, a red dot for `error`, a green dot that fades after 3s for `success`, nothing for `idle`,
 and reduced opacity for `sleeping`.
+
+## Icons
+
+### Interface icons (lucide-react)
+
+- Stroke `1.75` everywhere (`ICON_STROKE`). Only small confirmation marks (menu/select checks, copy-done, sort arrows) use 2–2.5.
+- Sizes (`iconSizes`): 14 `size-3.5` dense meta, chips and tight lists · 16 `size-4` controls, rows, menu items (default) · 20 `size-5` the rail and onboarding cards · 24/32 catalog tiles and hero empty states.
+- Icons sit in `text-fg-muted` (or inherit) and take the text colour of their row; no coloured icons except status (`success`, `warning`, `danger`) and `text-ai` for AI-generated content.
+- Use the current lucide names, not the deprecated aliases: `ChartColumn` (not `BarChart3`), `Ellipsis` (`MoreHorizontal`), `CodeXml` (`Code2`), `CirclePlus` (`PlusCircle`), `CircleX` (`XCircle`), `TriangleAlert` (`AlertTriangle`), `SquareKanban` (`KanbanSquare`).
+- An icon always means the same thing. Product concepts come from `conceptIcons` in `@/design-system/icons`:
+
+| Concept                                    | Icon                                                    | Notes                                                                               |
+| ------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Agent                                      | `Bot`                                                   | A specific agent shows its `AgentAvatar` instead.                                   |
+| Chat · channel                             | `MessageSquare` · `Hash`                                |                                                                                     |
+| Task                                       | `ListChecks`                                            |                                                                                     |
+| Automation                                 | `Workflow`                                              | Not for CI pipelines.                                                               |
+| Schedule trigger · event trigger           | `CalendarClock` · `Zap`                                 | `Clock` only for durations/times, `AlarmClock` for snooze.                          |
+| Routine (agent)                            | `Repeat`                                                |                                                                                     |
+| Integration · MCP server                   | `Blocks` · `ServerCog`                                  | `Plug`/`PlugZap` are the _connect / test connection_ actions, not the concept.      |
+| Provider · model                           | `Cpu`                                                   | A specific one: `ProviderIcon` / `ModelIcon`.                                       |
+| Reasoning / thinking / effort              | `Lightbulb`                                             |                                                                                     |
+| Memory (agent)                             | `Brain`                                                 | App RAM in the status bar is `MemoryStick`.                                         |
+| Knowledge                                  | `BookOpen`                                              | Item kinds: `FileText`, `Link2`, `Folder`, `GitBranch`.                             |
+| Skill                                      | `GraduationCap`                                         |                                                                                     |
+| Tool (call or grant)                       | `Wrench`                                                |                                                                                     |
+| Artifact                                   | `Package`                                               | Kinds: `FileText`, `LayoutTemplate`, `FileCode2`, `Image`, `Sheet`, `Presentation`. |
+| Inbox                                      | `Inbox`                                                 |                                                                                     |
+| Report · spend                             | `ChartColumn` · `Wallet`                                |                                                                                     |
+| Project / repo                             | `FolderGit2`                                            |                                                                                     |
+| Code · changes · PR · issue                | `CodeXml` · `FileDiff` · `GitPullRequest` · `CircleDot` |                                                                                     |
+| CI pipeline                                | `CirclePlay`                                            |                                                                                     |
+| Terminal · branch                          | `SquareTerminal` · `GitBranch`                          |                                                                                     |
+| Settings                                   | `Settings` (area) · `Settings2` (a section's options)   |                                                                                     |
+| AI assist (generate, explain, suggest fix) | `Sparkles`                                              | An action, never a noun; not for "popular", "new", skills or memory.                |
+
+### Brand logos and trademarks
+
+- AI provider and model logos: [`@lobehub/icons-static-svg`](https://github.com/lobehub/lobe-icons) (MIT). Each SVG is imported on its own with `?raw`, so only the ~20 used files are bundled. The React package `@lobehub/icons` is not used: it peers on `@lobehub/ui` (antd).
+- Integration logos and brand colours: [`simple-icons`](https://simpleicons.org) (CC0). Named imports (`siGithub`) tree-shake to the icons used.
+- Never draw or approximate a logo. A brand in neither package gets a `Monogram` until a permissively licensed source ships it.
+- All product names, logos and brands are property of their respective owners. They are used only to identify the services Koda connects to and do not imply endorsement. Follow each vendor's brand guidelines: no recolouring beyond mono/official colours, no distortion, no logo as decoration.
 
 ## Patterns
 

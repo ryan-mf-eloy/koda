@@ -10,3 +10,10 @@ export function seriesColor(series: ChartSeries, index: number, monochrome = fal
 
 export const defaultFormat = (value: number): string =>
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
+
+const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 0 });
+
+/** `part` as a share of `total`, e.g. "36%"; empty when the total is zero. */
+export function formatShare(part: number, total: number): string {
+  return total > 0 ? percent.format(Math.max(0, part) / total) : '';
+}

@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { useReducedMotion } from '@/shared/preferences';
 import { CartesianFrame } from './CartesianFrame';
-import { defaultFormat, seriesColor } from './colors';
+import { defaultFormat, formatShare, seriesColor } from './colors';
 import { areaPath, monotonePath, type ChartPoint } from './scale';
 import type { CartesianChartProps } from './types';
 
@@ -26,6 +26,7 @@ export function SeriesChart({
   variant,
   fill,
   stacked = false,
+  totalLabel,
 }: SeriesChartProps) {
   const reduced = useReducedMotion();
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -41,6 +42,9 @@ export function SeriesChart({
   const extent = [Math.min(0, ...all), Math.max(0, ...all)] as const;
   const colors = series.map((s, i) => seriesColor(s, i, monochrome));
   const tinted = variant === 'area' || fill;
+  // Stacked bands are near-opaque so each reads as a shape; overlapping areas stay see-through.
+  const fillStops: [number, number] =
+    variant === 'area' ? (stacked ? [0.9, 0.78] : [0.5, 0.12]) : [0.16, 0];
 
   return (
     <CartesianFrame
@@ -52,12 +56,24 @@ export function SeriesChart({
       mode="point"
       label={label}
       className={className}
-      tooltipRows={(i) =>
-        series.map((s, k) => ({
+      tooltipRows={(i) => {
+        const total = tops[tops.length - 1]?.[i] ?? 0;
+        const rows = series.map((s, k) => ({
           name: s.name,
           value: formatValue(s.values[i] ?? 0),
           color: colors[k]!,
-        }))
+          detail: stacked ? formatShare(s.values[i] ?? 0, total) : undefined,
+        }));
+        // Stacked: list the top band first, as it is drawn.
+        return stacked ? rows.reverse() : rows;
+      }}
+      tooltipTotal={
+        stacked && totalLabel
+          ? (i) => ({
+              name: totalLabel,
+              value: formatValue(series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0)),
+            })
+          : undefined
       }
       renderHover={(layout, i) => (
         <line
@@ -75,12 +91,8 @@ export function SeriesChart({
           <defs>
             {series.map((s, k) => (
               <linearGradient key={s.name} id={`${id}-${k}`} x1="0" y1="0" x2="0" y2="1">
-                <stop
-                  offset="0"
-                  stopColor={colors[k]}
-                  stopOpacity={variant === 'area' ? 0.32 : 0.14}
-                />
-                <stop offset="1" stopColor={colors[k]} stopOpacity={0} />
+                <stop offset="0" stopColor={colors[k]} stopOpacity={fillStops[0]} />
+                <stop offset="1" stopColor={colors[k]} stopOpacity={fillStops[1]} />
               </linearGradient>
             ))}
           </defs>
@@ -106,7 +118,7 @@ export function SeriesChart({
                   d={line}
                   fill="none"
                   stroke={colors[k]}
-                  strokeWidth={variant === 'area' ? 1.5 : 1.75}
+                  strokeWidth={variant === 'area' ? 2 : 1.75}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   pathLength={1}

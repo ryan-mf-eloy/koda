@@ -44,6 +44,7 @@ export * from './Stat';
 export * from './StatusDot';
 export * from './StatusGlyph';
 export * from './Tag';
+export * from './Text';
 export * from './Timestamp';
 
 // Overlays

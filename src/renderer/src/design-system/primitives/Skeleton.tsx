@@ -6,20 +6,21 @@ export interface SkeletonProps extends HTMLAttributes<HTMLDivElement> {
   lines?: number;
 }
 
+/** A low-contrast block with a slow, faint sheen: present, never busy. */
 const block =
-  'animate-shimmer rounded-md bg-[linear-gradient(90deg,var(--bg-active)_25%,var(--line-strong)_50%,var(--bg-active)_75%)] bg-[length:200%_100%]';
+  'animate-shimmer-soft rounded-md bg-[linear-gradient(90deg,var(--bg-hover)_30%,var(--bg-active)_50%,var(--bg-hover)_70%)] bg-[length:300%_100%]';
 
-/** Shimmering placeholder. Size it with `className` to match the final layout. */
+/** Calm placeholder. Size it with `className` to match the final layout. */
 export function Skeleton({ lines, className, ...props }: SkeletonProps) {
   if (lines !== undefined) {
     return (
-      <div aria-hidden className={cn('flex flex-col gap-2', className)} {...props}>
+      <div aria-hidden className={cn('flex flex-col gap-2.5', className)} {...props}>
         {Array.from({ length: lines }, (_, index) => (
           <div
             key={index}
             className={cn(
               block,
-              'h-3 rounded-sm',
+              'h-2.5 rounded-full',
               index === lines - 1 && lines > 1 ? 'w-3/5' : 'w-full',
             )}
           />

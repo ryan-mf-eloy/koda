@@ -64,6 +64,7 @@ const names: Record<ProviderBrand | IntegrationBrand | ModelFamily, string> = {
 /** Human name of a provider, model family or integration brand, for accessible labels. */
 export function brandLabel(brand: string): string {
   if (brand in names) return names[brand as keyof typeof names];
+  if (brand.startsWith('mcp-')) return `MCP ${brand.slice(4)}`;
   return brand
     .split(/[-_\s]+/)
     .filter(Boolean)
