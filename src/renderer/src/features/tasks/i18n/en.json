@@ -3,6 +3,7 @@
   "unassigned": "Unassigned",
   "unknownAgent": "Agent",
   "status": {
+    "backlog": "Backlog",
     "needs-you": "Needs you",
     "planned": "Planned",
     "in-progress": "In progress",

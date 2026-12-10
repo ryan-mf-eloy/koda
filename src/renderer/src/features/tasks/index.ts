@@ -4,11 +4,14 @@ import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 import { useTasksView } from './store/view-store';
+import workflowEn from './workflow/i18n/en.json';
+import workflowPtBR from './workflow/i18n/pt-BR.json';
 
 export const tasksFeature: FeatureManifest = {
   id: 'tasks',
   routes: routes,
-  locales: { en, 'pt-BR': ptBR },
+  // The workflow settings keep their strings in their own files, under `tasks:workflow.*`.
+  locales: { en: { ...en, workflow: workflowEn }, 'pt-BR': { ...ptBR, workflow: workflowPtBR } },
   commands: [
     {
       id: 'tasks.go',
