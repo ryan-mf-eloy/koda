@@ -141,6 +141,11 @@
       "openAgent": "Abrir {{agent}}",
       "summary": "{{tokens}} tokens em {{steps}} etapas",
       "steps": "Etapas"
+    },
+    "badge": {
+      "running": "Em andamento",
+      "completed": "Concluída",
+      "failed": "Com falha"
     }
   },
   "steps": {

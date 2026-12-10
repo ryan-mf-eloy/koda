@@ -17,6 +17,7 @@ import { TasksEmpty } from './TasksEmpty';
 import { TasksSidePanel } from './TasksSidePanel';
 import { TasksSkeleton } from './TasksSkeleton';
 import { TasksToolbar } from './TasksToolbar';
+import { useNewParam } from './use-new-param';
 
 /** `/tasks` and `/tasks/:taskId`: board or list, with the task drawer over it. */
 export function TasksPage() {
@@ -34,6 +35,8 @@ export function TasksPage() {
   const tasks = useTasksStore((state) => state.tasks);
   const agents = useTasksStore((state) => state.agents);
   const view = useTasksView();
+  const openNew = useCallback((open: boolean) => useTasksView.getState().setNewTaskOpen(open), []);
+  useNewParam(view.newTaskOpen, openNew);
   const agentMap = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const visible = useMemo(
     () =>

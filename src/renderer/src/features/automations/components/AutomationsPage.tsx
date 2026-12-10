@@ -16,6 +16,7 @@ import { AutomationStats } from './AutomationStats';
 import { NewAutomationDialog } from './NewAutomationDialog';
 import { UpcomingStrip } from './UpcomingStrip';
 import { useAutomationsData } from './use-automations-data';
+import { useNewParam } from './use-new-param';
 
 const inTab: Record<AutomationsTab, (automation: Automation) => boolean> = {
   all: () => true,
@@ -35,6 +36,8 @@ export function AutomationsPage() {
   const tab = useAutomationsView((state) => state.tab);
   const setTab = useAutomationsView((state) => state.setTab);
   const setNewOpen = useAutomationsView((state) => state.setNewOpen);
+  const newOpen = useAutomationsView((state) => state.newOpen);
+  useNewParam(newOpen, setNewOpen);
   const parent = useVariants(stagger());
   const item = useVariants(listItem);
 

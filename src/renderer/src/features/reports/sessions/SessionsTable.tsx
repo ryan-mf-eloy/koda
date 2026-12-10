@@ -22,9 +22,11 @@ export function SessionsTable({ rows, agents, models, selectedId, onOpen }: Sess
     {
       id: 'title',
       header: t('sessions.columns.title'),
+      // Takes the leftover width; `w-0 min-w-full` keeps long titles from widening the table.
+      width: '100%',
       sortValue: (s) => s.title,
       cell: (s) => (
-        <span className="flex max-w-72 min-w-0 flex-col py-1 leading-tight">
+        <span className="flex w-0 min-w-full flex-col py-1 leading-tight">
           <span className="truncate" title={s.title}>
             {s.title}
           </span>

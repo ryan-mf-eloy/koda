@@ -80,7 +80,9 @@ export function ModelFilters({
           ...tiers.map((tier) => ({ value: tier, label: t(`tier.${tier}`) })),
         ]}
       />
-      <span className="ml-auto text-xs text-fg-muted tabular">{t('models.count', { count })}</span>
+      <span className="ml-auto shrink-0 text-xs whitespace-nowrap text-fg-muted tabular">
+        {t('models.count', { count })}
+      </span>
       <Select
         size="sm"
         aria-label={t('models.sort.label')}

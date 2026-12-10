@@ -100,12 +100,16 @@ export function ModelsTable({
       header: t('models.columns.tier'),
       cell: (model) => <TierBadge tier={model.tier} />,
     },
-    {
-      id: 'context',
-      header: t('models.columns.context'),
-      numeric: true,
-      cell: (model) => formatContext(model.contextWindow),
-    },
+    ...(compact
+      ? []
+      : [
+          {
+            id: 'context',
+            header: t('models.columns.context'),
+            numeric: true,
+            cell: (model: Model) => formatContext(model.contextWindow),
+          },
+        ]),
     {
       id: 'price',
       header: t('models.columns.price'),

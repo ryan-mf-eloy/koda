@@ -56,7 +56,7 @@ export function ModelsCard({ provider }: ModelsCardProps) {
           {t('models.refresh')}
         </Button>
       </CardHeader>
-      <div className="border-t border-line">
+      <div className="overflow-x-auto border-t border-line">
         <ModelsTable models={provider.models} disabled={!usable} compact />
       </div>
     </Card>

@@ -20,13 +20,7 @@ export interface SplitDiffProps {
 }
 
 /** Old on the left, new on the right; changes aligned row by row. */
-export function SplitDiff({
-  file,
-  tokens,
-  collapsed,
-  onToggleHunk,
-  interaction,
-}: SplitDiffProps) {
+export function SplitDiff({ file, tokens, collapsed, onToggleHunk, interaction }: SplitDiffProps) {
   const gaps = hiddenBefore(file.hunks);
   // Side by side always wraps: two half-width panes cannot share one horizontal scroll.
   return (

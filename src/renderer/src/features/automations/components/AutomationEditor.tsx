@@ -41,18 +41,20 @@ export function AutomationEditor({ automation, agents }: AutomationEditorProps) 
   useHotkey('mod+s', onSave, dirty);
 
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,620px)_minmax(0,1fr)]">
-      <div className="min-w-0">
-        <AutomationForm
-          draft={draft}
-          onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
-          agents={agents}
-          automationId={automation.id}
-        />
-        <SaveBar dirty={dirty} onSave={onSave} onDiscard={() => setDraft(saved)} />
-      </div>
-      <div className="min-w-0 lg:sticky lg:top-0 lg:self-start">
-        <RunsPanel automation={automation} />
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(320px,1fr)] @6xl:grid-cols-[minmax(0,620px)_minmax(0,1fr)]">
+        <div className="min-w-0">
+          <AutomationForm
+            draft={draft}
+            onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
+            agents={agents}
+            automationId={automation.id}
+          />
+          <SaveBar dirty={dirty} onSave={onSave} onDiscard={() => setDraft(saved)} />
+        </div>
+        <div className="min-w-0 @4xl:sticky @4xl:top-0 @4xl:self-start">
+          <RunsPanel automation={automation} />
+        </div>
       </div>
     </div>
   );

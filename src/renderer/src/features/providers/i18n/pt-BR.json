@@ -177,6 +177,7 @@
     "connectTitle": "Conectar {{name}}",
     "doneTitle": "{{name}} está pronto",
     "doneHint": "Os modelos dele estão ativos. Defina como padrão ou entregue a um agente.",
+    "doneHintEmpty": "Atualize os modelos para ver o que ele oferece e depois escolha os padrões.",
     "chooseDefaults": "Escolher padrões",
     "testAndAdd": "Testar e adicionar",
     "testing": "Testando a conexão…"

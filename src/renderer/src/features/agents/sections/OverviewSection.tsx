@@ -26,7 +26,7 @@ export function OverviewSection({ onSelectSection }: OverviewSectionProps) {
 
   return (
     <SectionFrame section="overview">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 2xl:grid-cols-4">
         <Stat className={card} label={t('overview.messages')} value={stats.messages} />
         <Stat className={card} label={t('overview.tasksDone')} value={stats.tasksDone} />
         <div className={`${card} flex items-end justify-between gap-2`}>

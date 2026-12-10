@@ -65,7 +65,7 @@ export function PullModelField({ providerId }: PullModelFieldProps) {
           <Input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="gemma3:12b"
+            placeholder="qwen3:14b"
             spellCheck={false}
             aria-label={t('local.pull')}
             containerClassName="flex-1"

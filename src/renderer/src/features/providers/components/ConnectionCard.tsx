@@ -30,6 +30,7 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
   const setAuth = useProviders((state) => state.setAuth);
   const setBaseUrl = useProviders((state) => state.setBaseUrl);
   const saveKey = useProviders((state) => state.saveKey);
+  const isCustom = useProviders((state) => state.customIds.includes(provider.id));
   const [editing, setEditing] = useState(false);
   const user = useResource(() => services.session.user(), []);
   const error = provider.status === 'error';
@@ -44,7 +45,7 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
     <Card>
       <CardHeader>
         <CardTitle>{t('connection.title')}</CardTitle>
-        {supportsSubscription(provider.brand) ? (
+        {supportsSubscription(provider.brand) && !isCustom ? (
           <SegmentedControl<Provider['auth']>
             size="sm"
             value={provider.auth}

@@ -48,7 +48,7 @@ export function BudgetCard({ budget }: BudgetCardProps) {
             className="text-2xl font-semibold tracking-tight text-fg"
           />
           <span className="text-sm text-fg-muted tabular">
-            {t('budget.of', { limit: f.cost(limit) })}
+            {t('budget.of', { limit: f.wholeCost(limit) })}
           </span>
         </div>
 

@@ -24,7 +24,7 @@ export function ProvidersPage() {
   const setAddOpen = useProviders((state) => state.setAddOpen);
   const providers = useProviders((state) => state.providers);
   const ready = status === 'ready';
-  const enabled = allModels(providers).filter((model) => model.enabled).length;
+  const modelCount = allModels(providers).length;
 
   useEffect(() => {
     void load();
@@ -57,7 +57,7 @@ export function ProvidersPage() {
                 label: t('tabs.providers'),
                 count: ready ? providers.length : undefined,
               },
-              { value: 'models', label: t('tabs.models'), count: ready ? enabled : undefined },
+              { value: 'models', label: t('tabs.models'), count: ready ? modelCount : undefined },
               { value: 'defaults', label: t('tabs.defaults') },
             ]}
           />

@@ -108,7 +108,13 @@ export function activeFilterCount(filters: ReportFilters): number {
 export function pointLabel(iso: string, range: ReportRange, locale: string): string {
   const date = new Date(iso);
   if (range === '24h') return new Intl.DateTimeFormat(locale, { hour: 'numeric' }).format(date);
-  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(date);
+  // Keep only the day and month parts so labels stay short in every locale
+  // ("Nov 11", and "11 nov." instead of "11 de nov." in pt-BR).
+  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
+    .formatToParts(date)
+    .filter((part) => part.type === 'day' || part.type === 'month')
+    .map((part) => part.value)
+    .join(' ');
 }
 
 /** Buckets for a sparkline: at most `buckets` sums of the metric. */

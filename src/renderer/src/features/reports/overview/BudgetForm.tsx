@@ -24,7 +24,7 @@ export function BudgetForm({ current, projected, onDone }: BudgetFormProps) {
   const submit = () => {
     if (invalid) return;
     setBudget(amount);
-    toast({ title: t('budget.dialog.saved', { amount: f.cost(amount) }), tone: 'success' });
+    toast({ title: t('budget.dialog.saved', { amount: f.wholeCost(amount) }), tone: 'success' });
     onDone();
   };
 
@@ -59,7 +59,9 @@ export function BudgetForm({ current, projected, onDone }: BudgetFormProps) {
             variant={amount === preset ? 'secondary' : 'outline'}
             onClick={() => setValue(String(preset))}
           >
-            {i === 3 ? t('budget.dialog.suggested', { amount: f.cost(preset) }) : f.cost(preset)}
+            {i === 3
+              ? t('budget.dialog.suggested', { amount: f.wholeCost(preset) })
+              : f.wholeCost(preset)}
           </Button>
         ))}
       </div>

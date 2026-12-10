@@ -16,7 +16,7 @@ export function SessionStatusBadge({ status }: SessionStatusBadgeProps) {
   const { t } = useTranslation('reports');
   return (
     <Badge tone={tone[status]} dot size="sm">
-      {t(`sessions.status.${status}`)}
+      {t(`sessions.badge.${status}`)}
     </Badge>
   );
 }

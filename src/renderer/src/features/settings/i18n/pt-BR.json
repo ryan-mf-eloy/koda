@@ -406,7 +406,7 @@
     "checking": "Procurando atualizações…"
   },
   "search": {
-    "placeholder": "Buscar configurações",
+    "placeholder": "Buscar ajustes",
     "emptyTitle": "Nenhuma configuração para “{{query}}”",
     "emptyHint": "Tente outra palavra, como “tema” ou “notificações”.",
     "clear": "Limpar busca"

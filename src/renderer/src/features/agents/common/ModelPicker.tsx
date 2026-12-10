@@ -42,7 +42,7 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
       <Tabs
         variant="pill"
         size="sm"
-        className="self-start [&_[role=tablist]]:flex-wrap"
+        className="h-auto max-w-full flex-wrap self-start"
         label={t('model.provider')}
         value={value.providerId}
         onValueChange={(providerId) => {

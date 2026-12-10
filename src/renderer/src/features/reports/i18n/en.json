@@ -141,6 +141,11 @@
       "openAgent": "Open {{agent}}",
       "summary": "{{tokens}} tokens across {{steps}} steps",
       "steps": "Steps"
+    },
+    "badge": {
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed"
     }
   },
   "steps": {

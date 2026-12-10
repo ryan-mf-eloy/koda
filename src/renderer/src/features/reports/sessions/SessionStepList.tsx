@@ -74,7 +74,7 @@ export function SessionStepList({ steps }: SessionStepListProps) {
                   <span className="font-mono text-xs text-fg-muted tabular">
                     {formatDuration(step.durationSeconds)}
                   </span>
-                  <span className="w-14 text-right font-mono text-xs text-fg tabular">
+                  <span className="min-w-14 text-right font-mono text-xs whitespace-nowrap text-fg tabular">
                     {f.cost(step.costUsd)}
                   </span>
                 </div>
@@ -99,7 +99,7 @@ export function SessionStepList({ steps }: SessionStepListProps) {
                       ))}
                     </div>
                   </div>
-                  <span className="w-12 text-right font-mono text-xs text-fg-secondary tabular">
+                  <span className="min-w-12 text-right font-mono text-xs text-fg-secondary tabular">
                     {f.tokens(total)}
                   </span>
                 </div>

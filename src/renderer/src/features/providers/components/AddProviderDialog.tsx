@@ -162,7 +162,9 @@ export function AddProviderDialog() {
       {step === 'done' ? (
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <SuccessCheck />
-          <p className="text-sm text-fg-muted">{t('add.doneHint')}</p>
+          <p className="text-sm text-fg-muted">
+            {t(choice?.kind === 'catalog' ? 'add.doneHint' : 'add.doneHintEmpty')}
+          </p>
         </div>
       ) : null}
     </Dialog>

@@ -12,9 +12,11 @@ export function improveInstructions(text: string): string {
     );
   }
   if (!has('Boundaries')) {
-    parts.push(
-      '# Boundaries\n- Ask before anything that sends, spends, deletes or publishes.\n- Never share credentials or personal data outside the workspace.',
-    );
+    const rules = [
+      '- Ask before anything that sends, spends, deletes or publishes.',
+      '- Never share credentials or personal data outside the workspace.',
+    ].filter((rule) => !body.toLowerCase().includes(rule.slice(2).toLowerCase()));
+    if (rules.length > 0) parts.push(['# Boundaries', ...rules].join('\n'));
   }
   if (!has('Output')) {
     parts.push(
