@@ -67,7 +67,6 @@ export function StepIdentity({ form, errors, onChange }: StepIdentityProps) {
             labels={{
               shape: t('identity.shape'),
               color: t('identity.color'),
-              eyes: t('identity.eyes'),
               shuffle: t('identity.shuffle'),
             }}
           />

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Agent, UsageBreakdownRow } from '@/domain';
-import { AgentAvatar, hueColor } from '@/design-system/mascots';
+import { AgentAvatar, mascotHueColor } from '@/design-system/mascots';
 import { Card, CardBody, CardHeader, CardTitle } from '@/design-system/primitives';
 import { useFormatters } from '../lib/use-formatters';
 import { ShareBar } from '../components/ShareBar';
@@ -47,7 +47,7 @@ export function CostByAgentCard({ rows, agents, animationKey }: CostByAgentCardP
               <ShareBar
                 key={animationKey}
                 value={row.costUsd / max}
-                color={agent ? hueColor(agent.mascot.hue, { l: 0.72, c: 0.13 }) : undefined}
+                color={agent ? mascotHueColor(agent.mascot.hue, { l: 0.72, c: 0.13 }) : undefined}
               />
               <span className="text-right font-mono text-xs text-fg tabular">
                 {f.cost(row.costUsd)}

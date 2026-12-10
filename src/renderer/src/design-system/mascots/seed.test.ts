@@ -1,4 +1,7 @@
-import { blinkTiming, hashSeed, randomMascot } from './seed';
+import { mascotAccessories } from './catalog';
+import { isMascotHue } from './color';
+import { furGeometry } from './geometry';
+import { hashSeed, randomMascot } from './seed';
 import { mascotShapes } from './shapes';
 
 describe('randomMascot', () => {
@@ -12,23 +15,40 @@ describe('randomMascot', () => {
     expect(new Set(specs).size).toBeGreaterThan(3);
   });
 
-  it('produces valid specs', () => {
-    for (let i = 0; i < 50; i++) {
+  it('produces valid specs with exactly the four fields', () => {
+    for (let i = 0; i < 80; i++) {
       const spec = randomMascot(`seed-${i}`);
+      expect(Object.keys(spec).sort()).toEqual(['accessory', 'hue', 'seed', 'shape']);
       expect(spec.seed).toBe(`seed-${i}`);
       expect(mascotShapes).toContain(spec.shape);
-      expect(spec.hue).toBeGreaterThanOrEqual(0);
-      expect(spec.hue).toBeLessThan(360);
-      expect(['round', 'oval', 'dot', 'wide']).toContain(spec.eyes);
+      expect(isMascotHue(spec.hue)).toBe(true);
+      expect(mascotAccessories).toContain(spec.accessory);
     }
   });
 
-  it('derives a stable 3–6s blink with a negative phase', () => {
-    const timing = blinkTiming('rune');
-    expect(timing).toEqual(blinkTiming('rune'));
-    expect(timing.duration).toBeGreaterThanOrEqual(3);
-    expect(timing.duration).toBeLessThanOrEqual(6);
-    expect(timing.delay).toBeLessThanOrEqual(0);
-    expect(blinkTiming('rune')).not.toEqual(blinkTiming('nova'));
+  it('dresses roughly the requested share of characters', () => {
+    const dressed = (share: number) =>
+      Array.from({ length: 200 }, (_, i) => randomMascot(`d-${i}`, { accessory: share })).filter(
+        (spec) => spec.accessory !== 'none',
+      ).length;
+    expect(dressed(0)).toBe(0);
+    expect(dressed(1)).toBe(200);
+    expect(dressed(0.5)).toBeGreaterThan(60);
+    expect(dressed(0.5)).toBeLessThan(140);
+  });
+});
+
+describe('furGeometry', () => {
+  it('is deterministic per seed and differs between seeds', () => {
+    expect(furGeometry('cloud', 'a')).toEqual(furGeometry('cloud', 'a'));
+    expect(furGeometry('cloud', 'a').front).not.toBe(furGeometry('cloud', 'b').front);
+  });
+
+  it.each(mascotShapes)('draws finite paths for %s', (shape) => {
+    const fur = furGeometry(shape, shape, true);
+    for (const path of Object.values(fur)) {
+      expect(path.length).toBeGreaterThan(100);
+      expect(path).not.toMatch(/NaN|Infinity/);
+    }
   });
 });

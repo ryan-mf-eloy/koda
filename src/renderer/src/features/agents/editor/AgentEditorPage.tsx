@@ -42,7 +42,7 @@ export function AgentEditorPage() {
           <EmptyState
             icon={
               <Mascot
-                spec={{ seed: agentId, shape: 'ghost', hue: 260, eyes: 'wide' }}
+                spec={{ seed: agentId, shape: 'bean', hue: 'iris', accessory: 'none' }}
                 mood="error"
                 size="2xl"
               />

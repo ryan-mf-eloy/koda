@@ -13,14 +13,7 @@ export type AgentMood =
 
 /** Plush silhouettes. */
 export type MascotShape =
-  | 'circle'
-  | 'square'
-  | 'diamond'
-  | 'cloud'
-  | 'drop'
-  | 'capsule'
-  | 'star'
-  | 'bean';
+  'circle' | 'square' | 'diamond' | 'cloud' | 'drop' | 'capsule' | 'star' | 'bean';
 
 /** The closed fur palette. Each name maps to tuned colours in design-system/mascots. */
 export type MascotHue =

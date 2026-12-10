@@ -8,7 +8,7 @@ export interface KodaLinkProps {
   active?: boolean;
 }
 
-const koda = { seed: 'koda', shape: 'blob', hue: 270, eyes: 'round' } as const;
+const koda = { seed: 'koda', shape: 'circle', hue: 'iris', accessory: 'none' } as const;
 
 /** Koda's mascot and an integration joined by a dotted line. */
 export function KodaLink({ children, active = false }: KodaLinkProps) {

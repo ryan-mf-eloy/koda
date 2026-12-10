@@ -49,7 +49,10 @@ export function PullDetailPage() {
         <EmptyState
           className="h-full"
           icon={
-            <Mascot spec={{ seed: 'no-pr', shape: 'ghost', hue: 300, eyes: 'round' }} size="xl" />
+            <Mascot
+              spec={{ seed: 'no-pr', shape: 'bean', hue: 'orchid', accessory: 'none' }}
+              size="xl"
+            />
           }
           title={t('pulls.notFound', { number })}
           description={t('pulls.notFoundHint')}

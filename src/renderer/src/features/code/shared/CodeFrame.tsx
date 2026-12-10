@@ -33,7 +33,7 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
           className="h-full"
           icon={
             <Mascot
-              spec={{ seed: 'lost', shape: 'ghost', hue: 245, eyes: 'round' }}
+              spec={{ seed: 'lost', shape: 'bean', hue: 'sky', accessory: 'none' }}
               mood="idle"
               size="xl"
             />

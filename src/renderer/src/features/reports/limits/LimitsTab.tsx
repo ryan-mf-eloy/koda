@@ -30,7 +30,7 @@ export function LimitsTab() {
       <EmptyState
         icon={
           <Mascot
-            spec={{ seed: 'limits', shape: 'cloud', hue: 245, eyes: 'round' }}
+            spec={{ seed: 'limits', shape: 'cloud', hue: 'sky', accessory: 'none' }}
             mood="sleeping"
             size="xl"
           />

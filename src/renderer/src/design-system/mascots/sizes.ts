@@ -19,6 +19,8 @@ export function mascotPixels(size: MascotSize): number {
 export const SMOOTH_MAX = 24;
 /** From this size up, the fine fur grain and mood ornaments (sparkles, z's, badge) appear. */
 export const RICH_MIN = 56;
+/** From this size up, the fur doubles its strands and thins them. */
+export const DENSE_MIN = 80;
 
 /** Eyes grow a little on small mascots so the face stays legible. */
 export function eyeBoost(px: number): number {

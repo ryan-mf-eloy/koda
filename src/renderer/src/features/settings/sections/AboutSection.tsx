@@ -30,7 +30,7 @@ export function AboutSection() {
       {search.matches === null ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-surface px-6 py-8 text-center">
           <Mascot
-            spec={{ seed: 'nova', shape: 'gem', hue: 55, eyes: 'round' }}
+            spec={{ seed: 'nova', shape: 'diamond', hue: 'tangerine', accessory: 'none' }}
             mood="idle"
             size="2xl"
           />

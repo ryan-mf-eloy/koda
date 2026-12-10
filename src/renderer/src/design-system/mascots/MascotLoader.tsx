@@ -60,7 +60,10 @@ export function MascotLoader({
         role="status"
         aria-live="polite"
         aria-label={name}
-        className={cn('flex h-full w-full flex-col items-center justify-center gap-3 p-6', className)}
+        className={cn(
+          'flex h-full w-full flex-col items-center justify-center gap-3 p-6',
+          className,
+        )}
       >
         {mascot}
         {label ? <p className="text-sm text-fg-muted">{label}</p> : null}

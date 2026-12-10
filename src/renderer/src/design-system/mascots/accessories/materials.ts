@@ -44,3 +44,6 @@ export const place = (x: number, y: number, scale = 1, rotate = 0) =>
 /** Wraps eyewear in the same scale as the eyes. */
 export const faceScale = (boost: number, cy: number) =>
   boost === 1 ? undefined : `translate(50 ${cy}) scale(${boost}) translate(-50 ${-cy})`;
+
+/** Hats are drawn for a 30-unit-wide head with the brim centre at the origin. */
+export const headScale = ({ anchors }: AccessoryProps) => anchors.head.width / 30;

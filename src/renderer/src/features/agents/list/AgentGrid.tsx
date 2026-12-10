@@ -37,7 +37,7 @@ export function AgentGrid() {
       <EmptyState
         icon={
           <Mascot
-            spec={{ seed: 'empty-agents', shape: 'blob', hue: 245, eyes: 'round' }}
+            spec={{ seed: 'empty-agents', shape: 'circle', hue: 'sky', accessory: 'none' }}
             mood="sleeping"
             size="2xl"
           />

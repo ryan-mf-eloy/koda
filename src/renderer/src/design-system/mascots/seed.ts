@@ -32,7 +32,10 @@ const pick = <T>(list: readonly T[], random: () => number): T =>
  * A full mascot spec from any string. Same seed → same character. About half of the characters
  * wear an accessory, so a team never looks like a costume party.
  */
-export function randomMascot(seed: string, { accessory = 0.5 }: { accessory?: number } = {}): MascotSpec {
+export function randomMascot(
+  seed: string,
+  { accessory = 0.5 }: { accessory?: number } = {},
+): MascotSpec {
   const random = seededRandom(seed);
   const shape = pick(mascotShapes, random);
   const hue = pick(mascotHues, random);

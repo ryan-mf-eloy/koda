@@ -70,7 +70,10 @@ export const expressions: Record<ExpressionName, EyePair> = {
   surprised: pair({ x: -8.8, y: -1, width: 8.6, height: 12.4 }),
   sleepy: pair({ x: -8.4, y: 2.6, width: 7.6, height: 2.2 }),
   wink: pair({}, { x: GAP + 0.4, y: 2, width: 7.6, height: 2.4, rotation: 0 }),
-  quizzical: pair({ x: -8.4, y: -1.2, width: 5.6, height: 12 }, { x: 8.6, y: 1.2, width: 4.4, height: 4.4 }),
+  quizzical: pair(
+    { x: -8.4, y: -1.2, width: 5.6, height: 12 },
+    { x: 8.6, y: 1.2, width: 4.4, height: 4.4 },
+  ),
   lookLeft: pair({ x: -11.5, width: 5.2, height: 9.6 }, { x: 4.6, width: 5.8, height: 10.4 }),
   lookRight: pair({ x: -4.6, width: 5.8, height: 10.4 }, { x: 11.5, width: 5.2, height: 9.6 }),
   lookUp: pair({ x: -7.6, y: -4.5, width: 5.8, height: 9.6 }),

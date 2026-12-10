@@ -82,7 +82,8 @@ const defs: MascotShapeDef[] = [
     cy: 62,
     radius: (theta) => {
       let r = 0;
-      for (const [x, y, radius] of cloudPuffs) r = Math.max(r, rayCircle(50, 62, theta, x, y, radius));
+      for (const [x, y, radius] of cloudPuffs)
+        r = Math.max(r, rayCircle(50, 62, theta, x, y, radius));
       const sin = Math.sin(theta);
       if (sin > 0.05) r = Math.min(r, (GROUND - 62) / sin);
       return r;

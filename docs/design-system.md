@@ -169,11 +169,12 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 ### Identity (`@/design-system/mascots`)
 
-- `Mascot` — `spec: MascotSpec`, `mood`, `size` (named or px), `animated`, `extras`, `label`.
-- `AgentAvatar` — `agent: { name, mascot, mood? }`, `size`, `showStatus`, `animated`, `label` (`null` = decorative).
-- `AgentStack` — `agents`, `max` (+N), `size`, `layout` `row | cluster`.
-- `MascotLoader` (`caption`, `spec`, `size`), `MascotPicker` (`value`, `onChange`, translated `labels`).
-- Helpers: `randomMascot(seed)`, `mascotShapes`, `mascotEyes`, `mascotSizes` / `mascotPixels`, `hueColor` / `hueSoft` / `mascotPalette`, `hashSeed`, `seededRandom`, `blinkTiming`.
+- `Mascot` — `spec: MascotSpec`, `mood` (`AgentMood` or `connecting`), `size` (named or px), `animated`, `extras`, `expression` (freeze one expression), `label`.
+- `AgentAvatar` — `agent: { name, mascot, mood? }`, `size`, `showStatus`, `animated`, `ringClassName` / `surfaceClassName` (match the surface behind), `label` (`null` = decorative).
+- `AgentStack` — `agents`, `max` (+N), `size`, `layout` `row | grid` (`cluster` is the old name of `grid`), `ringClassName`, `surfaceClassName`, `label`.
+- `MascotLoader` — `variant` `page | inline | typing`, `spec` (default `kodaMascot`), `label`, `size`. Use it instead of spinners wherever an agent or Koda is the one working.
+- `MascotPicker` — `value`, `onChange`, `preview` (default on), optional `labels` overrides; titles and option names come from `common:mascot.*`.
+- Lists and helpers: `mascotShapes`, `mascotHues`, `mascotAccessories`, `expressionNames`, `mascotMoods`, `useMascotLabels()` (`shape(id)`, `hue(id)`, `accessory(id)`), `randomMascot(seed, { accessory? })`, `mascotPalette(hue)`, `mascotHueColor(hue, { l, c, alpha })` for text and chart marks in an agent's colour, `mascotHueDegrees`, `isMascotHue`, `hueColor` / `hueSoft` (degree hues for tags and charts), `mascotSizes` / `mascotPixels`, `hashSeed`, `seededRandom`.
 
 ### Brands (`@/design-system/brands`)
 
@@ -210,31 +211,61 @@ trends only. Gridlines are dashed hairlines; the baseline is the only solid one.
 
 ## Mascots ("Kodas")
 
-Each agent is a small character drawn from a `MascotSpec { seed, shape, hue, eyes }`.
+Each agent is a small plush character drawn from `MascotSpec { seed, shape, hue, accessory }`.
+Charm comes from texture and proportion, not from cartoon features. All art is original and drawn
+in code (`design-system/mascots`).
 
-- **Shapes** — `blob gem cube cloud drop star pill hex ghost`: soft, rounded silhouettes in a 64×64 viewBox.
-- **Body** — two-stop OKLCH gradient from the hue (light top-left → deeper bottom-right), an inner highlight and a soft contact shadow, so it reads as a small 3D toy at 20px and at 160px.
-- **Face** — two eyes (`round oval dot wide`) with a tiny specular dot; an optional mouth appears only in some moods. Eyes are dark on light bodies; always high contrast.
-- **Moods**
+- **Shapes** — `circle square diamond cloud drop capsule star bean`, each a polar radius in a
+  100×100 viewBox (`shapes.ts`), resting on a shared ground line. The outline is sampled evenly to
+  grow the fur and to find accessory anchors (`geometry.ts`).
+- **Furs** — a closed palette: `coral tangerine honey moss mint lagoon sky iris orchid cocoa fog`.
+  Each name maps to tuned OKLCH light / base / dark / deep / sheen colours (`color.ts`). Use
+  `mascotHueColor` when a feature needs the agent's colour as text or a chart mark.
+- **Fur** — a dark back fringe for depth, the lit body (radial light from the top-left), a soft
+  front fringe of tufts that lean with gravity, combed strands in shadow and highlight, ambient
+  occlusion at the bottom and, from 56px, a fine noise grain. From 80px the strands double and
+  thin. At 24px and below the body is drawn smooth with the same lighting, so it reads as the same
+  character. Fur geometry is seeded and memoised per shape and seed.
+- **Face** — only two felt pill eyes in the middle of the body: cream (not white), a soft shadow
+  below, no pupils, no mouth, no brows. Each eye is `{ x, y, width, height, rotation, radius }`;
+  expressions are pairs of eyes (`expressions.ts`): `neutral blink happy focused surprised sleepy
+wink quizzical lookLeft lookRight lookUp lookDown sad dizzy excited grimace reading wide`. Eyes
+  scale up on small mascots (×1.5 at ≤20px) so the face stays legible.
+- **Accessories** — exactly one, or `none`: `cap beanie tophat crown tuft headphones glasses
+sunglasses monocle moustache cigar earring bowtie scarf`. Each is drawn with its own shading and
+  placed on per-shape anchors (head, eyes, mouth, sides, ear, neck). Eyewear follows the eye scale.
+  Fabric colours are picked to contrast with the fur.
+- **Motion** — eyes are animated by springs (`eye-driver.ts`): numeric properties morph between
+  poses (≈180–320ms with a slight overshoot; blinks are a fast squash), written straight to the SVG
+  without React renders, on one shared animation frame. Body motion is CSS (transform/opacity).
 
-| Mood       | Face                                                | Body                                   | Extra                     |
-| ---------- | --------------------------------------------------- | -------------------------------------- | ------------------------- |
-| `idle`     | open, blinks every 3–6s, glances toward the pointer | slow breathing (scale 1 ↔ 1.03, 4s)    | —                         |
-| `thinking` | eyes look up-left, slow blink                       | gentle sway                            | three dots orbiting above |
-| `working`  | focused (slightly narrowed)                         | quick subtle bob                       | rotating dashed ring      |
-| `speaking` | open, small mouth opens/closes                      | tiny bounce per "syllable"             | —                         |
-| `success`  | happy arcs `^ ^`                                    | one hop then settle                    | brief sparkle             |
-| `error`    | worried, brows tilt                                 | short shake once, then droop           | —                         |
-| `waiting`  | wide, looking at the user                           | slow tilt left/right                   | yellow `?` badge pulses   |
-| `sleeping` | closed lines                                        | slow deep breathing, slightly squashed | floating `z`              |
+| Mood         | Eyes (performance)                                                  | Body                       | Extra (≥56px) |
+| ------------ | ------------------------------------------------------------------- | -------------------------- | ------------- |
+| `idle`       | blinks, glances left/right, saccades, rare grimace; follows pointer | breathing, fur sways       | —             |
+| `thinking`   | drift up and scan side to side, an occasional quizzical look        | slow ponder sway           | —             |
+| `working`    | focused, quick left→right reading hops and a sweep back             | rhythmic bob               | —             |
+| `speaking`   | gentle rhythmic squash, like syllables                              | talking pulse              | —             |
+| `success`    | happy squint, an excited pop now and then                           | hop every few seconds      | sparkles      |
+| `error`      | dizzy, then settles into sad                                        | one shake, then deflates   | —             |
+| `waiting`    | wide, straight at the user, double blink                            | tilt / wave                | `!` badge     |
+| `sleeping`   | flat dashes breathing                                               | slow deep breath, squashed | floating `z`  |
+| `connecting` | eyes pulse in turn (loaders only)                                   | quick breathing            | —             |
 
-- **Sizes** — `xs` 16, `sm` 20, `md` 28, `lg` 40, `xl` 64, `2xl` 96, `hero` 160. Below 28px, drop the mouth, sparkle and orbit details; keep eyes and status.
-- **Performance** — CSS animations on transforms/opacity only; pause when `animateMascots` is off, under reduced motion, when offscreen, and after 6s without pointer activity (except `working`/`thinking`, which loop gently while true).
-- **Determinism** — same spec, same drawing. Blink timing is derived from the seed so a row of agents never blinks in unison.
+- **Sizes** — `xs` 16, `sm` 20, `md` 28, `lg` 40, `xl` 64, `2xl` 96, `hero` 160 (any number works).
+- **Performance** — loops pause when `animateMascots` is off, offscreen, and after 6s without
+  pointer activity (except `thinking`, `working`, `speaking`, `connecting`). Use `animated={false}`
+  for long lists and pickers. Under reduced motion every mood shows a static pose.
+- **Determinism** — same spec, same drawing. The eye performance is seeded too, so agents side by
+  side never move in sync.
 
-`AgentAvatar` adds status: a 2px ring segment that rotates for `working`, a pulsing yellow dot for
-`waiting`, a red dot for `error`, a green dot that fades after 3s for `success`, nothing for `idle`,
-and reduced opacity for `sleeping`.
+`AgentAvatar` adds a quiet corner mark: a small pill with three dots in the agent's colour while
+`thinking` / `working` / `speaking` (each with its own rhythm), a single dot for `waiting`
+(warning), `error` (danger) and `success` (fades after 3s), nothing for `idle`, and reduced opacity
+for `sleeping`. `AgentStack layout="grid"` packs up to four mascots 2×2 as a channel avatar.
+
+`MascotLoader` tells a wait with eyes, not spinners: `page` (64px, eyes scanning up),
+`inline` (16px, eyes pulsing in turn; fits buttons and rows), `typing` (28px, eyes reading along,
+for "is replying" rows).
 
 ## Icons
 
@@ -325,6 +356,6 @@ Calm surfaces, few boxes, clear hierarchy. Feature screens follow these; reviewe
 - **Cards**: `bg-surface border border-line rounded-lg`; no shadow; title `text-base`, description `text-sm text-fg-secondary`.
 - **Forms**: label above control (`text-sm font-medium text-fg-secondary`), hint below in `text-xs text-fg-muted`; `md` controls; settings rows are label+description left, control right, min height 52px.
 - **Empty states**: mascot (`sleeping` or `idle`, `xl`), one-line title, one-line hint, one primary action.
-- **Loading**: calm skeletons that match the final layout (blocks for text lines, circles for avatars); `Spinner` inside buttons and small inline waits; mascot loaders only for full-page waits.
+- **Loading**: calm skeletons that match the final layout (blocks for text lines, circles for avatars); `MascotLoader` (`page`, `inline`, `typing`) when an agent or Koda is doing the work; `Spinner` only for generic system waits.
 - **Destructive actions**: `danger` variant + `ConfirmDialog` naming the thing being removed.
 - **Numbers**: tokens via `formatTokens`, money via `formatCost`, time via `formatRelative` / `formatDuration`.

@@ -41,8 +41,7 @@ export interface Performance {
   next: (random: () => number) => EyeStep[];
 }
 
-const between = (random: () => number, min: number, max: number) =>
-  min + random() * (max - min);
+const between = (random: () => number, min: number, max: number) => min + random() * (max - min);
 
 const pose = (name: ExpressionName) => expressions[name];
 
@@ -68,10 +67,7 @@ export const performances: Record<MascotMood, Performance> = {
       if (roll < 0.5) return blink(base, random);
       if (roll < 0.7) {
         const side = random() < 0.5 ? 'lookLeft' : 'lookRight';
-        return [
-          { eyes: pose(side), hold: between(random, 600, 1300) },
-          ...blink(base, random),
-        ];
+        return [{ eyes: pose(side), hold: between(random, 600, 1300) }, ...blink(base, random)];
       }
       if (roll < 0.84) {
         // Small saccades: tiny hops around the centre.
@@ -175,8 +171,14 @@ export const performances: Record<MascotMood, Performance> = {
       const small = { height: 4.2, y: 1.6 };
       const big = (i: 0 | 1): EyePair =>
         i === 0
-          ? [{ ...base[0], ...tall }, { ...base[1], ...small }]
-          : [{ ...base[0], ...small }, { ...base[1], ...tall }];
+          ? [
+              { ...base[0], ...tall },
+              { ...base[1], ...small },
+            ]
+          : [
+              { ...base[0], ...small },
+              { ...base[1], ...tall },
+            ];
       return [
         { eyes: big(0), hold: 360 },
         { eyes: big(1), hold: 360 },

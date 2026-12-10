@@ -10,7 +10,7 @@ export function CleanWorktree() {
       className="h-full"
       icon={
         <Mascot
-          spec={{ seed: 'clean-tree', shape: 'blob', hue: 155, eyes: 'round' }}
+          spec={{ seed: 'clean-tree', shape: 'circle', hue: 'moss', accessory: 'none' }}
           mood="success"
           size="xl"
         />

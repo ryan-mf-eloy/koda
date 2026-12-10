@@ -44,7 +44,7 @@ export function AgentHomePanel({ agentId }: AgentHomePanelProps) {
         size="sm"
         icon={
           <Mascot
-            spec={{ seed: agentId, shape: 'ghost', hue: 0, eyes: 'round' }}
+            spec={{ seed: agentId, shape: 'bean', hue: 'coral', accessory: 'none' }}
             mood="sleeping"
             size="xl"
           />

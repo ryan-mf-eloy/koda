@@ -12,7 +12,7 @@ import { MascotFur } from './MascotFur';
 import { MascotFx } from './MascotFx';
 import { performances, type MascotMood } from './performances';
 import { GROUND } from './shapes';
-import { eyeBoost, mascotPixels, RICH_MIN, SMOOTH_MAX, type MascotSize } from './sizes';
+import { DENSE_MIN, eyeBoost, mascotPixels, RICH_MIN, SMOOTH_MAX, type MascotSize } from './sizes';
 import './mascot.css';
 
 export interface MascotProps {
@@ -115,6 +115,7 @@ export function Mascot({
           id={id}
           smooth={smooth}
           grain={rich}
+          dense={px >= DENSE_MIN}
         />
         <MascotEyes
           eyes={pose}

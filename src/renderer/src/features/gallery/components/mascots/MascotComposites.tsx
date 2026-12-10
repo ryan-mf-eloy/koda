@@ -60,7 +60,12 @@ export function MascotComposites() {
       </Specimen>
 
       <Specimen title="AgentStack" description="Overlapping row with +N, and the 2×2 group tile.">
-        <AgentStack agents={team} size="md" surfaceClassName="bg-surface" ringClassName="ring-surface" />
+        <AgentStack
+          agents={team}
+          size="md"
+          surfaceClassName="bg-surface"
+          ringClassName="ring-surface"
+        />
         <AgentStack
           agents={team.slice(0, 3)}
           size="sm"
@@ -76,7 +81,11 @@ export function MascotComposites() {
         <AgentStack agents={team.slice(0, 4)} layout="grid" size={72} />
       </Specimen>
 
-      <Specimen title="MascotLoader" description="page · inline · typing. Eyes tell the wait." column>
+      <Specimen
+        title="MascotLoader"
+        description="page · inline · typing. Eyes tell the wait."
+        column
+      >
         <div className="h-48 rounded-md bg-canvas">
           <MascotLoader variant="page" label="Waking up your team…" />
         </div>
@@ -94,7 +103,10 @@ export function MascotComposites() {
         </div>
       </Specimen>
 
-      <Specimen title="MascotPicker" description="Colour, shape and one accessory, plus Surprise me.">
+      <Specimen
+        title="MascotPicker"
+        description="Colour, shape and one accessory, plus Surprise me."
+      >
         <PickerDemo />
       </Specimen>
     </>

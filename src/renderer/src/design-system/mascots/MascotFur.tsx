@@ -11,15 +11,17 @@ export interface MascotFurProps {
   id: string;
   /** Small sizes: a smooth body with the same lighting, no strands. */
   smooth: boolean;
-  /** Large sizes: adds a fine fur grain on top of the strands. */
+  /** Medium sizes and up: adds a fine fur grain on top of the strands. */
   grain: boolean;
+  /** Large sizes: twice the strands, finer, so they read as fur instead of hatching. */
+  dense: boolean;
 }
 
 /**
  * The plush body: a dark back fringe for depth, a lit body, a soft front fringe, combed strands
  * in shadow and highlight, and ambient occlusion at the bottom.
  */
-export function MascotFur({ shape, seed, palette, id, smooth, grain }: MascotFurProps) {
+export function MascotFur({ shape, seed, palette, id, smooth, grain, dense }: MascotFurProps) {
   const { body } = shapeGeometry(shape);
   const lit = `${id}-lit`;
   const occlusion = `${id}-occ`;
@@ -83,7 +85,7 @@ export function MascotFur({ shape, seed, palette, id, smooth, grain }: MascotFur
     );
   }
 
-  const fur = furGeometry(shape, seed, grain);
+  const fur = furGeometry(shape, seed, dense);
   return (
     <g className="km-fur">
       {defs}
@@ -96,20 +98,18 @@ export function MascotFur({ shape, seed, palette, id, smooth, grain }: MascotFur
         d={fur.dark}
         fill="none"
         stroke={`url(#${shadow})`}
-        strokeWidth={grain ? 0.42 : 0.55}
+        strokeWidth={dense ? 0.42 : 0.55}
         strokeLinecap="round"
       />
       <path
         d={fur.light}
         fill="none"
         stroke={`url(#${shine})`}
-        strokeWidth={grain ? 0.34 : 0.42}
+        strokeWidth={dense ? 0.34 : 0.42}
         strokeLinecap="round"
       />
       <path d={body} fill={`url(#${occlusion})`} />
-      {grain ? (
-        <path d={body} fill="black" filter={`url(#${noise})`} opacity={0.2} />
-      ) : null}
+      {grain ? <path d={body} fill="black" filter={`url(#${noise})`} opacity={0.2} /> : null}
     </g>
   );
 }

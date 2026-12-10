@@ -25,7 +25,10 @@ export function MascotStates() {
         </div>
       </Specimen>
 
-      <Specimen title="Transitions" description="Pick a mood: the eyes spring from one pose to the next.">
+      <Specimen
+        title="Transitions"
+        description="Pick a mood: the eyes spring from one pose to the next."
+      >
         <div className="flex w-full items-center gap-8">
           <div className="flex size-56 items-center justify-center rounded-2xl bg-inset" data-stage>
             <Mascot spec={star} mood={mood} size="hero" label={mood} />

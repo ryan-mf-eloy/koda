@@ -39,7 +39,7 @@ export function PipelinesPage() {
           <EmptyState
             icon={
               <Mascot
-                spec={{ seed: 'no-ci', shape: 'hex', hue: 275, eyes: 'dot' }}
+                spec={{ seed: 'no-ci', shape: 'square', hue: 'iris', accessory: 'none' }}
                 mood="sleeping"
                 size="xl"
               />

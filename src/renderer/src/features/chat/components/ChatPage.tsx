@@ -68,7 +68,7 @@ export function ChatPage() {
         <EmptyState
           icon={
             <Mascot
-              spec={{ seed: 'lost', shape: 'ghost', hue: 245, eyes: 'wide' }}
+              spec={{ seed: 'lost', shape: 'bean', hue: 'sky', accessory: 'none' }}
               mood="sleeping"
               size="xl"
             />

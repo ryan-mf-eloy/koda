@@ -1,10 +1,20 @@
 import type { ComponentType } from 'react';
 import type { MascotAccessory as AccessoryId, MascotHue } from '@/domain';
-import { Cap, Beanie, Crown, TopHat, Tuft } from './accessories/Hats';
-import { Glasses, Headphones, Monocle, Sunglasses } from './accessories/Eyewear';
-import { Cigar, Earring, Moustache } from './accessories/FaceWear';
+import { Beanie } from './accessories/Beanie';
+import { BowTie } from './accessories/BowTie';
+import { Cap } from './accessories/Cap';
+import { Cigar } from './accessories/Cigar';
+import { Crown } from './accessories/Crown';
+import { Earring } from './accessories/Earring';
+import { Glasses } from './accessories/Glasses';
+import { Headphones } from './accessories/Headphones';
+import { Monocle } from './accessories/Monocle';
+import { Moustache } from './accessories/Moustache';
+import { Scarf } from './accessories/Scarf';
+import { Sunglasses } from './accessories/Sunglasses';
+import { TopHat } from './accessories/TopHat';
+import { Tuft } from './accessories/Tuft';
 import type { AccessoryProps } from './accessories/materials';
-import { BowTie, Scarf } from './accessories/NeckWear';
 import { mascotHueDegrees } from './color';
 
 const drawings: Record<Exclude<AccessoryId, 'none'>, ComponentType<AccessoryProps>> = {

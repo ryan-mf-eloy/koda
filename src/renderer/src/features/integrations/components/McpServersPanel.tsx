@@ -12,7 +12,7 @@ export interface McpServersPanelProps {
   query: string;
 }
 
-const mascot = { seed: 'mcp-empty', shape: 'hex', hue: 200, eyes: 'oval' } as const;
+const mascot = { seed: 'mcp-empty', shape: 'square', hue: 'lagoon', accessory: 'none' } as const;
 
 /** MCP servers tab: intro line, table and log viewer. */
 export function McpServersPanel({ query }: McpServersPanelProps) {

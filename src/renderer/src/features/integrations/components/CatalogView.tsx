@@ -22,7 +22,12 @@ export interface CatalogViewProps {
   query: string;
 }
 
-const sleepy = { seed: 'integrations-none', shape: 'cloud', hue: 160, eyes: 'round' } as const;
+const sleepy = {
+  seed: 'integrations-none',
+  shape: 'cloud',
+  hue: 'mint',
+  accessory: 'none',
+} as const;
 
 /** Category rail + connected strip + catalog grid (All and Connected tabs). */
 export function CatalogView({ tab, category, onCategoryChange, query }: CatalogViewProps) {

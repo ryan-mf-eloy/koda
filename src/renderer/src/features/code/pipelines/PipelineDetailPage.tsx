@@ -46,7 +46,10 @@ export function PipelineDetailPage() {
         <EmptyState
           className="h-full"
           icon={
-            <Mascot spec={{ seed: 'no-pipe', shape: 'ghost', hue: 275, eyes: 'round' }} size="xl" />
+            <Mascot
+              spec={{ seed: 'no-pipe', shape: 'bean', hue: 'iris', accessory: 'none' }}
+              size="xl"
+            />
           }
           title={t('pipelines.notFound')}
           description={t('pipelines.notFoundHint')}

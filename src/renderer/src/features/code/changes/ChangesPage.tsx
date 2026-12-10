@@ -78,7 +78,10 @@ export function ChangesPage() {
       <EmptyState
         className="h-full"
         icon={
-          <Mascot spec={{ seed: 'no-wt', shape: 'ghost', hue: 245, eyes: 'round' }} size="xl" />
+          <Mascot
+            spec={{ seed: 'no-wt', shape: 'bean', hue: 'sky', accessory: 'none' }}
+            size="xl"
+          />
         }
         title={t('changes.missing')}
         description={t('changes.missingHint')}

@@ -15,7 +15,7 @@ export function MascotFx({ mood, anchors, palette }: MascotFxProps) {
   switch (mood) {
     case 'success':
       return (
-        <g fill={palette.sheen}>
+        <g fill={palette.ring}>
           {[
             { x: 14, y: anchors.top + 4, s: 4.6, d: 0 },
             { x: 86, y: anchors.top - 1, s: 3.6, d: 0.5 },

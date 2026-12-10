@@ -20,7 +20,7 @@ export function SettingsSearchResults({ query, sections, onClear }: SettingsSear
         className="py-20"
         icon={
           <Mascot
-            spec={{ seed: 'settings-search', shape: 'cloud', hue: 245, eyes: 'wide' }}
+            spec={{ seed: 'settings-search', shape: 'cloud', hue: 'sky', accessory: 'none' }}
             mood="thinking"
             size="xl"
           />

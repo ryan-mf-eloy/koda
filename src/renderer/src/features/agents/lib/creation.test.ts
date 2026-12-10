@@ -10,7 +10,7 @@ import {
   validateStep,
 } from './creation';
 
-const mascot = { seed: 's', shape: 'blob', hue: 10, eyes: 'round' } as const;
+const mascot = { seed: 's', shape: 'circle', hue: 'coral', accessory: 'none' } as const;
 const filled = () => ({
   ...emptyForm({ ...mascot }),
   prompt: 'Review every pull request in acme/web.',
@@ -57,14 +57,14 @@ describe('templates and generation', () => {
     role: 'Code review',
     category: 'engineering',
     description: 'Reviews diffs.',
-    mascot: { ...mascot, hue: 300 },
+    mascot: { ...mascot, hue: 'orchid' },
     skills: ['code-review', 'security'],
   };
   it('applies identity, instructions and enables the template skills', () => {
     const form = applyTemplate(emptyForm(mascot), template);
     expect(form.templateId).toBe('t-reviewer');
     expect(form.name).toBe('Reviewer');
-    expect(form.mascot.hue).toBe(300);
+    expect(form.mascot.hue).toBe('orchid');
     expect(form.skills.find((s) => s.name === 'code-review')?.enabled).toBe(true);
     expect(form.skills.find((s) => s.name === 'security')?.enabled).toBe(true);
     expect(form.skills.find((s) => s.name === 'web-research')?.enabled).toBe(false);

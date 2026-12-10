@@ -11,7 +11,7 @@ export interface NoResultsProps {
   onAskNova: () => void;
 }
 
-const fallback: MascotSpec = { seed: 'search', shape: 'blob', hue: 85, eyes: 'round' };
+const fallback: MascotSpec = { seed: 'search', shape: 'circle', hue: 'honey', accessory: 'none' };
 
 /** Shown when nothing matches: a waiting mascot and a way out. */
 export function NoResults({ query, spec, onAskNova }: NoResultsProps) {
