@@ -11,11 +11,14 @@ import {
   MenuSeparator,
   Timestamp,
 } from '@/design-system/primitives';
+import { cn } from '@/shared/lib/cn';
 
 export interface AccountRowProps {
   integration: Integration;
   account: IntegrationAccount;
   agents: Agent[];
+  /** Pointed at by a deep link: tinted so it stands out from the other accounts. */
+  highlighted?: boolean;
   onReconnect: () => void;
   onSetDefault: () => void;
   onChooseAgents: () => void;
@@ -29,6 +32,7 @@ export function AccountRow({
   integration,
   account,
   agents,
+  highlighted = false,
   onReconnect,
   onSetDefault,
   onChooseAgents,
@@ -39,7 +43,15 @@ export function AccountRow({
   const broken = account.status !== 'connected';
 
   return (
-    <li className="flex min-h-14 items-center gap-3 py-2.5">
+    <li
+      data-account={account.id}
+      data-highlighted={highlighted || undefined}
+      className={cn(
+        'flex min-h-14 items-center gap-3 py-2.5',
+        // A ring only: a tinted fill would drop the muted text below AA.
+        highlighted && '-mx-2 rounded-md px-2 ring-1 ring-info-line',
+      )}
+    >
       <Avatar name={account.name} src={account.avatarUrl} size="lg" />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">
@@ -70,17 +82,22 @@ export function AccountRow({
         <button
           type="button"
           onClick={onChooseAgents}
-          aria-label={t('accounts.agentsLabel', { count: users.length, account: account.handle })}
           className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <AgentStack
-            agents={users}
-            size="sm"
-            max={3}
-            ringClassName="ring-overlay"
-            surfaceClassName="bg-overlay"
-            label={null}
-          />
+          {/* Named by the hidden sentence, not aria-label: the stack's "+2" is visible text. */}
+          <span aria-hidden>
+            <AgentStack
+              agents={users}
+              size="sm"
+              max={3}
+              ringClassName="ring-overlay"
+              surfaceClassName="bg-overlay"
+              label={null}
+            />
+          </span>
+          <span className="sr-only">
+            {t('accounts.agentsLabel', { count: users.length, account: account.handle })}
+          </span>
         </button>
       ) : (
         <Button size="sm" variant="ghost" onClick={onChooseAgents}>

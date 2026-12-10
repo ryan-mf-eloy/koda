@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Tooltip } from '@/design-system/primitives';
 import { useChat } from '../chat-context';
-import { AgentMentionToken } from '../mention/AgentMentionToken';
+import { AgentMention } from '@/design-system/mascots';
 
 export interface MentionProps {
   agentId: string;
@@ -18,7 +18,7 @@ export function Mention({ agentId, children }: MentionProps) {
   const agent = agentById(agentId);
   if (!agent) return <span className="font-medium text-info">{children}</span>;
   const href = agentHref(agentId);
-  if (!href) return <AgentMentionToken agent={agent} />;
+  if (!href) return <AgentMention agent={agent} />;
   const label = t(href.startsWith('/chat/') ? 'agent.openChat' : 'agent.openPage', {
     name: agent.name,
   });
@@ -29,7 +29,7 @@ export function Mention({ agentId, children }: MentionProps) {
         aria-label={label}
         className="rounded-xs underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-line-strong focus-visible:outline-none"
       >
-        <AgentMentionToken agent={agent} />
+        <AgentMention agent={agent} />
       </Link>
     </Tooltip>
   );

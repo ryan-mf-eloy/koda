@@ -6,6 +6,7 @@ import { Textarea, toast } from '@/design-system/primitives';
 import { useRepoGitProfile } from '@/shared/git-profiles';
 import type { WorktreeChanges } from '../hooks/use-worktree-changes';
 import { openedPullRequest } from '../lib/opened-pull';
+import { pullAuthorName } from '../lib/pull-author';
 import { useChangesStore } from '../store/changes-store';
 import { CommitButton, type CommitAlternative } from './CommitButton';
 import { CommitIdentity } from './CommitIdentity';
@@ -99,7 +100,7 @@ export function CommitPanel({
               branch: state.branch,
               baseBranch: state.baseBranch,
               commitMessages: changes.commits.map((c) => c.message),
-              author: userName,
+              author: pullAuthorName(profile, userName),
               added: worktree?.added ?? 0,
               removed: worktree?.removed ?? 0,
               filesChanged: state.diffs.length,

@@ -51,7 +51,7 @@
   /* Semantic colors */
   --success: #4ade80;
   --warning: #eab308;
-  --danger: #ff6568;
+  --danger: #ff787a;
   --info: #5aa2ff;
   --ai: #a78bfa;
 
@@ -69,11 +69,12 @@
   --effort-thumb-bg: #ffffff;
   --effort-thumb-shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.35);
 
-  /* Diff */
-  --diff-add-bg: rgb(74 222 128 / 0.12);
-  --diff-add-strong: rgb(74 222 128 / 0.26);
-  --diff-del-bg: rgb(255 101 104 / 0.12);
-  --diff-del-strong: rgb(255 101 104 / 0.26);
+  /* Diff. Deep tints keep every syntax colour (github-dark-high-contrast) at 4.5:1 or more on
+     the row and on the changed-word highlight stacked over it, on canvas and surface. */
+  --diff-add-bg: rgb(22 163 74 / 0.16);
+  --diff-add-strong: rgb(22 163 74 / 0.22);
+  --diff-del-bg: rgb(220 47 51 / 0.18);
+  --diff-del-strong: rgb(220 47 51 / 0.28);
 
   /* Elevation */
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
@@ -114,7 +115,7 @@
 
   --success: #0f7032;
   --warning: #855800;
-  --danger: #c0262a;
+  --danger: #b01e22;
   --info: #1a5fd0;
   --ai: #6c3fcf;
 
@@ -128,6 +129,8 @@
   --effort-thumb-shadow:
     0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.12);
 
+  /* Every syntax colour of github-light-high-contrast passes 4.5:1 on these except its comment
+     grey (#66707b), which the highlighter replaces with the theme's darker #4b535d. */
   --diff-add-bg: rgb(22 163 74 / 0.1);
   --diff-add-strong: rgb(22 163 74 / 0.22);
   --diff-del-bg: rgb(220 47 51 / 0.09);

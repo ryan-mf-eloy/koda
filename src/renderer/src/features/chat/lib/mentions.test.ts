@@ -1,10 +1,13 @@
 import {
+  arrowOverMention,
   canonicalMentions,
+  insertAroundMentions,
   deleteMention,
   linkMentions,
   mentionedAgents,
   mentionId,
   mentionRanges,
+  snapSelection,
   splitMentions,
 } from './mentions';
 
@@ -69,5 +72,119 @@ describe('mentions', () => {
     expect(canonicalMentions('hey @nova and @RUNE, me@nova.dev', agents)).toBe(
       'hey @Nova and @Rune, me@nova.dev',
     );
+  });
+
+  describe('atomic mentions', () => {
+    // 'hi @nova ok': the mention spans 3..8.
+    const text = 'hi @nova ok';
+
+    it('snaps a caret inside a mention to its nearest edge', () => {
+      expect(snapSelection(text, { start: 4, end: 4 }, agents)).toMatchObject({ start: 3, end: 3 });
+      expect(snapSelection(text, { start: 7, end: 7 }, agents)).toMatchObject({ start: 8, end: 8 });
+      expect(snapSelection('@nova', { start: 2, end: 2 }, agents).start).toBe(0);
+      expect(snapSelection('@nova', { start: 3, end: 3 }, agents).start).toBe(5);
+      // A tie goes to the end.
+      expect(snapSelection('@novak', { start: 3, end: 3 }, agents).start).toBe(6);
+      expect(snapSelection(text, { start: 1, end: 1 }, agents)).toEqual({ start: 1, end: 1 });
+      expect(snapSelection(text, { start: 8, end: 8 }, agents)).toEqual({ start: 8, end: 8 });
+    });
+
+    it('grows a selection that cuts a mention to cover it, keeping the direction', () => {
+      expect(snapSelection(text, { start: 1, end: 5, direction: 'forward' }, agents)).toEqual({
+        start: 1,
+        end: 8,
+        direction: 'forward',
+      });
+      expect(snapSelection(text, { start: 5, end: 10, direction: 'backward' }, agents)).toEqual({
+        start: 3,
+        end: 10,
+        direction: 'backward',
+      });
+      expect(snapSelection('@nova @rune', { start: 2, end: 8 }, agents)).toEqual({
+        start: 0,
+        end: 11,
+      });
+    });
+
+    it('steps the caret over a whole mention with the arrows', () => {
+      const at = (caret: number) => ({ start: caret, end: caret });
+      expect(arrowOverMention(text, at(3), 'ArrowRight', false, agents)).toEqual({
+        start: 8,
+        end: 8,
+        direction: 'none',
+      });
+      expect(arrowOverMention(text, at(8), 'ArrowLeft', false, agents)).toMatchObject({
+        start: 3,
+        end: 3,
+      });
+      expect(arrowOverMention(text, at(8), 'ArrowRight', false, agents)).toBeNull();
+      expect(arrowOverMention(text, at(2), 'ArrowRight', false, agents)).toBeNull();
+      // Without Shift a selection collapses natively.
+      expect(arrowOverMention(text, { start: 3, end: 8 }, 'ArrowLeft', false, agents)).toBeNull();
+    });
+
+    it('extends a selection over a whole mention with Shift', () => {
+      expect(
+        arrowOverMention(
+          text,
+          { start: 2, end: 3, direction: 'forward' },
+          'ArrowRight',
+          true,
+          agents,
+        ),
+      ).toEqual({ start: 2, end: 8, direction: 'forward' });
+      expect(arrowOverMention(text, { start: 8, end: 8 }, 'ArrowLeft', true, agents)).toEqual({
+        start: 3,
+        end: 8,
+        direction: 'backward',
+      });
+      // Shrinking back over it from the other side.
+      expect(
+        arrowOverMention(
+          text,
+          { start: 8, end: 10, direction: 'backward' },
+          'ArrowLeft',
+          true,
+          agents,
+        ),
+      ).toEqual({ start: 3, end: 10, direction: 'backward' });
+      expect(
+        arrowOverMention(
+          text,
+          { start: 3, end: 8, direction: 'forward' },
+          'ArrowLeft',
+          true,
+          agents,
+        ),
+      ).toEqual({ start: 3, end: 3, direction: 'forward' });
+    });
+
+    it('never types inside or flush against a mention', () => {
+      // Plain typing away from mentions is left to the browser.
+      expect(insertAroundMentions(text, { start: 1, end: 1 }, 'x', agents)).toBeNull();
+      expect(insertAroundMentions(text, { start: 8, end: 8 }, ' ', agents)).toBeNull();
+      expect(insertAroundMentions(text, { start: 8, end: 8 }, ',', agents)).toBeNull();
+      // A letter right after the name would turn it into @novax.
+      expect(insertAroundMentions(text, { start: 8, end: 8 }, 'x', agents)).toEqual({
+        text: 'hi @nova x ok',
+        caret: 10,
+      });
+      // Right before the @ it would turn it into x@nova.
+      expect(insertAroundMentions(text, { start: 3, end: 3 }, 'x', agents)).toEqual({
+        text: 'hi x @nova ok',
+        caret: 4,
+      });
+      expect(insertAroundMentions(text, { start: 3, end: 3 }, '(', agents)).toBeNull();
+      // A selection cutting the mention replaces all of it.
+      expect(insertAroundMentions(text, { start: 5, end: 10 }, 'yo', agents)).toEqual({
+        text: 'hi yok',
+        caret: 5,
+      });
+      // Even a stray caret inside one types at its edge.
+      expect(insertAroundMentions(text, { start: 5, end: 5 }, 'x', agents)).toEqual({
+        text: 'hi x @nova ok',
+        caret: 4,
+      });
+    });
   });
 });

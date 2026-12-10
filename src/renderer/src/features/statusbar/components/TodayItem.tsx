@@ -16,14 +16,16 @@ export function TodayItem({ tokens, costUsd, measure }: TodayItemProps) {
   const { t, i18n } = useTranslation('statusbar');
   const cost = (value: number) => formatCost(value, i18n.language);
 
+  // No aria-label: the numbers tween, and a label built from the final value would not match
+  // the text on screen mid-tween. The button is named by its own text, prefixed for context.
   return (
     <StatusItem
       measure={measure}
       align="end"
-      label={`${t('today.label')}: ${formatTokens(tokens, i18n.language)} ${t('today.tokens')}, ${cost(costUsd)}`}
       popover={<TodayPopover tokens={tokens} costUsd={costUsd} />}
     >
       <Coins strokeWidth={1.75} />
+      {measure ? null : <span className="sr-only">{t('today.label')}: </span>}
       <span className="tabular">
         {measure ? (
           formatTokens(tokens, i18n.language)
@@ -32,7 +34,10 @@ export function TodayItem({ tokens, costUsd, measure }: TodayItemProps) {
         )}{' '}
         {t('today.tokens')}
       </span>
-      <span className="opacity-50">·</span>
+      <span aria-hidden className="opacity-50">
+        ·
+      </span>
+      {measure ? null : <span className="sr-only">, </span>}
       {measure ? (
         <span className="tabular">{cost(costUsd)}</span>
       ) : (

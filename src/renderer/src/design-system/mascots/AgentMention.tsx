@@ -1,16 +1,18 @@
-import { AgentAvatar, type AvatarAgent } from '@/design-system/mascots';
 import { cn } from '@/shared/lib/cn';
+import { AgentAvatar, type AvatarAgent } from './AgentAvatar';
 
-export interface AgentMentionTokenProps {
+export interface AgentMentionProps {
   agent: AvatarAgent;
+  /** Mascot size in pixels. Default 18, which sits on a 13–14px line. */
+  size?: number;
   className?: string;
 }
 
 /**
- * A mentioned agent inline with text: its tiny static mascot (18px, centred on the line) and its
- * name in the info (link) colour. Read-only; wrap it in a link or button to make it open the agent.
+ * A mentioned agent inline with text: its static mascot, centred on the line, and its name in
+ * the link colour. Read-only; wrap it in a link or button to make it open the agent.
  */
-export function AgentMentionToken({ agent, className }: AgentMentionTokenProps) {
+export function AgentMention({ agent, size = 18, className }: AgentMentionProps) {
   return (
     <span
       className={cn(
@@ -20,7 +22,7 @@ export function AgentMentionToken({ agent, className }: AgentMentionTokenProps) 
     >
       <AgentAvatar
         agent={agent}
-        size={18}
+        size={size}
         mood="idle"
         animated={false}
         showStatus={false}

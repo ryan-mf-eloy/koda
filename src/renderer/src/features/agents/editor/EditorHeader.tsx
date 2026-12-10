@@ -25,6 +25,7 @@ import { useAgentList } from '../store/use-agents';
 import { DeleteAgentDialog } from '../sections/DeleteAgentDialog';
 import { useSkillLibrary } from '../skills/use-skill-library';
 import { InlineName } from './InlineName';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface EditorHeaderProps {
   onSelectSection: (section: EditorSection) => void;
@@ -85,7 +86,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-baseline gap-2">
           <InlineName value={draft.name} onChange={(name) => setField('name', name)} />
-          <span className="min-w-0 truncate text-sm text-fg-muted">{draft.role}</span>
+          <span className="min-w-0 truncate text-sm text-fg-muted">{roleLabel(draft.role)}</span>
         </div>
         <p className="flex min-w-0 items-center gap-1.5 text-sm text-fg-secondary">
           <StatusDot

@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   completeMention,
+  deleteToken,
   filterCandidates,
   findMentionTrigger,
   insertAt,
+  normalizeSelection,
   promptReferences,
+  stepPosition,
   tokenizePrompt,
+  tokenRanges,
+  typeBesideToken,
   type PromptRefs,
 } from './prompt-tokens';
 
@@ -119,5 +124,67 @@ describe('editing', () => {
     expect(insertAt('Hello', 5, 5, '@')).toEqual({ text: 'Hello @', caret: 7 });
     expect(insertAt('Hello ', 6, 6, '@skill:')).toEqual({ text: 'Hello @skill:', caret: 13 });
     expect(insertAt('a b', 1, 2, '{{date}}')).toEqual({ text: 'a{{date}}b', caret: 9 });
+  });
+});
+
+describe('atomic tokens', () => {
+  // "Ask @Nova to {{date}} x" → @Nova is 4–9, {{date}} is 13–21.
+  const text = 'Ask @Nova to {{date}} x';
+  const ranges = tokenRanges(tokenizePrompt(text, refs));
+  const at = (position: number) => ({ start: position, end: position });
+
+  it('finds where each token sits', () => {
+    expect(ranges).toEqual([
+      { start: 4, end: 9, kind: 'agent' },
+      { start: 13, end: 21, kind: 'variable' },
+    ]);
+  });
+
+  it('snaps a caret inside a token to the nearest edge', () => {
+    expect(normalizeSelection(ranges, at(5))).toEqual(at(4));
+    expect(normalizeSelection(ranges, at(8))).toEqual(at(9));
+    expect(normalizeSelection(ranges, at(9))).toEqual(at(9));
+    expect(normalizeSelection(ranges, at(2))).toEqual(at(2));
+  });
+
+  it('grows a selection that cuts a token to cover it', () => {
+    expect(normalizeSelection(ranges, { start: 1, end: 6 })).toEqual({ start: 1, end: 9 });
+    expect(normalizeSelection(ranges, { start: 7, end: 15 })).toEqual({ start: 4, end: 21 });
+    expect(normalizeSelection(ranges, { start: 0, end: 3 })).toEqual({ start: 0, end: 3 });
+  });
+
+  it('steps over a whole token with the arrows', () => {
+    expect(stepPosition(ranges, 4, 'right', text.length)).toBe(9);
+    expect(stepPosition(ranges, 9, 'left', text.length)).toBe(4);
+    expect(stepPosition(ranges, 3, 'right', text.length)).toBe(4);
+    expect(stepPosition(ranges, 0, 'left', text.length)).toBe(0);
+    expect(stepPosition(ranges, text.length, 'right', text.length)).toBe(text.length);
+  });
+
+  it('removes a whole token with Backspace after it or Delete before it', () => {
+    expect(deleteToken(text, ranges, at(9), 'Backspace')).toEqual({
+      text: 'Ask  to {{date}} x',
+      caret: 4,
+    });
+    expect(deleteToken(text, ranges, at(13), 'Delete')).toEqual({
+      text: 'Ask @Nova to  x',
+      caret: 13,
+    });
+    expect(deleteToken(text, ranges, at(10), 'Backspace')).toBeNull();
+    expect(deleteToken(text, ranges, { start: 4, end: 9 }, 'Backspace')).toBeNull();
+  });
+
+  it('keeps a typed character from gluing onto a mention', () => {
+    expect(typeBesideToken(text, ranges, at(9), 's')).toEqual({
+      text: 'Ask @Nova s to {{date}} x',
+      caret: 11,
+    });
+    expect(typeBesideToken(text, ranges, at(4), 'x')).toEqual({
+      text: 'Ask x @Nova to {{date}} x',
+      caret: 5,
+    });
+    expect(typeBesideToken(text, ranges, at(9), ',')).toBeNull();
+    // Variables do not change meaning when text touches them.
+    expect(typeBesideToken(text, ranges, at(21), 'y')).toBeNull();
   });
 });

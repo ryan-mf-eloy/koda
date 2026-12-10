@@ -4,7 +4,6 @@ import type { KnowledgeItem } from '@/domain';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { Button, IconButton } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
-import { parseSource } from '../lib/knowledge';
 import { KnowledgeKindIcon } from './KnowledgeKindIcon';
 import { KnowledgeStatus } from './KnowledgeStatus';
 import { useIndexing } from './use-indexing';
@@ -20,7 +19,7 @@ export interface KnowledgeRowProps {
 export function KnowledgeRow({ item: stored, onRemove, onRetry }: KnowledgeRowProps) {
   const { t } = useTranslation('agents');
   const item = useIndexing(stored);
-  const source = parseSource(item);
+  const { source } = item;
 
   return (
     <li className="flex min-h-12 items-center gap-3 px-3 py-2">
@@ -35,7 +34,7 @@ export function KnowledgeRow({ item: stored, onRemove, onRetry }: KnowledgeRowPr
           <span className="truncate text-2xs text-fg-muted">
             {[
               brandLabel(source.brand),
-              t('knowledge.connect.items', { count: source.items }),
+              t('knowledge.connect.items', { count: source.itemCount }),
               t('knowledge.connect.syncsDaily'),
             ].join(' · ')}
           </span>

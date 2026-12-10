@@ -11,10 +11,11 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Skill } from '@/domain';
 import { Field, Textarea } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import { insertAt, tokenizePrompt, type TextEdit } from '../lib/prompt-tokens';
+import { insertAt, tokenizePrompt, tokenRanges, type TextEdit } from '../lib/prompt-tokens';
 import { PromptHighlight } from './PromptHighlight';
 import { PromptMentionMenu } from './PromptMentionMenu';
 import { PromptToolbar } from './PromptToolbar';
+import { useAtomicTokens } from './use-atomic-tokens';
 import { usePromptMentions } from './use-prompt-mentions';
 import { useMenuPosition } from './use-menu-position';
 
@@ -33,7 +34,8 @@ const metrics = 'px-3 pt-1.5 pb-10 text-sm leading-5 whitespace-pre-wrap wrap-br
 /**
  * Instructions with highlighted `@agent`, `@skill:slug` and `{{variable}}` tokens. Typing `@`
  * opens a list of agents and skills; the buttons under the text insert variables or start a
- * mention. The textarea keeps native caret, selection, undo and its label.
+ * mention. Tokens are atomic (see `useAtomicTokens`); otherwise the textarea keeps its native
+ * caret, selection and label.
  */
 export function PromptField({ value, onChange, agents, skills }: PromptFieldProps) {
   const { t } = useTranslation('automations');
@@ -47,6 +49,7 @@ export function PromptField({ value, onChange, agents, skills }: PromptFieldProp
   const menu = usePromptMentions(value, caret, agents, skills);
   const refs = useMemo(() => ({ agents, skills }), [agents, skills]);
   const segments = useMemo(() => tokenizePrompt(value, refs), [value, refs]);
+  const ranges = useMemo(() => tokenRanges(segments), [segments]);
   const byId = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const { markerRef, menuRef, position } = useMenuPosition(menu.open, mirror, [value, caret]);
 
@@ -70,6 +73,8 @@ export function PromptField({ value, onChange, agents, skills }: PromptFieldProp
       area.current?.setSelectionRange(next.caret, next.caret);
     });
   };
+
+  const atomic = useAtomicTokens(area, value, ranges, apply);
 
   const insert = (snippet: string) => {
     const element = placed.current ? area.current : null;
@@ -123,11 +128,17 @@ export function PromptField({ value, onChange, agents, skills }: PromptFieldProp
           onFocus={() => {
             placed.current = true;
           }}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+          onSelect={(event) => {
+            atomic.onSelect();
+            setCaret(event.currentTarget.selectionStart);
+          }}
+          onPointerDown={atomic.onPointerDown}
           onScroll={(event) => {
             if (mirror.current) mirror.current.scrollTop = event.currentTarget.scrollTop;
           }}
-          onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => menu.onKeyDown(event, apply)}
+          onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
+            if (!menu.onKeyDown(event, apply)) atomic.onKeyDown(event);
+          }}
           placeholder={t('form.promptPlaceholder')}
           autoGrow
           minRows={4}

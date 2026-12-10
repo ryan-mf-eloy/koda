@@ -326,6 +326,18 @@ const nova = agent({
       },
       1 * DAY,
     ),
+    knowledge(
+      'nova',
+      5,
+      {
+        kind: 'folder',
+        name: 'Product specs',
+        location: 'https://www.notion.so/acme/product-specs',
+        status: 'indexed',
+        source: { brand: 'notion', itemCount: 18, sync: 'daily' },
+      },
+      6 * DAY,
+    ),
   ],
   tools: [
     { integrationId: 'github', access: 'write', requiresApproval: true },

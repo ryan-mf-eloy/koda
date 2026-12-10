@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { splitMentions } from '../../lib/mentions';
 import { useChat } from '../chat-context';
-import { AgentMentionToken } from './AgentMentionToken';
+import { AgentMention } from '@/design-system/mascots';
 
 export interface MentionTextProps {
   text: string;
@@ -14,7 +14,7 @@ export function MentionText({ text }: MentionTextProps) {
     <>
       {splitMentions(text, agents).map((segment, index) =>
         segment.kind === 'mention' ? (
-          <AgentMentionToken key={index} agent={segment.target} />
+          <AgentMention key={index} agent={segment.target} />
         ) : (
           <Fragment key={index}>{segment.text}</Fragment>
         ),

@@ -91,7 +91,7 @@ export const conversations: Conversation[] = [
     tag: 'Engineering',
     agentIds: ['rune', 'juno', 'bolt'],
     leadAgentId: 'rune',
-    preview: 'Bolt: main is green again.',
+    preview: 'Bolt: main is green again. @Rune, KODA-41 is all yours.',
     updatedAt: ago(3 * HOUR),
     unread: 0,
   },

@@ -65,7 +65,7 @@ export function FilterMenu({ agents, models, report }: FilterMenuProps) {
           id: m.id,
           label: m.name,
           section: providers.data?.find((p) => p.id === m.providerId)?.name ?? m.providerId,
-          icon: <ModelIcon model={m.id} size={14} label={null} color className="shrink-0" />,
+          icon: <ModelIcon model={m.id} size={14} label={null} color />,
         })),
     },
     { key: 'projectId', label: t('filters.project'), icon: FolderGit2, options: projects },
@@ -103,15 +103,8 @@ export function FilterMenu({ agents, models, report }: FilterMenuProps) {
                 {option.section && option.section !== group.options[index - 1]?.section ? (
                   <MenuLabel>{option.section}</MenuLabel>
                 ) : null}
-                <MenuRadioItem value={option.id}>
-                  {option.icon ? (
-                    <span className="flex items-center gap-2">
-                      {option.icon}
-                      {option.label}
-                    </span>
-                  ) : (
-                    option.label
-                  )}
+                <MenuRadioItem value={option.id} icon={option.icon}>
+                  {option.label}
                 </MenuRadioItem>
               </Fragment>
             ))}

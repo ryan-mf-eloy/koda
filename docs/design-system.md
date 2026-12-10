@@ -46,6 +46,11 @@ design system.
 | `track`                                         | off track of a Switch                                                   |
 | `diff-add` `diff-del` (+ `-strong`)             | diff line / word backgrounds                                            |
 
+The diff tints are tuned against the GitHub high-contrast Shiki themes used by the highlighter:
+every token colour keeps 4.5:1 on the row and on the changed-word highlight stacked over it, on
+`canvas` and `surface`. In light theme this holds once the theme's comment grey (`#66707b`) is
+replaced with its darker `#4b535d` (Shiki `colorReplacements`).
+
 `fg-faint` is for placeholders and disabled text only — it does not pass AA for body copy.
 
 Per-agent and categorical colors are **hues**, not tokens: build them with
@@ -162,6 +167,7 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 - `Tooltip` (`content`, `kbd`, `side`, `align`; wrap the app in `TooltipProvider`), `HoverCard`, `Popover` (+ `PopoverClose`).
 - `Menu` (`trigger`, `align`, `side`) with `MenuItem` (`icon`, `kbd`, `tone="danger"`, `onSelect`), `MenuCheckboxItem` (`icon?`), `MenuRadioGroup`/`MenuRadioItem` (`icon?`, `description?`), `MenuLabel`, `MenuSeparator`, `MenuSub`. `ContextMenu` takes the same items as `content`. Every item's content starts at the same left edge as `MenuLabel` (no empty indicator gutter); the selected mark of checkbox and radio items sits at the end of the row. Pass a glyph through `icon`, not inside `children`. `Select` options follow the same rule: an option without an icon starts at the edge — never pad it with an empty spacer icon.
+- **Menus are not modal.** `Menu` defaults to `modal={false}` and `ContextMenu` is always non-modal. A modal Radix menu hides every sibling of its portal with `aria-hidden` (`hideOthers`) while their links and buttons stay tabbable; Radix traps focus in the menu so they are not reachable, but axe's `aria-hidden-focus` only accepts that when a `dialog` / `aria-modal` element is open, so a modal menu is reported. Non-modal menus leave the page exposed, still take focus, close on Escape, outside click or Tab, and return focus to the trigger. `Select` uses Radix Select, which is always modal (no option to turn it off): axe reports the same rule while a Select list is open. That is a known Radix trait, not a focus leak — focus stays inside the listbox until it closes.
 - `Dialog` (`title`, `description`, `size` `sm | md | lg`, `footer`, `trigger`, `initialFocus`, + `DialogClose`), `ConfirmDialog` (`title`, `confirmLabel`, `cancelLabel`, `tone`, async `onConfirm`), `Drawer` (right sheet: `width`, `header`, `footer`, + `DrawerClose`).
 - Toasts: mount `<Toaster />` once, call `toast({ title, description?, tone?, action?, duration?, id? })` anywhere.
 
@@ -176,6 +182,7 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 - `Mascot` — `spec: MascotSpec`, `mood` (`AgentMood` or `connecting`), `size` (named or px), `animated`, `extras`, `expression` (freeze one expression), `reaction` (`{ kind: 'happy' | 'nod' | 'curious' | 'oops', key }`, see [Reactions](#reactions)), `label`.
 - `AgentAvatar` — `agent: { id?, name, mascot, mood? }` (with an `id` it follows the agent's live state), `mood` (force a mood: a message's own state, a run's outcome, a calm picker), `size`, `showStatus`, `animated`, `dimmed` (paused or unavailable: the mascot fades, no status), `ringClassName` / `surfaceClassName` (match the surface behind), `label` (`null` = decorative). See [Agent avatars in context](#agent-avatars-in-context).
+- `AgentMention` — `agent: AvatarAgent`, `size` (default 18), `className`. A mentioned agent inside running text (chat messages, sidebar previews, automation instructions): static mascot centred on the line and the name, no "@", in `text-info`. Read-only; wrap it in a link or button to make it open the agent. Text stores mentions as `@Name` (the agent's display name, matched case-insensitively at the start or after whitespace or `(`).
 - `AgentStack` — `agents` (members with an `id` follow their live mood; busy ones animate, the rest stay still), `max` (+N), `size`, `layout` `row | grid` (`cluster` is the old name of `grid`), `ringClassName`, `surfaceClassName`, `label`.
 - `MascotLoader` — `variant` `page | inline | typing`, `spec` (default `kodaMascot`), `label`, `size`. Use it instead of spinners wherever an agent or Koda is the one working.
 - `MascotPicker` — `value`, `onChange`, `preview` (default on), optional `labels` overrides; titles and option names come from `common:mascot.*`.
@@ -187,7 +194,7 @@ Real vendor logos, bundled (no remote loads; the CSP stays `default-src 'self'`)
 
 - `ProviderIcon` — `brand`: a `ProviderBrand`. Company logos (Anthropic, OpenAI, Google, xAI, OpenRouter, Ollama, Mistral, DeepSeek). `custom` is a neutral lucide `Server`.
 - `ModelIcon` — `model`: a model id or API slug (`claude-opus-5-5`, `meta-llama/llama-4-maverick`, `qwen3-coder:32b`); `provider` is the fallback. Draws the family's product logo (Claude, GPT → OpenAI, Grok, Gemini, Gemma, Llama → Meta, Qwen, DeepSeek, Mistral/Codestral). Prefer it in model pickers and per-model rows; use `ProviderIcon` for provider rows.
-- `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Slack is in neither package, so its mark is vendored in `brands/art/slack.ts` (simple-icons 13, CC0; devicon, MIT). Unknown keys draw a `Monogram`.
+- `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Slack is in neither package, so its mark is vendored in `brands/art/slack.ts` (simple-icons 13, CC0; devicon, MIT). Unknown keys draw a `Monogram`. OneDrive and SharePoint (`onedrive`, `sharepoint`) are keys with no packaged logo (simple-icons dropped Microsoft marks; lobe-icons has none), so they draw a `Monogram`.
 - Shared props: `size` (designed for 14 / 16 / 20 / 24 / 32; logos are inset so they match a lucide icon of the same size), `label` (`null` = decorative, default = brand name), `color` (vendor colours; default monochrome `currentColor`), `className`.
 - Monochrome is the default everywhere. Use `color` only where the logo is the content: catalog tiles, chart legends, provider cards. Never colour a logo inside a row, menu or chip.
 - `brandColor(key)` → hex or `undefined`, from the packages' data, for chart series and legend dots (features must not hard-code hex). Monochrome brands (OpenAI, xAI, Ollama, GitHub, Notion, Vercel…) return `undefined`: use the chart palette for them. Anthropic returns Claude's colour.

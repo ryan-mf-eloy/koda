@@ -1,5 +1,5 @@
 import type { Agent } from '@/domain';
-import { AgentAvatar } from '@/design-system/mascots';
+import { AgentAvatar, AgentMention } from '@/design-system/mascots';
 import { conceptIcons, ICON_STROKE } from '@/design-system/icons';
 import { cn } from '@/shared/lib/cn';
 import { SKILL_PREFIX, type PromptSegment } from '../lib/prompt-tokens';
@@ -9,7 +9,7 @@ export interface PromptTokenProps {
   /** The mentioned agent, for its avatar (agent tokens only). */
   agent?: Agent;
   /**
-   * `text`: read-only views — avatar or icon, then the name.
+   * `text`: read-only views — `AgentMention` for agents, the skill icon then the slug for skills.
    * `field`: drawn behind the textarea, so it must keep the exact width of the typed text: the
    * avatar or icon covers the `@` and nothing changes weight or spacing.
    */
@@ -25,6 +25,8 @@ const cover = 'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2';
 /** An agent mention, a skill or a variable inside the instructions. */
 export function PromptToken({ segment, agent, variant }: PromptTokenProps) {
   if (segment.kind === 'variable') return <span className={variableClass}>{segment.text}</span>;
+  if (variant === 'text' && segment.kind === 'agent' && agent)
+    return <AgentMention agent={agent} />;
 
   const mark =
     segment.kind === 'agent' && agent ? (
@@ -50,7 +52,7 @@ export function PromptToken({ segment, agent, variant }: PromptTokenProps) {
     return (
       <span className={cn(inline, tone)}>
         {mark}
-        {segment.kind === 'agent' ? (agent?.name ?? body) : body.slice(SKILL_PREFIX.length)}
+        {segment.kind === 'agent' ? body : body.slice(SKILL_PREFIX.length)}
       </span>
     );
   }

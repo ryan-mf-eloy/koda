@@ -161,3 +161,108 @@ export function insertAt(
     caret: selectionStart + inserted.length,
   };
 }
+
+/*
+ * Tokens are atomic in the field: the caret never rests inside one, a selection that cuts one
+ * grows to cover it, arrows step over a whole token and Backspace/Delete remove it in one go.
+ */
+
+/** Where a token sits: `start` is its first character, `end` is just past its last. */
+export interface TokenRange {
+  start: number;
+  end: number;
+  kind: Exclude<PromptSegment['kind'], 'text'>;
+}
+
+/** The ranges of every token among `segments`, in order. */
+export function tokenRanges(segments: PromptSegment[]): TokenRange[] {
+  const ranges: TokenRange[] = [];
+  let at = 0;
+  for (const segment of segments) {
+    const end = at + segment.text.length;
+    if (segment.kind !== 'text') ranges.push({ start: at, end, kind: segment.kind });
+    at = end;
+  }
+  return ranges;
+}
+
+const inside = (ranges: TokenRange[], position: number) =>
+  ranges.find((range) => position > range.start && position < range.end);
+
+export interface TextSelection {
+  start: number;
+  end: number;
+}
+
+/**
+ * A collapsed caret inside a token moves to the nearest edge (the end on a tie); each end of a
+ * selection that cuts a token moves outwards so the whole token is selected.
+ */
+export function normalizeSelection(ranges: TokenRange[], selection: TextSelection): TextSelection {
+  const { start, end } = selection;
+  if (start === end) {
+    const range = inside(ranges, start);
+    if (!range) return selection;
+    const caret = start - range.start < range.end - start ? range.start : range.end;
+    return { start: caret, end: caret };
+  }
+  return { start: inside(ranges, start)?.start ?? start, end: inside(ranges, end)?.end ?? end };
+}
+
+/** One step left or right from `position`, over a whole token when the next character is in one. */
+export function stepPosition(
+  ranges: TokenRange[],
+  position: number,
+  direction: 'left' | 'right',
+  length: number,
+): number {
+  if (direction === 'left') {
+    const range = ranges.find((r) => r.end === position);
+    return range ? range.start : Math.max(0, position - 1);
+  }
+  const range = ranges.find((r) => r.start === position);
+  return range ? range.end : Math.min(length, position + 1);
+}
+
+/**
+ * Backspace right after a token (or Delete right before one) removes the whole token. Returns
+ * null when the key should act normally (nothing to remove, or a selection is being deleted).
+ */
+export function deleteToken(
+  text: string,
+  ranges: TokenRange[],
+  selection: TextSelection,
+  key: 'Backspace' | 'Delete',
+): TextEdit | null {
+  if (selection.start !== selection.end) return null;
+  const caret = selection.start;
+  const range = ranges.find((r) => (key === 'Backspace' ? r.end === caret : r.start === caret));
+  if (!range) return null;
+  return { text: text.slice(0, range.start) + text.slice(range.end), caret: range.start };
+}
+
+const WORD = /^[\p{L}\p{N}_:-]$/u;
+const WORD_OR_AT = /^[\p{L}\p{N}_@]$/u;
+
+/**
+ * Typing right against an `@` token would glue onto it and turn it back into plain text
+ * (`@Nova` + `x` = `@Novax`). Such a character gets a space between it and the token instead.
+ * Returns null when the character can be typed normally.
+ */
+export function typeBesideToken(
+  text: string,
+  ranges: TokenRange[],
+  selection: TextSelection,
+  char: string,
+): TextEdit | null {
+  if (selection.start !== selection.end) return null;
+  const caret = selection.start;
+  const mention = (range: TokenRange) => range.kind === 'agent' || range.kind === 'skill';
+  if (WORD.test(char) && ranges.some((r) => mention(r) && r.end === caret)) {
+    return { text: `${text.slice(0, caret)} ${char}${text.slice(caret)}`, caret: caret + 2 };
+  }
+  if (WORD_OR_AT.test(char) && ranges.some((r) => mention(r) && r.start === caret)) {
+    return { text: `${text.slice(0, caret)}${char} ${text.slice(caret)}`, caret: caret + 1 };
+  }
+  return null;
+}

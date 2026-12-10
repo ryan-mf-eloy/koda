@@ -69,6 +69,21 @@ export interface MemoryEntry {
   pinned?: boolean;
 }
 
+/**
+ * Tools that can be connected as a knowledge source. Each value is also an integration brand key
+ * understood by `BrandIcon` (`@/design-system/brands`).
+ */
+export type KnowledgeSourceBrand =
+  'google-drive' | 'dropbox' | 'notion' | 'confluence' | 'github' | 'onedrive' | 'sharepoint';
+
+/** A connected tool behind a knowledge item: which tool, how much it pulls in, how often it syncs. */
+export interface KnowledgeSource {
+  brand: KnowledgeSourceBrand;
+  /** Pages, files or repos picked in the tool. */
+  itemCount: number;
+  sync: 'daily';
+}
+
 export interface KnowledgeItem {
   id: ID;
   kind: 'file' | 'link' | 'folder' | 'repo';
@@ -80,6 +95,8 @@ export interface KnowledgeItem {
   /** 0–1 while indexing. */
   progress?: number;
   addedAt: ISODate;
+  /** Set when the item is a connected tool (`location` then holds the tool's URL). */
+  source?: KnowledgeSource;
 }
 
 /** Reference material or a script that ships with a skill. */

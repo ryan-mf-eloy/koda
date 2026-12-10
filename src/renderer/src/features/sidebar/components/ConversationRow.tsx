@@ -8,6 +8,7 @@ import { useRowDrop } from '../hooks/use-drop';
 import { useSidebarContext } from '../hooks/sidebar-context';
 import { useSidebarNav } from '../hooks/use-sidebar-nav';
 import type { SidebarSectionState } from '../lib/sidebar-model';
+import { PreviewText } from './PreviewText';
 import { RowMenu } from './RowMenu';
 import { SidebarRow } from './SidebarRow';
 import { UnreadBadge } from './UnreadBadge';
@@ -102,7 +103,7 @@ export function ConversationRow({
           ) : null}
         </span>
         <span className={cn('truncate text-xs', bold ? 'text-fg-secondary' : 'text-fg-muted')}>
-          {conversation.preview}
+          <PreviewText text={conversation.preview} />
         </span>
       </span>
     </SidebarRow>

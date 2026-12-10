@@ -132,3 +132,92 @@ export function canonicalMentions(text: string, targets: MentionTarget[]): strin
   }
   return out;
 }
+
+/** A textarea selection: `start` ≤ `end`; `direction` says which edge moves with Shift. */
+export interface TextSelection {
+  start: number;
+  end: number;
+  direction?: 'forward' | 'backward' | 'none';
+}
+
+/** The mention that strictly contains `position` (not touching its edges), if any. */
+const mentionAround = (ranges: MentionRange[], position: number) =>
+  ranges.find((range) => range.start < position && position < range.end);
+
+/**
+ * Keeps a selection off the inside of mentions, so each `@Name` acts as one character:
+ * a caret inside one moves to its nearest edge (the end on a tie), and a selection that cuts
+ * one grows to cover it whole.
+ */
+export function snapSelection(
+  text: string,
+  selection: TextSelection,
+  targets: MentionTarget[],
+): TextSelection {
+  const ranges = mentionRanges(text, targets);
+  const { start, end } = selection;
+  if (start === end) {
+    const range = mentionAround(ranges, start);
+    if (!range) return selection;
+    const caret = start - range.start < range.end - start ? range.start : range.end;
+    return { ...selection, start: caret, end: caret };
+  }
+  return {
+    ...selection,
+    start: mentionAround(ranges, start)?.start ?? start,
+    end: mentionAround(ranges, end)?.end ?? end,
+  };
+}
+
+/**
+ * Left/Right next to a mention steps over all of it (with Shift, the selection's moving edge
+ * does). Returns the new selection, or null when the arrow should act normally.
+ */
+export function arrowOverMention(
+  text: string,
+  selection: TextSelection,
+  key: 'ArrowLeft' | 'ArrowRight',
+  extend: boolean,
+  targets: MentionTarget[],
+): TextSelection | null {
+  const collapsed = selection.start === selection.end;
+  // Without Shift a selection just collapses to one of its edges, which are never inside one.
+  if (!extend && !collapsed) return null;
+  const backward = selection.direction === 'backward';
+  const focus = backward ? selection.start : selection.end;
+  const anchor = backward ? selection.end : selection.start;
+  const range = mentionRanges(text, targets).find((r) =>
+    key === 'ArrowRight' ? r.start === focus : r.end === focus,
+  );
+  if (!range) return null;
+  const next = key === 'ArrowRight' ? range.end : range.start;
+  if (!extend) return { start: next, end: next, direction: 'none' };
+  return next < anchor
+    ? { start: next, end: anchor, direction: 'backward' }
+    : { start: anchor, end: next, direction: 'forward' };
+}
+
+/**
+ * Typing or pasting `inserted` over `selection` without ever editing inside a mention: a
+ * selection that cuts one replaces it whole, and text typed flush against one gets a space so the
+ * mention keeps its boundaries (`@Nova` + `x` → `@Nova x`). Returns null when the browser's own
+ * insertion is already safe.
+ */
+export function insertAroundMentions(
+  text: string,
+  selection: TextSelection,
+  inserted: string,
+  targets: MentionTarget[],
+): { text: string; caret: number } | null {
+  const { start, end } = snapSelection(text, selection, targets);
+  const ranges = mentionRanges(text, targets);
+  const lead = ranges.some((r) => r.end === start) && /^[\w-]/.test(inserted) ? ' ' : '';
+  const trail =
+    inserted !== '' && ranges.some((r) => r.start === end) && !/[\s(]$/.test(inserted) ? ' ' : '';
+  if (!lead && !trail && start === selection.start && end === selection.end) return null;
+  const body = lead + inserted;
+  return {
+    text: text.slice(0, start) + body + trail + text.slice(end),
+    caret: start + body.length,
+  };
+}

@@ -77,11 +77,12 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
                 {states[0]?.category === category ? null : <MenuSeparator />}
                 {group.length > 1 ? <MenuLabel>{t(`kind.${category}`)}</MenuLabel> : null}
                 {group.map((state) => (
-                  <MenuRadioItem key={state.id} value={state.id}>
-                    <span className="flex items-center gap-2">
-                      <StateGlyph state={state} />
-                      {nameOf(state)}
-                    </span>
+                  <MenuRadioItem
+                    key={state.id}
+                    value={state.id}
+                    icon={<StateGlyph state={state} />}
+                  >
+                    {nameOf(state)}
                   </MenuRadioItem>
                 ))}
               </div>
@@ -105,11 +106,12 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
           onValueChange={(priority) => update(task.id, { priority: priority as Task['priority'] })}
         >
           {priorities.map((priority) => (
-            <MenuRadioItem key={priority} value={priority}>
-              <span className="flex items-center gap-2">
-                <PriorityIcon priority={priority} />
-                {t(`priority.${priority}`)}
-              </span>
+            <MenuRadioItem
+              key={priority}
+              value={priority}
+              icon={<PriorityIcon priority={priority} />}
+            >
+              {t(`priority.${priority}`)}
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>

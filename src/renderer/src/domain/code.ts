@@ -80,7 +80,6 @@ export interface SourceControlState {
   behind: number;
   changes: FileChange[];
   diffs: DiffFile[];
-  commitMessageDraft: string;
   recentCommits: { sha: string; message: string; author: string; at: ISODate }[];
   /** Inline review notes already left on these changes (by agents or the user). */
   notes?: ReviewComment[];

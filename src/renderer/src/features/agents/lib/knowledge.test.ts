@@ -6,7 +6,6 @@ import {
   isFresh,
   linkItem,
   normalizeUrl,
-  parseSource,
   sourceItem,
 } from './knowledge';
 
@@ -26,10 +25,10 @@ describe('knowledge items', () => {
     expect(link).toMatchObject({ kind: 'link', name: 'acme.dev/guide', status: 'indexing' });
     expect(file.id).not.toBe(link.id);
     expect(isFresh(file.id) && isFresh(link.id)).toBe(true);
-    expect(parseSource(file)).toBeNull();
+    expect(file.source).toBeUndefined();
   });
 
-  it('round-trips a connected source through its location', () => {
+  it('describes a connected source in its own field', () => {
     const item = sourceItem(
       'google-drive',
       [
@@ -39,8 +38,11 @@ describe('knowledge items', () => {
       now,
     );
     expect(item.name).toBe('Specs, Notes');
-    expect(parseSource(item)).toEqual({ brand: 'google-drive', items: 22 });
-    expect(parseSource({ location: 'source://unknown?items=3' })).toBeNull();
+    expect(item.source).toEqual({ brand: 'google-drive', itemCount: 22, sync: 'daily' });
+    expect(item.location).toBe('https://drive.google.com');
+    expect(sourceItem('sharepoint', [{ name: 'Handbook', items: 27 }], now).source?.brand).toBe(
+      'sharepoint',
+    );
     expect([...connectedSources([item, linkItem('https://a.dev', now)])]).toEqual(['google-drive']);
   });
 

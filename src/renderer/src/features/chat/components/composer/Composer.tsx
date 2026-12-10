@@ -15,7 +15,6 @@ import { platform } from '@/shared/lib/platform';
 import { usePreferences } from '@/shared/preferences';
 import {
   canonicalMentions,
-  deleteMention,
   mentionedAgents,
   splitMentions,
   pastedFiles,
@@ -32,6 +31,7 @@ import { ComposerToolbar } from './ComposerToolbar';
 import { MentionMirror } from './MentionMirror';
 import { RecordingBar } from './RecordingBar';
 import { ReplyingTo } from './ReplyingTo';
+import { useAtomicMentions } from './use-atomic-mentions';
 import { useComposerMenu } from './use-composer-menu';
 
 export const composerInputId = (conversationId: string) => `composer-${conversationId}`;
@@ -70,6 +70,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
       revokeAttachmentUrls(current.slice(index, index + 1), URL.revokeObjectURL);
       return current.filter((_, i) => i !== index);
     });
+  const mentions = useAtomicMentions(input, draft, agents, setText);
   const canSend = draft.trim() !== '' || attachments.length > 0;
   const segments = splitMentions(draft, agents);
   const hasMentions = segments.some((segment) => segment.kind === 'mention');
@@ -95,21 +96,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (menu.onKeyDown(event, (next) => setText(next.text, next.caret))) return;
-    const field = event.currentTarget;
-    if (
-      (event.key === 'Backspace' || event.key === 'Delete') &&
-      !event.altKey &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      field.selectionStart === field.selectionEnd
-    ) {
-      const next = deleteMention(draft, field.selectionStart, event.key, agents);
-      if (next) {
-        event.preventDefault();
-        setText(next.text, next.caret);
-        return;
-      }
-    }
+    if (mentions.onKeyDown(event)) return;
     const mod = platform === 'mac' ? event.metaKey : event.ctrlKey;
     const sends = sendWith === 'enter' ? !event.shiftKey && !mod : mod;
     if (event.key === 'Enter' && !event.nativeEvent.isComposing && sends) {
@@ -216,7 +203,11 @@ export function Composer({ onFocusPending }: ComposerProps) {
                 store().setDraft(id, canonicalMentions(event.target.value, agents));
                 setCaret(event.target.selectionStart);
               }}
-              onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+              onSelect={(event) => {
+                mentions.onSelect(event.currentTarget);
+                setCaret(event.currentTarget.selectionStart);
+              }}
+              onPointerDown={mentions.onPointerDown}
               onKeyDown={onKeyDown}
               onPaste={onPaste}
               className={cn(

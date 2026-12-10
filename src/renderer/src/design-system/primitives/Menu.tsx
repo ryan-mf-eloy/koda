@@ -31,6 +31,11 @@ export interface MenuProps {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Default `false`: the rest of the window is not hidden from assistive technology while the
+   * menu is open (see "Menus are not modal" in docs/design-system.md). Pass `true` only to block
+   * pointer and scroll outside the menu.
+   */
   modal?: boolean;
   /** Classes for the floating list. */
   className?: string;
@@ -48,7 +53,7 @@ export function Menu({
   open,
   defaultOpen,
   onOpenChange,
-  modal,
+  modal = false,
   className,
   contentClassName,
 }: MenuProps) {

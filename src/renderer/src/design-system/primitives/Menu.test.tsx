@@ -63,3 +63,21 @@ describe('Menu selection items', () => {
     expect(done.lastElementChild?.querySelector('svg')).not.toBeNull();
   });
 });
+
+describe('Menu modality', () => {
+  it('leaves the rest of the page exposed to assistive technology while open', async () => {
+    const user = userEvent.setup();
+    render(
+      <main>
+        <a href="#elsewhere">Elsewhere</a>
+        <Menu trigger={<button type="button">Actions</button>}>
+          <MenuItem>Rename</MenuItem>
+        </Menu>
+      </main>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+    expect(document.querySelector('[aria-hidden="true"] a, a[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Elsewhere' })).toBeInTheDocument();
+  });
+});

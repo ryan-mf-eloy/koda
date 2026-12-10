@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Agent } from '@/domain';
+import { BrandIcon } from '@/design-system/brands';
 import { Timestamp, toast } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import { ArtifactThumbnail } from '../artifacts/ArtifactThumbnail';
@@ -98,7 +99,11 @@ export function HomeFilesTab({ agent, sharedFiles }: HomeFilesTabProps) {
           <ul className="flex flex-col gap-0.5">
             {agent.knowledge.map((item) => (
               <li key={item.id} className="flex h-row items-center gap-2.5 px-2 text-sm">
-                <KnowledgeKindIcon kind={item.kind} />
+                {item.source ? (
+                  <BrandIcon brand={item.source.brand} size={16} color label={null} />
+                ) : (
+                  <KnowledgeKindIcon kind={item.kind} />
+                )}
                 <span className="min-w-0 flex-1 truncate" title={item.location}>
                   {item.name}
                 </span>

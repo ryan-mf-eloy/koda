@@ -1,9 +1,11 @@
 import { Blocks } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 import { MascotLoader } from '@/design-system/mascots';
 import { Page, PageHeader } from '@/design-system/primitives';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
+import { DEEP_LINK_PARAMS, deepLinkTarget } from '../lib/deep-link';
 import type { CatalogFilter } from '../lib/filter';
 import { useIntegrations } from '../store';
 import { AddMcpServerDialog } from './AddMcpServerDialog';
@@ -24,6 +26,7 @@ export function IntegrationsPage() {
     state.mcpServers.find((server) => server.id === state.logId),
   );
   const openLog = useIntegrations((state) => state.openLog);
+  const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<CatalogFilter>('all');
   const [query, setQuery] = useState('');
 
@@ -32,6 +35,27 @@ export function IntegrationsPage() {
   }, [load]);
 
   const ready = status === 'ready';
+
+  // `?integration=…&account=…` (from Settings → Git) opens that integration with the account
+  // focused, once; the parameters are dropped so closing the drawer stays closed.
+  const linkedIntegration = params.get(DEEP_LINK_PARAMS.integration);
+  const linkedAccount = params.get(DEEP_LINK_PARAMS.account);
+  useEffect(() => {
+    if (!ready || !linkedIntegration) return;
+    const { integrations, openDrawer, openConnect } = useIntegrations.getState();
+    const target = deepLinkTarget(integrations, linkedIntegration, linkedAccount);
+    if (target?.kind === 'drawer') openDrawer(target.integrationId, target.accountId);
+    else if (target?.kind === 'connect') openConnect(target.integrationId);
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete(DEEP_LINK_PARAMS.integration);
+        next.delete(DEEP_LINK_PARAMS.account);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [ready, linkedIntegration, linkedAccount, setParams]);
 
   return (
     <Page>

@@ -47,6 +47,8 @@ export type IntegrationBrand =
   | 'excel'
   | 'word'
   | 'powerpoint'
+  | 'onedrive'
+  | 'sharepoint'
   | 'mcp'
   | 'webhook';
 
@@ -110,6 +112,8 @@ const names: Record<ProviderBrand | IntegrationBrand | ModelFamily, string> = {
   excel: 'Excel',
   word: 'Word',
   powerpoint: 'PowerPoint',
+  onedrive: 'OneDrive',
+  sharepoint: 'SharePoint',
   mcp: 'MCP',
   webhook: 'Webhook',
   claude: 'Claude',

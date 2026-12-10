@@ -1,19 +1,24 @@
-import type { KnowledgeItem } from '@/domain';
+import type { KnowledgeItem, KnowledgeSourceBrand } from '@/domain';
 import type { IntegrationBrand } from '@/design-system/brands';
 
-/** Tools that can be connected as a knowledge source (each has a packaged logo). */
+export type { KnowledgeSourceBrand };
+
+/** Tools that can be connected as a knowledge source, in the order they are offered. */
 export const knowledgeSources = [
   'google-drive',
+  'onedrive',
+  'sharepoint',
   'dropbox',
   'notion',
   'confluence',
   'github',
-] as const satisfies readonly IntegrationBrand[];
-export type KnowledgeSourceBrand = (typeof knowledgeSources)[number];
+] as const satisfies readonly (KnowledgeSourceBrand & IntegrationBrand)[];
 
 /** What a source calls the things you pick in it (an i18n key under `knowledge.connect.unit`). */
 export const sourceUnit: Record<KnowledgeSourceBrand, 'folders' | 'pages' | 'repos'> = {
   'google-drive': 'folders',
+  onedrive: 'folders',
+  sharepoint: 'folders',
   dropbox: 'folders',
   notion: 'pages',
   confluence: 'pages',
@@ -28,8 +33,6 @@ export const sourcePicks = [
   { id: 'notes', items: 64 },
 ] as const;
 export type SourcePickId = (typeof sourcePicks)[number]['id'];
-
-const SCHEME = 'source://';
 
 let counter = 0;
 const nextId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(counter += 1)}`;
@@ -74,48 +77,40 @@ export function linkItem(url: string, now: string): KnowledgeItem {
   });
 }
 
-/**
- * A connected tool as one knowledge item. The brand and item count travel in `location`
- * (`source://<brand>?items=<n>`) until the domain has a field for them.
- */
+/** Where each tool lives, kept as the item's location. */
+const sourceHome: Record<KnowledgeSourceBrand, string> = {
+  'google-drive': 'https://drive.google.com',
+  onedrive: 'https://onedrive.live.com',
+  sharepoint: 'https://sharepoint.com',
+  dropbox: 'https://www.dropbox.com',
+  notion: 'https://www.notion.so',
+  confluence: 'https://atlassian.net/wiki',
+  github: 'https://github.com',
+};
+
+/** A connected tool as one knowledge item, named after what was picked in it. */
 export function sourceItem(
   brand: KnowledgeSourceBrand,
   picks: { name: string; items: number }[],
   now: string,
 ): KnowledgeItem {
-  const items = picks.reduce((sum, pick) => sum + pick.items, 0);
+  const itemCount = picks.reduce((sum, pick) => sum + pick.items, 0);
   return markFresh({
     id: nextId('src'),
-    kind: 'folder',
+    kind: brand === 'github' ? 'repo' : 'folder',
     name: picks.map((pick) => pick.name).join(', '),
-    location: `${SCHEME}${brand}?items=${items}`,
+    location: sourceHome[brand],
     status: 'indexing',
     progress: 0.04,
     addedAt: now,
+    source: { brand, itemCount, sync: 'daily' },
   });
-}
-
-export interface SourceInfo {
-  brand: KnowledgeSourceBrand;
-  items: number;
-}
-
-/** The source behind a knowledge item, or null for plain files and links. */
-export function parseSource(item: Pick<KnowledgeItem, 'location'>): SourceInfo | null {
-  if (!item.location.startsWith(SCHEME)) return null;
-  const [brand = '', query = ''] = item.location.slice(SCHEME.length).split('?');
-  if (!(knowledgeSources as readonly string[]).includes(brand)) return null;
-  const items = Number(new URLSearchParams(query).get('items') ?? 0);
-  return { brand: brand as KnowledgeSourceBrand, items: Number.isFinite(items) ? items : 0 };
 }
 
 /** Brands already connected among `items`. */
 export function connectedSources(items: KnowledgeItem[]): Set<KnowledgeSourceBrand> {
   const brands = new Set<KnowledgeSourceBrand>();
-  for (const item of items) {
-    const source = parseSource(item);
-    if (source) brands.add(source.brand);
-  }
+  for (const item of items) if (item.source) brands.add(item.source.brand);
   return brands;
 }
 

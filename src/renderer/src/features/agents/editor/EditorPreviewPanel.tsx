@@ -7,6 +7,7 @@ import { formatBytes, formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
 import { AgentEffortPill } from '../common/AgentEffortPill';
 import { AgentModelIcon } from '../common/AgentModelIcon';
+import { roleLabel } from '@/shared/lib/role-label';
 
 /** Right panel on the editor: the draft agent, live, with the few facts that matter. */
 export function EditorPreviewPanel() {
@@ -33,7 +34,9 @@ export function EditorPreviewPanel() {
         </div>
         <div className="flex min-w-0 flex-col items-center gap-0.5 text-center">
           <span className="max-w-full truncate text-base font-medium">{draft.name}</span>
-          <span className="max-w-full truncate text-sm text-fg-secondary">{draft.role}</span>
+          <span className="max-w-full truncate text-sm text-fg-secondary">
+            {roleLabel(draft.role)}
+          </span>
         </div>
       </div>
       <KeyValue

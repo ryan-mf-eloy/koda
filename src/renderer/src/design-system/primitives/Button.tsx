@@ -19,7 +19,7 @@ export const buttonVariants = cva(
         secondary: 'border border-line bg-hover text-fg hover:bg-active',
         ghost: 'text-fg-secondary hover:bg-hover hover:text-fg',
         outline: 'border border-line-strong text-fg hover:bg-hover',
-        danger: 'border border-danger-line bg-danger-soft text-danger hover:bg-danger/20',
+        danger: 'border border-danger-line bg-danger-soft text-danger hover:bg-danger/16',
       },
       // Same heights and radii as the field controls (see `controlSize` in Input).
       size: {

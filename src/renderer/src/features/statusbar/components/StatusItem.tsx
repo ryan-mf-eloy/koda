@@ -5,8 +5,12 @@ import { cn } from '@/shared/lib/cn';
 export type StatusTone = 'neutral' | 'warning' | 'danger';
 
 export interface StatusItemProps {
-  /** Accessible name of the button. Must contain the visible text (WCAG 2.5.3 Label in Name). */
-  label: string;
+  /**
+   * Accessible name of the button. Must contain the visible text (WCAG 2.5.3 Label in Name).
+   * Omit it when the contents already name the button, e.g. numbers that animate: the name is
+   * then always exactly the text on screen.
+   */
+  label?: string;
   /** Extra spoken detail, exposed through aria-describedby. */
   description?: string;
   /** Contents of the popover opened above the item. */

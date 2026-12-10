@@ -3,6 +3,7 @@ import type { MascotSpec } from '@/domain';
 import { useAgentLiveStore } from '@/shared/agents';
 import { usePreferences } from '@/shared/preferences';
 import { AgentAvatar, statusMetrics } from './AgentAvatar';
+import { AgentMention } from './AgentMention';
 import { AgentStack } from './AgentStack';
 import { mascotAccessories } from './catalog';
 import { Mascot } from './Mascot';
@@ -218,5 +219,20 @@ describe('AgentAvatar, AgentStack and MascotLoader', () => {
   it.each(['page', 'inline', 'typing'] as const)('announces the %s loader', (variant) => {
     render(<MascotLoader variant={variant} label="Loading files" />);
     expect(screen.getByRole('status', { name: 'Loading files' })).toBeInTheDocument();
+  });
+});
+
+describe('AgentMention', () => {
+  it('shows the name without "@" next to a decorative, static mascot', () => {
+    const { container } = render(
+      <p>
+        Ask <AgentMention agent={{ id: 'rune', name: 'Rune', mascot: spec }} /> first.
+      </p>,
+    );
+    expect(container.textContent).toBe('Ask Rune first.');
+    const mention = container.querySelector('p > span')!;
+    expect(mention).toHaveClass('text-info');
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(mention.querySelector('svg')).toHaveAttribute('width', '18');
   });
 });
