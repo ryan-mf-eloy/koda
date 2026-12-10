@@ -19,7 +19,7 @@ const MAX_SKILLS = 6;
 
 /**
  * Drives the `@` menu of the instructions field: which agents and skills match what is typed
- * after `@` (only skills after `@skill:`), the active row and the keys.
+ * after `@` (only skills after `@/`), the active row and the keys.
  */
 export function usePromptMentions(text: string, caret: number, agents: Agent[], skills: Skill[]) {
   const [dismissed, setDismissed] = useState<number | null>(null);

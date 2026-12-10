@@ -44,7 +44,7 @@ export function TerminalsItem({ count, terminals, measure }: TerminalsItemProps)
     >
       <SquareTerminal strokeWidth={1.75} />
       <span className="tabular">{count}</span>
-      {measure ? null : <Hidden> {t('terminals.unit', { count })}</Hidden>}
+      {measure ? null : <Hidden space="before">{t('terminals.unit', { count })}</Hidden>}
     </StatusItem>
   );
 }

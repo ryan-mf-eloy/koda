@@ -11,6 +11,8 @@ import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 
+export { GitProfileSubmenu } from './shared/GitProfileSubmenu';
+
 export const codeFeature: FeatureManifest = {
   id: 'code',
   routes: routes,

@@ -1,5 +1,4 @@
 import { ArrowLeft, Ban, GitBranch, RotateCw } from 'lucide-react';
-import { conceptIcons } from '@/design-system/icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -8,13 +7,13 @@ import { Button, Timestamp } from '@/design-system/primitives';
 import { formatDuration } from '@/shared/lib/format';
 import { defaultJob, jobKey } from '../lib/pipeline';
 import { useReviewStore } from '../store/review-store';
+import { useAgents } from '../hooks/use-agents';
 import { CheckGlyph } from '../shared/CheckGlyph';
+import { HandoffAvatar } from '../shared/HandoffAvatar';
 import { ExplainFailure } from './ExplainFailure';
 import { JobLogPanel } from './JobLogPanel';
 import { PipelineGraph } from './PipelineGraph';
 import { TriggerLabel } from './TriggerLabel';
-
-const AgentIcon = conceptIcons.agent;
 
 export interface PipelineDetailProps {
   pipeline: Pipeline;
@@ -25,6 +24,7 @@ export function PipelineDetail({ pipeline }: PipelineDetailProps) {
   const { t } = useTranslation('code');
   const rerun = useReviewStore((s) => s.rerun);
   const cancel = useReviewStore((s) => s.cancel);
+  const bolt = useAgents().byId.get('bolt');
   const [selectedId, setSelectedId] = useState(() => defaultJob(pipeline)?.id);
   const [explaining, setExplaining] = useState(false);
   const jobs = pipeline.stages.flatMap((stage) =>
@@ -54,8 +54,7 @@ export function PipelineDetail({ pipeline }: PipelineDetailProps) {
           {canExplain ? (
             <Button
               variant="ghost"
-              className="text-ai hover:text-ai"
-              icon={<AgentIcon strokeWidth={1.75} />}
+              icon={<HandoffAvatar agent={bolt} size={18} />}
               onClick={() => setExplaining(true)}
             >
               {t('pipelines.explain')}

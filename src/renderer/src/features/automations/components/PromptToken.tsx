@@ -2,7 +2,7 @@ import type { Agent } from '@/domain';
 import { AgentAvatar, AgentMention } from '@/design-system/mascots';
 import { conceptIcons, ICON_STROKE } from '@/design-system/icons';
 import { cn } from '@/shared/lib/cn';
-import { SKILL_PREFIX, type PromptSegment } from '../lib/prompt-tokens';
+import { SKILL_PREFIX, skillLabel, type PromptSegment } from '../lib/prompt-tokens';
 
 export interface PromptTokenProps {
   segment: Exclude<PromptSegment, { kind: 'text' }>;
@@ -11,7 +11,8 @@ export interface PromptTokenProps {
   /**
    * `text`: read-only views — `AgentMention` for agents, the skill icon then the slug for skills.
    * `field`: drawn behind the textarea, so it must keep the exact width of the typed text: the
-   * avatar or icon covers the `@` and nothing changes weight or spacing.
+   * avatar covers the `@`, the skill icon covers `@/`, and nothing changes weight or spacing.
+   * Tokens never wrap (the field's text carries word joiners inside skill slugs to match).
    */
   variant: 'text' | 'field';
 }
@@ -50,26 +51,25 @@ export function PromptToken({ segment, agent, variant }: PromptTokenProps) {
 
   if (variant === 'text') {
     return (
-      <span className={cn(inline, tone)}>
+      <span className={cn(inline, 'whitespace-nowrap', tone)}>
         {mark}
-        {segment.kind === 'agent' ? body : body.slice(SKILL_PREFIX.length)}
+        {segment.kind === 'agent' ? body : skillLabel(segment)}
       </span>
     );
   }
+  // `@/` is two characters wide: room for the icon. An older `@skill:` keeps its prefix visible.
+  const covered =
+    segment.kind === 'skill' && body.startsWith(SKILL_PREFIX) ? `@${SKILL_PREFIX}` : '@';
+  const rest = segment.text.slice(covered.length);
+  const legacy = segment.kind === 'skill' && covered === '@' ? rest.indexOf(':') + 1 : 0;
   return (
-    <span className={tone}>
+    <span className={cn(tone, 'whitespace-nowrap')}>
       <span className="relative">
-        <span className="text-transparent">@</span>
+        <span className="text-transparent">{covered}</span>
         {mark}
       </span>
-      {segment.kind === 'skill' ? (
-        <>
-          <span className="opacity-60">{body.slice(0, SKILL_PREFIX.length)}</span>
-          {body.slice(SKILL_PREFIX.length)}
-        </>
-      ) : (
-        body
-      )}
+      {legacy > 0 ? <span className="opacity-60">{rest.slice(0, legacy)}</span> : null}
+      {rest.slice(legacy)}
     </span>
   );
 }

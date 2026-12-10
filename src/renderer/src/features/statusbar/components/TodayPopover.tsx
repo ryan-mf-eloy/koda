@@ -61,7 +61,7 @@ export function TodayPopover({ tokens, costUsd }: TodayPopoverProps) {
         {report.status === 'loading' ? <MascotLoader variant="inline" /> : null}
         {models.map((model) => (
           <div key={model.id} className="flex items-center gap-2 text-xs">
-            <ModelIcon model={model.id} size={14} label={null} className="shrink-0 text-fg-muted" />
+            <ModelIcon model={model.id} size={14} label={null} color className="shrink-0" />
             <span className="min-w-0 flex-1 truncate text-fg-secondary">{model.label}</span>
             <span className="w-16 overflow-hidden rounded-full bg-active">
               <span

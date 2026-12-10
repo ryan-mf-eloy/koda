@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import type { InboxItem } from '@/domain';
+import { useTimeouts } from '@/shared/hooks/use-timeouts';
 
 export interface FailureBlockProps {
   item: InboxItem;
@@ -16,9 +17,10 @@ export function FailureBlock({ item, agentName, onOpen, openLabel }: FailureBloc
   const { t } = useTranslation('inbox');
   const [state, setState] = useState<'idle' | 'retrying' | 'retried'>('idle');
 
+  const { later } = useTimeouts();
   const retry = () => {
     setState('retrying');
-    window.setTimeout(() => setState('retried'), 1200);
+    later(() => setState('retried'), 1200);
   };
 
   return (

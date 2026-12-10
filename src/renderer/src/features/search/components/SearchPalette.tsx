@@ -118,7 +118,7 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
           ) : empty ? (
             <NoResults
               query={input.trim() || t(`scopes.${scope ?? 'commands'}`)}
-              spec={data.data.agents.find((agent) => agent.id === 'nova')?.mascot}
+              nova={data.data.agents.find((agent) => agent.id === 'nova')}
               onAskNova={() => {
                 onDone();
                 void navigate('/chat/dm-nova', { state: { draft: input } });

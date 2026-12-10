@@ -1,9 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { EffortPill, EffortSlider, ModelSelect } from '@/design-system/primitives';
 import type { ReasoningEffort } from '@/domain';
+import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '@/shared/models';
 import { useChat } from '../chat-context';
-import { useEffortLabels } from './use-effort-labels';
-import { useModelSelectLabels } from './use-model-select-labels';
 
 export interface ModelPickerProps {
   modelId: string;
@@ -18,6 +17,7 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
   const { providers } = useChat();
   const labels = useModelSelectLabels();
   const efforts = useEffortLabels();
+  const ends = useEffortEnds();
 
   return (
     <ModelSelect
@@ -50,8 +50,8 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
             onValueChange={onEffortChange}
             labels={efforts}
             aria-label={t('composer.effort')}
-            startLabel={t('composer.faster')}
-            endLabel={t('composer.smarter')}
+            startLabel={ends.start}
+            endLabel={ends.end}
           />
         </div>
       }

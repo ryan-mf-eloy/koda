@@ -73,7 +73,7 @@ export function NeedsYouItem({ pending, measure }: NeedsYouItemProps) {
     >
       <StatusGlyph status="needs-you" size={14} />
       {measure ? <span className="tabular">{count}</span> : <AnimatedNumber value={count} />}
-      {measure ? null : <Hidden> {t('needsYou.suffix', { count })}</Hidden>}
+      {measure ? null : <Hidden space="before">{t('needsYou.suffix', { count })}</Hidden>}
     </StatusItem>
   );
 }

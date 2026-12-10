@@ -1,7 +1,8 @@
 /**
  * Plain-text syntax of an automation's instructions:
  * - `@Nova` mentions an agent (by name, case-insensitive, whole names only);
- * - `@skill:release-notes` asks the agent to load a skill (by its slug);
+ * - `@/release-notes` asks the agent to load a skill (by its slug; the older `@skill:release-notes`
+ *   still reads as a skill and `normalizeSkillTokens` rewrites it);
  * - `{{date}}` is a variable filled in when the automation runs.
  * Everything else is plain text. Unknown mentions stay plain text.
  */
@@ -28,15 +29,35 @@ export type PromptSegment =
   | { kind: 'skill'; text: string; id: string }
   | { kind: 'variable'; text: string; name: string };
 
-export const SKILL_PREFIX = 'skill:';
+/** What follows `@` in a skill token. Two characters, so the field can draw the icon over `@/`. */
+export const SKILL_PREFIX = '/';
+const LEGACY_SKILL_PREFIX = 'skill:';
 
 export const agentToken = (name: string) => `@${name}`;
 export const skillToken = (slug: string) => `@${SKILL_PREFIX}${slug}`;
 
+/**
+ * U+2060 WORD JOINER. The instructions field puts one after each `-` inside a skill token so the
+ * textarea (which cannot be told not to wrap part of its text) never breaks a token at its
+ * hyphens. It only lives in the field: `withoutJoiners` takes it out before the text is stored.
+ */
+export const JOINER = '\u2060';
+
 // `@` must start the text or follow something that is not part of a word (so `me@nova.dev` is
 // not a mention). Variables are `{{ name }}` with letters, digits, `_` and `.`.
 const TOKEN =
-  /\{\{\s*([\p{L}\p{N}_.]+)\s*\}\}|(?<![\p{L}\p{N}_@])@(skill:[\p{L}\p{N}_-]+|[\p{L}\p{N}_]+)/gu;
+  /\{\{\s*([\p{L}\p{N}_.]+)\s*\}\}|(?<![\p{L}\p{N}_@])@(\/[\p{L}\p{N}_\u2060-]+|skill:[\p{L}\p{N}_\u2060-]+|[\p{L}\p{N}_]+)/gu;
+
+/** The slug of a skill token's body (`/release-notes` or `skill:release-notes`), or null. */
+function skillSlug(body: string): string | null {
+  const lower = body.toLowerCase();
+  const prefix = lower.startsWith(SKILL_PREFIX)
+    ? SKILL_PREFIX
+    : lower.startsWith(LEGACY_SKILL_PREFIX)
+      ? LEGACY_SKILL_PREFIX
+      : null;
+  return prefix === null ? null : withoutJoiners(lower.slice(prefix.length));
+}
 
 /** Splits instructions into text, agent mentions, skill mentions and variables. */
 export function tokenizePrompt(text: string, refs: PromptRefs): PromptSegment[] {
@@ -57,8 +78,9 @@ export function tokenizePrompt(text: string, refs: PromptRefs): PromptSegment[] 
       continue;
     }
     const body = match[2] ?? '';
-    if (body.toLowerCase().startsWith(SKILL_PREFIX)) {
-      const skill = skills.get(body.slice(SKILL_PREFIX.length).toLowerCase());
+    const slug = skillSlug(body);
+    if (slug !== null) {
+      const skill = skills.get(slug);
       if (skill) push({ kind: 'skill', text: raw, id: skill.id }, at);
       continue;
     }
@@ -67,6 +89,41 @@ export function tokenizePrompt(text: string, refs: PromptRefs): PromptSegment[] 
   }
   if (last < text.length) segments.push({ kind: 'text', text: text.slice(last) });
   return segments;
+}
+
+/** The slug a skill segment shows (no `@/`, no joiners). */
+export function skillLabel(segment: { text: string }): string {
+  return skillSlug(segment.text.slice(1)) ?? segment.text;
+}
+
+/** Rewrites older `@skill:slug` tokens as `@/slug`. */
+export function normalizeSkillTokens(text: string): string {
+  return text.replace(/(?<![\p{L}\p{N}_@])@skill:(?=[\p{L}\p{N}_-])/giu, `@${SKILL_PREFIX}`);
+}
+
+/** The stored text: the field's joiners taken out. */
+export function withoutJoiners(text: string): string {
+  return text.replaceAll(JOINER, '');
+}
+
+/** The text as the field shows it: a joiner after each `-` inside known skill tokens. */
+export function withJoiners(text: string, refs: PromptRefs): string {
+  return tokenizePrompt(withoutJoiners(text), refs)
+    .map((segment) =>
+      segment.kind === 'skill' ? segment.text.replaceAll('-', `-${JOINER}`) : segment.text,
+    )
+    .join('');
+}
+
+/**
+ * An edit made on the field's text (joiners, plus maybe a token just completed without them) as
+ * stored text and as the field must now show it, with the caret in both.
+ */
+export function settleEdit(next: TextEdit, refs: PromptRefs) {
+  const text = withoutJoiners(next.text);
+  const caret = withoutJoiners(next.text.slice(0, next.caret)).length;
+  const shown = withJoiners(text, refs);
+  return { text, caret, shown, shownCaret: withJoiners(text.slice(0, caret), refs).length };
 }
 
 /** Agents and skills a prompt mentions, once each, in order of first mention. */
@@ -82,23 +139,27 @@ export function promptReferences(text: string, refs: PromptRefs) {
 export interface MentionTrigger {
   /** Index of the `@`. */
   start: number;
-  /** Text typed after `@`, without the `skill:` prefix. */
+  /** Text typed after `@`, without the `/` (or older `skill:`) prefix. */
   query: string;
-  /** `skill` once `@skill:` has been typed; otherwise both agents and skills are offered. */
+  /** `skill` once `@/` has been typed; otherwise both agents and skills are offered. */
   scope: 'all' | 'skill';
 }
 
 /** Finds an open `@mention` right before the caret, or null. */
 export function findMentionTrigger(text: string, caret: number): MentionTrigger | null {
   const before = text.slice(0, caret);
-  const match = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_:-]*)$/u.exec(before);
+  const match = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_:/-]*)$/u.exec(before);
   if (!match) return null;
   const typed = match[1] ?? '';
   const start = caret - typed.length - 1;
-  if (typed.toLowerCase().startsWith(SKILL_PREFIX)) {
-    return { start, query: typed.slice(SKILL_PREFIX.length), scope: 'skill' };
+  for (const prefix of [SKILL_PREFIX, LEGACY_SKILL_PREFIX]) {
+    if (typed.toLowerCase().startsWith(prefix)) {
+      const query = typed.slice(prefix.length);
+      if (query.includes('/') || query.includes(':')) return null;
+      return { start, query, scope: 'skill' };
+    }
   }
-  if (typed.includes(':')) return null;
+  if (typed.includes(':') || typed.includes('/')) return null;
   return { start, query: typed, scope: 'all' };
 }
 
@@ -241,7 +302,7 @@ export function deleteToken(
   return { text: text.slice(0, range.start) + text.slice(range.end), caret: range.start };
 }
 
-const WORD = /^[\p{L}\p{N}_:-]$/u;
+const WORD = /^[\p{L}\p{N}_:/-]$/u;
 const WORD_OR_AT = /^[\p{L}\p{N}_@]$/u;
 
 /**

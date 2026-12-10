@@ -41,7 +41,7 @@ export function PortsItem({ ports, measure }: PortsItemProps) {
     >
       <Radio strokeWidth={1.75} />
       <span className="tabular">{ports.length}</span>
-      {measure ? null : <Hidden> {t('ports.unit', { count: ports.length })}</Hidden>}
+      {measure ? null : <Hidden space="before">{t('ports.unit', { count: ports.length })}</Hidden>}
     </StatusItem>
   );
 }

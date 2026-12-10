@@ -23,13 +23,12 @@
       "local": "Local"
     },
     "runsOn": "Worktrees run on {{name}}",
-    "switchWorktree": "Switch worktree",
     "worktrees": "Worktrees",
-    "primary": "primary"
+    "primary": "primary",
+    "switchWorktreeLabel": "{{name}}, switch worktree"
   },
   "profile": {
     "title": "Agents in this project work as",
-    "change": "change Git profile",
     "default": "Default",
     "add": "Add a Git profile",
     "useDefault": "Use the default profile",
@@ -39,7 +38,9 @@
     "nowFollows": "{{project}} now follows the default profile, {{label}}",
     "committingAs": "Committing as {{name}}",
     "signed": "Signed",
-    "openingAs": "Opening as {{handle}}"
+    "openingAs": "Opening as {{handle}}",
+    "label": "Git profile",
+    "changeLabel": "{{current}}, change Git profile"
   },
   "notFound": {
     "title": "Project not found",

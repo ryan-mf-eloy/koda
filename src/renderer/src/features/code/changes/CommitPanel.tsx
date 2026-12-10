@@ -11,6 +11,7 @@ import { useChangesStore } from '../store/changes-store';
 import { CommitButton, type CommitAlternative } from './CommitButton';
 import { CommitIdentity } from './CommitIdentity';
 import { RecentCommits } from './RecentCommits';
+import { useTimeouts } from '@/shared/hooks/use-timeouts';
 
 export interface CommitPanelProps {
   repo: Repo;
@@ -46,9 +47,10 @@ export function CommitPanel({
   const { profile } = useRepoGitProfile(repo);
   const author = profile?.authorName ?? userName;
 
+  const timeouts = useTimeouts();
   const later = (ms: number, run: () => void) => {
     setBusy(true);
-    setTimeout(() => {
+    timeouts.later(() => {
       run();
       setBusy(false);
     }, ms);

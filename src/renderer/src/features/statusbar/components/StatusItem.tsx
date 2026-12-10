@@ -37,9 +37,18 @@ const tones: Record<StatusTone, string> = {
   danger: `text-danger ${hover}`,
 };
 
-/** Text read by screen readers only, part of an item's accessible name. */
-export function Hidden({ children }: { children: ReactNode }) {
-  return <span className="sr-only">{children}</span>;
+/**
+ * Text read by screen readers only, part of an item's accessible name. `space` puts a plain
+ * space next to it, outside the hidden span, so every name computation keeps the words apart.
+ */
+export function Hidden({ children, space }: { children: ReactNode; space: 'before' | 'after' }) {
+  return (
+    <>
+      {space === 'before' ? ' ' : null}
+      <span className="sr-only">{children}</span>
+      {space === 'after' ? ' ' : null}
+    </>
+  );
 }
 
 /** One status bar entry: a quiet button that opens a popover above it. */

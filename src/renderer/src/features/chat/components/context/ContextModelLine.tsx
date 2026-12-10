@@ -2,8 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { ModelIcon } from '@/design-system/brands';
 import { EffortPill } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import { useEffortLabels } from '@/shared/models';
 import { useChat } from '../chat-context';
-import { useEffortLabels } from '../composer/use-effort-labels';
 import { useChatStore } from '../model';
 
 /** "Running on" + the conversation's model and its effort pill (the composer's current choice). */

@@ -11,7 +11,14 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Skill } from '@/domain';
 import { Field, Textarea } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import { insertAt, tokenizePrompt, tokenRanges, type TextEdit } from '../lib/prompt-tokens';
+import {
+  insertAt,
+  settleEdit,
+  tokenizePrompt,
+  tokenRanges,
+  withJoiners,
+  type TextEdit,
+} from '../lib/prompt-tokens';
 import { PromptHighlight } from './PromptHighlight';
 import { PromptMentionMenu } from './PromptMentionMenu';
 import { PromptToolbar } from './PromptToolbar';
@@ -24,7 +31,7 @@ export interface PromptFieldProps {
   onChange: (prompt: string) => void;
   /** Agents that can be mentioned with `@Name`. */
   agents: Agent[];
-  /** Skills that can be added with `@skill:slug`. */
+  /** Skills that can be added with `@/slug`. */
   skills: Skill[];
 }
 
@@ -32,10 +39,11 @@ export interface PromptFieldProps {
 const metrics = 'px-3 pt-1.5 pb-10 text-sm leading-5 whitespace-pre-wrap wrap-break-word';
 
 /**
- * Instructions with highlighted `@agent`, `@skill:slug` and `{{variable}}` tokens. Typing `@`
+ * Instructions with highlighted `@agent`, `@/skill-slug` and `{{variable}}` tokens. Typing `@`
  * opens a list of agents and skills; the buttons under the text insert variables or start a
  * mention. Tokens are atomic (see `useAtomicTokens`); otherwise the textarea keeps its native
- * caret, selection and label.
+ * caret, selection and label. Everything here works on the text as shown (`withJoiners`: no
+ * wrapping inside a skill token); the stored text never holds the joiners.
  */
 export function PromptField({ value, onChange, agents, skills }: PromptFieldProps) {
   const { t } = useTranslation('automations');
@@ -45,13 +53,14 @@ export function PromptField({ value, onChange, agents, skills }: PromptFieldProp
   const mirror = useRef<HTMLDivElement>(null);
   // Until the person puts the caret somewhere, the buttons add to the end of the text.
   const placed = useRef(false);
-  const [caret, setCaret] = useState(value.length);
-  const menu = usePromptMentions(value, caret, agents, skills);
   const refs = useMemo(() => ({ agents, skills }), [agents, skills]);
-  const segments = useMemo(() => tokenizePrompt(value, refs), [value, refs]);
+  const shown = useMemo(() => withJoiners(value, refs), [value, refs]);
+  const [caret, setCaret] = useState(shown.length);
+  const menu = usePromptMentions(shown, caret, agents, skills);
+  const segments = useMemo(() => tokenizePrompt(shown, refs), [shown, refs]);
   const ranges = useMemo(() => tokenRanges(segments), [segments]);
   const byId = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
-  const { markerRef, menuRef, position } = useMenuPosition(menu.open, mirror, [value, caret]);
+  const { markerRef, menuRef, position } = useMenuPosition(menu.open, mirror, [shown, caret]);
 
   // Keep the highlight scrolled with the textarea and as wide as its text (minus a scrollbar).
   useLayoutEffect(() => {
@@ -66,21 +75,22 @@ export function PromptField({ value, onChange, agents, skills }: PromptFieldProp
   });
 
   const apply = (next: TextEdit) => {
-    onChange(next.text);
-    setCaret(next.caret);
+    const settled = settleEdit(next, refs);
+    onChange(settled.text);
+    setCaret(settled.shownCaret);
     requestAnimationFrame(() => {
       area.current?.focus();
-      area.current?.setSelectionRange(next.caret, next.caret);
+      area.current?.setSelectionRange(settled.shownCaret, settled.shownCaret);
     });
   };
 
-  const atomic = useAtomicTokens(area, value, ranges, apply);
+  const atomic = useAtomicTokens(area, shown, ranges, apply);
 
   const insert = (snippet: string) => {
     const element = placed.current ? area.current : null;
-    const start = element?.selectionStart ?? value.length;
-    const end = element?.selectionEnd ?? value.length;
-    apply(insertAt(value, start, end, snippet));
+    const start = element?.selectionStart ?? shown.length;
+    const end = element?.selectionEnd ?? shown.length;
+    apply(insertAt(shown, start, end, snippet));
   };
 
   // Dialogs listen for Esc on the document (capture), so the field claims it first while its
@@ -115,15 +125,23 @@ export function PromptField({ value, onChange, agents, skills }: PromptFieldProp
         <Textarea
           id={id}
           ref={area}
-          value={value}
+          value={shown}
           role="combobox"
           aria-expanded={menu.open}
           aria-controls={menu.open ? menuId : undefined}
           aria-activedescendant={menu.open ? `${menuId}-${menu.activeIndex}` : undefined}
           aria-autocomplete="list"
           onChange={(event) => {
-            onChange(event.target.value);
-            setCaret(event.target.selectionStart);
+            const typed = { text: event.target.value, caret: event.target.selectionStart };
+            const settled = settleEdit(typed, refs);
+            onChange(settled.text);
+            setCaret(settled.shownCaret);
+            // Typing just completed a skill token: joiners went in, so put the caret back.
+            if (settled.shown !== typed.text) {
+              requestAnimationFrame(() =>
+                area.current?.setSelectionRange(settled.shownCaret, settled.shownCaret),
+              );
+            }
           }}
           onFocus={() => {
             placed.current = true;

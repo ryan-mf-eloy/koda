@@ -32,7 +32,13 @@ export function GitProfileButton({ repo }: GitProfileButtonProps) {
     <GitProfileMenu
       repo={repo}
       trigger={
-        <button type="button" className={quiet}>
+        <button
+          type="button"
+          aria-label={t('profile.changeLabel', {
+            current: inherited ? `${profile.label} ${t('profile.default')}` : profile.label,
+          })}
+          className={quiet}
+        >
           <GitProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
           <span className="max-w-24 truncate @4xl/code:max-w-40">{profile.label}</span>
           {inherited ? (
@@ -43,7 +49,6 @@ export function GitProfileButton({ repo }: GitProfileButtonProps) {
               </span>
             </>
           ) : null}
-          <span className="sr-only">, {t('profile.change')}</span>
           <ChevronDown aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
         </button>
       }

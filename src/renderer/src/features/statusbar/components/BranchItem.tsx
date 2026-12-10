@@ -29,9 +29,8 @@ export function BranchItem({ branch, ci, repos, measure }: BranchItemProps) {
       }
     >
       <GitBranch strokeWidth={1.75} />
-      {measure ? null : <Hidden>{t('branch.prefix')} </Hidden>}
+      {measure ? null : <Hidden space="after">{t('branch.prefix')}</Hidden>}
       <span className="max-w-44 truncate font-mono text-2xs">{branch}</span>
-      {ci && !measure ? <Hidden>, </Hidden> : null}
       {ci ? <StatusGlyph status={ciStatus[ci]} size={12} label={t(`branch.ci.${ci}`)} /> : null}
     </StatusItem>
   );

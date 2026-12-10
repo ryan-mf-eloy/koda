@@ -37,7 +37,6 @@ export function TodayItem({ tokens, costUsd, measure }: TodayItemProps) {
       <span aria-hidden className="opacity-50">
         ·
       </span>
-      {measure ? null : <span className="sr-only">, </span>}
       {measure ? (
         <span className="tabular">{cost(costUsd)}</span>
       ) : (

@@ -59,7 +59,7 @@ export function MemoryItem({ bytes, measure }: MemoryItemProps) {
       }
     >
       <MemoryStick strokeWidth={1.75} />
-      {measure ? null : <Hidden>{t('memory.title')} </Hidden>}
+      {measure ? null : <Hidden space="after">{t('memory.title')}</Hidden>}
       <span className="tabular">{value}</span>
     </StatusItem>
   );

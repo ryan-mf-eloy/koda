@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { AgentAvatar, type AvatarAgent } from '@/design-system/mascots';
 import { cn } from '@/shared/lib/cn';
 import type { MentionSegment } from '../../lib/mentions';
+import { MENTION_AVATAR_PX } from '../mention/ChatMention';
 
 export interface MentionMirrorProps {
   segments: MentionSegment<AvatarAgent & { id: string; name: string }>[];
@@ -12,8 +13,10 @@ export interface MentionMirrorProps {
 
 /**
  * Paints the composer's text behind a transparent textarea, drawing each `@Agent` as a mention:
- * the `@` gives its room to the agent's tiny mascot and the name takes the info colour (same weight, so nothing drifts). The text
- * is character-for-character the textarea's, so the caret, selection and wrapping line up; the
+ * the `@` gives its room to the agent's tiny mascot and the name takes the info colour (same
+ * weight, so nothing drifts). The mascot sits 2px before the name, as in the transcript
+ * (`ChatMention`), reaching into the space before the `@` rather than widening it. The text is
+ * character-for-character the textarea's, so the caret, selection and wrapping line up; the
  * textarea stays the real (and only accessible) input.
  */
 export function MentionMirror({ segments, input, className }: MentionMirrorProps) {
@@ -55,12 +58,12 @@ export function MentionMirror({ segments, input, className }: MentionMirrorProps
               <span className="invisible">@</span>
               <AgentAvatar
                 agent={segment.target}
-                size={16}
+                size={MENTION_AVATAR_PX}
                 mood="idle"
                 animated={false}
                 showStatus={false}
                 label={null}
-                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+                className="absolute top-1/2 right-0.5 -translate-y-1/2"
               />
             </span>
             {segment.text.slice(1)}
