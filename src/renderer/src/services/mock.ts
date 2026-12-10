@@ -1,6 +1,7 @@
 import { agents, agentTemplates } from '@/mocks/agents';
 import { artifactContent } from '@/mocks/artifact-content';
 import { messagesByConversation, slashCommands } from '@/mocks/chat';
+import { contextUsageFor } from '@/mocks/context';
 import {
   issues,
   pipelines,
@@ -39,6 +40,7 @@ export const mockServices: KodaServices = {
     conversation: (id) => ok(conversations.find((conversation) => conversation.id === id)),
     messages: (conversationId) => ok(messagesByConversation[conversationId] ?? []),
     slashCommands: () => ok(slashCommands),
+    contextUsage: (conversationId) => ok(contextUsageFor(conversationId)),
   },
   sidebar: {
     sections: () => ok(sidebarSections),

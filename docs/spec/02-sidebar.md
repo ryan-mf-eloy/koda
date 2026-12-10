@@ -18,7 +18,7 @@ Bottom: workspace utilities. Owner: `features/sidebar`.
    - A collapsed section that contains unread items shows a small dot next to its name.
    - Sections and rows reorder by drag (a 2px insertion line shows the drop position); rows can be
      dragged into another section. "New section" sits at the end of the list as a quiet row.
-4. **Footer** — Integrations, Models, Settings, Help as icon buttons in a row, then the user chip
+4. **Footer** — the user chip only; Integrations, Models, Settings and Help live in the account menu it opens, to leave the list more vertical room. Formerly an icon row plus the user chip
    (avatar, name; menu: Profile, Theme submenu, Language submenu, Keyboard shortcuts, Sign out).
 
 ## Rows
@@ -48,7 +48,7 @@ Row context menu = the same `⋯` menu.
 ## Collapsed (52px rail)
 
 - Only icons: search, the five destinations (with dot badges), then one avatar per pinned/unread
-  conversation (max 8, then `+N`), then footer icons and the user avatar.
+  conversation (max 8, then `+N`), then the user avatar (same account menu).
 - Every icon has a tooltip on the right. Hovering the rail for 400ms does **not** auto-expand.
 - Toggle with `mod+B` or the title-bar button.
 

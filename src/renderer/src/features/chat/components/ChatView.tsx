@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type {
   Agent,
+  ContextUsage,
   Conversation,
   Provider,
   Repo,
@@ -31,6 +32,7 @@ export interface ChatViewProps {
   providers: Provider[];
   repos: Repo[];
   sourceControl?: SourceControlState;
+  contextUsage?: ContextUsage;
 }
 
 /** The loaded chat: header, transcript (or empty state), composer and right panel. */
@@ -41,6 +43,7 @@ export function ChatView({
   providers,
   repos,
   sourceControl,
+  contextUsage,
 }: ChatViewProps) {
   const value = useMemo<ChatContextValue>(() => {
     const byId = new Map(agents.map((agent) => [agent.id, agent]));
@@ -63,10 +66,11 @@ export function ChatView({
       repo,
       worktree,
       sourceControl,
+      contextUsage,
       files: conversation.kind === 'session' ? files : [],
       replyTo: (text) => cannedReply(conversation, agents, text),
     };
-  }, [conversation, agents, commands, providers, repos, sourceControl]);
+  }, [conversation, agents, commands, providers, repos, sourceControl, contextUsage]);
 
   const empty = useChatStore((state) => {
     const chat = state.chats[conversation.id];

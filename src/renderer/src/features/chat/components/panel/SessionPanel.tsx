@@ -5,6 +5,7 @@ import { Button, SectionHeader } from '@/design-system/primitives';
 import type { FileChange } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useChat } from '../chat-context';
+import { ConversationContextPanel } from '../context/ConversationContextPanel';
 
 const statusLetter: Record<FileChange['status'], string> = {
   modified: 'M',
@@ -94,6 +95,10 @@ export function SessionPanel() {
           </Link>
         </Button>
       ) : null}
+      <section className="flex flex-col gap-1">
+        <SectionHeader title={t('context.title')} />
+        <ConversationContextPanel heading={false} variant="summary" className="px-2" />
+      </section>
     </div>
   );
 }

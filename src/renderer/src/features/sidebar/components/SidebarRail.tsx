@@ -5,7 +5,6 @@ import { Avatar } from '@/design-system/primitives';
 import { useLayout } from '@/shared/layout';
 import { services, useResource } from '@/services';
 import { useDestinations } from '../hooks/use-destinations';
-import { useFooterLinks } from '../hooks/use-footer-links';
 import { useRailConversations } from '../hooks/use-rail-conversations';
 import { useSidebarContext } from '../hooks/sidebar-context';
 import { isUnder, useSidebarNav } from '../hooks/use-sidebar-nav';
@@ -23,7 +22,6 @@ export function SidebarRail() {
   const setSearchOpen = useLayout((state) => state.setSearchOpen);
   const toggleSidebar = useLayout((state) => state.toggleSidebar);
   const destinations = useDestinations();
-  const links = useFooterLinks();
   const conversations = useRailConversations();
   const user = useResource(() => services.session.user(), []);
   const shown = conversations.slice(0, MAX_AVATARS);
@@ -83,17 +81,6 @@ export function SidebarRail() {
           </RailButton>
         ) : null}
       </div>
-      {links.map(({ id, icon: Icon, label, path, kbd, run }) => (
-        <RailButton
-          key={id}
-          label={label}
-          kbd={kbd}
-          active={path ? isUnder(pathname, path) : false}
-          onClick={(event) => run(event)}
-        >
-          <Icon strokeWidth={1.75} />
-        </RailButton>
-      ))}
       <UserMenu
         side="right"
         trigger={

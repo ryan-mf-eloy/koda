@@ -153,5 +153,55 @@
         "d": "Review my uncommitted changes"
       }
     }
+  },
+  "context": {
+    "title": "Context",
+    "used": "used",
+    "ofLimit": "{{used}} / {{limit}}",
+    "summary": "{{percent}} of the context window used ({{used}} of {{limit}} tokens). {{parts}}.",
+    "part": "{{name}} {{percent}}",
+    "breakdown": "Context breakdown",
+    "categories": {
+      "messages": "Messages",
+      "files": "Files and attachments",
+      "tools": "Tool definitions",
+      "integrations": "Integration tools",
+      "instructions": "Integration instructions",
+      "skills": "Skills",
+      "knowledge": "Knowledge",
+      "memory": "Memory",
+      "subagents": "Sub-agents",
+      "system": "System prompt"
+    },
+    "buffer": "Auto-compact reserve",
+    "free": "Free space",
+    "onDemand": "Loaded on demand, not counted",
+    "deferred": "{{name}} · {{count}}",
+    "more_one": "{{count}} more · {{tokens}}",
+    "more_other": "{{count}} more · {{tokens}}",
+    "segment": "{{name}} · {{tokens}} · {{percent}}",
+    "notice": {
+      "warning": "{{tokens}} left before older messages are summarised.",
+      "warningOff": "{{tokens}} left. Auto-compact is off.",
+      "critical": "Almost full: {{tokens}} left. Compact now to keep the thread going.",
+      "criticalOff": "Almost full: {{tokens}} left and auto-compact is off. Compact now.",
+      "due": "Older messages will be summarised before the next reply."
+    },
+    "autoCompact": {
+      "label": "Auto-compact at",
+      "auto": "Auto · {{tokens}}",
+      "share": "{{percent}} · {{tokens}}",
+      "off": "Off",
+      "hintAuto": "Older messages are summarised when only the reserve is left.",
+      "hintShare": "Lower values summarise older messages sooner and keep replies fast.",
+      "hintOff": "Nothing is summarised. The agent stops when the window is full."
+    },
+    "compactNow": "Compact now",
+    "clear": "Clear conversation",
+    "compacted": "Conversation compacted",
+    "compactedDetail": "Freed {{tokens}} tokens. A summary now stands in for older messages.",
+    "clearTitle": "Clear this conversation?",
+    "clearDescription": "Every message in this thread is removed from the transcript and from the agent's context. Memory and knowledge stay.",
+    "cleared": "Conversation cleared"
   }
 }

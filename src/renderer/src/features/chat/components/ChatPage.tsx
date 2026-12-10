@@ -22,21 +22,23 @@ function defaultComposer(conversation: Conversation, agents: Agent[]): ComposerS
 }
 
 async function loadChat(conversationId: string) {
-  const [conversation, agents, messages, commands, providers, repos] = await Promise.all([
-    services.chat.conversation(conversationId),
-    services.agents.list(),
-    services.chat.messages(conversationId),
-    services.chat.slashCommands(),
-    services.providers.list(),
-    services.code.repos(),
-  ]);
+  const [conversation, agents, messages, commands, providers, repos, contextUsage] =
+    await Promise.all([
+      services.chat.conversation(conversationId),
+      services.agents.list(),
+      services.chat.messages(conversationId),
+      services.chat.slashCommands(),
+      services.providers.list(),
+      services.code.repos(),
+      services.chat.contextUsage(conversationId),
+    ]);
   const sourceControl = conversation?.worktreeId
     ? await services.code.sourceControl(conversation.worktreeId)
     : undefined;
   if (conversation) {
     useChatStore.getState().seed(conversationId, messages, defaultComposer(conversation, agents));
   }
-  return { conversation, agents, commands, providers, repos, sourceControl };
+  return { conversation, agents, commands, providers, repos, sourceControl, contextUsage };
 }
 
 const kindIcon = {

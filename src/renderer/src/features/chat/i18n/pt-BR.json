@@ -153,5 +153,55 @@
         "d": "Revise minhas alterações não commitadas"
       }
     }
+  },
+  "context": {
+    "title": "Contexto",
+    "used": "usado",
+    "ofLimit": "{{used}} / {{limit}}",
+    "summary": "{{percent}} da janela de contexto em uso ({{used}} de {{limit}} tokens). {{parts}}.",
+    "part": "{{name}} {{percent}}",
+    "breakdown": "Composição do contexto",
+    "categories": {
+      "messages": "Mensagens",
+      "files": "Arquivos e anexos",
+      "tools": "Definições de ferramentas",
+      "integrations": "Integrações",
+      "instructions": "Instruções de integrações",
+      "skills": "Habilidades",
+      "knowledge": "Conhecimento",
+      "memory": "Memória",
+      "subagents": "Subagentes",
+      "system": "Prompt de sistema"
+    },
+    "buffer": "Reserva de compactação",
+    "free": "Espaço livre",
+    "onDemand": "Carregado sob demanda, não conta",
+    "deferred": "{{name}} · {{count}}",
+    "more_one": "Mais {{count}} · {{tokens}}",
+    "more_other": "Mais {{count}} · {{tokens}}",
+    "segment": "{{name}} · {{tokens}} · {{percent}}",
+    "notice": {
+      "warning": "Faltam {{tokens}} até as mensagens antigas serem resumidas.",
+      "warningOff": "Faltam {{tokens}}. O auto-compactar está desligado.",
+      "critical": "Quase cheio: faltam {{tokens}}. Compacte agora para continuar a conversa.",
+      "criticalOff": "Quase cheio: faltam {{tokens}} e o auto-compactar está desligado. Compacte agora.",
+      "due": "As mensagens antigas serão resumidas antes da próxima resposta."
+    },
+    "autoCompact": {
+      "label": "Auto-compactar em",
+      "auto": "Automático · {{tokens}}",
+      "share": "{{percent}} · {{tokens}}",
+      "off": "Desligado",
+      "hintAuto": "As mensagens antigas são resumidas quando só resta a reserva.",
+      "hintShare": "Valores menores resumem as mensagens antigas antes e mantêm as respostas rápidas.",
+      "hintOff": "Nada é resumido. O agente para quando a janela enche."
+    },
+    "compactNow": "Compactar agora",
+    "clear": "Limpar conversa",
+    "compacted": "Conversa compactada",
+    "compactedDetail": "{{tokens}} tokens liberados. Um resumo substitui as mensagens antigas.",
+    "clearTitle": "Limpar esta conversa?",
+    "clearDescription": "Todas as mensagens desta conversa saem da transcrição e do contexto do agente. Memória e conhecimento continuam.",
+    "cleared": "Conversa limpa"
   }
 }

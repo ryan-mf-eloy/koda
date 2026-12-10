@@ -4,6 +4,7 @@ import type {
   Artifact,
   ArtifactContent,
   Automation,
+  ContextUsage,
   Conversation,
   Host,
   ID,
@@ -54,6 +55,8 @@ export interface KodaServices {
     conversation(id: ID): Promise<Conversation | undefined>;
     messages(conversationId: ID): Promise<Message[]>;
     slashCommands(): Promise<SlashCommand[]>;
+    /** Context-window breakdown of the conversation's lead agent. */
+    contextUsage(conversationId: ID): Promise<ContextUsage | undefined>;
   };
   sidebar: {
     sections(): Promise<SidebarSection[]>;
