@@ -17,6 +17,36 @@ export type IntegrationBrand =
   | 'postgres'
   | 'stripe'
   | 'telegram'
+  | 'supabase'
+  | 'cloudflare'
+  | 'datadog'
+  | 'hugging-face'
+  | 'asana'
+  | 'trello'
+  | 'dropbox'
+  | 'bitbucket'
+  | 'confluence'
+  | 'airtable'
+  | 'docker'
+  | 'mongodb'
+  | 'redis'
+  | 'todoist'
+  | 'clickup'
+  | 'pagerduty'
+  | 'intercom'
+  | 'zoom'
+  | 'google-sheets'
+  | 'google-docs'
+  | 'google-slides'
+  | 'whatsapp'
+  | 'youtube'
+  | 'hubspot'
+  | 'zapier'
+  | 'shopify'
+  | 'obsidian'
+  | 'excel'
+  | 'word'
+  | 'powerpoint'
   | 'mcp'
   | 'webhook';
 
@@ -50,6 +80,36 @@ const names: Record<ProviderBrand | IntegrationBrand | ModelFamily, string> = {
   postgres: 'Postgres',
   stripe: 'Stripe',
   telegram: 'Telegram',
+  supabase: 'Supabase',
+  cloudflare: 'Cloudflare',
+  datadog: 'Datadog',
+  'hugging-face': 'Hugging Face',
+  asana: 'Asana',
+  trello: 'Trello',
+  dropbox: 'Dropbox',
+  bitbucket: 'Bitbucket',
+  confluence: 'Confluence',
+  airtable: 'Airtable',
+  docker: 'Docker',
+  mongodb: 'MongoDB',
+  redis: 'Redis',
+  todoist: 'Todoist',
+  clickup: 'ClickUp',
+  pagerduty: 'PagerDuty',
+  intercom: 'Intercom',
+  zoom: 'Zoom',
+  'google-sheets': 'Google Sheets',
+  'google-docs': 'Google Docs',
+  'google-slides': 'Google Slides',
+  whatsapp: 'WhatsApp',
+  youtube: 'YouTube',
+  hubspot: 'HubSpot',
+  zapier: 'Zapier',
+  shopify: 'Shopify',
+  obsidian: 'Obsidian',
+  excel: 'Excel',
+  word: 'Word',
+  powerpoint: 'PowerPoint',
   mcp: 'MCP',
   webhook: 'Webhook',
   claude: 'Claude',

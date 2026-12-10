@@ -45,16 +45,14 @@ export function SheetView({ sheets }: SheetViewProps) {
           {raw === null || raw === undefined ? '' : String(raw)}
         </span>
       </div>
-      <div
-        tabIndex={0}
-        data-own-keys
-        onKeyDown={onKeyDown}
-        className="min-h-0 flex-1 overflow-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-      >
+      <div className="min-h-0 flex-1 overflow-auto">
         <table
           role="grid"
+          tabIndex={0}
+          data-own-keys
+          onKeyDown={onKeyDown}
           aria-label={t('viewer.sheetGrid', { name: sheet.name })}
-          className="border-separate border-spacing-0 text-xs"
+          className="border-separate border-spacing-0 text-xs outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           <thead>
             <tr>

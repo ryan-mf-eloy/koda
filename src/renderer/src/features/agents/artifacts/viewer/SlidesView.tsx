@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
 import { SlideFrame as Slide } from './SlideFrame';
@@ -11,13 +11,16 @@ export interface SlidesViewProps {
 export function SlidesView({ slides }: SlidesViewProps) {
   const { t } = useTranslation('agents');
   const [index, setIndex] = useState(0);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const current = slides[index] ?? slides[0]!;
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;
     event.preventDefault();
     event.stopPropagation();
-    setIndex((i) => Math.max(0, Math.min(slides.length - 1, i + step)));
+    const next = Math.max(0, Math.min(slides.length - 1, index + step));
+    setIndex(next);
+    buttons.current[next]?.focus();
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-inset">
@@ -27,11 +30,16 @@ export function SlidesView({ slides }: SlidesViewProps) {
         </div>
       </div>
       <nav aria-label={t('viewer.slides')} className="shrink-0 border-t border-line bg-surface">
-        <ol data-own-keys onKeyDown={onKeyDown} className="flex gap-3 overflow-x-auto p-3">
+        <ol className="flex gap-3 overflow-x-auto p-3">
           {slides.map((slide, i) => (
             <li key={i} className="flex shrink-0 flex-col items-center gap-1">
               <button
                 type="button"
+                ref={(node) => {
+                  buttons.current[i] = node;
+                }}
+                data-own-keys
+                onKeyDown={onKeyDown}
                 aria-current={i === index ? 'true' : undefined}
                 aria-label={t('viewer.slideN', { n: i + 1, title: slide.title })}
                 onClick={() => setIndex(i)}
