@@ -23,11 +23,7 @@ export interface ArtifactQuery {
   sort?: ArtifactSort;
 }
 
-const fold = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
+const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Filter by type and search text (title, summary, extension), then sort. Never mutates. */
 export function queryArtifacts(list: Artifact[], query: ArtifactQuery): Artifact[] {

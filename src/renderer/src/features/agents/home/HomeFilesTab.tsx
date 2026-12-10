@@ -76,7 +76,9 @@ export function HomeFilesTab({ agent }: HomeFilesTabProps) {
           onDownload={(artifact) =>
             toast({ tone: 'success', title: t('artifacts.downloaded', { name: artifact.title }) })
           }
-          onReveal={(artifact) => toast({ title: t('artifacts.revealed'), description: artifact.path })}
+          onReveal={(artifact) =>
+            toast({ title: t('artifacts.revealed'), description: artifact.path })
+          }
           onDelete={remove.request}
         />
         {remove.dialog}

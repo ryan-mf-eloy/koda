@@ -17,7 +17,14 @@ export function ChartView({ name, labels, series }: ChartViewProps) {
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-inset p-8">
       <div className="flex w-full max-w-4xl flex-col gap-6 rounded-lg border border-line bg-surface p-6 md:flex-row">
         <div className="min-w-0 flex-1">
-          <BarChart stacked series={series} labels={labels} height={320} label={name} formatValue={format} />
+          <BarChart
+            stacked
+            series={series}
+            labels={labels}
+            height={320}
+            label={name}
+            formatValue={format}
+          />
         </div>
         <ChartLegend
           layout="list"

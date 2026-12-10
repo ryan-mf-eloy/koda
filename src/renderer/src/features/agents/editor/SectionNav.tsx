@@ -1,4 +1,12 @@
-import { Activity, Fingerprint, FileText, HardDrive, ShieldCheck, TriangleAlert, type LucideIcon } from 'lucide-react';
+import {
+  Activity,
+  Fingerprint,
+  FileText,
+  HardDrive,
+  ShieldCheck,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { conceptIcons } from '@/design-system/icons';

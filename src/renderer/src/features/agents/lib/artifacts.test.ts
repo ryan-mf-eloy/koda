@@ -44,7 +44,9 @@ describe('artifact queries', () => {
     }
     const byName = queryArtifacts(nova.artifacts, { sort: 'name' }).map((item) => item.title);
     expect(byName).toEqual([...byName].sort((a, b) => a.localeCompare(b)));
-    const byDate = queryArtifacts(nova.artifacts, { sort: 'updated' }).map((item) => item.updatedAt);
+    const byDate = queryArtifacts(nova.artifacts, { sort: 'updated' }).map(
+      (item) => item.updatedAt,
+    );
     expect(byDate).toEqual([...byDate].sort().reverse());
   });
 
@@ -69,7 +71,9 @@ describe('deleting artifacts', () => {
     const id = nova.artifacts[2]!.id;
     const { agent, removed } = removeArtifacts(nova, [id]);
     const restored = restoreRemoved(agent, removed);
-    expect(restored.artifacts.map((item) => item.id)).toEqual(nova.artifacts.map((item) => item.id));
+    expect(restored.artifacts.map((item) => item.id)).toEqual(
+      nova.artifacts.map((item) => item.id),
+    );
     expect(restored.storage.usedBytes).toBe(nova.storage.usedBytes);
     expect(restoreRemoved(restored, removed).storage.usedBytes).toBe(nova.storage.usedBytes);
   });
@@ -101,8 +105,12 @@ describe('viewer helpers', () => {
   });
 
   it('links back to the conversation or task', () => {
-    expect(originPath({ origin: { kind: 'conversation', id: 'launch', label: '#launch' } })).toBe('/chat/launch');
-    expect(originPath({ origin: { kind: 'task', id: 'task-1', label: 'KODA-44' } })).toBe('/tasks/task-1');
+    expect(originPath({ origin: { kind: 'conversation', id: 'launch', label: '#launch' } })).toBe(
+      '/chat/launch',
+    );
+    expect(originPath({ origin: { kind: 'task', id: 'task-1', label: 'KODA-44' } })).toBe(
+      '/tasks/task-1',
+    );
     expect(originPath({})).toBeUndefined();
   });
 

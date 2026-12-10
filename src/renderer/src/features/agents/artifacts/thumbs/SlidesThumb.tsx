@@ -7,7 +7,10 @@ export function SlidesThumb() {
         {[0.8, 0.65, 0.7].map((width, i) => (
           <div key={i} className="flex h-[6%] items-center gap-[4%]">
             <span className="aspect-square h-full rounded-full bg-fg-muted" />
-            <span className="h-full rounded-full bg-fg-faint" style={{ width: `${width * 100}%` }} />
+            <span
+              className="h-full rounded-full bg-fg-faint"
+              style={{ width: `${width * 100}%` }}
+            />
           </div>
         ))}
       </div>

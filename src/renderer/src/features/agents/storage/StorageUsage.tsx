@@ -17,7 +17,12 @@ export interface StorageUsageProps {
 }
 
 /** Used vs limit, a filled stacked bar by category with its legend, state and cleanup actions. */
-export function StorageUsage({ storage, agentName, onClearCache, onManageArtifacts }: StorageUsageProps) {
+export function StorageUsage({
+  storage,
+  agentName,
+  onClearCache,
+  onManageArtifacts,
+}: StorageUsageProps) {
   const { t, i18n } = useTranslation('agents');
   const status = storageStatus(storage);
   const ratio = usageRatio(storage);
@@ -57,7 +62,8 @@ export function StorageUsage({ storage, agentName, onClearCache, onManageArtifac
         role="img"
         aria-label={t('storage.barLabel', {
           used: formatBytes(storage.usedBytes),
-          limit: storage.limitBytes === null ? t('storage.unlimited') : formatBytes(storage.limitBytes),
+          limit:
+            storage.limitBytes === null ? t('storage.unlimited') : formatBytes(storage.limitBytes),
         })}
         className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-track"
       >
@@ -96,7 +102,9 @@ export function StorageUsage({ storage, agentName, onClearCache, onManageArtifac
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto text-xs text-fg-muted">
           {storage.lastCleanedAt
-            ? t('storage.lastCleaned', { when: formatFromNow(storage.lastCleanedAt, i18n.language) })
+            ? t('storage.lastCleaned', {
+                when: formatFromNow(storage.lastCleanedAt, i18n.language),
+              })
             : t('storage.neverCleaned')}
         </span>
         <Button
@@ -108,7 +116,12 @@ export function StorageUsage({ storage, agentName, onClearCache, onManageArtifac
         >
           {t('storage.clearCache')}
         </Button>
-        <Button size="sm" variant="ghost" icon={<Package strokeWidth={1.75} />} onClick={onManageArtifacts}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Package strokeWidth={1.75} />}
+          onClick={onManageArtifacts}
+        >
           {t('storage.manageArtifacts')}
         </Button>
       </div>

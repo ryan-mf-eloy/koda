@@ -32,7 +32,9 @@ export function openArtifact(
   artifacts: Artifact[] = [artifact],
   options: OpenArtifactOptions = {},
 ): void {
-  const list = artifacts.some((item) => item.id === artifact.id) ? artifacts : [artifact, ...artifacts];
+  const list = artifacts.some((item) => item.id === artifact.id)
+    ? artifacts
+    : [artifact, ...artifacts];
   useArtifactViewer.setState({ artifacts: list, openId: artifact.id, options });
 }
 

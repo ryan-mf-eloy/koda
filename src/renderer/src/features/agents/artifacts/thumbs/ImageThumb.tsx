@@ -24,7 +24,12 @@ export function ImageThumb({ hue, transparent = false }: ImageThumbProps) {
     );
   }
   return (
-    <svg viewBox="0 0 160 120" preserveAspectRatio="xMidYMid slice" className="h-full w-full" aria-hidden>
+    <svg
+      viewBox="0 0 160 120"
+      preserveAspectRatio="xMidYMid slice"
+      className="h-full w-full"
+      aria-hidden
+    >
       <rect width="160" height="120" fill={hueColor(hue, { l: 0.82, c: 0.08 })} />
       <circle cx="118" cy="38" r="16" fill={hueColor(hue + 30, { l: 0.9, c: 0.12 })} />
       <path d="M0 90 46 50l30 26 22-18 62 44v18H0Z" fill={hueColor(hue, { l: 0.6, c: 0.14 })} />

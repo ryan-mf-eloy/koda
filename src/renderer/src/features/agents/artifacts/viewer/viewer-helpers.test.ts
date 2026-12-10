@@ -31,7 +31,10 @@ describe('sheet cells', () => {
 
   it('pads the grid to a minimum size', () => {
     expect(sheetExtent({ name: 'A', rows: [['a', 'b']] })).toEqual({ rows: 40, cols: 12 });
-    expect(sheetExtent({ name: 'A', rows: [Array.from({ length: 15 }, () => 1)] }, 1, 1)).toEqual({ rows: 1, cols: 15 });
+    expect(sheetExtent({ name: 'A', rows: [Array.from({ length: 15 }, () => 1)] }, 1, 1)).toEqual({
+      rows: 1,
+      cols: 15,
+    });
   });
 
   it('moves the selection with arrows inside the grid', () => {

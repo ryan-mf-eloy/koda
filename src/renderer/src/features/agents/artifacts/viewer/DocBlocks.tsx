@@ -31,7 +31,10 @@ export function DocBlocks({ blocks, className }: DocBlocksProps) {
             return (
               <Tag
                 key={i}
-                className={cn('flex flex-col gap-1 pl-5', block.ordered ? 'list-decimal' : 'list-disc')}
+                className={cn(
+                  'flex flex-col gap-1 pl-5',
+                  block.ordered ? 'list-decimal' : 'list-disc',
+                )}
               >
                 {block.items.map((item) => (
                   <li key={item}>{item}</li>

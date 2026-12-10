@@ -16,7 +16,14 @@ export interface ToolGrantRowProps {
 }
 
 /** Brand glyph, name/account, access segmented control and the "Ask before acting" switch. */
-export function ToolGrantRow({ grant, onChange, name, brand, account, warning }: ToolGrantRowProps) {
+export function ToolGrantRow({
+  grant,
+  onChange,
+  name,
+  brand,
+  account,
+  warning,
+}: ToolGrantRowProps) {
   const { t } = useTranslation('agents');
   const label = name ?? brandLabel(brand ?? grant.integrationId);
   const off = grant.access === 'off';

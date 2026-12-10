@@ -43,7 +43,10 @@ export function TemplateCard({ template }: TemplateCardProps) {
         <p className="line-clamp-2 text-sm text-fg-secondary">{template.description}</p>
         <p className="mt-auto truncate pt-1 text-xs text-fg-muted">
           {template.skills.length > 0
-            ? t('templates.skills', { count: template.skills.length, list: template.skills.join(', ') })
+            ? t('templates.skills', {
+                count: template.skills.length,
+                list: template.skills.join(', '),
+              })
             : t('templates.noSkills')}
         </p>
       </div>

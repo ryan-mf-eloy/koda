@@ -30,7 +30,9 @@ export function usageRatio(storage: Pick<AgentStorage, 'usedBytes' | 'limitBytes
   return storage.usedBytes / storage.limitBytes;
 }
 
-export function storageStatus(storage: Pick<AgentStorage, 'usedBytes' | 'limitBytes'>): StorageStatus {
+export function storageStatus(
+  storage: Pick<AgentStorage, 'usedBytes' | 'limitBytes'>,
+): StorageStatus {
   const ratio = usageRatio(storage);
   if (ratio === null) return 'ok';
   if (ratio >= 1) return 'full';
@@ -49,7 +51,10 @@ function withBreakdown(storage: AgentStorage, breakdown: StorageBreakdown): Agen
 }
 
 /** Storage after deleting these artifacts from disk. */
-export function releaseArtifacts(storage: AgentStorage, removed: Pick<Artifact, 'sizeBytes'>[]): AgentStorage {
+export function releaseArtifacts(
+  storage: AgentStorage,
+  removed: Pick<Artifact, 'sizeBytes'>[],
+): AgentStorage {
   const bytes = removed.reduce((sum, item) => sum + item.sizeBytes, 0);
   return withBreakdown(storage, {
     ...storage.breakdown,
@@ -58,7 +63,10 @@ export function releaseArtifacts(storage: AgentStorage, removed: Pick<Artifact, 
 }
 
 /** Storage after putting deleted artifacts back (undo). */
-export function restoreArtifacts(storage: AgentStorage, restored: Pick<Artifact, 'sizeBytes'>[]): AgentStorage {
+export function restoreArtifacts(
+  storage: AgentStorage,
+  restored: Pick<Artifact, 'sizeBytes'>[],
+): AgentStorage {
   const bytes = restored.reduce((sum, item) => sum + item.sizeBytes, 0);
   return withBreakdown(storage, {
     ...storage.breakdown,

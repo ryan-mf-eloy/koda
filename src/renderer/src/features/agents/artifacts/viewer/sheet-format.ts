@@ -10,9 +10,15 @@ export function formatCell(
   if (typeof value === 'string') return value;
   switch (format) {
     case 'currency':
-      return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
+      return new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency: 'USD',
+        maximumFractionDigits: 0,
+      }).format(value);
     case 'percent':
-      return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(value);
+      return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(
+        value,
+      );
     case 'integer':
       return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
     default:
@@ -21,7 +27,11 @@ export function formatCell(
 }
 
 /** Grid size to draw: the data plus empty cells so it reads as a sheet. */
-export function sheetExtent(sheet: ArtifactSheet, minRows = 40, minCols = 12): { rows: number; cols: number } {
+export function sheetExtent(
+  sheet: ArtifactSheet,
+  minRows = 40,
+  minCols = 12,
+): { rows: number; cols: number } {
   const cols = Math.max(minCols, ...sheet.rows.map((row) => row.length));
   return { rows: Math.max(minRows, sheet.rows.length), cols };
 }

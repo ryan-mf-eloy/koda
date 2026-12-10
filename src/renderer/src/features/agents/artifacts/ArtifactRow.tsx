@@ -16,7 +16,12 @@ export interface ArtifactRowProps extends ArtifactActions {
 }
 
 /** List item: checkbox, small thumbnail, name over summary, "format · size · date" on the right. */
-export function ArtifactRow({ artifact, selected, onSelectedChange, ...actions }: ArtifactRowProps) {
+export function ArtifactRow({
+  artifact,
+  selected,
+  onSelectedChange,
+  ...actions
+}: ArtifactRowProps) {
   const { t, i18n } = useTranslation('agents');
   const format = useFormatLabel();
   return (

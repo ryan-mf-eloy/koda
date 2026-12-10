@@ -63,7 +63,11 @@ export function ArtifactsToolbar(props: ArtifactsToolbarProps) {
         >
           {t('common:actions.delete')}
         </Button>
-        <IconButton size="sm" label={t('artifacts.clearSelection')} onClick={() => props.onSelectAll(false)}>
+        <IconButton
+          size="sm"
+          label={t('artifacts.clearSelection')}
+          onClick={() => props.onSelectAll(false)}
+        >
           <X strokeWidth={1.75} />
         </IconButton>
       </div>
@@ -109,11 +113,19 @@ export function ArtifactsToolbar(props: ArtifactsToolbarProps) {
         options={[
           {
             value: 'grid',
-            label: <LayoutGrid strokeWidth={1.75} className="size-3.5" aria-label={t('artifacts.grid')} />,
+            label: (
+              <LayoutGrid
+                strokeWidth={1.75}
+                className="size-3.5"
+                aria-label={t('artifacts.grid')}
+              />
+            ),
           },
           {
             value: 'list',
-            label: <List strokeWidth={1.75} className="size-3.5" aria-label={t('artifacts.list')} />,
+            label: (
+              <List strokeWidth={1.75} className="size-3.5" aria-label={t('artifacts.list')} />
+            ),
           },
         ]}
       />

@@ -34,7 +34,10 @@ export function ArtifactMenu({
       }
     >
       {onOpen ? (
-        <MenuItem icon={<SquareArrowOutUpRight strokeWidth={1.75} />} onSelect={() => onOpen(artifact)}>
+        <MenuItem
+          icon={<SquareArrowOutUpRight strokeWidth={1.75} />}
+          onSelect={() => onOpen(artifact)}
+        >
           {t('common:actions.open')}
         </MenuItem>
       ) : null}

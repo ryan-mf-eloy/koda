@@ -24,7 +24,12 @@ export function DocumentView({ pages }: DocumentViewProps) {
         <span className="text-xs text-fg-muted tabular">
           {t('viewer.pageCount', { count: pages.length })}
         </span>
-        <ZoomControls zoom={scale} onZoomChange={setZoom} onFit={() => setZoom('fit')} fitted={zoom === 'fit'} />
+        <ZoomControls
+          zoom={scale}
+          onZoomChange={setZoom}
+          onFit={() => setZoom('fit')}
+          fitted={zoom === 'fit'}
+        />
       </ViewerBar>
       <div ref={stage} className="min-h-0 flex-1 overflow-auto bg-inset">
         <div className="flex min-w-max flex-col items-center gap-6 p-6">

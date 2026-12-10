@@ -10,7 +10,13 @@ import { ArtifactsToolbar, type ArtifactView } from '../artifacts/ArtifactsToolb
 import { ArtifactTile } from '../artifacts/ArtifactTile';
 import { useDeleteArtifacts } from '../artifacts/use-delete-artifacts';
 import { ArtifactViewer } from '../artifacts/viewer/ArtifactViewer';
-import { neighbour, presentTypes, queryArtifacts, totalSize, type ArtifactSort } from '../lib/artifacts';
+import {
+  neighbour,
+  presentTypes,
+  queryArtifacts,
+  totalSize,
+  type ArtifactSort,
+} from '../lib/artifacts';
 import { useDraft } from '../store/draft-context';
 import { useApplyNow } from '../store/use-apply-now';
 import { SectionFrame } from './SectionFrame';

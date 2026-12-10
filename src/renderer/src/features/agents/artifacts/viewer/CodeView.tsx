@@ -31,7 +31,10 @@ export function CodeView({ code, language }: CodeViewProps) {
         <code>
           {lines.map((line, i) => (
             <span key={i} className="flex">
-              <span aria-hidden className="w-12 shrink-0 pr-4 text-right text-fg-faint select-none tabular">
+              <span
+                aria-hidden
+                className="w-12 shrink-0 pr-4 text-right text-fg-faint tabular select-none"
+              >
                 {i + 1}
               </span>
               <span className="pr-6 whitespace-pre">

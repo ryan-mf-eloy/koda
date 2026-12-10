@@ -80,7 +80,11 @@ export function ViewerActions({
       ) : null}
       {onDownload ? (
         <Tooltip content={t('common:actions.download')}>
-          <IconButton size="sm" label={t('common:actions.download')} onClick={() => onDownload(artifact)}>
+          <IconButton
+            size="sm"
+            label={t('common:actions.download')}
+            onClick={() => onDownload(artifact)}
+          >
             <Download strokeWidth={1.75} />
           </IconButton>
         </Tooltip>
@@ -94,7 +98,11 @@ export function ViewerActions({
       ) : null}
       {onRename ? (
         <Tooltip content={t('common:actions.rename')}>
-          <IconButton size="sm" label={t('common:actions.rename')} onClick={() => setRenaming(artifact.title)}>
+          <IconButton
+            size="sm"
+            label={t('common:actions.rename')}
+            onClick={() => setRenaming(artifact.title)}
+          >
             <Pencil strokeWidth={1.75} />
           </IconButton>
         </Tooltip>

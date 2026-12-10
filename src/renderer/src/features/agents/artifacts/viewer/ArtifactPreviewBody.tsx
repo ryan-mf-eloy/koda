@@ -27,7 +27,13 @@ export function ArtifactPreviewBody({ artifact, mascot, onDownload }: ArtifactPr
   const content = useResource(() => services.agents.artifactContent(artifact), [artifact]);
 
   if (content.status === 'loading') {
-    return <MascotLoader variant="page" spec={mascot} label={t('viewer.loading', { name: artifact.title })} />;
+    return (
+      <MascotLoader
+        variant="page"
+        spec={mascot}
+        label={t('viewer.loading', { name: artifact.title })}
+      />
+    );
   }
   const data = content.status === 'ready' ? content.data : undefined;
   if (!data) {
@@ -45,7 +51,11 @@ export function ArtifactPreviewBody({ artifact, mascot, onDownload }: ArtifactPr
           description={t('viewer.unsupportedHint', { format: artifact.extension.toUpperCase() })}
           action={
             onDownload ? (
-              <Button variant="primary" icon={<Download strokeWidth={1.75} />} onClick={() => onDownload(artifact)}>
+              <Button
+                variant="primary"
+                icon={<Download strokeWidth={1.75} />}
+                onClick={() => onDownload(artifact)}
+              >
                 {t('common:actions.download')}
               </Button>
             ) : undefined

@@ -475,7 +475,12 @@ const nova = agent({
       sizeBytes: 5_200,
     }),
   ],
-  storage: storage('nova', 5, { artifacts: 1_350_000_000, memory: 42_000_000, knowledge: 520_000_000, cache: 210_000_000 }, 3 * DAY),
+  storage: storage(
+    'nova',
+    5,
+    { artifacts: 1_350_000_000, memory: 42_000_000, knowledge: 520_000_000, cache: 210_000_000 },
+    3 * DAY,
+  ),
   permissions: {
     mode: 'auto-edit',
     canSendMessages: true,
@@ -720,7 +725,12 @@ const rune = agent({
       sizeBytes: 6_000,
     }),
   ],
-  storage: storage('rune', 10, { artifacts: 2_900_000_000, memory: 18_000_000, knowledge: 1_240_000_000, cache: 640_000_000 }, 1 * DAY),
+  storage: storage(
+    'rune',
+    10,
+    { artifacts: 2_900_000_000, memory: 18_000_000, knowledge: 1_240_000_000, cache: 640_000_000 },
+    1 * DAY,
+  ),
   recentActivity: [
     activity('rune', 1, 'tool', 'Ran 38 tests in tests/checkout', 4),
     activity('rune', 2, 'message', 'Asked Juno to review PR #412', 31),
@@ -864,7 +874,12 @@ const echo = agent({
       sizeBytes: 91_000,
     }),
   ],
-  storage: storage('echo', null, { artifacts: 3_800_000_000, memory: 26_000_000, knowledge: 2_600_000_000, cache: 410_000_000 }, 9 * DAY),
+  storage: storage(
+    'echo',
+    null,
+    { artifacts: 3_800_000_000, memory: 26_000_000, knowledge: 2_600_000_000, cache: 410_000_000 },
+    9 * DAY,
+  ),
   recentActivity: [
     activity('echo', 1, 'message', 'Answered “Do we need VAT on the promo banner?”', 2 * HOUR),
     activity('echo', 2, 'routine', 'Competitor watch found no changes', 2 * DAY),
@@ -1022,7 +1037,12 @@ const juno = agent({
       sizeBytes: 52_000,
     }),
   ],
-  storage: storage('juno', 1, { artifacts: 420_000_000, memory: 12_000_000, knowledge: 310_000_000, cache: 148_000_000 }, 14 * DAY),
+  storage: storage(
+    'juno',
+    1,
+    { artifacts: 420_000_000, memory: 12_000_000, knowledge: 310_000_000, cache: 148_000_000 },
+    14 * DAY,
+  ),
   recentActivity: [
     activity('juno', 1, 'message', 'Asked you to decide on pricing config reload', 34),
     activity('juno', 2, 'tool', 'Requested changes on PR #412', 35),
@@ -1186,7 +1206,12 @@ const pixel = agent({
       sizeBytes: 3_100_000,
     }),
   ],
-  storage: storage('pixel', 5, { artifacts: 4_210_000_000, memory: 9_000_000, knowledge: 600_000_000, cache: 560_000_000 }),
+  storage: storage('pixel', 5, {
+    artifacts: 4_210_000_000,
+    memory: 9_000_000,
+    knowledge: 600_000_000,
+    cache: 560_000_000,
+  }),
   recentActivity: [
     activity('pixel', 1, 'task', 'Finished KODA-47 “Promo banner variants”', 25),
     activity('pixel', 2, 'tool', 'Exported 3 frames from Figma', 28),
@@ -1261,7 +1286,12 @@ const sage = agent({
       sizeBytes: 4_100,
     }),
   ],
-  storage: storage('sage', 1, { artifacts: 64_000_000, memory: 6_000_000, knowledge: 90_000_000, cache: 21_000_000 }, 2 * DAY),
+  storage: storage(
+    'sage',
+    1,
+    { artifacts: 64_000_000, memory: 6_000_000, knowledge: 90_000_000, cache: 21_000_000 },
+    2 * DAY,
+  ),
   recentActivity: [activity('sage', 1, 'routine', 'Docs lint found 3 broken links', 3 * DAY)],
   stats: {
     messages: 24,
@@ -1401,7 +1431,12 @@ const bolt = agent({
       sizeBytes: 18_000,
     }),
   ],
-  storage: storage('bolt', 2, { artifacts: 180_000_000, memory: 4_000_000, knowledge: 12_000_000, cache: 930_000_000 }, 20 * DAY),
+  storage: storage(
+    'bolt',
+    2,
+    { artifacts: 180_000_000, memory: 4_000_000, knowledge: 12_000_000, cache: 930_000_000 },
+    20 * DAY,
+  ),
   recentActivity: [
     activity('bolt', 1, 'error', 'e2e/cart.spec failed twice on main', 14),
     activity('bolt', 2, 'tool', 'Retried job “e2e” on pipeline 1182', 20),

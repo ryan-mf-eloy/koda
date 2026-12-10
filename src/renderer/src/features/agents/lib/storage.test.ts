@@ -17,7 +17,10 @@ import {
   usageRatio,
 } from './storage';
 
-function storage(used: { artifacts: number; memory?: number; knowledge?: number; cache?: number }, limit: number | null): AgentStorage {
+function storage(
+  used: { artifacts: number; memory?: number; knowledge?: number; cache?: number },
+  limit: number | null,
+): AgentStorage {
   const breakdown = { memory: 0, knowledge: 0, cache: 0, ...used };
   return {
     usedBytes: totalOf(breakdown),

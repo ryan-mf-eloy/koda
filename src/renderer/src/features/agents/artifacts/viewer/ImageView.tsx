@@ -31,9 +31,17 @@ export function ImageView({ width, height, transparent, hue, name }: ImageViewPr
           {t('viewer.dimensions', { width, height })}
           {transparent ? ` · ${t('viewer.transparent')}` : ''}
         </span>
-        <ZoomControls zoom={scale} onZoomChange={setZoom} onFit={() => setZoom('fit')} fitted={zoom === 'fit'} />
+        <ZoomControls
+          zoom={scale}
+          onZoomChange={setZoom}
+          onFit={() => setZoom('fit')}
+          fitted={zoom === 'fit'}
+        />
       </ViewerBar>
-      <div ref={stage} className={cn('min-h-0 flex-1 overflow-auto', transparent ? checkerboard : 'bg-inset')}>
+      <div
+        ref={stage}
+        className={cn('min-h-0 flex-1 overflow-auto', transparent ? checkerboard : 'bg-inset')}
+      >
         <div className="flex min-h-full min-w-max items-center justify-center p-8">
           <svg
             role="img"
@@ -49,13 +57,30 @@ export function ImageView({ width, height, transparent, hue, name }: ImageViewPr
                   d="M0-400c180 0 300 120 360 240s40 300-80 380-300 120-440 40-260-220-200-400S-180-400 0-400Z"
                   fill={hueColor(hue, { l: 0.7, c: 0.16 })}
                 />
-                <ellipse cx="-110" cy="-20" rx="38" ry="70" fill={hueColor(hue, { l: 0.96, c: 0.02 })} />
-                <ellipse cx="110" cy="-20" rx="38" ry="70" fill={hueColor(hue, { l: 0.96, c: 0.02 })} />
+                <ellipse
+                  cx="-110"
+                  cy="-20"
+                  rx="38"
+                  ry="70"
+                  fill={hueColor(hue, { l: 0.96, c: 0.02 })}
+                />
+                <ellipse
+                  cx="110"
+                  cy="-20"
+                  rx="38"
+                  ry="70"
+                  fill={hueColor(hue, { l: 0.96, c: 0.02 })}
+                />
               </g>
             ) : (
               <>
                 <rect width={width} height={height} fill={hueColor(hue, { l: 0.84, c: 0.08 })} />
-                <circle cx={width * 0.78} cy={height * 0.32} r={height * 0.16} fill={hueColor(hue + 30, { l: 0.92, c: 0.12 })} />
+                <circle
+                  cx={width * 0.78}
+                  cy={height * 0.32}
+                  r={height * 0.16}
+                  fill={hueColor(hue + 30, { l: 0.92, c: 0.12 })}
+                />
                 <path
                   d={`M0 ${height * 0.78} L${width * 0.3} ${height * 0.42} L${width * 0.5} ${height * 0.64} L${width * 0.64} ${height * 0.5} L${width} ${height * 0.86} V${height} H0Z`}
                   fill={hueColor(hue, { l: 0.6, c: 0.14 })}

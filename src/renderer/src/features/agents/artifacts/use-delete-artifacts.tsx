@@ -3,7 +3,12 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Artifact } from '@/domain';
 import { ConfirmDialog, toast } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
-import { removeArtifacts, restoreRemoved, totalSize, type RemovedArtifacts } from '../lib/artifacts';
+import {
+  removeArtifacts,
+  restoreRemoved,
+  totalSize,
+  type RemovedArtifacts,
+} from '../lib/artifacts';
 
 /** A change to an agent (or a draft of one) that keeps its exact type. */
 export type AgentRecipe = <A extends Agent>(agent: A) => A;

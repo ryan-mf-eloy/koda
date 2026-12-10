@@ -22,7 +22,12 @@ export interface OutputFolderProps {
 }
 
 /** Simulated folder picker choices (mock phase: no real file dialog). */
-const candidates = ['~/Documents/Koda', '~/code/acme-web', '~/Desktop/Exports', '~/Documents/specs'];
+const candidates = [
+  '~/Documents/Koda',
+  '~/code/acme-web',
+  '~/Desktop/Exports',
+  '~/Documents/specs',
+];
 
 /** Where the agent writes outputs, whether it may write elsewhere, and extra allowed folders. */
 export function OutputFolder({ storage, agentName, onChange }: OutputFolderProps) {
@@ -34,7 +39,11 @@ export function OutputFolder({ storage, agentName, onChange }: OutputFolderProps
     (path) => path !== storage.outputDir && !storage.extraDirs.some((dir) => dir.path === path),
   );
 
-  const picker = (label: string, onPick: (path: string) => void, icon = <FolderOpen strokeWidth={1.75} />) => (
+  const picker = (
+    label: string,
+    onPick: (path: string) => void,
+    icon = <FolderOpen strokeWidth={1.75} />,
+  ) => (
     <Menu
       align="end"
       trigger={
@@ -70,7 +79,9 @@ export function OutputFolder({ storage, agentName, onChange }: OutputFolderProps
           <IconButton
             label={t('storage.reveal')}
             variant="ghost"
-            onClick={() => toast({ title: t('artifacts.revealed'), description: storage.outputDir })}
+            onClick={() =>
+              toast({ title: t('artifacts.revealed'), description: storage.outputDir })
+            }
           >
             <FolderOpen strokeWidth={1.75} />
           </IconButton>
@@ -110,7 +121,11 @@ export function OutputFolder({ storage, agentName, onChange }: OutputFolderProps
               aria-label={t('storage.accessFor', { path: dir.path })}
               value={dir.access}
               onValueChange={(access) =>
-                setExtra(storage.extraDirs.map((other) => (other.path === dir.path ? { ...other, access } : other)))
+                setExtra(
+                  storage.extraDirs.map((other) =>
+                    other.path === dir.path ? { ...other, access } : other,
+                  ),
+                )
               }
               options={[
                 { value: 'read', label: t('storage.access.read') },

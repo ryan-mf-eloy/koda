@@ -42,10 +42,15 @@ export function PdfView({ pages }: PdfViewProps) {
                   onClick={() => setPage(i)}
                   className={cn(
                     'h-[121px] w-[90px] overflow-hidden rounded-sm border bg-raised outline-none focus-visible:outline-2 focus-visible:outline-ring',
-                    i === page ? 'border-accent ring-2 ring-accent/30' : 'border-line hover:border-line-strong',
+                    i === page
+                      ? 'border-accent ring-2 ring-accent/30'
+                      : 'border-line hover:border-line-strong',
                   )}
                 >
-                  <div className="pointer-events-none origin-top-left scale-[0.14] p-14" style={{ width: 640 }}>
+                  <div
+                    className="pointer-events-none origin-top-left scale-[0.14] p-14"
+                    style={{ width: 640 }}
+                  >
                     <DocBlocks blocks={blocks} />
                   </div>
                 </button>
@@ -58,7 +63,12 @@ export function PdfView({ pages }: PdfViewProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         <ViewerBar>
           <div className="flex items-center gap-1">
-            <IconButton size="xs" label={t('viewer.prevPage')} disabled={page === 0} onClick={() => go(page - 1)}>
+            <IconButton
+              size="xs"
+              label={t('viewer.prevPage')}
+              disabled={page === 0}
+              onClick={() => go(page - 1)}
+            >
               <ChevronLeft strokeWidth={1.75} />
             </IconButton>
             <span className="text-xs text-fg-secondary tabular">
@@ -73,7 +83,12 @@ export function PdfView({ pages }: PdfViewProps) {
               <ChevronRight strokeWidth={1.75} />
             </IconButton>
           </div>
-          <ZoomControls zoom={scale} onZoomChange={setZoom} onFit={() => setZoom('fit')} fitted={zoom === 'fit'} />
+          <ZoomControls
+            zoom={scale}
+            onZoomChange={setZoom}
+            onFit={() => setZoom('fit')}
+            fitted={zoom === 'fit'}
+          />
         </ViewerBar>
         <div ref={stage} className="min-h-0 flex-1 overflow-auto bg-inset">
           <div className="flex min-h-full min-w-max justify-center p-6">
