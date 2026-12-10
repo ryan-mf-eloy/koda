@@ -7,12 +7,12 @@ import type { SharedFile } from './shared-files';
 export interface SharedFileRowProps {
   file: SharedFile;
   onOpen: () => void;
-  /** Accessible name of the row's action ("Open q4-roadmap.xlsx"). */
-  label: string;
+  /** What the row does ("Open image", "Show in the conversation"), read after its name. */
+  hint: string;
 }
 
 /** One shared file: a real thumbnail for images or the format mark, then name and size · time. */
-export function SharedFileRow({ file, onOpen, label }: SharedFileRowProps) {
+export function SharedFileRow({ file, onOpen, hint }: SharedFileRowProps) {
   const { i18n } = useTranslation('chat');
   const meta = [
     file.detail,
@@ -25,7 +25,7 @@ export function SharedFileRow({ file, onOpen, label }: SharedFileRowProps) {
     <button
       type="button"
       onClick={onOpen}
-      aria-label={label}
+      title={hint}
       className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-hover"
     >
       {file.kind === 'image' && file.url ? (
@@ -40,10 +40,14 @@ export function SharedFileRow({ file, onOpen, label }: SharedFileRowProps) {
         />
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm text-fg" title={file.name}>
-          {file.kind === 'link' ? file.name : middleTruncate(file.name, 34)}
+        <span className="truncate text-sm text-fg">
+          <span aria-hidden>{file.kind === 'link' ? file.name : middleTruncate(file.name, 34)}</span>
+          <span className="sr-only">{file.name}</span>
         </span>
-        <span className="truncate text-xs text-fg-muted tabular">{meta}</span>
+        <span className="truncate text-xs text-fg-muted tabular">
+          {meta}
+          <span className="sr-only">, {hint}</span>
+        </span>
       </span>
     </button>
   );

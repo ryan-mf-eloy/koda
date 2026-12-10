@@ -223,13 +223,15 @@
   },
   "agent": {
     "openChat": "Open chat with {{name}}",
-    "openPage": "Open {{name}}'s page"
+    "openPage": "Open {{name}}'s page",
+    "openChatPrefix": "Open chat with"
   },
   "attachments": {
-    "open": "Open {{name}}",
     "openImage": "Open image {{name}}",
     "moreImages_one": "{{count}} more image",
     "moreImages_other": "{{count}} more images",
-    "showInChat": "Show {{name}} in the conversation"
+    "hintImage": "opens the image",
+    "hintPreview": "opens a preview",
+    "hintReveal": "shows it in the conversation"
   }
 }

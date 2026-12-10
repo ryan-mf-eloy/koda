@@ -21,7 +21,8 @@ export function AttachmentChip({ attachment, onOpen, onRemove, className }: Atta
     <>
       <FileMark name={attachment.name} mime={attachment.mime} size="sm" />
       <span className="min-w-0 truncate text-sm text-fg" title={attachment.name}>
-        {middleTruncate(attachment.name, 30)}
+        <span aria-hidden>{middleTruncate(attachment.name, 30)}</span>
+        <span className="sr-only">{attachment.name}</span>
       </span>
       {attachment.sizeBytes > 0 ? (
         <span className="shrink-0 text-xs text-fg-muted tabular">
@@ -44,7 +45,6 @@ export function AttachmentChip({ attachment, onOpen, onRemove, className }: Atta
         <button
           type="button"
           onClick={onOpen}
-          aria-label={t('attachments.open', { name: attachment.name })}
           className={cn(inner, 'h-full cursor-pointer rounded-lg pr-0.5')}
         >
           {body}

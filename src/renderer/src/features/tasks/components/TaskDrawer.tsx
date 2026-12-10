@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, Task } from '@/domain';
 import { Drawer, Separator, toast } from '@/design-system/primitives';
@@ -35,6 +35,27 @@ export function TaskDrawer({ task, agents, agentMap, onClose }: TaskDrawerProps)
   if (task && task !== shown) setShown(task);
 
   const current = task ?? shown;
+
+  // A click on a toast (e.g. "Undo" after an automatic move) is outside the modal drawer; it
+  // must not close it.
+  const onToast = useRef(false);
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      onToast.current = Boolean(
+        target?.closest('ol[aria-live]') && !target.closest('[role="dialog"]'),
+      );
+    };
+    const onKeyDown = () => {
+      onToast.current = false;
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, []);
   const agent = current?.assigneeAgentId ? agentMap.get(current.assigneeAgentId) : undefined;
 
   const send = (text: string) => {
@@ -58,7 +79,9 @@ export function TaskDrawer({ task, agents, agentMap, onClose }: TaskDrawerProps)
   return (
     <Drawer
       open={Boolean(task)}
-      onOpenChange={(open) => (open ? undefined : onClose())}
+      onOpenChange={(open) => {
+        if (!open && !onToast.current) onClose();
+      }}
       width={520}
       title={current ? `${current.key} ${current.title}` : t('title')}
       header={current ? <TaskDrawerHeader task={current} /> : undefined}

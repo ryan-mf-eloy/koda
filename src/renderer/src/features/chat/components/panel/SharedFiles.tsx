@@ -50,17 +50,13 @@ export function SharedFiles({ hideWhenEmpty }: SharedFilesProps) {
   );
   const openFile = useOpenFile(refs);
 
-  const action = (file: SharedFile): { run: () => void; label: string } => {
+  const action = (file: SharedFile): { run: () => void; hint: string } => {
     const image = images.indexOf(file);
-    if (image >= 0)
-      return { run: () => setOpen(image), label: t('attachments.openImage', { name: file.name }) };
+    if (image >= 0) return { run: () => setOpen(image), hint: t('attachments.hintImage') };
     const ref = refs.find((item) => item.id === file.id);
     const view = ref ? openFile(ref) : undefined;
-    if (view) return { run: view, label: t('attachments.open', { name: file.name }) };
-    return {
-      run: () => revealMessage(file.messageId, reduced),
-      label: t('attachments.showInChat', { name: file.name }),
-    };
+    if (view) return { run: view, hint: t('attachments.hintPreview') };
+    return { run: () => revealMessage(file.messageId, reduced), hint: t('attachments.hintReveal') };
   };
 
   if (hideWhenEmpty && files.length === 0) return null;
@@ -71,8 +67,8 @@ export function SharedFiles({ hideWhenEmpty }: SharedFilesProps) {
         <p className="px-2 py-3 text-xs text-fg-muted">{t('panel.noFiles')}</p>
       ) : (
         files.map((file) => {
-          const { run, label } = action(file);
-          return <SharedFileRow key={file.id} file={file} onOpen={run} label={label} />;
+          const { run, hint } = action(file);
+          return <SharedFileRow key={file.id} file={file} onOpen={run} hint={hint} />;
         })
       )}
       <Lightbox images={media} index={open} onIndexChange={setOpen} />

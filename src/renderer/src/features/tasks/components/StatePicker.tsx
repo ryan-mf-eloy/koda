@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Fragment, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { categories, orderedStates, statesIn } from '../lib/workflow';
 import { statesOrBuiltin } from '../lib/meta';
@@ -56,24 +56,26 @@ export function StatePicker({ value, onChange, trigger, align }: StatePickerProp
         if (group.length === 0) return null;
         const first = states[0]?.category === category;
         return (
-          <Fragment key={category}>
-            {first || query ? null : <Command.Separator />}
-            <Command.Group heading={group.length > 1 ? t(`kind.${category}`) : undefined}>
-              {group.map((state) => (
-                <PickerItem
-                  key={state.id}
-                  value={`${state.id} ${nameOf(state)}`}
-                  keywords={[nameOf(state), t(`kind.${category}`)]}
-                  icon={<StateGlyph state={state} />}
-                  checked={state.id === value}
-                  hint={query ? undefined : states.indexOf(state) + 1}
-                  onSelect={() => pick(state.id)}
-                >
-                  {nameOf(state)}
-                </PickerItem>
-              ))}
-            </Command.Group>
-          </Fragment>
+          <Command.Group
+            key={category}
+            heading={group.length > 1 ? t(`kind.${category}`) : undefined}
+            // A hairline between kinds; while searching the list is short enough without it.
+            className={first || query ? undefined : '-mx-1 mt-1 border-t border-line px-1 pt-1'}
+          >
+            {group.map((state) => (
+              <PickerItem
+                key={state.id}
+                value={`${state.id} ${nameOf(state)}`}
+                keywords={[nameOf(state), t(`kind.${category}`)]}
+                icon={<StateGlyph state={state} />}
+                checked={state.id === value}
+                hint={query ? undefined : states.indexOf(state) + 1}
+                onSelect={() => pick(state.id)}
+              >
+                {nameOf(state)}
+              </PickerItem>
+            ))}
+          </Command.Group>
         );
       })}
     </PickerPopover>

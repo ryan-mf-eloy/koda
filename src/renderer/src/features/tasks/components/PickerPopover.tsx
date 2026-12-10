@@ -75,7 +75,6 @@ export function PickerPopover({
           className={cn(
             'max-h-[min(26rem,calc(var(--radix-popover-content-available-height)-3rem))] overflow-y-auto p-1',
             groupHeading,
-            '[&_[cmdk-separator]]:-mx-1 [&_[cmdk-separator]]:my-1 [&_[cmdk-separator]]:h-px [&_[cmdk-separator]]:bg-line',
           )}
         >
           {emptyText ? (

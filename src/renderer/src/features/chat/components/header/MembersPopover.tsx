@@ -32,10 +32,10 @@ export function MembersPopover() {
         <Link
           key={agent.id}
           to={agentHref(agent.id) ?? `/agents/${agent.id}`}
-          aria-label={t('agent.openChat', { name: agent.name })}
           className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-hover"
         >
-          <AgentAvatar agent={agent} size="md" ringClassName="ring-overlay" />
+          <span className="sr-only">{t('agent.openChatPrefix')}</span>
+            <AgentAvatar agent={agent} size="md" ringClassName="ring-overlay" label={null} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
               {agent.name}

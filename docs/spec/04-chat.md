@@ -14,7 +14,11 @@ with several agents, and a coding session. Owner: `features/chat`.
 - **Composer**: docked at the bottom of the column, floating above the transcript with a soft fade
   mask behind it.
 - **Right panel**: the agent's Home (see 05) for a dm; members + shared files for a channel; changed
-  files then a folded "Context" summary for a session.
+  files, shared files (once anything is shared) and a folded "Context" summary for a session.
+  **Shared files** rows are minimal: a 36px tile (the real image for images, the format mark for
+  other files, a link glyph for links), the middle-truncated name, then `size · time`. Images open
+  the lightbox, documents (sheets, docs, PDFs, slides, code, Markdown) open the artifact viewer,
+  anything else scrolls to its message. Newly sent attachments appear at once.
 
 ## Messages
 
@@ -22,7 +26,20 @@ Three text levels per message: **author** (`text-sm font-medium text-fg`), **met
 text-fg-muted`: role · time), **body** (`text-base`). One accent per row; no boxes around text.
 
 - **Your messages**: right-aligned bubble, `bg-raised`, `rounded-bubble`, no shadow, max 80% width.
-  Attachments render as chips above the text.
+  Attachments sit **above** the text: images as real thumbnails (one image large, up to 320px
+  tall; 2–4 as a grid of square tiles, 3 in a row of three; more than four end in a `+N` tile),
+  then files as compact chips. Images open the lightbox; document chips open the artifact viewer.
+- **Format marks** (`FileMark`): a tile tinted by kind with the product logo for Office and
+  Workspace files (Excel, Word, PowerPoint, Google Sheets/Docs/Slides) or a glyph in the kind's hue
+  (PDF red, sheets green, docs blue, slides orange, code indigo, archives amber, media violet), so
+  xlsx, docx and pdf never look alike. Used by chips, shared-file rows and the `file` block.
+- **Agent names and avatars** (message headers, the typing row, members popover and panel) open
+  that agent's direct chat (`/chat/dm-<id>`, found from the conversation list; an agent without
+  one opens `/agents/<id>`). The name is the link ("Open chat with Nova", underline on hover); the
+  avatar repeats it for the pointer only (lifts 2px on hover, out of the tab order). Inside the
+  agent's own chat they are plain text. Worker cards keep linking to the worker's session.
+- **Mentions**: `@Name` of any agent in sent and agent text (not in code) renders as a quiet
+  `bg-info-soft text-info` highlight that opens the agent's chat.
 - **Agent messages**: left-aligned, open text in every conversation kind (no channel bubbles).
   Mascot avatar (`lg`, 48px) in a 56px gutter, then name + "Role · time", then the blocks.
   Consecutive messages from the same author within 5 minutes collapse the header; their time shows
@@ -115,15 +132,26 @@ A `rounded-2xl bg-surface border` box, min 2 rows, grows to 10. Every toolbar co
 
 - Placeholder: "Message Nova…" / "Message #launch — @ to mention an agent" / "Ask anything, @ to
   mention files, / for commands".
-- **Attachments**: `+` menu (Upload file, Add image, Add link, From knowledge). Dropped/pasted files
-  become quiet `bg-hover` chips (icon, name, size, remove) above the text.
-- **`@` menu**: agents (in channels: `@everyone` first), and in sessions files. **`/` menu**:
-  commands (`/plan`, `/clear`, `/compact`, `/fork`, `/review`, `/remember`…). Both are filterable
-  lists anchored to the caret, arrow keys + Enter.
+- **Attachments**: `+` menu (Upload file, Add image, Add link, From knowledge), drag and drop, and
+  paste. Pasting one or more images (screenshots, copied images) attaches them; when the clipboard
+  also holds plain text (a spreadsheet selection) the text is pasted instead. Attachments show in
+  a row at the **top** of the composer box: images as 64px rounded thumbnails (object URLs; click
+  opens the lightbox, a round `×` appears on hover or focus), then files as chips (format mark,
+  middle-truncated name, size, `×`). Object URLs are revoked when an attachment is removed or the
+  composer unmounts unsent; sent ones belong to their message.
+- **`@` menu**: rows are `AgentAvatar sm`, name and the translated role. Agents in the conversation
+  first (in channels `@everyone` before them; in a dm the agent you talk to is left out), then
+  "Bring into this chat" with every other agent; in sessions, files after. Typing filters, ↑↓ move,
+  Enter or Tab choose, Esc dismisses, click chooses. Mentioning an agent from outside the
+  conversation brings it in: a quiet system line "Nova was brought into this chat" follows your
+  message, it joins the members and it answers. **`/` menu**: commands (`/plan`, `/clear`,
+  `/compact`, `/fork`, `/review`, `/remember`…). Both are filterable lists above the composer.
 - **Bottom row, left**: `+`, permission mode menu (Ask first · Auto-edit · Full access · Plan only;
   the default shows only its icon, other modes show their name, full access is amber).
 - **Bottom row, right**: model picker (`ModelIcon` in the trigger and rows, grouped by provider, search, tier label) with effort
-  (Low/Medium/High/Max), context control (small ring + "58%", opens the context panel; see below), voice button (click →
+  (Low/Medium/High/Max), context control (ring + "58%" button with a hover state; tooltip "58% of
+  context used · 580K of 1M tokens — click for details"; click opens the full breakdown, see
+  below), voice button (click →
   recording state with live waveform and timer, click again to stop), Send (primary circular
   button; becomes **Stop** square while the agent is working).
 - Enter sends, Shift+Enter newline (or per the `sendWith` preference). While the agent works,
@@ -157,14 +185,28 @@ Pure helpers live in `features/chat/lib/context-usage.ts` (largest-remainder per
   with parts expand to the five heaviest (brand logos for integrations) + "N more · tokens". Then,
   after a gap, muted rows for the auto-compact reserve and free space; then "Loaded on demand, not
   counted" definitions with "—" as share.
-- **Controls** (after a hairline): "Auto-compact at" select (Auto · 955K, 50%, 75%, 90%, Off) with a
-  one-line hint; quiet "Compact now" (keeps ~8% of message tokens as a summary, toast with tokens
-  freed) and "Clear conversation" (confirm dialog).
-- Composer: the control opens it in a 340px popover (scrolls when taller than the space). Session
-  right panel: `variant="summary"` (four categories + "Show more", no on-demand rows, no controls).
+- **Controls** (after a hairline): an "Auto-compact" switch; while on, "Compact at" (Auto · 955K,
+  50%, 75%, 90%; turning the switch back on restores the last threshold), then a one-line hint;
+  quiet "Compact now" (keeps ~8% of message tokens as a summary, toast with tokens freed) and
+  "Clear conversation" (confirm dialog).
+- Composer: the control opens it in a 368px popover above the composer, as tall as the window
+  allows, scrolling inside when taller. Session right panel: `variant="summary"` (four categories +
+  "Show more", no on-demand rows, no controls).
+- Every conversation has usage: one without a snapshot starts from a baseline (system prompt and
+  the default reserve) and grows with its messages.
 
 Mocks: `dm-nova` comfortable (58%, auto), `s-eu-promo` near its 90% compaction point (87%),
 `s-checks` almost full with auto-compact off (96%); other conversations derive from the lead's usage.
+
+## Attachments data
+
+`Message.attachments: MessageAttachment[]` (`domain/chat.ts`): `name`, `sizeBytes`, `mime`, and for
+images `url` (object URL when pasted or picked, data URI in mocks) with optional `width`/`height`.
+System messages may carry `notice: { kind: 'agent-joined', agentId }`, rendered translated. Mocks:
+`#launch` has a message with two screenshots, an xlsx and a PDF (and Rune's reply mentioning
+@juno); `dm-nova` has an inbox screenshot and a docx. Pure helpers: `lib/attachments.ts`
+(`splitAttachments`, `imageGrid`, `filesToAttachments`, `revokeAttachmentUrls`, `pastedFiles`),
+`lib/mentions.ts` (`mentionedAgents`, `linkMentions`), `lib/agent-links.ts` (`agentHref`).
 
 ## Empty conversation
 
