@@ -8,7 +8,7 @@
   "commands": {
     "go": "Ir para agentes",
     "new": "Novo agente",
-    "templates": "Ver modelos de agente",
+    "templates": "Ver templates de agente",
     "configure": {
       "nova": "Configurar Nova",
       "rune": "Configurar Rune",
@@ -24,7 +24,7 @@
   "list": {
     "tabsLabel": "Visões de agentes",
     "yours": "Seus agentes",
-    "templates": "Modelos",
+    "templates": "Templates",
     "paused": "Pausado",
     "working_one": "{{count}} tarefa em andamento",
     "working_other": "{{count}} tarefas em andamento",
@@ -45,24 +45,24 @@
     }
   },
   "templates": {
-    "listLabel": "Modelos salvos",
+    "listLabel": "Templates salvos",
     "use": "Usar",
     "useNamed": "Usar {{name}}",
     "moreFor": "Mais opções de {{name}}",
     "saved": "Salvo {{when}}",
     "savedJustNow": "Salvo agora mesmo",
-    "emptyTitle": "Nenhum modelo salvo ainda",
-    "emptyHint": "Modelos são agentes que você salvou para reaproveitar. Salve um pelo menu ⋯ de um agente ou ao terminar de criar um.",
+    "emptyTitle": "Nenhum template salvo ainda",
+    "emptyHint": "Templates são agentes que você salvou para reaproveitar. Salve um pelo menu ⋯ de um agente ou ao terminar de criar um.",
     "emptyAction": "Novo agente",
-    "nameLabel": "Nome do modelo",
-    "nameRequired": "Dê um nome ao modelo.",
-    "nameTaken": "Você já tem um modelo com esse nome.",
-    "saveTitle": "Salvar como modelo",
+    "nameLabel": "Nome do template",
+    "nameRequired": "Dê um nome ao template.",
+    "nameTaken": "Você já tem um template com esse nome.",
+    "saveTitle": "Salvar como template",
     "saveDescription": "Guarda o visual, o modelo de IA, as instruções, as ferramentas e as habilidades de {{name}} para você criar novos agentes a partir dele.",
-    "saveAction": "Salvar modelo",
-    "savedToast": "“{{name}}” salvo como modelo",
-    "viewTemplates": "Ver modelos",
-    "renameTitle": "Renomear modelo",
+    "saveAction": "Salvar template",
+    "savedToast": "“{{name}}” salvo como template",
+    "viewTemplates": "Ver templates",
+    "renameTitle": "Renomear template",
     "deleteTitle": "Excluir “{{name}}”?",
     "deleteHint": "Os agentes que você criou a partir dele continuam como estão.",
     "deleted": "“{{name}}” excluído"
@@ -96,7 +96,7 @@
     },
     "start": {
       "title": "O que esse agente deve fazer?",
-      "description": "Descreva o trabalho em uma ou duas frases, ou comece por um dos seus modelos.",
+      "description": "Descreva o trabalho em uma ou duas frases, ou comece por um dos seus templates.",
       "promptLabel": "Descreva o que esse agente deve fazer",
       "placeholder": "Revisar todo pull request em acme/web, apontar mudanças arriscadas e me perguntar antes de aprovar qualquer coisa que mexa com pagamentos.",
       "try": "Experimente",
@@ -121,7 +121,7 @@
       "generate": "Gerar",
       "generating": "Pensando em nome, função e instruções…",
       "generateHint": "Preenche as próximas etapas para você. Dá para mudar tudo depois.",
-      "yourTemplates": "Seus modelos"
+      "yourTemplates": "Seus templates"
     },
     "identity": {
       "title": "Dê uma identidade",
@@ -146,11 +146,11 @@
       "knowledge_zero": "{{count}} fontes de conhecimento",
       "skills_one": "{{count}} habilidade: {{list}}",
       "skills_other": "{{count}} habilidades: {{list}}",
-      "saveAsTemplate": "Salvar também como modelo",
+      "saveAsTemplate": "Salvar também como template",
       "saveAsTemplateHint": "Comece seu próximo agente a partir desta configuração."
     },
     "errors": {
-      "promptShort": "Descreva o trabalho em pelo menos uma frase curta, ou escolha um modelo.",
+      "promptShort": "Descreva o trabalho em pelo menos uma frase curta, ou escolha um template.",
       "nameRequired": "Dê um nome ao agente.",
       "nameLong": "Use um nome com menos de 32 caracteres.",
       "nameTaken": "Já existe um agente com esse nome.",
@@ -173,7 +173,7 @@
     "editLook": "Editar visual",
     "copyName": "Cópia de {{name}}",
     "duplicated": "{{name}} criado",
-    "saveTemplate": "Salvar como modelo",
+    "saveTemplate": "Salvar como template",
     "pausedToast": "{{name}} está pausado",
     "resumed": "{{name}} voltou ao trabalho",
     "preview": "Prévia ao vivo"
@@ -554,7 +554,7 @@
       "files": "Arquivos",
       "optional": "Opcional",
       "dropTitle": "Adicione arquivos de referência ou scripts",
-      "dropHint": "Modelos, exemplos, checklists — o agente lê junto com as instruções",
+      "dropHint": "Templates, exemplos, checklists — o agente lê junto com as instruções",
       "removeFile": "Remover {{name}}",
       "instructionsHintEmpty": "Markdown. Carregadas só quando a habilidade é usada."
     },
