@@ -1,18 +1,14 @@
-import { useEffect, useState } from 'react';
 import { formatDuration } from '@/shared/lib/format';
+import { useNow } from '@/shared/live';
 
 export interface LiveTimerProps {
   since: string;
   className?: string;
 }
 
-/** Elapsed time that ticks every second while a run is in progress. */
+/** Elapsed time that ticks every second while a run is in progress (frozen under `?live=off`). */
 export function LiveTimer({ since, className }: LiveTimerProps) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const now = useNow(1000);
   const seconds = Math.max(0, (now - new Date(since).getTime()) / 1000);
   return <span className={className}>{formatDuration(seconds)}</span>;
 }

@@ -32,7 +32,7 @@ export function SessionsTable({ rows, agents, models, selectedId, onOpen }: Sess
             {s.title}
           </span>
           <span className="flex min-w-0 items-center gap-1 text-xs text-fg-muted">
-            <ModelIcon model={s.modelId} size={14} label={null} className="shrink-0" />
+            <ModelIcon model={s.modelId} size={14} label={null} color className="shrink-0" />
             <span className="truncate">
               {models.find((m) => m.id === s.modelId)?.name ?? s.modelId}
             </span>

@@ -75,7 +75,7 @@ export function BreakdownTable({
                 size={16}
                 label={null}
                 color
-                className="shrink-0 text-fg-secondary"
+                className="shrink-0"
               />
             )}
             <span className="flex min-w-0 flex-col leading-tight">

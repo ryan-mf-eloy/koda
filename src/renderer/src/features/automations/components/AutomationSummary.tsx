@@ -51,7 +51,8 @@ export function AutomationSummary({ automation, agents }: AutomationSummaryProps
                     provider={found.provider.brand}
                     size={14}
                     label={null}
-                    className="shrink-0 text-fg-secondary"
+                    color
+                    className="shrink-0"
                   />
                   <span className="truncate">{found.model.name}</span>
                 </span>
