@@ -72,7 +72,6 @@ export function ShortcutRow({
         ) : null}
         <button
           type="button"
-          aria-label={t('shortcuts.rebind', { action: label })}
           aria-pressed={recording}
           onClick={() => {
             setPending(null);
@@ -85,6 +84,7 @@ export function ShortcutRow({
               : 'border-transparent hover:border-line hover:bg-hover',
           )}
         >
+          <span className="sr-only">{t('shortcuts.rebind', { action: label })}: </span>
           {recording ? (
             <span className="text-xs">{t('shortcuts.recording')}</span>
           ) : shortcut.keys.length ? (

@@ -59,7 +59,7 @@ function Tokens() {
         {type.map(([name, metrics]) => (
           <div key={name} className="flex items-baseline gap-4">
             <span className="w-24 font-mono text-2xs text-fg-muted">{name}</span>
-            <span className="w-16 font-mono text-2xs text-fg-faint">{metrics}</span>
+            <span className="w-16 font-mono text-2xs text-fg-muted">{metrics}</span>
             <span className={name}>Agents that work while you rest</span>
           </div>
         ))}

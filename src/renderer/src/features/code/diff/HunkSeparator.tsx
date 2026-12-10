@@ -30,7 +30,7 @@ export function HunkSeparator({ header, hidden, collapsed, onToggle }: HunkSepar
           <ChevronsDownUp strokeWidth={1.75} className="size-3.5" />
         )}
       </button>
-      <span className="text-info/80">{range}</span>
+      <span className="text-info">{range}</span>
       {context ? <span className="truncate text-fg-secondary">{context}</span> : null}
       {hidden > 0 ? (
         <span className="ml-auto shrink-0 font-sans text-2xs text-fg-muted">

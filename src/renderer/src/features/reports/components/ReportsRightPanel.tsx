@@ -65,7 +65,7 @@ export function ReportsRightPanel({ report, agents }: ReportsRightPanelProps) {
       </section>
       <p className="text-xs text-fg-muted">
         {t('panel.pricesNote')}{' '}
-        <Link to="/providers" className="text-info hover:underline">
+        <Link to="/providers" className="text-info underline underline-offset-2">
           {t('panel.models')}
         </Link>
       </p>

@@ -40,8 +40,9 @@ export function Heatmap({
     <svg
       width={width}
       height={height}
-      role="img"
+      role={label ? 'img' : undefined}
       aria-label={label}
+      aria-hidden={label ? undefined : true}
       className={cn('block', className)}
     >
       {columnLabels?.map((text, c) =>

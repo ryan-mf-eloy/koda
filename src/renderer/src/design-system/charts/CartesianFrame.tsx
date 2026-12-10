@@ -107,8 +107,9 @@ export function CartesianFrame({
           width={width}
           height={height}
           className="block overflow-visible"
-          role="img"
+          role={label ? 'img' : undefined}
           aria-label={label}
+          aria-hidden={label ? undefined : true}
           onPointerMove={onPointerMove}
           onPointerLeave={() => setHovered(null)}
         >

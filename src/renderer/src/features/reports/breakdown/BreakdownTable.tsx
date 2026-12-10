@@ -27,6 +27,7 @@ const BRANDS: ProviderBrand[] = [
   'ollama',
   'mistral',
   'deepseek',
+  'custom',
 ];
 
 function brandOf(modelId: string): ProviderBrand {

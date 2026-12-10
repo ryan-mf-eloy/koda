@@ -68,8 +68,9 @@ function Inputs() {
             leading={<Globe {...icon} />}
             trailing={<span className="text-xs">.koda.dev</span>}
             defaultValue="acme"
+            aria-label="Subdomain"
           />
-          <Input invalid defaultValue="not an email" />
+          <Input invalid defaultValue="not an email" aria-label="Email" />
           <Input disabled placeholder="Disabled" />
         </div>
       </Specimen>

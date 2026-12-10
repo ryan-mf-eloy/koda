@@ -68,7 +68,14 @@ export function DonutChart({
       className={cn('relative inline-flex shrink-0', className)}
       style={{ width: size, height: size }}
     >
-      <svg width={size} height={size} role="img" aria-label={label} className="block">
+      <svg
+        width={size}
+        height={size}
+        role={label ? 'img' : undefined}
+        aria-label={label}
+        aria-hidden={label ? undefined : true}
+        className="block"
+      >
         <circle
           cx={c}
           cy={c}

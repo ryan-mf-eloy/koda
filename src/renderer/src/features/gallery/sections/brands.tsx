@@ -12,6 +12,7 @@ const providers: ProviderBrand[] = [
   'ollama',
   'mistral',
   'deepseek',
+  'custom',
 ];
 const integrations: (IntegrationBrand | 'acme-crm')[] = [
   'github',

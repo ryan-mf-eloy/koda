@@ -6,10 +6,11 @@ export interface SyntaxToken {
   color?: string;
 }
 
-/** Shiki theme pair; the diff follows the app's light/dark theme. */
+/** Shiki theme pair; the diff follows the app's light/dark theme. High-contrast variants keep
+ * tokens at AA on the tinted add/remove rows. */
 export const SYNTAX_THEMES = {
-  dark: 'github-dark-default',
-  light: 'github-light-default',
+  dark: 'github-dark-high-contrast',
+  light: 'github-light-high-contrast',
 } as const;
 export type SyntaxTheme = keyof typeof SYNTAX_THEMES;
 
@@ -70,8 +71,8 @@ function getHighlighter(): Promise<Highlighter> {
     ([core, engine]) =>
       core.createHighlighterCore({
         themes: [
-          import('shiki/themes/github-dark-default.mjs'),
-          import('shiki/themes/github-light-default.mjs'),
+          import('shiki/themes/github-dark-high-contrast.mjs'),
+          import('shiki/themes/github-light-high-contrast.mjs'),
         ],
         langs: [],
         engine: engine.createJavaScriptRegexEngine(),
