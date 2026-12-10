@@ -1,5 +1,5 @@
 import type { BlockOf } from '../types';
-import { formatCost, formatTokens } from '@/shared/lib/format';
+import { formatCost, formatCostTick, formatTokens } from '@/shared/lib/format';
 
 type Chart = Pick<BlockOf<'chart'>, 'format' | 'unit'>;
 
@@ -17,6 +17,14 @@ export function chartValueFormatter(chart: Chart, locale = 'en'): (value: number
     default:
       return (value) => `${number.format(value)}${unit}`;
   }
+}
+
+/** Shorter y-axis labels for money charts; other formats reuse the value formatter. */
+export function chartTickFormatter(
+  chart: Chart,
+  locale = 'en',
+): ((value: number) => string) | undefined {
+  return chart.format === 'currency' ? (value) => formatCostTick(value, locale) : undefined;
 }
 
 /** Sum of each series (for legends) and of everything (for shares). */

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { ID } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { useProviders, type DefaultRole } from '../store';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface ModelUsedByProps {
   modelId: ID;
@@ -39,7 +40,9 @@ export function ModelUsedBy({ modelId }: ModelUsedByProps) {
               >
                 <AgentAvatar agent={agent} size="sm" animated={false} />
                 <span className="font-medium">{agent.name}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{agent.role}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">
+                  {roleLabel(agent.role)}
+                </span>
                 <ChevronRight strokeWidth={1.75} className="size-3.5 text-fg-muted" />
               </Link>
             </li>

@@ -5,6 +5,7 @@ import { AgentAvatar } from '@/design-system/mascots';
 import { applyEntry, detectTrigger, filterEntries, type ComposerTrigger } from '../model';
 import { commandIcon } from '../../lib/command-icons';
 import { useChat } from '../chat-context';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface ComposerMenuEntry {
   id: string;
@@ -67,7 +68,7 @@ export function useComposerMenu(text: string, caret: number) {
         id: `agent-${agent.id}`,
         value: agent.name.toLowerCase(),
         label: agent.name,
-        description: agent.role,
+        description: roleLabel(agent.role),
         keywords: `${agent.role} ${agent.description}`,
         icon: (
           <AgentAvatar agent={agent} size="sm" showStatus={false} animated={false} label={null} />

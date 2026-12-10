@@ -1,9 +1,11 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Field, Input, SegmentedControl, Select } from '@/design-system/primitives';
+import { Field, SegmentedControl, Select } from '@/design-system/primitives';
 import {
   activeDays,
+  formatClock,
   schedulePresets,
+  timeSlots,
   timezones,
   type SchedulePreset,
   type ScheduleSpec,
@@ -20,7 +22,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Preset, time, days and time zone, with the sentence echo underneath. */
 export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
-  const { t } = useTranslation('automations');
+  const { t, i18n } = useTranslation('automations');
   const id = useId();
   const set = (patch: Partial<ScheduleSpec>) => onChange({ ...value, ...patch });
 
@@ -60,14 +62,16 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
           </Field>
         ) : (
           <Field label={t('form.time')} htmlFor={`${id}-time`}>
-            <Input
+            <Select
               id={`${id}-time`}
-              type="time"
-              value={`${pad(value.hour)}:${pad(value.minute)}`}
-              onChange={(event) => {
-                const [h, m] = event.target.value.split(':').map(Number);
-                if (Number.isInteger(h) && Number.isInteger(m)) set({ hour: h!, minute: m! });
-              }}
+              value={String(value.hour * 60 + value.minute)}
+              onValueChange={(minutes) =>
+                set({ hour: Math.floor(Number(minutes) / 60), minute: Number(minutes) % 60 })
+              }
+              options={timeSlots(value.hour * 60 + value.minute).map((minutes) => ({
+                value: String(minutes),
+                label: formatClock(Math.floor(minutes / 60), minutes % 60, i18n.language),
+              }))}
             />
           </Field>
         )}

@@ -46,7 +46,7 @@ export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabP
                 key={group}
                 group={group}
                 tasks={groups[group]}
-                limit={group === 'closed' ? 0 : 5}
+                limit={group === 'closed' ? 2 : 5}
                 agentId={agent.id}
               />
             ))}

@@ -8,6 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import { KindGlyph } from './KindGlyph';
 import { PreviewAction } from './PreviewAction';
 import { RowActions } from './RowActions';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface InboxPreviewProps {
   item: InboxItem;
@@ -64,7 +65,7 @@ export function InboxPreview({
                 <span className="flex min-w-0 flex-col">
                   <span className="font-medium text-fg">{agent?.name ?? t('system')}</span>
                   <span className="text-xs text-fg-muted">
-                    {agent?.role}
+                    {agent ? roleLabel(agent.role) : null}
                     {agent ? ' · ' : ''}
                     <Timestamp date={item.at} />
                   </span>

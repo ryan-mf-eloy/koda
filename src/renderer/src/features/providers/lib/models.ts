@@ -1,5 +1,5 @@
 import type { Model, Provider } from '@/domain';
-import { formatCost, formatTokens } from '@/shared/lib/format';
+import { formatTokens } from '@/shared/lib/format';
 
 export type Capability = Model['capabilities'][number];
 export type Tier = Model['tier'];
@@ -78,7 +78,13 @@ export function formatPrice(perMTok: number, locale = 'en'): string | null {
       maximumFractionDigits: 0,
     }).format(perMTok);
   }
-  return formatCost(perMTok, locale);
+  // Prices keep a third decimal below a dollar ("$0.014"), unlike spend, which rounds to cents.
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: perMTok < 1 ? 3 : 2,
+  }).format(perMTok);
 }
 
 /** "1M", "200k", "2M". */

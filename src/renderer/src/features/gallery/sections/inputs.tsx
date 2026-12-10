@@ -15,6 +15,7 @@ import {
   Button,
   Checkbox,
   Combobox,
+  DatePicker,
   Field,
   FileDrop,
   IconButton,
@@ -59,6 +60,7 @@ const efforts = [
 function Inputs() {
   const [query, setQuery] = useState('');
   const [model, setModel] = useState('sonnet');
+  const [due, setDue] = useState<string | undefined>('2026-12-18');
   const [branch, setBranch] = useState<string | undefined>('main');
   const [view, setView] = useState('list');
   const [range, setRange] = useState('week');
@@ -195,6 +197,14 @@ function Inputs() {
           <Field label="Placeholder">
             <Select options={models} placeholder="Choose a model" size="sm" />
           </Field>
+        </div>
+      </Specimen>
+      <Specimen
+        title="DatePicker"
+        description="Own calendar, so the date reads in the app language rather than the system's."
+      >
+        <div className="w-60">
+          <DatePicker value={due} onValueChange={setDue} placeholder="No due date" />
         </div>
       </Specimen>
       <Specimen

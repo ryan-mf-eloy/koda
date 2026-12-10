@@ -107,6 +107,8 @@
     "show": "Mostrar na conversa",
     "previous": "Pedido anterior",
     "next": "Próximo pedido",
+    "answer": "Responder",
+    "hide": "Ocultar",
     "fillIn_one": "Preencher",
     "fillIn_other": "Preencher {{count}} campos"
   },

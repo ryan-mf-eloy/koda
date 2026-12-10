@@ -107,6 +107,8 @@
     "show": "Show in conversation",
     "previous": "Previous request",
     "next": "Next request",
+    "answer": "Answer",
+    "hide": "Hide",
     "fillIn_one": "Fill in",
     "fillIn_other": "Fill in {{count}} fields"
   },

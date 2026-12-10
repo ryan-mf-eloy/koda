@@ -14,6 +14,8 @@ export interface CartesianChartProps {
   /** Total height in px including axes. Width follows the container. */
   height?: number;
   formatValue?: (value: number) => string;
+  /** Y-axis labels only, when they should be shorter than tooltip values ("$50", not "$50.00"). */
+  formatTick?: (value: number) => string;
   /** Approximate number of horizontal grid lines. */
   yTicks?: number;
   /** Draw the first series in the neutral foreground color. */

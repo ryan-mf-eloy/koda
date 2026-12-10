@@ -26,6 +26,8 @@ export interface CartesianFrameProps {
   height: number;
   yTicks: number;
   formatValue: (value: number) => string;
+  /** Y-axis labels; defaults to `formatValue`. */
+  formatTick?: (value: number) => string;
   /** `point`: first and last index touch the edges (lines). `band`: slots (bars). */
   mode: 'point' | 'band';
   tooltipRows: (index: number) => ChartTooltipRow[];
@@ -50,6 +52,7 @@ export function CartesianFrame({
   height,
   yTicks,
   formatValue,
+  formatTick = formatValue,
   mode,
   tooltipRows,
   tooltipTotal,
@@ -63,7 +66,7 @@ export function CartesianFrame({
 
   const ticks = niceTicks(extent[0], extent[1], yTicks);
   const domain = [ticks[0]!, ticks[ticks.length - 1]!] as const;
-  const tickLabels = ticks.map(formatValue);
+  const tickLabels = ticks.map(formatTick);
   const left = Math.ceil(Math.max(...tickLabels.map((t) => t.length)) * CHAR) + 10;
   const plot = {
     left,

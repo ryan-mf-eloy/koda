@@ -4,6 +4,7 @@ import { AgentAvatar } from '@/design-system/mascots';
 import { SegmentedControl, Switch } from '@/design-system/primitives';
 import { useIntegrations, type AgentAccessLevel } from '../store';
 import { DrawerSection } from './DrawerSection';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface AgentAccessSectionProps {
   integration: Integration;
@@ -41,7 +42,7 @@ export function AgentAccessSection({ integration, agents }: AgentAccessSectionPr
                 />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-medium">{agent.name}</span>
-                  <span className="truncate text-xs text-fg-muted">{agent.role}</span>
+                  <span className="truncate text-xs text-fg-muted">{roleLabel(agent.role)}</span>
                 </span>
                 <SegmentedControl
                   size="sm"

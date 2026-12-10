@@ -98,6 +98,7 @@ export function UsageChartCard({ report, animationKey }: UsageChartCardProps) {
           height={280}
           stacked
           formatValue={format}
+          formatTick={metric === 'cost' ? f.costTick : undefined}
           label={t('usage.title')}
         />
       </CardBody>

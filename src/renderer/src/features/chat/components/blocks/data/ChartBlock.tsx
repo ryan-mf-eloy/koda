@@ -16,7 +16,7 @@ import { BlockCard, BlockCardHeader } from '../BlockCard';
 import { BrandMark } from '../shared/BrandMark';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
-import { chartValueFormatter, seriesTotals } from './chart-format';
+import { chartTickFormatter, chartValueFormatter, seriesTotals } from './chart-format';
 
 const icons = { line: ChartLine, bar: ChartColumn, area: ChartArea, donut: ChartPie } as const;
 
@@ -62,6 +62,7 @@ export function ChartBlock({ block }: ChartBlockProps) {
     series: colored,
     labels: block.labels,
     formatValue: format,
+    formatTick: chartTickFormatter(block, i18n.language),
     label: block.title,
     totalLabel: t('chart.total'),
     height: 200,

@@ -93,7 +93,7 @@ export function ArtifactPreviewBody({ artifact, mascot, onDownload }: ArtifactPr
     case 'slides':
       return <SlidesView slides={data.slides} />;
     case 'code':
-      return <CodeView code={data.code} language={data.language} />;
+      return <CodeView code={data.code} />;
     case 'page':
       return <WebPageView url={data.url} blocks={data.blocks} />;
     case 'chart':

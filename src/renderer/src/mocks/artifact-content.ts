@@ -202,15 +202,82 @@ const timelinePdf: ArtifactDocBlock[][] = [
   ],
   [
     { kind: 'h2', text: 'Contacts' },
-    { kind: 'p', text: 'Escalate in #launch.' },
+    {
+      kind: 'p',
+      text: 'Escalate in #launch first. If nobody answers within ten minutes, page the owner of the step that is blocked.',
+    },
+    {
+      kind: 'table',
+      rows: [
+        ['Area', 'Owner', 'Backup', 'Reach'],
+        ['Go / no-go', 'Nova', 'Rune', '#launch'],
+        ['Checkout and flags', 'Bolt', 'Rune', '#ci-watch'],
+        ['Pricing page', 'Rune', 'Pixel', '#web'],
+        ['Status page and docs', 'Sage', 'Juno', '#docs'],
+        ['Support', 'Echo', 'Sage', '#support'],
+      ],
+    },
+    { kind: 'h2', text: 'Who decides' },
+    {
+      kind: 'list',
+      items: [
+        'Nova calls go or no-go at 09:30 and at every checkpoint.',
+        'Bolt can turn the flag off without asking when checkout errors pass 1%.',
+        'Anything that changes a price needs a second approval from Rune.',
+      ],
+    },
   ],
   [
     { kind: 'h2', text: 'Rollback' },
-    { kind: 'p', text: 'Flag off restores the old page.' },
+    {
+      kind: 'p',
+      text: 'Turning the flag off restores the old pricing page for everyone within a minute. No deploy is needed and no data is lost.',
+    },
+    {
+      kind: 'list',
+      ordered: true,
+      items: [
+        'Turn off the pricing-v2 flag in the dashboard.',
+        'Confirm the old page loads in Germany, France and Brazil.',
+        'Post the time and the reason in #launch.',
+        'Update the status page if customers saw an error.',
+        'Open a task with the logs before trying again.',
+      ],
+    },
+    { kind: 'h2', text: 'When to roll back' },
+    {
+      kind: 'table',
+      rows: [
+        ['Signal', 'Threshold', 'Action'],
+        ['Checkout errors', 'Above 1% for 5 minutes', 'Flag off'],
+        ['Page load time', 'Above 3 seconds at p95', 'Hold at 10%'],
+        ['Wrong VAT shown', 'Any report', 'Flag off for that market'],
+        ['Support tickets', 'Double the usual hour', 'Hold and review'],
+      ],
+    },
   ],
   [
     { kind: 'h2', text: 'Appendix' },
-    { kind: 'p', text: 'Dashboards and runbooks.' },
+    { kind: 'p', text: 'Dashboards and runbooks to keep open during the launch.' },
+    {
+      kind: 'table',
+      rows: [
+        ['Name', 'What it shows', 'Owner'],
+        ['Checkout health', 'Errors and latency by market', 'Bolt'],
+        ['Pricing funnel', 'Views, plan clicks, purchases', 'Echo'],
+        ['Flag audit', 'Who changed which flag, and when', 'Nova'],
+        ['Status page', 'What customers see', 'Sage'],
+      ],
+    },
+    { kind: 'h2', text: 'After the launch' },
+    {
+      kind: 'list',
+      items: [
+        'Monday: compare the first weekend with the forecast.',
+        'Wednesday: remove the old page and the flag.',
+        'Friday: short retro, notes saved to memory.',
+      ],
+    },
   ],
 ];
 

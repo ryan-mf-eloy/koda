@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Agent, Task } from '@/domain';
-import { Combobox, IconButton, Input, Select, TagInput } from '@/design-system/primitives';
+import { Combobox, DatePicker, IconButton, Select, TagInput } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { UNASSIGNED } from '../lib/filters';
 import { allStatuses, priorities } from '../lib/meta';
@@ -12,6 +12,7 @@ import { AssigneeAvatar } from './AssigneeAvatar';
 import { asOption } from './assignee-option';
 import { PriorityIcon } from './PriorityIcon';
 import { TaskStatusGlyph } from './TaskStatusGlyph';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface TaskPropertiesProps {
   task: Task;
@@ -82,7 +83,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
             ...agents.map((agent) => ({
               value: agent.id,
               label: agent.name,
-              description: agent.role,
+              description: roleLabel(agent.role),
               icon: <AssigneeAvatar {...asOption} agent={agent} size="md" />,
               triggerIcon: <AssigneeAvatar {...asOption} agent={agent} size="sm" />,
             })),
@@ -129,19 +130,22 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
         />
       </Row>
       <Row label={t('fields.due')} htmlFor={id('due')}>
-        <Input
+        <DatePicker
           id={id('due')}
-          type="date"
-          size="md"
-          value={toDateInput(task.dueAt)}
-          onChange={(event) =>
+          value={toDateInput(task.dueAt) || undefined}
+          onValueChange={(day) =>
             update(task.id, {
-              dueAt: event.target.value
-                ? new Date(`${event.target.value}T18:00:00`).toISOString()
-                : undefined,
+              dueAt: day ? new Date(`${day}T18:00:00`).toISOString() : undefined,
             })
           }
-          containerClassName="w-full max-w-60"
+          placeholder={t('fields.noDue')}
+          labels={{
+            previousMonth: t('common:calendar.previousMonth'),
+            nextMonth: t('common:calendar.nextMonth'),
+            today: t('common:calendar.today'),
+            clear: t('common:calendar.clear'),
+          }}
+          className="w-full max-w-60"
         />
       </Row>
     </div>

@@ -68,6 +68,7 @@ export function SpendCard({ report, animationKey }: SpendCardProps) {
             labels={labels}
             height={300}
             formatValue={f.cost}
+            formatTick={f.costTick}
             totalLabel={t('spend.total')}
             label={t('spend.daily')}
           />

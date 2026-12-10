@@ -5,6 +5,7 @@ import { isUnder, useSidebarNav } from '../hooks/use-sidebar-nav';
 import type { SidebarSectionState } from '../lib/sidebar-model';
 import { RowMenu } from './RowMenu';
 import { SidebarRow } from './SidebarRow';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface AgentRowProps {
   agent: Agent;
@@ -43,7 +44,7 @@ export function AgentRow({ agent, section, index, isLast }: AgentRowProps) {
       <AgentAvatar agent={agent} size="md" ringClassName="ring-frame" label={null} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">{agent.name}</span>
-        <span className="truncate text-xs text-fg-muted">{agent.role}</span>
+        <span className="truncate text-xs text-fg-muted">{roleLabel(agent.role)}</span>
       </span>
     </SidebarRow>
   );

@@ -8,6 +8,7 @@ import { buildSessionSteps } from '../lib/session-steps';
 import { useFormatters } from '../lib/use-formatters';
 import { SessionStatusBadge } from './SessionStatusBadge';
 import { SessionStepList } from './SessionStepList';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface SessionDrawerProps {
   open: boolean;
@@ -68,7 +69,7 @@ export function SessionDrawer({ open, onOpenChange, session, agent, model }: Ses
             items={[
               {
                 label: t('sessions.columns.agent'),
-                value: agent ? `${agent.name} · ${agent.role}` : session.agentId,
+                value: agent ? `${agent.name} · ${roleLabel(agent.role)}` : session.agentId,
               },
               { label: t('sessions.columns.model'), value: model?.name ?? session.modelId },
               {

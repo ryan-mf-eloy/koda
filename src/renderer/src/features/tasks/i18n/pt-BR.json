@@ -60,6 +60,7 @@
     "assignee": "Responsável",
     "priority": "Prioridade",
     "labels": "Etiquetas",
+    "noDue": "Sem prazo",
     "due": "Prazo",
     "searchAgents": "Buscar agentes…",
     "addLabel": "Adicionar etiqueta…",

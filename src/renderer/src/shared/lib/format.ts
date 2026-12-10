@@ -13,7 +13,19 @@ export function formatCost(usd: number, locale = 'en'): string {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: 2,
-    maximumFractionDigits: usd > 0 && usd < 1 ? 3 : 2,
+    // Two decimals everywhere so columns line up; a third only for sub-cent amounts.
+    maximumFractionDigits: usd > 0 && usd < 0.01 ? 3 : 2,
+  }).format(usd);
+}
+
+/** Axis labels for money: whole amounts drop the cents ("$50"), the rest keep two ("$0.50"). */
+export function formatCostTick(usd: number, locale = 'en'): string {
+  const digits = Number.isInteger(usd) ? 0 : 2;
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   }).format(usd);
 }
 
@@ -33,13 +45,26 @@ export function formatDuration(totalSeconds: number): string {
   return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
 }
 
-/** Compact relative time for lists: "now", "6m", "3h", "2d", then a short date. */
+/**
+ * Compact relative time for lists: "now", "6m", "3h", "2d", then a short date. Portuguese spells
+ * it "há 6 min", "há 3 h", "há 2 d", because a bare "15h" reads as a time of day there.
+ */
 export function formatRelative(iso: string, now: Date = new Date(), locale = 'en'): string {
   const seconds = (now.getTime() - new Date(iso).getTime()) / 1000;
-  if (seconds < 45) return locale.startsWith('pt') ? 'agora' : 'now';
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
-  if (seconds < 86_400) return `${Math.round(seconds / 3600)}h`;
-  if (seconds < 7 * 86_400) return `${Math.round(seconds / 86_400)}d`;
+  const pt = locale.startsWith('pt');
+  if (seconds < 45) return pt ? 'agora' : 'now';
+  if (seconds < 3600) {
+    const minutes = Math.round(seconds / 60);
+    return pt ? `há ${minutes} min` : `${minutes}m`;
+  }
+  if (seconds < 86_400) {
+    const hours = Math.round(seconds / 3600);
+    return pt ? `há ${hours} h` : `${hours}h`;
+  }
+  if (seconds < 7 * 86_400) {
+    const days = Math.round(seconds / 86_400);
+    return pt ? `há ${days} d` : `${days}d`;
+  }
   return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(new Date(iso));
 }
 

@@ -5,19 +5,16 @@ import { ViewerBar } from './ViewerBar';
 
 export interface CodeViewProps {
   code: string;
-  language: string;
 }
 
 /** Highlighted code with line numbers. */
-export function CodeView({ code, language }: CodeViewProps) {
+export function CodeView({ code }: CodeViewProps) {
   const { t } = useTranslation('agents');
   const lines = code.replace(/\n$/, '').split('\n');
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ViewerBar>
-        <span className="text-xs text-fg-muted">
-          {language.toUpperCase()} · {t('viewer.lines', { count: lines.length })}
-        </span>
+        <span className="text-xs text-fg-muted">{t('viewer.lines', { count: lines.length })}</span>
       </ViewerBar>
       <pre className="min-h-0 flex-1 overflow-auto bg-canvas py-4 font-mono text-xs leading-5">
         <code>

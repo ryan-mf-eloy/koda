@@ -74,6 +74,7 @@ export function BreakdownDetail({ kind, report, row, agent }: BreakdownDetailPro
           height={200}
           stacked
           formatValue={format}
+          formatTick={metric === 'cost' ? f.costTick : undefined}
           label={t('detail.chartLabel', { name: row.label })}
         />
       </CardBody>

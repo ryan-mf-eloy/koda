@@ -162,5 +162,21 @@
   },
   "you": "Você",
   "optional": "Opcional",
-  "required": "Obrigatório"
+  "required": "Obrigatório",
+  "roles": {
+    "team-lead": "Líder do time",
+    "builder": "Desenvolvedor",
+    "research": "Pesquisa",
+    "reviewer": "Revisor",
+    "design": "Design",
+    "docs": "Documentação",
+    "ci-watch": "Monitor de CI",
+    "engineering": "Engenharia"
+  },
+  "calendar": {
+    "previousMonth": "Mês anterior",
+    "nextMonth": "Próximo mês",
+    "today": "Hoje",
+    "clear": "Limpar"
+  }
 }

@@ -12,6 +12,7 @@ export * from './SplitButton';
 // Inputs
 export * from './Checkbox';
 export * from './Combobox';
+export * from './DatePicker';
 export * from './Field';
 export * from './FileDrop';
 export * from './Input';

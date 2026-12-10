@@ -1,4 +1,11 @@
-import { formatBytes, formatDuration, formatRelative, formatTokens } from './format';
+import {
+  formatBytes,
+  formatCost,
+  formatCostTick,
+  formatDuration,
+  formatRelative,
+  formatTokens,
+} from './format';
 
 describe('format', () => {
   it('compacts token counts', () => {
@@ -29,6 +36,28 @@ describe('format', () => {
     expect(formatRelative('2026-12-10T11:54:00Z', now)).toBe('6m');
     expect(formatRelative('2026-12-10T09:00:00Z', now)).toBe('3h');
     expect(formatRelative('2026-12-08T12:00:00Z', now)).toBe('2d');
+  });
+
+  it('spells relative time out in Portuguese, where a bare "15h" reads as a time of day', () => {
+    const now = new Date('2026-12-10T12:00:00Z');
+    expect(formatRelative('2026-12-10T11:59:50Z', now, 'pt-BR')).toBe('agora');
+    expect(formatRelative('2026-12-10T11:54:00Z', now, 'pt-BR')).toBe('há 6 min');
+    expect(formatRelative('2026-12-09T21:00:00Z', now, 'pt-BR')).toBe('há 15 h');
+    expect(formatRelative('2026-12-08T12:00:00Z', now, 'pt-BR')).toBe('há 2 d');
+  });
+
+  it('rounds spend to cents, with a third decimal only below one cent', () => {
+    expect(formatCost(0.184)).toBe('$0.18');
+    expect(formatCost(0.21)).toBe('$0.21');
+    expect(formatCost(12)).toBe('$12.00');
+    expect(formatCost(0.004)).toBe('$0.004');
+  });
+
+  it('drops the cents from whole amounts on chart axes', () => {
+    expect(formatCostTick(50)).toBe('$50');
+    expect(formatCostTick(0)).toBe('$0');
+    expect(formatCostTick(0.5)).toBe('$0.50');
+    expect(formatCostTick(1500)).toBe('$1,500');
   });
 
   it('formats bytes', () => {

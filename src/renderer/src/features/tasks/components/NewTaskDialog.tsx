@@ -21,6 +21,7 @@ import { useTasksView } from '../store/view-store';
 import { AssigneeAvatar } from './AssigneeAvatar';
 import { asOption } from './assignee-option';
 import { PriorityIcon } from './PriorityIcon';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface NewTaskDialogProps {
   agents: Agent[];
@@ -162,7 +163,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
                 ...agents.map((agent) => ({
                   value: agent.id,
                   label: agent.name,
-                  description: agent.role,
+                  description: roleLabel(agent.role),
                   icon: <AssigneeAvatar {...asOption} agent={agent} size="md" />,
                   triggerIcon: <AssigneeAvatar {...asOption} agent={agent} size="sm" />,
                 })),

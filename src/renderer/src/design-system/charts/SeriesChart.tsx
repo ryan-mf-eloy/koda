@@ -19,6 +19,7 @@ export function SeriesChart({
   labels,
   height = 200,
   formatValue = defaultFormat,
+  formatTick,
   yTicks = 4,
   monochrome,
   label,
@@ -53,6 +54,7 @@ export function SeriesChart({
       height={height}
       yTicks={yTicks}
       formatValue={formatValue}
+      formatTick={formatTick}
       mode="point"
       label={label}
       className={className}

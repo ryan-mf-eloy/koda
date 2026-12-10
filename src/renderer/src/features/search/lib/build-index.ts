@@ -15,6 +15,7 @@ import type {
 import type { RegisteredCommand } from '../store';
 import { SETTINGS_SECTIONS } from './built-in-commands';
 import type { SearchItem } from './results';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface SearchData {
   agents: Agent[];
@@ -87,9 +88,9 @@ export function buildIndex(
       id: `agent:${agent.id}`,
       group: 'agents',
       title: agent.name,
-      subtitle: agent.activity ?? agent.role,
-      keywords: [agent.role],
-      meta: agent.activity ? { kind: 'text', text: agent.role } : undefined,
+      subtitle: agent.activity ?? roleLabel(agent.role),
+      keywords: [agent.role, roleLabel(agent.role)],
+      meta: agent.activity ? { kind: 'text', text: roleLabel(agent.role) } : undefined,
       leading: { kind: 'agent', agent },
       href: `/agents/${agent.id}`,
     });

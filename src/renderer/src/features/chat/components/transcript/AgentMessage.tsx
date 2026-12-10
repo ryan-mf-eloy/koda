@@ -8,6 +8,7 @@ import { AgentBlocks } from './AgentBlocks';
 import { MessageToolbar } from './MessageToolbar';
 import { ReactionBar } from './ReactionBar';
 import { ReplyReference } from './ReplyReference';
+import { roleLabel } from '@/shared/lib/role-label';
 
 /** Moods worth animating: the agent is doing something right now. */
 const live: AgentMood[] = ['thinking', 'working', 'speaking', 'waiting', 'error'];
@@ -78,7 +79,7 @@ export const AgentMessage = memo(function AgentMessage({
             <div className="flex h-5 items-baseline gap-2">
               <span className="shrink-0 text-sm font-medium text-fg">{name}</span>
               <span className="min-w-0 truncate text-xs text-fg-muted">
-                {agent?.role ? `${agent.role} · ` : null}
+                {agent?.role ? `${roleLabel(agent.role)} · ` : null}
                 <time dateTime={message.createdAt} className="tabular">
                   {time}
                 </time>

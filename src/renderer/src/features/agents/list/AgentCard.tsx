@@ -8,6 +8,7 @@ import { Mascot, mascotPalette } from '@/design-system/mascots';
 import { cn } from '@/shared/lib/cn';
 import { moodTone } from '../lib/moods';
 import { AgentModelIcon } from '../common/AgentModelIcon';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface AgentCardProps {
   agent: Agent;
@@ -50,7 +51,7 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
         <span className="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
           <span className="flex min-w-0 items-baseline gap-2 pr-6">
             <span className="truncate text-base font-medium text-fg">{agent.name}</span>
-            <span className="truncate text-sm text-fg-muted">{agent.role}</span>
+            <span className="truncate text-sm text-fg-muted">{roleLabel(agent.role)}</span>
           </span>
           <span className="line-clamp-2 text-sm text-fg-secondary">{agent.description}</span>
           <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs text-fg-muted">

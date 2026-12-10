@@ -60,6 +60,7 @@
     "assignee": "Assignee",
     "priority": "Priority",
     "labels": "Labels",
+    "noDue": "No due date",
     "due": "Due date",
     "searchAgents": "Search agents…",
     "addLabel": "Add a label…",

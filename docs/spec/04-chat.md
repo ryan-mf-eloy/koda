@@ -101,9 +101,12 @@ coordinator session with workers and work rows.
 
 ## Pending requests
 
-Unanswered `decision` and `form` blocks also appear as a single card **pinned above the composer**
-("Nova needs a decision · 1 of 2", with previous/next). Answering there answers the block in the
-transcript. Up-arrow in an empty composer focuses it.
+Unanswered `decision` and `form` blocks also appear as **one row pinned above the composer**: the
+request's title, "Nova needs a decision · 1 of 2", previous/next, "Show in conversation" and a
+primary "Answer" (or "Fill in N fields") button. The row stays a single line so it never crowds the
+transcript, where the full request already lives; "Answer" opens the request in place and "Hide"
+folds it back. Answering there answers the block in the transcript. Up-arrow in an empty composer
+focuses the row, and number keys `1…n` choose a decision's option without opening it.
 
 ## Composer
 

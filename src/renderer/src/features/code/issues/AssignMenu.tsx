@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Button, Menu, MenuItem, MenuLabel } from '@/design-system/primitives';
 import { useAgents } from '../hooks/use-agents';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface AssignMenuProps {
   loading: boolean;
@@ -39,7 +40,7 @@ export function AssignMenu({ loading, onAssign }: AssignMenuProps) {
           onSelect={() => onAssign(agent.id)}
         >
           <span className="flex-1">{agent.name}</span>
-          <span className="text-xs text-fg-muted">{agent.role}</span>
+          <span className="text-xs text-fg-muted">{roleLabel(agent.role)}</span>
         </MenuItem>
       ))}
     </Menu>

@@ -9,7 +9,7 @@ import {
   Sparkline,
 } from '@/design-system/charts';
 import { chartSeries } from '@/design-system/tokens';
-import { formatCost, formatTokens } from '@/shared/lib/format';
+import { formatCost, formatCostTick, formatTokens } from '@/shared/lib/format';
 import { Specimen } from '../components/Specimen';
 import type { GallerySection } from '../section';
 
@@ -111,6 +111,7 @@ function Charts() {
             totalLabel="Total"
             height={240}
             formatValue={(n) => formatCost(n)}
+            formatTick={(n) => formatCostTick(n)}
             label="Daily cost by provider over the last 30 days"
           />
         </div>

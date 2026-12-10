@@ -3,6 +3,7 @@ import type { Agent } from '@/domain';
 import { StatusDot } from '@/design-system/primitives';
 import { Mascot, mascotPalette } from '@/design-system/mascots';
 import { moodTone } from '../lib/moods';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface AgentIdentityHeaderProps {
   agent: Agent;
@@ -26,7 +27,7 @@ export function AgentIdentityHeader({ agent }: AgentIdentityHeaderProps) {
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-baseline gap-2">
           <h2 className="truncate text-lg font-medium">{agent.name}</h2>
-          <span className="truncate text-sm text-fg-muted">{agent.role}</span>
+          <span className="truncate text-sm text-fg-muted">{roleLabel(agent.role)}</span>
         </div>
         <p className="flex min-w-0 items-start gap-1.5 text-sm text-fg-secondary">
           <StatusDot

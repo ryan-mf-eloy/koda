@@ -109,6 +109,13 @@ export function nextRun(spec: ScheduleSpec, from: Date): Date | undefined {
   return undefined;
 }
 
+/** Half-hour choices for a time picker, in minutes since midnight, plus `current` if it falls between. */
+export function timeSlots(current?: number): number[] {
+  const slots = Array.from({ length: 48 }, (_, index) => index * 30);
+  if (current !== undefined && !slots.includes(current)) slots.push(current);
+  return slots.sort((a, b) => a - b);
+}
+
 /** The next `count` fire times after `from`. */
 export function nextRuns(spec: ScheduleSpec, from: Date, count: number): Date[] {
   const out: Date[] = [];

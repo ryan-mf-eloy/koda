@@ -162,5 +162,21 @@
   },
   "you": "You",
   "optional": "Optional",
-  "required": "Required"
+  "required": "Required",
+  "roles": {
+    "team-lead": "Team lead",
+    "builder": "Builder",
+    "research": "Research",
+    "reviewer": "Reviewer",
+    "design": "Design",
+    "docs": "Docs",
+    "ci-watch": "CI watch",
+    "engineering": "Engineering"
+  },
+  "calendar": {
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "today": "Today",
+    "clear": "Clear"
+  }
 }

@@ -28,6 +28,7 @@ export function BarChart({
   labels,
   height = 200,
   formatValue = defaultFormat,
+  formatTick,
   yTicks = 4,
   monochrome,
   stacked,
@@ -49,6 +50,7 @@ export function BarChart({
       height={height}
       yTicks={yTicks}
       formatValue={formatValue}
+      formatTick={formatTick}
       mode="band"
       label={label}
       className={className}

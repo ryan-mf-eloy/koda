@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { Agent } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { cn } from '@/shared/lib/cn';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface AgentPickerProps {
   agents: Agent[];
@@ -60,7 +61,7 @@ export function AgentPicker({ agents, value, onChange, columns = 3 }: AgentPicke
             />
             <span className="flex min-w-0 flex-col">
               <span className="truncate text-sm font-medium text-fg">{agent.name}</span>
-              <span className="truncate text-xs text-fg-muted">{agent.role}</span>
+              <span className="truncate text-xs text-fg-muted">{roleLabel(agent.role)}</span>
             </span>
           </button>
         );

@@ -182,12 +182,12 @@
     "failed_other": "{{count}} falharam"
   },
   "worker": {
-    "open": "Abrir worker {{name}}",
+    "open": "Abrir subagente {{name}}",
     "kind": {
-      "started": "Worker iniciado",
-      "update": "Novidade do worker",
-      "finished": "Worker concluído",
-      "failed": "Worker falhou"
+      "started": "Subagente iniciado",
+      "update": "Novidade do subagente",
+      "finished": "Subagente concluído",
+      "failed": "Subagente falhou"
     },
     "state": {
       "started": "Trabalhando",
