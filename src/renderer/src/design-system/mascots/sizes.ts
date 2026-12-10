@@ -1,12 +1,15 @@
-/** Named mascot sizes in pixels. */
+/**
+ * Named mascot sizes in pixels. Tuned so the eyes read in lists: `sm` sidebar agent rows, `md`
+ * conversation rows and chat messages, `lg` small cards, `xl` cards and headers, `hero` editors.
+ */
 export const mascotSizes = {
-  xs: 16,
-  sm: 20,
-  md: 28,
-  lg: 40,
-  xl: 64,
-  '2xl': 96,
-  hero: 160,
+  xs: 18,
+  sm: 24,
+  md: 34,
+  lg: 48,
+  xl: 72,
+  '2xl': 112,
+  hero: 184,
 } as const;
 
 export type MascotSize = keyof typeof mascotSizes | number;

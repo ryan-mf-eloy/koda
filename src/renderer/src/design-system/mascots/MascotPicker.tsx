@@ -126,7 +126,7 @@ export function MascotPicker({
                 onClick={() => set({ shape })}
                 className={cn(tile, 'aspect-square')}
               >
-                <Mascot spec={{ ...value, shape, accessory: 'none' }} size={40} animated={false} />
+                <Mascot spec={{ ...value, shape, accessory: 'none' }} size={48} animated={false} />
               </button>
             ))}
           </div>
@@ -144,7 +144,7 @@ export function MascotPicker({
                 onClick={() => set({ accessory })}
                 className={cn(tile, 'aspect-square')}
               >
-                <Mascot spec={{ ...value, accessory }} size={40} animated={false} />
+                <Mascot spec={{ ...value, accessory }} size={48} animated={false} />
               </button>
             ))}
           </div>

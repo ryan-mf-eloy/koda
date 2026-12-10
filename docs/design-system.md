@@ -251,7 +251,7 @@ sunglasses monocle moustache cigar earring bowtie scarf`. Each is drawn with its
 | `sleeping`   | flat dashes breathing                                               | slow deep breath, squashed | floating `z`  |
 | `connecting` | eyes pulse in turn (loaders only)                                   | quick breathing            | —             |
 
-- **Sizes** — `xs` 16, `sm` 20, `md` 28, `lg` 40, `xl` 64, `2xl` 96, `hero` 160 (any number works).
+- **Sizes** — `xs` 18, `sm` 24 (sidebar agent rows), `md` 34 (conversation rows, chat messages), `lg` 48, `xl` 72 (cards, headers), `2xl` 112, `hero` 184 (editor and picker preview); any number works.
 - **Performance** — loops pause when `animateMascots` is off, offscreen, and after 6s without
   pointer activity (except `thinking`, `working`, `speaking`, `connecting`). Use `animated={false}`
   for long lists and pickers. Under reduced motion every mood shows a static pose.
