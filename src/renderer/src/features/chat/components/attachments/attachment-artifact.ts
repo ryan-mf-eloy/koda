@@ -18,20 +18,14 @@ const sources: Record<string, ArtifactSource> = {
   'google-slides': 'google',
 };
 
-export interface AttachmentOrigin {
-  conversationId: string;
-  /** "#launch" or the agent's name. */
-  label: string;
-  at: string;
-}
-
 /**
  * A shared file as an artifact, so the artifact viewer can preview it. Undefined for files the
  * viewer cannot show (archives, audio, unknown types); images open in the lightbox instead.
+ * No origin: it is opened from its own conversation.
  */
 export function attachmentArtifact(
   attachment: MessageAttachment,
-  origin: AttachmentOrigin,
+  at: string,
   id: string,
 ): Artifact | undefined {
   const kind = fileKind(attachment.mime, attachment.name);
@@ -49,11 +43,10 @@ export function attachmentArtifact(
     source: brand ? (sources[brand] ?? 'plain') : 'plain',
     extension,
     summary: '',
-    createdAt: origin.at,
-    updatedAt: origin.at,
+    createdAt: at,
+    updatedAt: at,
     sizeBytes: attachment.sizeBytes,
     agentId: '',
-    origin: { kind: 'conversation', id: origin.conversationId, label: origin.label },
     path: attachment.name,
   };
 }

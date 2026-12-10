@@ -506,7 +506,7 @@
     "enabledCount_zero": "{{count}} of {{total}} on",
     "toggleLabel": "Use {{title}} for {{name}}",
     "emptyTitle": "{{name}} has no skills of its own",
-    "emptyHint": "Write one for a job only this agent does. Library skills below work too.",
+    "emptyHint": "Write one for a job only this agent does.",
     "createHint": "Library skills are on for every new agent. Switch off the ones it will never need.",
     "removeOwn": "Remove {{title}}",
     "templateDescription": "Use when the work calls for {{title}}. Describe the situations in your own words.",

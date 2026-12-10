@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { useState, type ReactElement } from 'react';
+import { Fragment, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { categories, orderedStates, statesIn } from '../lib/workflow';
 import { statesOrBuiltin } from '../lib/meta';
@@ -19,8 +19,8 @@ export interface StatePickerProps {
 }
 
 /**
- * Searchable status menu: the team's states grouped by kind under quiet headings, each with its
- * glyph, and a check on the current one. Number keys 1–9 pick a state while the search is empty.
+ * Searchable status menu: the team's states grouped by kind (a quiet heading when a kind holds
+ * more than one state), each with its glyph, and a check on the current one. Number keys 1–9 pick a state while the search is empty.
  */
 export function StatePicker({ value, onChange, trigger, align }: StatePickerProps) {
   const { t } = useTranslation('tasks');
@@ -54,22 +54,26 @@ export function StatePicker({ value, onChange, trigger, align }: StatePickerProp
       {categories.map((category) => {
         const group = statesIn(states, category);
         if (group.length === 0) return null;
+        const first = states[0]?.category === category;
         return (
-          <Command.Group key={category} heading={t(`kind.${category}`)}>
-            {group.map((state) => (
-              <PickerItem
-                key={state.id}
-                value={`${state.id} ${nameOf(state)}`}
-                keywords={[nameOf(state), t(`kind.${category}`)]}
-                icon={<StateGlyph state={state} />}
-                checked={state.id === value}
-                hint={query ? undefined : states.indexOf(state) + 1}
-                onSelect={() => pick(state.id)}
-              >
-                {nameOf(state)}
-              </PickerItem>
-            ))}
-          </Command.Group>
+          <Fragment key={category}>
+            {first || query ? null : <Command.Separator />}
+            <Command.Group heading={group.length > 1 ? t(`kind.${category}`) : undefined}>
+              {group.map((state) => (
+                <PickerItem
+                  key={state.id}
+                  value={`${state.id} ${nameOf(state)}`}
+                  keywords={[nameOf(state), t(`kind.${category}`)]}
+                  icon={<StateGlyph state={state} />}
+                  checked={state.id === value}
+                  hint={query ? undefined : states.indexOf(state) + 1}
+                  onSelect={() => pick(state.id)}
+                >
+                  {nameOf(state)}
+                </PickerItem>
+              ))}
+            </Command.Group>
+          </Fragment>
         );
       })}
     </PickerPopover>

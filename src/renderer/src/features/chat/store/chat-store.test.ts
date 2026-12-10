@@ -41,6 +41,24 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('chat store', () => {
+  it('brings mentioned agents in with a notice after the message', () => {
+    const image = { name: 'a.png', sizeBytes: 10, mime: 'image/png', url: 'blob:a' };
+    store().send(
+      'c',
+      { text: '@echo look', attachments: [image], bringIn: ['echo'] },
+      { agentId: 'echo', text: 'Sure' },
+    );
+    const [sent, notice] = chat().messages.slice(-2);
+    expect(sent?.attachments).toEqual([image]);
+    expect(notice?.author).toEqual({ kind: 'system' });
+    expect(notice?.notice).toEqual({ kind: 'agent-joined', agentId: 'echo' });
+    expect(chat().joined).toEqual(['echo']);
+    vi.runAllTimers();
+    store().send('c', { text: '@echo again', bringIn: ['echo'] }, { agentId: 'echo', text: 'Ok' });
+    expect(chat().joined).toEqual(['echo']);
+    expect(chat().messages.filter((m) => m.notice)).toHaveLength(1);
+  });
+
   it('seeds once and keeps live state on later seeds', () => {
     store().toggleReaction('c', 'm1', '👍');
     store().seed('c', [], composer);

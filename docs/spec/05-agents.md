@@ -4,7 +4,8 @@ Create, configure and understand the agents. Owner: `features/agents`.
 
 ## Agents page (`/agents`)
 
-- Header: title, count, "New agent" primary button. Tabs: **Your agents** · **Templates**.
+- Header: title, count, a quiet "Skills" button (to the skill library) and the "New agent" primary
+  button. Tabs: **Your agents** · **Templates**.
 - **Your agents**: responsive grid of cards (min 340px). Card: large mascot (88px, live mood) on a
   soft halo of its colour, then a clear hierarchy: name + role as plain text, description (2 lines),
   one meta line (`ModelIcon` + model name · status dot + mood). The whole card opens the editor; a
@@ -28,8 +29,9 @@ Steps (Stepper at the top, Back / Next, can jump to any visited step):
    the right is the hero.
 3. **Brain** — provider + model (cards with price/context), reasoning effort slider, instructions
    editor.
-4. **Abilities** — tools (integrations with access level), skills (toggle list), knowledge
-   (FileDrop + add link).
+4. **Abilities** — tools (integrations with access level), skills (the skills the template brings
+   as the agent's own, removable, then every library skill with a switch, on by default),
+   knowledge (FileDrop + add link).
 5. **Review** — summary of everything; "Create agent" → success state (mascot hops, toast) →
    navigates to the new agent's editor.
 
@@ -51,7 +53,7 @@ Left: vertical section nav (sticky, 200px). Right: the section content (max 720p
 | **Memory**       | Master toggle. Search + filter by kind (fact, preference, project, feedback). List of entries: title, content (2 lines), kind badge, source (you/agent), updated time, pin; actions edit/delete. "Add memory" dialog. Empty and disabled states.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **Knowledge**    | FileDrop zone, "Add link" input, list of items: type icon, name, location (mono, truncated), size, status (indexed ✓ / indexing with progress bar / failed with Retry), remove. Storage meter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **Tools**        | Integrations as rows: brand glyph, name, account, access segmented control (Off / Read / Read & write), "Ask before acting" switch. Link to Integrations for ones not connected. MCP servers listed below with tool counts.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| **Skills**       | Toggle list with name (mono), description, source badge (built-in / library / agent-made). "Browse library" and "New skill" actions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **Skills**       | Two groups. "{Name}'s own skills": the agent-specific skills as rows (title, one line of "When to use"), opening the skill editor; empty state with the agent's mascot and "New skill". "From the library": global and built-in skills with a green Switch each (off = listed in `disabledSkills`, a normal draft change saved with the Save bar) and an "N of M on" meta line. Search appears past 8 skills. Header actions: "Skill library" (to `/agents/skills`) and "New skill" (editor pre-scoped to this agent).                                                                                                                                           |
 | **Routines**     | Cards: name, trigger chip (clock/bolt/webhook icon + label), instruction preview, last/next run, enable switch, Run now. "New routine" dialog: name, trigger type (Schedule with presets and custom cron + human-readable echo; Event with integration + event select; Webhook with generated URL and copy), instruction.                                                                                                                                                                                                                                                                                                                                        |
 | **Artifacts**    | Toolbar: search, type filter, sort (recent, name, size, type), grid/list toggle. Grid tiles: a large soft-rounded tile with a miniature of the file's real content (see Artifact thumbnails), then name and one meta line "format · size · age" ("Word · 180 KB · 2h ago"); on hover the page lifts slightly, a checkbox appears top-left and Download + `⋯` top-right. List rows use a small version of the same miniature. Header action "New": a menu of tinted type tiles (document, slides, sheet, chart, image) that asks the agent to start one (simulated, toast). Bulk bar: select all, "N selected · size", Delete. Opens the artifact viewer (below). |
 | **Storage**      | Usage: used vs limit, stacked bar by category (artifacts, knowledge, memory, cache/logs) with a list legend; states ok / near (≥80%, warning) / full (agent pauses writing outputs); "last cleaned", "Clear cache", "Manage artifacts". Limit: on/off, presets 1/5/10/25 GB or custom value + unit, resulting free space. Output folder: path, "Choose folder" (simulated), Reveal, reset to `~/Koda/agents/<name>`, "Only write inside this folder", extra folders with read-only / read & write.                                                                                                                                                               |
@@ -82,6 +84,57 @@ rendered markdown, web page in a browser frame, filled chart, image (checkerboar
 transparency, dimensions, zoom and fit). Loading shows a `MascotLoader`; unsupported content shows
 an error mascot with Download. Deleting (single or bulk) asks for confirmation with the space
 freed, then a toast with Undo; storage usage updates.
+
+## Skills
+
+A skill is a reusable way of working an agent loads when its "When to use" line matches the work.
+
+### Model
+
+`Skill` (`domain/agent.ts`): `id`, `name` (slug, e.g. `release-notes`), `title`, `description`
+(when to use, one or two sentences), `instructions` (markdown), `files` (`{ name, sizeBytes }`
+reference material and scripts), `tools` (integration ids it needs), `scope: 'global' | 'agent'`,
+`agentId` (owner when `scope` is `agent`), `source: 'built-in' | 'custom'`, `updatedAt`.
+
+- **Global** skills form the workspace library; every agent can use them. **Built-in** ones ship
+  with Koda, are global and read-only.
+- **Agent** skills belong to one agent only.
+- `Agent.skills` holds the agent's own skills (fixtures); `Agent.disabledSkills` lists library skills
+  the agent has switched off. Effective skills = library minus `disabledSkills` + own skills
+  (`effectiveSkills` in `features/agents/lib/skills.ts`).
+- Names are slugs (`a-z`, `0-9`, single dashes, max 48). A library name is unique across all
+  skills; an agent skill's name must differ from the library and from that agent's other skills, so
+  two agents may own skills with the same name.
+- Data: `services.skills.list()` returns built-in, global and every agent's skills. The session
+  store (`useSkillsStore`) holds creates, edits, moves and deletes, and which skill the editor shows.
+- Moves: promote an agent skill to the library, make a library skill specific to one agent (others
+  lose it), move between agents, copy any skill to an agent to customise it (the copy is named
+  `<name>-<agent>` and the agent switches the library version off), duplicate. A move into a name
+  clash is refused with a toast; moves and deletes offer Undo.
+
+### Skill library (`/agents/skills`)
+
+Same catalogue language as Integrations. Header "Skills" with a one-line description; hero title,
+one sentence and the "New skill" primary button; one wide rounded search; filter pills
+**All · Global · By agent · Built-in**. Sections: "Global" (custom library skills), one per agent
+that has its own skills (agent avatar + name as the heading, in team order), then "Built-in". Rows
+are not boxed: a neutral skill tile, title, one line of "When to use", a quiet meta line ("Global ·
+used by 5 agents", "Only Rune", "Built-in · used by every agent") and one action, "Open". Search
+with no match or an empty filter shows a mascot and "New skill". Right panel: library and agent
+skill counts, three steps on how agents use skills, recently edited skills. Palette: "Open skills",
+"New skill".
+
+### Skill editor (right drawer, 580px)
+
+Header: tile, title, meta line. Fields: Title and Name side by side (the name follows the title as a
+slug until edited; validated live after the first save attempt), "When to use" with a hint on
+writing a good trigger line, Instructions (mono textarea that grows, Edit/Preview with the markdown
+renderer, token estimate), "Available to" (SegmentedControl Every agent / One agent + agent
+Combobox with avatars), "Tools it needs" (logo chips + "Add tool" menu, connected apps first),
+Files (list + FileDrop). Footer: `⋯` (Duplicate, Copy to an agent ›, Move to the library or Make
+specific to › / Move to another agent ›, Delete), Cancel, Save / Create skill. Built-in skills
+open read-only (rendered instructions, tools, files) with "Duplicate to customise". Closing with
+unsaved edits asks to discard. Delete confirms and names the agents that lose the skill.
 
 ## Agent Home panel (right panel in a dm)
 

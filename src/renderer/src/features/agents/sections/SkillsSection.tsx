@@ -37,9 +37,7 @@ export function SkillsSection() {
   // The open draft stands in for the saved agent, so counts follow unsaved switches.
   const agents = (list.data ?? []).map((agent) => (agent.id === draft.id ? draft : agent));
   const own = ownSkills(skills, draft.id);
-  const library = librarySkills(skills).sort(
-    (a, b) => Number(a.source === 'built-in') - Number(b.source === 'built-in'),
-  );
+  const library = librarySkills(skills);
   const q = query.trim().toLowerCase();
   const match = (text: string) => text.toLowerCase().includes(q);
   const visible = <T extends { title: string; description: string; name: string }>(items: T[]) =>

@@ -506,7 +506,7 @@
     "enabledCount_zero": "{{count}} de {{total}} ligadas",
     "toggleLabel": "Usar {{title}} em {{name}}",
     "emptyTitle": "{{name}} não tem habilidades próprias",
-    "emptyHint": "Escreva uma para um trabalho que só este agente faz. As da biblioteca abaixo também valem.",
+    "emptyHint": "Escreva uma para um trabalho que só este agente faz.",
     "createHint": "As habilidades da biblioteca vêm ligadas em todo agente novo. Desligue as que ele nunca vai usar.",
     "removeOwn": "Remover {{title}}",
     "templateDescription": "Use quando o trabalho pedir {{title}}. Descreva as situações com suas palavras.",

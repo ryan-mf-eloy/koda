@@ -1,6 +1,5 @@
 import { openArtifact } from '@/features/agents';
 import type { Artifact, MessageAttachment } from '@/domain';
-import { useChat } from '../chat-context';
 import { attachmentArtifact } from './attachment-artifact';
 
 export interface SharedFileRef {
@@ -15,14 +14,7 @@ export interface SharedFileRef {
  * function gives undefined for a file the viewer cannot show.
  */
 export function useOpenFile(files: SharedFileRef[]) {
-  const { conversation } = useChat();
-  const label = conversation.kind === 'channel' ? `#${conversation.title}` : conversation.title;
-  const toArtifact = (file: SharedFileRef) =>
-    attachmentArtifact(
-      file.attachment,
-      { conversationId: conversation.id, label, at: file.at },
-      file.id,
-    );
+  const toArtifact = (file: SharedFileRef) => attachmentArtifact(file.attachment, file.at, file.id);
   return (file: SharedFileRef): (() => void) | undefined => {
     const artifact = toArtifact(file);
     if (!artifact) return undefined;

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Agent } from '@/domain';
 import { Field, Input, Textarea } from '@/design-system/primitives';
+import { slugify } from '../lib/skills';
 import type { SkillFormState } from './use-skill-form';
 import { SkillFilesField } from './SkillFilesField';
 import { SkillInstructionsField } from './SkillInstructionsField';
@@ -36,7 +37,7 @@ export function SkillFormFields({ state, agents }: SkillFormFieldsProps) {
           <Input
             value={form.name}
             onChange={(event) => state.setName(event.target.value)}
-            placeholder="release-notes"
+            placeholder={slugify(t('skills.editor.titlePlaceholder'))}
             spellCheck={false}
             className="font-mono text-xs"
           />

@@ -1,5 +1,6 @@
 import type { Agent, ContextCategory, ContextCategoryId, ContextUsage } from '@/domain';
 import { agents } from './agents';
+import { integrations } from './integrations';
 import { models } from './providers';
 import { conversations } from './workspace';
 
@@ -201,7 +202,7 @@ function generated(agent: Agent, limitTokens: number): ContextUsage {
         tokens,
         count: grants.length,
         items: grants.map((grant, index) => ({
-          name: grant.integrationId,
+          name: integrations.find((i) => i.id === grant.integrationId)?.name ?? grant.integrationId,
           brand: grant.integrationId,
           tokens: Math.max(100, each - index * 400),
         })),

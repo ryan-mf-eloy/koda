@@ -21,8 +21,15 @@ export interface PickerPopoverProps {
   className?: string;
 }
 
+/** Plain "contains" matching on the value and keywords; fuzzy matches read as noise here. */
+function contains(value: string, search: string, keywords?: string[]): number {
+  const q = search.trim().toLowerCase();
+  if (!q) return 1;
+  return [value, ...(keywords ?? [])].some((text) => text.toLowerCase().includes(q)) ? 1 : 0;
+}
+
 const groupHeading =
-  '[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-fg-muted';
+  '[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-1.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-fg-muted';
 
 /**
  * A searchable property menu (Linear-style): search on top, grouped options below. Used by the
@@ -53,7 +60,7 @@ export function PickerPopover({
       sideOffset={4}
       className={cn('w-64 overflow-hidden p-0', className)}
     >
-      <Command loop label={label}>
+      <Command loop label={label} filter={contains}>
         <div className="flex items-center gap-2 border-b border-line px-3">
           <Search strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
           <Command.Input
@@ -64,7 +71,13 @@ export function PickerPopover({
             className="h-control-md min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-faint"
           />
         </div>
-        <Command.List className={cn('max-h-72 overflow-y-auto p-1', groupHeading)}>
+        <Command.List
+          className={cn(
+            'max-h-[min(26rem,calc(var(--radix-popover-content-available-height)-3rem))] overflow-y-auto p-1',
+            groupHeading,
+            '[&_[cmdk-separator]]:-mx-1 [&_[cmdk-separator]]:my-1 [&_[cmdk-separator]]:h-px [&_[cmdk-separator]]:bg-line',
+          )}
+        >
           {emptyText ? (
             <Command.Empty className="px-2 py-4 text-center text-xs text-fg-muted">
               {emptyText}

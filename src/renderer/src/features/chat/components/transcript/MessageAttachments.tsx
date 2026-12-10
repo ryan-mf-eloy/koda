@@ -63,7 +63,7 @@ export function MessageAttachments({ message }: MessageAttachmentsProps) {
                     : t('attachments.openImage', { name: attachment.name })
                 }
                 className={cn(
-                  'group relative cursor-zoom-in overflow-hidden bg-inset',
+                  'group relative cursor-zoom-in overflow-hidden bg-inset ring-1 ring-line',
                   single ? 'rounded-xl' : 'aspect-square rounded-lg',
                 )}
               >

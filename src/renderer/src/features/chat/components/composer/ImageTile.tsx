@@ -18,7 +18,7 @@ export function ImageTile({ attachment, onOpen, onRemove }: ImageTileProps) {
         onClick={onOpen}
         aria-label={t('attachments.openImage', { name: attachment.name })}
         title={attachment.name}
-        className="size-full cursor-zoom-in overflow-hidden rounded-lg bg-inset ring-1 ring-line ring-inset"
+        className="size-full cursor-zoom-in overflow-hidden rounded-lg bg-inset ring-1 ring-line"
       >
         <img
           src={attachment.url}

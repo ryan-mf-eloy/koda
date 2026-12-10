@@ -100,9 +100,11 @@ export function validateSkillForm(
 
 type AgentSkills = Pick<Agent, 'id' | 'disabledSkills'>;
 
-/** Library skills: global ones (custom and built-in). */
+/** Library skills: global ones, the team's first, then built-in. */
 export const librarySkills = (skills: Skill[]): Skill[] =>
-  skills.filter((skill) => skill.scope === 'global');
+  skills
+    .filter((skill) => skill.scope === 'global')
+    .sort((a, b) => Number(a.source === 'built-in') - Number(b.source === 'built-in'));
 
 /** One agent's own skills. */
 export const ownSkills = (skills: Skill[], agentId: string): Skill[] =>

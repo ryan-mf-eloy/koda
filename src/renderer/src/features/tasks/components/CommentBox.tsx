@@ -50,7 +50,7 @@ export function CommentBox({ onSubmit, agents }: CommentBoxProps) {
         autoGrow
         minRows={1}
         maxRows={6}
-        className="border-0 bg-transparent px-1.5 py-1 shadow-none focus-visible:outline-none"
+        className="border-0 bg-transparent px-1.5 py-1 shadow-none hover:border-0 focus-visible:outline-none focus-visible:ring-0 focus-within:ring-0"
       />
       <div className="flex items-center justify-between pl-1.5">
         <span className="text-2xs text-fg-faint">

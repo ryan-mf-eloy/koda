@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Tag } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { useLabelHue } from '../lib/use-labels';
@@ -19,9 +20,12 @@ export function LabelTags({ labels, max = 3, size = 'sm', className }: LabelTags
   return (
     <div className={cn('flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1', className)}>
       {shown.map((label) => (
-        <Tag key={label} size={size} hue={hueOf(label)} className="text-fg-secondary">
-          {label}
-        </Tag>
+        // The space keeps the names apart in the text that screen readers and labels read.
+        <Fragment key={label}>
+          <Tag size={size} hue={hueOf(label)} className="text-fg-secondary">
+            {label}
+          </Tag>{' '}
+        </Fragment>
       ))}
       {rest > 0 ? (
         <Tag size={size} title={labels.slice(max).join(', ')}>

@@ -29,7 +29,7 @@ export function SharedFileRow({ file, onOpen, label }: SharedFileRowProps) {
       className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-hover"
     >
       {file.kind === 'image' && file.url ? (
-        <span className="size-9 shrink-0 overflow-hidden rounded-md bg-inset ring-1 ring-line ring-inset">
+        <span className="size-9 shrink-0 overflow-hidden rounded-md bg-inset ring-1 ring-line">
           <img src={file.url} alt="" className="size-full object-cover" />
         </span>
       ) : (

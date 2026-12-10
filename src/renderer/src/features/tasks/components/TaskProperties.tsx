@@ -138,7 +138,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
           trigger={
             <PropertyButton
               id={id('labels')}
-              aria-label={`${t('fields.labels')}: ${task.labels.join(', ') || t('fields.addLabel')}`}
+              aria-label={`${t('fields.labels')}: ${task.labels.join(' ') || t('fields.addLabel')}`}
               className="h-auto min-h-control-md w-full max-w-80 py-1"
             >
               {task.labels.length > 0 ? (

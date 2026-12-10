@@ -1,5 +1,6 @@
 import type { ContextUsage } from '@/domain';
 import {
+  baselineContext,
   compactThreshold,
   contextState,
   formatPercentShare,
@@ -141,5 +142,14 @@ describe('formatting', () => {
   it('formats shares with one decimal', () => {
     expect(formatPercentShare(29.2)).toBe('29.2%');
     expect(formatPercentShare(0)).toBe('0.0%');
+  });
+});
+
+describe('baselineContext', () => {
+  it('starts from the system prompt and grows with live messages', () => {
+    const base = baselineContext(200_000);
+    expect(summarizeContext(base).used).toBe(7_600);
+    const live = liveContext(base, { baseCount: 0 }, 2);
+    expect(live.categories[0]).toEqual({ id: 'messages', tokens: 2 * TOKENS_PER_MESSAGE });
   });
 });

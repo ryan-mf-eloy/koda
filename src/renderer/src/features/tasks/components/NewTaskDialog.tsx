@@ -216,10 +216,15 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
               onChange={setLabels}
               trigger={
                 <PropertyButton
-                  aria-label={`${t('fields.labels')}: ${labels.join(', ') || t('fields.addLabel')}`}
+                  aria-label={`${t('fields.labels')}: ${labels.join(' ') || t('fields.addLabel')}`}
                 >
                   {labels.length > 0 ? (
-                    <LabelTags labels={labels} max={2} size="md" className="flex-nowrap" />
+                    <LabelTags
+                      labels={labels}
+                      max={labels.length}
+                      size="md"
+                      className="flex-nowrap overflow-hidden"
+                    />
                   ) : (
                     <span className="text-fg-faint">{t('fields.addLabel')}</span>
                   )}

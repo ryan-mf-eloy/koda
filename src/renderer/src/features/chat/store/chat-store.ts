@@ -224,7 +224,9 @@ export const useChatStore = create<ChatState>()((set, get) => {
       attachments: outgoing.attachments?.length ? outgoing.attachments : undefined,
       replyToId: outgoing.replyToId,
     };
-    const notices: Message[] = (outgoing.bringIn ?? []).map((agentId) => ({
+    const joined = get().chats[id]?.joined ?? [];
+    const fresh = [...new Set(outgoing.bringIn ?? [])].filter((agentId) => !joined.includes(agentId));
+    const notices: Message[] = fresh.map((agentId) => ({
       id: uid('notice'),
       conversationId: id,
       author: { kind: 'system' },
@@ -234,10 +236,7 @@ export const useChatStore = create<ChatState>()((set, get) => {
     }));
     patchChat(id, (chat) => ({
       messages: [...chat.messages, message, ...notices],
-      joined: [
-        ...chat.joined,
-        ...(outgoing.bringIn ?? []).filter((agentId) => !chat.joined.includes(agentId)),
-      ],
+      joined: [...chat.joined, ...fresh],
     }));
     startReply(id, script);
   };
