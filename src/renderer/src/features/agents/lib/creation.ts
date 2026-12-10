@@ -122,11 +122,14 @@ export function applyTemplate(
   form: CreationForm,
   template: AgentTemplate,
   seed: SkillSeeder = blankSeeder,
+  takenNames: string[] = [],
 ): CreationForm {
+  // A template saved from an agent often carries that agent's name: leave the name to the user then.
+  const taken = takenNames.some((name) => name.toLowerCase() === template.name.toLowerCase());
   return {
     ...form,
     templateId: template.id,
-    name: template.name,
+    name: taken ? '' : template.name,
     role: template.role,
     description: template.description,
     mascot: { ...template.mascot, seed: `${template.mascot.seed}-${Date.now().toString(36)}` },

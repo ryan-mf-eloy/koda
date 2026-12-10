@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Field, Textarea } from '@/design-system/primitives';
 import { Shimmer } from '@/design-system/motion';
+import { useAgentList } from '../store/use-agents';
 import { useTemplates } from '../store/use-templates';
 import { useSkillSeeder } from './use-skill-seeder';
 import {
@@ -40,6 +41,7 @@ export function StepStart({
   onApplyTemplate,
 }: StepStartProps) {
   const { t } = useTranslation('agents');
+  const agents = useAgentList();
   const templates = useTemplates();
   const seed = useSkillSeeder();
   const timer = useRef<number | undefined>(undefined);
@@ -112,7 +114,14 @@ export function StepStart({
           selectedId={form.templateId}
           disabled={generating}
           onPick={(template) => {
-            onReplace(applyTemplate(form, template, seed));
+            onReplace(
+              applyTemplate(
+                form,
+                template,
+                seed,
+                (agents.data ?? []).map((agent) => agent.name),
+              ),
+            );
             onApplyTemplate();
           }}
         />

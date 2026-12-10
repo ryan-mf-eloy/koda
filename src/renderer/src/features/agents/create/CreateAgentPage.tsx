@@ -56,17 +56,17 @@ export function CreateAgentPage() {
 
   // Pre-fill from ?template= once the templates arrive (adjusting state during render).
   const templateParam = params.get('template');
-  if (templateParam && templateParam !== appliedTemplate && templates.data) {
+  const takenNames = (agents.data ?? []).map((agent) => agent.name);
+  if (templateParam && templateParam !== appliedTemplate && templates.data && agents.data) {
     const template = templates.data.find((item) => item.id === templateParam);
     setAppliedTemplate(templateParam);
     if (template) {
-      setForm((current) => applyTemplate(current, template, seed));
+      setForm((current) => applyTemplate(current, template, seed, takenNames));
       setStep('identity');
       setVisited(new Set(['start', 'identity']));
     }
   }
 
-  const takenNames = (agents.data ?? []).map((agent) => agent.name);
   const errors = showErrors ? validateStep(step, form, takenNames) : {};
   const index = creationSteps.indexOf(step);
 
