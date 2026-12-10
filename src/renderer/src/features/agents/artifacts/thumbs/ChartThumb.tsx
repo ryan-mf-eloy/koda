@@ -1,33 +1,52 @@
-import { chartSeries } from '@/design-system/tokens';
+import { seriesColor } from '@/design-system/charts';
 
-const bars = [
-  [0.3, 0.2, 0.1],
-  [0.35, 0.25, 0.12],
-  [0.4, 0.3, 0.1],
-  [0.32, 0.35, 0.15],
-  [0.45, 0.3, 0.12],
-  [0.15, 0.08, 0.04],
-  [0.1, 0.05, 0.03],
-];
+export interface ChartThumbProps {
+  title: string;
+  labels: string[];
+  series: { name: string; values: number[] }[];
+}
 
-/** A filled stacked bar chart on a baseline. */
-export function ChartThumb() {
+/** The real stacked bars of the chart with its title and legend, on a card. */
+export function ChartThumb({ title, labels, series }: ChartThumbProps) {
+  const totals = labels.map((_, i) => series.reduce((sum, item) => sum + (item.values[i] ?? 0), 0));
+  const max = Math.max(1, ...totals);
   return (
-    <div className="flex h-full w-full items-end gap-[5%] px-[12%] pt-[14%] pb-[12%]">
-      {bars.map((stack, i) => (
-        <div
-          key={i}
-          className="flex h-full flex-1 flex-col-reverse gap-[2px] border-b border-line-strong"
-        >
-          {stack.map((value, j) => (
+    <div
+      className="absolute flex flex-col gap-4 overflow-hidden rounded-xl bg-surface p-8 shadow-md"
+      style={{ left: 56, top: 52, width: 528, height: 400 }}
+    >
+      <span className="truncate text-xl font-semibold tracking-tight text-fg">{title}</span>
+      <span className="flex gap-4 text-sm text-fg-muted">
+        {series.map((item, i) => (
+          <span key={item.name} className="flex items-center gap-1.5">
             <span
-              key={j}
-              className="w-full first:rounded-none last:rounded-t-[3px]"
-              style={{ height: `${value * 100}%`, background: chartSeries[j] }}
+              className="size-2.5 rounded-full"
+              style={{ background: seriesColor(item, i) }}
             />
-          ))}
-        </div>
-      ))}
+            {item.name}
+          </span>
+        ))}
+      </span>
+      <div className="flex min-h-0 flex-1 items-end gap-3 border-b border-line-strong pt-2">
+        {labels.map((label, i) => (
+          <div
+            key={label}
+            className="flex flex-1 flex-col-reverse gap-0.5"
+            style={{ height: `${((totals[i] ?? 0) / max) * 100}%` }}
+          >
+            {series.map((item, j) => (
+              <span
+                key={item.name}
+                className="w-full last:rounded-t-sm"
+                style={{
+                  flexGrow: item.values[i] ?? 0,
+                  background: seriesColor(item, j),
+                }}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

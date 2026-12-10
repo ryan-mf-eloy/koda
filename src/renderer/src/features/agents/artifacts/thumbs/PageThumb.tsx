@@ -1,23 +1,31 @@
-/** A web page: browser bar with an address, a hero with a heading and a button, two cards. */
-export function PageThumb() {
+import type { ArtifactDocBlock } from '@/domain';
+import { DocBlocks } from '../viewer/DocBlocks';
+
+export interface PageThumbProps {
+  url: string;
+  blocks: ArtifactDocBlock[];
+}
+
+/** The page in a small browser window: traffic lights, address, then the page itself. */
+export function PageThumb({ url, blocks }: PageThumbProps) {
   return (
-    <div className="flex h-full items-end justify-center px-[10%] pt-[10%]">
-      <div className="flex h-full w-full flex-col overflow-hidden rounded-t-[6%] border border-b-0 border-line bg-raised shadow-sm">
-        <div className="flex h-[14%] shrink-0 items-center gap-[3%] border-b border-line bg-inset px-[5%]">
-          {[0, 1, 2].map((i) => (
-            <span key={i} className="aspect-square h-[30%] rounded-full bg-fg-faint" />
-          ))}
-          <span className="ml-[4%] h-[40%] flex-1 rounded-full bg-surface" />
-        </div>
-        <div className="flex flex-1 flex-col items-center justify-center gap-[7%] p-[8%]">
-          <span className="h-[9%] w-3/5 rounded-full bg-fg-secondary" />
-          <span className="h-[6%] w-2/5 rounded-full bg-fg-faint" />
-          <span className="h-[12%] w-1/4 rounded-full bg-info" />
-          <div className="mt-[4%] grid h-[30%] w-full grid-cols-2 gap-[6%]">
-            <span className="rounded-[8%] bg-inset" />
-            <span className="rounded-[8%] bg-inset" />
-          </div>
-        </div>
+    <div
+      data-theme="light"
+      className="absolute flex flex-col overflow-hidden rounded-lg bg-raised shadow-md"
+      style={{ left: 56, top: 52, width: 528, height: 480 }}
+    >
+      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line bg-inset px-4">
+        <span className="flex gap-1.5">
+          <span className="size-2.5 rounded-full bg-fg-faint" />
+          <span className="size-2.5 rounded-full bg-fg-faint" />
+          <span className="size-2.5 rounded-full bg-fg-faint" />
+        </span>
+        <span className="flex h-6 min-w-0 flex-1 items-center justify-center truncate rounded-md bg-surface px-3 text-xs text-fg-muted">
+          {url.replace(/^https?:\/\//, '')}
+        </span>
+      </div>
+      <div className="flex flex-col items-center px-12 pt-14 text-center">
+        <DocBlocks blocks={blocks} className="items-center [&_ol]:text-left" />
       </div>
     </div>
   );

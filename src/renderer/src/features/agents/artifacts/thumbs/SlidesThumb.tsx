@@ -1,24 +1,32 @@
-/** A 16:9 slide with a title and bullets, and the next slides as a filmstrip. */
-export function SlidesThumb() {
+import { hueColor } from '@/design-system/mascots';
+import { artifactTypeHues } from '../thumbnail';
+
+export interface SlidesThumbProps {
+  slide: { title: string; bullets: string[] } | undefined;
+}
+
+/** The deck's first slide at 16:9: its title, a short rule and the opening points. */
+export function SlidesThumb({ slide }: SlidesThumbProps) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-[6%] p-[10%]">
-      <div className="flex aspect-video w-full flex-col justify-center gap-[8%] rounded-[4%] border border-line bg-raised px-[10%] shadow-sm">
-        <div className="h-[11%] w-3/5 rounded-full bg-warning" />
-        {[0.8, 0.65, 0.7].map((width, i) => (
-          <div key={i} className="flex h-[6%] items-center gap-[4%]">
-            <span className="aspect-square h-full rounded-full bg-fg-muted" />
-            <span
-              className="h-full rounded-full bg-fg-faint"
-              style={{ width: `${width * 100}%` }}
-            />
-          </div>
+    <div
+      data-theme="light"
+      className="absolute flex aspect-video flex-col justify-center gap-5 overflow-hidden rounded-md bg-raised px-12 shadow-lg"
+      style={{ left: 56, top: 92, width: 528 }}
+    >
+      <span
+        className="h-1.5 w-14 rounded-full"
+        style={{ background: hueColor(artifactTypeHues.slides, { l: 0.66, c: 0.16 }) }}
+      />
+      <span className="line-clamp-2 text-4xl leading-tight font-semibold tracking-tight text-fg">
+        {slide?.title}
+      </span>
+      <span className="flex flex-col gap-1.5 text-lg text-fg-secondary">
+        {slide?.bullets.slice(0, 3).map((bullet) => (
+          <span key={bullet} className="truncate">
+            {bullet}
+          </span>
         ))}
-      </div>
-      <div className="grid w-full grid-cols-4 gap-[4%]">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="aspect-video rounded-[8%] border border-line bg-raised" />
-        ))}
-      </div>
+      </span>
     </div>
   );
 }

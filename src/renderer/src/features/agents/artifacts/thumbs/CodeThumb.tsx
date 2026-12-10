@@ -1,66 +1,38 @@
-const lines: { indent: number; parts: [string, number][] }[] = [
-  {
-    indent: 0,
-    parts: [
-      ['bg-ai', 18],
-      ['bg-fg-muted', 30],
-      ['bg-success', 34],
-    ],
-  },
-  {
-    indent: 0,
-    parts: [
-      ['bg-ai', 18],
-      ['bg-fg-muted', 22],
-      ['bg-success', 40],
-    ],
-  },
-  { indent: 0, parts: [] },
-  { indent: 0, parts: [['bg-fg-faint', 70]] },
-  {
-    indent: 0,
-    parts: [
-      ['bg-ai', 14],
-      ['bg-info', 22],
-      ['bg-fg-muted', 26],
-    ],
-  },
-  {
-    indent: 1,
-    parts: [
-      ['bg-fg-muted', 18],
-      ['bg-success', 30],
-    ],
-  },
-  {
-    indent: 1,
-    parts: [
-      ['bg-fg-muted', 26],
-      ['bg-info', 16],
-    ],
-  },
-  { indent: 0, parts: [['bg-fg-muted', 10]] },
-];
+import { codeTokenColors } from '../viewer/code-colors';
+import { highlightLine } from '../viewer/highlight';
 
-/** Code: indented lines of coloured tokens on the editor background. */
-export function CodeThumb() {
+export interface CodeThumbProps {
+  name: string;
+  code: string;
+}
+
+/** The first lines of the file, highlighted, with a gutter, in an editor pane. */
+export function CodeThumb({ name, code }: CodeThumbProps) {
+  const lines = code.split('\n');
   return (
-    <div className="flex h-full w-full flex-col justify-center gap-[5%] bg-canvas p-[10%]">
-      {lines.map((line, i) => (
-        <div
-          key={i}
-          className="flex h-[5%] items-center gap-[3%]"
-          style={{ paddingLeft: `${line.indent * 10}%` }}
-        >
-          {line.parts.map(([color, width], j) => (
-            <span
-              key={j}
-              className={`h-full rounded-full ${color}`}
-              style={{ width: `${width}%` }}
-            />
-          ))}
-        </div>
-      ))}
+    <div
+      className="absolute flex flex-col overflow-hidden rounded-tl-xl bg-canvas shadow-md"
+      style={{ left: 56, top: 52, width: 640, height: 480 }}
+    >
+      <div className="flex h-10 shrink-0 items-end border-b border-line px-3">
+        <span className="rounded-t-md border-x border-t border-line bg-surface px-3 py-1.5 text-sm text-fg-secondary">
+          {name}
+        </span>
+      </div>
+      <pre className="py-3 font-mono text-sm leading-6">
+        {lines.map((line, i) => (
+          <span key={i} className="flex">
+            <span className="w-11 shrink-0 pr-3 text-right text-fg-faint tabular">{i + 1}</span>
+            <span className="whitespace-pre">
+              {highlightLine(line).map((token, j) => (
+                <span key={j} className={codeTokenColors[token.kind]}>
+                  {token.text}
+                </span>
+              ))}
+            </span>
+          </span>
+        ))}
+      </pre>
     </div>
   );
 }

@@ -1,15 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { highlightLine, type CodeToken } from './highlight';
+import { codeTokenColors } from './code-colors';
+import { highlightLine } from './highlight';
 import { ViewerBar } from './ViewerBar';
-
-const colors: Record<CodeToken['kind'], string> = {
-  keyword: 'text-ai',
-  string: 'text-success',
-  comment: 'text-fg-muted italic',
-  number: 'text-warning',
-  type: 'text-info',
-  plain: 'text-fg',
-};
 
 export interface CodeViewProps {
   code: string;
@@ -39,7 +31,7 @@ export function CodeView({ code, language }: CodeViewProps) {
               </span>
               <span className="pr-6 whitespace-pre">
                 {highlightLine(line).map((token, j) => (
-                  <span key={j} className={colors[token.kind]}>
+                  <span key={j} className={codeTokenColors[token.kind]}>
                     {token.text}
                   </span>
                 ))}
