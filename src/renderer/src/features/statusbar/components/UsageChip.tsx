@@ -8,7 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import { usePreferences } from '@/shared/preferences';
 import type { UsageLevel } from '../lib/overflow';
 import { byTightest, CRITICAL_AT, displayRatio, usageTone, WARN_AT } from '../lib/usage';
-import { StatusItem } from './StatusItem';
+import { Hidden, StatusItem } from './StatusItem';
 import { UsagePopover } from './UsagePopover';
 import { useUsageLabel } from '@/features/providers';
 
@@ -47,19 +47,13 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
     <StatusItem
       measure={measure}
       tone={tone}
-      label={`${t('usage.chip', { provider: provider.name })}: ${windows
-        .map((w) =>
-          [formatPercent(displayRatio(w.used, mode)), showReset && resetIn(w)]
-            .filter(Boolean)
-            .join(' '),
-        )
-        .join(' · ')}`}
       description={provider.usage
         .map((w) => `${usageLabel(w)} ${formatPercent(displayRatio(w.used, mode))}`)
         .join(', ')}
       popover={<UsagePopover provider={provider} />}
     >
       <ProviderIcon brand={provider.brand} size={14} label={null} />
+      {measure ? null : <Hidden>{t('usage.chip', { provider: provider.name })}: </Hidden>}
       {level === 'full' && tightest ? (
         <Meter
           value={tightest.used}
@@ -71,7 +65,7 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
       <span className="flex items-center gap-1.5 tabular">
         {windows.map((window, index) => (
           <Fragment key={window.id}>
-            {index > 0 ? <span className="opacity-50">·</span> : null}
+            {index > 0 ? <span className="opacity-50"> · </span> : null}
             <span className="flex items-center gap-1">
               {measure ? (
                 <span className={cn('tabular', toneText[tone])}>
@@ -83,7 +77,7 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
                   format={percent}
                   className={toneText[tone]}
                 />
-              )}
+              )}{' '}
               {showReset ? <span>{resetIn(window)}</span> : null}
             </span>
           </Fragment>

@@ -59,7 +59,8 @@
       "needsYou_other": "{{count}} precisam de você",
       "failed_one": "{{count}} falhou",
       "failed_other": "{{count}} falharam",
-      "working": "{{count}} trabalhando"
+      "working_one": "{{count}} ativo",
+      "working_other": "{{count}} ativos"
     },
     "mood": {
       "waiting": "Precisa de você",

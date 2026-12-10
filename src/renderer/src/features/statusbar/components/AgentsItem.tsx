@@ -49,7 +49,6 @@ export function AgentsItem({ running, measure }: AgentsItemProps) {
   return (
     <StatusItem
       measure={measure}
-      label={t('agents.label', { count })}
       popover={
         <PopoverSection title={t('agents.title')} className="flex flex-col gap-1 px-1.5 pb-1.5">
           {count === 0 ? (

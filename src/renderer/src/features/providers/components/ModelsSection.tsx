@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { Button, toast } from '@/design-system/primitives';
+import { useTimeouts } from '@/shared/hooks/use-timeouts';
 import { cn } from '@/shared/lib/cn';
 import { enabledCount } from '../lib/models';
 import { ModelRow } from './ModelRow';
@@ -17,11 +18,12 @@ const REFRESH_MS = 800;
 export function ModelsSection({ provider }: ModelsSectionProps) {
   const { t } = useTranslation('providers');
   const [refreshing, setRefreshing] = useState(false);
+  const { later } = useTimeouts();
   const usable = provider.status === 'connected';
 
   const refresh = () => {
     setRefreshing(true);
-    window.setTimeout(() => {
+    later(() => {
       setRefreshing(false);
       toast({ title: t('toast.modelsUpToDate', { name: provider.name }) });
     }, REFRESH_MS);

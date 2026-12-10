@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SegmentedControl } from '@/design-system/primitives';
+import { SegmentedControl, useField } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { formatTokens } from '@/shared/lib/format';
 import { estimateTokens } from '../lib/tokens';
@@ -27,12 +27,15 @@ export function InstructionsEditor({
 }: InstructionsEditorProps) {
   const { t, i18n } = useTranslation('agents');
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
+  // Inside a `Field`: its label points here and its error message describes the textarea.
+  const field = useField();
+  const isInvalid = invalid || Boolean(field?.invalid);
 
   return (
     <div
       className={cn(
         'flex flex-col overflow-hidden rounded-lg border bg-surface transition-colors duration-(--duration-fast)',
-        invalid ? 'border-danger-line' : 'border-line focus-within:border-line-strong',
+        isInvalid ? 'border-danger-line' : 'border-line focus-within:border-line-strong',
       )}
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-2">
@@ -55,12 +58,13 @@ export function InstructionsEditor({
       <div className={cn('relative', minHeightClassName)}>
         {mode === 'edit' ? (
           <textarea
-            id={id}
+            id={id ?? field?.id}
             value={value}
             onChange={(event) => onChange(event.target.value)}
             spellCheck={false}
             aria-label={t('instructions.title')}
-            aria-invalid={invalid || undefined}
+            aria-invalid={isInvalid || undefined}
+            aria-describedby={field?.describedBy}
             placeholder={t('instructions.placeholder')}
             className="absolute inset-0 size-full resize-none bg-transparent px-4 py-3 font-mono text-xs leading-5 text-fg outline-none placeholder:text-fg-faint"
           />

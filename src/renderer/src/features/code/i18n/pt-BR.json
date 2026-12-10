@@ -248,7 +248,8 @@
     "defaultChanges": "Por favor, resolva os comentários acima.",
     "askJuno": "Pedir revisão à Juno",
     "askJunoHint": "A Juno revisa pull requests em busca de bugs, mudanças arriscadas e testes faltando.",
-    "askedJuno": "A Juno está revisando este pull request"
+    "askedJuno": "A Juno está revisando este pull request",
+    "codeAt": "Código em {{path}}:{{line}}"
   },
   "checks": {
     "summary": "{{passed}} passaram · {{failed}} falharam · {{running}} rodando",

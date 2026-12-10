@@ -136,20 +136,8 @@
     "skipHint": "Não entrega resultado quando não há novidade desde a última execução.",
     "unsaved": "Alterações não salvas",
     "save": "Salvar alterações",
-    "modelSearch": "Buscar modelos",
-    "modelEmpty": "Nenhum modelo encontrado",
     "modelInheritHint": "Usa o modelo definido no agente",
-    "modelPick": "Escolha um modelo",
-    "modelContext": "Contexto {{tokens}}",
-    "modelPrice": "{{input}}/{{output}} por 1M",
-    "modelOffline": "Não conectado",
-    "modelInheritNamed": "{{agent}} usa {{model}}",
-    "tier": {
-      "flagship": "Topo de linha",
-      "balanced": "Equilibrado",
-      "fast": "Rápido",
-      "local": "Local"
-    }
+    "modelInheritNamed": "{{agent}} usa {{model}}"
   },
   "detail": {
     "back": "Automações",
@@ -174,7 +162,10 @@
       "pull_request_opened": "Pull request aberto",
       "pull_request_review_requested": "Revisão solicitada",
       "workflow_run_failed": "CI falha na main",
-      "release_published": "Release publicada"
+      "release_published": "Release publicada",
+      "issue_opened": "Nova issue no GitHub",
+      "check_suite_failed": "Verificação falha na main",
+      "release_created": "Nova release"
     },
     "linear": {
       "issue_created": "Nova issue no Linear",

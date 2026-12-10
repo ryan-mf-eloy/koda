@@ -122,7 +122,7 @@ export function AutomationDetailPage() {
       </PageBody>
       <RightPanelContent>
         <AutomationSummary automation={automation} agents={agents} />
-        <AutomationsSidePanel automations={automations} />
+        <AutomationsSidePanel automations={[automation]} single />
       </RightPanelContent>
     </Page>
   );

@@ -13,12 +13,14 @@ export interface KnowledgeRowProps {
   onRemove: () => void;
   /** Shown for failed items; omit to hide the retry button. */
   onRetry?: () => void;
+  /** A new item finished indexing: store it as indexed. */
+  onIndexed?: () => void;
 }
 
 /** One file, link or connected source: icon, name, where it comes from, size and status. */
-export function KnowledgeRow({ item: stored, onRemove, onRetry }: KnowledgeRowProps) {
+export function KnowledgeRow({ item: stored, onRemove, onRetry, onIndexed }: KnowledgeRowProps) {
   const { t } = useTranslation('agents');
-  const item = useIndexing(stored);
+  const item = useIndexing(stored, onIndexed);
   const { source } = item;
 
   return (

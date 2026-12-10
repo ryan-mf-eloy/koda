@@ -19,7 +19,7 @@
 .km .km-ground,
 .km .km-shadow,
 .km .km-fringe,
-.km .km-sparkle,
+.km .km-pop,
 .km .km-badge,
 .km .km-z,
 .km .km-ember,
@@ -36,7 +36,7 @@
 
 .km .km-ground,
 .km .km-shadow,
-.km .km-sparkle,
+.km .km-pop,
 .km .km-badge,
 .km .km-ember {
   transform-origin: 50% 50%;
@@ -56,7 +56,7 @@
 .km[data-mood='waiting'] .km-body {
   transform: rotate(-3deg);
 }
-.km[data-animate='false'] .km-sparkle {
+.km[data-animate='false'] .km-pop {
   opacity: 0.9;
 }
 .km[data-animate='false'] .km-smoke {
@@ -105,8 +105,8 @@
     animation: km-breathe 1.44s var(--ease-in-out) infinite;
   }
 
-  & .km-sparkle {
-    animation: km-twinkle 2.4s var(--ease-in-out) infinite;
+  & .km-pop {
+    animation: km-confetti 2.4s var(--ease-out) infinite;
   }
   & .km-badge {
     animation: km-pulse 1.8s var(--ease-in-out) infinite;
@@ -327,19 +327,23 @@
   }
 }
 
-@keyframes km-twinkle {
+/* Success: a small ring pops open and three confetti flecks fly out, then fade. */
+@keyframes km-confetti {
   0%,
   100% {
-    transform: scale(0.3) rotate(0deg);
+    transform: scale(0.4);
     opacity: 0;
   }
-  30% {
-    transform: scale(1.1) rotate(30deg);
+  12% {
     opacity: 1;
   }
-  60% {
-    transform: scale(0.8) rotate(60deg);
-    opacity: 0.7;
+  45% {
+    transform: scale(1.15);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(1.3);
+    opacity: 0;
   }
 }
 

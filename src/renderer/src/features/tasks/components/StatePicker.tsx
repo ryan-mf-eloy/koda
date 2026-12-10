@@ -19,8 +19,10 @@ export interface StatePickerProps {
 }
 
 /**
- * Searchable status menu: the team's states grouped by kind (a quiet heading when a kind holds
- * more than one state), each with its glyph, and a check on the current one. Number keys 1–9 pick a state while the search is empty.
+ * Searchable status menu: the team's states grouped by kind, every group set off by the same
+ * hairline and none headed (most kinds hold one state, whose name would just repeat the heading;
+ * the glyph already shows the kind, and searching by kind name still works). Each state has its
+ * glyph and a check on the current one. Number keys 1–9 pick a state while the search is empty.
  */
 export function StatePicker({ value, onChange, trigger, align }: StatePickerProps) {
   const { t } = useTranslation('tasks');
@@ -58,7 +60,6 @@ export function StatePicker({ value, onChange, trigger, align }: StatePickerProp
         return (
           <Command.Group
             key={category}
-            heading={group.length > 1 ? t(`kind.${category}`) : undefined}
             // A hairline between kinds; while searching the list is short enough without it.
             className={first || query ? undefined : '-mx-1 mt-1 border-t border-line px-1 pt-1'}
           >

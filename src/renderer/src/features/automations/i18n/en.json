@@ -136,20 +136,8 @@
     "skipHint": "Don't deliver a result when there's nothing new since the last run.",
     "unsaved": "Unsaved changes",
     "save": "Save changes",
-    "modelSearch": "Search models",
-    "modelEmpty": "No models match",
     "modelInheritHint": "Uses the model set on the agent",
-    "modelPick": "Choose a model",
-    "modelContext": "{{tokens}} context",
-    "modelPrice": "{{input}} / {{output}} per 1M",
-    "modelOffline": "Not connected",
-    "modelInheritNamed": "{{agent}} uses {{model}}",
-    "tier": {
-      "flagship": "Flagship",
-      "balanced": "Balanced",
-      "fast": "Fast",
-      "local": "Local"
-    }
+    "modelInheritNamed": "{{agent}} uses {{model}}"
   },
   "detail": {
     "back": "Automations",
@@ -174,7 +162,10 @@
       "pull_request_opened": "Pull request opened",
       "pull_request_review_requested": "Review requested",
       "workflow_run_failed": "CI fails on main",
-      "release_published": "Release published"
+      "release_published": "Release published",
+      "issue_opened": "New GitHub issue",
+      "check_suite_failed": "Check fails on main",
+      "release_created": "New release"
     },
     "linear": {
       "issue_created": "New Linear issue",

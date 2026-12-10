@@ -1,6 +1,6 @@
 import type { ReasoningEffort } from '@/domain';
 import { EffortPill } from '@/design-system/primitives';
-import { useEffortLabels } from './use-effort-labels';
+import { useEffortLabels } from '@/shared/models';
 
 export interface AgentEffortPillProps {
   effort: ReasoningEffort;

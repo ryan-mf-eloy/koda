@@ -2,7 +2,7 @@ import { MemoryStick } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatBytes, formatPercent } from '@/shared/lib/format';
 import { PopoverSection } from './PopoverSection';
-import { StatusItem } from './StatusItem';
+import { Hidden, StatusItem } from './StatusItem';
 
 export interface MemoryItemProps {
   bytes: number;
@@ -27,7 +27,6 @@ export function MemoryItem({ bytes, measure }: MemoryItemProps) {
     <StatusItem
       measure={measure}
       align="end"
-      label={t('memory.label', { value })}
       popover={
         <PopoverSection
           title={t('memory.title')}
@@ -60,6 +59,7 @@ export function MemoryItem({ bytes, measure }: MemoryItemProps) {
       }
     >
       <MemoryStick strokeWidth={1.75} />
+      {measure ? null : <Hidden>{t('memory.title')} </Hidden>}
       <span className="tabular">{value}</span>
     </StatusItem>
   );

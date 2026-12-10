@@ -5,7 +5,7 @@ import type { Agent, Provider } from '@/domain';
 import { Collapsible, Field, ModelSelect, Select, Switch } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import type { AutomationDraft } from '../lib/draft';
-import { useModelSelectLabels } from './use-model-select-labels';
+import { useModelSelectLabels } from '@/shared/models';
 
 type AdvancedValue = Pick<AutomationDraft, 'modelId' | 'maxMinutes' | 'skipIfUnchanged'>;
 

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TerminalSession } from '@/domain';
 import { StatusDot } from '@/design-system/primitives';
 import { PopoverSection } from './PopoverSection';
-import { StatusItem } from './StatusItem';
+import { Hidden, StatusItem } from './StatusItem';
 
 export interface TerminalsItemProps {
   count: number;
@@ -19,7 +19,6 @@ export function TerminalsItem({ count, terminals, measure }: TerminalsItemProps)
     <StatusItem
       measure={measure}
       align="end"
-      label={t('terminals.label', { count })}
       popover={
         <PopoverSection title={t('terminals.title')} className="flex flex-col gap-1">
           {terminals.length === 0 ? (
@@ -45,6 +44,7 @@ export function TerminalsItem({ count, terminals, measure }: TerminalsItemProps)
     >
       <SquareTerminal strokeWidth={1.75} />
       <span className="tabular">{count}</span>
+      {measure ? null : <Hidden> {t('terminals.unit', { count })}</Hidden>}
     </StatusItem>
   );
 }

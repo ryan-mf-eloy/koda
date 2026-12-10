@@ -15,6 +15,22 @@
 @custom-variant light (&:where([data-theme='light'], [data-theme='light'] *));
 @custom-variant mac (&:where([data-platform='mac'], [data-platform='mac'] *));
 @custom-variant win (&:where([data-platform='win'], [data-platform='win'] *));
+/* `motion-reduce:` / `motion-safe:` also follow the in-app "Reduce motion" preference. */
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  &:where([data-motion='reduced'], [data-motion='reduced'] *) {
+    @slot;
+  }
+}
+@custom-variant motion-safe {
+  @media (prefers-reduced-motion: no-preference) {
+    &:not(:where([data-motion='reduced'], [data-motion='reduced'] *)) {
+      @slot;
+    }
+  }
+}
 
 :root,
 [data-theme='dark'] {

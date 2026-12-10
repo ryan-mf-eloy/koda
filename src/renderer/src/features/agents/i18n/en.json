@@ -249,11 +249,11 @@
   },
   "identity": {
     "name": "Name",
-    "namePlaceholder": "Nova",
+    "namePlaceholder": "e.g. Iris",
     "role": "Role",
-    "rolePlaceholder": "Team lead",
+    "rolePlaceholder": "e.g. Release manager",
     "description": "Description",
-    "descriptionPlaceholder": "Breaks big asks into tasks and keeps you posted.",
+    "descriptionPlaceholder": "e.g. Breaks big asks into tasks and keeps you posted.",
     "descriptionHint": "One sentence. Shown on cards and when someone mentions the agent.",
     "look": "Look",
     "surprise": "Surprise me"
@@ -298,31 +298,18 @@
   },
   "model": {
     "model": "Model",
-    "tiers": {
-      "flagship": "Flagship",
-      "balanced": "Balanced",
-      "fast": "Fast",
-      "local": "Local"
-    },
-    "contextWindow": "{{value}} context",
-    "price": "{{input}} / {{output}} per M",
-    "free": "Runs locally · free",
     "effort": "Reasoning effort",
     "efforts": {
       "low": {
-        "label": "Low",
         "description": "Answers quickly with little deliberation. Best for routine, well-defined work."
       },
       "medium": {
-        "label": "Medium",
         "description": "Thinks before acting on anything non-trivial. A good default for most agents."
       },
       "high": {
-        "label": "High",
         "description": "Plans carefully and double-checks its work. Slower and uses more tokens."
       },
       "max": {
-        "label": "Max",
         "description": "Explores alternatives before committing. For hard problems where quality beats speed."
       }
     },
@@ -337,13 +324,7 @@
     "precise": "Precise",
     "creative": "Creative",
     "maxOutput": "Max output",
-    "maxOutputHint": "Upper bound for a single reply.",
-    "placeholder": "Choose a model",
-    "search": "Search models",
-    "empty": "No models match",
-    "offline": "Not connected",
-    "faster": "Faster",
-    "smarter": "Smarter"
+    "maxOutputHint": "Upper bound for a single reply."
   },
   "memory": {
     "enabled": "Memory",

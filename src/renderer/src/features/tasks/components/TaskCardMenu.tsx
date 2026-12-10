@@ -75,7 +75,6 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
             return (
               <div key={category} role="presentation">
                 {states[0]?.category === category ? null : <MenuSeparator />}
-                {group.length > 1 ? <MenuLabel>{t(`kind.${category}`)}</MenuLabel> : null}
                 {group.map((state) => (
                   <MenuRadioItem
                     key={state.id}

@@ -150,7 +150,6 @@
       }
     },
     "modelFor": "Model for {{role}}",
-    "searchModels": "Search models…",
     "estimate": "≈ {{price}} per 1M tokens (3:1 in/out)",
     "estimateFree": "Free · runs locally",
     "fallback": "Fallback when a limit is reached",
@@ -158,14 +157,7 @@
     "effort": "Reasoning effort by default",
     "effortHint": "Higher effort thinks longer and costs more.",
     "behaviour": "When something goes wrong",
-    "fallbackModel": "Fallback model",
-    "pickModel": "Choose a model",
-    "modelContext": "{{tokens}} context",
-    "modelPrice": "{{input}} / {{output}} per 1M",
-    "offline": "Not connected",
-    "noModels": "No models match",
-    "faster": "Faster",
-    "smarter": "Smarter"
+    "fallbackModel": "Fallback model"
   },
   "add": {
     "title": "Add provider",

@@ -7,12 +7,17 @@ import { RunStatusGlyph } from './RunStatusGlyph';
 
 export interface AutomationsSidePanelProps {
   automations: Automation[];
+  /**
+   * The detail page of one automation: `automations` holds only that one, failure rows show
+   * the run's own summary and don't navigate.
+   */
+  single?: boolean;
 }
 
 const WEEK = 7 * 24 * 3600 * 1000;
 
 /** Right panel: this week's spend and the latest failures to look at. */
-export function AutomationsSidePanel({ automations }: AutomationsSidePanelProps) {
+export function AutomationsSidePanel({ automations, single = false }: AutomationsSidePanelProps) {
   const { t, i18n } = useTranslation('automations');
   const navigate = useNavigate();
   const since = new Date().getTime() - WEEK;
@@ -61,10 +66,10 @@ export function AutomationsSidePanel({ automations }: AutomationsSidePanelProps)
               key={run.id}
               size="lg"
               leading={<RunStatusGlyph status="failed" />}
-              title={automation.name}
-              subtitle={run.summary}
+              title={single ? run.summary : automation.name}
+              subtitle={single ? undefined : run.summary}
               meta={formatRelative(run.startedAt, new Date(), i18n.language)}
-              onClick={() => navigate(`/automations/${automation.id}`)}
+              onClick={single ? undefined : () => navigate(`/automations/${automation.id}`)}
             />
           ))
         )}

@@ -6,6 +6,7 @@ import { services, useResource } from '@/services';
 import { useAutomationsStore } from '../store/automations-store';
 import { PromptText } from './PromptText';
 import { useAgentSkills } from './use-agent-skills';
+import { useEffortLabels } from '@/shared/models';
 
 export interface AutomationSummaryProps {
   automation: Automation;
@@ -17,6 +18,7 @@ export function AutomationSummary({ automation, agents }: AutomationSummaryProps
   const { t } = useTranslation('automations');
   const agent = agents.find((item) => item.id === automation.agentId);
   const skills = useAgentSkills(agent);
+  const effortLabels = useEffortLabels();
   const override = useAutomationsStore((state) => state.extras[automation.id]?.modelId);
   const providers = useResource(() => services.providers.list(), []);
   const modelId = override || agent?.modelId;
@@ -60,7 +62,7 @@ export function AutomationSummary({ automation, agents }: AutomationSummaryProps
             {
               label: t('panel.effort'),
               value: agent ? (
-                <EffortPill effort={agent.effort} label={t(`common:effort.${agent.effort}`)} />
+                <EffortPill effort={agent.effort} label={effortLabels[agent.effort]} />
               ) : (
                 '—'
               ),

@@ -725,7 +725,7 @@
     "local": "Neste computador",
     "remote": "Servidores MCP remotos"
   },
-  "viewAll": "Ver tudo",
+  "viewAll": "Ver todos",
   "viewAllLabel": "Ver todos os {{count}} em {{section}}",
   "row": {
     "expired": "{{account}} precisa entrar de novo",

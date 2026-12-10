@@ -39,7 +39,7 @@ export function SyncItem({ initial, measure }: SyncItemProps) {
     <StatusItem
       measure={measure}
       align="end"
-      label={t('sync.label', { state: label })}
+      iconLabel={t('sync.label', { state: label })}
       popover={
         <PopoverSection
           title={t('sync.title')}

@@ -3,9 +3,11 @@ import {
   advanceIndexing,
   connectedSources,
   fileItem,
+  forgetFresh,
   isFresh,
   linkItem,
   normalizeUrl,
+  reindex,
   sourceItem,
 } from './knowledge';
 
@@ -54,5 +56,14 @@ describe('knowledge items', () => {
     expect(advanceIndexing(step, 0.1)).toMatchObject({ status: 'indexed', progress: undefined });
     const failed = { ...item, status: 'failed' as const };
     expect(advanceIndexing(failed, 0.5)).toBe(failed);
+  });
+
+  it('sends a failed item back to indexing and forgets ids it no longer simulates', () => {
+    const item = linkItem('https://b.dev', now);
+    forgetFresh(item.id);
+    expect(isFresh(item.id)).toBe(false);
+    const retried = reindex({ ...item, status: 'failed' });
+    expect(retried).toMatchObject({ status: 'indexing', progress: 0.05 });
+    expect(isFresh(item.id)).toBe(true);
   });
 });

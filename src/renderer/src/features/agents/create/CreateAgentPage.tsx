@@ -28,6 +28,7 @@ import { CreateStepBody } from './CreateStepBody';
 import { CreateSuccess } from './CreateSuccess';
 import { useCreateAgent } from './use-create-agent';
 import { useCreationReactions } from './use-creation-reactions';
+import { useRevealInvalid } from './use-reveal-invalid';
 import { useSkillSeeder } from './use-skill-seeder';
 
 export function CreateAgentPage() {
@@ -49,6 +50,9 @@ export function CreateAgentPage() {
   const [fresh, setFresh] = useState(false);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
+  const revealInvalid = useRevealInvalid({ root: fields, viewport, footer });
   const { create, created } = useCreateAgent();
   const seed = useSkillSeeder();
   const { reaction, signal } = useCreationReactions(form);
@@ -80,19 +84,27 @@ export function CreateAgentPage() {
   };
 
   const next = () => {
-    if (Object.keys(validateStep(step, form, takenNames)).length > 0) {
-      setShowErrors(true);
-      signal('invalid');
-      return;
-    }
     if (step === 'review') {
+      // Something earlier is missing: open that step with its errors showing.
       const invalid = firstInvalidStep(form, takenNames);
-      if (invalid) return goTo(invalid);
+      if (invalid) {
+        goTo(invalid);
+        setShowErrors(true);
+        signal('invalid');
+        revealInvalid();
+        return;
+      }
       create(
         form,
         (agents.data ?? []).map((agent) => agent.id),
         { saveAsTemplate },
       );
+      return;
+    }
+    if (Object.keys(validateStep(step, form, takenNames)).length > 0) {
+      setShowErrors(true);
+      signal('invalid');
+      revealInvalid();
       return;
     }
     goTo(creationSteps[index + 1]!);
@@ -120,7 +132,7 @@ export function CreateAgentPage() {
           steps={creationSteps.map((id) => ({ id, label: t(`create.steps.${id}`) }))}
         />
         <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex w-full max-w-[560px] min-w-0 flex-col gap-8">
+          <div ref={fields} className="flex w-full max-w-[560px] min-w-0 flex-col gap-8">
             <CreateStepBody
               step={step}
               form={form}
@@ -137,7 +149,9 @@ export function CreateAgentPage() {
               saveAsTemplate={saveAsTemplate}
               onSaveAsTemplateChange={setSaveAsTemplate}
             />
-            <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t border-line bg-canvas py-4">
+            <div
+              ref={footer}
+              className="sticky bottom-0 z-10 flex items-center gap-2 border-t border-line bg-canvas py-4">
               {index > 0 ? (
                 <Button
                   variant="ghost"

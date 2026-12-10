@@ -102,7 +102,7 @@
       "outline": {
         "identity": "Nome e visual",
         "brain": "Modelo e instruções",
-        "abilities": "Ferramentas, skills e conhecimento"
+        "abilities": "Ferramentas, habilidades e conhecimento"
       },
       "noTemplates": "Os templates que você salvar a partir de um agente aparecem aqui.",
       "browseTemplates": "Abrir templates",
@@ -249,11 +249,11 @@
   },
   "identity": {
     "name": "Nome",
-    "namePlaceholder": "Nova",
+    "namePlaceholder": "ex.: Iris",
     "role": "Função",
-    "rolePlaceholder": "Líder da equipe",
+    "rolePlaceholder": "ex.: Gerente de releases",
     "description": "Descrição",
-    "descriptionPlaceholder": "Quebra pedidos grandes em tarefas e mantém você informado.",
+    "descriptionPlaceholder": "ex.: Quebra pedidos grandes em tarefas e mantém você informado.",
     "descriptionHint": "Uma frase. Aparece nos cards e quando alguém menciona o agente.",
     "look": "Visual",
     "surprise": "Me surpreenda"
@@ -298,31 +298,18 @@
   },
   "model": {
     "model": "Modelo",
-    "tiers": {
-      "flagship": "Topo de linha",
-      "balanced": "Equilibrado",
-      "fast": "Rápido",
-      "local": "Local"
-    },
-    "contextWindow": "{{value}} de contexto",
-    "price": "{{input}} / {{output}} por M",
-    "free": "Roda localmente · grátis",
     "effort": "Esforço de raciocínio",
     "efforts": {
       "low": {
-        "label": "Baixo",
         "description": "Responde rápido, com pouca deliberação. Ideal para trabalho rotineiro e bem definido."
       },
       "medium": {
-        "label": "Médio",
         "description": "Pensa antes de agir em qualquer coisa não trivial. Um bom padrão para a maioria dos agentes."
       },
       "high": {
-        "label": "Alto",
         "description": "Planeja com cuidado e revisa o próprio trabalho. Mais lento e gasta mais tokens."
       },
       "max": {
-        "label": "Máximo",
         "description": "Explora alternativas antes de decidir. Para problemas difíceis, em que qualidade vale mais que velocidade."
       }
     },
@@ -337,13 +324,7 @@
     "precise": "Preciso",
     "creative": "Criativo",
     "maxOutput": "Resposta máxima",
-    "maxOutputHint": "Limite de tamanho de uma única resposta.",
-    "placeholder": "Escolha um modelo",
-    "search": "Buscar modelos",
-    "empty": "Nenhum modelo encontrado",
-    "offline": "Não conectado",
-    "faster": "Mais rápido",
-    "smarter": "Mais inteligente"
+    "maxOutputHint": "Limite de tamanho de uma única resposta."
   },
   "memory": {
     "enabled": "Memória",

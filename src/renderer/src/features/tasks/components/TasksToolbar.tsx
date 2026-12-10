@@ -34,14 +34,15 @@ export function TasksToolbar({ tasks, agents }: TasksToolbarProps) {
 
   return (
     <>
-      <PageToolbar className="[scrollbar-width:none] gap-1.5 overflow-x-auto px-4 [&>*]:shrink-0">
+      {/* Wraps onto a second row when the page is narrow, so no filter is ever cut off. */}
+      <PageToolbar className="h-auto min-h-10 flex-wrap gap-1.5 px-4 py-1.5 [&>*]:shrink-0">
         <SearchInput
           value={view.query}
           onValueChange={view.setQuery}
           placeholder={t('toolbar.search')}
           aria-label={t('toolbar.search')}
           size="sm"
-          containerClassName="w-56 min-w-32 shrink!"
+          containerClassName="w-44"
         />
         <span className="mx-1 h-4 w-px bg-line" aria-hidden />
         {filterKeys.map((key) => (

@@ -3,6 +3,7 @@ import { EmptyState, Meter } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
 import { KnowledgeBlock } from '../common/KnowledgeBlock';
+import { reindex } from '../lib/knowledge';
 import { SectionFrame } from './SectionFrame';
 
 const QUOTA = 1024 ** 3;
@@ -22,9 +23,7 @@ export function KnowledgeSection() {
         onRetry={(item) =>
           set(
             'knowledge',
-            items.map((other) =>
-              other.id === item.id ? { ...other, status: 'indexing', progress: 0.05 } : other,
-            ),
+            items.map((other) => (other.id === item.id ? reindex(other) : other)),
           )
         }
         empty={

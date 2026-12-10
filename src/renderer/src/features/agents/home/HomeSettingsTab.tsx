@@ -7,7 +7,7 @@ import { useAgentsStore } from '../store/agents-store';
 import { permissionModes } from '../lib/permissions';
 import { AgentEffortPill } from '../common/AgentEffortPill';
 import { ModelPicker } from '../common/ModelPicker';
-import { useEffortLabels } from '../common/use-effort-labels';
+import { useEffortEnds, useEffortLabels } from '@/shared/models';
 
 export interface HomeSettingsTabProps {
   agent: Agent;
@@ -18,6 +18,7 @@ export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
   const { t } = useTranslation('agents');
   const save = useAgentsStore((state) => state.save);
   const effortLabels = useEffortLabels();
+  const ends = useEffortEnds();
   const patch = (next: Partial<Agent>) => save({ ...agent, ...next });
 
   return (
@@ -40,8 +41,8 @@ export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
           onValueChange={(effort) => patch({ effort })}
           labels={effortLabels}
           aria-label={t('model.effort')}
-          startLabel={t('model.faster')}
-          endLabel={t('model.smarter')}
+          startLabel={ends.start}
+          endLabel={ends.end}
         />
       </div>
 

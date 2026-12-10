@@ -14,6 +14,7 @@ import {
 } from '../lib/knowledge';
 import { ConnectSourceDialog } from './ConnectSourceDialog';
 import { KnowledgeRow } from './KnowledgeRow';
+import { forgetIndexing } from './use-indexing';
 import { SourceTiles } from './SourceTiles';
 
 export interface KnowledgeBlockProps {
@@ -105,8 +106,20 @@ export function KnowledgeBlock({
             <KnowledgeRow
               key={item.id}
               item={item}
-              onRemove={() => onChange(items.filter((other) => other.id !== item.id))}
+              onRemove={() => {
+                forgetIndexing(item.id);
+                onChange(items.filter((other) => other.id !== item.id));
+              }}
               onRetry={onRetry ? () => onRetry(item) : undefined}
+              onIndexed={() =>
+                onChange(
+                  items.map((other) =>
+                    other.id === item.id
+                      ? { ...other, status: 'indexed', progress: undefined }
+                      : other,
+                  ),
+                )
+              }
             />
           ))}
         </ul>

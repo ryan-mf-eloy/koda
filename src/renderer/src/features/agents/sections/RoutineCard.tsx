@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Routine } from '@/domain';
 import { Button, IconButton, Menu, MenuItem, Switch, toast } from '@/design-system/primitives';
+import { useTriggerLabel } from '@/features/automations';
 import { cn } from '@/shared/lib/cn';
 import { useDescribeCron } from '../common/use-describe-cron';
 import { formatFromNow } from '../lib/time';
@@ -23,12 +24,13 @@ export interface RoutineCardProps {
 export function RoutineCard({ routine, onChange, onEdit, onDelete }: RoutineCardProps) {
   const { t, i18n } = useTranslation('agents');
   const describe = useDescribeCron();
+  const triggerLabel = useTriggerLabel();
   const [running, setRunning] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const Icon = triggerIcon[routine.trigger.kind];
   const label =
-    routine.trigger.kind === 'schedule' ? describe(routine.trigger.cron) : routine.trigger.label;
+    routine.trigger.kind === 'schedule' ? describe(routine.trigger.cron) : triggerLabel(routine);
 
   const runNow = () => {
     setRunning(true);

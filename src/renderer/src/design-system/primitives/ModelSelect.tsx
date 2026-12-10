@@ -89,6 +89,7 @@ export function ModelSelect({
         provider={current.provider.brand}
         size={iconSize}
         label={null}
+        color
         className="shrink-0 text-fg-secondary"
       />
       <span className="truncate text-fg">{current.model.name}</span>
@@ -196,7 +197,7 @@ export function ModelSelect({
                   key={provider.id}
                   heading={
                     <span className="flex items-center gap-1.5">
-                      <ProviderIcon brand={provider.brand} size={14} label={null} />
+                      <ProviderIcon brand={provider.brand} size={14} label={null} color />
                       <span className="truncate">{provider.name}</span>
                       {offline && labels.offline ? (
                         <span className="ml-auto rounded-xs bg-active px-1 text-3xs font-medium tracking-wide text-fg-muted uppercase">
@@ -220,6 +221,7 @@ export function ModelSelect({
                         provider={provider.brand}
                         size={16}
                         label={null}
+                        color
                         className="shrink-0 text-fg-secondary"
                       />
                       <span className="flex min-w-0 flex-1 flex-col">

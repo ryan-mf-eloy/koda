@@ -26,7 +26,7 @@ export function NotificationsItem({ items, agents, measure }: NotificationsItemP
     <StatusItem
       measure={measure}
       align="end"
-      label={unread ? t('notifications.unread', { count: unread }) : t('notifications.label')}
+      iconLabel={unread ? t('notifications.unread', { count: unread }) : t('notifications.label')}
       popover={
         <PopoverSection
           title={t('notifications.title')}

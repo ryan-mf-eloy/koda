@@ -248,7 +248,8 @@
     "defaultChanges": "Please address the comments above.",
     "askJuno": "Ask Juno to review",
     "askJunoHint": "Juno reviews pull requests for bugs, risky changes and missing tests.",
-    "askedJuno": "Juno is reviewing this pull request"
+    "askedJuno": "Juno is reviewing this pull request",
+    "codeAt": "Code at {{path}}:{{line}}"
   },
   "checks": {
     "summary": "{{passed}} passed · {{failed}} failed · {{running}} running",

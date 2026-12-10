@@ -3,7 +3,7 @@ import { ModelSelect, toast } from '@/design-system/primitives';
 import { formatCost } from '@/shared/lib/format';
 import { blendedPrice } from '../lib/models';
 import { allModels, useProviders, type DefaultRole } from '../store';
-import { useModelSelectLabels } from './use-model-select-labels';
+import { useModelSelectLabels } from '@/shared/models';
 
 export interface DefaultRoleRowProps {
   role: DefaultRole;

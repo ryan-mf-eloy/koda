@@ -17,16 +17,18 @@ export function CatalogSectionView({ section, onViewAll }: CatalogSectionViewPro
       ? t(`filters.${section.category}`)
       : t(`sections.${section.kind}`);
 
+  const viewAll = section.viewAll;
+
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <header className="flex items-baseline justify-between gap-4">
         <h2 id={headingId} className="text-lg font-medium">
           {title}
         </h2>
-        {section.viewAll ? (
+        {viewAll ? (
           <button
             type="button"
-            onClick={() => onViewAll(section.viewAll!)}
+            onClick={() => onViewAll(viewAll)}
             aria-label={t('viewAllLabel', { section: title, count: section.total })}
             className="rounded-sm text-sm text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-ring"
           >

@@ -1,6 +1,6 @@
 import { ModelSelect, Skeleton } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
-import { useModelSelectLabels } from './use-model-select-labels';
+import { useModelSelectLabels } from '@/shared/models';
 
 export interface ModelChoice {
   providerId: string;

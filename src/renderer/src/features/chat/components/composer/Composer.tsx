@@ -194,8 +194,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
               value={draft}
               placeholder={placeholder}
               aria-label={placeholder}
-              role="combobox"
-              aria-expanded={menu.open}
+              aria-haspopup="listbox"
               aria-controls={menu.open ? menuId : undefined}
               aria-activedescendant={menu.open ? `${menuId}-${menu.activeIndex}` : undefined}
               aria-autocomplete="list"

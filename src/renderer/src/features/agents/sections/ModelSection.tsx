@@ -13,7 +13,7 @@ import { formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
 import { EffortControl } from '../common/EffortControl';
 import { ModelPicker } from '../common/ModelPicker';
-import { useModelSelectLabels } from '../common/use-model-select-labels';
+import { useModelSelectLabels } from '@/shared/models';
 import { SectionFrame } from './SectionFrame';
 import { SettingRow } from './SettingRow';
 

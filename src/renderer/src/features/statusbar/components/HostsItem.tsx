@@ -23,7 +23,7 @@ export function HostsItem({ hosts, online, total, measure }: HostsItemProps) {
     <StatusItem
       measure={measure}
       align="end"
-      label={t('hosts.label', { online, total })}
+      description={t('hosts.label', { online, total })}
       popover={
         <PopoverSection
           title={t('hosts.title')}

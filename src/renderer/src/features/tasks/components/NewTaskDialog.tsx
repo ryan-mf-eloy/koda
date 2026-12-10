@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import type { Agent, TaskPriority } from '@/domain';
 import { conceptIcons, ICON_STROKE } from '@/design-system/icons';
 import { Button, Combobox, Dialog, Field, Input, Select, toast } from '@/design-system/primitives';
+import { useTimeouts } from '@/shared/hooks/use-timeouts';
 import { roleLabel } from '@/shared/lib/role-label';
 import { UNASSIGNED } from '../lib/filters';
 import { pickAssignee, priorities, statesOrBuiltin } from '../lib/meta';
@@ -45,6 +46,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
   const setOpen = useTasksView((state) => state.setNewTaskOpen);
   const add = useTasksStore((state) => state.add);
   const update = useTasksStore((state) => state.update);
+  const { later } = useTimeouts();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -85,7 +87,8 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
     });
     if (assignee === AUTO) {
       const chosen = pickAssignee(labels);
-      window.setTimeout(
+      // Nova picks the assignee a moment later (cancelled if the tasks screen goes away first).
+      later(
         () => update(task.id, { assigneeAgentId: chosen }, { kind: 'agent', agentId: 'nova' }),
         1200,
       );

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { DiffFile, DiffLine } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useSyntaxTokens } from '../hooks/use-syntax-tokens';
@@ -26,11 +27,18 @@ export function contextLines(
 
 /** The three lines of code a review comment points at. */
 export function CodeContext({ file, line, cacheKey }: CodeContextProps) {
+  const { t } = useTranslation('code');
   const tokens = useSyntaxTokens(cacheKey, file);
   const rows = contextLines(file, line);
   if (rows.length === 0) return null;
   return (
-    <div className="overflow-x-auto border-b border-line bg-canvas">
+    <div
+      role="group"
+      aria-label={t('review.codeAt', { path: file.path, line })}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- long lines scroll sideways; keyboard users must reach them
+      tabIndex={0}
+      className="overflow-x-auto border-b border-line bg-canvas outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
       {rows.map(({ hunk, index, line: row }) => (
         <div
           key={`${hunk}:${index}`}

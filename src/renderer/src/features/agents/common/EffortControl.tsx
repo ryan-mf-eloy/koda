@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { ReasoningEffort } from '@/domain';
 import { EffortSlider } from '@/design-system/primitives';
-import { useEffortLabels } from './use-effort-labels';
+import { useEffortEnds, useEffortLabels } from '@/shared/models';
 
 export interface EffortControlProps {
   value: ReasoningEffort;
@@ -12,6 +12,7 @@ export interface EffortControlProps {
 export function EffortControl({ value, onChange }: EffortControlProps) {
   const { t } = useTranslation('agents');
   const labels = useEffortLabels();
+  const ends = useEffortEnds();
   return (
     <div className="flex flex-col gap-2.5">
       <EffortSlider
@@ -19,8 +20,8 @@ export function EffortControl({ value, onChange }: EffortControlProps) {
         onValueChange={onChange}
         labels={labels}
         aria-label={t('model.effort')}
-        startLabel={t('model.faster')}
-        endLabel={t('model.smarter')}
+        startLabel={ends.start}
+        endLabel={ends.end}
       />
       <p className="text-xs text-fg-muted">{t(`model.efforts.${value}.description`)}</p>
     </div>

@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import type { Agent, Task } from '@/domain';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { EmptyState, Tooltip } from '@/design-system/primitives';
+import { useTriggerLabel } from '@/features/automations';
 import { AgentIdentityHeader } from '../common/AgentIdentityHeader';
 import { TriggerIcon } from '../common/TriggerIcon';
 import { groupTasks, taskGroups } from '../lib/tasks';
@@ -25,6 +26,7 @@ export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabP
   const groups = groupTasks(tasks, agent.id);
   const routines = agent.routines.filter((routine) => routine.enabled);
   const tools = agent.tools.filter((tool) => tool.access !== 'off');
+  const triggerLabel = useTriggerLabel();
 
   return (
     <div className="flex flex-col gap-5">
@@ -83,7 +85,7 @@ export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabP
                 <span className="shrink-0 text-xs text-fg-muted tabular">
                   {routine.nextRunAt
                     ? formatFromNow(routine.nextRunAt, i18n.language)
-                    : routine.trigger.label}
+                    : triggerLabel(routine)}
                 </span>
               </li>
             ))}

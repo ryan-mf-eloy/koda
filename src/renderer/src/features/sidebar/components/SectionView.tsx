@@ -23,7 +23,8 @@ export function SectionView({ section, position, onAdd }: SectionViewProps) {
   const name = useSectionName(section);
 
   return (
-    <section aria-label={name}>
+    // A group, not a region: section names ("Projects", "Agents") repeat as page landmarks.
+    <div role="group" aria-label={name}>
       <SectionTitle
         section={section}
         position={position}
@@ -39,7 +40,7 @@ export function SectionView({ section, position, onAdd }: SectionViewProps) {
           <EmptyDrop section={section} />
         )}
       </Collapse>
-    </section>
+    </div>
   );
 }
 

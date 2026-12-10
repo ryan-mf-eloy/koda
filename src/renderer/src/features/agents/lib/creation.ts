@@ -8,6 +8,7 @@ import type {
 } from '@/domain';
 import { seedSkills, type NewAgentSkill } from './skills';
 import { defaultStorage } from './storage';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export const creationSteps = ['start', 'identity', 'brain', 'abilities', 'review'] as const;
 export type CreationStep = (typeof creationSteps)[number];
@@ -132,7 +133,7 @@ export function applyTemplate(
     ...form,
     templateId: template.id,
     name: taken ? '' : template.name,
-    role: template.role,
+    role: roleLabel(template.role),
     description: template.description,
     mascot: { ...template.mascot, seed: `${template.mascot.seed}-${Date.now().toString(36)}` },
     providerId: template.providerId ?? form.providerId,

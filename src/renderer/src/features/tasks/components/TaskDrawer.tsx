@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Task } from '@/domain';
 import { Drawer, Separator, toast } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
+import { useTimeouts } from '@/shared/hooks/use-timeouts';
 import { mentionedIds } from '../lib/mentions';
 import { useTasksStore } from '../store/tasks-store';
 import { CommentBox } from './CommentBox';
@@ -30,6 +31,7 @@ export function TaskDrawer({ task, agents, agentMap, onClose }: TaskDrawerProps)
   const { t, i18n } = useTranslation('tasks');
   const update = useTasksStore((state) => state.update);
   const comment = useTasksStore((state) => state.comment);
+  const { later } = useTimeouts();
   const user = useResource(() => services.session.user(), []);
   const [shown, setShown] = useState(task);
   if (task && task !== shown) setShown(task);
@@ -72,7 +74,7 @@ export function TaskDrawer({ task, agents, agentMap, onClose }: TaskDrawerProps)
       const id = current.id;
       const actor = { kind: 'agent', agentId: agent.id } as const;
       // Mock reply so the conversation feels alive.
-      window.setTimeout(() => comment(id, t('activity.ack'), actor), 1400);
+      later(() => comment(id, t('activity.ack'), actor), 1400);
     }
   };
 

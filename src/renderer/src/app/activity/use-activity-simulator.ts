@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
 import { services, useResource } from '@/services';
 import { useAgentLiveStore } from '@/shared/agents';
-import { startupParam } from '@/shared/lib/platform';
+import { liveUpdatesEnabled } from '@/shared/live';
 import { createActivityEngine, type LivePort } from './activity-engine';
 
 /** `?live=off` turns the simulator off (e2e, screenshots): agents then keep their stored moods. */
 export function simulatorEnabled(): boolean {
-  return startupParam('live') !== 'off';
+  return liveUpdatesEnabled();
 }
 
 const livePort: LivePort = {

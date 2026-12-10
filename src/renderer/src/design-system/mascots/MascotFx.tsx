@@ -8,21 +8,43 @@ export interface MascotFxProps {
   palette: MascotPalette;
 }
 
-const SPARKLE = 'M0 -1Q0.12 -0.12 1 0Q0.12 0.12 0 1Q-0.12 0.12 -1 0Q-0.12 -0.12 0 -1Z';
+/**
+ * One pop, in its own unit space: a ring opening up with a confetti dot and a tilted confetti
+ * dash beside it. Laid out around the centre so it scales from its middle (`fill-box`).
+ */
+function Pop({ ring, flip }: { ring: string; flip: boolean }) {
+  return (
+    <g transform={flip ? 'scale(-1 1)' : undefined}>
+      <circle r={0.5} fill="none" stroke={ring} strokeWidth={0.24} />
+      <circle cx={0.92} cy={-0.62} r={0.17} fill={ring} />
+      <rect
+        x={-1.1}
+        y={0.62}
+        width={0.42}
+        height={0.18}
+        rx={0.09}
+        fill={ring}
+        transform="rotate(-28 -0.89 0.71)"
+      />
+    </g>
+  );
+}
 
 /** Quiet ornaments around large mascots. The eyes carry the mood; these only underline it. */
 export function MascotFx({ mood, anchors, palette }: MascotFxProps) {
   switch (mood) {
     case 'success':
       return (
-        <g fill={palette.ring}>
+        <g>
           {[
-            { x: 14, y: anchors.top + 4, s: 4.6, d: 0 },
-            { x: 86, y: anchors.top - 1, s: 3.6, d: 0.5 },
-            { x: 89, y: anchors.top + 20, s: 2.6, d: 1 },
-          ].map(({ x, y, s, d }) => (
+            { x: 14, y: anchors.top + 4, s: 4.2, d: 0 },
+            { x: 86, y: anchors.top - 1, s: 3.4, d: 0.6 },
+            { x: 90, y: anchors.top + 20, s: 2.6, d: 1.2 },
+          ].map(({ x, y, s, d }, i) => (
             <g key={x} transform={`translate(${x} ${y}) scale(${s})`}>
-              <path className="km-sparkle" d={SPARKLE} style={{ animationDelay: `${d}s` }} />
+              <g className="km-pop" style={{ animationDelay: `${d}s` }}>
+                <Pop ring={palette.ring} flip={i % 2 === 1} />
+              </g>
             </g>
           ))}
         </g>

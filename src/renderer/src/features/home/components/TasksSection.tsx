@@ -25,14 +25,14 @@ export function TasksSection({ summary, active, agents, workflow, max }: TasksSe
     summary.needsYou.length ? t('tasks.count.needsYou', { count: summary.needsYou.length }) : null,
     summary.inReview ? t('tasks.count.inReview', { count: summary.inReview }) : null,
     summary.inProgress ? t('tasks.count.inProgress', { count: summary.inProgress }) : null,
-  ].filter(Boolean);
+  ].filter((item): item is string => Boolean(item));
 
   return (
     <section aria-labelledby="home-tasks" className="flex min-w-0 flex-col gap-1">
       <SectionHeading
         id="home-tasks"
         title={t('tasks.title')}
-        detail={counts.length ? counts.join(' · ') : undefined}
+        detail={counts}
         to="/tasks"
         linkLabel={t('tasks.open')}
       />

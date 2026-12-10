@@ -1,11 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import type { ReasoningEffort } from '@/domain';
 import { Card, EffortSlider, ModelSelect, PageBody, Switch } from '@/design-system/primitives';
 import { useProviders, type DefaultRole } from '../store';
 import { DefaultRoleRow } from './DefaultRoleRow';
-import { useModelSelectLabels } from './use-model-select-labels';
+import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '@/shared/models';
 
-const efforts: ReasoningEffort[] = ['low', 'medium', 'high', 'max'];
 const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 
 /** Which model does what by default, the fallback, and default reasoning effort. */
@@ -15,9 +13,8 @@ export function DefaultsTab() {
   const setFallback = useProviders((state) => state.setFallback);
   const effort = useProviders((state) => state.defaultEffort);
   const setDefaultEffort = useProviders((state) => state.setDefaultEffort);
-  const effortLabels = Object.fromEntries(
-    efforts.map((value) => [value, t(`common:effort.${value}`)]),
-  ) as Record<ReasoningEffort, string>;
+  const effortLabels = useEffortLabels();
+  const ends = useEffortEnds();
   const providers = useProviders((state) => state.providers);
   const labels = useModelSelectLabels();
 
@@ -79,8 +76,8 @@ export function DefaultsTab() {
               onValueChange={setDefaultEffort}
               labels={effortLabels}
               aria-label={t('defaults.effort')}
-              startLabel={t('defaults.faster')}
-              endLabel={t('defaults.smarter')}
+              startLabel={ends.start}
+              endLabel={ends.end}
               size="sm"
               className="w-64"
             />

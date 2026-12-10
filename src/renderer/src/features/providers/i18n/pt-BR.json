@@ -150,7 +150,6 @@
       }
     },
     "modelFor": "Modelo para {{role}}",
-    "searchModels": "Buscar modelos…",
     "estimate": "≈ {{price}} por 1M de tokens (3:1 entrada/saída)",
     "estimateFree": "Grátis · roda localmente",
     "fallback": "Modelo reserva quando um limite é atingido",
@@ -158,14 +157,7 @@
     "effort": "Esforço de raciocínio padrão",
     "effortHint": "Mais esforço pensa por mais tempo e custa mais.",
     "behaviour": "Quando algo dá errado",
-    "fallbackModel": "Modelo reserva",
-    "pickModel": "Escolha um modelo",
-    "modelContext": "Contexto {{tokens}}",
-    "modelPrice": "{{input}}/{{output}} por 1M",
-    "offline": "Não conectado",
-    "noModels": "Nenhum modelo encontrado",
-    "faster": "Mais rápido",
-    "smarter": "Mais inteligente"
+    "fallbackModel": "Modelo reserva"
   },
   "add": {
     "title": "Adicionar provedor",

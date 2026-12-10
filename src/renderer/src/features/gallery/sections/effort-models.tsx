@@ -1,36 +1,12 @@
 import { useState } from 'react';
-import {
-  EffortPill,
-  EffortSlider,
-  Field,
-  ModelSelect,
-  Skeleton,
-  type ModelSelectLabels,
-} from '@/design-system/primitives';
+import { EffortPill, EffortSlider, Field, ModelSelect, Skeleton } from '@/design-system/primitives';
 import type { ReasoningEffort } from '@/domain';
 import { services, useResource } from '@/services';
-import { formatCost, formatTokens } from '@/shared/lib/format';
+import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '@/shared/models';
 import { Specimen } from '../components/Specimen';
 import type { GallerySection } from '../section';
 
 const levels: ReasoningEffort[] = ['low', 'medium', 'high', 'max'];
-
-const effortLabels: Record<ReasoningEffort, string> = {
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  max: 'Max',
-};
-
-const modelLabels: ModelSelectLabels = {
-  placeholder: 'Choose a model',
-  search: 'Search models',
-  empty: 'No models found',
-  context: (tokens) => `${formatTokens(tokens)} context`,
-  price: (input, output) => `${formatCost(input)} / ${formatCost(output)} per 1M`,
-  tier: { flagship: 'Flagship', balanced: 'Balanced', fast: 'Fast', local: 'Local' },
-  offline: 'Offline',
-};
 
 function EffortModels() {
   const [effort, setEffort] = useState<ReasoningEffort>('high');
@@ -38,6 +14,10 @@ function EffortModels() {
   const [modelId, setModelId] = useState<string | null>(null);
   const [override, setOverride] = useState<string | null>(null);
   const providers = useResource(() => services.providers.list(), []);
+  // The app's own labels, so the specimens read exactly like the screens.
+  const effortLabels = useEffortLabels();
+  const ends = useEffortEnds();
+  const modelLabels = useModelSelectLabels();
 
   return (
     <div className="flex flex-col gap-6">
@@ -53,8 +33,8 @@ function EffortModels() {
               value={effort}
               onValueChange={setEffort}
               labels={effortLabels}
-              startLabel="Faster"
-              endLabel="Smarter"
+              startLabel={ends.start}
+              endLabel={ends.end}
             />
           </Field>
           <div className="flex flex-col gap-2">
