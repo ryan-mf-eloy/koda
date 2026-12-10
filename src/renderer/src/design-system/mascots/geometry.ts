@@ -115,7 +115,12 @@ function fringePath(
 }
 
 /** Short strands scattered over the body, combed outward and slightly down. */
-function strandPath(def: MascotShapeDef, random: () => number, count: number): string {
+function strandPath(
+  def: MascotShapeDef,
+  random: () => number,
+  count: number,
+  scale: number,
+): string {
   const parts: string[] = [];
   for (let k = 0; k < count; k++) {
     const theta = random() * Math.PI * 2;
@@ -128,7 +133,7 @@ function strandPath(def: MascotShapeDef, random: () => number, count: number): s
     let dx = Math.cos(theta) * out + (random() - 0.5) * 0.5;
     let dy = Math.sin(theta) * out + 0.55 + (random() - 0.5) * 0.5;
     const d = Math.hypot(dx, dy) || 1;
-    const len = 1.4 + random() * 1.8;
+    const len = (1.4 + random() * 1.8) * scale;
     dx = (dx / d) * len;
     dy = (dy / d) * len;
     parts.push(`M${r1(x)} ${r1(y)}l${r1(dx)} ${r1(dy)}`);
@@ -219,19 +224,21 @@ export interface FurGeometry {
 
 const furCache = new Map<string, FurGeometry>();
 
-export function furGeometry(shape: MascotShape, seed: string): FurGeometry {
-  const key = `${shape}:${seed}`;
+/** `fine` doubles the strands for large mascots, where single strands would read as hatching. */
+export function furGeometry(shape: MascotShape, seed: string, fine = false): FurGeometry {
+  const key = `${shape}:${seed}:${fine ? 'f' : 'm'}`;
   const cached = furCache.get(key);
   if (cached) return cached;
   const def = shapeDefs[shape] ?? shapeDefs.circle;
   const random = seededRandom(`${seed}:fur`);
-  const fine = outline(def, 210);
-  const coarse = outline(def, 170);
+  const edge = outline(def, fine ? 240 : 190);
+  const coarse = outline(def, fine ? 190 : 150);
+  const density = fine ? 1.7 : 0.75;
   const fur: FurGeometry = {
     back: fringePath(coarse, random, { length: [1.8, 3.4], inset: 2, offset: 0.4 }),
-    front: fringePath(fine, random, { length: [1, 2.3], inset: 2.2, offset: -0.3 }),
-    dark: strandPath(def, random, 900),
-    light: strandPath(def, random, 760),
+    front: fringePath(edge, random, { length: [1, 2.3], inset: 2.2, offset: -0.3 }),
+    dark: strandPath(def, random, Math.round(900 * density), fine ? 0.75 : 1),
+    light: strandPath(def, random, Math.round(760 * density), fine ? 0.75 : 1),
   };
   if (furCache.size > 200) furCache.clear();
   furCache.set(key, fur);

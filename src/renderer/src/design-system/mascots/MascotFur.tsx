@@ -46,8 +46,8 @@ export function MascotFur({ shape, seed, palette, id, smooth, grain }: MascotFur
             <stop offset="1" stopColor={palette.sheen} stopOpacity="0.03" />
           </radialGradient>
           <linearGradient id={shadow} gradientUnits="userSpaceOnUse" x1={0} y1={20} x2={0} y2={92}>
-            <stop offset="0" stopColor={palette.deep} stopOpacity="0.22" />
-            <stop offset="1" stopColor={palette.deep} stopOpacity="0.7" />
+            <stop offset="0" stopColor={palette.deep} stopOpacity="0.16" />
+            <stop offset="1" stopColor={palette.deep} stopOpacity="0.55" />
           </linearGradient>
         </>
       )}
@@ -83,7 +83,7 @@ export function MascotFur({ shape, seed, palette, id, smooth, grain }: MascotFur
     );
   }
 
-  const fur = furGeometry(shape, seed);
+  const fur = furGeometry(shape, seed, grain);
   return (
     <g className="km-fur">
       {defs}
@@ -96,19 +96,19 @@ export function MascotFur({ shape, seed, palette, id, smooth, grain }: MascotFur
         d={fur.dark}
         fill="none"
         stroke={`url(#${shadow})`}
-        strokeWidth={0.55}
+        strokeWidth={grain ? 0.42 : 0.55}
         strokeLinecap="round"
       />
       <path
         d={fur.light}
         fill="none"
         stroke={`url(#${shine})`}
-        strokeWidth={0.42}
+        strokeWidth={grain ? 0.34 : 0.42}
         strokeLinecap="round"
       />
       <path d={body} fill={`url(#${occlusion})`} />
       {grain ? (
-        <path d={body} fill="black" filter={`url(#${noise})`} opacity={0.16} />
+        <path d={body} fill="black" filter={`url(#${noise})`} opacity={0.2} />
       ) : null}
     </g>
   );

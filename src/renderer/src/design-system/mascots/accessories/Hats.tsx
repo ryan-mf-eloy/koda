@@ -119,7 +119,7 @@ export function Crown(props: AccessoryProps) {
   const tone = fabricTones(fabric);
   const g = `${id}-crown`;
   return (
-    <g transform={place(50, anchors.head.y + 2.5, headScale(props) * 0.8, -6)}>
+    <g transform={place(50, anchors.head.y + 2.5, headScale(props) * 0.72, -6)}>
       <defs>
         <linearGradient id={g} x1="0" y1="0" x2="0.3" y2="1">
           <stop offset="0" stopColor={goldLight} />
