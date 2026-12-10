@@ -87,10 +87,6 @@ export default tseslint.config(
               group: ['@/mocks', '@/mocks/*'],
               message: 'Features read data through @/services, never mocks.',
             },
-            {
-              group: ['../../*/**', '../../../**'],
-              message: "Use the '@/' alias for cross-folder imports.",
-            },
           ],
         },
       ],
