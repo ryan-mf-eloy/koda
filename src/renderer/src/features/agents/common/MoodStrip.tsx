@@ -30,7 +30,7 @@ export function MoodStrip({ spec, value, onChange, columns = 8, className }: Moo
           aria-checked={value === mood}
           onClick={() => onChange(mood)}
           className={cn(
-            'flex flex-col items-center gap-1 rounded-lg border px-1 pt-2 pb-1.5 outline-none',
+            'flex min-w-0 flex-col items-center gap-1 rounded-lg border px-0.5 pt-2 pb-1.5 outline-none',
             'transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-ring',
             value === mood
               ? 'border-line-strong bg-selected text-fg'
@@ -38,7 +38,7 @@ export function MoodStrip({ spec, value, onChange, columns = 8, className }: Moo
           )}
         >
           <Mascot spec={spec} mood={mood} size="md" animated={value === mood} />
-          <span className="w-full text-center text-2xs leading-tight text-balance break-words">
+          <span className="w-full text-center text-2xs leading-tight text-balance">
             {t(`common:mood.${mood}`)}
           </span>
         </button>
