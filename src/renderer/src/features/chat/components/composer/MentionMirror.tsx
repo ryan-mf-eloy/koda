@@ -55,7 +55,7 @@ export function MentionMirror({ segments, input, className }: MentionMirrorProps
               <span className="invisible">@</span>
               <AgentAvatar
                 agent={segment.target}
-                size={14}
+                size={16}
                 mood="idle"
                 animated={false}
                 showStatus={false}

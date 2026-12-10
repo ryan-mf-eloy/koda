@@ -150,7 +150,7 @@ export function ModelSelect({
           collisionPadding={8}
           aria-label={ariaLabel ?? labels.placeholder}
           className={cn(
-            'z-50 flex max-h-(--radix-popover-content-available-height) w-88 max-w-[calc(100vw-1rem)] animate-scale-in flex-col overflow-hidden rounded-lg bg-overlay text-fg shadow-md',
+            'z-50 flex max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-1rem)] min-w-(--radix-popover-trigger-width) animate-scale-in flex-col overflow-hidden rounded-lg bg-overlay text-fg shadow-md',
             variant === 'field' && 'min-w-(--radix-popover-trigger-width)',
             contentClassName,
           )}

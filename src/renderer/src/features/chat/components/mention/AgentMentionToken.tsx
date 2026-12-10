@@ -7,7 +7,7 @@ export interface AgentMentionTokenProps {
 }
 
 /**
- * A mentioned agent inline with text: its tiny static mascot (14px, centred on the line) and its
+ * A mentioned agent inline with text: its tiny static mascot (18px, centred on the line) and its
  * name in the info (link) colour. Read-only; wrap it in a link or button to make it open the agent.
  */
 export function AgentMentionToken({ agent, className }: AgentMentionTokenProps) {
@@ -20,7 +20,7 @@ export function AgentMentionToken({ agent, className }: AgentMentionTokenProps) 
     >
       <AgentAvatar
         agent={agent}
-        size={14}
+        size={18}
         mood="idle"
         animated={false}
         showStatus={false}

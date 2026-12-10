@@ -30,7 +30,7 @@ export function PromptToken({ segment, agent, variant }: PromptTokenProps) {
     segment.kind === 'agent' && agent ? (
       <AgentAvatar
         agent={agent}
-        size={14}
+        size={variant === 'field' ? 16 : 18}
         showStatus={false}
         animated={false}
         label={null}

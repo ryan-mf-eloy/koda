@@ -39,7 +39,7 @@ text-fg-muted`: role · time), **body** (`text-base`). One accent per row; no bo
   avatar repeats it for the pointer only (lifts 2px on hover, out of the tab order). Inside the
   agent's own chat they are plain text. Worker cards keep linking to the worker's session.
 - **Mentions**: `@Name` of any agent in sent and agent text (not in code) renders as an inline
-  agent token (`components/mention/AgentMentionToken.tsx`): the agent's static 14px mascot, then
+  agent token (`components/mention/AgentMentionToken.tsx`): the agent's static 18px mascot, then
   its name (no `@`) in `text-info`, medium weight; hover shows "Open chat with Nova", click opens the
   agent's chat (or its page). Reply quotes, "Replying to" and queued messages use the same token
   (read-only). In the composer a recognised `@Name` (picked from the menu or typed; casing follows
