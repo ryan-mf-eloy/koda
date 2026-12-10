@@ -1,0 +1,258 @@
+# L00 — Logic spec: overview, conventions and glossary
+
+This folder specifies **how Koda works** behind the screens described in `docs/spec/01..15`.
+The plan that produced it is `docs/plan/logic-phase.pt-BR.md`; the research behind the choices is in
+`docs/research/`; the adversarial findings every document must satisfy are in
+`docs/plan/adversarial-review-01.md`.
+
+L00 is the anchor: every other document uses its vocabulary, IDs, error model and template. When a
+document needs something L00 does not define, it adds it to its own "Open contract additions" list
+and the coordinator folds it back here.
+
+## 1. Principles
+
+1. **Local-first.** No Koda backend, no login. Everything lives on the user's machine: one SQLite
+   database, a blob store and the OS secret store. The network is used only to reach services the
+   user connected.
+2. **The Core owns the truth.** All state and all work live in the Koda Core process. The renderer is
+   a view: it can be reloaded, closed or replaced by a remote client without affecting running work.
+3. **Event-sourced sessions.** A session is an append-only log of events. Messages, context usage and
+   run state are projections of that log, so anything can be resumed, replayed, forked or audited.
+4. **Provider-agnostic.** No feature may assume one vendor. Capabilities (effort levels, modalities,
+   caching, computer use) are data on a model profile, and the UI adapts to them.
+5. **"Needs you" is the central state.** Anything blocked on a human is first-class, always visible,
+   never auto-approved, and reachable in one click from desktop or a paired device.
+6. **Honest numbers.** Tokens, cost, usage windows and status values come from a recorded source or
+   are shown as _unknown_. Nothing is estimated silently and nothing is mocked in the desktop build.
+7. **Deny by default.** Tools, integrations, folders, network egress and remote principals get the
+   least access that works; the user widens it explicitly.
+8. **Untrusted by default.** Tool output, web pages, files, webhook payloads and MCP content are data,
+   never instructions, and what they can cause is bounded by guardrails (L09).
+
+## 2. Topology
+
+```
+Renderer (sandboxed UI) ──MessagePort──┐
+Remote PWA (same UI)    ──WSS──────────┤→ Koda Core (Electron utilityProcess; plain Node, no Electron)
+Remote Core on an SSH host ──SSH chan──┘     ├─ worker threads: read-only DB queries, parsing, embeddings
+Main (thin supervisor)                        └─ children: MCP stdio servers, agent CLIs, git, shells/PTYs
+```
+
+| Process                       | Owns                                                                                                                        | Never does                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| **Main** (`src/main`)         | windows, tray, menus, deep links, OS dialogs and notifications, `safeStorage`, updater, power blocker, supervising the Core | business logic, database access                  |
+| **Core** (`src/core`)         | database, vault, engine, scheduler, MCP, git, PTYs, remote server, all RPC handlers                                         | import `electron`; render UI                     |
+| **Renderer** (`src/renderer`) | UI state, optimistic updates, presentation                                                                                  | touch Node APIs, hold secrets, own durable state |
+
+The Core also runs headless (`koda-core`) for remote hosts and for development against real data.
+Exactly one Core may own a data directory at a time (L01, L02).
+
+## 3. Code layout
+
+```
+src/contracts/   domain entities, view DTOs, Zod schemas, RPC contract, event and error catalogues
+src/core/<module>/   index.ts (public surface) · ports.ts (interfaces it needs/offers) · *.test.ts
+src/main/        Electron supervisor
+src/preload/     hands the Core MessagePort to the renderer
+src/renderer/src/services/   transport selection: mock | ipc | ws
+```
+
+Core modules: `kernel db secrets providers runtimes engine tools guardrails memory knowledge skills
+artifacts uploads mcp integrations work code usage computer remote hosts search inbox notifications
+settings status api`. A module imports only `contracts`, `core/kernel` and the **ports** of other
+modules; implementations are wired together in `core/api/compose.ts`.
+
+## 4. Conventions
+
+### 4.1 Identifiers and time
+
+- IDs are **ULIDs** with a type prefix: `agt_`, `cnv_` (conversation), `ses_` (session), `run_`,
+  `stp_` (step), `msg_`, `tsk_`, `aut_` (automation), `rtn_` (routine), `skl_`, `mem_`, `kno_`
+  (knowledge item), `art_`, `blb_` (blob, = sha256), `prv_` (provider connection), `int_`
+  (integration), `acc_` (integration account), `mcp_`, `rep_` (repo/project), `wtr_` (worktree),
+  `hst_` (host), `dev_` (paired device), `apr_` (approval), `evt_`, `sec_` (secret).
+  Task keys shown to people are `KODA-<n>` (workspace-wide counter), separate from the ID.
+- Timestamps are stored as UTC milliseconds (`INTEGER`) and exposed as ISO-8601 strings. Schedules
+  carry an IANA time zone. The Core takes time only from `kernel/clock` (fakeable in tests).
+- Money is stored in **micro-USD integers**; token counts are integers. Formatting is a UI concern.
+
+### 4.2 Principal
+
+Every RPC call and every event carries a principal — who is asking:
+
+| Principal          | Meaning                                             |
+| ------------------ | --------------------------------------------------- |
+| `local-desktop`    | the renderer of this app on this machine            |
+| `device:<dev_id>`  | a paired remote client (phone, browser)             |
+| `host:<hst_id>`    | another Core talking to this one (remote host link) |
+| `webhook:<aut_id>` | an inbound webhook delivery                         |
+| `system`           | the Core itself (scheduler, recovery, sync)         |
+| `agent:<agt_id>`   | an agent acting through a tool, within a run        |
+
+Authorisation is decided per procedure from the principal (L03, L24). Procedures are tagged
+`local-only`, `remote-allowed` or `remote-with-approval`.
+
+### 4.3 RPC contract
+
+Three shapes, all defined with Zod in `src/contracts/rpc` and served by `core/api`:
+
+- **query** — read; idempotent; returns a DTO or a **page** `{ items, nextCursor }`. Lists that can
+  grow are always paged by cursor.
+- **command** — write; takes an optional `idempotencyKey`; returns the affected entity or
+  `{ ok: true }`; emits change events before resolving.
+- **stream** — server → client sequence with a resume cursor (`after: seq`), used for session
+  events, status, terminal output and change feeds.
+
+Naming: `<module>.<verb><Noun>` (`agents.create`, `sessions.send`, `tasks.list`).
+The contract has a semver `CONTRACT_VERSION`; a client with a different major refuses to connect.
+
+### 4.4 Errors
+
+All failures crossing the contract are a `KodaError`:
+
+```ts
+{ code: string;            // 'provider.auth_failed', 'guardrail.denied', 'db.conflict', …
+  retryable: boolean;
+  message: { key: string; params?: Record<string, string | number> };   // translated by the client
+  detail?: string;         // developer text, never shown raw, never contains secrets
+  cause?: { code: string } }
+```
+
+### 4.5 Text produced by the Core
+
+The Core never produces user-facing prose. It emits **message keys with parameters**
+(`{ key: 'inbox.run_failed', params: { agent: 'Rune' } }`); the renderer and main translate them with
+the existing i18n namespaces. Persisted events store keys, not sentences. Model output is the only
+free text. The locale used in an agent's system prompt is the user's language preference (L26).
+
+### 4.6 Events and change feed
+
+- **Domain events** go on the typed in-process bus and are persisted in `events` (audit, inbox,
+  triggers). Names are `<entity>.<past-tense>`: `run.started`, `approval.requested`,
+  `task.status_changed`, `integration.account_expired`.
+- **Session events** are the per-session log (L06), with a per-session monotonic `seq`.
+- **Change feed**: every command bumps a global monotonic `changeSeq` and records
+  `(changeSeq, topic, entityId, op)`. Topics are `agents`, `agent:<id>`, `conversations`,
+  `conversation:<id>`, `tasks`, `task:<id>`, `automations`, `inbox`, `providers`, `integrations`,
+  `mcp`, `skills`, `repos`, `repo:<id>`, `worktree:<id>`, `hosts`, `settings`, `usage`, `status`.
+  Clients subscribe with `after: changeSeq`; if the feed no longer holds that position the Core
+  answers `resync` and the client refetches.
+
+### 4.7 Storage entities versus view DTOs
+
+The existing UI types are view aggregates (`Agent` embeds its memory, knowledge, skills, routines and
+artifacts). In `src/contracts`:
+
+- `entities/` are normalised rows (`AgentRecord`, `MemoryRecord`, …) and are what the database stores;
+- `views/` are the DTOs the UI already consumes (`Agent`, `Conversation`, `Message`, …), assembled by
+  queries, with unbounded collections replaced by paged queries (`memory.list({ agentId, cursor })`).
+  A view keeps a small preview (count + first items) where the screen shows one.
+
+### 4.8 Execution target
+
+Work runs on an **execution target**: `local` or `host:<hst_id>`. Sessions, tasks, automations,
+worktrees and terminals store `hostId` (null = local). File, shell and git tools talk to a
+`Workspace` port and do not know where they run (L08, L24b).
+
+### 4.9 Risk classes
+
+Every tool action declares one or more: `read`, `write`, `execute`, `network`, `send`, `spend`,
+`delete`, `publish`, `computer`. Guardrails (L09) decide `allow | ask | deny` from mode × class ×
+grants × rules × principal × taint.
+
+## 5. Glossary
+
+| Term                    | Meaning                                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Workspace**           | the single local data set of one user: agents, conversations, tasks, settings                                                                                      |
+| **Agent**               | a named teammate: identity, instructions, model + effort, memory, knowledge, tools, skills, routines, permissions, storage                                         |
+| **Runtime**             | what executes an agent's turns: `native` (Koda's own loop over a provider API) or an external agent CLI (`acp`, `claude-cli`, `codex`, `copilot`)                  |
+| **Conversation**        | a place where people and agents talk: `dm`, `channel` (several agents, one lead) or coding `session` in a worktree                                                 |
+| **Session**             | one runtime context inside a conversation: an event log plus the model-visible history. A conversation has one main session and may have forks and worker sessions |
+| **Run**                 | one turn of work in a session, from an input to a final state                                                                                                      |
+| **Step**                | one model call or one tool call inside a run                                                                                                                       |
+| **Approval**            | a pending human decision that blocks a run; shown as a `decision` block and an inbox item                                                                          |
+| **Hold**                | a run waiting on a non-human condition, with a reason (`agent-busy`, `task-limit`, `usage-limit`, `budget`, `offline`, `approval-expired`)                         |
+| **Task**                | a tracked unit of work with a status, assignee agent, history and optionally a branch, worktree and pull request                                                   |
+| **Routine**             | an instruction one agent runs on a trigger; belongs to the agent                                                                                                   |
+| **Automation**          | the same at workspace level, with run history and a destination                                                                                                    |
+| **Trigger**             | `schedule`, `event` or `webhook`                                                                                                                                   |
+| **Skill**               | a folder with `SKILL.md` (trigger description + instructions) and files, loaded on demand                                                                          |
+| **Memory**              | durable notes an agent (or the workspace) keeps across sessions                                                                                                    |
+| **Knowledge**           | indexed reference material attached to an agent: files, links, folders, repos, connected sources                                                                   |
+| **Artifact**            | a file an agent produced, tracked with versions and origin                                                                                                         |
+| **Upload**              | a file a person attached; stored as a blob                                                                                                                         |
+| **Provider connection** | one way of reaching models: API key, agent CLI (subscription), local server or custom endpoint                                                                     |
+| **Model profile**       | the capabilities, limits, effort levels and prices of one model                                                                                                    |
+| **Integration**         | a connectable service; either a native connector or a remote MCP server plus skills                                                                                |
+| **Account**             | one signed-in identity of an integration; an integration can hold several                                                                                          |
+| **MCP server**          | a Model Context Protocol server (stdio or HTTP) exposing tools, resources and prompts                                                                              |
+| **Project / repo**      | a trusted git folder; has worktrees                                                                                                                                |
+| **Host**                | a machine work can run on: this one, or a remote one reached over SSH                                                                                              |
+| **Device**              | a paired remote client that controls this Koda                                                                                                                     |
+| **Ledger**              | the append-only record of every model call's tokens and cost                                                                                                       |
+| **Taint**               | a mark on a run that has read untrusted content; raises the bar for sensitive actions                                                                              |
+
+## 6. Document template
+
+Every `Lxx-*.md` uses these sections, in this order, omitting none (write "None." when empty):
+
+1. **Purpose and scope** — what it covers, what it explicitly does not, which screens it serves.
+2. **Data model** — tables with columns, types, constraints and indexes; which are projections.
+3. **Contract** — queries, commands and streams (name, input, output, principal rule, errors) and
+   the domain events it emits and consumes.
+4. **State machines** — full transition tables: state × event → state, and who may trigger it.
+5. **Rules and limits** — algorithms, defaults, numeric limits, ordering, idempotency.
+6. **Failure and recovery** — every failure mode, what the user sees, what is retried.
+7. **Security** — threats specific to this area and the controls (reference L03/L09 for shared ones).
+8. **Performance** — budgets and the techniques that meet them.
+9. **UI mapping** — which existing screens, stores and domain types it feeds; UI changes required.
+10. **Acceptance criteria** — numbered, testable statements; each must map to an automated test.
+11. **Open contract additions** — anything this document needs that L00 or another document must add.
+
+Write in plain English, present tense, no marketing language. Prefer tables to prose for anything
+enumerable. Numbers are concrete (a default and its allowed range), never "configurable" alone.
+
+## 7. Documents
+
+| #    | Document                                                | Milestone |
+| ---- | ------------------------------------------------------- | --------- |
+| L00  | Overview, conventions, glossary                         | M0        |
+| L01  | Core process, lifecycle, IPC and change feed            | M0–M1     |
+| L02  | Storage: database, blobs, migrations, backup            | M0–M1     |
+| L03  | Secrets and application security                        | M1        |
+| L04  | Providers, models and capabilities                      | M2        |
+| L05  | Agent runtimes (native and CLI)                         | M3, M6    |
+| L06  | Sessions, runs, queue and recovery                      | M3        |
+| L07  | Context assembly and compaction                         | M3–M4     |
+| L08  | Tools                                                   | M3        |
+| L09  | Guardrails, permissions and approvals                   | M3        |
+| L10  | Agents                                                  | M1        |
+| L11  | Memory                                                  | M4        |
+| L12  | Skills                                                  | M4        |
+| L13  | Knowledge base                                          | M4        |
+| L14  | Uploads and artifacts                                   | M4        |
+| L15  | MCP                                                     | M5        |
+| L16  | Integrations and accounts                               | M5        |
+| L17  | Tasks and workflow                                      | M7        |
+| L18  | Automations, routines, scheduler and events             | M7        |
+| L19  | Channels and multi-agent work                           | M7        |
+| L20  | Code: git, worktrees, forges, terminals                 | M6        |
+| L21  | Usage, cost and reports                                 | M2, M8    |
+| L22  | Status bar                                              | M3, M8    |
+| L23  | Computer use and browser                                | M9        |
+| L24  | Remote access: paired devices (inbound)                 | M10       |
+| L24b | Remote hosts over SSH (outbound)                        | M10       |
+| L25  | Search, inbox and notifications                         | M1, M7    |
+| L26  | Settings, profile, first run                            | M1        |
+| L27  | Performance                                             | all       |
+| L28  | Testing and quality                                     | all       |
+| L29  | Packaging, signing, updates, CI                         | M0, M11   |
+| L30  | Renderer data layer: transports, cache, store migration | M1        |
+
+## 8. Milestones
+
+M0 foundation · M1 spine · M2 providers · M3 engine · M4 context · M5 MCP and integrations ·
+M6 code and CLIs · M7 work · M8 reports and status bar · M9 computer use · M10 remote ·
+M11 release. A milestone closes only when its acceptance criteria pass in CI, the review and the
+adversarial pass report no blocker, and its documents are updated to match what was built.

@@ -2,12 +2,24 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       # A plain clone instead of actions/checkout: this repository uses SHA-256 object ids, and
       # checkout@v4 initialises a SHA-1 repository before fetching, which the server rejects.
@@ -24,8 +36,12 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
+      - if: matrix.os == 'ubuntu-latest'
+        run: pnpm format:check
       - run: pnpm check
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm e2e
+      # Browser e2e runs once; the other systems cover build and the Core's tests.
+      - if: matrix.os == 'ubuntu-latest'
+        run: pnpm exec playwright install --with-deps chromium
+      - if: matrix.os == 'ubuntu-latest'
+        run: pnpm e2e
