@@ -92,7 +92,8 @@ export function DiffHeader({
         <IconButton
           size="sm"
           label={t('diff.wrap')}
-          active={wrap}
+          active={wrap || mode === 'split'}
+          disabled={mode === 'split'}
           aria-pressed={wrap}
           onClick={onToggleWrap}
         >

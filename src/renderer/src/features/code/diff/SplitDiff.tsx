@@ -23,20 +23,16 @@ export interface SplitDiffProps {
 export function SplitDiff({
   file,
   tokens,
-  wrap,
   collapsed,
   onToggleHunk,
   interaction,
 }: SplitDiffProps) {
   const gaps = hiddenBefore(file.hunks);
-  const code = wrap ? 'minmax(0,1fr)' : 'minmax(max-content,1fr)';
+  // Side by side always wraps: two half-width panes cannot share one horizontal scroll.
   return (
     <div
-      className="grid w-max min-w-full"
-      style={{
-        gridTemplateColumns: `3rem 1.25rem ${code} 3rem 1.25rem ${code}`,
-        width: wrap ? '100%' : undefined,
-      }}
+      className="grid w-full"
+      style={{ gridTemplateColumns: '3rem 1.25rem minmax(0,1fr) 3rem 1.25rem minmax(0,1fr)' }}
     >
       {file.hunks.map((hunk, h) => {
         const words = hunkWordHighlights(hunk);
@@ -80,7 +76,7 @@ export function SplitDiff({
                           ranges={
                             row.leftIndex === undefined ? undefined : words.get(row.leftIndex)
                           }
-                          wrap={wrap}
+                          wrap
                           onAddNote={
                             interaction.canNote && left && !context
                               ? () => interaction.openComposer(left)
@@ -96,7 +92,7 @@ export function SplitDiff({
                           ranges={
                             row.rightIndex === undefined ? undefined : words.get(row.rightIndex)
                           }
-                          wrap={wrap}
+                          wrap
                           divider
                           onAddNote={
                             interaction.canNote && right
