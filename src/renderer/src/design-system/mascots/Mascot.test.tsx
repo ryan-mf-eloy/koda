@@ -73,14 +73,13 @@ describe('Mascot reactions', () => {
   });
 
   it('glides between moods when it can animate', () => {
-    const { animate, restore } = mockAnimate();
+    const { restore } = mockAnimate();
     const { container, rerender } = render(<Mascot spec={spec} mood="idle" size="xl" />);
     rerender(<Mascot spec={spec} mood="speaking" size="xl" />);
     const svg = container.querySelector('svg')!;
     expect(svg).toHaveAttribute('data-mood', 'speaking');
     expect(svg.style.getPropertyValue('--km-settle')).toBe('420ms');
     restore();
-    expect(animate).toBeDefined();
   });
 });
 

@@ -170,9 +170,9 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 ### Identity (`@/design-system/mascots`)
 
-- `Mascot` — `spec: MascotSpec`, `mood` (`AgentMood` or `connecting`), `size` (named or px), `animated`, `extras`, `expression` (freeze one expression), `label`.
-- `AgentAvatar` — `agent: { name, mascot, mood? }`, `size`, `showStatus`, `animated`, `dimmed` (paused or unavailable: the mascot fades, no status), `ringClassName` / `surfaceClassName` (match the surface behind), `label` (`null` = decorative). See [Agent avatars in context](#agent-avatars-in-context).
-- `AgentStack` — `agents`, `max` (+N), `size`, `layout` `row | grid` (`cluster` is the old name of `grid`), `ringClassName`, `surfaceClassName`, `label`.
+- `Mascot` — `spec: MascotSpec`, `mood` (`AgentMood` or `connecting`), `size` (named or px), `animated`, `extras`, `expression` (freeze one expression), `reaction` (`{ kind: 'happy' | 'nod' | 'curious' | 'oops', key }`, see [Reactions](#reactions)), `label`.
+- `AgentAvatar` — `agent: { id?, name, mascot, mood? }` (with an `id` it follows the agent's live state), `mood` (force a mood: a message's own state, a run's outcome, a calm picker), `size`, `showStatus`, `animated`, `dimmed` (paused or unavailable: the mascot fades, no status), `ringClassName` / `surfaceClassName` (match the surface behind), `label` (`null` = decorative). See [Agent avatars in context](#agent-avatars-in-context).
+- `AgentStack` — `agents` (members with an `id` follow their live mood; busy ones animate, the rest stay still), `max` (+N), `size`, `layout` `row | grid` (`cluster` is the old name of `grid`), `ringClassName`, `surfaceClassName`, `label`.
 - `MascotLoader` — `variant` `page | inline | typing`, `spec` (default `kodaMascot`), `label`, `size`. Use it instead of spinners wherever an agent or Koda is the one working.
 - `MascotPicker` — `value`, `onChange`, `preview` (default on), optional `labels` overrides; titles and option names come from `common:mascot.*`.
 - Lists and helpers: `mascotShapes`, `mascotHues`, `mascotAccessories`, `expressionNames`, `mascotMoods`, `useMascotLabels()` (`shape(id)`, `hue(id)`, `accessory(id)`), `randomMascot(seed, { accessory? })`, `mascotPalette(hue)`, `mascotHueColor(hue, { l, c, alpha })` for text and chart marks in an agent's colour, `mascotHueDegrees`, `isMascotHue`, `hueColor` / `hueSoft` (degree hues for tags and charts), `mascotSizes` / `mascotPixels`, `hashSeed`, `seededRandom`.
@@ -239,28 +239,32 @@ sunglasses monocle moustache cigar earring bowtie scarf`. Each is drawn with its
 - **Motion** — eyes are animated by springs (`eye-driver.ts`): numeric properties morph between
   poses (≈180–320ms with a slight overshoot; blinks are a fast squash), written straight to the SVG
   without React renders, on one shared animation frame. Body motion is CSS (transform/opacity).
+  Mood changes never snap: the eyes spring to the new mood's first pose, and the body glides
+  (420ms, Web Animations) from wherever the old loop left it to where the new loop starts; the new
+  loop waits for it (`--km-settle`, `body-motion.ts`). Without motion the mood just switches.
 
-| Mood         | Eyes (performance)                                                  | Body                       | Extra (≥56px) |
-| ------------ | ------------------------------------------------------------------- | -------------------------- | ------------- |
-| `idle`       | blinks, glances left/right, saccades, rare grimace; follows pointer | breathing, fur sways       | —             |
-| `thinking`   | drift up and scan side to side, an occasional quizzical look        | slow ponder sway           | —             |
-| `working`    | focused, quick left→right reading hops and a sweep back             | rhythmic bob               | —             |
-| `speaking`   | gentle rhythmic squash, like syllables                              | talking pulse              | —             |
-| `success`    | happy squint, an excited pop now and then                           | hop every few seconds      | sparkles      |
-| `error`      | dizzy, then settles into sad                                        | one shake, then deflates   | —             |
-| `waiting`    | wide, straight at the user, double blink                            | tilt / wave                | `!` badge     |
-| `sleeping`   | flat dashes breathing                                               | slow deep breath, squashed | floating `z`  |
-| `connecting` | eyes pulse in turn (loaders only)                                   | quick breathing            | —             |
+| Mood         | Eyes (performance)                                                                                                 | Body                                                                     | Extra (≥56px) |
+| ------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------------- |
+| `idle`       | blinks, glances left/right, saccades, rare grimace; follows pointer                                                | breathing, fur sways                                                     | —             |
+| `thinking`   | drift up and scan side to side, an occasional quizzical look                                                       | slow ponder sway                                                         | —             |
+| `working`    | focused, quick left→right reading hops and a sweep back                                                            | rhythmic bob                                                             | —             |
+| `speaking`   | phrases of uneven syllables, pauses, gaze drifts and returns, blink or brief smile at phrase ends; follows pointer | slow nod and tilt with a short breath (3.6s, sine-eased); shadow follows | —             |
+| `success`    | happy squint, an excited pop now and then                                                                          | hop every few seconds                                                    | sparkles      |
+| `error`      | dizzy, then settles into sad                                                                                       | one shake, then deflates                                                 | —             |
+| `waiting`    | wide, straight at the user, double blink                                                                           | tilt / wave                                                              | `!` badge     |
+| `sleeping`   | flat dashes breathing                                                                                              | slow deep breath, squashed                                               | floating `z`  |
+| `connecting` | eyes pulse in turn (loaders only)                                                                                  | quick breathing                                                          | —             |
 
 - **Sizes** — `xs` 18, `sm` 24 (sidebar agent rows), `md` 34 (conversation rows, chat messages), `lg` 48, `xl` 72 (cards, headers), `2xl` 112, `hero` 184 (editor and picker preview); any number works.
 - **Performance** — loops pause when `animateMascots` is off, offscreen, and after 6s without
-  pointer activity (except `thinking`, `working`, `speaking`, `connecting`). Use `animated={false}`
+  pointer activity (except `thinking`, `working`, `speaking`, `connecting`; body and eyes use the
+  same set, so they always rest together). Use `animated={false}`
   for long lists and pickers. Under reduced motion every mood shows a static pose.
 - **Determinism** — same spec, same drawing. The eye performance is seeded too, so agents side by
   side never move in sync.
 
 `AgentAvatar` adds a quiet corner mark: a small pill with three dots in the agent's colour while
-`thinking` / `working` / `speaking` (each with its own rhythm; one pulsing dot below 30px), a single
+`thinking` / `working` / `speaking` (each with its own rhythm; `speaking` is a continuous wave; one pulsing dot below 30px), a single
 dot for `waiting` (warning), `error` (danger) and `success` (fades after 3s), nothing for `idle`, and
 reduced opacity for `sleeping`. The mark and its surface ring sit inside the avatar's box in the
 bottom-right corner, below the eye line, at every size; below 24px there is no mark. Never wrap a
@@ -270,6 +274,42 @@ ring, spinner or progress arc around a mascot. `AgentStack layout="grid"` packs 
 The drawn size comes only from `size`: the mascot pins its width and height (`--km-size`), so
 containers that size every svg inside them (`[&_svg]:size-4` in menus, tiles, options) cannot shrink
 it, and the box is reserved before the art paints (no layout shift).
+
+### Live state
+
+What an agent is doing right now lives in one store, `@/shared/agents` (`useAgentLiveStore`,
+`useAgentLive(agent)`, `useAgentMood(agent)`, `useLiveMood(id, fallback)`, `isBusyMood`). Its
+entry wins over the stored `agent.mood` / `agent.activity`; without one the record shows.
+`AgentAvatar` and `AgentStack` read it, so every surface (sidebar rows and rail, status bar,
+members lists, chat header, agent pages) animates the same agent at once without wiring. Writers:
+
+- **Chat** — while an agent replies: `thinking` → `working` (activity = the running tool call) →
+  `speaking` → cleared when it finishes, is stopped or the chat is cleared.
+- **Activity simulator** (`app/activity`, mock phase) — agents the data marks as busy loop through
+  think → work on two or three things (lines from `services.agents.activityScript()`) → reply →
+  `success` (~4s) → idle rest → again; idle agents wake for one round now and then; `success`
+  settles to idle after ~4s. It never touches an agent someone else is driving, nor `waiting`,
+  `error` or `sleeping` agents, and schedules nothing while the window is hidden. `?live=off`
+  turns it off (e2e, screenshots).
+
+Pass `mood` to `AgentAvatar` only where the avatar shows something other than the agent's current
+state (a transcript message, a run's outcome, a picker).
+
+### Reactions
+
+`reaction={{ kind, key }}` plays a one-off gesture over the current mood and then lets the mood
+carry on. It plays whenever `key` changes after mount, and is ignored when the mascot is not live
+(reduced motion, `animateMascots` off, `animated={false}`, `expression`).
+
+| Kind      | Body (on `.km-react`, shadow follows)     | Eyes                         | Length |
+| --------- | ----------------------------------------- | ---------------------------- | ------ |
+| `happy`   | small crouch, lift and soft landing       | happy squint, softening      | 760ms  |
+| `nod`     | two dips, the second smaller              | glance down with each dip    | 680ms  |
+| `curious` | head tilt held for a beat                 | quizzical (one eye bigger)   | 860ms  |
+| `oops`    | apologetic sink and lean, then straighten | grimace, blink, a little sad | 820ms  |
+
+`oops` is deliberately not the `error` shake. Use reactions for feedback on something the user
+just did (an integration connected, a step completed), never on a loop.
 
 ### Agent avatars in context
 
