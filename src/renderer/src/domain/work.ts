@@ -41,6 +41,7 @@ export type WorkflowTrigger =
   | 'pr-opened'
   | 'review-requested'
   | 'changes-requested'
+  | 'pr-approved'
   | 'checks-failed'
   | 'pr-merged'
   | 'pr-closed';

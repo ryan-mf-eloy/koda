@@ -56,7 +56,8 @@ that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkfl
   run fails.
 - **GitHub** (GitHub mark, "Manage in Integrations" link to `/integrations`; one quiet line says
   it also applies to GitLab when connected): branch created · draft PR opened · PR opened ·
-  review requested · changes requested · checks fail · PR merged · PR closed without merging.
+  review requested · changes requested · PR approved (ready to merge) · checks fail · PR merged ·
+  PR closed without merging.
 - Each row: trigger name + one-line explanation; on the right a Select of states with glyphs,
   first option "Do nothing".
 

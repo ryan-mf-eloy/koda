@@ -196,6 +196,11 @@
       "hint": "Quem revisa pede alterações.",
       "short": "Alterações pedidas"
     },
+    "pr-approved": {
+      "name": "Pull request é aprovado",
+      "hint": "O pull request foi aprovado e está pronto para o merge.",
+      "short": "PR aprovado"
+    },
     "checks-failed": {
       "name": "As verificações falham",
       "hint": "Uma verificação obrigatória falha no pull request.",

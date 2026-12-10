@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task, TaskWorkflow } from '@/domain';
-import { branchName, nextAutomation, simulateDevelopment } from './development';
+import { branchName, nextAutomation, simulateDevelopment, upcomingTriggers } from './development';
 
 const workflow: Pick<TaskWorkflow, 'states' | 'rules'> = {
   states: [
@@ -59,5 +59,13 @@ describe('development helpers', () => {
     expect(simulateDevelopment({ ...base, development: failing }, 'pr-merged').pull?.stage).toBe(
       'merged',
     );
+  });
+
+  it('marks the pull request approved and lists approval before merging', () => {
+    const approved = simulateDevelopment({ ...base, development: undefined }, 'pr-approved');
+    expect(approved.pull).toMatchObject({ stage: 'approved', checks: 'passing' });
+    expect(upcomingTriggers(approved)).toEqual(['pr-merged']);
+    const waiting = simulateDevelopment({ ...base, development: undefined }, 'review-requested');
+    expect(upcomingTriggers(waiting)).toEqual(['pr-approved', 'pr-merged']);
   });
 });
