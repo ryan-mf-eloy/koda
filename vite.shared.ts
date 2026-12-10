@@ -8,6 +8,11 @@ export const rendererRoot = resolve(import.meta.dirname, 'src/renderer');
 
 export const rendererConfig: UserConfig = {
   root: rendererRoot,
-  resolve: { alias: { '@': resolve(rendererRoot, 'src') } },
+  resolve: {
+    alias: {
+      '@koda/contracts': resolve(import.meta.dirname, 'src/contracts'),
+      '@': resolve(rendererRoot, 'src'),
+    },
+  },
   plugins: [react(), tailwindcss()],
 };
