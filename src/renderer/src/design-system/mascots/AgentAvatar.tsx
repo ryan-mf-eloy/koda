@@ -73,7 +73,16 @@ export function AgentAvatar({
           viewBox="0 0 36 36"
           aria-hidden
         >
-          <circle cx={18} cy={18} r={17} fill="none" stroke="currentColor" strokeOpacity={0.18} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          <circle
+            cx={18}
+            cy={18}
+            r={17}
+            fill="none"
+            stroke="currentColor"
+            strokeOpacity={0.18}
+            strokeWidth={2}
+            vectorEffect="non-scaling-stroke"
+          />
           <circle
             cx={18}
             cy={18}

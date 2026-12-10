@@ -140,7 +140,13 @@ export function CartesianFrame({
                   key={`${text}-${i}`}
                   x={x(i)}
                   y={height - 6}
-                  textAnchor={mode === 'point' && i === 0 ? 'start' : mode === 'point' && i === count - 1 ? 'end' : 'middle'}
+                  textAnchor={
+                    mode === 'point' && i === 0
+                      ? 'start'
+                      : mode === 'point' && i === count - 1
+                        ? 'end'
+                        : 'middle'
+                  }
                   className="fill-fg-muted text-2xs tabular"
                 >
                   {text}

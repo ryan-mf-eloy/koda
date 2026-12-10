@@ -80,8 +80,7 @@
     animation: km-blink var(--km-blink-dur, 4s) var(--km-blink-delay, 0s) infinite;
   }
   &[data-mood='thinking'] .km-eyes {
-    animation: km-blink-slow calc(var(--km-blink-dur, 4s) * 1.4) var(--km-blink-delay, 0s)
-      infinite;
+    animation: km-blink-slow calc(var(--km-blink-dur, 4s) * 1.4) var(--km-blink-delay, 0s) infinite;
   }
   &:is([data-mood='idle'], [data-mood='speaking']) .km-look {
     transform: translate(calc(var(--km-gx, 0) * 1px), calc(var(--km-gy, 0) * 1px));

@@ -12,7 +12,9 @@ import { modelDefaults, models, providers } from '@/mocks/providers';
 import { buildUsageReport } from '@/mocks/reports';
 import { shortcuts } from '@/mocks/settings';
 import { currentUser } from '@/mocks/user';
-import { automations, inboxItems, tasks } from '@/mocks/work';
+import { automations } from '@/mocks/automations';
+import { inboxItems } from '@/mocks/inbox';
+import { tasks } from '@/mocks/tasks';
 import { conversations, hosts, repos, sidebarSections, statusSnapshot } from '@/mocks/workspace';
 import type { KodaServices } from './types';
 

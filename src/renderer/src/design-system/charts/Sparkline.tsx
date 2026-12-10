@@ -55,7 +55,11 @@ export function Sparkline({
               <stop offset="1" stopColor={color} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <path d={areaPath(line, points, height)} fill={`url(#${id})`} className={reduced ? undefined : 'kc-fade'} />
+          <path
+            d={areaPath(line, points, height)}
+            fill={`url(#${id})`}
+            className={reduced ? undefined : 'kc-fade'}
+          />
         </>
       ) : null}
       <path

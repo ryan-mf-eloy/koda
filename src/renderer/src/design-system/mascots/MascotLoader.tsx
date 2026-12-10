@@ -16,7 +16,12 @@ export interface MascotLoaderProps {
 const kodaSpec: MascotSpec = { seed: 'koda', shape: 'blob', hue: 275, eyes: 'round' };
 
 /** Full-area wait state: a thinking mascot centred in its container. Use for full-page waits only. */
-export function MascotLoader({ caption, spec = kodaSpec, size = 'xl', className }: MascotLoaderProps) {
+export function MascotLoader({
+  caption,
+  spec = kodaSpec,
+  size = 'xl',
+  className,
+}: MascotLoaderProps) {
   return (
     <div
       role="status"

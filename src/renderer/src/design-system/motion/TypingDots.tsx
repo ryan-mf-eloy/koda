@@ -21,7 +21,10 @@ export function TypingDots({ label, className }: TypingDotsProps) {
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className={cn('size-[5px] rounded-full bg-current', reduced ? 'opacity-60' : 'kmo-bounce')}
+          className={cn(
+            'size-[5px] rounded-full bg-current',
+            reduced ? 'opacity-60' : 'kmo-bounce',
+          )}
           style={reduced ? undefined : { animationDelay: `${i * 140}ms` }}
         />
       ))}

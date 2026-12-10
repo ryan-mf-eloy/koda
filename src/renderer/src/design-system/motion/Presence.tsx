@@ -11,7 +11,12 @@ export interface PresenceProps {
 }
 
 /** Thin AnimatePresence wrapper with Koda's defaults (no initial animation). */
-export function Presence({ children, initial = false, mode = 'sync', onExitComplete }: PresenceProps) {
+export function Presence({
+  children,
+  initial = false,
+  mode = 'sync',
+  onExitComplete,
+}: PresenceProps) {
   return (
     <AnimatePresence initial={initial} mode={mode} onExitComplete={onExitComplete}>
       {children}

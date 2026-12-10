@@ -42,7 +42,11 @@ export function SeriesChart({
       label={label}
       className={className}
       tooltipRows={(i) =>
-        series.map((s, k) => ({ name: s.name, value: formatValue(s.values[i] ?? 0), color: colors[k]! }))
+        series.map((s, k) => ({
+          name: s.name,
+          value: formatValue(s.values[i] ?? 0),
+          color: colors[k]!,
+        }))
       }
       renderHover={(layout, i) => (
         <line
@@ -60,7 +64,11 @@ export function SeriesChart({
           <defs>
             {series.map((s, k) => (
               <linearGradient key={s.name} id={`${id}-${k}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor={colors[k]} stopOpacity={variant === 'area' ? 0.32 : 0.14} />
+                <stop
+                  offset="0"
+                  stopColor={colors[k]}
+                  stopOpacity={variant === 'area' ? 0.32 : 0.14}
+                />
                 <stop offset="1" stopColor={colors[k]} stopOpacity={0} />
               </linearGradient>
             ))}

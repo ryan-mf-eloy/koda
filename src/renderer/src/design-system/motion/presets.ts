@@ -36,7 +36,11 @@ export function slideIn(side: SlideSide, distance = 16): Variants {
   return {
     hidden: { opacity: 0, ...at(offset) },
     visible: { opacity: 1, ...at(0), transition: { duration: duration.slow, ease: ease.out } },
-    exit: { opacity: 0, ...at(offset / 2), transition: { duration: duration.base, ease: ease.out } },
+    exit: {
+      opacity: 0,
+      ...at(offset / 2),
+      transition: { duration: duration.base, ease: ease.out },
+    },
   };
 }
 
@@ -46,12 +50,18 @@ export const collapse: Variants = {
   visible: {
     height: 'auto',
     opacity: 1,
-    transition: { height: { duration: duration.slow, ease: ease.out }, opacity: { duration: duration.base, delay: 0.04 } },
+    transition: {
+      height: { duration: duration.slow, ease: ease.out },
+      opacity: { duration: duration.base, delay: 0.04 },
+    },
   },
   exit: {
     height: 0,
     opacity: 0,
-    transition: { height: { duration: duration.base, ease: ease.out }, opacity: { duration: duration.fast } },
+    transition: {
+      height: { duration: duration.base, ease: ease.out },
+      opacity: { duration: duration.fast },
+    },
   },
 };
 
@@ -63,7 +73,10 @@ export const listItem: Variants = {
 };
 
 /** Parent variants that stagger children 20–30ms apart. */
-export function stagger({ step = 0.025, delay = 0 }: { step?: number; delay?: number } = {}): Variants {
+export function stagger({
+  step = 0.025,
+  delay = 0,
+}: { step?: number; delay?: number } = {}): Variants {
   return {
     hidden: {},
     visible: { transition: { staggerChildren: step, delayChildren: delay } },

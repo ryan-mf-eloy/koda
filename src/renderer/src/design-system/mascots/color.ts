@@ -16,11 +16,14 @@ export interface MascotPalette {
   soft: string;
 }
 
-const clampHue = (hue: number) => ((Math.round(hue * 10) / 10) % 360 + 360) % 360;
+const clampHue = (hue: number) => (((Math.round(hue * 10) / 10) % 360) + 360) % 360;
 const fmt = (n: number) => Number(n.toFixed(3));
 
 /** `oklch(l c h)` for a hue; defaults suit chips, dots and chart marks on both themes. */
-export function hueColor(hue: number, { l = 0.72, c = 0.14, alpha }: { l?: number; c?: number; alpha?: number } = {}): string {
+export function hueColor(
+  hue: number,
+  { l = 0.72, c = 0.14, alpha }: { l?: number; c?: number; alpha?: number } = {},
+): string {
   const base = `oklch(${fmt(l)} ${fmt(c)} ${clampHue(hue)}`;
   return alpha === undefined ? `${base})` : `${base} / ${fmt(alpha)})`;
 }
@@ -45,11 +48,14 @@ function hueCorrection(hue: number): [number, number] {
 /** Every color a mascot body needs, from its hue. */
 export function mascotPalette(hue: number): MascotPalette {
   const [dl, kc] = hueCorrection(hue);
+  // Darkened yellows drift toward olive; warm their shadow side a little instead.
+  const h = clampHue(hue);
+  const warm = h >= 70 && h <= 115 ? -14 : 0;
   return {
     bodyLight: hueColor(hue, { l: 0.86 + dl / 2, c: 0.1 * kc }),
-    bodyDark: hueColor(hue, { l: 0.66 + dl, c: 0.15 * kc }),
+    bodyDark: hueColor(hue + warm, { l: 0.66 + dl, c: 0.15 * kc }),
     highlight: hueColor(hue, { l: 0.98, c: 0.02 }),
-    shade: hueColor(hue, { l: 0.42 + dl, c: 0.12 * kc }),
+    shade: hueColor(hue + warm, { l: 0.42 + dl, c: 0.12 * kc }),
     eye: hueColor(hue, { l: 0.23, c: 0.04 }),
     ring: hueColor(hue, { l: 0.72 + dl / 2, c: 0.15 * kc }),
     soft: hueColor(hue, { l: 0.72, c: 0.13 * kc, alpha: 0.16 }),

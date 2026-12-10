@@ -29,7 +29,9 @@ export function BarChart({
 }: BarChartProps) {
   const reduced = useReducedMotion();
   const colors = series.map((s, i) => seriesColor(s, i, monochrome));
-  const totals = labels.map((_, i) => series.reduce((sum, s) => sum + Math.max(0, s.values[i] ?? 0), 0));
+  const totals = labels.map((_, i) =>
+    series.reduce((sum, s) => sum + Math.max(0, s.values[i] ?? 0), 0),
+  );
   const max = stacked ? Math.max(0, ...totals) : Math.max(0, ...series.flatMap((s) => s.values));
 
   return (
@@ -43,7 +45,11 @@ export function BarChart({
       label={label}
       className={className}
       tooltipRows={(i) => [
-        ...series.map((s, k) => ({ name: s.name, value: formatValue(s.values[i] ?? 0), color: colors[k]! })),
+        ...series.map((s, k) => ({
+          name: s.name,
+          value: formatValue(s.values[i] ?? 0),
+          color: colors[k]!,
+        })),
       ]}
       renderHover={(layout, i) => (
         <rect
@@ -82,7 +88,13 @@ export function BarChart({
                 return (
                   <path
                     key={s.name}
-                    d={barPath(x, yTop, barWidth, yBottom - yTop - (stacked && k > 0 ? 1 : 0), radius)}
+                    d={barPath(
+                      x,
+                      yTop,
+                      barWidth,
+                      yBottom - yTop - (stacked && k > 0 ? 1 : 0),
+                      radius,
+                    )}
                     fill={colors[k]}
                     className={reduced ? undefined : 'kc-grow'}
                     style={reduced ? undefined : { animationDelay: `${Math.min(i, 12) * 18}ms` }}

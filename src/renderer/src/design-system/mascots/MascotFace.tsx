@@ -72,7 +72,12 @@ export function MascotFace({ shape, eyes, mood, palette, detail, rich }: MascotF
   const eyeBottom = ey + eyeSize[eyes][1] * scale;
   const mouthY = Math.max(eyeBottom + 3.6, ey + 6.8);
 
-  const eyeTransform = mood === 'working' ? 'scale(1 0.62)' : mood === 'waiting' ? 'scale(1.12)' : '';
+  const eyeTransform =
+    mood === 'working'
+      ? `scale(1 ${detail ? 0.62 : 0.8})`
+      : mood === 'waiting'
+        ? 'scale(1.12)'
+        : '';
   const eyeScale = mood === 'error' ? scale * 0.92 : scale;
 
   const renderEye = (x: number, side: -1 | 1) => {
@@ -124,8 +129,12 @@ export function MascotFace({ shape, eyes, mood, palette, detail, rich }: MascotF
       </g>
       {mood === 'error' ? (
         <g stroke={palette.eye} strokeWidth={stroke * 0.8} strokeLinecap="round">
-          <path d={`M${positions[0] - 3} ${ey - 5.6 * scale}L${positions[0] + 3} ${ey - 7.6 * scale}`} />
-          <path d={`M${positions[1] + 3} ${ey - 5.6 * scale}L${positions[1] - 3} ${ey - 7.6 * scale}`} />
+          <path
+            d={`M${positions[0] - 3} ${ey - 5.6 * scale}L${positions[0] + 3} ${ey - 7.6 * scale}`}
+          />
+          <path
+            d={`M${positions[1] + 3} ${ey - 5.6 * scale}L${positions[1] - 3} ${ey - 7.6 * scale}`}
+          />
         </g>
       ) : null}
       {detail ? <Mouth mood={mood} y={mouthY} palette={palette} /> : null}

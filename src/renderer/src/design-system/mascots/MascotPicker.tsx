@@ -45,7 +45,9 @@ export function MascotPicker({ value, onChange, labels, className }: MascotPicke
       <div className="flex flex-col items-center gap-3">
         <div
           className="flex size-52 items-center justify-center rounded-2xl border border-line"
-          style={{ background: `radial-gradient(circle at 50% 40%, ${palette.soft}, transparent 70%)` }}
+          style={{
+            background: `radial-gradient(circle at 50% 40%, ${palette.soft}, transparent 70%)`,
+          }}
         >
           <Mascot spec={value} size="hero" mood="idle" />
         </div>
@@ -54,7 +56,16 @@ export function MascotPicker({ value, onChange, labels, className }: MascotPicke
           onClick={() => onChange(randomMascot(Math.random().toString(36).slice(2, 10)))}
           className="inline-flex h-control-md items-center gap-2 rounded-md border border-line-strong px-3 text-sm font-medium text-fg hover:bg-hover active:scale-[0.97]"
         >
-          <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <svg
+            viewBox="0 0 16 16"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
             <path d="M2 4.5h2.2c1.4 0 2.3.6 3 1.7l1.6 2.6c.7 1.1 1.6 1.7 3 1.7H14M2 11.5h2.2c1 0 1.8-.3 2.4-1M14 4.5h-2.2c-1 0-1.8.3-2.4 1M12 2.5l2 2-2 2M12 9.5l2 2-2 2" />
           </svg>
           {labels.shuffle}
@@ -89,7 +100,9 @@ export function MascotPicker({ value, onChange, labels, className }: MascotPicke
                 aria-pressed={Math.round(value.hue) === hue}
                 onClick={() => set({ hue })}
                 className="size-6 rounded-full ring-offset-2 ring-offset-surface transition-transform duration-[var(--duration-fast)] hover:scale-110 aria-pressed:ring-2 aria-pressed:ring-fg"
-                style={{ background: `linear-gradient(135deg, ${mascotPalette(hue).bodyLight}, ${mascotPalette(hue).bodyDark})` }}
+                style={{
+                  background: `linear-gradient(135deg, ${mascotPalette(hue).bodyLight}, ${mascotPalette(hue).bodyDark})`,
+                }}
               />
             ))}
           </div>

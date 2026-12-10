@@ -19,7 +19,10 @@ export function Reveal({ children, delay = 0, index = 0, className }: RevealProp
   const variants = useMemo<Variants>(() => {
     if (reduced) return instant(fadeUp);
     const visible = fadeUp['visible'] as { transition?: object };
-    return { ...fadeUp, visible: { ...visible, transition: { ...visible.transition, delay: wait } } };
+    return {
+      ...fadeUp,
+      visible: { ...visible, transition: { ...visible.transition, delay: wait } },
+    };
   }, [reduced, wait]);
 
   return (

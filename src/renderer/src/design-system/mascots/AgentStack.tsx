@@ -59,7 +59,12 @@ export function AgentStack({
             className="absolute inset-0 rounded-full"
             style={{ background: mascotPalette(agent.mascot.hue).soft }}
           />
-          <Mascot spec={agent.mascot} mood={agent.mood} size={Math.round(px * 0.86)} animated={false} />
+          <Mascot
+            spec={agent.mascot}
+            mood={agent.mood}
+            size={Math.round(px * 0.86)}
+            animated={false}
+          />
         </span>
       ))}
       {rest > 0 ? (

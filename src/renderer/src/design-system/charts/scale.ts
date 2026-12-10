@@ -2,11 +2,12 @@
 
 export type ChartPoint = readonly [x: number, y: number];
 
-/** Rounds a raw step up to 1, 2, 2.5 or 5 × 10ⁿ. */
+/** Rounds a raw step to the nearest 1, 2 or 5 × 10ⁿ (geometric thresholds, as in d3). */
 function niceStep(raw: number): number {
   const power = 10 ** Math.floor(Math.log10(raw));
   const fraction = raw / power;
-  const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10;
+  const nice =
+    fraction >= Math.sqrt(50) ? 10 : fraction >= Math.sqrt(10) ? 5 : fraction >= Math.SQRT2 ? 2 : 1;
   return nice * power;
 }
 

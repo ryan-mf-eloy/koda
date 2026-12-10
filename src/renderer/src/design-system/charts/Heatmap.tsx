@@ -37,10 +37,21 @@ export function Heatmap({
   const every = Math.max(1, Math.ceil(28 / (cellSize + gap)));
 
   return (
-    <svg width={width} height={height} role="img" aria-label={label} className={cn('block', className)}>
+    <svg
+      width={width}
+      height={height}
+      role="img"
+      aria-label={label}
+      className={cn('block', className)}
+    >
       {columnLabels?.map((text, c) =>
         c % every === 0 ? (
-          <text key={c} x={labelWidth + c * (cellSize + gap)} y={10} className="fill-fg-muted text-2xs">
+          <text
+            key={c}
+            x={labelWidth + c * (cellSize + gap)}
+            y={10}
+            className="fill-fg-muted text-2xs"
+          >
             {text}
           </text>
         ) : null,
@@ -71,7 +82,9 @@ export function Heatmap({
                 fillOpacity={v === 0 ? 1 : 0.18 + v * 0.82}
               >
                 <title>
-                  {[rowLabels?.[r], columnLabels?.[c], formatValue(value, r, c)].filter(Boolean).join(' · ')}
+                  {[rowLabels?.[r], columnLabels?.[c], formatValue(value, r, c)]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </title>
               </rect>
             );
