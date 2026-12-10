@@ -4,6 +4,7 @@ import { Input, Select } from '@/design-system/primitives';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
+import { ProfilesGroup } from '../profiles/ProfilesGroup';
 import { useSettingsStore, type SettingsValues } from '../lib/settings-store';
 import { useSave } from '../lib/use-save';
 
@@ -16,6 +17,8 @@ export function GitSection() {
 
   return (
     <>
+      <ProfilesGroup />
+
       <SettingGroup id="branches">
         <SettingRow id="branchPrefix" htmlFor="setting-branch-prefix">
           <Input
@@ -50,34 +53,6 @@ export function GitSection() {
       </SettingGroup>
 
       <SettingGroup id="commits">
-        <SettingRow
-          id="commitAuthor"
-          below={
-            <div className="grid grid-cols-2 gap-2">
-              <Input
-                aria-label={t('options.authorName')}
-                placeholder={t('options.authorName')}
-                value={s.authorName}
-                onChange={(e) => save.settings('commitAuthor', { authorName: e.target.value })}
-              />
-              <Input
-                type="email"
-                aria-label={t('options.authorEmail')}
-                placeholder={t('options.authorEmail')}
-                className="font-mono text-xs"
-                value={s.authorEmail}
-                onChange={(e) => save.settings('commitAuthor', { authorEmail: e.target.value })}
-              />
-            </div>
-          }
-        />
-        <SettingRow id="signCommits">
-          <SettingSwitch
-            rowId="signCommits"
-            checked={s.signCommits}
-            onCheckedChange={(signCommits) => save.settings('signCommits', { signCommits })}
-          />
-        </SettingRow>
         <SettingRow id="coAuthor">
           <SettingSwitch
             rowId="coAuthor"

@@ -2,9 +2,28 @@
 
 Review what agents changed and ship it. Owner: `features/code`.
 
-All routes share a project header: repo glyph + `owner/name`, host chip (GitHub / GitLab), worktree
-switcher (dropdown with status glyphs and branches), and tabs: **Changes** · **Pull requests**
-(count) · **Issues** (count) · **Pipelines** (CI glyph) · **Terminal**.
+All routes share a project header: repo glyph + `owner/name`, Git profile picker, host chip (GitHub /
+GitLab), worktree switcher (dropdown with status glyphs and branches), and tabs: **Changes** · **Pull
+requests** (count) · **Issues** (count) · **Pipelines** (CI glyph) · **Terminal**.
+
+### Git profile (who agents work as)
+
+Each project works under one Git profile (see 13 — Settings → Git → Profiles): its own pick, or the
+default. Agents in the project commit, push and open pull requests as it.
+
+- **Header trigger**: quiet button, no border — service logo + profile label + chevron; when the
+  project follows the default, a muted "Default" after the label (from a wide header up; narrower
+  headers keep it for screen readers only and truncate the label so the project name stays whole).
+  No profiles: "Add a Git profile", which opens Settings → Git.
+- **Picker** (a dropdown menu, opened by click, Enter or Space; arrows move, Esc closes and returns
+  focus): title "Agents in this project work as", then the profiles as radio items — usable ones
+  first — each with logo, label (+ "Default" for the default), `Name <email>` and the handle; the
+  current one is checked. Profiles whose service cannot push to the project's host are disabled with
+  the reason in plain text ("GitLab account — this project is on GitHub"); local-only profiles fit
+  every host. Then "Use the default profile · <label>" (only when the project has its own pick), a
+  separator and "Manage profiles" (→ `/settings/git`).
+- Choosing shows a toast "<project> now uses <label>" (or "now follows the default profile, <label>")
+  with **Undo**, which puts the previous choice back.
 
 `/code/:repoId` redirects to the primary worktree's changes.
 
@@ -24,9 +43,13 @@ column, bottom).
   new right, aligned.
   - Hovering a line shows a `+` in the gutter to add a **review note**; notes render inline as a
     card (your avatar, text, "Send to agent", Delete). Existing agent comments render the same way.
-- **Commit panel**: message textarea with "✦ Generate" (simulated typing of a message), and one
+- **Commit panel**: message textarea with "✦ Generate" (simulated typing of a message), then the
+  identity line "Committing as Maya Costa" over `<maya@acme.dev>` with the service logo, plus
+  "· Signed" when the profile signs commits — it opens the same Git profile picker. Then one
   stateful primary button: **Stage files → Commit → Push → Create PR**, with a dropdown for
-  alternatives (Commit & push, Amend, Stash). Under it, the last 3 commits (sha mono, message, time).
+  alternatives (Commit & push, Amend, Stash). While the button offers "Create pull request", a plain
+  line under it reads "Opening as @handle". Commits are authored with the profile's name. Under it,
+  the last 3 commits (sha mono, message, time).
 - Empty: "Working tree clean" with a success mascot.
 
 ## Pull requests (`/code/:repoId/pulls`, `/pulls/:number`)
@@ -73,4 +96,7 @@ blinking cursor on the active one; "New terminal", split, clear.
 
 - Unified/split toggle keeps scroll position.
 - The stateful commit button walks through its stages with local state.
+- Picking a Git profile in the header updates the commit panel line at once; Undo restores it.
+- On a GitLab project, GitHub profiles are listed but disabled with the reason, and the reverse.
+- The header does not overflow at a 1280px window with the right panel open.
 - PR merge box covers all five states across the mock PRs.

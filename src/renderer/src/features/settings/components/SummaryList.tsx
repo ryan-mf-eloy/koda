@@ -9,6 +9,8 @@ export interface SummaryItem {
   icon: ReactNode;
   name: string;
   detail?: string;
+  /** Extra quiet lines under the detail (e.g. which Git profiles use an account). */
+  notes?: string[];
   status: { tone: BadgeTone; label: string };
 }
 
@@ -29,7 +31,7 @@ export function SummaryList({ items, linkTo, linkLabel }: SummaryListProps) {
     <div className="flex flex-col gap-1 pb-1">
       {items
         ? items.map((item) => (
-            <div key={item.id} className="flex h-10 items-center gap-3">
+            <div key={item.id} className="flex min-h-10 items-center gap-3 py-1">
               <span className="flex size-5 shrink-0 items-center justify-center text-fg">
                 {item.icon}
               </span>
@@ -38,6 +40,11 @@ export function SummaryList({ items, linkTo, linkLabel }: SummaryListProps) {
                 {item.detail ? (
                   <span className="truncate text-xs text-fg-muted">{item.detail}</span>
                 ) : null}
+                {item.notes?.map((note) => (
+                  <span key={note} className="truncate text-xs text-fg-muted">
+                    {note}
+                  </span>
+                ))}
               </span>
               {/* Healthy is the normal case: plain text. Only problems get a coloured dot. */}
               <Badge

@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Repo, SourceControlState } from '@/domain';
 import { Button, controlFrame, Textarea, toast } from '@/design-system/primitives';
+import { useRepoGitProfile } from '@/shared/git-profiles';
 import { useReducedMotion } from '@/shared/preferences';
 import type { WorktreeChanges } from '../hooks/use-worktree-changes';
 import { openedPullRequest } from '../lib/opened-pull';
 import { useChangesStore } from '../store/changes-store';
 import { CommitButton, type CommitAlternative } from './CommitButton';
+import { CommitIdentity } from './CommitIdentity';
 import { RecentCommits } from './RecentCommits';
 import { useTyping } from './use-typing';
 
@@ -45,6 +47,8 @@ export function CommitPanel({
   const initial = { ahead: state.ahead, pushed: false };
   const stagedPaths = changes.staged.map((change) => change.path);
   const pr = changes.flow.createdPr ?? prNumber;
+  const { profile } = useRepoGitProfile(repo);
+  const author = profile?.authorName ?? userName;
 
   const later = (ms: number, run: () => void) => {
     setBusy(true);
@@ -61,7 +65,7 @@ export function CommitPanel({
 
   const commit = (then?: () => void) =>
     later(DELAY.commit, () => {
-      store.commit(id, stagedPaths, initial, userName);
+      store.commit(id, stagedPaths, initial, author);
       toast({
         title: t('commit.committed', { count: stagedPaths.length }),
         tone: 'success',
@@ -164,6 +168,7 @@ export function CommitPanel({
           </Button>
         </div>
       </div>
+      <CommitIdentity repo={repo} />
       <CommitButton
         stage={changes.stage}
         busy={busy}
@@ -174,6 +179,11 @@ export function CommitPanel({
         onPrimary={primary}
         onAlternative={alternative}
       />
+      {changes.stage === 'create-pr' && profile?.handle ? (
+        <p className="px-1.5 text-xs text-fg-muted">
+          {t('profile.openingAs', { handle: profile.handle })}
+        </p>
+      ) : null}
       <RecentCommits commits={changes.commits} />
     </div>
   );

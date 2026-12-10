@@ -8,6 +8,7 @@ import { useSidebarContext } from '../hooks/sidebar-context';
 import { isUnder, useSidebarNav } from '../hooks/use-sidebar-nav';
 import type { SidebarSectionState } from '../lib/sidebar-model';
 import { useSidebarStore } from '../lib/sidebar-store';
+import { GitProfileSubmenu } from './GitProfileSubmenu';
 import { RowMenu } from './RowMenu';
 import { SidebarRow } from './SidebarRow';
 import { WorktreeRow } from './WorktreeRow';
@@ -67,6 +68,7 @@ export function ProjectRow({ repo, section, index, isLast }: ProjectRowProps) {
           name={name}
           href={href}
           sectionId={section.id}
+          leading={<GitProfileSubmenu repo={repo} />}
         />
       }
       below={

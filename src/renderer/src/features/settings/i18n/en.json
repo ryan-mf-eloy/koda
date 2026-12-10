@@ -21,7 +21,7 @@
     "shortcuts": "Keyboard shortcuts. Click a shortcut to record a new one.",
     "providers": "Model providers connected to Koda.",
     "integrations": "Apps and services your agents can use.",
-    "git": "Branches, commits and pull requests made by your agents.",
+    "git": "Profiles, branches, commits and pull requests made by your agents.",
     "privacy": "What Koda stores and what leaves your machine.",
     "about": "Version, updates and the people behind Koda."
   },
@@ -39,6 +39,7 @@
     "delivery": "Delivery",
     "providers": "Providers",
     "integrations": "Integrations",
+    "profiles": "Profiles",
     "branches": "Branches",
     "commits": "Commits",
     "pullRequests": "Pull requests",
@@ -156,6 +157,10 @@
       "label": "Connected integrations",
       "description": "Tools your agents can reach."
     },
+    "gitProfiles": {
+      "label": "Git profiles",
+      "description": "Who signs the work: the GitHub, GitLab or Bitbucket account, author name and email, and signing key."
+    },
     "branchPrefix": {
       "label": "Default branch prefix",
       "description": "Added to branches your agents create."
@@ -167,14 +172,6 @@
     "worktreePath": {
       "label": "Create worktrees in",
       "description": "Folder for worktrees checked out side by side."
-    },
-    "commitAuthor": {
-      "label": "Commit author",
-      "description": "Name and email on commits made in Koda."
-    },
-    "signCommits": {
-      "label": "Sign commits",
-      "description": "Sign commits with your SSH or GPG key."
     },
     "coAuthor": {
       "label": "Co-author agent commits",
@@ -274,8 +271,6 @@
       "15m": "Every 15 minutes",
       "60m": "Every hour"
     },
-    "authorName": "Name",
-    "authorEmail": "Email",
     "collected": {
       "crashes": "Crash reports and error messages",
       "performance": "Startup time and screen load times",
@@ -438,5 +433,86 @@
     "themeLight": "Switch to light theme",
     "themeSystem": "Use system theme",
     "language": "Switch language (English ↔ Português)"
+  },
+  "profiles": {
+    "intro": "Each project picks the profile its agents commit, push and open pull requests as. Projects without a pick use the default.",
+    "add": "Add profile",
+    "empty": "No profiles yet. Add one so your agents know who to commit as.",
+    "default": "Default",
+    "projects_zero": "No projects",
+    "projects_one": "{{count}} project",
+    "projects_other": "{{count}} projects",
+    "signed": "Signed · {{kind}}",
+    "localOnly": "Local only",
+    "menu": "More actions for {{label}}",
+    "makeDefault": "Make default",
+    "duplicate": "Duplicate",
+    "remove": "Remove",
+    "copy": "copy",
+    "problem": {
+      "expired": "The {{service}} account needs a new sign-in.",
+      "error": "{{service}} rejected this account.",
+      "missing": "This account is no longer connected to {{service}}."
+    },
+    "signInAgain": "Sign in again",
+    "services": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "bitbucket": "Bitbucket",
+      "local": "Local only"
+    },
+    "signingKinds": {
+      "none": "None",
+      "ssh": "SSH",
+      "gpg": "GPG"
+    },
+    "dialog": {
+      "addTitle": "Add profile",
+      "editTitle": "Edit profile",
+      "description": "The account and identity agents use in the projects that pick this profile.",
+      "label": "Name",
+      "labelPlaceholder": "Acme — work",
+      "service": "Service",
+      "account": "Account",
+      "noAccounts": "No {{service}} account is connected yet.",
+      "connect": "Connect an account",
+      "localHint": "Commits only. Agents can't push or open pull requests with it.",
+      "authorName": "Author name",
+      "authorEmail": "Author email",
+      "signing": "Sign commits with",
+      "sshKey": "SSH key",
+      "gpgKey": "GPG key ID",
+      "sshPlaceholder": "SHA256:… or ~/.ssh/id_ed25519.pub",
+      "gpgPlaceholder": "3AA5 C343 7156 7BD2",
+      "save": "Save profile",
+      "create": "Add profile"
+    },
+    "errors": {
+      "label": "Give the profile a name.",
+      "label-taken": "Another profile already has this name.",
+      "name": "Enter the author name.",
+      "email": "Enter a valid email address.",
+      "account": "Choose an account.",
+      "key": "Enter the key."
+    },
+    "removeDialog": {
+      "title": "Remove “{{label}}”?",
+      "description": "Agents will stop using this profile.",
+      "move_one": "Its project moves to",
+      "move_other": "Its {{count}} projects move to",
+      "newDefault": "New default profile",
+      "newDefaultHint": "Projects that used “{{label}}” move to it.",
+      "last": "It's your only profile. Projects will have none until you add another.",
+      "confirm": "Remove profile"
+    },
+    "toasts": {
+      "removed": "Profile “{{label}}” removed",
+      "defaultChanged": "“{{label}}” is now the default profile"
+    },
+    "usedByAccount": "{{account}}: used by {{labels}}",
+    "accountStatus": {
+      "expired": "needs a new sign-in",
+      "error": "rejected"
+    }
   }
 }

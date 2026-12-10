@@ -34,9 +34,17 @@ describe('filterSettings', () => {
 
   it('matches labels and descriptions across sections', () => {
     const hits = filterSettings(settingsIndex, 'commit', t);
-    expect(hits.has('signCommits')).toBe(true);
-    expect(hits.has('commitAuthor')).toBe(true);
+    expect(hits.has('coAuthor')).toBe(true);
     expect(hits.has('theme')).toBe(false);
+  });
+
+  it('finds the Git profiles by what they hold', () => {
+    for (const word of ['profile', 'account', 'author', 'sign', 'GitHub', 'GitLab']) {
+      expect(filterSettings(settingsIndex, word, t).has('gitProfiles')).toBe(true);
+    }
+    for (const word of ['perfil', 'conta', 'autor', 'assinatura', 'GitLab']) {
+      expect(filterSettings(settingsIndex, word, translator(pt)).has('gitProfiles')).toBe(true);
+    }
   });
 
   it('matches section titles and requires every word', () => {

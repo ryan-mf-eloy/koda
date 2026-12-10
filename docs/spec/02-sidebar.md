@@ -45,6 +45,13 @@ read/unread, Mute, Move to section ▸, Open in new tab, Archive).
 
 Row context menu = the same `⋯` menu.
 
+Project rows add **Git profile ▸** first (then a separator): the profiles as radio items, usable ones
+first, with logo, label, "Default" on the default one and the handle; profiles of another service
+are disabled with the reason ("GitLab account — this project is on GitHub"). Then "Use the default
+profile" (only when the project has its own pick), a separator and "Manage profiles…" (→
+Settings → Git; "Add a Git profile…" when there are none). Choosing shows the same toast with Undo
+as the code header (see 11 — Code).
+
 ## Collapsed (52px rail)
 
 - Only icons: search, the five destinations (with dot badges), then one avatar per pinned/unread

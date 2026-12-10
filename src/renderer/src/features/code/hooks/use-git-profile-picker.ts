@@ -5,7 +5,9 @@ import { assignedProfileId, useGitProfiles, useGitProfilesStore } from '@/shared
 import { gitProfileChoice } from '../lib/git-profile-options';
 
 /** A project's Git profile options and the action that picks one, with an undo toast. */
-export function useGitProfilePicker(repo: Pick<Repo, 'id' | 'owner' | 'name' | 'host' | 'gitProfileId'>) {
+export function useGitProfilePicker(
+  repo: Pick<Repo, 'id' | 'owner' | 'name' | 'host' | 'gitProfileId'>,
+) {
   const { t } = useTranslation('code');
   const { profiles } = useGitProfiles();
   const byRepo = useGitProfilesStore((state) => state.byRepo);
