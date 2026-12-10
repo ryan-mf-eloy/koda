@@ -1,0 +1,87 @@
+import type { MessageBlock } from '@/domain';
+import { CodeBlock } from './code/CodeBlock';
+import { DecisionBlock } from './decision/DecisionBlock';
+import { DiffBlock } from './diff/DiffBlock';
+import { ArtifactCard } from './entities/ArtifactCard';
+import { CiCard } from './entities/CiCard';
+import { IssueCard } from './entities/IssueCard';
+import { PullRequestCard } from './entities/PullRequestCard';
+import { TaskCard } from './entities/TaskCard';
+import { FormBlock } from './form/FormBlock';
+import { AudioBlock } from './media/AudioBlock';
+import { ImagesBlock } from './media/ImagesBlock';
+import { ChartBlock } from './simple/ChartBlock';
+import { ErrorBlock } from './simple/ErrorBlock';
+import { FileBlock } from './simple/FileBlock';
+import { LinkBlock } from './simple/LinkBlock';
+import { MemoryBlock } from './simple/MemoryBlock';
+import { PlanBlock } from './simple/PlanBlock';
+import { SourcesBlock } from './simple/SourcesBlock';
+import { TableBlock } from './simple/TableBlock';
+import { TextBlock } from './text/TextBlock';
+import type { BlockContext } from './types';
+import { WorkBlock } from './work/WorkBlock';
+import { WorkerBlock } from './work/WorkerBlock';
+
+export interface BlockRendererProps {
+  block: MessageBlock;
+  context: BlockContext;
+  /** Makes decision and form blocks controlled: called with the answered block. */
+  onChange?: (next: MessageBlock) => void;
+}
+
+/** Renders any message block. The switch is exhaustive: a new block type fails to compile. */
+export function BlockRenderer({ block, context, onChange }: BlockRendererProps) {
+  switch (block.type) {
+    case 'text':
+      return <TextBlock block={block} />;
+    case 'code':
+      return <CodeBlock block={block} />;
+    case 'diff':
+      return <DiffBlock block={block} context={context} />;
+    case 'images':
+      return <ImagesBlock block={block} />;
+    case 'audio':
+      return <AudioBlock block={block} />;
+    case 'link':
+      return <LinkBlock block={block} />;
+    case 'file':
+      return <FileBlock block={block} />;
+    case 'table':
+      return <TableBlock block={block} />;
+    case 'chart':
+      return <ChartBlock block={block} />;
+    case 'decision':
+      return <DecisionBlock block={block} onChange={onChange} />;
+    case 'form':
+      return <FormBlock block={block} onChange={onChange} />;
+    case 'task':
+      return <TaskCard taskId={block.taskId} />;
+    case 'pull-request':
+      return <PullRequestCard repoId={block.repoId} number={block.number} />;
+    case 'ci':
+      return <CiCard repoId={block.repoId} pipelineId={block.pipelineId} />;
+    case 'issue':
+      return <IssueCard repoId={block.repoId} number={block.number} />;
+    case 'artifact':
+      return <ArtifactCard artifactId={block.artifactId} agentId={block.agentId} />;
+    case 'sources':
+      return <SourcesBlock block={block} />;
+    case 'memory':
+      return <MemoryBlock block={block} />;
+    case 'error':
+      return <ErrorBlock block={block} />;
+    case 'work':
+      return <WorkBlock block={block} />;
+    case 'worker':
+      return <WorkerBlock block={block} />;
+    case 'plan':
+      return <PlanBlock block={block} />;
+    default:
+      return assertNever(block);
+  }
+}
+
+function assertNever(block: never): never {
+  throw new Error(`Unknown message block: ${JSON.stringify(block)}`);
+}

@@ -1,3 +1,53 @@
 {
-  "title": "Welcome"
+  "title": "Welcome",
+  "skip": "Skip",
+  "continue": "Continue",
+  "progress": "Setup progress",
+  "stepOf": "Step {{current}} of {{total}}",
+  "welcome": {
+    "mascot": "Nova waving hello",
+    "title": "Meet your team",
+    "pitch": "Koda gives you a crew of AI agents that plan, build, review and report back, while you make the calls.",
+    "start": "Get started"
+  },
+  "connect": {
+    "title": "Connect a model",
+    "description": "Your agents think with the models you bring. You can add more later.",
+    "other": "Other",
+    "keyLabel": "{{name}} API key",
+    "keyHint": "Stored in your system keychain. Never leaves this computer.",
+    "keyPlaceholder": "sk-…",
+    "test": "Test",
+    "ok": "Connected to {{name}}. Models are ready.",
+    "invalid": "That key doesn't look right. Check it and try again.",
+    "local": "Koda will look for Ollama running on this computer at localhost:11434.",
+    "detect": "Detect Ollama",
+    "detected": "Found Ollama with 3 local models.",
+    "later": "I'll do this later"
+  },
+  "team": {
+    "title": "Pick your first teammates",
+    "description": "Start small. You can hire, tweak or retire agents anytime.",
+    "continue_one": "Continue with {{count}} teammate",
+    "continue_other": "Continue with {{count}} teammates",
+    "skip": "Continue without a team"
+  },
+  "style": {
+    "title": "Make it yours",
+    "description": "Change these whenever you like in Settings.",
+    "theme": "Theme",
+    "language": "Language",
+    "themes": { "dark": "Dark", "light": "Light", "system": "Match system" }
+  },
+  "ready": {
+    "title": "Your team is ready",
+    "titleAlone": "You're all set",
+    "description_one": "Your teammate is waiting in #launch. Say hi.",
+    "description_other": "{{count}} teammates are waiting in #launch. Say hi.",
+    "descriptionAlone": "Add teammates whenever you're ready from the Agents page.",
+    "open": "Open Koda"
+  },
+  "commands": {
+    "welcome": "Show welcome tour"
+  }
 }

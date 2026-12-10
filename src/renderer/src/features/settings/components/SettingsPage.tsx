@@ -1,9 +1,88 @@
+import { Settings } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { usePageTab } from '@/shared/layout';
+import { useNavigate, useParams } from 'react-router';
+import { Page, PageBody, PageHeader } from '@/design-system/primitives';
+import { services, useResource } from '@/services';
+import { useHotkey } from '@/shared/hooks/use-hotkey';
+import { RightPanelContent, usePageTab } from '@/shared/layout';
+import { SettingsSearchContext } from '../lib/search-context';
+import {
+  filterSettings,
+  isSectionId,
+  settingsIndex,
+  settingsSections,
+  type SettingsSectionId,
+} from '../lib/settings-index';
+import { useSettingsStore } from '../lib/settings-store';
+import { applyOverrides, filterShortcuts } from '../lib/shortcuts';
+import { SettingsNav } from './SettingsNav';
+import { SettingsRightPanel } from './SettingsRightPanel';
+import { SettingsSearchResults } from './SettingsSearchResults';
+import { SettingsSectionView } from './SettingsSectionView';
 
-/** Placeholder — replaced by the real page. */
 export function SettingsPage() {
   const { t } = useTranslation('settings');
-  usePageTab({ title: t('title') });
-  return <div className="p-6 text-fg-muted">{t('title')}</div>;
+  usePageTab({ title: t('title'), icon: <Settings strokeWidth={1.75} /> });
+  const navigate = useNavigate();
+  const params = useParams();
+  const active: SettingsSectionId = isSectionId(params['section']) ? params['section'] : 'general';
+  const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  useHotkey('mod+f', () => searchRef.current?.focus());
+
+  const shortcuts = useResource(() => services.session.shortcuts(), []);
+  const overrides = useSettingsStore((s) => s.shortcutOverrides);
+
+  const counts = useMemo(() => {
+    if (!query.trim()) return null;
+    const matches = filterSettings(settingsIndex, query, (key) => t(key));
+    const result: Partial<Record<SettingsSectionId, number>> = {};
+    for (const entry of settingsIndex) {
+      if (matches.has(entry.id)) result[entry.section] = (result[entry.section] ?? 0) + 1;
+    }
+    const keys = applyOverrides(shortcuts.data ?? [], overrides);
+    const hits = filterShortcuts(keys, query, (s) =>
+      t(`shortcutLabels.${s.id}`, { defaultValue: s.label }),
+    );
+    if (hits.length) result.shortcuts = hits.length;
+    return { matches, perSection: result };
+  }, [query, t, shortcuts.data, overrides]);
+
+  const select = (section: SettingsSectionId) => {
+    setQuery('');
+    void navigate(`/settings/${section}`);
+  };
+
+  return (
+    <Page>
+      <PageHeader title={t('title')} icon={<Settings strokeWidth={1.75} />} />
+      <div className="flex min-h-0 flex-1">
+        <SettingsNav
+          active={active}
+          onSelect={select}
+          query={query}
+          onQueryChange={setQuery}
+          counts={counts?.perSection ?? null}
+          searchRef={searchRef}
+        />
+        <PageBody className="max-w-[680px] pb-16">
+          <SettingsSearchContext value={{ query, matches: counts?.matches ?? null }}>
+            {counts ? (
+              <SettingsSearchResults
+                query={query}
+                sections={settingsSections.filter((s) => (counts.perSection[s] ?? 0) > 0)}
+                onClear={() => setQuery('')}
+              />
+            ) : (
+              <SettingsSectionView section={active} />
+            )}
+          </SettingsSearchContext>
+        </PageBody>
+      </div>
+      <RightPanelContent>
+        <SettingsRightPanel section={active} />
+      </RightPanelContent>
+    </Page>
+  );
 }

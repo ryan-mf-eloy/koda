@@ -1,3 +1,440 @@
 {
-  "title": "Settings"
+  "title": "Settings",
+  "saved": "Saved",
+  "sections": {
+    "general": "General",
+    "appearance": "Appearance",
+    "language": "Language & region",
+    "notifications": "Notifications",
+    "shortcuts": "Shortcuts",
+    "providers": "Providers",
+    "integrations": "Integrations",
+    "git": "Git",
+    "privacy": "Privacy & data",
+    "about": "About"
+  },
+  "sectionDescriptions": {
+    "general": "How Koda starts and how conversations behave.",
+    "appearance": "Theme, density and motion. Changes apply right away.",
+    "language": "Language, dates, times and timezone.",
+    "notifications": "Choose what interrupts you, and when.",
+    "shortcuts": "Keyboard shortcuts. Click a shortcut to record a new one.",
+    "providers": "Model providers connected to Koda.",
+    "integrations": "Apps and services your agents can use.",
+    "git": "Branches, commits and pull requests made by your agents.",
+    "privacy": "What Koda stores and what leaves your machine.",
+    "about": "Version, updates and the people behind Koda."
+  },
+  "groups": {
+    "startup": "Startup",
+    "conversations": "Conversations",
+    "workspace": "Workspace",
+    "theme": "Theme",
+    "layout": "Layout",
+    "motion": "Motion",
+    "statusBar": "Status bar",
+    "language": "Language",
+    "formats": "Formats",
+    "events": "Events",
+    "delivery": "Delivery",
+    "providers": "Providers",
+    "integrations": "Integrations",
+    "branches": "Branches",
+    "commits": "Commits",
+    "pullRequests": "Pull requests",
+    "telemetry": "Telemetry",
+    "storage": "Storage",
+    "danger": "Danger zone",
+    "updates": "Updates"
+  },
+  "rows": {
+    "launchAtLogin": {
+      "label": "Launch at login",
+      "description": "Open Koda when you sign in to your computer."
+    },
+    "landingPage": {
+      "label": "Default landing page",
+      "description": "What you see when Koda opens."
+    },
+    "sendWith": {
+      "label": "Send messages with",
+      "description": "The other combination inserts a new line."
+    },
+    "confirmClose": {
+      "label": "Confirm before closing",
+      "description": "Ask before quitting while agents are still running."
+    },
+    "permissionMode": {
+      "label": "Default permission mode",
+      "description": "How much new agents can do before asking you."
+    },
+    "workspaceFolder": {
+      "label": "Workspace folder",
+      "description": "Where Koda keeps projects, attachments and exports."
+    },
+    "theme": {
+      "label": "Theme",
+      "description": "System follows your computer’s light or dark setting."
+    },
+    "density": {
+      "label": "Density",
+      "description": "Compact fits more rows in lists and tables."
+    },
+    "fontSize": {
+      "label": "Interface font size",
+      "description": "Text size for menus, lists and controls."
+    },
+    "chatWidth": {
+      "label": "Chat width",
+      "description": "How wide messages can grow in a conversation."
+    },
+    "animateMascots": {
+      "label": "Animate agents",
+      "description": "Let mascots blink, breathe and react."
+    },
+    "reduceMotion": {
+      "label": "Reduce motion",
+      "description": "Turn off transitions and moving effects everywhere."
+    },
+    "usageDisplay": {
+      "label": "Usage shown as",
+      "description": "Show limits as used or remaining."
+    },
+    "statusBarDetail": {
+      "label": "Status bar detail",
+      "description": "How much the bottom bar shows."
+    },
+    "language": {
+      "label": "Language",
+      "description": "Applies immediately to the whole app."
+    },
+    "dateFormat": {
+      "label": "Date format",
+      "description": "Used in lists, tooltips and exports."
+    },
+    "timeFormat": {
+      "label": "Time format",
+      "description": ""
+    },
+    "timezone": {
+      "label": "Timezone",
+      "description": "Used for schedules and automations."
+    },
+    "needsYou": {
+      "label": "Needs you",
+      "description": "An agent is waiting for your decision."
+    },
+    "finished": {
+      "label": "Agent finished",
+      "description": "A task or run completed."
+    },
+    "failed": {
+      "label": "Agent failed",
+      "description": "A run or pipeline failed."
+    },
+    "mentions": {
+      "label": "Mentions",
+      "description": "Someone mentions you in a channel."
+    },
+    "sounds": {
+      "label": "Sounds",
+      "description": "Play a soft chime with notifications."
+    },
+    "doNotDisturb": {
+      "label": "Do not disturb schedule",
+      "description": "Silence notifications during set hours."
+    },
+    "badge": {
+      "label": "Badge the app icon",
+      "description": "Show the number of items that need you."
+    },
+    "providersList": {
+      "label": "Connected providers",
+      "description": "Models your agents can use."
+    },
+    "integrationsList": {
+      "label": "Connected integrations",
+      "description": "Tools your agents can reach."
+    },
+    "branchPrefix": {
+      "label": "Default branch prefix",
+      "description": "Added to branches your agents create."
+    },
+    "autoFetch": {
+      "label": "Auto-fetch interval",
+      "description": "How often Koda fetches from remotes."
+    },
+    "worktreePath": {
+      "label": "Create worktrees in",
+      "description": "Folder for worktrees checked out side by side."
+    },
+    "commitAuthor": {
+      "label": "Commit author",
+      "description": "Name and email on commits made in Koda."
+    },
+    "signCommits": {
+      "label": "Sign commits",
+      "description": "Sign commits with your SSH or GPG key."
+    },
+    "coAuthor": {
+      "label": "Co-author agent commits",
+      "description": "Add the agent as a Co-authored-by trailer."
+    },
+    "draftPrs": {
+      "label": "Open pull requests as draft",
+      "description": "Agents open drafts until you mark them ready."
+    },
+    "telemetry": {
+      "label": "Send anonymous usage data",
+      "description": "Off by default. Helps us fix crashes and slow spots."
+    },
+    "storeLocally": {
+      "label": "Store conversations locally",
+      "description": "Keep a copy of every conversation on this computer."
+    },
+    "exportData": {
+      "label": "Export all data",
+      "description": "Conversations, agents, memory and settings as a zip."
+    },
+    "clearMemory": {
+      "label": "Clear memory for all agents",
+      "description": "Agents forget what they learned. Conversations stay."
+    },
+    "deleteAll": {
+      "label": "Delete all data",
+      "description": "Removes everything Koda stored on this computer."
+    },
+    "checkUpdates": {
+      "label": "Check for updates",
+      "description": "Koda updates itself in the background."
+    },
+    "changelog": {
+      "label": "Changelog",
+      "description": "What changed in each release."
+    },
+    "licenses": {
+      "label": "Licenses",
+      "description": "Koda and the open source software it uses."
+    },
+    "github": {
+      "label": "Source code",
+      "description": "Report issues and contribute on GitHub."
+    }
+  },
+  "options": {
+    "landing": {
+      "last": "Where I left off",
+      "inbox": "Inbox",
+      "chat": "New chat",
+      "tasks": "Tasks",
+      "agents": "Agents"
+    },
+    "permission": {
+      "ask": "Asks before every edit or command",
+      "auto-edit": "Edits files, asks before commands",
+      "plan": "Only plans, never changes files",
+      "full-access": "Does everything without asking"
+    },
+    "theme": {
+      "dark": "Dark",
+      "light": "Light",
+      "system": "System"
+    },
+    "density": {
+      "comfortable": "Comfortable",
+      "compact": "Compact"
+    },
+    "px": "{{value}}px",
+    "chatWidth": {
+      "narrow": "Narrow",
+      "comfortable": "Comfortable",
+      "wide": "Wide"
+    },
+    "usage": {
+      "used": "Used",
+      "remaining": "Remaining"
+    },
+    "statusBar": {
+      "compact": "Compact",
+      "detailed": "Detailed"
+    },
+    "dateFormat": {
+      "auto": "Follows the language",
+      "dmy": "Day / month / year",
+      "mdy": "Month / day / year",
+      "ymd": "ISO 8601"
+    },
+    "timezoneAuto": "Automatic ({{zone}})",
+    "dndFrom": "From",
+    "dndTo": "to",
+    "dndHint": "Needs you still comes through.",
+    "fetch": {
+      "off": "Never",
+      "5m": "Every 5 minutes",
+      "15m": "Every 15 minutes",
+      "60m": "Every hour"
+    },
+    "authorName": "Name",
+    "authorEmail": "Email",
+    "collected": {
+      "crashes": "Crash reports and error messages",
+      "performance": "Startup time and screen load times",
+      "features": "Which features are used, as counts",
+      "never": "Never your messages, code, files or keys."
+    }
+  },
+  "preview": {
+    "used": "{{value}} used",
+    "left": "{{value}} left",
+    "running_one": "{{count}} running",
+    "running_other": "{{count}} running",
+    "toast": {
+      "needsYou": {
+        "title": "Rune needs you",
+        "description": "Approve running the checkout tests on acme/web?"
+      },
+      "finished": {
+        "title": "Juno finished the review",
+        "description": "PR #412 — Read pricing plans from config"
+      },
+      "failed": {
+        "title": "Pipeline failed on e2e",
+        "description": "Bolt is looking into it."
+      },
+      "mentions": {
+        "title": "Nova mentioned you in #launch",
+        "description": "“Maya, can you confirm the EU promo copy?”"
+      },
+      "sounds": {
+        "title": "This is how Koda sounds",
+        "description": "A soft chime, never more than once a minute."
+      }
+    }
+  },
+  "actions": {
+    "change": "Change",
+    "preview": "Preview",
+    "clearMemory": "Clear memory",
+    "deleteAll": "Delete all data",
+    "checkUpdates": "Check now",
+    "open": "Open",
+    "view": "View"
+  },
+  "toasts": {
+    "folderChanged": "Workspace folder changed to {{path}}",
+    "shortcutsReset": "Shortcuts restored to defaults",
+    "exported": "Your data is ready",
+    "deleted": "All local data deleted",
+    "memoryCleared": "Memory cleared for all agents",
+    "reset": "Settings restored to defaults"
+  },
+  "shortcuts": {
+    "search": "Search shortcuts",
+    "resetAll": "Reset all",
+    "resetOne": "Restore default",
+    "rebind": "Change shortcut for {{action}}",
+    "recording": "Press keys…",
+    "unassigned": "Not set",
+    "conflict": "is already used by “{{action}}”.",
+    "replace": "Replace",
+    "empty": "No shortcuts match.",
+    "resetTitle": "Reset all shortcuts?",
+    "resetDescription": "Your custom shortcuts will go back to the defaults."
+  },
+  "shortcutGroups": {
+    "general": "General",
+    "navigation": "Navigation",
+    "chat": "Chat",
+    "code": "Code"
+  },
+  "shortcutLabels": {
+    "quick-search": "Quick search",
+    "toggle-sidebar": "Toggle sidebar",
+    "toggle-right-panel": "Toggle right panel",
+    "open-settings": "Open settings",
+    "new-chat": "New chat",
+    "close-tab": "Close tab",
+    "reopen-tab": "Reopen closed tab",
+    "toggle-theme": "Toggle theme",
+    "shortcut-help": "Show shortcuts",
+    "go-back": "Back",
+    "go-forward": "Forward",
+    "tab-1": "Go to first tab",
+    "tab-last": "Go to last tab",
+    "next-tab": "Next tab",
+    "prev-tab": "Previous tab",
+    "go-inbox": "Go to Inbox",
+    "go-tasks": "Go to Tasks",
+    "go-agents": "Go to Agents",
+    "send": "Send message",
+    "newline": "New line",
+    "stop": "Stop the agent",
+    "mention": "Mention an agent",
+    "slash": "Slash commands",
+    "attach": "Attach a file",
+    "edit-last": "Edit last message",
+    "copy-last": "Copy last reply",
+    "open-terminal": "Toggle terminal",
+    "commit": "Commit staged changes",
+    "next-change": "Next change",
+    "prev-change": "Previous change",
+    "open-pr": "Open pull request",
+    "stage-file": "Stage file"
+  },
+  "summary": {
+    "models_one": "{{count}} model · {{auth}}",
+    "models_other": "{{count}} models · {{auth}}",
+    "auth": {
+      "api-key": "API key",
+      "subscription": "Subscription",
+      "local": "Local"
+    },
+    "manageModels": "Manage models",
+    "manageIntegrations": "Manage integrations",
+    "needsAttention": "Needs attention"
+  },
+  "confirm": {
+    "deleteTitle": "Delete all data?",
+    "deleteDescription": "Conversations, agents, memory and settings on this computer will be deleted. This cannot be undone.",
+    "memoryTitle": "Clear memory for all agents?",
+    "memoryDescription": "All seven agents will forget the facts and preferences they learned. Conversations are kept."
+  },
+  "about": {
+    "version": "Version {{version}}",
+    "openSource": "Made open source, with care.",
+    "upToDate": "You’re up to date — Koda {{version}} is the latest version.",
+    "checking": "Checking for updates…"
+  },
+  "search": {
+    "placeholder": "Search settings",
+    "emptyTitle": "No settings match “{{query}}”",
+    "emptyHint": "Try another word, like “theme” or “notifications”.",
+    "clear": "Clear search"
+  },
+  "panel": {
+    "autosave": "Changes are saved as you make them.",
+    "searchTip": "Search settings with",
+    "reset": "Restore defaults",
+    "resetTitle": "Restore all settings?",
+    "resetDescription": "Theme, language, notifications, shortcuts and every other setting go back to their defaults."
+  },
+  "commands": {
+    "go": "Go to Settings",
+    "section": {
+      "general": "Settings: General",
+      "appearance": "Settings: Appearance",
+      "language": "Settings: Language & region",
+      "notifications": "Settings: Notifications",
+      "shortcuts": "Settings: Shortcuts",
+      "providers": "Settings: Providers",
+      "integrations": "Settings: Integrations",
+      "git": "Settings: Git",
+      "privacy": "Settings: Privacy & data",
+      "about": "Settings: About"
+    },
+    "themeDark": "Switch to dark theme",
+    "themeLight": "Switch to light theme",
+    "themeSystem": "Use system theme",
+    "language": "Switch language (English ↔ Português)"
+  }
 }

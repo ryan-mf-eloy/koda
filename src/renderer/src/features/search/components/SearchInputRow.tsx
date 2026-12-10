@@ -1,0 +1,45 @@
+import { Command } from 'cmdk';
+import { Search, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Kbd } from '@/design-system/primitives';
+import type { Scope } from '../lib/scope';
+
+export interface SearchInputRowProps {
+  value: string;
+  onValueChange: (value: string) => void;
+  scope: Scope | null;
+  onClearScope: () => void;
+}
+
+/** 48px row: search icon, active scope chip, the input and an Esc hint. */
+export function SearchInputRow({ value, onValueChange, scope, onClearScope }: SearchInputRowProps) {
+  const { t } = useTranslation('search');
+  return (
+    <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-4">
+      <Search strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" />
+      {scope ? (
+        <span className="inline-flex h-6 shrink-0 animate-scale-in items-center gap-1 rounded-sm border border-line-strong bg-raised pr-0.5 pl-2 text-xs font-medium text-fg">
+          {t(`scopes.${scope}`)}
+          <button
+            type="button"
+            aria-label={t('clearScope')}
+            onClick={onClearScope}
+            className="flex size-5 items-center justify-center rounded-xs text-fg-muted hover:bg-hover hover:text-fg"
+          >
+            <X strokeWidth={1.75} className="size-3" />
+          </button>
+        </span>
+      ) : null}
+      <Command.Input
+        autoFocus
+        value={value}
+        onValueChange={onValueChange}
+        placeholder={
+          scope ? t('placeholderScoped', { scope: t(`scopes.${scope}`) }) : t('placeholder')
+        }
+        className="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-fg-faint"
+      />
+      <Kbd keys={['esc']} />
+    </div>
+  );
+}

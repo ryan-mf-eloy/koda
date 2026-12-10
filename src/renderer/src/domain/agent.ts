@@ -134,6 +134,17 @@ export interface Agent {
   contextUsage: number;
   workingCount: number;
   createdAt: ISODate;
+  /** Usage over the last seven days, for the agent overview. */
+  stats?: AgentStats;
+}
+
+export interface AgentStats {
+  messages: number;
+  tasksDone: number;
+  tokensThisWeek: number;
+  costThisWeekUsd: number;
+  /** Tokens per day, oldest first (7 values). */
+  tokensByDay: number[];
 }
 
 /** Ready-made agent a user can add from the gallery. */

@@ -1,3 +1,188 @@
 {
-  "title": "Integrações"
+  "title": "Integrações",
+  "description": "Ferramentas que seus agentes podem usar",
+  "search": "Buscar integrações",
+  "searchServers": "Buscar servidores",
+  "addMcp": "Adicionar servidor MCP",
+  "popular": "Popular",
+  "manage": "Gerenciar",
+  "fix": "Corrigir",
+  "risky": "Sensível",
+  "categoriesLabel": "Categorias",
+  "tabs": {
+    "all": "Todas",
+    "connected": "Conectadas",
+    "mcp": "Servidores MCP"
+  },
+  "categories": {
+    "all": "Todas",
+    "code": "Código",
+    "communication": "Comunicação",
+    "productivity": "Produtividade",
+    "project": "Gestão de projetos",
+    "data": "Dados",
+    "design": "Design",
+    "mcp": "MCP"
+  },
+  "status": {
+    "connected": "Conectada",
+    "needsAttention": "Precisa de atenção",
+    "available": "Não conectada"
+  },
+  "connectedStrip_one": "Conectada · {{count}}",
+  "connectedStrip_other": "Conectadas · {{count}}",
+  "catalogHeading_one": "Catálogo · {{count}}",
+  "catalogHeading_other": "Catálogo · {{count}}",
+  "connectedHeading_one": "{{count}} configurada",
+  "connectedHeading_other": "{{count}} configuradas",
+  "categoryHeading_one": "{{category}} · {{count}}",
+  "categoryHeading_other": "{{category}} · {{count}}",
+  "noResults": {
+    "title": "Nenhuma integração chamada “{{query}}”",
+    "description": "Peça para a gente incluir ou conecte você mesmo por um servidor MCP.",
+    "request": "Pedir integração",
+    "addMcp": "Adicionar como servidor MCP",
+    "requested": "Pedido de “{{query}}” enviado",
+    "requestedHint": "Avisamos quando ela entrar no catálogo."
+  },
+  "emptyConnected": {
+    "title": "Nada conectado ainda",
+    "description": "Conecte uma ferramenta do catálogo para seus agentes usarem."
+  },
+  "emptyCategory": {
+    "title": "Nada por aqui ainda",
+    "description": "Nenhuma integração desta categoria corresponde aos filtros."
+  },
+  "access": {
+    "off": "Sem acesso",
+    "read": "Leitura",
+    "write": "Leitura e escrita"
+  },
+  "result": {
+    "success": "Concluída",
+    "failure": "Falhou",
+    "pending": "Aguardando aprovação"
+  },
+  "drawer": {
+    "permissions": "Permissões",
+    "permissionsCount": "{{granted}} de {{total}} ativas",
+    "agents": "Agentes",
+    "agentsCount_one": "{{count}} com acesso",
+    "agentsCount_other": "{{count}} com acesso",
+    "accessFor": "Acesso de {{name}}",
+    "askFirst": "Pedir confirmação antes de agir",
+    "activity": "Atividade recente",
+    "noActivity": "Nenhuma chamada de ferramenta ainda."
+  },
+  "attention": {
+    "title": "O token expirou",
+    "description": "O Koda não consegue acessar {{name}} até você entrar de novo. Os agentes que dependem dela estão pausados.",
+    "reconnect": "Reconectar"
+  },
+  "disconnectConfirm": {
+    "title": "Desconectar {{name}}?",
+    "description": "Os agentes perdem o acesso na hora. Rotinas e automações que a usam vão falhar até você conectar de novo."
+  },
+  "connect": {
+    "title": "Conectar {{name}}",
+    "reconnectTitle": "Reconectar {{name}}",
+    "successTitle": "{{name}} conectado",
+    "willBeAble": "O Koda vai poder",
+    "continueWith": "Continuar com {{name}}",
+    "apiKey": "Chave de API",
+    "apiKeyHint": "Guardada no chaveiro do sistema. Ela nunca sai deste computador.",
+    "apiKeyPlaceholder": "Cole sua chave do {{name}}",
+    "changeLater": "Você pode desligar permissões específicas depois.",
+    "waiting": "Aguardando {{name}}…",
+    "waitingHint": "Termine o login na janela do navegador que abriu.",
+    "verifying": "Verificando a chave…",
+    "verifyingHint": "Fazendo uma chamada de teste para {{name}}.",
+    "connectedAs": "Conectado como {{account}}",
+    "connectedHint": "A chave funciona.",
+    "chooseAgents": "Escolha quais agentes podem usar",
+    "selected_one": "{{count}} selecionado",
+    "selected_other": "{{count}} selecionados"
+  },
+  "mcp": {
+    "summary": "{{running}} de {{total}} servidores rodando",
+    "intro": "Servidores MCP dão ferramentas extras aos agentes. O Koda inicia os servidores locais quando precisa.",
+    "emptyTitle": "Nenhum servidor MCP ainda",
+    "emptyDescription": "Adicione um comando local ou uma URL remota para dar mais ferramentas aos agentes.",
+    "noMatch": "Nenhum servidor corresponde à busca.",
+    "viewLog": "Ver log",
+    "restart": "Reiniciar",
+    "copyEndpoint": "Copiar endpoint",
+    "toggle": "Executar {{name}}",
+    "actions": "Ações de {{name}}",
+    "logTitle": "Log · {{name}}",
+    "removeTitle": "Remover {{name}}?",
+    "removeDescription": "Os agentes perdem as ferramentas que este servidor oferece.",
+    "status": {
+      "running": "Rodando",
+      "stopped": "Parado",
+      "error": "Erro"
+    },
+    "columns": {
+      "status": "Status",
+      "name": "Nome",
+      "transport": "Transporte",
+      "endpoint": "Endpoint",
+      "tools": "Ferramentas",
+      "enabled": "Ligado",
+      "actions": "Ações"
+    }
+  },
+  "mcpDialog": {
+    "title": "Adicionar servidor MCP",
+    "description": "Conecte qualquer servidor Model Context Protocol para os agentes usarem as ferramentas dele.",
+    "name": "Nome",
+    "nameError": "Use letras minúsculas, números e hífens.",
+    "transport": "Transporte",
+    "stdio": "Comando local",
+    "http": "URL remota",
+    "command": "Comando",
+    "args": "Argumentos",
+    "url": "URL",
+    "urlError": "Informe uma URL http(s) completa.",
+    "env": "Variáveis de ambiente",
+    "envHint": "Repassadas ao processo do servidor. Os valores ficam no seu chaveiro.",
+    "envKey": "Nome da variável {{index}}",
+    "envValue": "Valor da variável {{index}}",
+    "valuePlaceholder": "Valor",
+    "addVar": "Adicionar variável",
+    "removeVar": "Remover variável",
+    "test": "Testar conexão",
+    "testing": "Testando…",
+    "testOk_one": "Conectado · {{ms}} ms · {{count}} ferramenta",
+    "testOk_other": "Conectado · {{ms}} ms · {{count}} ferramentas",
+    "testFailed": "Não foi possível conectar",
+    "add": "Adicionar servidor"
+  },
+  "panel": {
+    "connected": "Conectadas",
+    "ofTotal": "de {{total}} no catálogo",
+    "mcpServers": "Servidores MCP",
+    "running_one": "{{count}} rodando",
+    "running_other": "{{count}} rodando",
+    "attention": "Precisa de atenção",
+    "tokenExpired": "Token do {{name}} expirou",
+    "serverError": "{{name}} não conecta",
+    "activity": "Chamadas recentes"
+  },
+  "toast": {
+    "connected": "{{name}} conectado",
+    "reconnected": "{{name}} reconectado",
+    "disconnected": "{{name}} desconectado",
+    "mcpAdded": "{{name}} adicionado",
+    "mcpRemoved": "{{name}} removido",
+    "mcpRestarted": "{{name}} reiniciado",
+    "copied": "Endpoint copiado"
+  },
+  "commands": {
+    "go": "Ir para Integrações",
+    "addMcp": "Adicionar servidor MCP"
+  },
+  "railLabels": {
+    "project": "Projetos"
+  }
 }

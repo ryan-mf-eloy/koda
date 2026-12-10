@@ -1,3 +1,206 @@
 {
-  "title": "Modelos"
+  "title": "Modelos",
+  "description": "Provedores, modelos e quem faz o quê",
+  "addProvider": "Adicionar provedor",
+  "free": "Grátis",
+  "tabs": {
+    "providers": "Provedores",
+    "models": "Modelos",
+    "defaults": "Padrões"
+  },
+  "status": {
+    "connected": "Conectado",
+    "error": "Erro",
+    "disconnected": "Não conectado",
+    "local": "Local"
+  },
+  "tier": {
+    "flagship": "Topo de linha",
+    "balanced": "Equilibrado",
+    "fast": "Rápido",
+    "local": "Local"
+  },
+  "capability": {
+    "vision": "Visão",
+    "tools": "Uso de ferramentas",
+    "reasoning": "Raciocínio",
+    "audio": "Áudio",
+    "code": "Código",
+    "fast": "Rápido",
+    "missing": "Sem {{name}}"
+  },
+  "list": {
+    "active": "Conectados",
+    "available": "Disponíveis",
+    "models_one": "{{count}} modelo",
+    "models_other": "{{count}} modelos"
+  },
+  "connection": {
+    "title": "Conexão",
+    "method": "Forma de acesso",
+    "subscription": "Assinatura",
+    "apiKey": "Chave de API",
+    "invalidKey": "Chave de API inválida",
+    "invalidKeyHint": "O {{name}} recusou a chave na última requisição (401). Os agentes que usam esses modelos estão no modelo reserva.",
+    "updateKey": "Atualizar chave",
+    "signedIn": "Conectado com sua assinatura",
+    "signedInPlan": "Conectado · plano {{plan}}",
+    "switchAccount": "Trocar conta",
+    "baseUrl": "URL base",
+    "pasteKey": "Cole uma nova chave",
+    "hideKey": "Ocultar chave",
+    "revealKey": "Mostrar chave",
+    "replace": "Substituir",
+    "test": "Testar conexão",
+    "testing": "Testando…",
+    "ok": "Conectado · {{ms}} ms"
+  },
+  "usage": {
+    "title": "Limites de uso",
+    "reportedBy": "Conforme informado pelo {{name}}",
+    "used": "{{percent}} usado",
+    "resetsIn": "renova em {{time}}"
+  },
+  "models": {
+    "title": "Modelos",
+    "enabledOf": "{{enabled}} de {{total}} ativos",
+    "refresh": "Atualizar modelos",
+    "toggle": "Ativar {{name}}",
+    "defaultFor": "Padrão para {{roles}}",
+    "empty": "Nenhum modelo ainda. Atualize para descobrir.",
+    "noMatch": "Nenhum modelo corresponde aos filtros.",
+    "search": "Buscar modelos",
+    "count_one": "{{count}} modelo",
+    "count_other": "{{count}} modelos",
+    "columns": {
+      "enabled": "Ativo",
+      "name": "Modelo",
+      "provider": "Provedor",
+      "tier": "Categoria",
+      "context": "Contexto",
+      "price": "Entrada / saída por MTok",
+      "capabilities": "Recursos"
+    },
+    "filters": {
+      "provider": "Provedor",
+      "allProviders": "Todos os provedores",
+      "capability": "Recurso",
+      "anyCapability": "Qualquer recurso",
+      "tier": "Categoria",
+      "anyTier": "Qualquer categoria"
+    },
+    "sort": {
+      "label": "Ordenar por",
+      "name": "Ordenar: Nome",
+      "input": "Ordenar: Preço de entrada",
+      "output": "Ordenar: Preço de saída",
+      "context": "Ordenar: Contexto",
+      "asc": "Crescente",
+      "desc": "Decrescente"
+    }
+  },
+  "notConnected": {
+    "title": "Conectar {{name}}",
+    "placeholder": "Cole sua chave de API do {{name}}",
+    "whereKey": "Onde encontro minha chave?",
+    "youGet": "Modelos que você vai ter"
+  },
+  "local": {
+    "detected_one": "{{count}} modelo encontrado",
+    "detected_other": "{{count}} modelos encontrados",
+    "baseUrlHint": "Onde o servidor local está escutando. Nada sai da sua máquina.",
+    "pull": "Baixar um modelo",
+    "pullAction": "Baixar",
+    "pulling": "Baixando {{name}}"
+  },
+  "detail": {
+    "more": "Mais ações para {{name}}",
+    "remove": "Remover provedor",
+    "removeTitle": "Remover {{name}}?",
+    "removeDescription": "Os modelos dele são desativados e os agentes que os usam passam para o modelo reserva. Você pode conectar de novo quando quiser."
+  },
+  "drawer": {
+    "enabled": "Ativo",
+    "enabledHint": "Agentes e padrões podem usar este modelo.",
+    "providerOff": "Conecte o {{name}} para ativar.",
+    "context": "Janela de contexto",
+    "tokens": "{{value}} tokens",
+    "input": "Entrada",
+    "output": "Saída",
+    "perMTok": "{{price}} por 1M de tokens",
+    "slug": "ID na API",
+    "capabilities": "Recursos",
+    "usedBy": "Usado por",
+    "unused": "Nenhum agente usa este modelo ainda.",
+    "defaultFor": "Padrão para {{roles}}",
+    "setDefault": "Definir como padrão para…",
+    "setDefaultLabel": "Padrão para"
+  },
+  "defaults": {
+    "title": "Padrões",
+    "description": "O modelo que cada tipo de trabalho usa, a menos que o agente escolha outro.",
+    "roles": {
+      "chat": {
+        "title": "Chat",
+        "hint": "Conversas e respostas em canais."
+      },
+      "coding": {
+        "title": "Programação",
+        "hint": "Sessões em worktrees, revisões e correções."
+      },
+      "fast": {
+        "title": "Tarefas rápidas",
+        "hint": "Roteamento, triagem e consultas rápidas."
+      },
+      "title": {
+        "title": "Títulos e resumos",
+        "hint": "Dar nome às conversas e resumir execuções."
+      }
+    },
+    "modelFor": "Modelo para {{role}}",
+    "searchModels": "Buscar modelos…",
+    "estimate": "≈ {{price}} por 1M de tokens (3:1 entrada/saída)",
+    "estimateFree": "Grátis · roda localmente",
+    "fallback": "Modelo reserva quando um limite é atingido",
+    "fallbackHint": "O trabalho continua neste modelo até o limite renovar.",
+    "effort": "Esforço de raciocínio padrão",
+    "effortHint": "Mais esforço pensa por mais tempo e custa mais."
+  },
+  "add": {
+    "title": "Adicionar provedor",
+    "description": "Conecte um provedor de modelos, qualquer endpoint compatível com OpenAI ou um servidor local.",
+    "added": "Adicionado",
+    "compatible": "Endpoint compatível com OpenAI",
+    "local": "Local (Ollama / LM Studio)",
+    "name": "Nome",
+    "keyHint": "Guardada no chaveiro do sistema.",
+    "connectTitle": "Conectar {{name}}",
+    "doneTitle": "{{name}} está pronto",
+    "doneHint": "Os modelos dele estão ativos. Defina como padrão ou entregue a um agente.",
+    "chooseDefaults": "Escolher padrões",
+    "testAndAdd": "Testar e adicionar",
+    "testing": "Testando a conexão…"
+  },
+  "panel": {
+    "enabled": "Modelos ativos",
+    "ofModels": "de {{total}} disponíveis",
+    "providers": "Provedores",
+    "ofProviders": "de {{total}} conectados",
+    "limits": "Limites de uso",
+    "defaults": "Padrões"
+  },
+  "toast": {
+    "keySaved": "Nova chave do {{name}} salva",
+    "switchAccount": "Abrimos a página de login no navegador",
+    "modelsUpToDate": "Os modelos do {{name}} estão atualizados",
+    "connected": "{{name}} conectado",
+    "openedDocs": "Abrimos a página de chaves do {{name}} no navegador",
+    "pulled": "{{name}} está pronto",
+    "removed": "{{name}} removido",
+    "defaultSet": "Padrão de {{role}} atualizado"
+  },
+  "commands": {
+    "go": "Ir para Modelos",
+    "add": "Adicionar provedor"
+  }
 }

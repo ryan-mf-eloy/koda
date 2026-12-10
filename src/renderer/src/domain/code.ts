@@ -55,6 +55,8 @@ export interface SourceControlState {
   diffs: DiffFile[];
   commitMessageDraft: string;
   recentCommits: { sha: string; message: string; author: string; at: ISODate }[];
+  /** Inline review notes already left on these changes (by agents or the user). */
+  notes?: ReviewComment[];
 }
 
 export interface Check {
@@ -63,6 +65,8 @@ export interface Check {
   status: 'success' | 'failure' | 'running' | 'queued' | 'skipped' | 'cancelled';
   durationSeconds?: number;
   detail?: string;
+  /** Tail of the check's log, shown when the check is expanded. */
+  log?: string;
 }
 
 export interface ReviewComment {
@@ -75,6 +79,8 @@ export interface ReviewComment {
   line?: number;
   resolved?: boolean;
   replies?: ReviewComment[];
+  /** Set when the comment is the summary of a submitted review. */
+  review?: 'approved' | 'changes-requested' | 'commented';
 }
 
 export interface PullRequest {
@@ -97,6 +103,8 @@ export interface PullRequest {
   checks: Check[];
   comments: ReviewComment[];
   files: DiffFile[];
+  /** Tasks and issues this pull request closes or relates to. */
+  linked?: { kind: 'task' | 'issue'; id: string; title: string }[];
   createdAt: ISODate;
   updatedAt: ISODate;
 }
@@ -137,6 +145,8 @@ export interface Pipeline {
   startedAt: ISODate;
   durationSeconds?: number;
   stages: { name: string; jobs: PipelineJob[] }[];
+  /** CI agent's plain-language explanation of a failure ("Explain failure"). */
+  failureSummary?: string;
 }
 
 export interface TerminalSession {

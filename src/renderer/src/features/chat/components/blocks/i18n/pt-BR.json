@@ -1,0 +1,171 @@
+{
+  "code": {
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "showAll_one": "Mostrar {{count}} linha",
+    "showAll_other": "Mostrar todas as {{count}} linhas",
+    "showLess": "Mostrar menos"
+  },
+  "diff": {
+    "status": {
+      "modified": "Alterado",
+      "added": "Novo",
+      "deleted": "Removido",
+      "renamed": "Renomeado"
+    },
+    "openInChanges": "Abrir nas alterações",
+    "label": "Alterações em {{path}}"
+  },
+  "images": {
+    "position": "{{index}} de {{count}}",
+    "close": "Fechar imagem",
+    "previous": "Imagem anterior",
+    "next": "Próxima imagem",
+    "open": "Abrir imagem: {{alt}}",
+    "more_one": "Ver mais {{count}} imagem",
+    "more_other": "Ver mais {{count}} imagens"
+  },
+  "audio": {
+    "play": "Reproduzir",
+    "pause": "Pausar",
+    "seek": "Posição da reprodução",
+    "speed": "Velocidade {{speed}}×",
+    "showTranscript": "Ver transcrição",
+    "hideTranscript": "Ocultar transcrição"
+  },
+  "file": {
+    "open": "Abrir",
+    "download": "Baixar",
+    "opening": "Abrindo {{name}}",
+    "downloaded": "{{name}} baixado",
+    "kind": {
+      "pdf": "PDF",
+      "image": "Imagem",
+      "audio": "Áudio",
+      "video": "Vídeo",
+      "archive": "Arquivo compactado",
+      "sheet": "Planilha",
+      "code": "Código",
+      "doc": "Documento",
+      "other": "Arquivo"
+    }
+  },
+  "sources": { "title": "Fontes" },
+  "memory": {
+    "saved": "Salvo na memória",
+    "removed": "Removido da memória",
+    "saveAgain": "Salvar de novo"
+  },
+  "error": { "recovered": "Resolvido ao tentar de novo: {{title}}" },
+  "plan": {
+    "progress": "{{done}} de {{total}}",
+    "status": { "pending": "A fazer:", "active": "Em andamento:", "done": "Feito:" }
+  },
+  "decision": {
+    "needed": "Precisa da sua decisão",
+    "youChose": "Você escolheu <b>{{option}}</b>",
+    "recommended": "Recomendado"
+  },
+  "form": {
+    "needed": "Precisa de informações suas",
+    "optional": "Opcional",
+    "choose": "Escolha…",
+    "required": "Preencha este campo.",
+    "fixErrors_one": "Falta preencher {{count}} campo obrigatório.",
+    "fixErrors_other": "Faltam preencher {{count}} campos obrigatórios.",
+    "sent": "enviado",
+    "yes": "Sim",
+    "no": "Não"
+  },
+  "entity": {
+    "loading": "Carregando…",
+    "taskUnavailable": "A tarefa {{id}} não está disponível",
+    "prUnavailable": "O pull request {{repo}}#{{number}} não está disponível",
+    "ciUnavailable": "O pipeline {{id}} não está disponível",
+    "issueUnavailable": "A issue {{repo}}#{{number}} não está disponível",
+    "artifactUnavailable": "O artefato {{id}} não está disponível"
+  },
+  "task": {
+    "status": {
+      "needs-you": "Precisa de você",
+      "planned": "Planejada",
+      "in-progress": "Em andamento",
+      "in-review": "Em revisão",
+      "done": "Concluída",
+      "cancelled": "Cancelada"
+    },
+    "priority": {
+      "urgent": "Urgente",
+      "high": "Alta",
+      "medium": "Média",
+      "low": "Baixa",
+      "none": "Sem prioridade"
+    }
+  },
+  "checks": {
+    "passed": "{{count}} ok",
+    "failed": "{{count}} com falha",
+    "running": "{{count}} rodando",
+    "skipped": "{{count}} ignorados",
+    "none": "Nenhuma verificação"
+  },
+  "pr": {
+    "state": { "open": "Aberto", "draft": "Rascunho", "merged": "Mesclado", "closed": "Fechado" },
+    "review": "Revisar",
+    "mergeWhenReady": "Mesclar quando pronto",
+    "queued": "Merge agendado",
+    "queuedToast": "O #{{number}} será mesclado quando as verificações passarem",
+    "reviewers": "Revisores",
+    "reviewState": {
+      "approved": "aprovou",
+      "changes-requested": "pediu alterações",
+      "commented": "comentou",
+      "pending": "revisão pendente"
+    }
+  },
+  "ci": {
+    "status": {
+      "success": "Passou",
+      "failure": "Falhou",
+      "running": "Rodando",
+      "queued": "Na fila",
+      "skipped": "Ignorado",
+      "cancelled": "Cancelado"
+    },
+    "jobs": "Jobs",
+    "jobFailed": "falhou",
+    "viewLog": "Ver log",
+    "askBolt": "Pedir ao Bolt para corrigir",
+    "boltAsked": "Bolt já está vendo",
+    "boltOnIt": "Bolt está investigando o job com falha"
+  },
+  "issue": { "state": { "open": "Aberta", "closed": "Fechada" } },
+  "artifact": {
+    "kind": {
+      "document": "Documento",
+      "page": "Página",
+      "code": "Código",
+      "image": "Imagem",
+      "sheet": "Planilha",
+      "slides": "Apresentação"
+    },
+    "openAgent": "Abrir {{name}}"
+  },
+  "work": {
+    "working": "Trabalhando há {{duration}}",
+    "worked": "Trabalhou por {{duration}}",
+    "steps_one": "{{count}} passo",
+    "steps_other": "{{count}} passos",
+    "failed_one": "{{count}} falhou",
+    "failed_other": "{{count}} falharam"
+  },
+  "worker": {
+    "started": "Worker <b>{{name}}</b> iniciado",
+    "update": "Novidade do worker <b>{{name}}</b>",
+    "finished": "Worker <b>{{name}}</b> concluiu",
+    "failed": "Worker <b>{{name}}</b> falhou",
+    "open": "Abrir worker {{name}}",
+    "showSummary": "Ver resumo",
+    "hideSummary": "Ocultar resumo"
+  }
+}

@@ -1,0 +1,88 @@
+import { ArrowDown, ArrowRight, ArrowUp, GitCommitHorizontal } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
+import type { Repo, StatusSnapshot, Worktree } from '@/domain';
+import { Button, PopoverClose, StatusGlyph } from '@/design-system/primitives';
+import { services, useResource } from '@/services';
+import { formatRelative } from '@/shared/lib/format';
+import { PopoverSection } from './PopoverSection';
+import { ciStatus } from '../lib/ci';
+
+export interface BranchPopoverProps {
+  repo: Repo;
+  worktree: Worktree;
+  ci?: StatusSnapshot['ci'];
+}
+
+/** Ahead/behind, last commit and checks of the worktree on the current branch. */
+export function BranchPopover({ repo, worktree, ci }: BranchPopoverProps) {
+  const { t, i18n } = useTranslation('statusbar');
+  const navigate = useNavigate();
+  const scm = useResource(() => services.code.sourceControl(worktree.id), [worktree.id]);
+  const commit = scm.data?.recentCommits[0];
+
+  return (
+    <PopoverSection
+      title={
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{worktree.name}</span>
+          <span className="truncate font-mono text-2xs font-normal text-fg-muted">
+            {repo.owner}/{repo.name} · {worktree.branch}
+          </span>
+        </span>
+      }
+      className="flex flex-col gap-2.5 text-xs"
+      footer={
+        <PopoverClose asChild>
+          <Button
+            size="sm"
+            variant="ghost"
+            iconRight={<ArrowRight strokeWidth={1.75} />}
+            onClick={() => navigate(`/code/${repo.id}/changes/${worktree.id}`)}
+          >
+            {t('branch.open')}
+          </Button>
+        </PopoverClose>
+      }
+    >
+      <div className="flex items-center gap-3 text-fg-secondary tabular">
+        <span className="flex items-center gap-1">
+          <ArrowUp strokeWidth={1.75} className="size-3.5 text-fg-muted" />
+          {t('branch.ahead', { count: scm.data?.ahead ?? worktree.sessionIds.length + 2 })}
+        </span>
+        <span className="flex items-center gap-1">
+          <ArrowDown strokeWidth={1.75} className="size-3.5 text-fg-muted" />
+          {t('branch.behind', { count: scm.data?.behind ?? 0 })}
+        </span>
+        <span className="ml-auto">
+          <span className="text-success">+{worktree.added}</span>{' '}
+          <span className="text-danger">−{worktree.removed}</span>
+        </span>
+      </div>
+      {commit ? (
+        <div className="flex items-start gap-2 rounded-md bg-inset px-2 py-1.5">
+          <GitCommitHorizontal
+            strokeWidth={1.75}
+            className="mt-0.5 size-3.5 shrink-0 text-fg-muted"
+          />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-fg">{commit.message}</span>
+            <span className="truncate text-2xs text-fg-muted">
+              <span className="font-mono">{commit.sha.slice(0, 7)}</span> · {commit.author} ·{' '}
+              {formatRelative(commit.at, new Date(), i18n.language)}
+            </span>
+          </span>
+        </div>
+      ) : null}
+      {ci ? (
+        <div className="flex items-center gap-2 text-fg-secondary">
+          <StatusGlyph status={ciStatus[ci]} size={14} />
+          {t(`branch.ci.${ci}`)}
+          {worktree.pullRequestNumber ? (
+            <span className="ml-auto font-mono text-fg-muted">#{worktree.pullRequestNumber}</span>
+          ) : null}
+        </div>
+      ) : null}
+    </PopoverSection>
+  );
+}

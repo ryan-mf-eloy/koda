@@ -1,3 +1,187 @@
 {
-  "title": "Reports"
+  "title": "Reports",
+  "description": "What the team used and what it cost",
+  "tabs": {
+    "overview": "Overview",
+    "models": "Models",
+    "agents": "Agents",
+    "sessions": "Sessions",
+    "limits": "Limits"
+  },
+  "range": {
+    "label": "Range",
+    "24h": "24h",
+    "7d": "7d",
+    "30d": "30d",
+    "90d": "90d"
+  },
+  "filters": {
+    "label": "Filter",
+    "agent": "Agent",
+    "model": "Model",
+    "project": "Project",
+    "all": "All",
+    "clear": "Clear filters",
+    "count": "{{count}} filters",
+    "noProject": "No project"
+  },
+  "export": {
+    "csv": "Export as CSV",
+    "png": "Export chart as PNG",
+    "done": "Exported {{file}}"
+  },
+  "stats": {
+    "cost": "Total cost",
+    "tokens": "Tokens",
+    "requests": "Requests",
+    "cacheHit": "Cache hit rate",
+    "cacheHint": "of input tokens served from cache",
+    "activeAgents_one": "{{count}} active agent",
+    "activeAgents_other": "{{count}} active agents",
+    "vs": {
+      "24h": "vs previous 24 hours",
+      "7d": "vs previous 7 days",
+      "30d": "vs previous 30 days",
+      "90d": "vs previous 90 days"
+    }
+  },
+  "usage": {
+    "title": "Usage over time",
+    "input": "Input",
+    "output": "Output",
+    "cached": "Cached",
+    "cost": "Cost",
+    "requests": "Requests",
+    "total": {
+      "tokens": "{{value}} tokens in this period",
+      "cost": "{{value}} spent in this period",
+      "requests": "{{value}} requests in this period"
+    },
+    "metric": {
+      "label": "Metric",
+      "tokens": "Tokens",
+      "cost": "Cost",
+      "requests": "Requests"
+    }
+  },
+  "overview": {
+    "costByModel": "Cost by model",
+    "costByAgent": "Cost by agent",
+    "total": "total",
+    "activity": "Activity",
+    "activityHint": "When your agents work, by weekday and hour",
+    "activityValue": "{{value}} of peak",
+    "less": "Less",
+    "more": "More"
+  },
+  "models": {
+    "other": "{{count}} more"
+  },
+  "budget": {
+    "title": "Monthly budget",
+    "set": "Set budget",
+    "of": "of {{limit}}",
+    "valueText": "{{spent}} of {{limit}} spent",
+    "limit": "Limit",
+    "projected": "Projected this month",
+    "left": "Left to spend",
+    "overWarning": "At this pace you will pass the limit by {{amount}}.",
+    "dialog": {
+      "title": "Monthly budget",
+      "description": "Koda warns you when spending is on track to pass it.",
+      "amount": "Limit",
+      "invalid": "Enter an amount above zero.",
+      "hint": "Projected for this month: {{projected}}",
+      "perMonth": "/ month",
+      "suggested": "Suggested · {{amount}}",
+      "alert": "Notify me when the projection passes the limit",
+      "saved": "Budget set to {{amount}} a month"
+    },
+    "projectedShort": "Projected"
+  },
+  "detail": {
+    "chartLabel": "Usage of {{name}} over time"
+  },
+  "table": {
+    "model": "Model",
+    "agent": "Agent",
+    "requests": "Requests",
+    "tokens": "Tokens",
+    "input": "Input",
+    "output": "Output",
+    "cached": "Cached",
+    "cost": "Cost",
+    "share": "Share",
+    "trend": "Trend"
+  },
+  "sessions": {
+    "search": "Search sessions",
+    "statusLabel": "Status",
+    "count_one": "{{count}} session",
+    "count_other": "{{count}} sessions",
+    "empty": "No sessions match",
+    "status": {
+      "all": "All",
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed"
+    },
+    "columns": {
+      "title": "Session",
+      "agent": "Agent",
+      "model": "Model",
+      "started": "Started",
+      "duration": "Duration",
+      "tokens": "Tokens",
+      "cost": "Cost",
+      "status": "Status"
+    },
+    "drawer": {
+      "description": "Session run by {{agent}}",
+      "openAgent": "Open {{agent}}",
+      "summary": "{{tokens}} tokens across {{steps}} steps",
+      "steps": "Steps"
+    }
+  },
+  "steps": {
+    "context": "Read context",
+    "plan": "Plan",
+    "tool": "Tool calls",
+    "edit": "Edit files",
+    "test": "Run tests",
+    "reply": "Reply"
+  },
+  "limits": {
+    "intro": "Rate-limit windows of your connected providers. Koda warns you before an agent hits a limit.",
+    "empty": "No usage limits to show",
+    "emptyHint": "Connect a provider with a plan or rate limits to track them here.",
+    "connect": "Connect a provider",
+    "auth": {
+      "api-key": "API key",
+      "subscription": "Subscription",
+      "local": "Local"
+    },
+    "used": "{{value}} used",
+    "remaining": "{{value}} left",
+    "history": "Use in the last seven windows",
+    "resets": "Resets in {{time}}",
+    "alert": "Notify me at",
+    "threshold": "Alert threshold"
+  },
+  "empty": {
+    "title": "No usage in this period",
+    "hint": "Your agents have been quiet. Try a longer range.",
+    "filtered": "Nothing matches these filters in this period.",
+    "widen": "Show 90 days"
+  },
+  "panel": {
+    "byProject": "By project",
+    "topSessions": "Most expensive sessions",
+    "pricesNote": "Costs use list prices per model.",
+    "models": "Models"
+  },
+  "commands": {
+    "go": "Go to Reports",
+    "budget": "Set monthly budget"
+  }
 }

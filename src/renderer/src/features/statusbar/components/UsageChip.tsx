@@ -1,0 +1,70 @@
+import { Fragment } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { Provider } from '@/domain';
+import { ProviderIcon } from '@/design-system/brands';
+import { AnimatedNumber, Meter } from '@/design-system/primitives';
+import { formatDuration, formatPercent } from '@/shared/lib/format';
+import { usePreferences } from '@/shared/preferences';
+import type { UsageLevel } from '../lib/overflow';
+import { byTightest, CRITICAL_AT, displayRatio, usageTone, WARN_AT } from '../lib/usage';
+import { StatusItem } from './StatusItem';
+import { UsagePopover } from './UsagePopover';
+
+export interface UsageChipProps {
+  provider: Provider;
+  level: UsageLevel;
+  measure?: boolean;
+}
+
+const percent = (value: number) => `${Math.round(value)}%`;
+
+/** `[glyph] [mini bar] 42% 2h 48m · 59% 4d 6h` for one provider. */
+export function UsageChip({ provider, level, measure }: UsageChipProps) {
+  const { t } = useTranslation('statusbar');
+  const mode = usePreferences((state) => state.usageDisplay);
+  const compact = usePreferences((state) => state.statusBarDetail === 'compact');
+  const sorted = byTightest(provider.usage);
+  const tightest = sorted[0];
+  const windows = compact ? sorted.slice(0, 1) : provider.usage;
+  const tone = usageTone(tightest?.used ?? 0);
+
+  return (
+    <StatusItem
+      measure={measure}
+      tone={tone}
+      label={`${t('usage.chip', { provider: provider.name })}: ${windows
+        .map((w) => `${w.label} ${formatPercent(displayRatio(w.used, mode))}`)
+        .join(', ')}`}
+      popover={<UsagePopover provider={provider} />}
+    >
+      <ProviderIcon brand={provider.brand} size={14} label={null} />
+      {level === 'full' && tightest ? (
+        <Meter
+          value={tightest.used}
+          warnAt={WARN_AT}
+          criticalAt={CRITICAL_AT}
+          className="w-6 bg-line-strong"
+        />
+      ) : null}
+      <span className="flex items-center gap-1.5 tabular">
+        {windows.map((window, index) => (
+          <Fragment key={window.id}>
+            {index > 0 ? <span className="opacity-50">·</span> : null}
+            <span className="flex items-center gap-1">
+              {measure ? (
+                <span className="tabular">{formatPercent(displayRatio(window.used, mode))}</span>
+              ) : (
+                <AnimatedNumber value={displayRatio(window.used, mode) * 100} format={percent} />
+              )}
+              {level !== 'no-label' ? (
+                <span>
+                  {formatDuration(window.resetsInSeconds - (window.resetsInSeconds % 60))}
+                </span>
+              ) : null}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+    </StatusItem>
+  );
+}

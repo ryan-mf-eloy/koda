@@ -1,3 +1,150 @@
 {
-  "title": "Chat"
+  "title": "Chat",
+  "commands": {
+    "goToChat": "Go to chat",
+    "newChat": "New conversation",
+    "openLaunch": "Open #launch"
+  },
+  "notFound": {
+    "title": "Conversation not found",
+    "description": "It may have been deleted or moved."
+  },
+  "transcript": {
+    "jumpToLatest": "Jump to latest",
+    "thinking": "Thinking…",
+    "unknownAgent": "Agent",
+    "messageFrom": "{{name}} at {{time}}",
+    "messageFromYou": "You at {{time}}",
+    "attachment": "Attachment"
+  },
+  "reactions": {
+    "label": "{{emoji}} {{count}}, toggle your reaction",
+    "add": "React with {{emoji}}"
+  },
+  "toolbar": {
+    "reply": "Reply",
+    "react": "Add reaction",
+    "copied": "Copied to clipboard",
+    "copyLink": "Copy link to message",
+    "linkCopied": "Link copied",
+    "delete": "Delete message"
+  },
+  "menu": {
+    "mention": "Mention",
+    "commands": "Commands",
+    "agents": "Agents",
+    "otherAgents": "Other agents",
+    "files": "Files",
+    "everyone": "Notify every agent in the channel",
+    "hintNavigate": "↑↓ to navigate",
+    "hintSelect": "↵ to select",
+    "hintDismiss": "esc to dismiss"
+  },
+  "composer": {
+    "placeholderDm": "Message {{name}}…",
+    "placeholderChannel": "Message #{{name}} — @ to mention an agent",
+    "placeholderSession": "Ask anything, @ to mention files, / for commands",
+    "add": "Add files and more",
+    "uploadFile": "Upload file",
+    "addImage": "Add image",
+    "addLink": "Add link",
+    "fromKnowledge": "From knowledge",
+    "noKnowledge": "No knowledge yet",
+    "removeAttachment": "Remove {{name}}",
+    "dropFiles": "Drop files to attach",
+    "permission": "Permissions: {{mode}}",
+    "permissionTitle": "What the agent may do without asking",
+    "permissionHint": {
+      "ask": "Asks before editing files or running commands",
+      "auto-edit": "Edits files freely, asks before running commands",
+      "full-access": "Edits, runs and publishes without asking",
+      "plan": "Only reads and proposes a plan"
+    },
+    "model": "Model: {{model}}",
+    "modelTitle": "Choose a model",
+    "searchModels": "Search models…",
+    "tier": {
+      "flagship": "Flagship",
+      "balanced": "Balanced",
+      "fast": "Fast",
+      "local": "Local"
+    },
+    "effort": "Effort",
+    "context": "{{percent}} of context used · {{used}} of {{total}} tokens",
+    "voice": "Dictate",
+    "stopRecording": "Stop dictation",
+    "recording": "Recording",
+    "cancelRecording": "Discard recording",
+    "queue": "Queue message",
+    "queued": "Queued",
+    "sendNow": "Send now",
+    "attachmentsOnly_one": "{{count}} attachment",
+    "attachmentsOnly_other": "{{count}} attachments",
+    "replyingTo": "Replying to {{name}}",
+    "cancelReply": "Cancel reply"
+  },
+  "pending": {
+    "decision": "{{name}} needs a decision",
+    "form": "{{name}} needs a few details",
+    "position": "{{index}} of {{total}}",
+    "show": "Show in conversation",
+    "previous": "Previous request",
+    "next": "Next request"
+  },
+  "status": {
+    "thinking": "{{name}} is thinking…",
+    "working": "Working…",
+    "replying": "{{name}} is replying…"
+  },
+  "header": {
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "lead": "Lead",
+    "search": "Search in conversation",
+    "searchPlaceholder": "Find a message…",
+    "pin": "Pin conversation",
+    "unpin": "Unpin conversation",
+    "copyLink": "Copy link",
+    "export": "Export transcript",
+    "exported": "Exported {{name}} as Markdown",
+    "clear": "Clear conversation",
+    "clearTitle": "Clear {{name}}?",
+    "clearDescription": "Every message in this conversation will be removed. The agent keeps its memory.",
+    "branchOf": "Worktree branch in {{repo}}",
+    "diffStat": "{{added}} lines added, {{removed}} removed",
+    "openChanges": "Open changes"
+  },
+  "panel": {
+    "members": "Members",
+    "sharedFiles": "Shared files",
+    "noFiles": "Files, images and links shared here will show up in this list.",
+    "changedFiles": "Changed files",
+    "noChanges": "No uncommitted changes yet.",
+    "vsBase": "vs {{base}}"
+  },
+  "empty": {
+    "title": "Start a conversation with {{name}}",
+    "titleSession": "Start “{{name}}”",
+    "descriptionSession": "{{name}} works in this worktree. Describe the change and it will plan, edit and test it.",
+    "suggestions": {
+      "dm": {
+        "a": "What should I focus on today?",
+        "b": "Summarize what changed since yesterday",
+        "c": "Draft a status update for the launch",
+        "d": "What are you working on right now?"
+      },
+      "channel": {
+        "a": "Where are we on the Friday launch?",
+        "b": "@everyone post a one-line status",
+        "c": "What is blocking us right now?",
+        "d": "Plan the rest of the week"
+      },
+      "session": {
+        "a": "Explain how this part of the code works",
+        "b": "Find and fix the failing test",
+        "c": "/plan the change before editing",
+        "d": "Review my uncommitted changes"
+      }
+    }
+  }
 }

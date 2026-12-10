@@ -1,0 +1,25 @@
+import type { ComponentType } from 'react';
+import type { SettingsSectionId } from '../lib/settings-index';
+import { AboutSection } from '../sections/AboutSection';
+import { AppearanceSection } from '../sections/AppearanceSection';
+import { GeneralSection } from '../sections/GeneralSection';
+import { GitSection } from '../sections/GitSection';
+import { IntegrationsSection } from '../sections/IntegrationsSection';
+import { LanguageSection } from '../sections/LanguageSection';
+import { NotificationsSection } from '../sections/NotificationsSection';
+import { PrivacySection } from '../sections/PrivacySection';
+import { ProvidersSection } from '../sections/ProvidersSection';
+import { ShortcutsSection } from '../sections/ShortcutsSection';
+
+export const sectionViews: Record<SettingsSectionId, ComponentType> = {
+  general: GeneralSection,
+  appearance: AppearanceSection,
+  language: LanguageSection,
+  notifications: NotificationsSection,
+  shortcuts: ShortcutsSection,
+  providers: ProvidersSection,
+  integrations: IntegrationsSection,
+  git: GitSection,
+  privacy: PrivacySection,
+  about: AboutSection,
+};

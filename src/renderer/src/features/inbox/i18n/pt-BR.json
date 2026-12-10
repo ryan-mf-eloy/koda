@@ -1,3 +1,63 @@
 {
-  "title": "Caixa de entrada"
+  "title": "Caixa de entrada",
+  "filtersLabel": "Filtrar caixa de entrada",
+  "markAllRead": "Marcar tudo como lido",
+  "earlier": "Anteriores",
+  "system": "Koda",
+  "filters": {
+    "all": "Tudo",
+    "needs-you": "Precisa de você",
+    "mentions": "Menções",
+    "finished": "Concluídos",
+    "failed": "Com falha"
+  },
+  "kinds": {
+    "decision": "Decisão",
+    "mention": "Menção",
+    "finished": "Concluído",
+    "failed": "Falhou",
+    "automation": "Automação",
+    "review": "Revisão"
+  },
+  "actions": {
+    "markRead": "Marcar como lido",
+    "markUnread": "Marcar como não lido",
+    "snooze": "Adiar até amanhã"
+  },
+  "snoozed": {
+    "title": "Adiado até amanhã às 9h"
+  },
+  "open": {
+    "conversation": "Abrir conversa",
+    "task": "Abrir tarefa",
+    "pullRequest": "Abrir pull request",
+    "pipeline": "Abrir pipeline",
+    "automation": "Abrir automação",
+    "item": "Abrir"
+  },
+  "decision": {
+    "needs": "{{name}} precisa de uma decisão sua",
+    "someone": "Um agente",
+    "willHappen": "O que vai acontecer",
+    "youChose": "Você escolheu"
+  },
+  "failure": {
+    "output": "Saída do erro",
+    "retrying": "Tentando de novo…",
+    "retried": "Nova tentativa iniciada. {{name}} avisa aqui quando terminar."
+  },
+  "preview": {
+    "summary": "Resumo",
+    "review": "Comentário da revisão",
+    "reply": "Responder na conversa"
+  },
+  "empty": {
+    "title": "Tudo em dia por aqui",
+    "description": "Novas decisões, menções e resultados vão aparecer aqui.",
+    "showRead": "Mostrar {{count}} anteriores"
+  },
+  "commands": {
+    "goTo": "Ir para a caixa de entrada",
+    "markAllRead": "Marcar tudo da caixa de entrada como lido"
+  }
 }

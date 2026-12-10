@@ -1,0 +1,128 @@
+import { Copy, MessageSquare, MoreHorizontal, Pause, Play, Trash2, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate } from 'react-router';
+import {
+  Badge,
+  Button,
+  IconButton,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+  toast,
+} from '@/design-system/primitives';
+import { Mascot } from '@/design-system/mascots';
+import { moodTone } from '../lib/moods';
+import type { EditorSection } from '../lib/sections';
+import { agentIdFor, useAgentsStore } from '../store/agents-store';
+import { useDraft } from '../store/draft-context';
+import { useAgentList } from '../store/use-agents';
+import { DeleteAgentDialog } from '../sections/DeleteAgentDialog';
+import { InlineName } from './InlineName';
+
+export interface EditorHeaderProps {
+  onSelectSection: (section: EditorSection) => void;
+}
+
+export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
+  const { t } = useTranslation('agents');
+  const navigate = useNavigate();
+  const draft = useDraft((state) => state.draft);
+  const original = useDraft((state) => state.original);
+  const setField = useDraft((state) => state.set);
+  const agents = useAgentList();
+  const create = useAgentsStore((state) => state.create);
+  const paused = useAgentsStore((state) => state.paused.includes(original.id));
+  const togglePaused = useAgentsStore((state) => state.togglePaused);
+  const [deleting, setDeleting] = useState(false);
+
+  const duplicate = () => {
+    const ids = (agents.data ?? []).map((agent) => agent.id);
+    const name = t('editor.copyName', { name: draft.name });
+    const id = agentIdFor(name, ids);
+    create({
+      ...draft,
+      id,
+      name,
+      mood: 'idle',
+      mascot: { ...draft.mascot, seed: id },
+      createdAt: new Date().toISOString(),
+    });
+    toast({ tone: 'success', title: t('editor.duplicated', { name }) });
+    navigate(`/agents/${id}?section=identity`);
+  };
+
+  return (
+    <header className="flex shrink-0 items-center gap-4 border-b border-line px-6 py-4">
+      <button
+        type="button"
+        onClick={() => onSelectSection('identity')}
+        aria-label={t('editor.editLook')}
+        className="rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <Mascot spec={draft.mascot} mood={paused ? 'sleeping' : draft.mood} size="lg" />
+      </button>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <InlineName value={draft.name} onChange={(name) => setField('name', name)} />
+          <span className="truncate rounded-sm bg-hover px-1.5 py-px text-xs font-medium text-fg-secondary">
+            {draft.role}
+          </span>
+          {paused ? (
+            <Badge size="sm">{t('list.paused')}</Badge>
+          ) : (
+            <Badge size="sm" dot tone={moodTone[draft.mood]}>
+              {t(`common:mood.${draft.mood}`)}
+            </Badge>
+          )}
+        </div>
+        <p className="truncate text-xs text-fg-muted">{draft.activity ?? draft.description}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button asChild size="sm" variant="secondary" icon={<MessageSquare strokeWidth={1.75} />}>
+          <Link to={`/chat/dm-${original.id}`}>{t('actions.chat')}</Link>
+        </Button>
+        <Button size="sm" variant="ghost" icon={<Copy strokeWidth={1.75} />} onClick={duplicate}>
+          {t('common:actions.duplicate')}
+        </Button>
+        <Menu
+          align="end"
+          trigger={
+            <IconButton label={t('common:actions.more')} size="md">
+              <MoreHorizontal strokeWidth={1.75} />
+            </IconButton>
+          }
+        >
+          <MenuItem
+            icon={<Upload strokeWidth={1.75} />}
+            onSelect={() =>
+              toast({ tone: 'success', title: t('editor.exported', { name: draft.name }) })
+            }
+          >
+            {t('editor.exportTemplate')}
+          </MenuItem>
+          <MenuItem
+            icon={paused ? <Play strokeWidth={1.75} /> : <Pause strokeWidth={1.75} />}
+            onSelect={() => {
+              togglePaused(original.id);
+              toast({
+                title: t(paused ? 'editor.resumed' : 'editor.pausedToast', { name: draft.name }),
+              });
+            }}
+          >
+            {paused ? t('common:actions.resume') : t('common:actions.pause')}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            tone="danger"
+            icon={<Trash2 strokeWidth={1.75} />}
+            onSelect={() => setDeleting(true)}
+          >
+            {t('common:actions.delete')}
+          </MenuItem>
+        </Menu>
+      </div>
+      <DeleteAgentDialog open={deleting} onOpenChange={setDeleting} />
+    </header>
+  );
+}

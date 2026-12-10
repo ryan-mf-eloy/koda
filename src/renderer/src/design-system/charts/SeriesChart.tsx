@@ -9,6 +9,8 @@ export interface SeriesChartProps extends CartesianChartProps {
   variant: 'line' | 'area';
   /** Line chart only: tint the area under each line faintly. */
   fill?: boolean;
+  /** Area chart only: stack each series on top of the previous one. */
+  stacked?: boolean;
 }
 
 /** Shared implementation of LineChart and AreaChart. */
@@ -23,10 +25,19 @@ export function SeriesChart({
   className,
   variant,
   fill,
+  stacked = false,
 }: SeriesChartProps) {
   const reduced = useReducedMotion();
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const all = series.flatMap((s) => s.values);
+  // Drawn tops: running sums when stacked, raw values otherwise. Tooltips always show raw values.
+  const tops = series.map((s, k) =>
+    s.values.map((v, i) =>
+      stacked
+        ? series.slice(0, k + 1).reduce((sum, t) => sum + Math.max(0, t.values[i] ?? 0), 0)
+        : v,
+    ),
+  );
+  const all = tops.flat();
   const extent = [Math.min(0, ...all), Math.max(0, ...all)] as const;
   const colors = series.map((s, i) => seriesColor(s, i, monochrome));
   const tinted = variant === 'area' || fill;
@@ -74,13 +85,19 @@ export function SeriesChart({
             ))}
           </defs>
           {series.map((s, k) => {
-            const points: ChartPoint[] = s.values.map((v, i) => [layout.x(i), layout.y(v)]);
+            const points: ChartPoint[] = tops[k]!.map((v, i) => [layout.x(i), layout.y(v)]);
             const line = monotonePath(points);
+            const below: ChartPoint[] | null =
+              stacked && k > 0 ? tops[k - 1]!.map((v, i) => [layout.x(i), layout.y(v)]) : null;
             return (
               <g key={s.name}>
                 {tinted ? (
                   <path
-                    d={areaPath(line, points, layout.baseline)}
+                    d={
+                      below
+                        ? `${line}${monotonePath([...below].reverse()).replace(/^M/, 'L')}Z`
+                        : areaPath(line, points, layout.baseline)
+                    }
                     fill={`url(#${id}-${k})`}
                     className={reduced ? undefined : 'kc-fade'}
                   />
@@ -95,10 +112,10 @@ export function SeriesChart({
                   pathLength={1}
                   className={reduced ? undefined : 'kc-draw'}
                 />
-                {hovered !== null && s.values[hovered] !== undefined ? (
+                {hovered !== null && tops[k]![hovered] !== undefined ? (
                   <circle
                     cx={layout.x(hovered)}
-                    cy={layout.y(s.values[hovered]!)}
+                    cy={layout.y(tops[k]![hovered]!)}
                     r={3.5}
                     fill={colors[k]}
                     stroke="var(--bg-surface)"

@@ -1,3 +1,240 @@
 {
-  "title": "Automations"
+  "title": "Automations",
+  "newButton": "New automation",
+  "tabs": {
+    "label": "Filter automations",
+    "all": "All",
+    "scheduled": "Scheduled",
+    "event": "Event-driven",
+    "paused": "Paused"
+  },
+  "stats": {
+    "active": "Active",
+    "activeHint": "of {{total}}",
+    "runsWeek": "Runs this week",
+    "successRate": "Success rate",
+    "successHint": "last 7 days",
+    "noData": "—"
+  },
+  "upcoming": {
+    "title": "Upcoming",
+    "none": "Nothing scheduled. Turn on a scheduled automation to see its next runs here.",
+    "now": "Now"
+  },
+  "sentence": {
+    "hourly": "Runs every hour at :{{minute}}",
+    "daily": "Runs every day at {{time}} ({{zone}})",
+    "weekdays": "Runs on weekdays at {{time}} ({{zone}})",
+    "weekly": "Runs every {{day}} at {{time}} ({{zone}})",
+    "custom": "Runs on {{days}} at {{time}} ({{zone}})",
+    "noDays": "Pick at least one day"
+  },
+  "chip": {
+    "hourly": "Hourly at :{{minute}}",
+    "daily": "Daily {{time}}",
+    "weekdays": "Weekdays {{time}}",
+    "weekly": "{{day}} {{time}}",
+    "custom": "{{days}} {{time}}",
+    "webhook": "Incoming webhook"
+  },
+  "nextRun": {
+    "in": "in {{value}}",
+    "now": "now",
+    "none": "—",
+    "onEvent": "On event",
+    "paused": "Paused"
+  },
+  "run": {
+    "success": "Succeeded",
+    "failed": "Failed",
+    "running": "Running",
+    "skipped": "Skipped",
+    "never": "Never ran"
+  },
+  "row": {
+    "lastRun": "Last run",
+    "nextRun": "Next run",
+    "history": "Last {{count}} runs: {{success}} succeeded, {{failed}} failed",
+    "enable": "Enable {{name}}",
+    "menu": "Actions for {{name}}"
+  },
+  "menu": {
+    "runNow": "Run now",
+    "edit": "Edit",
+    "duplicate": "Duplicate",
+    "delete": "Delete"
+  },
+  "confirmDelete": {
+    "title": "Delete “{{name}}”?",
+    "description": "It stops running and its run history is removed. This can't be undone.",
+    "confirm": "Delete automation"
+  },
+  "toast": {
+    "runStarted": "{{name}} is running",
+    "saved": "Changes saved",
+    "created": "{{name}} created",
+    "duplicated": "Duplicated as “{{name}}”",
+    "deleted": "{{name}} deleted",
+    "enabled": "{{name}} is on",
+    "paused": "{{name}} is paused",
+    "copied": "Copied to clipboard",
+    "copyName": "{{name}} (copy)"
+  },
+  "trigger": {
+    "label": "Trigger type",
+    "schedule": "Schedule",
+    "event": "Event",
+    "webhook": "Webhook"
+  },
+  "presets": {
+    "hourly": "Every hour",
+    "daily": "Daily",
+    "weekdays": "Weekdays",
+    "weekly": "Weekly",
+    "custom": "Custom"
+  },
+  "form": {
+    "when": "When",
+    "who": "Who",
+    "what": "What",
+    "where": "Where",
+    "advanced": "Advanced",
+    "name": "Name",
+    "description": "Description",
+    "descriptionPlaceholder": "One line about what it does",
+    "preset": "Repeat",
+    "time": "Time",
+    "minute": "At minute",
+    "days": "Days",
+    "timezone": "Time zone",
+    "integration": "Integration",
+    "event": "Event",
+    "filter": "Filter",
+    "filterPlaceholder": "e.g. label:bug branch:main",
+    "filterHint": "Only run when the event matches.",
+    "url": "Webhook URL",
+    "secret": "Signing secret",
+    "reveal": "Show secret",
+    "hide": "Hide secret",
+    "copy": "Copy",
+    "webhookHint": "POST JSON to this URL. The body is available to the prompt as {{payload}}.",
+    "agentHint": "The agent that runs it, with its own model, memory and tools.",
+    "prompt": "Instructions",
+    "promptPlaceholder": "What should the agent do each time it runs?",
+    "variables": "Insert variable",
+    "conversation": "A conversation",
+    "inbox": "Inbox",
+    "none": "Nowhere (silent)",
+    "conversationLabel": "Conversation",
+    "noneHint": "Runs quietly. Results stay in the run history.",
+    "inboxHint": "Each result lands in your Inbox.",
+    "model": "Model",
+    "modelDefault": "Agent's model",
+    "maxRun": "Max run time",
+    "minutes": "{{count}} min",
+    "skip": "Skip if nothing changed",
+    "skipHint": "Don't deliver a result when there's nothing new since the last run.",
+    "unsaved": "Unsaved changes",
+    "save": "Save changes"
+  },
+  "detail": {
+    "back": "Automations",
+    "runs": "Runs",
+    "notFound": "Automation not found",
+    "notFoundHint": "It may have been deleted.",
+    "openConversation": "Open conversation",
+    "openInbox": "Open Inbox",
+    "noRuns": "No runs yet",
+    "noRunsHint": "Use Run now to try it.",
+    "tokens": "{{value}} tokens",
+    "started": "Started {{time}}"
+  },
+  "summary": {
+    "successRate": "Success",
+    "avgDuration": "Avg duration",
+    "avgCost": "Avg cost"
+  },
+  "events": {
+    "github": {
+      "issues_opened": "New GitHub issue",
+      "pull_request_opened": "Pull request opened",
+      "pull_request_review_requested": "Review requested",
+      "workflow_run_failed": "CI fails on main",
+      "release_published": "Release published"
+    },
+    "linear": {
+      "issue_created": "New Linear issue",
+      "issue_status_changed": "Linear issue changes status"
+    },
+    "slack": {
+      "app_mention": "Koda mentioned in Slack",
+      "message_channels": "New message in a channel"
+    },
+    "sentry": {
+      "issue_created": "New Sentry error",
+      "issue_regressed": "Sentry error regressed"
+    },
+    "gmail": {
+      "message_received": "New email"
+    },
+    "stripe": {
+      "invoice_payment_failed": "Payment failed",
+      "customer_subscription_deleted": "Subscription cancelled"
+    }
+  },
+  "templates": {
+    "title": "Start from a template",
+    "hint": "Pick one and adjust it, or start blank.",
+    "digest": {
+      "name": "Morning digest",
+      "description": "What changed overnight and what needs you today.",
+      "prompt": "Summarize what changed since {{last_run}} across my conversations, pull requests and tasks. Start with what needs me today."
+    },
+    "triage": {
+      "name": "Triage new issues",
+      "description": "Label, de-duplicate and route every new issue.",
+      "prompt": "A new issue was opened: {{event.title}}. Add labels, link duplicates and suggest an owner."
+    },
+    "report": {
+      "name": "Weekly report",
+      "description": "Usage, cost and highlights every Monday.",
+      "prompt": "Write the weekly report for {{date}}: tokens and cost per agent, highlights and one trend note."
+    },
+    "ci": {
+      "name": "Watch CI",
+      "description": "Find the cause when a pipeline fails on main.",
+      "prompt": "Pipeline {{event.title}} failed. Read the logs, decide if it is flaky or real, and open a task with the evidence."
+    },
+    "deps": {
+      "name": "Dependency updates",
+      "description": "Group safe bumps into one pull request.",
+      "prompt": "Check for outdated dependencies, group patch and minor updates into one pull request and run the tests."
+    },
+    "blank": {
+      "name": "Blank",
+      "description": "Start from an empty form."
+    }
+  },
+  "newDialog": {
+    "title": "New automation",
+    "back": "Templates",
+    "create": "Create automation",
+    "untitled": "Untitled automation"
+  },
+  "empty": {
+    "title": "Nothing is automated yet",
+    "hint": "Start from a template — you can change everything later.",
+    "tab": "Nothing here"
+  },
+  "panel": {
+    "thisWeek": "This week",
+    "tokens": "Tokens",
+    "cost": "Cost",
+    "failures": "Recent failures",
+    "noFailures": "No failures in the last 7 days."
+  },
+  "commands": {
+    "go": "Go to Automations",
+    "new": "New automation"
+  }
 }

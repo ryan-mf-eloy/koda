@@ -1,0 +1,66 @@
+import { ArrowLeft, FileCode2, GitCommitHorizontal } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import type { PullRequest } from '@/domain';
+import { Timestamp } from '@/design-system/primitives';
+import { AuthorAvatar } from '../shared/AuthorAvatar';
+import { DiffStat } from '../shared/DiffStat';
+import { PullStateBadge } from './PullStateBadge';
+
+export interface PullHeaderProps {
+  pr: PullRequest;
+}
+
+function BranchChip({ name }: { name: string }) {
+  return (
+    <span className="inline-flex h-5 max-w-56 items-center truncate rounded-sm bg-info-soft px-1.5 font-mono text-xs text-info">
+      {name}
+    </span>
+  );
+}
+
+/** Title block of a pull request: state, title, branches, author and size. */
+export function PullHeader({ pr }: PullHeaderProps) {
+  const { t } = useTranslation('code');
+  return (
+    <div className="flex flex-col gap-2.5 px-6 pt-4 pb-3">
+      <Link
+        to={`/code/${pr.repoId}/pulls`}
+        className="inline-flex w-fit items-center gap-1 text-xs text-fg-muted hover:text-fg"
+      >
+        <ArrowLeft strokeWidth={1.75} className="size-3.5" />
+        {t('pulls.back')}
+      </Link>
+      <h2 className="text-xl font-medium text-fg">
+        {pr.title} <span className="font-normal text-fg-muted tabular">#{pr.number}</span>
+      </h2>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-fg-secondary">
+        <PullStateBadge state={pr.state} />
+        <AuthorAvatar author={pr.author} size="xs" />
+        <span className="font-medium text-fg">{pr.author.name}</span>
+        <span className="text-fg-muted">
+          {pr.state === 'merged' ? t('pulls.merged') : t('pulls.wantsToMerge')}
+        </span>
+        <BranchChip name={pr.sourceBranch} />
+        <span className="text-fg-muted">→</span>
+        <BranchChip name={pr.targetBranch} />
+        <span aria-hidden className="text-fg-faint">
+          ·
+        </span>
+        <Timestamp date={pr.createdAt} className="text-fg-muted" />
+        <span className="flex-1" />
+        <span className="inline-flex items-center gap-3 text-xs text-fg-muted">
+          <span className="inline-flex items-center gap-1">
+            <GitCommitHorizontal strokeWidth={1.75} className="size-3.5" />
+            {t('pulls.commits', { count: pr.commits })}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <FileCode2 strokeWidth={1.75} className="size-3.5" />
+            {t('pulls.filesCount', { count: pr.filesChanged })}
+          </span>
+          <DiffStat added={pr.added} removed={pr.removed} />
+        </span>
+      </div>
+    </div>
+  );
+}

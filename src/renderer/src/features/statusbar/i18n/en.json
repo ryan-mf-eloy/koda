@@ -1,3 +1,122 @@
 {
-  "title": "Status bar"
+  "title": "Status bar",
+  "usage": {
+    "chip": "{{provider}} usage",
+    "more": "{{count}} more providers",
+    "used": "{{percent}} used",
+    "left": "{{percent}} left",
+    "resetsIn": "Resets in {{time}}",
+    "plan": "{{plan}} plan",
+    "apiKey": "API key",
+    "warning": "Close to the limit",
+    "critical": "Almost out — agents will pause at 100%",
+    "refresh": "Refresh",
+    "refreshed": "Usage refreshed",
+    "manage": "Manage providers",
+    "showUsed": "Show used",
+    "showRemaining": "Show remaining"
+  },
+  "agents": {
+    "label": "{{count}} running",
+    "title": "Running agents",
+    "none": "Nobody is working right now.",
+    "stop": "Stop",
+    "stopped": "{{name}} stopped",
+    "elapsed": "for {{time}}",
+    "running": "running"
+  },
+  "needsYou": {
+    "label": "{{count}} need you",
+    "title": "Waiting on you",
+    "open": "Open",
+    "inbox": "Open inbox"
+  },
+  "today": {
+    "label": "Today",
+    "title": "Today so far",
+    "tokens": "tok",
+    "input": "Input",
+    "output": "Output",
+    "cached": "Cached",
+    "cost": "Cost",
+    "topModels": "Top models",
+    "reports": "Open reports"
+  },
+  "branch": {
+    "label": "Branch {{branch}}",
+    "title": "Current worktree",
+    "ahead": "{{count}} ahead",
+    "behind": "{{count}} behind",
+    "lastCommit": "Last commit",
+    "checks": "Checks",
+    "ci": {
+      "passing": "Checks passing",
+      "failing": "Checks failing",
+      "pending": "Checks running"
+    },
+    "open": "Open changes",
+    "none": "No worktree open"
+  },
+  "terminals": {
+    "label": "{{count}} terminals",
+    "title": "Terminals",
+    "running": "Running",
+    "idle": "Idle",
+    "none": "No terminal sessions."
+  },
+  "ports": {
+    "label": "{{count}} ports",
+    "title": "Forwarded ports",
+    "open": "Open",
+    "opened": "Opening localhost:{{port}}"
+  },
+  "memory": {
+    "label": "Memory {{value}}",
+    "title": "Memory",
+    "total": "Total",
+    "process": {
+      "renderer": "Interface",
+      "main": "App process",
+      "agents": "Agent runtime",
+      "lsp": "Language servers",
+      "terminals": "Terminals"
+    }
+  },
+  "hosts": {
+    "label": "{{online}} of {{total}} hosts online",
+    "short": "{{count}} hosts",
+    "title": "Hosts",
+    "kind": {
+      "local": "Local",
+      "ssh": "SSH",
+      "cloud": "Cloud"
+    },
+    "status": {
+      "online": "Online",
+      "offline": "Offline",
+      "connecting": "Connecting"
+    }
+  },
+  "sync": {
+    "label": "Sync: {{state}}",
+    "title": "Sync",
+    "state": {
+      "synced": "Up to date",
+      "syncing": "Syncing…",
+      "offline": "Offline"
+    },
+    "last": "Last synced {{time}}",
+    "now": "Sync now"
+  },
+  "notifications": {
+    "label": "Notifications",
+    "unread": "{{count}} unread notifications",
+    "title": "Notifications",
+    "empty": "You're all caught up.",
+    "all": "Open inbox"
+  },
+  "commands": {
+    "toggleDetail": "Status bar: switch compact / detailed",
+    "toggleUsage": "Status bar: show usage used / remaining"
+  }
 }

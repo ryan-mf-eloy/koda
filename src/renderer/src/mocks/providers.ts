@@ -1,6 +1,27 @@
 import type { Model, ModelDefaults, Provider } from '@/domain';
 import { HOUR, DAY } from './time';
 
+const descriptions: Record<string, string> = {
+  'claude-opus-5-5':
+    'The most capable Claude model. Best for long agentic coding sessions and hard reasoning.',
+  'claude-sonnet-5-5': 'Strong all-rounder with a great balance of speed, quality and cost.',
+  'claude-haiku-5-5': 'Fast and cheap. Good for titles, summaries, routing and quick edits.',
+  'gpt-6-astra': 'OpenAI flagship with native audio, strong at code review and analysis.',
+  'gpt-6-mini': 'Small, fast GPT model for background chores and classification.',
+  'grok-4.7': 'Grok flagship with real-time web knowledge. Good for research.',
+  'grok-4.7-fast': 'Low-latency Grok for short tool-calling loops.',
+  'gemini-3.5-pro': 'Huge 2M context and multimodal input: whole repos, long PDFs, video.',
+  'gemini-3.5-flash': 'Fast multimodal model with a 1M context window.',
+  'deepseek/deepseek-v4': 'Open-weights reasoning model served through OpenRouter.',
+  'meta-llama/llama-4-maverick': 'Open multimodal model with a 1M context, via OpenRouter.',
+  'qwen3-coder:32b': 'Local coding model. Runs on your machine; nothing leaves it.',
+  'llama4:8b': 'Small local model for quick drafts and offline work.',
+  'mistral-large-3': 'Mistral flagship with strong multilingual output.',
+  'codestral-3': 'Mistral model tuned for code completion and edits.',
+  'deepseek-v4': 'DeepSeek reasoning model, very low price per token.',
+  'deepseek-v4-chat': 'DeepSeek chat model for everyday tasks.',
+};
+
 const m = (
   providerId: string,
   id: string,
@@ -22,6 +43,7 @@ const m = (
   outputPricePerMTok,
   capabilities,
   enabled,
+  description: descriptions[id],
 });
 
 export const providers: Provider[] = [
@@ -36,6 +58,12 @@ export const providers: Provider[] = [
     usage: [
       { id: '5h', label: '5h', used: 0.42, resetsInSeconds: 2 * HOUR * 60 + 48 * 60 },
       { id: 'week', label: 'Weekly', used: 0.59, resetsInSeconds: (4 * DAY + 6 * HOUR) * 60 },
+      {
+        id: 'opus-week',
+        label: 'Opus weekly',
+        used: 0.83,
+        resetsInSeconds: (4 * DAY + 6 * HOUR) * 60,
+      },
     ],
     models: [
       m('anthropic', 'claude-opus-5-5', 'Claude Opus 5.5', 'flagship', 1_000_000, 5, 25, [
@@ -169,6 +197,17 @@ export const providers: Provider[] = [
         ['tools', 'reasoning', 'code'],
         false,
       ),
+      m(
+        'openrouter',
+        'meta-llama/llama-4-maverick',
+        'Llama 4 Maverick',
+        'balanced',
+        1_000_000,
+        0.2,
+        0.6,
+        ['vision', 'tools'],
+        false,
+      ),
     ],
   },
   {
@@ -183,6 +222,72 @@ export const providers: Provider[] = [
     models: [
       m('ollama', 'qwen3-coder:32b', 'Qwen3 Coder 32B', 'local', 128_000, 0, 0, ['tools', 'code']),
       m('ollama', 'llama4:8b', 'Llama 4 8B', 'local', 64_000, 0, 0, ['tools', 'fast'], false),
+    ],
+  },
+  {
+    id: 'mistral',
+    brand: 'mistral',
+    name: 'Mistral',
+    description: 'European models with strong multilingual and code output.',
+    status: 'disconnected',
+    auth: 'api-key',
+    usage: [],
+    models: [
+      m(
+        'mistral',
+        'mistral-large-3',
+        'Mistral Large 3',
+        'flagship',
+        256_000,
+        2,
+        6,
+        ['tools', 'reasoning', 'code'],
+        false,
+      ),
+      m(
+        'mistral',
+        'codestral-3',
+        'Codestral 3',
+        'fast',
+        256_000,
+        0.3,
+        0.9,
+        ['code', 'fast'],
+        false,
+      ),
+    ],
+  },
+  {
+    id: 'deepseek',
+    brand: 'deepseek',
+    name: 'DeepSeek',
+    description: 'Reasoning models at a very low price per token.',
+    status: 'disconnected',
+    auth: 'api-key',
+    usage: [],
+    models: [
+      m(
+        'deepseek',
+        'deepseek-v4',
+        'DeepSeek V4',
+        'balanced',
+        128_000,
+        0.28,
+        1.1,
+        ['tools', 'reasoning', 'code'],
+        false,
+      ),
+      m(
+        'deepseek',
+        'deepseek-v4-chat',
+        'DeepSeek V4 Chat',
+        'fast',
+        128_000,
+        0.14,
+        0.56,
+        ['tools', 'fast'],
+        false,
+      ),
     ],
   },
 ];

@@ -1,3 +1,188 @@
 {
-  "title": "Integrations"
+  "title": "Integrations",
+  "description": "Tools your agents can use",
+  "search": "Search integrations",
+  "searchServers": "Search servers",
+  "addMcp": "Add MCP server",
+  "popular": "Popular",
+  "manage": "Manage",
+  "fix": "Fix",
+  "risky": "Risky",
+  "categoriesLabel": "Categories",
+  "tabs": {
+    "all": "All",
+    "connected": "Connected",
+    "mcp": "MCP servers"
+  },
+  "categories": {
+    "all": "All",
+    "code": "Code",
+    "communication": "Communication",
+    "productivity": "Productivity",
+    "project": "Project management",
+    "data": "Data",
+    "design": "Design",
+    "mcp": "MCP"
+  },
+  "status": {
+    "connected": "Connected",
+    "needsAttention": "Needs attention",
+    "available": "Not connected"
+  },
+  "connectedStrip_one": "Connected · {{count}}",
+  "connectedStrip_other": "Connected · {{count}}",
+  "catalogHeading_one": "Catalog · {{count}}",
+  "catalogHeading_other": "Catalog · {{count}}",
+  "connectedHeading_one": "{{count}} set up",
+  "connectedHeading_other": "{{count}} set up",
+  "categoryHeading_one": "{{category}} · {{count}}",
+  "categoryHeading_other": "{{category}} · {{count}}",
+  "noResults": {
+    "title": "No integration called “{{query}}”",
+    "description": "Ask us to add it, or plug it in yourself through an MCP server.",
+    "request": "Request it",
+    "addMcp": "Add as MCP server",
+    "requested": "Requested “{{query}}”",
+    "requestedHint": "We'll let you know when it's in the catalog."
+  },
+  "emptyConnected": {
+    "title": "Nothing connected yet",
+    "description": "Connect a tool from the catalog so your agents can use it."
+  },
+  "emptyCategory": {
+    "title": "Nothing here yet",
+    "description": "No integrations in this category match the current filters."
+  },
+  "access": {
+    "off": "Off",
+    "read": "Read",
+    "write": "Read & write"
+  },
+  "result": {
+    "success": "Succeeded",
+    "failure": "Failed",
+    "pending": "Waiting for approval"
+  },
+  "drawer": {
+    "permissions": "Permissions",
+    "permissionsCount": "{{granted}} of {{total}} on",
+    "agents": "Agents",
+    "agentsCount_one": "{{count}} with access",
+    "agentsCount_other": "{{count}} with access",
+    "accessFor": "Access for {{name}}",
+    "askFirst": "Ask before acting",
+    "activity": "Recent activity",
+    "noActivity": "No tool calls yet."
+  },
+  "attention": {
+    "title": "The token expired",
+    "description": "Koda can't reach {{name}} until you sign in again. Agents that use it are paused.",
+    "reconnect": "Reconnect"
+  },
+  "disconnectConfirm": {
+    "title": "Disconnect {{name}}?",
+    "description": "Agents lose access right away. Routines and automations that use it will fail until you connect it again."
+  },
+  "connect": {
+    "title": "Connect {{name}}",
+    "reconnectTitle": "Reconnect {{name}}",
+    "successTitle": "{{name}} is connected",
+    "willBeAble": "Koda will be able to",
+    "continueWith": "Continue with {{name}}",
+    "apiKey": "API key",
+    "apiKeyHint": "Stored in your system keychain. It never leaves this computer.",
+    "apiKeyPlaceholder": "Paste your {{name}} key",
+    "changeLater": "You can turn individual permissions off later.",
+    "waiting": "Waiting for {{name}}…",
+    "waitingHint": "Finish signing in in the browser window that opened.",
+    "verifying": "Checking the key…",
+    "verifyingHint": "Making a test call to {{name}}.",
+    "connectedAs": "Signed in as {{account}}",
+    "connectedHint": "The key works.",
+    "chooseAgents": "Choose which agents can use it",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected"
+  },
+  "mcp": {
+    "summary": "{{running}} of {{total}} servers running",
+    "intro": "MCP servers give agents extra tools. Koda starts local servers on demand.",
+    "emptyTitle": "No MCP servers yet",
+    "emptyDescription": "Add a local command or a remote URL to give agents more tools.",
+    "noMatch": "No servers match your search.",
+    "viewLog": "View log",
+    "restart": "Restart",
+    "copyEndpoint": "Copy endpoint",
+    "toggle": "Run {{name}}",
+    "actions": "Actions for {{name}}",
+    "logTitle": "Log · {{name}}",
+    "removeTitle": "Remove {{name}}?",
+    "removeDescription": "Agents lose the tools this server provides.",
+    "status": {
+      "running": "Running",
+      "stopped": "Stopped",
+      "error": "Error"
+    },
+    "columns": {
+      "status": "Status",
+      "name": "Name",
+      "transport": "Transport",
+      "endpoint": "Endpoint",
+      "tools": "Tools",
+      "enabled": "On",
+      "actions": "Actions"
+    }
+  },
+  "mcpDialog": {
+    "title": "Add MCP server",
+    "description": "Connect any Model Context Protocol server to give agents its tools.",
+    "name": "Name",
+    "nameError": "Lowercase letters, numbers and dashes.",
+    "transport": "Transport",
+    "stdio": "Local command",
+    "http": "Remote URL",
+    "command": "Command",
+    "args": "Arguments",
+    "url": "URL",
+    "urlError": "Enter a full http(s) URL.",
+    "env": "Environment variables",
+    "envHint": "Passed to the server process. Values are stored in your keychain.",
+    "envKey": "Variable {{index}} name",
+    "envValue": "Variable {{index}} value",
+    "valuePlaceholder": "Value",
+    "addVar": "Add variable",
+    "removeVar": "Remove variable",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testOk_one": "Connected · {{ms}} ms · {{count}} tool",
+    "testOk_other": "Connected · {{ms}} ms · {{count}} tools",
+    "testFailed": "Couldn't connect",
+    "add": "Add server"
+  },
+  "panel": {
+    "connected": "Connected",
+    "ofTotal": "of {{total}} in the catalog",
+    "mcpServers": "MCP servers",
+    "running_one": "{{count}} running",
+    "running_other": "{{count}} running",
+    "attention": "Needs attention",
+    "tokenExpired": "{{name}} token expired",
+    "serverError": "{{name}} can't connect",
+    "activity": "Recent tool calls"
+  },
+  "toast": {
+    "connected": "{{name}} connected",
+    "reconnected": "{{name}} reconnected",
+    "disconnected": "{{name}} disconnected",
+    "mcpAdded": "{{name}} added",
+    "mcpRemoved": "{{name}} removed",
+    "mcpRestarted": "{{name}} restarted",
+    "copied": "Endpoint copied"
+  },
+  "commands": {
+    "go": "Go to Integrations",
+    "addMcp": "Add MCP server"
+  },
+  "railLabels": {
+    "project": "Projects"
+  }
 }

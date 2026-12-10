@@ -24,6 +24,8 @@ export interface Model {
   capabilities: ('vision' | 'tools' | 'reasoning' | 'audio' | 'code' | 'fast')[];
   enabled: boolean;
   tier: 'flagship' | 'balanced' | 'fast' | 'local';
+  /** One or two sentences on what the model is good at. */
+  description?: string;
 }
 
 export interface Provider {
@@ -52,6 +54,25 @@ export interface ModelDefaults {
 export type IntegrationCategory =
   'code' | 'communication' | 'productivity' | 'data' | 'design' | 'project' | 'mcp';
 
+export interface IntegrationScope {
+  id: ID;
+  label: string;
+  description: string;
+  granted: boolean;
+  /** Lets agents change or send things on the user's behalf. */
+  risky?: boolean;
+}
+
+/** One tool call an agent made through an integration. */
+export interface IntegrationActivity {
+  id: ID;
+  agentId: ID;
+  /** Tool or action, e.g. "Opened pull request #412". */
+  action: string;
+  at: ISODate;
+  result: 'success' | 'failure' | 'pending';
+}
+
 export interface Integration {
   id: ID;
   name: string;
@@ -61,10 +82,14 @@ export interface Integration {
   description: string;
   status: 'connected' | 'available' | 'needs-attention';
   account?: string;
-  scopes: { id: ID; label: string; description: string; granted: boolean }[];
+  scopes: IntegrationScope[];
   agentIds: ID[];
   connectedAt?: ISODate;
   popular?: boolean;
+  /** How the user connects it. Default `oauth`. */
+  auth?: 'oauth' | 'api-key';
+  /** Most recent tool calls, newest first. */
+  activity?: IntegrationActivity[];
 }
 
 export interface McpServer {
@@ -76,6 +101,9 @@ export interface McpServer {
   status: 'running' | 'stopped' | 'error';
   toolCount: number;
   error?: string;
+  /** Names of the tools the server exposes. */
+  tools?: string[];
+  env?: { key: string; value: string }[];
 }
 
 export interface Shortcut {

@@ -1,3 +1,619 @@
 {
-  "title": "Agentes"
+  "title": "Agentes",
+  "actions": {
+    "new": "Novo agente",
+    "chat": "Conversar",
+    "configure": "Configurar"
+  },
+  "commands": {
+    "go": "Ir para agentes",
+    "new": "Novo agente",
+    "templates": "Ver modelos de agente",
+    "configure": {
+      "nova": "Configurar Nova",
+      "rune": "Configurar Rune",
+      "echo": "Configurar Echo",
+      "juno": "Configurar Juno",
+      "pixel": "Configurar Pixel",
+      "sage": "Configurar Sage",
+      "bolt": "Configurar Bolt"
+    }
+  },
+  "list": {
+    "tabsLabel": "Visões de agentes",
+    "yours": "Seus agentes",
+    "templates": "Modelos",
+    "paused": "Pausado",
+    "context": "Janela de contexto {{value}} cheia",
+    "contextLabel": "Uso de contexto",
+    "working_one": "{{count}} tarefa em andamento",
+    "working_other": "{{count}} tarefas em andamento",
+    "emptyTitle": "Nenhum agente ainda",
+    "emptyHint": "Agentes são colegas de equipe com habilidades, ferramentas e memória próprias.",
+    "emptyAction": "Crie seu primeiro agente"
+  },
+  "team": {
+    "title": "Visão geral da equipe",
+    "tokens": "Tokens nesta semana",
+    "cost": "Custo nesta semana",
+    "groups": {
+      "attention": "Pedem atenção",
+      "busy": "Ocupados",
+      "resting": "Disponíveis"
+    }
+  },
+  "templates": {
+    "categoriesLabel": "Categorias de modelos",
+    "categories": {
+      "all": "Todos",
+      "engineering": "Engenharia",
+      "research": "Pesquisa",
+      "product": "Produto",
+      "design": "Design",
+      "operations": "Operações",
+      "personal": "Pessoal"
+    },
+    "addNamed": "Adicionar {{name}}",
+    "noSkills": "Sem habilidades — você escolhe tudo."
+  },
+  "create": {
+    "title": "Novo agente",
+    "stepsLabel": "Etapas de criação",
+    "steps": {
+      "start": "Início",
+      "identity": "Identidade",
+      "brain": "Cérebro",
+      "abilities": "Habilidades",
+      "review": "Revisão"
+    },
+    "stepOf": "Etapa {{current}} de {{total}}",
+    "create": "Criar agente",
+    "toastTitle": "{{name}} está pronto",
+    "toastBody": "Abrindo o editor para você fazer os ajustes finos.",
+    "success": {
+      "title": "Diga oi para {{name}}",
+      "hint": "Preparando memória e ferramentas…"
+    },
+    "preview": {
+      "label": "Prévia ao vivo",
+      "unnamed": "Seu agente",
+      "noRole": "Adicione uma função",
+      "hello": "Oi, eu sou {{name}}. {{what}}",
+      "defaultWhat": "Me diga do que você precisa e eu cuido do resto."
+    },
+    "start": {
+      "title": "O que esse agente deve fazer?",
+      "description": "Descreva o trabalho em uma ou duas frases, ou comece por um modelo.",
+      "promptLabel": "Descreva o que esse agente deve fazer",
+      "placeholder": "Revisar todo pull request em acme/web, apontar mudanças arriscadas e me perguntar antes de aprovar qualquer coisa que mexa com pagamentos.",
+      "try": "Experimente",
+      "examples": {
+        "reviewer": {
+          "label": "Revisor de PRs",
+          "prompt": "Revisar todo novo pull request em acme/web, procurar bugs primeiro e deixar um comentário de resumo bem claro."
+        },
+        "research": {
+          "label": "Pesquisa de mercado",
+          "prompt": "Pesquisar como os concorrentes precificam seus planos na União Europeia e comparar numa tabela com as fontes."
+        },
+        "inbox": {
+          "label": "Ajudante de e-mail",
+          "prompt": "Organizar minha caixa de entrada toda manhã, rascunhar respostas para o que for urgente e me perguntar antes de enviar."
+        },
+        "standup": {
+          "label": "Daily",
+          "prompt": "Postar todo dia em #eng um resumo do que andou ontem, do que está em andamento e do que está travado."
+        }
+      },
+      "generate": "Gerar",
+      "generating": "Pensando em nome, função e instruções…",
+      "generateHint": "Preenche as próximas etapas para você. Dá para mudar tudo depois.",
+      "orTemplate": "ou comece por um modelo"
+    },
+    "identity": {
+      "title": "Dê uma identidade",
+      "description": "Nome, função e visual. É assim que ele aparece nas conversas e tarefas."
+    },
+    "brain": {
+      "title": "Escolha o cérebro",
+      "description": "Escolha um modelo, quanto ele deve pensar e as instruções que sempre segue."
+    },
+    "abilities": {
+      "title": "O que ele pode usar?",
+      "description": "Ferramentas, habilidades e conhecimento. Comece pequeno — dá para adicionar mais depois."
+    },
+    "review": {
+      "title": "Revisão",
+      "description": "Tudo certo? Você pode mudar qualquer coisa depois.",
+      "fix": "Algumas coisas precisam da sua atenção antes de criar o agente.",
+      "noTools": "Nenhuma ferramenta",
+      "noSkills": "Nenhuma habilidade",
+      "knowledge_one": "{{count}} fonte de conhecimento",
+      "knowledge_other": "{{count}} fontes de conhecimento"
+    },
+    "errors": {
+      "promptShort": "Descreva o trabalho em pelo menos uma frase curta, ou escolha um modelo.",
+      "nameRequired": "Dê um nome ao agente.",
+      "nameLong": "Use um nome com menos de 32 caracteres.",
+      "nameTaken": "Já existe um agente com esse nome.",
+      "roleRequired": "Adicione uma função curta, como “Revisor”.",
+      "modelRequired": "Escolha um modelo.",
+      "instructionsShort": "Escreva pelo menos uma frase de instruções."
+    }
+  },
+  "editor": {
+    "notFound": "Esse agente não existe",
+    "notFoundHint": "Talvez tenha sido excluído ou arquivado.",
+    "backToAgents": "Voltar para agentes",
+    "sectionsLabel": "Configurações do agente",
+    "unsaved": "Alterações não salvas",
+    "unsavedCount_one": "{{count}} alteração não salva",
+    "unsavedCount_other": "{{count}} alterações não salvas",
+    "saved": "{{name}} salvo",
+    "rename": "Clique para renomear",
+    "editLook": "Editar visual",
+    "copyName": "Cópia de {{name}}",
+    "duplicated": "{{name}} criado",
+    "exportTemplate": "Exportar como modelo",
+    "exported": "{{name}} exportado como modelo",
+    "pausedToast": "{{name}} está pausado",
+    "resumed": "{{name}} voltou ao trabalho",
+    "preview": "Prévia ao vivo"
+  },
+  "sections": {
+    "overview": "Visão geral",
+    "identity": "Identidade",
+    "instructions": "Instruções",
+    "model": "Modelo",
+    "memory": "Memória",
+    "knowledge": "Conhecimento",
+    "tools": "Ferramentas",
+    "skills": "Habilidades",
+    "routines": "Rotinas",
+    "artifacts": "Artefatos",
+    "permissions": "Permissões",
+    "danger": "Zona de perigo"
+  },
+  "sectionHints": {
+    "overview": "O que esse agente andou fazendo nesta semana.",
+    "identity": "Como o agente aparece e se apresenta.",
+    "instructions": "O briefing fixo que o agente lê antes de cada tarefa.",
+    "model": "Qual modelo pensa por esse agente, e com que intensidade.",
+    "memory": "O que o agente lembra de uma conversa para outra.",
+    "knowledge": "Arquivos, links e repositórios que o agente pode consultar.",
+    "tools": "Apps que o agente pode ler ou usar.",
+    "skills": "Habilidades reutilizáveis que o agente pode acionar.",
+    "routines": "Instruções que o agente executa num horário ou quando algo acontece.",
+    "artifacts": "Documentos, código e materiais que o agente produziu.",
+    "permissions": "O que o agente pode fazer sem perguntar antes.",
+    "danger": "Ações sem volta. Respire fundo antes."
+  },
+  "home": {
+    "tabsLabel": "Painel do agente",
+    "tabs": {
+      "home": "Início",
+      "tasks": "Tarefas",
+      "files": "Arquivos",
+      "settings": "Ajustes"
+    },
+    "missing": "Agente não encontrado",
+    "work": "Trabalho",
+    "groups": {
+      "needs-you": "Precisa de você",
+      "in-progress": "Em andamento",
+      "planned": "Planejadas",
+      "closed": "Encerradas"
+    },
+    "showMore_one": "Mostrar mais {{count}}",
+    "showMore_other": "Mostrar mais {{count}}",
+    "noTasks": "Nenhuma tarefa ainda",
+    "noTasksHint": "Peça algo a {{name}} na conversa e aparece aqui.",
+    "noTasksFilter": "Nada por aqui",
+    "openTasks": "Abrir tarefas",
+    "taskFilter": {
+      "open": "Abertas",
+      "needs-you": "Com você",
+      "closed": "Encerradas",
+      "all": "Todas"
+    },
+    "routines": "Rotinas",
+    "noRoutines": "Nenhuma rotina ativa.",
+    "tools": "Ferramentas conectadas",
+    "noTools": "Nenhuma ferramenta conectada.",
+    "artifacts": "Artefatos",
+    "noArtifacts": "Nada produzido ainda.",
+    "knowledge": "Conhecimento",
+    "noKnowledge": "Nenhum conhecimento adicionado.",
+    "openSettings": "Abrir todas as configurações"
+  },
+  "overview": {
+    "messages": "Mensagens",
+    "tasksDone": "Tarefas concluídas",
+    "tokens": "Tokens nesta semana",
+    "tokensTrend": "Tokens por dia, últimos 7 dias",
+    "cost": "Custo nesta semana",
+    "now": "Agora",
+    "idleNow": "{{name}} está livre. Peça algo na conversa.",
+    "open": "Abrir conversa",
+    "routines_one": "{{count}} rotina ativa",
+    "routines_other": "{{count}} rotinas ativas",
+    "recent": "Atividade recente",
+    "noActivity": "Nenhuma atividade ainda"
+  },
+  "identity": {
+    "name": "Nome",
+    "namePlaceholder": "Nova",
+    "role": "Função",
+    "rolePlaceholder": "Líder da equipe",
+    "description": "Descrição",
+    "descriptionPlaceholder": "Quebra pedidos grandes em tarefas e mantém você informado.",
+    "descriptionHint": "Uma frase. Aparece nos cards e quando alguém menciona o agente.",
+    "look": "Visual",
+    "shape": "Forma",
+    "color": "Cor",
+    "eyes": "Olhos",
+    "shuffle": "Sortear",
+    "moodPreview": "Ver um humor"
+  },
+  "instructions": {
+    "title": "Instruções",
+    "mode": "Modo do editor",
+    "edit": "Editar",
+    "preview": "Visualizar",
+    "tokens": "≈ {{value}} tokens",
+    "tokensShort_one": "≈ {{count}} token",
+    "tokensShort_other": "≈ {{count}} tokens",
+    "improve": "Melhorar com IA",
+    "improving": "Reescrevendo para ficar mais claro…",
+    "improved": "Instruções melhoradas",
+    "improvedHint": "Adicionamos estrutura, limites e um formato de resposta.",
+    "placeholder": "# Função\nVocê é …",
+    "empty": "Nada escrito ainda.",
+    "history": "Histórico",
+    "versions": "Versões",
+    "version": {
+      "current": "Versão atual",
+      "previous": "Antes da última seção",
+      "first": "Primeiro rascunho"
+    },
+    "tips": "Dicas para boas instruções",
+    "tip": {
+      "role": {
+        "title": "Comece pela função.",
+        "body": "Uma frase sobre quem é o agente e o que significa “pronto”."
+      },
+      "examples": {
+        "title": "Mostre em vez de explicar.",
+        "body": "Um exemplo curto de boa resposta vale mais que um parágrafo de regras."
+      },
+      "boundaries": {
+        "title": "Deixe os limites claros.",
+        "body": "Diga o que precisa da sua aprovação e o que nunca é permitido."
+      },
+      "output": {
+        "title": "Descreva o resultado.",
+        "body": "Tamanho, formato e para onde o resultado deve ir."
+      }
+    }
+  },
+  "model": {
+    "provider": "Provedor",
+    "providerOffline": "Esse provedor não está conectado. Escolha outro ou conecte em Modelos.",
+    "model": "Modelo",
+    "tiers": {
+      "flagship": "Topo de linha",
+      "balanced": "Equilibrado",
+      "fast": "Rápido",
+      "local": "Local"
+    },
+    "contextWindow": "{{value}} de contexto",
+    "price": "{{input}} / {{output}} por M",
+    "free": "Roda localmente · grátis",
+    "effort": "Esforço de raciocínio",
+    "efforts": {
+      "low": {
+        "label": "Baixo",
+        "description": "Responde rápido, com pouca deliberação. Ideal para trabalho rotineiro e bem definido."
+      },
+      "medium": {
+        "label": "Médio",
+        "description": "Pensa antes de agir em qualquer coisa não trivial. Um bom padrão para a maioria dos agentes."
+      },
+      "high": {
+        "label": "Alto",
+        "description": "Planeja com cuidado e revisa o próprio trabalho. Mais lento e gasta mais tokens."
+      },
+      "max": {
+        "label": "Máximo",
+        "description": "Explora alternativas antes de decidir. Para problemas difíceis, em que qualidade vale mais que velocidade."
+      }
+    },
+    "fallback": "Modelo reserva",
+    "fallbackHint": "Usado quando o modelo principal está indisponível ou no limite de uso.",
+    "noFallback": "Sem reserva",
+    "contextUsage": "Uso de contexto",
+    "contextOf": "{{used}} de {{total}} tokens",
+    "autoCompact": "Compactar em 90%",
+    "advanced": "Avançado",
+    "temperature": "Temperatura",
+    "precise": "Preciso",
+    "creative": "Criativo",
+    "maxOutput": "Resposta máxima",
+    "maxOutputHint": "Limite de tamanho de uma única resposta."
+  },
+  "memory": {
+    "enabled": "Memória",
+    "enabledHint": "{{name}} guarda fatos e preferências úteis e usa depois.",
+    "count_one": "{{count}} memória",
+    "count_other": "{{count}} memórias",
+    "add": "Adicionar memória",
+    "addTitle": "Adicionar memória",
+    "editTitle": "Editar memória",
+    "dialogHint": "Memórias curtas e específicas funcionam melhor.",
+    "titleLabel": "Título",
+    "titlePlaceholder": "Lançamento é sexta às 10:00",
+    "contentLabel": "O que lembrar",
+    "contentPlaceholder": "Congelar merges quinta às 18:00. A Maya aprova o go/no-go.",
+    "kindLabel": "Tipo",
+    "search": "Buscar na memória",
+    "kindFilter": "Filtrar por tipo",
+    "kinds": {
+      "all": "Todas",
+      "fact": "Fato",
+      "preference": "Preferência",
+      "project": "Projeto",
+      "feedback": "Feedback"
+    },
+    "source": {
+      "user": "Sua",
+      "agent": "Aprendida"
+    },
+    "pinned": "Fixada",
+    "pin": "Fixar",
+    "unpin": "Desafixar",
+    "emptyTitle": "Nada guardado ainda",
+    "emptyHint": "{{name}} vai guardar o que valer a pena lembrar enquanto vocês trabalham juntos.",
+    "noMatch": "Nenhuma memória encontrada",
+    "noMatchHint": "Tente outra palavra ou outro tipo.",
+    "disabledTitle": "A memória está desligada",
+    "disabledHint": "{{name}} começa toda conversa do zero.",
+    "turnOn": "Ligar memória"
+  },
+  "knowledge": {
+    "dropTitle": "Solte arquivos ou clique para enviar",
+    "dropHint": "PDF, Markdown, texto, planilhas — até 50 MB cada",
+    "linkPlaceholder": "https://docs.acme.dev/…",
+    "addLink": "Adicionar link",
+    "status": {
+      "indexed": "Indexado",
+      "failed": "Falhou"
+    },
+    "removeNamed": "Remover {{name}}",
+    "emptyTitle": "Nenhum conhecimento ainda",
+    "emptyHint": "Adicione arquivos e links que o agente deve consultar antes de responder.",
+    "storage": "Armazenamento",
+    "storageOf": "{{used}} de {{total}}"
+  },
+  "tools": {
+    "access": {
+      "off": "Desligado",
+      "read": "Leitura",
+      "write": "Leitura e escrita"
+    },
+    "accessFor": "Acesso a {{name}}",
+    "ask": "Perguntar antes de agir",
+    "needsAttention": "Precisa reconectar",
+    "moreAvailable_one": "Mais {{count}} integração disponível",
+    "moreAvailable_other": "Mais {{count}} integrações disponíveis",
+    "connectMore": "Conecte mais apps em Integrações.",
+    "openIntegrations": "Integrações",
+    "mcp": "Servidores MCP",
+    "noMcp": "Nenhum servidor MCP configurado.",
+    "server": {
+      "running": "Rodando",
+      "stopped": "Parado",
+      "error": "Erro"
+    },
+    "toolCount_one": "{{count}} ferramenta",
+    "toolCount_other": "{{count}} ferramentas"
+  },
+  "skills": {
+    "browse": "Ver biblioteca",
+    "new": "Nova habilidade",
+    "newDescription": "Descreva quando o agente deve usar essa habilidade.",
+    "libraryToast": "A biblioteca de habilidades chega numa próxima versão",
+    "enabledCount_one": "{{count}} de {{total}} ativada",
+    "enabledCount_other": "{{count}} de {{total}} ativadas",
+    "source": {
+      "built-in": "Nativa",
+      "library": "Biblioteca",
+      "agent": "Criada pelo agente"
+    },
+    "emptyTitle": "Nenhuma habilidade ainda",
+    "emptyHint": "Adicione habilidades para ensinar a {{name}} jeitos repetíveis de trabalhar."
+  },
+  "routines": {
+    "new": "Nova rotina",
+    "newTitle": "Nova rotina",
+    "editTitle": "Editar rotina",
+    "dialogHint": "Uma rotina é uma instrução que o agente executa sozinho.",
+    "create": "Criar rotina",
+    "name": "Nome",
+    "namePlaceholder": "Resumo da manhã",
+    "when": "Quando",
+    "trigger": {
+      "schedule": "Horário",
+      "event": "Evento",
+      "webhook": "Webhook"
+    },
+    "presets": "Atalhos",
+    "preset": {
+      "hourly": "De hora em hora",
+      "daily": "Todo dia",
+      "weekdays": "Dias úteis",
+      "weekly": "Toda segunda",
+      "monthly": "Todo mês"
+    },
+    "cron": "Expressão cron",
+    "cronHelp": "minuto · hora · dia do mês · mês · dia da semana",
+    "integration": "App",
+    "event": "Evento",
+    "events": {
+      "issue_opened": "Issue aberta",
+      "pull_request_opened": "Pull request aberto",
+      "pull_request_review_requested": "Revisão solicitada",
+      "check_suite_failed": "Check falhou",
+      "workflow_run_failed": "Pipeline falhou",
+      "release_created": "Release criada",
+      "app_mention": "Agente mencionado",
+      "message_channels": "Nova mensagem no canal",
+      "issue_created": "Issue criada",
+      "issue_assigned": "Issue atribuída",
+      "message_received": "E-mail recebido",
+      "issue_regressed": "Erro voltou a acontecer",
+      "file_comment": "Novo comentário",
+      "page_updated": "Página atualizada",
+      "deployment_error": "Deploy falhou"
+    },
+    "webhookUrl": "URL do webhook",
+    "webhookHint": "Envie um POST com JSON para essa URL para rodar a rotina. O corpo é repassado ao agente.",
+    "instruction": "Instrução",
+    "instructionPlaceholder": "Resuma o que mudou durante a noite e liste o que precisa de mim.",
+    "errors": {
+      "name": "Dê um nome à rotina.",
+      "instruction": "Diga ao agente o que fazer.",
+      "cron": "Essa expressão cron não é válida."
+    },
+    "enable": "Ativar {{name}}",
+    "lastRun": "Última execução {{when}}",
+    "nextRun": "Próxima {{when}}",
+    "neverRan": "Nunca executada",
+    "runNow": "Executar agora",
+    "ranToast": "{{name}} concluída",
+    "emptyTitle": "Nenhuma rotina ainda",
+    "emptyHint": "Deixe {{name}} fazer coisas num horário ou quando algo acontecer."
+  },
+  "cron": {
+    "everyMinute": "A cada minuto",
+    "everyNMinutes_one": "A cada minuto",
+    "everyNMinutes_other": "A cada {{count}} minutos",
+    "hourly": "De hora em hora",
+    "hourlyAt": "De hora em hora, aos {{minute}} minutos",
+    "everyNHours_one": "De hora em hora",
+    "everyNHours_other": "A cada {{count}} horas",
+    "daily": "Todos os dias às {{time}}",
+    "weekdays": "Dias úteis às {{time}}",
+    "weekends": "Fins de semana às {{time}}",
+    "weekly": "Toda {{day}} às {{time}}",
+    "weekly_weekend": "Todo {{day}} às {{time}}",
+    "days": "{{days}}, às {{time}}",
+    "monthly": "Todo dia {{day}} do mês às {{time}}",
+    "custom": "Horário personalizado",
+    "invalid": "Horário inválido"
+  },
+  "artifacts": {
+    "view": "Visualização",
+    "grid": "Grade",
+    "list": "Lista",
+    "kind": "Tipo",
+    "kinds": {
+      "document": "Documento",
+      "page": "Página",
+      "code": "Código",
+      "image": "Imagem",
+      "sheet": "Planilha",
+      "slides": "Apresentação"
+    },
+    "updated": "Atualizado",
+    "size": "Tamanho",
+    "downloaded": "Baixando {{name}}",
+    "previewHint": "A prévia abre no visualizador completo",
+    "emptyTitle": "Nenhum artefato ainda",
+    "emptyHint": "Documentos, código e materiais que {{name}} produzir ficam aqui."
+  },
+  "permissions": {
+    "mode": "Modo",
+    "modes": {
+      "ask": {
+        "label": "Perguntar antes",
+        "short": "Pergunta antes de cada mudança",
+        "description": "Lê à vontade e pergunta antes de cada mudança ou ação."
+      },
+      "auto-edit": {
+        "label": "Edição automática",
+        "short": "Edita arquivos, pergunta o resto",
+        "description": "Edita arquivos e rascunhos sozinho; pergunta antes de qualquer coisa fora do workspace."
+      },
+      "full-access": {
+        "label": "Acesso total",
+        "short": "Age sem perguntar",
+        "description": "Roda comandos e age nos apps conectados sem perguntar."
+      },
+      "plan": {
+        "label": "Só planejar",
+        "short": "Propõe, nunca age",
+        "description": "Investiga e propõe um plano, mas nunca muda nada."
+      }
+    },
+    "fullAccessWarning": "Com acesso total, esse agente roda comandos e age nos seus apps sem perguntar. Use só com agentes de confiança, num workspace isolado.",
+    "sensitive": "Ações sensíveis",
+    "switches": {
+      "canSendMessages": {
+        "label": "Pode enviar mensagens",
+        "description": "Postar no Slack, responder e-mails e comentar em seu nome."
+      },
+      "canSpendMoney": {
+        "label": "Pode gastar dinheiro",
+        "description": "Comprar, assinar ou iniciar tarefas pagas."
+      },
+      "canDeleteFiles": {
+        "label": "Pode excluir arquivos",
+        "description": "Remover arquivos, branches e registros."
+      },
+      "canPublish": {
+        "label": "Pode publicar",
+        "description": "Fazer deploy, lançar versões ou tornar coisas públicas."
+      }
+    },
+    "stillAsks": "Mesmo com permissão, o Koda pergunta na primeira vez e sempre que algo parecer fora do comum.",
+    "audience": "Quem pode conversar com esse agente",
+    "audiences": {
+      "only-me": {
+        "label": "Só eu",
+        "description": "Privado. Ninguém mais vê."
+      },
+      "workspace": {
+        "label": "Workspace",
+        "description": "Qualquer pessoa do workspace da Acme pode conversar com ele e atribuir tarefas."
+      },
+      "anyone": {
+        "label": "Qualquer pessoa com o link",
+        "description": "Pessoas de fora do workspace podem conversar com ele. Ele nunca vê seus dados privados."
+      }
+    }
+  },
+  "danger": {
+    "reset": "Apagar memória",
+    "resetHint_one": "Esquecer {{count}} memória. Instruções e conhecimento continuam.",
+    "resetHint_other": "Esquecer todas as {{count}} memórias. Instruções e conhecimento continuam.",
+    "resetAction": "Apagar memória",
+    "resetConfirm": "Apagar a memória de {{name}}?",
+    "resetConfirmHint_one": "{{count}} memória será esquecida.",
+    "resetConfirmHint_other": "{{count}} memórias serão esquecidas.",
+    "resetDone": "Memória apagada",
+    "saveToApply": "Salve para aplicar a mudança.",
+    "archive": "Arquivar agente",
+    "archiveHint": "Some da barra lateral e as rotinas param. Dá para restaurar depois.",
+    "archiveAction": "Arquivar",
+    "archiveConfirm": "Arquivar {{name}}?",
+    "archiveConfirmHint": "As rotinas param e ele some da barra lateral. As conversas continuam guardadas.",
+    "archived": "{{name}} arquivado",
+    "delete": "Excluir agente",
+    "deleteHint": "Exclui para sempre o agente, a memória, o conhecimento e as rotinas.",
+    "deleteAction": "Excluir agente",
+    "deleteConfirm": "Excluir {{name}}?",
+    "deleteConfirmHint": "Isso exclui {{name}} para sempre, com memória, conhecimento e rotinas. As conversas continuam no seu histórico.",
+    "typeName": "Digite {{name}} para confirmar",
+    "deleted": "{{name}} excluído"
+  }
 }

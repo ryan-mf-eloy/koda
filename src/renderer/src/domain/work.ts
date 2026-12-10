@@ -68,4 +68,8 @@ export interface InboxItem {
   href: string;
   at: ISODate;
   read: boolean;
+  /** Where it happened, e.g. "#launch" or "acme/web #412". */
+  source?: string;
+  /** Longer content for the preview: what a decision will do, a summary, or an error log. */
+  detail?: string;
 }
