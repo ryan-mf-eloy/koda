@@ -214,6 +214,7 @@ export const repos: Repo[] = [
     host: 'gitlab',
     hostId: 'mac-mini',
     defaultBranch: 'main',
+    gitProfileId: 'gp-northwind',
     worktrees: [
       {
         id: 'wt-eu-promo',

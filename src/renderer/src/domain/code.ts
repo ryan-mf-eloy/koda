@@ -35,6 +35,33 @@ export interface Repo {
   hostId: ID;
   defaultBranch: string;
   worktrees: Worktree[];
+  /** The Git profile agents work under in this project. Absent means the default profile. */
+  gitProfileId?: ID;
+}
+
+/** Where a Git profile's account lives. `local` is an identity with no hosted account. */
+export type GitProvider = 'github' | 'gitlab' | 'bitbucket' | 'local';
+
+/**
+ * Who signs the work in a project: a hosted account plus the author identity and signing key
+ * used for commits. Each project uses one profile; agents working there commit, push and open
+ * pull requests as it.
+ */
+export interface GitProfile {
+  id: ID;
+  /** The user's name for it, e.g. "Acme — work" or "Personal". */
+  label: string;
+  provider: GitProvider;
+  /** The connected integration account behind it (`Integration.id` / `IntegrationAccount.id`). */
+  integrationId?: ID;
+  accountId?: ID;
+  /** Account handle on the provider, e.g. "@maya-acme". */
+  handle?: string;
+  authorName: string;
+  authorEmail: string;
+  signing: { kind: 'none' | 'ssh' | 'gpg'; key?: string };
+  /** Used by projects that have not picked a profile. Exactly one profile is the default. */
+  isDefault: boolean;
 }
 
 export interface FileChange {

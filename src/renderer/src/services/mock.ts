@@ -10,6 +10,7 @@ import {
   sourceControlByWorktree,
   terminalsByWorktree,
 } from '@/mocks/code';
+import { gitProfiles } from '@/mocks/git-profiles';
 import { integrations, mcpServers } from '@/mocks/integrations';
 import { modelDefaults, models, providers } from '@/mocks/providers';
 import { buildUsageReport } from '@/mocks/reports';
@@ -82,6 +83,7 @@ export const mockServices: KodaServices = {
     hosts: () => ok(hosts),
     repos: () => ok(repos),
     repo: (id) => ok(repos.find((repo) => repo.id === id)),
+    gitProfiles: () => ok(gitProfiles),
     sourceControl: (worktreeId) => ok(sourceControlByWorktree[worktreeId]),
     pullRequests: (repoId) => ok(pullRequests.filter((pr) => pr.repoId === repoId)),
     pullRequest: (repoId, number) =>

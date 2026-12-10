@@ -120,7 +120,11 @@ const catalog: CatalogEntry[] = [
     brand: 'gitlab',
     category: 'code',
     description: 'Merge requests, pipelines and issues on GitLab.com or self-managed.',
-    accounts: [],
+    accounts: [
+      account('gl-northwind', 'Northwind', '@maya.northwind', 21 * DAY, ['rune', 'bolt'], {
+        isDefault: true,
+      }),
+    ],
     scopes: [
       scope('read_repository', 'Read repositories', 'Browse files and history.'),
       scope('write_repository', 'Push branches', 'Push commits to non-protected branches.'),
