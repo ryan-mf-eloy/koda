@@ -15,7 +15,7 @@ const WEEK = 7 * 24 * 3600 * 1000;
 export function AutomationsSidePanel({ automations }: AutomationsSidePanelProps) {
   const { t, i18n } = useTranslation('automations');
   const navigate = useNavigate();
-  const since = Date.now() - WEEK;
+  const since = new Date().getTime() - WEEK;
   const week = automations.flatMap((automation) =>
     automation.runs
       .filter((run) => new Date(run.startedAt).getTime() >= since)
