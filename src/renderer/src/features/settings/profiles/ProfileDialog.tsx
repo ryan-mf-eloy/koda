@@ -5,7 +5,7 @@ import { Button, Dialog, Field, Input, SegmentedControl, Select } from '@/design
 import { validateProfile, type GitProfileInput, type GitProfileIssue } from '@/shared/git-profiles';
 import { accountOptions, gitProviders, withAccount } from '../lib/git-profile-view';
 import { ProfileAccountField } from './ProfileAccountField';
-import { ProviderMark } from './ProviderMark';
+import { GitProviderMark } from '@/design-system/brands';
 
 export interface ProfileDialogProps {
   open: boolean;
@@ -138,7 +138,7 @@ export function ProfileDialog({
               options={gitProviders.map((provider) => ({
                 value: provider,
                 label: t(`profiles.services.${provider}`),
-                icon: <ProviderMark provider={provider} />,
+                icon: <GitProviderMark provider={provider} size={16} />,
               }))}
             />
           </Field>

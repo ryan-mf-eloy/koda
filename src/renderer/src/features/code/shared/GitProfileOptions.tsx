@@ -3,7 +3,7 @@ import { brandLabel } from '@/design-system/brands';
 import { MenuRadioGroup, MenuRadioItem } from '@/design-system/primitives';
 import { authorLine } from '@/shared/git-profiles';
 import type { GitProfileOption } from '../lib/git-profile-options';
-import { ProviderMark } from './ProviderMark';
+import { GitProviderMark } from '@/design-system/brands';
 
 export interface GitProfileOptionsProps {
   options: GitProfileOption[];
@@ -38,7 +38,7 @@ export function GitProfileOptions({ options, value, onChoose }: GitProfileOption
           }
         >
           <span className="flex items-center gap-2">
-            <ProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
+            <GitProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
             <span className="truncate">{profile.label}</span>
             {profile.isDefault ? (
               <span className="text-xs text-fg-muted">{t('profile.default')}</span>

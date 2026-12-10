@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import type { Repo } from '@/domain';
 import { useRepoGitProfile } from '@/shared/git-profiles';
 import { GitProfileMenu } from '../shared/GitProfileMenu';
-import { ProviderMark } from '../shared/ProviderMark';
+import { GitProviderMark } from '@/design-system/brands';
 
 export interface CommitIdentityProps {
   repo: Repo;
@@ -35,7 +35,7 @@ export function CommitIdentity({ repo }: CommitIdentityProps) {
       align="start"
       trigger={
         <button type="button" className={row}>
-          <ProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
+          <GitProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate">
               {t('profile.committingAs', { name: profile.authorName })}

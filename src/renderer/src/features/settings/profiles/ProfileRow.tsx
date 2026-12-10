@@ -5,7 +5,7 @@ import { Link } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import type { ProfileRowView } from '../lib/git-profile-view';
 import { ProfileRowMenu } from './ProfileRowMenu';
-import { ProviderMark } from './ProviderMark';
+import { GitProviderMark } from '@/design-system/brands';
 
 export interface ProfileRowProps {
   row: ProfileRowView;
@@ -33,7 +33,7 @@ export function ProfileRow({ row, onEdit, onMakeDefault, onDuplicate, onRemove }
   return (
     <div className="group relative isolate flex items-start gap-3 py-3" data-profile={profile.id}>
       <span className="flex h-5 shrink-0 items-center text-fg">
-        <ProviderMark provider={profile.provider} label={service} />
+        <GitProviderMark provider={profile.provider} label={service} size={16} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <button

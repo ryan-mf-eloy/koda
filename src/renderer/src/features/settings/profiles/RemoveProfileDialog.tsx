@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { GitProfile, ID } from '@/domain';
 import { Button, Dialog, Field, Select } from '@/design-system/primitives';
 import { removalPlan } from '../lib/git-profile-view';
-import { ProviderMark } from './ProviderMark';
+import { GitProviderMark } from '@/design-system/brands';
 
 export interface RemoveProfileDialogProps {
   open: boolean;
@@ -63,7 +63,7 @@ export function RemoveProfileDialog({
           options={plan.targets.map((item) => ({
             value: item.id,
             label: item.isDefault ? `${item.label} · ${t('profiles.default')}` : item.label,
-            icon: <ProviderMark provider={item.provider} />,
+            icon: <GitProviderMark provider={item.provider} size={16} />,
           }))}
         />
       </Field>

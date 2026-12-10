@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import type { Repo } from '@/domain';
 import { useRepoGitProfile } from '@/shared/git-profiles';
 import { GitProfileMenu } from './GitProfileMenu';
-import { ProviderMark } from './ProviderMark';
+import { GitProviderMark } from '@/design-system/brands';
 
 export interface GitProfileButtonProps {
   repo: Repo;
@@ -33,7 +33,7 @@ export function GitProfileButton({ repo }: GitProfileButtonProps) {
       repo={repo}
       trigger={
         <button type="button" className={quiet}>
-          <ProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
+          <GitProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
           <span className="max-w-24 truncate @4xl/code:max-w-40">{profile.label}</span>
           {inherited ? (
             <>

@@ -1,8 +1,8 @@
 import { HardDrive } from 'lucide-react';
 import type { GitProvider } from '@/domain';
-import { BrandIcon } from '@/design-system/brands';
+import { BrandIcon } from './BrandIcon';
 
-export interface ProviderMarkProps {
+export interface GitProviderMarkProps {
   provider: GitProvider;
   size?: number;
   /** Accessible name; decorative when omitted. */
@@ -11,7 +11,7 @@ export interface ProviderMarkProps {
 }
 
 /** Logo of a profile's service; a neutral drive for local-only profiles. */
-export function ProviderMark({ provider, size = 16, label, className }: ProviderMarkProps) {
+export function GitProviderMark({ provider, size = 14, label, className }: GitProviderMarkProps) {
   if (provider !== 'local') {
     return <BrandIcon brand={provider} size={size} label={label ?? null} className={className} />;
   }
