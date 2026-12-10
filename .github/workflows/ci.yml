@@ -9,7 +9,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      # Fetch by branch name: this repository uses SHA-256 object ids, and checkout's default
+      # fetch-by-commit only recognises 40-character ids.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -20,4 +24,4 @@ jobs:
       - run: pnpm check
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm e2e --project=e2e
+      - run: pnpm e2e
