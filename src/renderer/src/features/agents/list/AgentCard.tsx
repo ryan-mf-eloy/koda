@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Agent, AgentMood } from '@/domain';
-import { Badge, Tooltip } from '@/design-system/primitives';
+import { StatusDot, Tooltip } from '@/design-system/primitives';
 import { Mascot, mascotPalette } from '@/design-system/mascots';
 import { cn } from '@/shared/lib/cn';
 import { moodTone } from '../lib/moods';
@@ -47,23 +47,24 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
         >
           <Mascot spec={agent.mascot} mood={mood} size={88} />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1 py-0.5 pr-6">
-          <span className="flex min-w-0 items-baseline gap-2">
+        <span className="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
+          <span className="flex min-w-0 items-baseline gap-2 pr-6">
             <span className="truncate text-base font-medium text-fg">{agent.name}</span>
             <span className="truncate text-sm text-fg-muted">{agent.role}</span>
           </span>
           <span className="line-clamp-2 text-sm text-fg-secondary">{agent.description}</span>
           <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs text-fg-muted">
             <AgentModelIcon modelId={agent.modelId} providerId={agent.providerId} />
-            <span className="min-w-12 truncate">{modelName ?? agent.modelId}</span>
-            <span aria-hidden>·</span>
-            {paused ? (
-              <span className="shrink-0">{t('list.paused')}</span>
-            ) : (
-              <Badge size="sm" dot tone={moodTone[agent.mood]} className="shrink-0">
-                {t(`common:mood.${agent.mood}`)}
-              </Badge>
-            )}
+            <span className="min-w-8 truncate">{modelName ?? agent.modelId}</span>
+            <span aria-hidden className="text-fg-faint">
+              ·
+            </span>
+            <span className="flex min-w-8 shrink-[2] items-center gap-1.5">
+              <StatusDot tone={paused ? 'neutral' : moodTone[agent.mood]} className="shrink-0" />
+              <span className="truncate">
+                {paused ? t('list.paused') : t(`common:mood.${agent.mood}`)}
+              </span>
+            </span>
           </span>
         </span>
       </Link>
