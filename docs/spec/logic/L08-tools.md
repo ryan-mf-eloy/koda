@@ -297,7 +297,8 @@ Model-facing results and error texts are fixed English templates; they are never
 ### 5.5 Untrusted output
 
 Results of tools with `taints` (web, browser, MCP, integrations, forge reads, CI logs, knowledge
-from links or connected sources) are wrapped; webhook and event payloads placed in a run's first message are wrapped the same way (L18):
+from links or connected sources) are wrapped; webhook and event payloads placed in a run's first
+message are wrapped the same way (L18):
 
 ```
 <untrusted_content id="9f2c41d0a7b35e18" source="web_fetch" origin="https://example.com/a">

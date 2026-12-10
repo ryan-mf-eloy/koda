@@ -164,8 +164,11 @@ correlation ids, 10 s timeout unless stated.
 | main → Core | `settingsChanged { keys }` | main-owned settings (login item) changed |
 | Core → main | `ready { coreEpoch, bootMs, safeMode }` / `fatal { code }` | boot result |
 | Core → main | `activity Activity` | on every change, debounced 250 ms |
-| Core → main | `vault.unwrap { wrapped }` → `{ key }` · `vault.wrap { key }` → `{ wrapped }` · `vault.backend` → `{ backend }` | async `safeStorage` (L03 §5.1) |
-| Core → main | `os.notify`, `os.setBadge`, `os.pickFolder`, `os.pickFiles`, `os.openExternal`, `os.showItemInFolder`, `os.openPath` | OS services; dialogs have no timeout |
+| Core → main | `vault.unwrap { wrapped }` → `{ key }` · `vault.wrap { key }` → `{ wrapped }` · `vault.backend` → `{ backend, asyncAvailable }` | async `safeStorage` (L03 §5.1) |
+| Core → main | `os.notify`, `os.setBadge`, `os.pickFolder`, `os.pickFiles`, `os.pickSave`, `os.openExternal`, `os.showItemInFolder`, `os.openPath` | OS services; dialogs have no timeout |
+| Core → main | `os.confirm { titleKey, detailKey, params }` → `{ confirmed }` | native confirmation for reveal, reset, export, import, delete (L03 §3); no timeout |
+| Core → main | `os.clipboardWriteSecret { value, clearAfterMs }` | L03 §5.3 |
+| main → Core | `blobs.resolve`, `media.fetchImage`, `frames.resolve` | serve `koda-blob:`, `koda-img:`, `koda-frame:` protocol requests (L02 §5.6, L03 §5.9) |
 | Core → main | `os.appMetrics` → `ProcessMetric[]` | status bar memory/CPU (L22) |
 | Core → main | `update.state` | updater integration (§5.5) |
 
