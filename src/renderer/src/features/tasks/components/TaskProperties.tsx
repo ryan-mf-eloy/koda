@@ -82,12 +82,14 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
               value: agent.id,
               label: agent.name,
               description: agent.role,
-              icon: <AssigneeAvatar agent={agent} size="xs" tooltip={false} />,
+              icon: <AssigneeAvatar {...asOption} agent={agent} size="md" />,
+              triggerIcon: <AssigneeAvatar {...asOption} agent={agent} size="sm" />,
             })),
             {
               value: UNASSIGNED,
               label: t('unassigned'),
-              icon: <AssigneeAvatar agent={undefined} size="xs" tooltip={false} />,
+              icon: <AssigneeAvatar {...asOption} agent={undefined} size="md" />,
+              triggerIcon: <AssigneeAvatar {...asOption} agent={undefined} size="sm" />,
             },
           ]}
           className="w-full max-w-60"

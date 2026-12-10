@@ -124,19 +124,17 @@ export function catalogSections(
       ),
     ];
   } else if (filter === 'all') {
+    const recommended = sorted.filter((item) => item.recommended && !isSetUp(item));
+    // An app shown under "Recommended" is not repeated in its category preview.
+    const rest = sorted.filter((item) => !recommended.includes(item));
     list = [
-      section(
-        'recommended',
-        'recommended',
-        sorted.filter((item) => item.recommended && !isSetUp(item)).map(asIntegration),
-        null,
-      ),
+      section('recommended', 'recommended', recommended.map(asIntegration), null),
       section('local', 'local', local.map(asServer), PREVIEW_ROWS, 'mcp'),
       ...categories.map((category) =>
         section(
           category,
           'category',
-          sorted.filter((item) => item.category === category).map(asIntegration),
+          rest.filter((item) => item.category === category).map(asIntegration),
           PREVIEW_ROWS,
           category,
           category,

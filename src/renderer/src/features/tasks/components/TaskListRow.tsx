@@ -18,7 +18,7 @@ export interface TaskListRowProps {
 
 /** Grid used by the list header and rows, so columns line up. */
 export const listGrid =
-  'grid grid-cols-[16px_64px_minmax(0,1fr)_20px_16px_40px] items-center gap-3 @2xl:grid-cols-[16px_64px_minmax(0,1fr)_120px_88px_48px] @4xl:grid-cols-[16px_64px_minmax(0,1fr)_minmax(0,180px)_120px_88px_48px]';
+  'grid grid-cols-[16px_64px_minmax(0,1fr)_24px_16px_40px] items-center gap-3 @2xl:grid-cols-[16px_64px_minmax(0,1fr)_120px_88px_48px] @4xl:grid-cols-[16px_64px_minmax(0,1fr)_minmax(0,180px)_120px_88px_48px]';
 
 /** 36px row: status, key, title, labels, assignee, priority, updated. Narrow lists keep only the icons. */
 export function TaskListRow({
@@ -67,7 +67,7 @@ export function TaskListRow({
         className="hidden flex-nowrap overflow-hidden @4xl:flex"
       />
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-secondary">
-        <AssigneeAvatar agent={agent} size="xs" tooltip={false} ringClassName="ring-canvas" />
+        <AssigneeAvatar agent={agent} size="sm" tooltip={false} ringClassName="ring-canvas" />
         <span className="sr-only truncate @2xl:not-sr-only">{agent?.name ?? t('unassigned')}</span>
       </span>
       <span className="flex items-center gap-1.5 text-xs text-fg-secondary">

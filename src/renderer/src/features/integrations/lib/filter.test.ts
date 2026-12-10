@@ -58,11 +58,11 @@ describe('catalogSections', () => {
     expect(ids(sections[0])).toEqual(['sentry', 'vercel']);
   });
 
-  it('previews long categories with a View all', () => {
+  it('does not repeat recommended apps in their category', () => {
     const code = catalogSections(list, servers, 'all').find((section) => section.id === 'code')!;
-    expect(code.items).toHaveLength(PREVIEW_ROWS);
-    expect(code.total).toBe(5);
-    expect(code.viewAll).toBe('code');
+    expect(ids(code)).toEqual(['github', 'gitlab', 'postgres']);
+    expect(code.items.length).toBeLessThanOrEqual(PREVIEW_ROWS);
+    expect(code.viewAll).toBeUndefined();
     const design = catalogSections(list, servers, 'all').find((s) => s.id === 'design')!;
     expect(design.viewAll).toBeUndefined();
   });

@@ -150,21 +150,24 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
                   label: t('newTask.letNova'),
                   description: t('newTask.letNovaHint'),
                   icon: nova ? (
-                    <AssigneeAvatar agent={nova} size="xs" tooltip={false} />
+                    <AssigneeAvatar {...option} agent={nova} size="md" />
                   ) : (
                     <Sparkles strokeWidth={1.75} className="size-4 text-ai" />
                   ),
+                  triggerIcon: nova ? <AssigneeAvatar {...option} agent={nova} size="sm" /> : undefined,
                 },
                 ...agents.map((agent) => ({
                   value: agent.id,
                   label: agent.name,
                   description: agent.role,
-                  icon: <AssigneeAvatar agent={agent} size="xs" tooltip={false} />,
+                  icon: <AssigneeAvatar {...option} agent={agent} size="md" />,
+                  triggerIcon: <AssigneeAvatar {...option} agent={agent} size="sm" />,
                 })),
                 {
                   value: UNASSIGNED,
                   label: t('unassigned'),
-                  icon: <AssigneeAvatar agent={undefined} size="xs" tooltip={false} />,
+                  icon: <AssigneeAvatar {...option} agent={undefined} size="md" />,
+                  triggerIcon: <AssigneeAvatar {...option} agent={undefined} size="sm" />,
                 },
               ]}
             />

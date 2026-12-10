@@ -1,6 +1,6 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { Select as RadixSelect } from 'radix-ui';
-import type { ReactNode, Ref } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { useField } from './Field';
 import { controlFrame, controlSize, type ControlSize } from './Input';
@@ -9,7 +9,13 @@ export interface SelectOption<V extends string = string> {
   value: V;
   label: string;
   description?: string;
+  /** Leading icon or avatar in the list, centred against the label and description. */
   icon?: ReactNode;
+  /**
+   * What the closed control shows instead of `icon`, when the list's icon would not fit the
+   * control height (an `md` agent avatar in the list, `sm` in the trigger).
+   */
+  triggerIcon?: ReactNode;
   disabled?: boolean;
 }
 
@@ -50,12 +56,17 @@ export function Select<V extends string = string>({
 }: SelectProps<V>) {
   const field = useField();
   const isInvalid = invalid ?? field?.invalid ?? false;
+  const [uncontrolled, setUncontrolled] = useState(defaultValue);
+  const current = options.find((option) => option.value === (value ?? uncontrolled));
 
   return (
     <RadixSelect.Root
       value={value}
       defaultValue={defaultValue}
-      onValueChange={(next) => onValueChange?.(next as V)}
+      onValueChange={(next) => {
+        setUncontrolled(next as V);
+        onValueChange?.(next as V);
+      }}
       disabled={disabled}
       name={name}
     >
@@ -74,7 +85,14 @@ export function Select<V extends string = string>({
         )}
       >
         <span className="flex min-w-0 items-center gap-2 truncate [&_svg]:text-fg-muted">
-          <RadixSelect.Value placeholder={placeholder} />
+          <RadixSelect.Value placeholder={placeholder}>
+            {current ? (
+              <span className="flex min-w-0 items-center gap-2 [&_svg:not(.km)]:size-4">
+                {current.triggerIcon ?? current.icon}
+                <span className="truncate">{current.label}</span>
+              </span>
+            ) : null}
+          </RadixSelect.Value>
         </span>
         <RadixSelect.Icon asChild>
           <ChevronDown
@@ -100,32 +118,22 @@ export function Select<V extends string = string>({
                 disabled={option.disabled}
                 className={cn(
                   // Same height, text size and icon column as the trigger, so the list reads as its continuation.
-                  'relative flex min-h-control-md cursor-default gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm text-fg outline-none select-none',
+                  'relative flex min-h-control-md cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm text-fg outline-none select-none',
                   'data-[disabled]:opacity-50 data-[highlighted]:bg-hover data-[state=checked]:font-medium',
-                  option.description ? 'items-start' : 'items-center',
                 )}
               >
+                {option.icon ? (
+                  <span className="flex shrink-0 items-center text-fg-muted [&_svg]:shrink-0 [&_svg:not(.km)]:size-4">
+                    {option.icon}
+                  </span>
+                ) : null}
                 <span className="flex min-w-0 flex-col">
-                  <RadixSelect.ItemText>
-                    <span className="flex items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted">
-                      {option.icon}
-                      {option.label}
-                    </span>
-                  </RadixSelect.ItemText>
+                  <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
                   {option.description ? (
-                    <span
-                      className={cn('text-xs font-normal text-fg-muted', option.icon && 'pl-6')}
-                    >
-                      {option.description}
-                    </span>
+                    <span className="text-xs font-normal text-fg-muted">{option.description}</span>
                   ) : null}
                 </span>
-                <RadixSelect.ItemIndicator
-                  className={cn(
-                    'absolute right-2 flex h-5 items-center text-fg-secondary',
-                    option.description ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
-                  )}
-                >
+                <RadixSelect.ItemIndicator className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center text-fg-secondary">
                   <Check strokeWidth={2} className="size-3.5" />
                 </RadixSelect.ItemIndicator>
               </RadixSelect.Item>

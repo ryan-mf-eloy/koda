@@ -128,7 +128,7 @@ function GroupLabel({ groupBy, id, agents }: GroupLabelProps) {
   const agent = id === UNASSIGNED ? undefined : agents.get(id);
   return (
     <span className="flex items-center gap-2">
-      <AssigneeAvatar agent={agent} size="xs" tooltip={false} />
+      <AssigneeAvatar {...asOption} agent={agent} size="sm" />
       {agent?.name ?? t('unassigned')}
     </span>
   );

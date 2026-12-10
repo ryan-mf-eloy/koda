@@ -19,12 +19,12 @@ export function useFilterOptions(
       ...agents.map((agent) => ({
         value: agent.id,
         label: agent.name,
-        icon: <AssigneeAvatar agent={agent} size="xs" tooltip={false} />,
+        icon: <AssigneeAvatar {...asOption} agent={agent} size="sm" />,
       })),
       {
         value: UNASSIGNED,
         label: t('unassigned'),
-        icon: <AssigneeAvatar agent={undefined} size="xs" tooltip={false} />,
+        icon: <AssigneeAvatar {...asOption} agent={undefined} size="sm" />,
       },
     ],
     priorities: priorities.map((priority) => ({

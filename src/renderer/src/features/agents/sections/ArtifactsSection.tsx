@@ -8,6 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import { ArtifactRow } from '../artifacts/ArtifactRow';
 import { ArtifactsToolbar, type ArtifactView } from '../artifacts/ArtifactsToolbar';
 import { ArtifactTile } from '../artifacts/ArtifactTile';
+import { NewArtifactMenu } from '../artifacts/NewArtifactMenu';
 import { useDeleteArtifacts } from '../artifacts/use-delete-artifacts';
 import { ArtifactViewer } from '../artifacts/viewer/ArtifactViewer';
 import {
@@ -78,7 +79,21 @@ export function ArtifactsSection() {
     setSelected((current) => (on ? [...current, id] : current.filter((other) => other !== id)));
 
   return (
-    <SectionFrame section="artifacts">
+    <SectionFrame
+      section="artifacts"
+      actions={
+        <NewArtifactMenu
+          agentName={draft.name}
+          onCreate={(kind) =>
+            toast({
+              tone: 'success',
+              title: t(`artifacts.create.asked.${kind}`, { name: draft.name }),
+              description: t('artifacts.create.askedHint'),
+            })
+          }
+        />
+      }
+    >
       {draft.artifacts.length === 0 ? (
         <EmptyState
           icon={<Mascot spec={draft.mascot} mood="sleeping" size="xl" />}
@@ -102,14 +117,6 @@ export function ArtifactsSection() {
             visibleCount={visible.length}
             onSelectAll={(all) => setSelected(all ? visible.map((item) => item.id) : [])}
             onDeleteSelected={() => remove.request(chosen)}
-            agentName={draft.name}
-            onCreate={(kind) =>
-              toast({
-                tone: 'success',
-                title: t(`artifacts.create.asked.${kind}`, { name: draft.name }),
-                description: t('artifacts.create.askedHint'),
-              })
-            }
           />
           {visible.length === 0 ? (
             <p className="py-10 text-center text-sm text-fg-muted">{t('artifacts.noMatch')}</p>
