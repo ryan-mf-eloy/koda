@@ -26,10 +26,21 @@ export interface MascotProps {
   extras?: boolean;
   /** Freeze the eyes in one expression (gallery, illustrations). Overrides the mood's eyes. */
   expression?: ExpressionName;
+  /** A short one-off gesture on top of the mood. Change `key` to play it again. */
+  reaction?: MascotReaction;
   /** Accessible name. Without it the mascot is decorative (aria-hidden). */
   label?: string;
   className?: string;
   style?: CSSProperties;
+}
+
+/** Gestures a mascot can play once, then return to its mood. */
+export type MascotReactionKind = 'happy' | 'nod' | 'curious' | 'oops';
+
+export interface MascotReaction {
+  kind: MascotReactionKind;
+  /** Any value that changes each time the gesture should play. */
+  key: number;
 }
 
 /** A Koda: an agent's plush character, drawn from its spec. The eyes act out the mood. */

@@ -1,4 +1,4 @@
-export { Mascot, type MascotProps } from './Mascot';
+export { Mascot, type MascotProps, type MascotReaction, type MascotReactionKind } from './Mascot';
 export { AgentAvatar, type AgentAvatarProps, type AvatarAgent } from './AgentAvatar';
 export { AgentStack, type AgentStackProps } from './AgentStack';
 export { MascotLoader, kodaMascot, type MascotLoaderProps } from './MascotLoader';
