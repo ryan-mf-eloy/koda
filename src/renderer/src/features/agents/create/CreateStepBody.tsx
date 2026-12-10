@@ -1,5 +1,6 @@
-import { AnimatePresence, motion } from 'motion/react';
-import { fadeUp, useVariants } from '@/design-system/motion';
+import { AnimatePresence, motion, type Variants } from 'motion/react';
+import { duration, ease } from '@/design-system/tokens';
+import { useReducedMotion } from '@/shared/preferences';
 import type { CreationForm, CreationStep, StepErrors } from '../lib/creation';
 import { StepAbilities } from './StepAbilities';
 import { StepBrain } from './StepBrain';
@@ -16,16 +17,44 @@ export interface CreateStepBodyProps {
   generating: boolean;
   setGenerating: (value: boolean) => void;
   onGenerated: () => void;
+  onApplyTemplate: () => void;
   onEditStep: (step: CreationStep) => void;
+  /** 1 when moving forward, -1 when going back: steps slide in from that side. */
+  direction: 1 | -1;
+  /** The fields were just filled by Generate: write them in one after the other. */
+  fresh: boolean;
+  saveAsTemplate: boolean;
+  onSaveAsTemplateChange: (value: boolean) => void;
 }
 
-/** The current step's form, cross-faded between steps. */
+/** A short slide in the direction of travel; the old step only fades. */
+const travel: Variants = {
+  hidden: (direction: number) => ({ opacity: 0, x: 12 * direction }),
+  visible: { opacity: 1, x: 0, transition: { duration: duration.slow, ease: ease.out } },
+  exit: { opacity: 0, transition: { duration: duration.fast, ease: ease.out } },
+};
+
+/** Reduced motion: the step simply swaps. */
+const still: Variants = {
+  hidden: { opacity: 0 },
+  visible: { opacity: 1, transition: { duration: 0 } },
+  exit: { opacity: 0, transition: { duration: 0 } },
+};
+
+/** The current step's form, slid in from the direction of travel. */
 export function CreateStepBody(props: CreateStepBodyProps) {
-  const variants = useVariants(fadeUp);
+  const reduced = useReducedMotion();
   const { step, form, errors, onChange } = props;
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={step} variants={variants} initial="hidden" animate="visible" exit="exit">
+    <AnimatePresence mode="wait" initial={false} custom={props.direction}>
+      <motion.div
+        key={step}
+        custom={props.direction}
+        variants={reduced ? still : travel}
+        initial="hidden"
+        animate="visible"
+        exit="exit"
+      >
         {step === 'start' ? (
           <StepStart
             form={form}
@@ -35,15 +64,22 @@ export function CreateStepBody(props: CreateStepBodyProps) {
             generating={props.generating}
             setGenerating={props.setGenerating}
             onGenerated={props.onGenerated}
+            onApplyTemplate={props.onApplyTemplate}
           />
         ) : null}
         {step === 'identity' ? (
-          <StepIdentity form={form} errors={errors} onChange={onChange} />
+          <StepIdentity form={form} errors={errors} onChange={onChange} fresh={props.fresh} />
         ) : null}
         {step === 'brain' ? <StepBrain form={form} errors={errors} onChange={onChange} /> : null}
         {step === 'abilities' ? <StepAbilities form={form} onChange={onChange} /> : null}
         {step === 'review' ? (
-          <StepReview form={form} errors={errors} onEditStep={props.onEditStep} />
+          <StepReview
+            form={form}
+            errors={errors}
+            onEditStep={props.onEditStep}
+            saveAsTemplate={props.saveAsTemplate}
+            onSaveAsTemplateChange={props.onSaveAsTemplateChange}
+          />
         ) : null}
       </motion.div>
     </AnimatePresence>

@@ -1,5 +1,7 @@
 import { MascotCatalog } from '../components/mascots/MascotCatalog';
 import { MascotComposites } from '../components/mascots/MascotComposites';
+import { MascotLiveStates } from '../components/mascots/MascotLiveStates';
+import { MascotReactions } from '../components/mascots/MascotReactions';
 import { MascotStates } from '../components/mascots/MascotStates';
 import type { GallerySection } from '../section';
 
@@ -8,6 +10,8 @@ function Mascots() {
     <div className="flex flex-col gap-6">
       <MascotCatalog />
       <MascotStates />
+      <MascotLiveStates />
+      <MascotReactions />
       <MascotComposites />
     </div>
   );

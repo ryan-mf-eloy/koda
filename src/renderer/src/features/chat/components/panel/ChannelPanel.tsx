@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
 import { SectionHeader, Tag } from '@/design-system/primitives';
 import { useChat } from '../chat-context';
+import { AgentActivityLine } from '../header/AgentActivityLine';
 import { SharedFiles } from './SharedFiles';
 
 /** Channel side panel: who is here and what has been shared. */
@@ -29,9 +30,11 @@ export function ChannelPanel() {
                   <Tag size="sm">{t('header.lead')}</Tag>
                 ) : null}
               </span>
-              <span className="truncate text-xs text-fg-muted">
-                {agent.activity ?? t(`common:mood.${agent.mood}`)}
-              </span>
+              <AgentActivityLine
+                agent={agent}
+                fallback={(mood) => t(`common:mood.${mood}`)}
+                className="text-xs text-fg-muted"
+              />
             </span>
           </Link>
         ))}

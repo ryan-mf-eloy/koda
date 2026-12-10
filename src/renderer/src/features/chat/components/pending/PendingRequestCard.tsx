@@ -107,12 +107,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
     >
       <div className="flex min-h-11 items-center gap-2.5 py-1.5 pr-1.5 pl-2.5">
         {agent ? (
-          <AgentAvatar
-            agent={{ ...agent, mood: 'waiting' }}
-            size="sm"
-            label={null}
-            animated={false}
-          />
+          <AgentAvatar agent={agent} mood="waiting" size="sm" label={null} animated={false} />
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-medium text-fg">{current.block.title}</span>

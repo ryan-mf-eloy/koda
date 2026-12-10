@@ -1,7 +1,11 @@
 import { Link2, Plus, X } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { collapse, Presence, useVariants } from '@/design-system/motion';
 import { Button, FileDrop, IconButton, Input } from '@/design-system/primitives';
+import { cn } from '@/shared/lib/cn';
+import { useReducedMotion } from '@/shared/preferences';
 import { formatBytes } from '@/shared/lib/format';
 import type { CreationForm } from '../lib/creation';
 import { librarySkills, toggleSkill } from '../lib/skills';
@@ -29,6 +33,8 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
   const { t } = useTranslation('agents');
   const [link, setLink] = useState('');
   const library = librarySkills(useSkillLibrary().skills);
+  const reduced = useReducedMotion();
+  const row = useVariants(collapse);
   const addLink = () => {
     const value = link.trim();
     if (!value) return;
@@ -59,7 +65,13 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
 
         <Group title={t('sections.skills')}>
           <p className="-mt-1 text-xs text-fg-muted">{t('skills.createHint')}</p>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+          <ul
+            className={cn(
+              'divide-y divide-line rounded-lg border border-line bg-surface',
+              // Skills arriving later (e.g. after Generate) fade in instead of popping.
+              !reduced && '[&>li]:animate-fade-in',
+            )}
+          >
             {form.skills.map((skill) => (
               <AgentSkillRow
                 key={skill.name}
@@ -113,6 +125,7 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
               leading={<Link2 strokeWidth={1.75} />}
               value={link}
               placeholder={t('knowledge.linkPlaceholder')}
+              aria-label={t('knowledge.linkLabel')}
               onChange={(event) => setLink(event.target.value)}
               onKeyDown={(event) => event.key === 'Enter' && addLink()}
             />
@@ -120,39 +133,47 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
               {t('knowledge.addLink')}
             </Button>
           </div>
-          {[
-            ...form.files.map((file) => ({
-              key: `f-${file.name}`,
-              label: file.name,
-              meta: formatBytes(file.sizeBytes),
-              kind: 'file',
-            })),
-            ...form.links.map((url) => ({ key: `l-${url}`, label: url, meta: '', kind: 'link' })),
-          ].map((item) => (
-            <div
-              key={item.key}
-              className="flex h-row items-center gap-2 rounded-md bg-inset px-2.5 text-sm"
-            >
-              <KnowledgeKindIcon
-                kind={item.kind === 'link' ? 'link' : 'file'}
-                className="size-3.5"
-              />
-              <span className="min-w-0 flex-1 truncate font-mono text-xs">{item.label}</span>
-              <span className="text-xs text-fg-muted tabular">{item.meta}</span>
-              <IconButton
-                size="sm"
-                label={t('common:actions.remove')}
-                onClick={() =>
-                  onChange({
-                    files: form.files.filter((file) => `f-${file.name}` !== item.key),
-                    links: form.links.filter((url) => `l-${url}` !== item.key),
-                  })
-                }
+          <Presence>
+            {[
+              ...form.files.map((file) => ({
+                key: `f-${file.name}`,
+                label: file.name,
+                meta: formatBytes(file.sizeBytes),
+                kind: 'file',
+              })),
+              ...form.links.map((url) => ({ key: `l-${url}`, label: url, meta: '', kind: 'link' })),
+            ].map((item) => (
+              <motion.div
+                key={item.key}
+                variants={row}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="overflow-hidden"
               >
-                <X strokeWidth={1.75} />
-              </IconButton>
-            </div>
-          ))}
+                <div className="flex h-row items-center gap-2 rounded-md bg-inset px-2.5 text-sm">
+                  <KnowledgeKindIcon
+                    kind={item.kind === 'link' ? 'link' : 'file'}
+                    className="size-3.5"
+                  />
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{item.label}</span>
+                  <span className="text-xs text-fg-muted tabular">{item.meta}</span>
+                  <IconButton
+                    size="sm"
+                    label={t('common:actions.remove')}
+                    onClick={() =>
+                      onChange({
+                        files: form.files.filter((file) => `f-${file.name}` !== item.key),
+                        links: form.links.filter((url) => `l-${url}` !== item.key),
+                      })
+                    }
+                  >
+                    <X strokeWidth={1.75} />
+                  </IconButton>
+                </div>
+              </motion.div>
+            ))}
+          </Presence>
         </Group>
       </div>
     </div>

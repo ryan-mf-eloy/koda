@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import { conceptIcons as c } from '@/design-system/icons';
 
 const areas: Record<string, { navKey: string; icon: LucideIcon }> = {
+  home: { navKey: 'home', icon: c.home },
   inbox: { navKey: 'inbox', icon: c.inbox },
   tasks: { navKey: 'tasks', icon: c.task },
   automations: { navKey: 'automations', icon: c.automation },

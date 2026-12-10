@@ -1,4 +1,4 @@
-export { Mascot, type MascotProps } from './Mascot';
+export { Mascot, type MascotProps, type MascotReaction, type MascotReactionKind } from './Mascot';
 export { AgentAvatar, type AgentAvatarProps, type AvatarAgent } from './AgentAvatar';
 export { AgentStack, type AgentStackProps } from './AgentStack';
 export { MascotLoader, kodaMascot, type MascotLoaderProps } from './MascotLoader';
@@ -22,7 +22,14 @@ export {
   type EyePair,
   type ExpressionName,
 } from './expressions';
-export { performances, mascotMoods, type MascotMood, type Performance } from './performances';
+export {
+  performances,
+  mascotMoods,
+  speakingPhrase,
+  type MascotMood,
+  type Performance,
+} from './performances';
+export { reactionKinds } from './reactions';
 export { useMascotLabels, type MascotLabels } from './labels';
 export { randomMascot, hashSeed, seededRandom } from './seed';
 export { mascotSizes, mascotPixels, type MascotSize } from './sizes';

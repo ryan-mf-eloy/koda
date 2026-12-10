@@ -15,6 +15,7 @@ import {
   GitPullRequest,
   GraduationCap,
   Hash,
+  House,
   Inbox,
   Lightbulb,
   ListChecks,
@@ -38,6 +39,8 @@ import {
  * Actions on a concept (add, edit, delete) keep their own action icons.
  */
 export const conceptIcons = {
+  /** The start screen: the day's summary. */
+  home: House,
   agent: Bot,
   chat: MessageSquare,
   channel: Hash,

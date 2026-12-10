@@ -25,8 +25,10 @@ backdrop of drifting mascots (very low contrast). Progress dots at the bottom, S
 1. **Welcome** — hero mascot waves (`success` mood), "Meet your team", one-line pitch, "Get started".
 2. **Connect a model** — provider cards (Anthropic, OpenAI, Google, xAI, Ollama, Other); picking one
    reveals a key field or sign-in button; "Test" → success tick. "I'll do this later".
-3. **Pick your first teammates** — template cards with mascots (multi-select, 3 preselected), each
-   toggles with a little hop.
+3. **Pick your first teammates** — starter teammates with mascots (multi-select, 3 preselected),
+   each toggles with a little hop. They come from onboarding's own starter team
+   (`services.onboarding.starterTeam()`, `StarterAgent`, copy under `onboarding:team.starters`);
+   they are not templates and never appear in the Templates tab.
 4. **Make it yours** — theme (Dark / Light / System previews) and language.
 5. **Ready** — the chosen mascots gather in a row and look at the user; "Open Koda" → navigates to
    the first chat with a fade.

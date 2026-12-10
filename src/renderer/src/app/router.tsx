@@ -7,9 +7,9 @@ export const router = createHashRouter([
   {
     element: <AppShell />,
     children: [
-      { index: true, element: <Navigate to="/chat/launch" replace /> },
+      { index: true, element: <Navigate to="/home" replace /> },
       ...shellRoutes,
-      { path: '*', element: <Navigate to="/chat/launch" replace /> },
+      { path: '*', element: <Navigate to="/home" replace /> },
     ],
   },
   ...fullscreenRoutes,

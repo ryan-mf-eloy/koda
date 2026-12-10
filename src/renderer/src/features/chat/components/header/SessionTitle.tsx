@@ -14,9 +14,7 @@ export function SessionTitle() {
   const status = useLiveStatus();
   return (
     <>
-      {lead ? (
-        <AgentAvatar agent={{ ...lead, mood: status.mood }} size="sm" label={lead.name} />
-      ) : null}
+      {lead ? <AgentAvatar agent={lead} mood={status.mood} size="sm" label={lead.name} /> : null}
       <h1 className="min-w-24 truncate text-base font-medium text-fg">{conversation.title}</h1>
       {worktree ? (
         <Tooltip content={t('header.branchOf', { repo: repo ? `${repo.owner}/${repo.name}` : '' })}>

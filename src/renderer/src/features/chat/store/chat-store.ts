@@ -7,6 +7,7 @@ import type {
   MessageBlock,
   ToolCall,
 } from '@/domain';
+import { useAgentLiveStore, type AgentLive } from '@/shared/agents';
 import type { ContextAdjustments } from '../lib/context-usage';
 
 /** Timings of the simulated agent. Exported for tests. */
@@ -102,6 +103,42 @@ function schedule(conversationId: string, ms: number, run: () => void) {
   );
 }
 
+/** How long a finished reply shows `success` before the agent rests (idle). */
+export const SETTLE_MS = 2400;
+const settling = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** The replying agent's live state: every avatar of it follows, in the sidebar too. */
+const setAgentLive = (agentId: string | undefined, next: AgentLive | null) => {
+  if (!agentId) return;
+  clearTimeout(settling.get(agentId));
+  settling.delete(agentId);
+  const live = useAgentLiveStore.getState();
+  if (next) live.setLive(agentId, next);
+  else live.clearLive(agentId);
+};
+
+/**
+ * A reply ended: the agent shows `success` for a moment, then rests as idle. It keeps a live entry
+ * instead of falling back to its stored mood, which may be a busy one and would read as a jump.
+ * The activity simulator treats these resting entries as free and picks the agent up from there.
+ */
+const settleAgent = (agentId: string | undefined) => {
+  if (!agentId) return;
+  const done: AgentLive = { mood: 'success', activity: null };
+  setAgentLive(agentId, done);
+  settling.set(
+    agentId,
+    setTimeout(() => {
+      settling.delete(agentId);
+      const store = useAgentLiveStore.getState();
+      if (store.live[agentId] === done) store.setLive(agentId, { mood: 'idle', activity: null });
+    }, SETTLE_MS),
+  );
+};
+
+/** One line for a running tool call, e.g. "Read src/checkout/validators.ts". */
+export const callLine = (call: ToolCall) => `${call.label} ${call.target ?? ''}`.trim();
+
 /** Splits text into word + following whitespace tokens. */
 export function tokenize(text: string): string[] {
   return text.match(/\S+\s*|\s+/g) ?? [];
@@ -123,6 +160,7 @@ export const useChatStore = create<ChatState>()((set, get) => {
     }));
 
   const finish = (id: string) => {
+    settleAgent(get().chats[id]?.activeAgentId);
     patchChat(id, () => ({ phase: 'idle', streamingId: undefined, activeAgentId: undefined }));
     const next = get().chats[id]?.queue[0];
     if (next) {
@@ -133,6 +171,7 @@ export const useChatStore = create<ChatState>()((set, get) => {
 
   const streamText = (id: string, messageId: string, script: ReplyScript) => {
     const tokens = tokenize(script.text);
+    setAgentLive(script.agentId, { mood: 'speaking', activity: null });
     patchChat(id, () => ({ phase: 'streaming' }));
     patchMessage(id, messageId, (message) => ({
       ...message,
@@ -186,12 +225,14 @@ export const useChatStore = create<ChatState>()((set, get) => {
         streamText(id, messageId, script);
         return;
       }
+      setAgentLive(script.agentId, { mood: 'working', activity: callLine(calls[done]!) });
       schedule(id, TOOL_STEP_MS, () => step(done + 1));
     };
     step(0);
   };
 
   const startReply = (id: string, script: ReplyScript) => {
+    setAgentLive(script.agentId, { mood: 'thinking', activity: null });
     patchChat(id, () => ({ phase: 'thinking', activeAgentId: script.agentId }));
     schedule(id, THINK_MS, () => {
       const message: Message = {
@@ -325,6 +366,10 @@ export const useChatStore = create<ChatState>()((set, get) => {
             ),
         }));
       }
+      setAgentLive(
+        chat.activeAgentId,
+        chat.activeAgentId ? { mood: 'idle', activity: null } : null,
+      );
       patchChat(id, () => ({ phase: 'idle', streamingId: undefined, activeAgentId: undefined }));
     },
 
@@ -381,5 +426,9 @@ export const useChatStore = create<ChatState>()((set, get) => {
 export function resetChatStore() {
   timers.forEach((timer) => clearTimeout(timer));
   timers.clear();
+  settling.forEach((timer) => clearTimeout(timer));
+  settling.clear();
+  for (const chat of Object.values(useChatStore.getState().chats))
+    setAgentLive(chat.activeAgentId, null);
   useChatStore.setState({ chats: {} });
 }

@@ -23,7 +23,8 @@ export function DevRunRow({ run, agent }: DevRunRowProps) {
     <>
       {agent ? (
         <AgentAvatar
-          agent={{ ...agent, mood: moods[run.state] }}
+          agent={agent}
+          mood={moods[run.state]}
           size="sm"
           label={null}
           ringClassName="ring-canvas"

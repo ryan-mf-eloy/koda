@@ -3,7 +3,7 @@ import { cn } from '@/shared/lib/cn';
 import { useDestinations } from '../hooks/use-destinations';
 import { isUnder, useSidebarNav } from '../hooks/use-sidebar-nav';
 
-/** Fixed rows under the search: Inbox, Tasks, Automations, Agents, Reports. */
+/** Fixed rows under the search: Home, Inbox, Tasks, Automations, Agents, Reports. */
 export function Destinations() {
   const { t } = useTranslation('sidebar');
   const { go, pathname } = useSidebarNav();

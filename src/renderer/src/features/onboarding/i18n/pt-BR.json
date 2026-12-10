@@ -30,7 +30,33 @@
     "description": "Comece pequeno. Você pode contratar, ajustar ou aposentar agentes quando quiser.",
     "continue_one": "Continuar com {{count}} colega",
     "continue_other": "Continuar com {{count}} colegas",
-    "skip": "Continuar sem equipe"
+    "skip": "Continuar sem equipe",
+    "starters": {
+      "lead": {
+        "name": "Líder de equipe",
+        "role": "Coordenador"
+      },
+      "builder": {
+        "name": "Construtor",
+        "role": "Engenheiro"
+      },
+      "reviewer": {
+        "name": "Revisor",
+        "role": "Revisão de código"
+      },
+      "ci": {
+        "name": "Vigia de CI",
+        "role": "Pipelines"
+      },
+      "researcher": {
+        "name": "Pesquisador",
+        "role": "Pesquisa"
+      },
+      "analyst": {
+        "name": "Analista",
+        "role": "Dados"
+      }
+    }
   },
   "style": {
     "title": "Deixe com a sua cara",

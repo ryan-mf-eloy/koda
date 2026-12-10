@@ -1,6 +1,8 @@
 import type { ComposerSettings, Message, MessageBlock } from '@/domain';
+import { useAgentLiveStore } from '@/shared/agents';
 import {
   resetChatStore,
+  SETTLE_MS,
   THINK_MS,
   TOKEN_MS,
   TOOL_STEP_MS,
@@ -102,6 +104,47 @@ describe('chat store', () => {
     expect(chat().phase).toBe('streaming');
     vi.advanceTimersByTime(TOKEN_MS * 3);
     expect(chat().phase).toBe('idle');
+  });
+
+  it('drives the replying agent in the live store at every phase', () => {
+    const live = () => useAgentLiveStore.getState().live['rune'];
+    const calls = [
+      { id: 'a', kind: 'read', label: 'Read', target: 'a.ts', status: 'done' },
+      { id: 'b', kind: 'run', label: 'Ran', target: 'pnpm test', status: 'done' },
+    ] as const;
+    store().send('c', { text: 'fix' }, { agentId: 'rune', text: 'Fixed it', calls: [...calls] });
+    expect(live()).toEqual({ mood: 'thinking', activity: null });
+    vi.advanceTimersByTime(THINK_MS);
+    expect(live()).toEqual({ mood: 'working', activity: 'Read a.ts' });
+    vi.advanceTimersByTime(TOOL_STEP_MS);
+    expect(live()).toEqual({ mood: 'working', activity: 'Ran pnpm test' });
+    vi.advanceTimersByTime(TOOL_STEP_MS);
+    expect(live()).toEqual({ mood: 'speaking', activity: null });
+    vi.advanceTimersByTime(TOKEN_MS * 3);
+    expect(chat().phase).toBe('idle');
+    // Settles gracefully instead of jumping back to the stored (possibly busy) mood.
+    expect(live()).toEqual({ mood: 'success', activity: null });
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(live()).toEqual({ mood: 'idle', activity: null });
+  });
+
+  it('does not let a finished reply overwrite what came next', () => {
+    const live = () => useAgentLiveStore.getState().live['rune'];
+    store().send('c', { text: 'fix' }, { agentId: 'rune', text: 'Ok' });
+    vi.advanceTimersByTime(THINK_MS + TOKEN_MS * 2);
+    expect(live()?.mood).toBe('success');
+    const long = Array.from({ length: 80 }, () => 'word').join(' ');
+    store().send('c', { text: 'again' }, { agentId: 'rune', text: long });
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(live()?.mood).toBe('speaking');
+  });
+
+  it('rests the agent when a reply is stopped', () => {
+    store().send('c', { text: 'hi' }, { agentId: 'nova', text: 'A long answer' });
+    vi.advanceTimersByTime(THINK_MS);
+    expect(useAgentLiveStore.getState().live['nova']?.mood).toBe('speaking');
+    store().stop('c');
+    expect(useAgentLiveStore.getState().live['nova']).toEqual({ mood: 'idle', activity: null });
   });
 
   it('queues messages while busy and sends them when the reply ends', () => {

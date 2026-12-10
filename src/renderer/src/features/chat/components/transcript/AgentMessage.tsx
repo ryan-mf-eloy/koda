@@ -60,7 +60,8 @@ export const AgentMessage = memo(function AgentMessage({
           {showHeader && agent ? (
             <AgentLink agentId={agent.id} name={agent.name} variant="avatar" className="-mt-0.5">
               <AgentAvatar
-                agent={{ ...agent, mood }}
+                agent={agent}
+                mood={mood}
                 size="lg"
                 showStatus={animated}
                 animated={animated}

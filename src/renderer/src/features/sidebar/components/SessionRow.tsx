@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { AgentMood, Conversation } from '@/domain';
 import { StatusGlyph, type AgentStatus } from '@/design-system/primitives';
+import { useLiveMood } from '@/shared/agents';
 import { formatRelative } from '@/shared/lib/format';
 import { useSidebarContext } from '../hooks/sidebar-context';
 import { useNow } from '../hooks/use-now';
@@ -29,8 +30,9 @@ export function SessionRow({ session }: SessionRowProps) {
   const agent = agents.get(session.agentIds[0] ?? '');
   const now = useNow();
   const recent = now - Date.parse(session.updatedAt) < 5 * 60_000;
+  const mood = useLiveMood(agent?.id, agent?.mood ?? 'idle');
   const status: AgentStatus =
-    (agent && recent ? statusForMood[agent.mood] : undefined) ?? (recent ? 'working' : 'done');
+    (agent && recent ? statusForMood[mood] : undefined) ?? (recent ? 'working' : 'done');
 
   return (
     <SidebarRow

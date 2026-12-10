@@ -110,6 +110,19 @@ export function squashEyes(eyes: EyePair, sy: number, sx = 1): EyePair {
   ];
 }
 
+/** Blends two poses: `t` 0 is `a`, 1 is `b` (soft smiles, half-closed lids). */
+export function mixEyes(a: EyePair, b: EyePair, t: number): EyePair {
+  const mix = (from: Eye, to: Eye): Eye => ({
+    x: from.x + (to.x - from.x) * t,
+    y: from.y + (to.y - from.y) * t,
+    width: from.width + (to.width - from.width) * t,
+    height: from.height + (to.height - from.height) * t,
+    rotation: from.rotation + (to.rotation - from.rotation) * t,
+    radius: from.radius + (to.radius - from.radius) * t,
+  });
+  return [mix(a[0], b[0]), mix(a[1], b[1])];
+}
+
 /** Whether an eye can be drawn: positive size, sane rotation and radius. */
 export function isValidEye(value: Eye): boolean {
   return (

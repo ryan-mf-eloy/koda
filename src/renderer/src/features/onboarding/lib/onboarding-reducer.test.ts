@@ -70,12 +70,12 @@ describe('onboardingReducer: provider key', () => {
   });
 });
 
-describe('onboardingReducer: templates', () => {
+describe('onboardingReducer: starter team', () => {
   it('starts with three teammates and toggles', () => {
-    expect(initialOnboarding.templates).toHaveLength(3);
-    let state = reduce(initialOnboarding, { type: 'toggleTemplate', id: 't-builder' });
-    expect(state.templates).toEqual(['t-lead', 't-reviewer']);
-    state = reduce(state, { type: 'toggleTemplate', id: 't-docs' });
-    expect(state.templates).toEqual(['t-lead', 't-reviewer', 't-docs']);
+    expect(initialOnboarding.team).toHaveLength(3);
+    let state = reduce(initialOnboarding, { type: 'toggleTeammate', id: 'builder' });
+    expect(state.team).toEqual(['lead', 'reviewer']);
+    state = reduce(state, { type: 'toggleTeammate', id: 'analyst' });
+    expect(state.team).toEqual(['lead', 'reviewer', 'analyst']);
   });
 });

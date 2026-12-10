@@ -11,19 +11,51 @@ Create, configure and understand the agents. Owner: `features/agents`.
   one meta line (`ModelIcon` + model name · status dot + mood). The whole card opens the editor; a
   chat button appears on hover. Hover lifts the border to `line-strong`; calm mascots wake up and
   look at the pointer. Agents created in this session appear in the grid.
-- **Templates**: category filter as a tab row (no counts); cards with a big mascot, name + role, an
-  "Add" button that opens creation pre-filled, description and one meta line ("N skills: …").
+- **Templates**: only the templates the user saved (there are no ready-made ones), newest first,
+  in a grid of calm cards (min 400px): still mascot on a soft halo, name + role, one-line
+  description, one meta line ("Saved 3 days ago" · `ModelIcon` + model name when the template saved
+  one). One action, **Use** (→ `/agents/new?template=<id>`), and a `⋯` menu with **Rename** (dialog
+  with the name; names are unique) and **Delete** (confirm, then a toast with Undo). No filters,
+  no badges. The tab shows the count.
+- Templates empty state: a calm mascot, "No saved templates yet", one sentence ("Templates are
+  agents you saved to reuse. Save one from an agent's ⋯ menu, or at the end of creating one.") and
+  a "New agent" button.
 - Empty: sleeping mascot, "No agents yet", "Create your first agent".
 
 ## Create (`/agents/new`)
 
-Two-column page: form left (max 560px), live preview right (sticky card with the big mascot in the
-chosen mood, name, role, and a fake first message "Hi, I'm Nova…").
+Two-column page: form left (max 560px), live preview right (sticky card). The preview shows the
+agent being built as facts, nothing decorative: the big mascot on a backdrop tinted with its
+colour, name, role, a model line (real family/provider mark + model name), a greeting bubble
+("Hi, I'm Nova…"), then connected tools (brand icons), skill count and knowledge count.
+
+The preview is alive, with no mood picker. The mascot is idle (follows the pointer), `thinking`
+while Generate runs and `speaking` while its greeting retypes. It reacts to what the user does with
+one short gesture (`Mascot` `reaction`), at most one at a time, latest wins, ≥ 900ms apart, so
+typing never makes it twitch (logic: `lib/reactions.ts`, `create/use-creation-reactions.ts`):
+
+| Change                                      | Reaction                                                     |
+| ------------------------------------------- | ------------------------------------------------------------ |
+| Model or provider changed                   | nod; the model line cross-fades to the new mark and name     |
+| Integration switched from Off to Read/Write | happy; its icon pops into "Connected tools" (fades when off) |
+| Name, role or description edited            | after a short pause the greeting retypes; mascot speaks      |
+| Colour, shape or accessory changed          | curious; the backdrop eases to the new hue                   |
+| Skill or knowledge added                    | the count ticks; no gesture                                  |
+| Generate finished / saved template applied  | happy                                                        |
+| Next pressed with errors                    | oops                                                         |
+
+A template or Generate replaces many fields at once; that counts as one change, not a volley.
+Steps slide 12px in the direction of travel (back slides the other way), lists animate items in
+and out, and after Generate the identity fields are written in one after the other. UI motion
+≤ 240ms, gestures ≤ 900ms. Reduced motion: no movement, every state changes instantly. The preview
+never takes focus and announces nothing (the greeting is read whole, never mid-typing).
 
 Steps (Stepper at the top, Back / Next, can jump to any visited step):
 
-1. **Start** — "Describe what this agent should do" (large textarea with example chips) or pick a
-   template. A "Generate" button fills the next steps (simulated with a short thinking state).
+1. **Start** — "Describe what this agent should do" (large textarea with "Try" chips) and a
+   "Generate" button that fills the next steps (simulated with a short thinking state). Below,
+   **Your templates**: compact rows (mascot, name, role) of the templates the user saved, shown
+   only when there is at least one. No ready-made template grid.
 2. **Identity** — name, role, description and a simple character picker: colour (fur), shape and
    accessory (`MascotPicker` with `preview={false}`) plus "Surprise me". The preview column on
    the right is the hero.
@@ -32,22 +64,39 @@ Steps (Stepper at the top, Back / Next, can jump to any visited step):
 4. **Abilities** — tools (integrations with access level), skills (the skills the template brings
    as the agent's own, removable, then every library skill with a switch, on by default),
    knowledge (FileDrop + add link).
-5. **Review** — summary of everything; "Create agent" → success state (mascot hops, toast) →
-   navigates to the new agent's editor.
+5. **Review** — summary of everything and an unobtrusive "Also save as a template" checkbox;
+   "Create agent" → short success state (mascot in its success mood, toast; ~1.2s) → navigates to
+   the new agent's editor. When the box is checked the form is also saved to the user's templates.
 
 ## Agent editor (`/agents/:agentId`)
 
 Header: mascot, name (inline editable), role as muted text, a status line (dot + current
 activity), and actions: "Chat",
-"Duplicate", `⋯` (Export as template, Pause, Delete). A "Saved"/"Unsaved changes" indicator with
+"Duplicate", `⋯` (Save as template, Pause, Delete). A "Saved"/"Unsaved changes" indicator with
 Save / Discard appears when the form is dirty.
+
+**Save as template** opens a small dialog asking for the template's name (prefilled with the
+agent's name; required, unique among the user's templates). It saves what is on screen — look,
+role, description, model, effort, instructions, tools and the agent's own skills — then a toast
+confirms with a "View templates" action that opens the Templates tab.
+
+### Saved templates (data)
+
+`AgentTemplate` is a template the user saved: `id, name, role, description, mascot, skills,
+savedAt`, plus the saved brain and tools (`providerId, modelId, effort, instructions, tools`) when
+the source had them. Served by `services.agents.templates()` and kept for the session by
+`useTemplatesStore` (`features/agents/store/templates-store.ts`: `load`, `save`, `rename`,
+`remove`, `restore`); `useTemplates()` reads it. `applyTemplate` restores everything the template
+saved, with a fresh mascot seed so the new agent is its own character; `formToTemplate` (end of
+creation) and `agentToTemplate` (editor) build what `save` takes. The mock workspace starts with two
+templates the user saved from their own agents ("PR reviewer", "Release notes").
 
 Left: vertical section nav (sticky, 200px). Right: the section content (max 720px).
 
 | Section          | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Overview**     | Stats (messages, tasks done, tokens this week, cost), current activity, recent activity timeline with icons per kind.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Identity**     | Name, role, description. Character: a large hero preview (mascot follows the pointer, mood strip below to preview each mood), "Surprise me", then three choice rows — colour, shape, accessory. No eye choice.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Identity**     | Name, role, description. Character: a large hero preview (mascot follows the pointer and shows the agent's live mood; no mood picker — moods are automatic; a change of look plays one curious glance), "Surprise me", then three choice rows — colour, shape, accessory. No eye choice.                                                                                                                                                                                                                                                                                                                                                                         |
 | **Instructions** | Markdown editor (mono, line numbers off, soft wrap) with Edit/Preview toggle, token count, "Improve with AI" button, and a collapsible "Tips" inset. Version history dropdown (3 mock versions).                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **Model**        | Provider/model picker, effort slider (Low–Max with explanation of each), fallback model, temperature/advanced collapsed, context usage meter with "Compact at 90%" toggle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **Memory**       | Master toggle. Search + filter by kind (fact, preference, project, feedback). List of entries: title, content (2 lines), kind badge, source (you/agent), updated time, pin; actions edit/delete. "Add memory" dialog. Empty and disabled states.                                                                                                                                                                                                                                                                                                                                                                                                                 |

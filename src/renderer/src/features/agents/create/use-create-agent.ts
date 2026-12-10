@@ -3,13 +3,18 @@ import { useNavigate } from 'react-router';
 import type { Agent } from '@/domain';
 import { toast } from '@/design-system/primitives';
 import { useTranslation } from 'react-i18next';
-import { formToAgent, type CreationForm } from '../lib/creation';
+import { formToAgent, formToTemplate, type CreationForm } from '../lib/creation';
 import { agentIdFor, useAgentsStore } from '../store/agents-store';
 import { useSkillsStore } from '../store/skills-store';
+import { useTemplatesStore } from '../store/templates-store';
 
-const CELEBRATE_MS = 1600;
+/** The success moment stays short: the editor opens right after. */
+const CELEBRATE_MS = 1200;
 
-/** Creates the agent locally, plays the success moment, then opens its editor. */
+/**
+ * Creates the agent locally (and, when asked, saves the form as a template), plays the success
+ * moment, then opens its editor.
+ */
 export function useCreateAgent() {
   const { t } = useTranslation('agents');
   const navigate = useNavigate();
@@ -19,11 +24,17 @@ export function useCreateAgent() {
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const create = (form: CreationForm, _takenNames: string[], takenIds: string[]) => {
+  const create = (
+    form: CreationForm,
+    takenIds: string[],
+    { saveAsTemplate = false }: { saveAsTemplate?: boolean } = {},
+  ) => {
     const id = agentIdFor(form.name, takenIds);
-    const agent = formToAgent(form, id, new Date().toISOString());
+    const now = new Date().toISOString();
+    const agent = formToAgent(form, id, now);
     add(agent);
     addSkills(agent.skills);
+    if (saveAsTemplate) useTemplatesStore.getState().save(formToTemplate(form, now));
     setCreated(agent);
     toast({
       tone: 'success',

@@ -3,7 +3,7 @@ import { conceptIcons as c } from '@/design-system/icons';
 import { useSidebarContext } from './sidebar-context';
 
 export interface Destination {
-  id: 'inbox' | 'tasks' | 'automations' | 'agents' | 'reports';
+  id: 'home' | 'inbox' | 'tasks' | 'automations' | 'agents' | 'reports';
   path: string;
   icon: LucideIcon;
   count?: number;
@@ -11,13 +11,14 @@ export interface Destination {
   tone?: 'default' | 'warning';
 }
 
-/** The five fixed destinations with their live counts. */
+/** The fixed destinations (Home first) with their live counts. */
 export function useDestinations(): Destination[] {
   const { inbox, tasks } = useSidebarContext();
   const unread = inbox.filter((item) => !item.read).length;
   const needsYou = tasks.filter((task) => task.status === 'needs-you').length;
 
   return [
+    { id: 'home', path: '/home', icon: c.home },
     { id: 'inbox', path: '/inbox', icon: c.inbox, count: unread },
     { id: 'tasks', path: '/tasks', icon: c.task, count: needsYou, tone: 'warning' },
     { id: 'automations', path: '/automations', icon: c.automation },

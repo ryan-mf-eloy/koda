@@ -59,7 +59,7 @@ export const agentsFeature: FeatureManifest = {
       titleKey: 'commands.templates',
       group: 'navigation',
       icon: Bot,
-      keywords: ['templates', 'gallery'],
+      keywords: ['templates', 'saved', 'reuse', 'my templates'],
       run: ({ navigate }) => navigate('/agents?tab=templates'),
     },
     {

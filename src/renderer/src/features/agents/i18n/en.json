@@ -45,20 +45,27 @@
     }
   },
   "templates": {
-    "categoriesLabel": "Template categories",
-    "categories": {
-      "all": "All",
-      "engineering": "Engineering",
-      "research": "Research",
-      "product": "Product",
-      "design": "Design",
-      "operations": "Operations",
-      "personal": "Personal"
-    },
-    "addNamed": "Add {{name}}",
-    "noSkills": "No skills — you choose everything.",
-    "skills_one": "Skill: {{list}}",
-    "skills_other": "{{count}} skills: {{list}}"
+    "listLabel": "Saved templates",
+    "use": "Use",
+    "useNamed": "Use {{name}}",
+    "moreFor": "More for {{name}}",
+    "saved": "Saved {{when}}",
+    "savedJustNow": "Saved just now",
+    "emptyTitle": "No saved templates yet",
+    "emptyHint": "Templates are agents you saved to reuse. Save one from an agent's ⋯ menu, or at the end of creating one.",
+    "emptyAction": "New agent",
+    "nameLabel": "Template name",
+    "nameRequired": "Give the template a name.",
+    "nameTaken": "You already have a template with this name.",
+    "saveTitle": "Save as template",
+    "saveDescription": "Keeps {{name}}'s look, model, instructions, tools and skills, so you can start new agents from it.",
+    "saveAction": "Save template",
+    "savedToast": "Saved “{{name}}” as a template",
+    "viewTemplates": "View templates",
+    "renameTitle": "Rename template",
+    "deleteTitle": "Delete “{{name}}”?",
+    "deleteHint": "Agents you created from it stay as they are.",
+    "deleted": "Deleted “{{name}}”"
   },
   "create": {
     "title": "New agent",
@@ -84,11 +91,12 @@
       "noRole": "Add a role",
       "hello": "Hi, I'm {{name}}. {{what}}",
       "helloUnnamed": "Hi! Give me a name and tell me what you need.",
-      "defaultWhat": "Tell me what you need and I'll take it from there."
+      "defaultWhat": "Tell me what you need and I'll take it from there.",
+      "noTools": "None yet"
     },
     "start": {
       "title": "What should this agent do?",
-      "description": "Describe the job in a sentence or two, or start from a template.",
+      "description": "Describe the job in a sentence or two, or start from one of your templates.",
       "promptLabel": "Describe what this agent should do",
       "placeholder": "Review every pull request in acme/web, flag risky changes and ask me before approving anything that touches payments.",
       "try": "Try",
@@ -113,7 +121,7 @@
       "generate": "Generate",
       "generating": "Drafting name, role and instructions…",
       "generateHint": "Fills the next steps for you. You can change everything.",
-      "orTemplate": "or start from a template"
+      "yourTemplates": "Your templates"
     },
     "identity": {
       "title": "Give it an identity",
@@ -137,7 +145,9 @@
       "knowledge_other": "{{count}} knowledge sources",
       "knowledge_zero": "{{count}} knowledge sources",
       "skills_one": "{{count}} skill: {{list}}",
-      "skills_other": "{{count}} skills: {{list}}"
+      "skills_other": "{{count}} skills: {{list}}",
+      "saveAsTemplate": "Also save as a template",
+      "saveAsTemplateHint": "Start your next agent from this setup."
     },
     "errors": {
       "promptShort": "Describe the job in at least a short sentence, or pick a template.",
@@ -163,8 +173,7 @@
     "editLook": "Edit look",
     "copyName": "{{name}} copy",
     "duplicated": "Created {{name}}",
-    "exportTemplate": "Export as template",
-    "exported": "{{name}} exported as a template",
+    "saveTemplate": "Save as template",
     "pausedToast": "{{name}} is paused",
     "resumed": "{{name}} is back to work",
     "preview": "Live preview"
@@ -263,8 +272,6 @@
     "descriptionPlaceholder": "Breaks big asks into tasks and keeps you posted.",
     "descriptionHint": "One sentence. Shown on cards and when someone mentions the agent.",
     "look": "Look",
-    "moodPreview": "Preview a mood",
-    "moodPreviewHint": "Preview only. The real mood follows what the agent is doing.",
     "surprise": "Surprise me"
   },
   "instructions": {
@@ -397,6 +404,7 @@
     "dropTitle": "Drop files or click to upload",
     "dropHint": "PDF, Markdown, text, spreadsheets — up to 50 MB each",
     "linkPlaceholder": "https://docs.acme.dev/…",
+    "linkLabel": "Link to a page or doc",
     "addLink": "Add link",
     "status": {
       "indexed": "Indexed",
@@ -851,68 +859,6 @@
     "deleteConfirmHint": "This permanently deletes {{name}} with its memory, knowledge and routines. Conversations stay in your history.",
     "typeName": "Type {{name}} to confirm",
     "deleted": "{{name}} deleted"
-  },
-  "catalog": {
-    "t-lead": {
-      "name": "Team lead",
-      "role": "Coordinator",
-      "description": "Plans work, delegates to other agents and reports back."
-    },
-    "t-builder": {
-      "name": "Builder",
-      "role": "Engineer",
-      "description": "Implements features end to end with tests and a pull request."
-    },
-    "t-reviewer": {
-      "name": "Reviewer",
-      "role": "Code review",
-      "description": "Reviews diffs for bugs and leaves actionable comments."
-    },
-    "t-ci": {
-      "name": "CI watch",
-      "role": "Pipelines",
-      "description": "Explains failing checks and retries flaky jobs."
-    },
-    "t-research": {
-      "name": "Researcher",
-      "role": "Research",
-      "description": "Reads the web and your files, and cites every claim."
-    },
-    "t-analyst": {
-      "name": "Analyst",
-      "role": "Data",
-      "description": "Queries data, builds charts and explains what changed."
-    },
-    "t-pm": {
-      "name": "Product partner",
-      "role": "Product",
-      "description": "Writes specs, triages feedback and tracks decisions."
-    },
-    "t-design": {
-      "name": "Design critic",
-      "role": "Design",
-      "description": "Reviews screens for hierarchy, consistency and accessibility."
-    },
-    "t-docs": {
-      "name": "Docs writer",
-      "role": "Docs",
-      "description": "Keeps docs and release notes in sync with the code."
-    },
-    "t-standup": {
-      "name": "Standup",
-      "role": "Daily update",
-      "description": "Posts a daily summary of what moved and what is blocked."
-    },
-    "t-inbox": {
-      "name": "Inbox helper",
-      "role": "Assistant",
-      "description": "Sorts your mail, drafts replies and asks before sending."
-    },
-    "t-blank": {
-      "name": "Blank agent",
-      "role": "Custom",
-      "description": "Start from scratch with your own instructions."
-    }
   },
   "viewer": {
     "previous": "Previous artifact",

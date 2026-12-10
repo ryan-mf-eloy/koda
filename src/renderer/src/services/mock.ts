@@ -1,4 +1,5 @@
-import { agents, agentTemplates } from '@/mocks/agents';
+import { activityScript } from '@/mocks/activity';
+import { agents } from '@/mocks/agents';
 import { artifactContent } from '@/mocks/artifact-content';
 import { messagesByConversation, slashCommands } from '@/mocks/chat';
 import { contextUsageFor } from '@/mocks/context';
@@ -17,7 +18,9 @@ import { skills } from '@/mocks/skills';
 import { currentUser } from '@/mocks/user';
 import { automations } from '@/mocks/automations';
 import { inboxItems } from '@/mocks/inbox';
+import { starterTeam } from '@/mocks/onboarding';
 import { tasks } from '@/mocks/tasks';
+import { savedTemplates } from '@/mocks/templates';
 import { taskWorkflow } from '@/mocks/workflow';
 import { conversations, hosts, repos, sidebarSections, statusSnapshot } from '@/mocks/workspace';
 import type { KodaServices } from './types';
@@ -34,8 +37,9 @@ export const mockServices: KodaServices = {
   agents: {
     list: () => ok(agents),
     get: (id) => ok(agents.find((agent) => agent.id === id)),
-    templates: () => ok(agentTemplates),
+    templates: () => ok(savedTemplates),
     artifactContent: (artifact) => ok(artifactContent(artifact)),
+    activityScript: () => ok(activityScript),
   },
   skills: {
     list: () => ok(skills),
@@ -58,6 +62,9 @@ export const mockServices: KodaServices = {
   automations: {
     list: () => ok(automations),
     get: (id) => ok(automations.find((automation) => automation.id === id)),
+  },
+  onboarding: {
+    starterTeam: () => ok(starterTeam),
   },
   inbox: {
     list: () => ok(inboxItems),

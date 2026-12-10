@@ -304,14 +304,32 @@ export interface AgentStats {
   tokensByDay: number[];
 }
 
-/** Ready-made agent a user can add from the gallery. */
+/**
+ * An agent setup the user saved to reuse (from an agent's ⋯ menu or at the end of creating one).
+ * Identity and skills always; the brain and tools when the source had them.
+ */
 export interface AgentTemplate {
   id: ID;
+  /** The template's own name, unique among the user's templates. */
   name: string;
   role: string;
   description: string;
-  category: 'engineering' | 'research' | 'product' | 'design' | 'operations' | 'personal';
   mascot: MascotSpec;
   /** Skill names: library skills stay on; unknown names become the new agent's own skills. */
   skills: string[];
+  savedAt: ISODate;
+  providerId?: ID;
+  modelId?: ID;
+  effort?: ReasoningEffort;
+  instructions?: string;
+  tools?: AgentToolGrant[];
+}
+
+/** A teammate onboarding suggests for a first team. Not a template; never listed as one. */
+export interface StarterAgent {
+  id: ID;
+  /** English fallback; onboarding translates it by id. */
+  name: string;
+  role: string;
+  mascot: MascotSpec;
 }

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 /**
  * Key user flows, driven through roles and accessible names only so they survive
@@ -97,6 +97,141 @@ test.describe('agents', () => {
     const nav = main(page).getByRole('navigation', { name: 'Agent settings' });
     await nav.getByRole('button', { name: 'Instructions' }).click();
     await expect(main(page).getByRole('heading', { level: 2, name: 'Instructions' })).toBeVisible();
+  });
+
+  test('builds a new agent while the live preview follows along', async ({ page }) => {
+    await page.goto('/#/agents/new');
+    const preview = main(page).getByRole('complementary', { name: 'Live preview' });
+    const next = main(page).getByRole('button', { name: 'Next', exact: true });
+
+    await main(page).getByRole('button', { name: 'PR reviewer', exact: true }).click();
+    await main(page).getByRole('button', { name: 'Generate' }).click();
+    await expect(
+      main(page).getByRole('heading', { level: 2, name: 'Give it an identity' }),
+    ).toBeVisible();
+    await expect(preview.getByRole('heading', { name: 'Iris' })).toBeVisible();
+
+    await next.click();
+    await main(page).getByRole('tab', { name: 'OpenAI' }).click();
+    const chosen = main(page)
+      .getByRole('radiogroup', { name: 'Model' })
+      .getByRole('radio', { checked: true });
+    const model = (await chosen.locator('span.font-medium').innerText()).trim();
+    // The model line shows the chosen model with its family / provider mark.
+    await expect(preview.getByText(model, { exact: true })).toBeVisible();
+    await expect(preview.locator('[data-model] svg')).toBeVisible();
+
+    await next.click();
+    await main(page)
+      .getByRole('radiogroup', { name: 'Access to Slack' })
+      .getByRole('radio', { name: 'Read & write' })
+      .click();
+    await expect(preview.getByRole('img', { name: 'Slack' })).toBeVisible();
+    await expect(preview.getByRole('img', { name: 'GitHub' })).toBeVisible();
+  });
+});
+
+test.describe('templates', () => {
+  test('saves an agent as a template, renames it and starts a new agent from it', async ({
+    page,
+  }) => {
+    await page.goto('/#/agents/rune');
+    await main(page).getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Save as template' }).click();
+    const save = page.getByRole('dialog', { name: 'Save as template' });
+    await save.getByRole('textbox', { name: 'Template name' }).fill('Checkout fixer');
+    await save.getByRole('button', { name: 'Save template' }).click();
+    await expect(save).toBeHidden();
+
+    await page.goto('/#/agents');
+    await main(page).getByRole('tab', { name: 'Templates' }).click();
+    const list = main(page).getByRole('list', { name: 'Saved templates' });
+    // Newest first.
+    await expect(list.getByRole('article').first()).toContainText('Checkout fixer');
+
+    await list.getByRole('button', { name: 'More for Checkout fixer' }).click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    const rename = page.getByRole('dialog', { name: 'Rename template' });
+    await rename.getByRole('textbox', { name: 'Template name' }).fill('Checkout guard');
+    await rename.getByRole('button', { name: 'Rename' }).click();
+    await expect(list.getByRole('article').first()).toContainText('Checkout guard');
+
+    await list.getByRole('link', { name: 'Use Checkout guard' }).click();
+    await expect(page).toHaveURL(/#\/agents\/new\?template=/);
+    // The template fills the form, and the live preview follows it.
+    const preview = main(page).getByRole('complementary', { name: 'Live preview' });
+    await expect(preview.getByRole('heading', { name: 'Checkout guard' })).toBeVisible();
+    await expect(preview).toContainText('Builder');
+    await expect(preview.locator('[data-model]')).toHaveAttribute('data-model', /.+/);
+  });
+
+  test('deletes every template, shows the empty state, and undo restores one', async ({ page }) => {
+    await page.goto('/#/agents');
+    await main(page).getByRole('tab', { name: 'Templates' }).click();
+    const list = main(page).getByRole('list', { name: 'Saved templates' });
+    await expect(list.getByRole('article').first()).toBeVisible();
+    const count = await list.getByRole('article').count();
+    let last = '';
+    for (let i = 0; i < count; i++) {
+      const more = list.getByRole('button', { name: /^More for / }).first();
+      last = ((await more.getAttribute('aria-label')) ?? '').replace('More for ', '');
+      await more.click();
+      await page.getByRole('menuitem', { name: 'Delete' }).click();
+      await page
+        .getByRole('dialog', { name: `Delete “${last}”?` })
+        .getByRole('button', { name: 'Delete' })
+        .click();
+      await expect(list.getByRole('button', { name: `More for ${last}` })).toHaveCount(0);
+    }
+    await expect(main(page).getByText('No saved templates yet')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Undo' }).last().click();
+    await expect(
+      main(page).getByRole('list', { name: 'Saved templates' }).getByRole('article'),
+    ).toHaveCount(1);
+    await expect(main(page).getByRole('list', { name: 'Saved templates' })).toContainText(last);
+  });
+});
+
+test.describe('live agents', () => {
+  /** Rune's avatar in the sidebar. */
+  const runeMood = (page: Page) =>
+    page
+      .getByRole('complementary', { name: 'Sidebar' })
+      .getByRole('button', { name: /^Rune/ })
+      .first()
+      .locator('svg[data-mood]');
+
+  test('a DM reply drives the agent in the sidebar, then it settles', async ({ page }) => {
+    await page.goto('/#/chat/dm-rune');
+    const mood = runeMood(page);
+    await expect(mood).toHaveAttribute('data-mood', /.+/);
+    await page.getByPlaceholder(/^Message Rune/).fill('Can you look at the flaky test?');
+    await page.keyboard.press('Enter');
+    // While the reply plays the avatar speaks (after thinking and any tool work)…
+    await expect(mood).toHaveAttribute('data-mood', 'speaking');
+    // …then it shows done for a moment and rests, instead of jumping back to a stored mood.
+    await expect(mood).toHaveAttribute('data-mood', 'success');
+    await expect(mood).toHaveAttribute('data-mood', 'idle', { timeout: 10_000 });
+  });
+
+  test.describe('with the activity simulator on', () => {
+    test.use({ live: 'on' });
+
+    test('agents in the sidebar change state on their own', async ({ page }) => {
+      await page.goto('/#/tasks');
+      const avatars = page
+        .getByRole('complementary', { name: 'Sidebar' })
+        .locator('svg[data-mood]');
+      await expect(avatars.first()).toBeVisible();
+      const read = () => avatars.evaluateAll((els) => els.map((el) => el.dataset.mood ?? ''));
+      const before = await read();
+      await expect
+        .poll(async () => (await read()).some((mood, i) => mood !== before[i]), {
+          timeout: 15_000,
+        })
+        .toBe(true);
+    });
   });
 });
 

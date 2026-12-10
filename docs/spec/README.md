@@ -23,6 +23,7 @@ changes locally, transitions play.
 | 12  | Reports                                                | [12-reports.md](./12-reports.md)                   |
 | 13  | Settings                                               | [13-settings.md](./13-settings.md)                 |
 | 14  | Inbox, onboarding, feedback                            | [14-inbox-onboarding.md](./14-inbox-onboarding.md) |
+| 15  | Home: the start screen                                 | [15-home.md](./15-home.md)                         |
 
 Visual language, tokens, components and mascots: [../design-system.md](../design-system.md).
 

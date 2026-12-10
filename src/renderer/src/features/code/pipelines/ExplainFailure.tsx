@@ -27,7 +27,8 @@ export function ExplainFailure({ summary, onClose }: ExplainFailureProps) {
     <div className="flex animate-fade-up gap-3 rounded-lg border border-ai-line bg-ai-soft p-3">
       {bolt ? (
         <AgentAvatar
-          agent={{ ...bolt, mood: thinking ? 'thinking' : 'speaking' }}
+          agent={bolt}
+          mood={thinking ? 'thinking' : 'speaking'}
           size="md"
           showStatus={false}
         />

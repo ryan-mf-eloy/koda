@@ -36,7 +36,7 @@ export function OnboardingPage() {
   const reduced = useReducedMotion();
   const [state, dispatch] = useReducer(onboardingReducer, initialOnboarding);
   const [leaving, setLeaving] = useState(false);
-  const templates = useResource(() => services.agents.templates(), []);
+  const starters = useResource(() => services.onboarding.starterTeam(), []);
   const agents = useResource(() => services.agents.list(), []);
   const hero = agents.data?.find((agent) => agent.id === 'nova')?.mascot ?? fallbackHero;
 
@@ -80,7 +80,7 @@ export function OnboardingPage() {
                   state={state}
                   dispatch={dispatch}
                   hero={hero}
-                  templates={templates.data}
+                  starters={starters.data}
                   onFinish={finish}
                 />
               </motion.div>

@@ -53,7 +53,8 @@ export function AgentPicker({ agents, value, onChange, columns = 3 }: AgentPicke
             )}
           >
             <AgentAvatar
-              agent={{ ...agent, mood: 'idle' }}
+              agent={agent}
+              mood="idle"
               size="md"
               showStatus={false}
               animated={selected}

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { Agent } from '@/domain';
 import { Button } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
+import { useAgentLive } from '@/shared/agents';
 import { cn } from '@/shared/lib/cn';
 import type { EditorSection } from '../lib/sections';
 
@@ -15,10 +16,11 @@ export interface CurrentActivityProps {
 /** What the agent is doing right now, tinted amber when it needs you and red when it failed. */
 export function CurrentActivity({ agent, onSelectSection }: CurrentActivityProps) {
   const { t } = useTranslation('agents');
+  const { mood, activity } = useAgentLive(agent);
   const tone =
-    agent.mood === 'waiting'
+    mood === 'waiting'
       ? 'border-warning-line bg-warning-soft'
-      : agent.mood === 'error'
+      : mood === 'error'
         ? 'border-danger-line bg-danger-soft'
         : 'border-line bg-surface';
 
@@ -28,7 +30,7 @@ export function CurrentActivity({ agent, onSelectSection }: CurrentActivityProps
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="text-2xs font-medium text-fg-muted">{t('overview.now')}</span>
         <span className="truncate text-sm">
-          {agent.activity ?? t('overview.idleNow', { name: agent.name })}
+          {activity ?? t('overview.idleNow', { name: agent.name })}
         </span>
       </div>
       {agent.workingCount > 0 ? (
@@ -36,7 +38,7 @@ export function CurrentActivity({ agent, onSelectSection }: CurrentActivityProps
           {t('list.working', { count: agent.workingCount })}
         </span>
       ) : null}
-      {agent.mood === 'waiting' || agent.mood === 'error' ? (
+      {mood === 'waiting' || mood === 'error' ? (
         <Button asChild size="sm" variant="secondary" iconRight={<ArrowRight strokeWidth={1.75} />}>
           <Link to={`/chat/dm-${agent.id}`}>{t('overview.open')}</Link>
         </Button>

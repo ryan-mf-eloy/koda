@@ -8,7 +8,7 @@
   "commands": {
     "go": "Ir para agentes",
     "new": "Novo agente",
-    "templates": "Ver modelos de agente",
+    "templates": "Ver templates de agente",
     "configure": {
       "nova": "Configurar Nova",
       "rune": "Configurar Rune",
@@ -24,7 +24,7 @@
   "list": {
     "tabsLabel": "Visões de agentes",
     "yours": "Seus agentes",
-    "templates": "Modelos",
+    "templates": "Templates",
     "paused": "Pausado",
     "working_one": "{{count}} tarefa em andamento",
     "working_other": "{{count}} tarefas em andamento",
@@ -45,20 +45,27 @@
     }
   },
   "templates": {
-    "categoriesLabel": "Categorias de modelos",
-    "categories": {
-      "all": "Todos",
-      "engineering": "Engenharia",
-      "research": "Pesquisa",
-      "product": "Produto",
-      "design": "Design",
-      "operations": "Operações",
-      "personal": "Pessoal"
-    },
-    "addNamed": "Adicionar {{name}}",
-    "noSkills": "Sem habilidades — você escolhe tudo.",
-    "skills_one": "Habilidade: {{list}}",
-    "skills_other": "{{count}} habilidades: {{list}}"
+    "listLabel": "Templates salvos",
+    "use": "Usar",
+    "useNamed": "Usar {{name}}",
+    "moreFor": "Mais opções de {{name}}",
+    "saved": "Salvo {{when}}",
+    "savedJustNow": "Salvo agora mesmo",
+    "emptyTitle": "Nenhum template salvo ainda",
+    "emptyHint": "Templates são agentes que você salvou para reaproveitar. Salve um pelo menu ⋯ de um agente ou ao terminar de criar um.",
+    "emptyAction": "Novo agente",
+    "nameLabel": "Nome do template",
+    "nameRequired": "Dê um nome ao template.",
+    "nameTaken": "Você já tem um template com esse nome.",
+    "saveTitle": "Salvar como template",
+    "saveDescription": "Guarda o visual, o modelo de IA, as instruções, as ferramentas e as habilidades de {{name}} para você criar novos agentes a partir dele.",
+    "saveAction": "Salvar template",
+    "savedToast": "“{{name}}” salvo como template",
+    "viewTemplates": "Ver templates",
+    "renameTitle": "Renomear template",
+    "deleteTitle": "Excluir “{{name}}”?",
+    "deleteHint": "Os agentes que você criou a partir dele continuam como estão.",
+    "deleted": "“{{name}}” excluído"
   },
   "create": {
     "title": "Novo agente",
@@ -84,11 +91,12 @@
       "noRole": "Adicione uma função",
       "hello": "Oi, eu sou {{name}}. {{what}}",
       "helloUnnamed": "Oi! Me dê um nome e conte do que você precisa.",
-      "defaultWhat": "Me diga do que você precisa e eu cuido do resto."
+      "defaultWhat": "Me diga do que você precisa e eu cuido do resto.",
+      "noTools": "Nenhuma ainda"
     },
     "start": {
       "title": "O que esse agente deve fazer?",
-      "description": "Descreva o trabalho em uma ou duas frases, ou comece por um modelo.",
+      "description": "Descreva o trabalho em uma ou duas frases, ou comece por um dos seus templates.",
       "promptLabel": "Descreva o que esse agente deve fazer",
       "placeholder": "Revisar todo pull request em acme/web, apontar mudanças arriscadas e me perguntar antes de aprovar qualquer coisa que mexa com pagamentos.",
       "try": "Experimente",
@@ -113,7 +121,7 @@
       "generate": "Gerar",
       "generating": "Pensando em nome, função e instruções…",
       "generateHint": "Preenche as próximas etapas para você. Dá para mudar tudo depois.",
-      "orTemplate": "ou comece por um modelo"
+      "yourTemplates": "Seus templates"
     },
     "identity": {
       "title": "Dê uma identidade",
@@ -137,10 +145,12 @@
       "knowledge_other": "{{count}} fontes de conhecimento",
       "knowledge_zero": "{{count}} fontes de conhecimento",
       "skills_one": "{{count}} habilidade: {{list}}",
-      "skills_other": "{{count}} habilidades: {{list}}"
+      "skills_other": "{{count}} habilidades: {{list}}",
+      "saveAsTemplate": "Salvar também como template",
+      "saveAsTemplateHint": "Comece seu próximo agente a partir desta configuração."
     },
     "errors": {
-      "promptShort": "Descreva o trabalho em pelo menos uma frase curta, ou escolha um modelo.",
+      "promptShort": "Descreva o trabalho em pelo menos uma frase curta, ou escolha um template.",
       "nameRequired": "Dê um nome ao agente.",
       "nameLong": "Use um nome com menos de 32 caracteres.",
       "nameTaken": "Já existe um agente com esse nome.",
@@ -163,8 +173,7 @@
     "editLook": "Editar visual",
     "copyName": "Cópia de {{name}}",
     "duplicated": "{{name}} criado",
-    "exportTemplate": "Exportar como modelo",
-    "exported": "{{name}} exportado como modelo",
+    "saveTemplate": "Salvar como template",
     "pausedToast": "{{name}} está pausado",
     "resumed": "{{name}} voltou ao trabalho",
     "preview": "Prévia ao vivo"
@@ -263,8 +272,6 @@
     "descriptionPlaceholder": "Quebra pedidos grandes em tarefas e mantém você informado.",
     "descriptionHint": "Uma frase. Aparece nos cards e quando alguém menciona o agente.",
     "look": "Visual",
-    "moodPreview": "Ver um humor",
-    "moodPreviewHint": "Só uma prévia. O humor real acompanha o que o agente está fazendo.",
     "surprise": "Me surpreenda"
   },
   "instructions": {
@@ -397,6 +404,7 @@
     "dropTitle": "Solte arquivos ou clique para enviar",
     "dropHint": "PDF, Markdown, texto, planilhas — até 50 MB cada",
     "linkPlaceholder": "https://docs.acme.dev/…",
+    "linkLabel": "Link para uma página ou documento",
     "addLink": "Adicionar link",
     "status": {
       "indexed": "Indexado",
@@ -546,7 +554,7 @@
       "files": "Arquivos",
       "optional": "Opcional",
       "dropTitle": "Adicione arquivos de referência ou scripts",
-      "dropHint": "Modelos, exemplos, checklists — o agente lê junto com as instruções",
+      "dropHint": "Templates, exemplos, checklists — o agente lê junto com as instruções",
       "removeFile": "Remover {{name}}",
       "instructionsHintEmpty": "Markdown. Carregadas só quando a habilidade é usada."
     },
@@ -851,68 +859,6 @@
     "deleteConfirmHint": "Isso exclui {{name}} para sempre, com memória, conhecimento e rotinas. As conversas continuam no seu histórico.",
     "typeName": "Digite {{name}} para confirmar",
     "deleted": "{{name}} excluído"
-  },
-  "catalog": {
-    "t-lead": {
-      "name": "Líder de equipe",
-      "role": "Coordenador",
-      "description": "Planeja o trabalho, delega para outros agentes e presta contas."
-    },
-    "t-builder": {
-      "name": "Construtor",
-      "role": "Engenheiro",
-      "description": "Implementa funcionalidades de ponta a ponta, com testes e um pull request."
-    },
-    "t-reviewer": {
-      "name": "Revisor",
-      "role": "Revisão de código",
-      "description": "Revisa diffs em busca de bugs e deixa comentários acionáveis."
-    },
-    "t-ci": {
-      "name": "Vigia de CI",
-      "role": "Pipelines",
-      "description": "Explica checks que falharam e reexecuta jobs instáveis."
-    },
-    "t-research": {
-      "name": "Pesquisador",
-      "role": "Pesquisa",
-      "description": "Lê a web e seus arquivos e cita a fonte de cada afirmação."
-    },
-    "t-analyst": {
-      "name": "Analista",
-      "role": "Dados",
-      "description": "Consulta dados, monta gráficos e explica o que mudou."
-    },
-    "t-pm": {
-      "name": "Parceiro de produto",
-      "role": "Produto",
-      "description": "Escreve specs, organiza feedback e registra decisões."
-    },
-    "t-design": {
-      "name": "Crítico de design",
-      "role": "Design",
-      "description": "Revisa telas quanto a hierarquia, consistência e acessibilidade."
-    },
-    "t-docs": {
-      "name": "Redator de docs",
-      "role": "Documentação",
-      "description": "Mantém a documentação e as notas de versão alinhadas com o código."
-    },
-    "t-standup": {
-      "name": "Standup",
-      "role": "Resumo diário",
-      "description": "Publica um resumo diário do que andou e do que está travado."
-    },
-    "t-inbox": {
-      "name": "Ajudante de e-mail",
-      "role": "Assistente",
-      "description": "Organiza seus e-mails, rascunha respostas e pergunta antes de enviar."
-    },
-    "t-blank": {
-      "name": "Agente em branco",
-      "role": "Personalizado",
-      "description": "Comece do zero com suas próprias instruções."
-    }
   },
   "viewer": {
     "previous": "Artefato anterior",

@@ -1,18 +1,18 @@
 import { Sparkles } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Field, Skeleton, Textarea } from '@/design-system/primitives';
-import { Mascot } from '@/design-system/mascots';
+import { Button, Field, Textarea } from '@/design-system/primitives';
 import { Shimmer } from '@/design-system/motion';
+import { useAgentList } from '../store/use-agents';
 import { useTemplates } from '../store/use-templates';
 import { useSkillSeeder } from './use-skill-seeder';
-import { cn } from '@/shared/lib/cn';
 import {
   applyTemplate,
   generateFromPrompt,
   type CreationForm,
   type StepErrors,
 } from '../lib/creation';
+import { SavedTemplates } from './SavedTemplates';
 import { StepHeading } from './StepHeading';
 
 export interface StepStartProps {
@@ -23,6 +23,8 @@ export interface StepStartProps {
   generating: boolean;
   setGenerating: (value: boolean) => void;
   onGenerated: () => void;
+  /** A saved template was applied. */
+  onApplyTemplate: () => void;
 }
 
 const examples = ['reviewer', 'research', 'inbox', 'standup'] as const;
@@ -36,8 +38,10 @@ export function StepStart({
   generating,
   setGenerating,
   onGenerated,
+  onApplyTemplate,
 }: StepStartProps) {
   const { t } = useTranslation('agents');
+  const agents = useAgentList();
   const templates = useTemplates();
   const seed = useSkillSeeder();
   const timer = useRef<number | undefined>(undefined);
@@ -104,36 +108,24 @@ export function StepStart({
         )}
       </div>
 
-      <div className="mt-10 flex items-center gap-3 text-xs text-fg-muted">
-        <span className="h-px flex-1 bg-line" />
-        {t('create.start.orTemplate')}
-        <span className="h-px flex-1 bg-line" />
-      </div>
-      <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(9rem,100%),1fr))] gap-2">
-        {templates.status !== 'ready'
-          ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-16 rounded-lg" />)
-          : templates.data.map((template) => (
-              <button
-                key={template.id}
-                type="button"
-                aria-pressed={form.templateId === template.id}
-                disabled={generating}
-                onClick={() => onReplace(applyTemplate(form, template, seed))}
-                className={cn(
-                  'flex items-center gap-2.5 rounded-lg border p-2.5 text-left transition-colors duration-(--duration-fast)',
-                  form.templateId === template.id
-                    ? 'border-fg-secondary bg-selected'
-                    : 'border-line bg-surface hover:border-line-strong',
-                )}
-              >
-                <Mascot spec={template.mascot} size="md" animated={false} />
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-sm font-medium">{template.name}</span>
-                  <span className="truncate text-xs text-fg-muted">{template.role}</span>
-                </span>
-              </button>
-            ))}
-      </div>
+      {templates.status === 'ready' ? (
+        <SavedTemplates
+          templates={templates.data}
+          selectedId={form.templateId}
+          disabled={generating}
+          onPick={(template) => {
+            onReplace(
+              applyTemplate(
+                form,
+                template,
+                seed,
+                (agents.data ?? []).map((agent) => agent.name),
+              ),
+            );
+            onApplyTemplate();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

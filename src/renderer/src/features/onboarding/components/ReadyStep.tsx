@@ -2,11 +2,11 @@ import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
-import type { AgentTemplate } from '@/domain';
-import { useTemplateText } from '../lib/use-template-text';
+import type { StarterAgent } from '@/domain';
+import { useStarterText } from '../lib/use-starter-text';
 
 export interface ReadyStepProps {
-  team: AgentTemplate[];
+  team: StarterAgent[];
 }
 
 const container = stagger({ step: 0.07, delay: 0.1 });
@@ -14,7 +14,7 @@ const container = stagger({ step: 0.07, delay: 0.1 });
 /** Step 5: the chosen mascots gather in a row and look at you. */
 export function ReadyStep({ team }: ReadyStepProps) {
   const { t } = useTranslation('onboarding');
-  const text = useTemplateText();
+  const text = useStarterText();
   const parent = useVariants(container);
   const child = useVariants(listItem);
   return (
@@ -25,14 +25,14 @@ export function ReadyStep({ team }: ReadyStepProps) {
         animate="visible"
         className="flex flex-wrap items-end justify-center gap-x-4 gap-y-5"
       >
-        {team.map((template) => (
+        {team.map((starter) => (
           <motion.li
-            key={template.id}
+            key={starter.id}
             variants={child}
             className="flex w-20 flex-col items-center gap-2"
           >
-            <Mascot spec={template.mascot} mood="success" size="xl" />
-            <span className="w-full truncate text-xs text-fg-secondary">{text.name(template)}</span>
+            <Mascot spec={starter.mascot} mood="success" size="xl" />
+            <span className="w-full truncate text-xs text-fg-secondary">{text.name(starter)}</span>
           </motion.li>
         ))}
       </motion.ul>

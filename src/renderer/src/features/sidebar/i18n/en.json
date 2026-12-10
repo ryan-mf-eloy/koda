@@ -16,6 +16,7 @@
     "project": "Add project"
   },
   "destinations": {
+    "home": "Home",
     "inbox": "Inbox",
     "tasks": "Tasks",
     "automations": "Automations",

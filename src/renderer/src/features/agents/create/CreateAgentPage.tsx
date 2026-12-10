@@ -27,6 +27,7 @@ import { CreatePreview } from './CreatePreview';
 import { CreateStepBody } from './CreateStepBody';
 import { CreateSuccess } from './CreateSuccess';
 import { useCreateAgent } from './use-create-agent';
+import { useCreationReactions } from './use-creation-reactions';
 import { useSkillSeeder } from './use-skill-seeder';
 
 export function CreateAgentPage() {
@@ -44,29 +45,35 @@ export function CreateAgentPage() {
   const [step, setStep] = useState<CreationStep>('start');
   const [visited, setVisited] = useState<Set<CreationStep>>(() => new Set(['start']));
   const [showErrors, setShowErrors] = useState(false);
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [fresh, setFresh] = useState(false);
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const [generating, setGenerating] = useState(false);
   const { create, created } = useCreateAgent();
   const seed = useSkillSeeder();
+  const { reaction, signal } = useCreationReactions(form);
 
   // Pre-fill from ?template= once the templates arrive (adjusting state during render).
   const templateParam = params.get('template');
-  if (templateParam && templateParam !== appliedTemplate && templates.data) {
+  const takenNames = (agents.data ?? []).map((agent) => agent.name);
+  if (templateParam && templateParam !== appliedTemplate && templates.data && agents.data) {
     const template = templates.data.find((item) => item.id === templateParam);
     setAppliedTemplate(templateParam);
     if (template) {
-      setForm((current) => applyTemplate(current, template, seed));
+      setForm((current) => applyTemplate(current, template, seed, takenNames));
       setStep('identity');
       setVisited(new Set(['start', 'identity']));
     }
   }
 
-  const takenNames = (agents.data ?? []).map((agent) => agent.name);
   const errors = showErrors ? validateStep(step, form, takenNames) : {};
   const index = creationSteps.indexOf(step);
 
-  const goTo = (next: CreationStep) => {
+  const goTo = (next: CreationStep, options: { fresh?: boolean } = {}) => {
     viewport.current?.scrollTo({ top: 0 });
+    setDirection(creationSteps.indexOf(next) < index ? -1 : 1);
+    setFresh(options.fresh ?? false);
     setShowErrors(false);
     setStep(next);
     setVisited((current) => new Set(current).add(next));
@@ -75,6 +82,7 @@ export function CreateAgentPage() {
   const next = () => {
     if (Object.keys(validateStep(step, form, takenNames)).length > 0) {
       setShowErrors(true);
+      signal('invalid');
       return;
     }
     if (step === 'review') {
@@ -82,8 +90,8 @@ export function CreateAgentPage() {
       if (invalid) return goTo(invalid);
       create(
         form,
-        takenNames,
         (agents.data ?? []).map((agent) => agent.id),
+        { saveAsTemplate },
       );
       return;
     }
@@ -121,8 +129,16 @@ export function CreateAgentPage() {
               onReplace={setForm}
               generating={generating}
               setGenerating={setGenerating}
-              onGenerated={() => goTo('identity')}
+              onGenerated={() => {
+                signal('generated');
+                goTo('identity', { fresh: true });
+              }}
+              onApplyTemplate={() => signal('generated')}
               onEditStep={goTo}
+              direction={direction}
+              fresh={fresh}
+              saveAsTemplate={saveAsTemplate}
+              onSaveAsTemplateChange={setSaveAsTemplate}
             />
             <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t border-line bg-canvas py-4">
               {index > 0 ? (
@@ -153,7 +169,7 @@ export function CreateAgentPage() {
               </Button>
             </div>
           </div>
-          <CreatePreview form={form} step={step} generating={generating} />
+          <CreatePreview form={form} generating={generating} reaction={reaction} />
         </div>
       </PageBody>
       {created ? <CreateSuccess agent={created} /> : null}
