@@ -532,8 +532,6 @@ the image proxy.
   `net.ssrf_blocked`, `net.blocked_scheme`, `net.timeout`, `net.too_large`, `env.secret_name`.
 - L00 §4.7 / views: `McpServer.env` shape from §5.3; `LinkPreview.image`/`favicon` become
   `koda-blob://` URLs; `form` block gains `secure?: boolean; formId?: string`.
-- L01 §3.6 HostBridge: `os.confirm { titleKey, detailKey, params }`, `os.clipboardWriteSecret
-  { value, clearAfterMs }`, `media.fetchImage`, `frames.resolve`, `vault.backend`.
 - L06: session event for a secure form request; run state `waiting_input` used while pending.
 - L08: `request_secret` tool; `acceptsSecretRefs` tool flag; all file tools call the §5.7 checker.
 - L09: sensitive-read tag for `.env*`; tainted runs disable auto-loading of allow-listed images.

@@ -108,9 +108,9 @@ Enabling or disabling memory is `agents.update { memoryEnabled }` (L10).
 
 | Tool | Input | Result | Risk class |
 | --- | --- | --- | --- |
-| `remember` | `{ title, content, kind, scope: 'agent'\|'workspace' = 'agent' }` | `{ id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate' }` | `write` |
-| `memory_search` | `{ query, limit≤10 = 5, kind?, scope? }` | `{ items: { id, title, content, kind, scope, updatedAt }[] }` | `read` |
-| `forget` | `{ id }` | `{ status: 'deleted'\|'pending_approval' }` | `delete` |
+| `remember` | `{ title, content, kind, scope: 'agent'\|'workspace' = 'agent' }` | `{ memory_id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate' }` | `write` |
+| `memory_search` | `{ query, limit = 8 (1–20), kind?, scope? }` | `{ items: { memory_id, title, content, kind, scope, updatedAt }[] }` | `read` |
+| `forget_memory` | `{ memory_id }` | `{ status: 'deleted'\|'pending_approval' }` | `delete` |
 
 Agents cannot pin, unpin or edit user-authored entries: pinned memory is injected into every
 future prompt, so only a person decides what is pinned.
@@ -162,7 +162,7 @@ retrieved, injected or counted in limits other than the pending cap.
 | Active workspace entries | 500 |
 | Pinned per agent / workspace | 20 / 20 |
 | Pending entries per agent | 50 (further proposals return `memory.limit_reached`) |
-| Agent writes (`remember` + `forget`) | 20 per run, 200 per agent per day |
+| Agent writes (`remember` + `forget_memory`) | 20 per run, 200 per agent per day |
 | Title / content | 120 / 4 000 chars |
 | Pinned memory in context | 2 000 tokens agent + 1 000 tokens workspace |
 | Recalled memory in context | 5 entries, ≤ 1 000 tokens |
@@ -199,7 +199,7 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
    memoryId, status: 'saved'|'updated'|'pending' }`. A pending write also shows the `decision`
    block and inbox item from L09.
 
-`forget` on an agent-authored entry of the agent's own scope deletes it (untainted) or asks
+`forget_memory` on an agent-authored entry of the agent's own scope deletes it (untainted) or asks
 (tainted). On a user-authored or workspace entry it always asks.
 
 ### 5.3 Writes by the user
@@ -381,7 +381,8 @@ applies meanwhile. Vectors are never compared across spaces.
   (status for display resolved at read time).
 - L07: placement and labelling of the pinned and recall blocks; budget numbers in §5.1; report
   dropped pinned entries.
-- L08: register `remember`, `memory_search`, `forget` with the risk classes in §3.3; hide them when
+- L08: drop `pinned` from the `remember` schema (agents cannot pin, §3.3); `remember` returns
+  `status` with `memory_id`; `forget_memory` is risk class `delete`; hide the three tools when
   `memoryEnabled` is false.
 - L09: approval kind `memory.write` (and `memory.delete`); apply the §5.2 decision table; expiry →
   reject.

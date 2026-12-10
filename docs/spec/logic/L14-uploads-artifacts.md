@@ -135,8 +135,9 @@ user's language and calls `sessions.send` on the agent's DM (L06); no artifact c
 
 ### 3.4 Tool semantics (schemas in L08)
 
-`create_artifact { path (relative to the output folder), content | fromBlob, type?, summary? }`
-writes the file atomically, then registers it (§5.6). File write/edit tools whose target is inside
+`create_artifact` (schema in L08: `title`, `type`, `path` relative to the output folder, `content`
+or `from_path`, `summary`) writes the file atomically, then registers it (§5.6); a declared `type`
+that contradicts the sniffed type is corrected to the sniffed one. File write/edit tools whose target is inside
 an output folder call the same registration. `read_attachment { messageId, ord, pages? }` returns
 text or page images of an attachment (§5.4).
 

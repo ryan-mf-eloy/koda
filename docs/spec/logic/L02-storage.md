@@ -340,7 +340,7 @@ columns other modules rely on.
 | `storage.rebuildProjections` | command | `{ which: ('fts'\|'vectors'\|'messages'\|'inbox'\|'usage')[] }` | `{ jobId }` | local-only | — |
 | `storage.clearCache` | command | `{ agentId?: string }` | `{ freedBytes }` | remote-allowed | — |
 | `jobs.watch` | stream | `{ jobId }` | `snapshot` frames of `{ status, progress, error? }`, then `end` | remote-allowed | `rpc.not_found` |
-| `blobs.resolve` | HostBridge (Core→main reply) | `{ id }` | `{ path, mime, size }` or not-found | internal | — |
+| `blobs.resolve` | HostBridge (main → Core) | `{ id }` | `{ path, mime, size }` or not-found | internal | — |
 
 `storage.export`, `storage.import`, `storage.deleteEverything` and `storage.restoreBackup` require
 `local-desktop`, a typed confirmation string, and a native confirmation dialog shown by main through
@@ -708,8 +708,6 @@ emitted once per day. `storage.clearCache { agentId }` deletes the `cache` categ
   `storage.blob_missing`, `storage.blob_corrupt`, `export.invalid_archive`,
   `import.newer_than_app`, `search.vector_unavailable`.
 - L00 §4.7: every mutable entity carries `rev`; commands that update accept `expectedRev`.
-- L01: HostBridge `os.pickSave` (save dialog) besides `os.pickFolder`/`os.pickFiles`.
-- L03: `koda-blob://` protocol in main using `blobs.resolve`.
 - L06: message FTS indexing on block close; `session_events` retention rule.
 - L10: `AgentStorage` computed from `storage_usage`; quota checks in file tools (L08) call
   `storage.assertQuota(agentId, bytes)`.

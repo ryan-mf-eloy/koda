@@ -106,7 +106,7 @@ The creation form's knowledge (L10 §5.2) calls the same paths inside `agents.cr
 
 | Tool | Input | Result | Risk |
 | --- | --- | --- | --- |
-| `knowledge_search` | `{ query, limit≤10 = 6, itemIds?: ID[] }` | `{ results: { ref: 'k<n>', itemId, title, headingPath, text, url? }[] }` | `read`, taints the run |
+| `knowledge_search` | `{ query, limit = 8 (1–20), item_ids?: ID[] }` | `{ snippets: { ref: 'k<n>', item_id, title, location, heading_path, text, score }[] }` | `read`, taints the run |
 
 ### 3.4 Streams
 
@@ -245,8 +245,8 @@ space is active. Each result gets a run-local `ref` (`k1`, `k2`, …) stable wit
 
 When `agents.knowledge_auto_inject = 1` (default) and the agent has at least one `indexed` item, at
 the start of each run the triggering message (≤ 512 tokens) is used as the query; results with
-fused score ≥ 0.02 (both lists) up to 4 chunks and 1 500 tokens are placed in the knowledge block
-(placement L07), each wrapped as untrusted content with its `ref`, title and heading path. The agent
+fused score ≥ 0.02 (both lists) up to L07's budget (6 chunks, 4 000 tokens, L07 §5.8) are placed in
+the turn context (section 13, L07), each wrapped as untrusted content with its `ref`, title and heading path. The agent
 is told it may cite `[k1]`. Injection is skipped when the run is a routine whose instruction has no
 text query.
 
@@ -272,7 +272,7 @@ consulted, not a claim about correctness.
 | Connector selection | 2 000 documents per item |
 | Chunks per agent / workspace | 100 000 / 500 000 |
 | `knowledge_search` calls | 20 per run |
-| Auto-injected context | 4 chunks, 1 500 tokens |
+| Auto-injected context | 6 chunks, 4 000 tokens (L07) |
 
 Limits hit during ingestion stop the item at the limit with warning `knowledge.truncated` (indexed
 docs stay usable). Ingestion also stops with `storage.limit_reached` when the agent's storage is
@@ -352,7 +352,7 @@ their entries; opening one of a removed item shows "removed".
 7. A link returning 304 updates `last_synced_at` and nothing else.
 8. Daily sync runs once per item per 24 h under a fake clock, and due items run after boot.
 9. `knowledge_search` for agent A never returns agent B's chunks.
-10. Auto-injection adds at most 4 chunks / 1 500 tokens and marks the run tainted; with the setting
+10. Auto-injection adds at most 6 chunks / 4 000 tokens and marks the run tainted; with the setting
     off, no chunks are injected and the run stays untainted.
 11. The final message of a run that used knowledge carries one `sources` block with at most 8
     distinct documents; with `[k2]` in the text, only `k2`'s document is listed.
@@ -374,9 +374,10 @@ their entries; opening one of a removed item shows "removed".
   defines one), repo clone cache location.
 - L03: SSRF-guarded fetcher API with conditional-request support; `koda://knowledge/` deep link.
 - L06: `sources` block entries gain `ref: string`; Core-appended blocks at run end.
-- L07: knowledge block placement, untrusted delimiters, 1 500-token budget, `[kN]` citation
-  instruction.
-- L08: register `knowledge_search` (taints the run).
+- L07: untrusted delimiters for section 13 snippets and the `[kN]` citation instruction.
+- L08: `knowledge_search` taints the run for **every** item kind, uploads and local folders
+  included (documents a person uploads often come from third parties); results carry `ref` and
+  `heading_path`.
 - L09: taint source `knowledge`.
 - L16: knowledge uses the Notion and Confluence MCP accounts and the GitHub native account; the
   `m5-verify` gate must also check the search and fetch tools §5.1 relies on; a git credential

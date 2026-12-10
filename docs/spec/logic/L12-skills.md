@@ -106,7 +106,7 @@ File bytes live in the blob store (L14 §5.1), referenced by `skill_versions.fil
 | Tool | Input | Result | Risk |
 | --- | --- | --- | --- |
 | `load_skill` | `{ name }` | `{ name, title, instructions, files: { path, sizeBytes, script }[] }` | `read` |
-| `read_skill_file` | `{ name, path }` | text (≤ 256 KB) or `skill.file_binary` | `read` |
+| `read_skill_file` | `{ name, file }` | text (≤ 256 KB) or `skill.file_binary` | `read` |
 | `skill_search` | `{ query, limit≤10 = 5 }` | `{ name, title, description, available }[]` | `read` |
 | `create_skill` | `{ name, title, description, instructions, tools?: ID[], files?: { path, text }[] }` | `{ id, status: 'created'\|'pending_approval' }` | `write` |
 | `revise_skill` | `{ name, note, title?, description?, instructions?, tools?, files? }` | `{ version, status }` | `write` |
@@ -186,10 +186,11 @@ skills stay listed in the UI with "Needs <tool>" and are left out of the prompt 
 
 ### 5.3 Progressive disclosure
 
-1. **Index** (always in context, placement by L07): one line per available effective skill,
-   `- <name>: <description>`, ordered own skills first, then global, then built-in, each by name.
-   Budget 3 000 tokens; past it, the remaining skills are deferred and the agent gets
-   `skill_search` plus a line saying how many more exist (`DeferredContext` `skills`, L07).
+1. **Index** (always in context, placement and budget by L07 §5.8): one line per available
+   effective skill, `- <name>: <description>`, ordered own skills first, then global, then
+   built-in, each by name. Past L07's budget (4 000 tokens or 3 % of the window) the index keeps the
+   30 skills the agent used most recently, the rest are deferred, and the agent gets `skill_search`
+   (`DeferredContext` `skills`).
 2. **Load:** `load_skill` returns the instructions and the file list. Loaded instructions stay in the
    session's history like any tool result (compaction rules in L07).
 3. **Files:** `read_skill_file` returns one file. Scripts are run only through the shell tool (L08)
@@ -346,7 +347,7 @@ the library original to that agent's `disabledSkills` in the same transaction.
    chars, fails import with `import.invalid`.
 2. Name rules: a global name equal to any agent skill name is `skill.name_taken`; two agents may own
    the same name.
-3. The prompt index lists only available effective skills, own first, and defers past 3 000 tokens
+3. The prompt index lists only available effective skills, own first, and defers past L07's budget
    with `skill_search` offered.
 4. A skill whose required integration grant is `off` is excluded from the index and reported with
    `missingTools`.
@@ -377,9 +378,9 @@ the library original to that agent's `disabledSkills` in the same transaction.
 - L05: the working root per runtime and the skill directory each CLI reads (confirmed by the M6
   spike); hook to call materialisation at session start and cleanup at end.
 - L06: `session.started` / `session.ended` events with `runtime` and working root.
-- L07: index placement, the 3 000-token budget and `DeferredContext` for skills.
-- L08: register `load_skill`, `read_skill_file`, `skill_search`, `create_skill`, `revise_skill`;
-  shell tool refuses to run files from an untrusted skill's folder.
+- L07: index placement and budget (§5.8) as referenced; `DeferredContext` for skills.
+- L08: add `skill_search` and a required `note` on `revise_skill`; `create_skill` returns `status`;
+  the shell tool refuses to run files from an untrusted skill's folder.
 - L09: approval kind `skill.write` with the proposed version as payload; §5.5 table.
 - L14: blob refs with `owner_type = 'skill_version'`; artifact reconciliation ignores
   `.claude/` and `.agents/` under output folders.
