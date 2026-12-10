@@ -105,6 +105,25 @@ describe('activity engine', () => {
     engine.stop();
   });
 
+  it('lets an agent rest after someone else leaves it resting, then resumes its rounds', () => {
+    const { engine, live, log } = setup();
+    engine.start();
+    vi.advanceTimersByTime(600);
+    live.set('rune', { mood: 'speaking', activity: null });
+    vi.advanceTimersByTime(1_000);
+    // The chat finishes: success, which the engine may take over from without a jump.
+    const done: AgentLive = { mood: 'success', activity: null };
+    live.set('rune', done);
+    const before = log.length;
+    vi.advanceTimersByTime(1_000);
+    expect(live.get('rune')).toBe(done);
+    expect(log.length).toBe(before);
+    // After a rest the next round starts.
+    vi.advanceTimersByTime(5_000);
+    expect(live.get('rune')?.mood).toBe('thinking');
+    engine.stop();
+  });
+
   it('schedules nothing while the document is hidden', () => {
     const { engine, log } = setup();
     engine.setHidden(true);

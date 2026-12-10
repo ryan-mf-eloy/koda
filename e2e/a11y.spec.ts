@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { routes } from './routes';
 
 /** @axe-core/playwright types `page` against its own Playwright copy; the runtime object is the same. */

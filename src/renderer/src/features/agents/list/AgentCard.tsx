@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import type { Agent, AgentMood } from '@/domain';
 import { StatusDot, Tooltip } from '@/design-system/primitives';
 import { Mascot, mascotPalette } from '@/design-system/mascots';
+import { useAgentLive } from '@/shared/agents';
 import { cn } from '@/shared/lib/cn';
 import { moodTone } from '../lib/moods';
 import { AgentModelIcon } from '../common/AgentModelIcon';
@@ -23,11 +24,12 @@ const wakeOnHover: AgentMood[] = ['idle', 'sleeping', 'success'];
 export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) {
   const { t } = useTranslation('agents');
   const [hovered, setHovered] = useState(false);
+  const live = useAgentLive(agent).mood;
   const mood: AgentMood = paused
     ? 'sleeping'
-    : hovered && wakeOnHover.includes(agent.mood)
+    : hovered && wakeOnHover.includes(live)
       ? 'idle'
-      : agent.mood;
+      : live;
   const palette = mascotPalette(agent.mascot.hue);
 
   return (
@@ -61,9 +63,9 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
               ·
             </span>
             <span className="flex min-w-8 shrink-[2] items-center gap-1.5">
-              <StatusDot tone={paused ? 'neutral' : moodTone[agent.mood]} className="shrink-0" />
+              <StatusDot tone={paused ? 'neutral' : moodTone[live]} className="shrink-0" />
               <span className="truncate">
-                {paused ? t('list.paused') : t(`common:mood.${agent.mood}`)}
+                {paused ? t('list.paused') : t(`common:mood.${live}`)}
               </span>
             </span>
           </span>

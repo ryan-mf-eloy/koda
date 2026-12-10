@@ -40,13 +40,17 @@ export interface ActivityTiming {
   retry: number;
 }
 
+/**
+ * Calm on purpose: a sidebar of agents should feel alive at a glance, never busy. Steps are long
+ * enough that a change reads as news, and agents rest between rounds.
+ */
 export const defaultTiming: ActivityTiming = {
-  step: [3200, 6400],
-  speak: [2400, 4200],
-  success: 4000,
-  rest: [6000, 14000],
-  wake: [14000, 28000],
-  wakeChance: 0.6,
+  step: [4500, 8500],
+  speak: [2600, 4000],
+  success: 3200,
+  rest: [12000, 24000],
+  wake: [20000, 40000],
+  wakeChance: 0.5,
   retry: 3000,
 };
 
@@ -69,6 +73,8 @@ export interface ActivityEngine {
 /** Moods the simulator plays itself. Agents stored in any other mood are left alone. */
 const RESIDENT: ReadonlySet<AgentMood> = new Set(['thinking', 'working', 'speaking']);
 const VISITOR: ReadonlySet<AgentMood> = new Set(['idle', 'success']);
+/** Live states another source may leave behind that the engine can take over from. */
+const RESTING: ReadonlySet<AgentMood> = new Set(['idle', 'success']);
 
 interface Track {
   agent: SimAgent;
@@ -81,6 +87,8 @@ interface Track {
   /** Next working line for this agent. */
   cursor: number;
   timer: ReturnType<typeof setTimeout> | undefined;
+  /** Someone else drove the agent since the engine last looked. */
+  blocked: boolean;
 }
 
 export function createActivityEngine({
@@ -105,6 +113,7 @@ export function createActivityEngine({
       written: undefined,
       cursor: Math.floor(random() * 3),
       timer: undefined,
+      blocked: false,
     });
   }
 
@@ -112,10 +121,13 @@ export function createActivityEngine({
   let running = false;
   let wakeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** Free means nobody else holds the agent's live state right now. */
+  /**
+   * Free means nobody else is driving the agent right now: no live state, the engine's own, or a
+   * resting one someone else left behind (the chat settles an agent to `success`, then idle).
+   */
   const free = (track: Track) => {
     const current = port.get(track.agent.id);
-    return current === undefined || current === track.written;
+    return current === undefined || current === track.written || RESTING.has(current.mood);
   };
 
   const write = (track: Track, live: AgentLive | null) => {
@@ -173,8 +185,19 @@ export function createActivityEngine({
       // The chat (or anything else) is driving this agent: drop the round and look again later.
       track.plan = [];
       track.written = undefined;
+      track.blocked = true;
       if (track.resident) later(track, timing.retry, () => advance(track));
       return;
+    }
+    if (track.blocked) {
+      track.blocked = false;
+      // The other source left the agent resting: let it rest before the next round, so a
+      // finished reply is not followed at once by more work. Cleared entries resume right away.
+      if (track.resident && port.get(track.agent.id) !== undefined) {
+        track.plan = [];
+        later(track, jitter(timing.rest), () => advance(track));
+        return;
+      }
     }
     if (track.plan.length === 0) {
       if (!track.resident) return;

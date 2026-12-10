@@ -61,10 +61,11 @@ export function useStatusModel() {
     const list = [...fromTasks, ...fromInbox];
     if (list.length) return list;
     return agents
-      .filter((agent) => resolveAgentLive(agent, agentLive[agent.id]).mood === 'waiting')
-      .map((agent) => ({
+      .map((agent) => ({ agent, now: resolveAgentLive(agent, agentLive[agent.id]) }))
+      .filter(({ now }) => now.mood === 'waiting')
+      .map(({ agent, now }) => ({
         id: agent.id,
-        title: agent.activity ?? agent.name,
+        title: now.activity ?? agent.name,
         detail: agent.name,
         href: `/chat/dm-${agent.id}`,
         agent,

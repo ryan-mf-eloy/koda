@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyValue, Meter } from '@/design-system/primitives';
 import { Mascot, mascotPalette } from '@/design-system/mascots';
 import { services, useResource } from '@/services';
+import { useLiveMood } from '@/shared/agents';
 import { formatBytes, formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
 import { AgentModelIcon } from '../common/AgentModelIcon';
@@ -10,6 +11,8 @@ import { AgentModelIcon } from '../common/AgentModelIcon';
 export function EditorPreviewPanel() {
   const { t, i18n } = useTranslation('agents');
   const draft = useDraft((state) => state.draft);
+  const originalId = useDraft((state) => state.original.id);
+  const mood = useLiveMood(originalId, draft.mood);
   const models = useResource(() => services.providers.models(), []);
   const model = models.data?.find((item) => item.id === draft.modelId);
   const palette = mascotPalette(draft.mascot.hue);
@@ -25,7 +28,7 @@ export function EditorPreviewPanel() {
             background: `radial-gradient(circle at 50% 55%, ${palette.soft}, transparent 70%)`,
           }}
         >
-          <Mascot spec={draft.mascot} mood={draft.mood} size="2xl" label={draft.name} />
+          <Mascot spec={draft.mascot} mood={mood} size="2xl" label={draft.name} />
         </div>
         <div className="flex min-w-0 flex-col items-center gap-0.5 text-center">
           <span className="max-w-full truncate text-base font-medium">{draft.name}</span>

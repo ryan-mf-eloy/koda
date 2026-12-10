@@ -272,8 +272,6 @@
     "descriptionPlaceholder": "Breaks big asks into tasks and keeps you posted.",
     "descriptionHint": "One sentence. Shown on cards and when someone mentions the agent.",
     "look": "Look",
-    "moodPreview": "Preview a mood",
-    "moodPreviewHint": "Preview only. The real mood follows what the agent is doing.",
     "surprise": "Surprise me"
   },
   "instructions": {

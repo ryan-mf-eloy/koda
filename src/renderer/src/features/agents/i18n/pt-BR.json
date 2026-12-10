@@ -272,8 +272,6 @@
     "descriptionPlaceholder": "Quebra pedidos grandes em tarefas e mantém você informado.",
     "descriptionHint": "Uma frase. Aparece nos cards e quando alguém menciona o agente.",
     "look": "Visual",
-    "moodPreview": "Ver um humor",
-    "moodPreviewHint": "Só uma prévia. O humor real acompanha o que o agente está fazendo.",
     "surprise": "Me surpreenda"
   },
   "instructions": {

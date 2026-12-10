@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Agent, AgentMood } from '@/domain';
+import type { AgentMood } from '@/domain';
+import { isBusyMood, resolveAgentLive, useAgentLiveStore } from '@/shared/agents';
 import { Skeleton, Stat } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
 import { formatCost, formatTokens } from '@/shared/lib/format';
@@ -8,12 +9,12 @@ import { useAgentList } from '../store/use-agents';
 import { PanelSection } from '../home/PanelSection';
 
 const attention: AgentMood[] = ['waiting', 'error'];
-const busy: AgentMood[] = ['working', 'thinking', 'speaking'];
 
 /** Right panel on /agents: who needs you, who is busy, and this week's spend. */
 export function TeamPanel() {
   const { t, i18n } = useTranslation('agents');
   const agents = useAgentList();
+  const live = useAgentLiveStore((state) => state.live);
   if (agents.status !== 'ready') {
     return (
       <div className="flex flex-col gap-3 p-3">
@@ -25,12 +26,14 @@ export function TeamPanel() {
   const list = agents.data;
   const tokens = list.reduce((sum, agent) => sum + (agent.stats?.tokensThisWeek ?? 0), 0);
   const cost = list.reduce((sum, agent) => sum + (agent.stats?.costThisWeekUsd ?? 0), 0);
-  const groups: { id: string; agents: Agent[] }[] = [
-    { id: 'attention', agents: list.filter((agent) => attention.includes(agent.mood)) },
-    { id: 'busy', agents: list.filter((agent) => busy.includes(agent.mood)) },
+  // Group by what each agent is doing now, not by its stored record.
+  const now = list.map((agent) => ({ agent, ...resolveAgentLive(agent, live[agent.id]) }));
+  const groups: { id: string; agents: typeof now }[] = [
+    { id: 'attention', agents: now.filter((entry) => attention.includes(entry.mood)) },
+    { id: 'busy', agents: now.filter((entry) => isBusyMood(entry.mood)) },
     {
       id: 'resting',
-      agents: list.filter((agent) => ![...attention, ...busy].includes(agent.mood)),
+      agents: now.filter((entry) => !attention.includes(entry.mood) && !isBusyMood(entry.mood)),
     },
   ];
 
@@ -57,7 +60,7 @@ export function TeamPanel() {
             count={group.agents.length}
           >
             <ul className="flex flex-col">
-              {group.agents.map((agent) => (
+              {group.agents.map(({ agent, mood, activity }) => (
                 <li key={agent.id}>
                   <Link
                     to={`/agents/${agent.id}`}
@@ -67,7 +70,7 @@ export function TeamPanel() {
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-sm">{agent.name}</span>
                       <span className="truncate text-xs text-fg-muted">
-                        {agent.activity ?? t(`common:mood.${agent.mood}`)}
+                        {activity ?? t(`common:mood.${mood}`)}
                       </span>
                     </span>
                   </Link>

@@ -12,6 +12,7 @@ import {
   toast,
 } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
+import { useAgentLive } from '@/shared/agents';
 import { agentToTemplate } from '../lib/creation';
 import { moodTone } from '../lib/moods';
 import { ownSkills } from '../lib/skills';
@@ -39,6 +40,8 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
   const create = useAgentsStore((state) => state.create);
   const paused = useAgentsStore((state) => state.paused.includes(original.id));
   const togglePaused = useAgentsStore((state) => state.togglePaused);
+  // What the agent is doing now (by its saved id), with the draft's record as the fallback.
+  const live = useAgentLive({ ...draft, id: original.id });
   const [deleting, setDeleting] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const library = useSkillLibrary();
@@ -77,7 +80,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
         aria-label={t('editor.editLook')}
         className="rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <Mascot spec={draft.mascot} mood={paused ? 'sleeping' : draft.mood} size={56} />
+        <Mascot spec={draft.mascot} mood={paused ? 'sleeping' : live.mood} size={56} />
       </button>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-baseline gap-2">
@@ -86,12 +89,12 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
         </div>
         <p className="flex min-w-0 items-center gap-1.5 text-sm text-fg-secondary">
           <StatusDot
-            tone={paused ? 'neutral' : moodTone[draft.mood]}
-            label={paused ? t('list.paused') : t(`common:mood.${draft.mood}`)}
+            tone={paused ? 'neutral' : moodTone[live.mood]}
+            label={paused ? t('list.paused') : t(`common:mood.${live.mood}`)}
             className="shrink-0"
           />
           <span className="truncate">
-            {paused ? t('list.paused') : (draft.activity ?? t(`common:mood.${draft.mood}`))}
+            {paused ? t('list.paused') : (live.activity ?? t(`common:mood.${live.mood}`))}
           </span>
         </p>
       </div>
