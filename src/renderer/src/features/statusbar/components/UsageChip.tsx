@@ -9,6 +9,7 @@ import type { UsageLevel } from '../lib/overflow';
 import { byTightest, CRITICAL_AT, displayRatio, usageTone, WARN_AT } from '../lib/usage';
 import { StatusItem } from './StatusItem';
 import { UsagePopover } from './UsagePopover';
+import { useUsageLabel } from '@/features/providers';
 
 export interface UsageChipProps {
   provider: Provider;
@@ -21,6 +22,7 @@ const percent = (value: number) => `${Math.round(value)}%`;
 /** `[glyph] [mini bar] 42% 2h 48m · 59% 4d 6h` for one provider. */
 export function UsageChip({ provider, level, measure }: UsageChipProps) {
   const { t } = useTranslation('statusbar');
+  const usageLabel = useUsageLabel();
   const mode = usePreferences((state) => state.usageDisplay);
   const compact = usePreferences((state) => state.statusBarDetail === 'compact');
   const sorted = byTightest(provider.usage);
@@ -33,7 +35,7 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
       measure={measure}
       tone={tone}
       label={`${t('usage.chip', { provider: provider.name })}: ${windows
-        .map((w) => `${w.label} ${formatPercent(displayRatio(w.used, mode))}`)
+        .map((w) => `${usageLabel(w)} ${formatPercent(displayRatio(w.used, mode))}`)
         .join(', ')}`}
       popover={<UsagePopover provider={provider} />}
     >

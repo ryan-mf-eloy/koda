@@ -50,7 +50,14 @@ export function FileRow({
           {name}
         </span>
         {depth === undefined && dir ? (
-          <span className="min-w-0 truncate text-xs text-fg-muted">{dir}</span>
+          <span
+            className={cn(
+              'min-w-0 truncate text-xs',
+              selected ? 'text-fg-secondary' : 'text-fg-muted',
+            )}
+          >
+            {dir}
+          </span>
         ) : null}
       </button>
       <span className="relative z-10 hidden items-center group-focus-within:flex group-hover:flex">

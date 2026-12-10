@@ -50,7 +50,7 @@ export function PageHeader({
             <span className="shrink-0 text-sm text-fg-muted tabular">{count}</span>
           ) : null}
           {description ? (
-            <p className="ml-1 hidden min-w-0 truncate text-sm text-fg-muted md:block">
+            <p className="ml-1 hidden min-w-0 shrink-99 truncate text-sm text-fg-muted md:block">
               {description}
             </p>
           ) : null}

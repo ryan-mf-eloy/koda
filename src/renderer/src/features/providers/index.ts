@@ -31,3 +31,5 @@ export const providersFeature: FeatureManifest = {
     },
   ],
 };
+
+export { useUsageLabel } from './lib/use-usage-label';

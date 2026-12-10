@@ -14,6 +14,7 @@ import {
 } from '../lib/usage';
 import { PopoverSection } from './PopoverSection';
 import { StatusItem } from './StatusItem';
+import { useUsageLabel } from '@/features/providers';
 
 export interface UsageOverflowProps {
   providers: Provider[];
@@ -23,6 +24,7 @@ export interface UsageOverflowProps {
 /** "+N" chip collecting providers that no longer fit, with a compact list in its popover. */
 export function UsageOverflow({ providers, measure }: UsageOverflowProps) {
   const { t } = useTranslation('statusbar');
+  const usageLabel = useUsageLabel();
   const mode = usePreferences((state) => state.usageDisplay);
   const tone = worstTone(providers.map((p) => usageTone(tightestWindow(p.usage)?.used ?? 0)));
 
@@ -44,7 +46,7 @@ export function UsageOverflow({ providers, measure }: UsageOverflowProps) {
                 <div className="flex items-center gap-2 text-xs">
                   <ProviderIcon brand={provider.brand} size={14} label={null} />
                   <span className="font-medium text-fg">{provider.name}</span>
-                  <span className="text-fg-muted">{window.label}</span>
+                  <span className="text-fg-muted">{usageLabel(window)}</span>
                   <span className="ml-auto text-fg-secondary tabular">
                     {formatPercent(displayRatio(window.used, mode))} ·{' '}
                     {formatDuration(window.resetsInSeconds - (window.resetsInSeconds % 60))}

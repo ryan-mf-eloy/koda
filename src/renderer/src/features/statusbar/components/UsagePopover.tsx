@@ -17,6 +17,7 @@ import { formatDuration, formatPercent } from '@/shared/lib/format';
 import { usePreferences } from '@/shared/preferences';
 import { byTightest, CRITICAL_AT, displayRatio, usageTone, WARN_AT } from '../lib/usage';
 import { PopoverSection } from './PopoverSection';
+import { useUsageLabel } from '@/features/providers';
 
 export interface UsagePopoverProps {
   provider: Provider;
@@ -25,6 +26,7 @@ export interface UsagePopoverProps {
 /** Provider name and plan, then each usage window as a full-width meter, tightest first. */
 export function UsagePopover({ provider }: UsagePopoverProps) {
   const { t } = useTranslation('statusbar');
+  const usageLabel = useUsageLabel();
   const navigate = useNavigate();
   const mode = usePreferences((state) => state.usageDisplay);
   const setPreferences = usePreferences((state) => state.set);
@@ -99,7 +101,7 @@ export function UsagePopover({ provider }: UsagePopoverProps) {
         return (
           <div key={window.id} className="flex flex-col gap-1.5">
             <div className="flex items-baseline gap-2 text-xs">
-              <span className="font-medium text-fg">{window.label}</span>
+              <span className="font-medium text-fg">{usageLabel(window)}</span>
               <span
                 className={cn(
                   'tabular',
@@ -123,7 +125,7 @@ export function UsagePopover({ provider }: UsagePopoverProps) {
               warnAt={WARN_AT}
               criticalAt={CRITICAL_AT}
               size="md"
-              aria-label={window.label}
+              aria-label={usageLabel(window)}
               valueText={formatPercent(window.used)}
             />
           </div>
