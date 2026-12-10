@@ -11,7 +11,7 @@ import {
 } from './materials';
 
 /** Hats are drawn for a 40-unit-wide head with the brim centre at the origin. */
-const headScale = ({ anchors }: AccessoryProps) => anchors.head.width / 40;
+const headScale = ({ anchors }: AccessoryProps) => anchors.head.width / 30;
 
 export function Cap(props: AccessoryProps) {
   const { anchors, fabric, id, simple } = props;

@@ -101,7 +101,7 @@ function fringePath(
     // Tip halfway to the next point, pushed out along the averaged normal.
     const ax = (nx + mx) / 2;
     const ay = (ny + my) / 2;
-    const lean = (random() - 0.5) * 1.6 + offset;
+    const lean = (random() - 0.5) * 1.2 + offset;
     const tx = (p[0] + q[0]) / 2 + ax * len - ay * lean;
     const ty = (p[1] + q[1]) / 2 + ay * len + ax * lean + len * 0.18;
     const cx = base[0] + ax * len * 0.55;
@@ -127,7 +127,7 @@ function strandPath(def: MascotShapeDef, random: () => number, count: number): s
     let dx = Math.cos(theta) * out + (random() - 0.5) * 0.9;
     let dy = Math.sin(theta) * out + 0.55 + (random() - 0.5) * 0.9;
     const d = Math.hypot(dx, dy) || 1;
-    const len = 1.8 + random() * 2.4;
+    const len = 1.4 + random() * 1.8;
     dx = (dx / d) * len;
     dy = (dy / d) * len;
     parts.push(`M${r1(x)} ${r1(y)}l${r1(dx)} ${r1(dy)}`);
@@ -224,13 +224,13 @@ export function furGeometry(shape: MascotShape, seed: string): FurGeometry {
   if (cached) return cached;
   const def = shapeDefs[shape] ?? shapeDefs.circle;
   const random = seededRandom(`${seed}:fur`);
-  const fine = outline(def, 150);
-  const coarse = outline(def, 118);
+  const fine = outline(def, 210);
+  const coarse = outline(def, 170);
   const fur: FurGeometry = {
-    back: fringePath(coarse, random, { length: [2.6, 4.6], inset: 2, offset: 0.4 }),
-    front: fringePath(fine, random, { length: [1.4, 3.2], inset: 2.2, offset: -0.3 }),
-    dark: strandPath(def, random, 420),
-    light: strandPath(def, random, 380),
+    back: fringePath(coarse, random, { length: [1.8, 3.4], inset: 2, offset: 0.4 }),
+    front: fringePath(fine, random, { length: [1, 2.3], inset: 2.2, offset: -0.3 }),
+    dark: strandPath(def, random, 650),
+    light: strandPath(def, random, 560),
   };
   if (furCache.size > 200) furCache.clear();
   furCache.set(key, fur);

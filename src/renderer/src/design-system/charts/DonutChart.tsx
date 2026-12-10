@@ -48,11 +48,12 @@ export function DonutChart({
   const visible = segments.filter((s) => s.value > 0).length;
   const gap = visible > 1 ? GAP / radius : 0;
 
-  let cursor = 0;
+  const sweeps = segments.map((s) =>
+    total > 0 ? (Math.max(0, s.value) / total) * Math.PI * 2 : 0,
+  );
   const arcs = segments.map((segment, index) => {
-    const sweep = total > 0 ? (Math.max(0, segment.value) / total) * Math.PI * 2 : 0;
-    const start = cursor;
-    cursor += sweep;
+    const sweep = sweeps[index]!;
+    const start = sweeps.slice(0, index).reduce((sum, value) => sum + value, 0);
     const color = seriesColor({ name: segment.label, values: [], color: segment.color }, index);
     // Keep tiny segments visible as a sliver instead of letting the gap swallow them.
     const room = Math.max(sweep > 0 ? 0.01 : 0, sweep - gap);
