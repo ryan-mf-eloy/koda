@@ -56,15 +56,26 @@ describe('icons', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.some((id) => id.startsWith('lobe-icons-'))).toBe(false);
   });
-  it('draws OneDrive and SharePoint as named monograms (no packaged logo)', () => {
-    const { getByRole } = render(
+  it('draws the original multicolour logo by default and the single-colour mark on request', () => {
+    const { getByRole, rerender } = render(<BrandIcon brand="onedrive" />);
+    const original = getByRole('img', { name: 'OneDrive' });
+    expect(original.querySelector('text')).toBeNull();
+    expect(original.innerHTML).toMatch(/fill="#/);
+    rerender(<BrandIcon brand="onedrive" color={false} />);
+    const mono = getByRole('img', { name: 'OneDrive' });
+    expect(mono.getAttribute('fill')).toBe('currentColor');
+    expect(mono.querySelectorAll('path')).toHaveLength(1);
+  });
+  it('keeps ids of two instances of the same logo apart', () => {
+    const { container } = render(
       <>
-        <BrandIcon brand="onedrive" />
+        <BrandIcon brand="sharepoint" />
         <BrandIcon brand="sharepoint" />
       </>,
     );
-    expect(getByRole('img', { name: 'OneDrive' }).querySelector('text')?.textContent).toBe('O');
-    expect(getByRole('img', { name: 'SharePoint' }).querySelector('text')?.textContent).toBe('S');
+    const ids = [...container.querySelectorAll('[id]')].map((node) => node.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
   });
   it('names MCP servers', () => {
     expect(brandLabel('mcp-playwright')).toBe('MCP playwright');

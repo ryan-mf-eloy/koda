@@ -58,7 +58,8 @@ import {
 import type { ProviderBrand } from '@/domain';
 import { lobe } from './art/lobe';
 import { fromPath, type LogoArt } from './art/parse';
-import { excel, powerpoint, word } from './art/office';
+import { excel, onedrive, powerpoint, sharepoint, word } from './art/office';
+import { originals } from './art/originals';
 import { slack, slackColor, slackHex } from './art/slack';
 import type { IntegrationBrand, ModelFamily } from './labels';
 
@@ -118,8 +119,7 @@ export const modelMarks: Record<ModelFamily, BrandMark> = {
   mistral: logo(lobe.mistral, lobe.mistralColor, hex(siMistralai)),
 };
 
-/** Integrations. Slack is in neither package, so its mark is vendored in `art/slack`. */
-export const integrationMarks: Partial<Record<IntegrationBrand, BrandMark>> = {
+const monoIntegrationMarks: Partial<Record<IntegrationBrand, BrandMark>> = {
   github: simple(siGithub),
   gitlab: simple(siGitlab),
   linear: simple(siLinear),
@@ -166,9 +166,22 @@ export const integrationMarks: Partial<Record<IntegrationBrand, BrandMark>> = {
   excel: logo(excel.art, undefined, excel.hex),
   word: logo(word.art, undefined, word.hex),
   powerpoint: logo(powerpoint.art, undefined, powerpoint.hex),
+  onedrive: logo(onedrive.art, undefined, onedrive.hex),
+  sharepoint: logo(sharepoint.art, undefined, sharepoint.hex),
   mcp: simple(siModelcontextprotocol),
   webhook: { kind: 'interface', Icon: Webhook },
 };
+
+/**
+ * Integrations. The single-path mark is the monochrome form; where `art/originals` has the
+ * vendor's own multicolour logo, that is what `color` draws. Slack is vendored in `art/slack`.
+ */
+export const integrationMarks: Partial<Record<IntegrationBrand, BrandMark>> = Object.fromEntries(
+  Object.entries(monoIntegrationMarks).map(([key, mark]) => {
+    const original = (originals as Record<string, LogoArt>)[key];
+    return [key, original && mark.kind === 'logo' ? { ...mark, color: original } : mark];
+  }),
+);
 
 /**
  * Chart colour per provider when its own mark is monochrome but the company publishes a colour
