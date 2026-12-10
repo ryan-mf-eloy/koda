@@ -35,8 +35,8 @@
   /* Text */
   --fg: #f2f2f3;
   --fg-secondary: #b6b6bb;
-  --fg-muted: #8b8b92;
-  --fg-faint: #5e5e66;
+  --fg-muted: #96969d;
+  --fg-faint: #7d7d85;
 
   /* Lines */
   --line: rgb(255 255 255 / 0.07);
@@ -87,8 +87,8 @@
 
   --fg: #111113;
   --fg-secondary: #45454b;
-  --fg-muted: #6b6b73;
-  --fg-faint: #9b9ba3;
+  --fg-muted: #5c5c64;
+  --fg-faint: #6f6f77;
 
   --line: rgb(0 0 0 / 0.08);
   --line-strong: rgb(0 0 0 / 0.14);
@@ -98,10 +98,10 @@
   --accent-hover: #2a2a2e;
   --accent-fg: #ffffff;
 
-  --success: #16a34a;
+  --success: #117a37;
   --warning: #8f5f00;
-  --danger: #dc2f33;
-  --info: #1f6feb;
+  --danger: #c0262a;
+  --info: #1a5fd0;
   --ai: #7c4ddb;
 
   --diff-add-bg: rgb(22 163 74 / 0.1);
