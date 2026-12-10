@@ -1,5 +1,8 @@
 {
-  "app": { "name": "Koda", "tagline": "Your team of AI agents" },
+  "app": {
+    "name": "Koda",
+    "tagline": "Your team of AI agents"
+  },
   "actions": {
     "save": "Save",
     "cancel": "Cancel",
@@ -71,6 +74,53 @@
     "waiting": "Needs you",
     "sleeping": "Asleep"
   },
+  "mascot": {
+    "shape": "Shape",
+    "color": "Color",
+    "accessory": "Accessory",
+    "surprise": "Surprise me",
+    "loading": "Loading…",
+    "shapes": {
+      "circle": "Circle",
+      "square": "Square",
+      "diamond": "Diamond",
+      "cloud": "Cloud",
+      "drop": "Drop",
+      "capsule": "Capsule",
+      "star": "Star",
+      "bean": "Bean"
+    },
+    "hues": {
+      "coral": "Coral",
+      "tangerine": "Tangerine",
+      "honey": "Honey",
+      "moss": "Moss",
+      "mint": "Mint",
+      "lagoon": "Lagoon",
+      "sky": "Sky",
+      "iris": "Iris",
+      "orchid": "Orchid",
+      "cocoa": "Cocoa",
+      "fog": "Fog"
+    },
+    "accessories": {
+      "none": "None",
+      "cap": "Cap",
+      "beanie": "Beanie",
+      "tophat": "Top hat",
+      "crown": "Crown",
+      "tuft": "Hair tuft",
+      "headphones": "Headphones",
+      "glasses": "Glasses",
+      "sunglasses": "Sunglasses",
+      "monocle": "Monocle",
+      "moustache": "Moustache",
+      "cigar": "Cigar",
+      "earring": "Earring",
+      "bowtie": "Bow tie",
+      "scarf": "Scarf"
+    }
+  },
   "status": {
     "connected": "Connected",
     "disconnected": "Not connected",
@@ -87,14 +137,23 @@
     "enabled": "Enabled",
     "disabled": "Disabled"
   },
-  "effort": { "low": "Low", "medium": "Medium", "high": "High", "max": "Max" },
+  "effort": {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "max": "Max"
+  },
   "permission": {
     "ask": "Ask first",
     "auto-edit": "Auto-edit",
     "full-access": "Full access",
     "plan": "Plan only"
   },
-  "time": { "now": "now", "today": "Today", "yesterday": "Yesterday" },
+  "time": {
+    "now": "now",
+    "today": "Today",
+    "yesterday": "Yesterday"
+  },
   "state": {
     "loading": "Loading…",
     "empty": "Nothing here yet",

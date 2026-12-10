@@ -116,7 +116,9 @@ export function DonutChart({
       >
         {active ? (
           <>
-            <span className={cn('font-semibold text-fg tabular', size >= 120 ? 'text-lg' : 'text-sm')}>
+            <span
+              className={cn('font-semibold text-fg tabular', size >= 120 ? 'text-lg' : 'text-sm')}
+            >
               {formatValue(active.value)}
             </span>
             <span className="max-w-full truncate text-xs text-fg-muted">

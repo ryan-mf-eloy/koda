@@ -37,11 +37,13 @@ describe('icons', () => {
         <ProviderIcon brand="anthropic" />
         <ModelIcon model="gemini-3.5-pro" />
         <BrandIcon brand="slack" />
+        <BrandIcon brand="internal-api" />
       </>,
     );
     expect(getByRole('img', { name: 'Anthropic' })).toBeInTheDocument();
     expect(getByRole('img', { name: 'Gemini' })).toBeInTheDocument();
-    expect(getByRole('img', { name: 'Slack' }).querySelector('text')?.textContent).toBe('S');
+    expect(getByRole('img', { name: 'Slack' }).querySelector('path')).not.toBeNull();
+    expect(getByRole('img', { name: 'Internal Api' }).querySelector('text')?.textContent).toBe('I');
   });
   it('gives each coloured instance its own gradient ids', () => {
     const { container } = render(

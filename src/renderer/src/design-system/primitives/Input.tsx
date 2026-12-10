@@ -87,9 +87,7 @@ export function Input({
         containerClassName,
       )}
     >
-      {leading ? (
-        <span className="flex shrink-0 items-center text-fg-muted">{leading}</span>
-      ) : null}
+      {leading ? <span className="flex shrink-0 items-center text-fg-muted">{leading}</span> : null}
       <input
         id={id ?? field?.id}
         aria-invalid={isInvalid || undefined}
@@ -101,9 +99,7 @@ export function Input({
         {...props}
       />
       {trailing ? (
-        <span className="flex shrink-0 items-center gap-1 text-fg-muted">
-          {trailing}
-        </span>
+        <span className="flex shrink-0 items-center gap-1 text-fg-muted">{trailing}</span>
       ) : null}
     </div>
   );

@@ -341,3 +341,59 @@
     transform: rotate(7deg);
   }
 }
+
+/* ---- AgentAvatar status dots ---- */
+.km-dot-think {
+  animation: km-dot-fade 1.6s var(--ease-in-out) infinite;
+}
+.km-dot-work {
+  animation: km-dot-wave 0.96s var(--ease-in-out) infinite;
+}
+.km-dot-talk {
+  animation: km-dot-hop 0.8s var(--ease-in-out) infinite;
+}
+
+@keyframes km-dot-fade {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes km-dot-wave {
+  0%,
+  100% {
+    transform: scale(0.7);
+    opacity: 0.55;
+  }
+  35% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes km-dot-hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-40%);
+  }
+}
+
+/* The success dot fades away after 3s. */
+.km-status-fade {
+  animation: km-status-fade 240ms var(--ease-out) 3s forwards;
+}
+
+@keyframes km-status-fade {
+  to {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}

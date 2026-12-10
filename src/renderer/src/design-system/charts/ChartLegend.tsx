@@ -48,7 +48,9 @@ export function ChartLegend({ items, monochrome, layout = 'inline', className }:
                 <span className="flex shrink-0 items-center [&_svg]:size-4">{item.icon}</span>
               ) : null}
               <span className="min-w-0 flex-1 truncate text-fg">{item.name}</span>
-              {item.value ? <span className="font-medium text-fg tabular">{item.value}</span> : null}
+              {item.value ? (
+                <span className="font-medium text-fg tabular">{item.value}</span>
+              ) : null}
             </div>
             {item.share || item.detail ? (
               <p className="truncate pl-4 text-xs text-fg-muted tabular">

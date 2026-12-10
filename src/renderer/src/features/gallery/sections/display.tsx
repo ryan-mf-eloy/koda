@@ -358,7 +358,9 @@ function Display() {
             <Card variant="flat">
               <CardBody className="flex flex-col gap-1">
                 <CardTitle>Flat card</CardTitle>
-                <CardDescription>Inside a bordered panel: fill only, no second border.</CardDescription>
+                <CardDescription>
+                  Inside a bordered panel: fill only, no second border.
+                </CardDescription>
               </CardBody>
             </Card>
           </div>

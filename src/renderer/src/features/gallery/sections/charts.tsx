@@ -149,7 +149,11 @@ function Charts() {
         </Specimen>
       </div>
       <div className="grid grid-cols-2 gap-6">
-        <Specimen title="AreaChart" description="Monochrome: first series in the foreground." column>
+        <Specimen
+          title="AreaChart"
+          description="Monochrome: first series in the foreground."
+          column
+        >
           <AreaChart
             series={[{ name: 'Spend', values: providers[0]!.values.slice(0, 14) }]}
             labels={month.slice(0, 14)}
@@ -196,7 +200,10 @@ function Charts() {
         </div>
         <Sparkline values={[3, 3, 3, 3]} color="var(--fg-muted)" area={false} />
       </Specimen>
-      <Specimen title="Heatmap" description="Solid stepped cells: agent activity by weekday and hour.">
+      <Specimen
+        title="Heatmap"
+        description="Solid stepped cells: agent activity by weekday and hour."
+      >
         <Heatmap
           rows={activity}
           rowLabels={days}

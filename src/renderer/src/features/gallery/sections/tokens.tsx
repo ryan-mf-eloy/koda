@@ -38,11 +38,20 @@ function Tokens() {
           <Swatch key={name} name={name} style={{ background: `var(--${name})` }} />
         ))}
       </Specimen>
-      <Specimen title="Semantic" description="Solid, soft background and line for each meaning.">
+      <Specimen
+        title="Semantic"
+        description="Foreground, solid fill (with white text), soft background and line for each meaning."
+      >
         {semantic.map((name) => (
           <div key={name} className="flex flex-col gap-1">
             <div className="flex gap-1">
               <div className="size-12 rounded-md" style={{ background: `var(--${name})` }} />
+              <div
+                className="flex size-12 items-center justify-center rounded-md text-xs font-medium text-on-solid"
+                style={{ background: `var(--${name}-solid)` }}
+              >
+                Aa
+              </div>
               <div
                 className="size-12 rounded-md border"
                 style={{

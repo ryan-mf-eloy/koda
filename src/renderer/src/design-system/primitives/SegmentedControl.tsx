@@ -84,7 +84,11 @@ export function SegmentedControl<V extends string = string>({
               'relative flex h-full items-center justify-center gap-1.5 rounded-sm font-medium whitespace-nowrap select-none',
               'transition-colors duration-(--duration-fast) ease-out disabled:opacity-50',
               "[&_svg:not([class*='size-'])]:size-3.5",
-              size === 'sm' ? 'px-2.5 text-sm' : size === 'lg' ? 'px-3.5 text-base' : 'px-3 text-sm',
+              size === 'sm'
+                ? 'px-2.5 text-sm'
+                : size === 'lg'
+                  ? 'px-3.5 text-base'
+                  : 'px-3 text-sm',
               fullWidth && 'flex-1',
               selected ? 'text-fg' : 'text-fg-muted hover:text-fg-secondary',
             )}

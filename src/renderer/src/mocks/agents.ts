@@ -14,14 +14,9 @@ import { ago, fromNow, DAY, HOUR } from './time';
 const mascot = (
   seed: string,
   shape: MascotSpec['shape'],
-  hue: number,
-  eyes: MascotSpec['eyes'],
-): MascotSpec => ({
-  seed,
-  shape,
-  hue,
-  eyes,
-});
+  hue: MascotSpec['hue'],
+  accessory: MascotSpec['accessory'] = 'none',
+): MascotSpec => ({ seed, shape, hue, accessory });
 
 type AgentSeed = Pick<
   Agent,
@@ -173,7 +168,7 @@ const nova = agent({
   workingCount: 3,
   description: 'Breaks big asks into tasks, routes them to the right agent and keeps you posted.',
   activity: 'Splitting the launch work across the team',
-  mascot: mascot('nova', 'gem', 55, 'round'),
+  mascot: mascot('nova', 'diamond', 'tangerine', 'crown'),
   providerId: 'anthropic',
   modelId: 'claude-opus-5-5',
   effort: 'high',
@@ -412,7 +407,7 @@ const rune = agent({
   workingCount: 1,
   description: 'Writes and ships code: features, fixes, tests and pull requests.',
   activity: 'Reading src/checkout/validators.ts',
-  mascot: mascot('rune', 'cube', 155, 'oval'),
+  mascot: mascot('rune', 'square', 'moss', 'beanie'),
   providerId: 'anthropic',
   modelId: 'claude-opus-5-5',
   effort: 'high',
@@ -644,7 +639,7 @@ const echo = agent({
   role: 'Research',
   mood: 'idle',
   description: 'Finds, reads and compares sources, and always cites them.',
-  mascot: mascot('echo', 'drop', 245, 'wide'),
+  mascot: mascot('echo', 'drop', 'sky', 'glasses'),
   providerId: 'xai',
   modelId: 'grok-4.7',
   contextUsage: 0.19,
@@ -787,7 +782,7 @@ const juno = agent({
   workingCount: 1,
   description: 'Reviews pull requests, watches CI and flags risky changes.',
   activity: 'Waiting for your call on PR #412',
-  mascot: mascot('juno', 'cloud', 300, 'round'),
+  mascot: mascot('juno', 'cloud', 'iris', 'monocle'),
   providerId: 'openai',
   modelId: 'gpt-6-astra',
   contextUsage: 0.22,
@@ -942,7 +937,7 @@ const pixel = agent({
   role: 'Design',
   mood: 'success',
   description: 'Critiques interfaces, drafts copy and produces visual assets.',
-  mascot: mascot('pixel', 'star', 350, 'dot'),
+  mascot: mascot('pixel', 'star', 'orchid', 'earring'),
   providerId: 'anthropic',
   modelId: 'claude-sonnet-5-5',
   contextUsage: 0.12,
@@ -1086,7 +1081,7 @@ const sage = agent({
   mood: 'sleeping',
   memoryEnabled: false,
   description: 'Keeps documentation, changelogs and release notes current.',
-  mascot: mascot('sage', 'pill', 190, 'oval'),
+  mascot: mascot('sage', 'capsule', 'lagoon', 'scarf'),
   providerId: 'ollama',
   modelId: 'qwen3-coder:32b',
   effort: 'low',
@@ -1156,7 +1151,7 @@ const bolt = agent({
   mood: 'error',
   description: 'Watches pipelines, retries flaky jobs and explains failures.',
   activity: 'e2e/cart.spec failed twice on main',
-  mascot: mascot('bolt', 'hex', 25, 'wide'),
+  mascot: mascot('bolt', 'bean', 'coral', 'headphones'),
   providerId: 'openai',
   modelId: 'gpt-6-mini',
   effort: 'low',
@@ -1293,7 +1288,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Coordinator',
     category: 'operations',
     description: 'Plans work, delegates to other agents and reports back.',
-    mascot: mascot('t-lead', 'gem', 55, 'round'),
+    mascot: mascot('t-lead', 'diamond', 'tangerine', 'crown'),
     skills: ['planning', 'delegation', 'status-updates'],
   },
   {
@@ -1302,7 +1297,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Engineer',
     category: 'engineering',
     description: 'Implements features end to end with tests and a pull request.',
-    mascot: mascot('t-builder', 'cube', 155, 'oval'),
+    mascot: mascot('t-builder', 'square', 'moss', 'beanie'),
     skills: ['coding', 'testing', 'pull-requests'],
   },
   {
@@ -1311,7 +1306,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Code review',
     category: 'engineering',
     description: 'Reviews diffs for bugs and leaves actionable comments.',
-    mascot: mascot('t-reviewer', 'cloud', 300, 'round'),
+    mascot: mascot('t-reviewer', 'cloud', 'iris', 'monocle'),
     skills: ['code-review', 'security'],
   },
   {
@@ -1320,7 +1315,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Pipelines',
     category: 'engineering',
     description: 'Explains failing checks and retries flaky jobs.',
-    mascot: mascot('t-ci', 'hex', 25, 'wide'),
+    mascot: mascot('t-ci', 'bean', 'coral', 'headphones'),
     skills: ['ci', 'logs'],
   },
   {
@@ -1329,7 +1324,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Research',
     category: 'research',
     description: 'Reads the web and your files, and cites every claim.',
-    mascot: mascot('t-research', 'drop', 245, 'wide'),
+    mascot: mascot('t-research', 'drop', 'sky', 'glasses'),
     skills: ['web-research', 'summaries'],
   },
   {
@@ -1338,7 +1333,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Data',
     category: 'research',
     description: 'Queries data, builds charts and explains what changed.',
-    mascot: mascot('t-analyst', 'blob', 125, 'dot'),
+    mascot: mascot('t-analyst', 'circle', 'honey', 'sunglasses'),
     skills: ['sql', 'charts'],
   },
   {
@@ -1347,7 +1342,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Product',
     category: 'product',
     description: 'Writes specs, triages feedback and tracks decisions.',
-    mascot: mascot('t-pm', 'pill', 275, 'round'),
+    mascot: mascot('t-pm', 'capsule', 'iris', 'bowtie'),
     skills: ['specs', 'triage'],
   },
   {
@@ -1356,7 +1351,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Design',
     category: 'design',
     description: 'Reviews screens for hierarchy, consistency and accessibility.',
-    mascot: mascot('t-design', 'star', 350, 'dot'),
+    mascot: mascot('t-design', 'star', 'orchid', 'earring'),
     skills: ['design-critique', 'ux-copy'],
   },
   {
@@ -1365,7 +1360,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Docs',
     category: 'product',
     description: 'Keeps docs and release notes in sync with the code.',
-    mascot: mascot('t-docs', 'pill', 190, 'oval'),
+    mascot: mascot('t-docs', 'capsule', 'lagoon', 'scarf'),
     skills: ['docs', 'release-notes'],
   },
   {
@@ -1374,7 +1369,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Daily update',
     category: 'operations',
     description: 'Posts a daily summary of what moved and what is blocked.',
-    mascot: mascot('t-standup', 'ghost', 85, 'round'),
+    mascot: mascot('t-standup', 'circle', 'honey', 'cap'),
     skills: ['summaries'],
   },
   {
@@ -1383,7 +1378,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Assistant',
     category: 'personal',
     description: 'Sorts your mail, drafts replies and asks before sending.',
-    mascot: mascot('t-inbox', 'blob', 215, 'oval'),
+    mascot: mascot('t-inbox', 'square', 'sky'),
     skills: ['email', 'calendar'],
   },
   {
@@ -1392,7 +1387,7 @@ export const agentTemplates: AgentTemplate[] = [
     role: 'Custom',
     category: 'personal',
     description: 'Start from scratch with your own instructions.',
-    mascot: mascot('t-blank', 'blob', 0, 'round'),
+    mascot: mascot('t-blank', 'circle', 'fog'),
     skills: [],
   },
 ];

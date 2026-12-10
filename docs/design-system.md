@@ -9,8 +9,11 @@ Live reference: run `pnpm dev:web` and open `/#/_ds`.
 
 1. **Neutral first.** Black, greys and white do the work. The primary action is the inverse of the
    canvas (white on dark, near-black on light) — there is no brand accent color.
-2. **Color is a signal.** Green = done/healthy, yellow = working/attention, red = failed/destructive,
-   blue = information/links, violet = AI/memory. Never decorative.
+2. **Color is a signal.** Green = on/done/healthy, yellow = working/attention, red =
+   failed/destructive, blue = information/links, violet = AI/memory. Never decorative.
+   **Selection is neutral, state is coloured:** checkboxes, radios, sliders, segmented controls,
+   tabs and primary buttons use the neutral accent; only a Switch that is _on_ (and success states)
+   is green.
 3. **Dense where you work, airy where you read.** Lists, code and settings are compact (13px, 28–32px
    rows). Chat and documents get more room (14px, 22px line height, 720px measure).
 4. **One level of depth.** Frame → canvas → surface. Borders are hairlines; shadows only on things
@@ -25,21 +28,23 @@ design system.
 
 ### Color
 
-| Utility suffix                                  | Role                                                      |
-| ----------------------------------------------- | --------------------------------------------------------- |
-| `frame`                                         | window background behind panels                           |
-| `canvas`                                        | page background                                           |
-| `surface`                                       | cards, inputs, sidebar rows on hover target               |
-| `raised`                                        | elements on top of a surface                              |
-| `overlay`                                       | menus, popovers, dialogs                                  |
-| `inset`                                         | wells: code blocks, terminals, quiet insets               |
-| `hover` / `active` / `selected`                 | translucent state layers (stack on any surface)           |
-| `fg` / `fg-secondary` / `fg-muted` / `fg-faint` | text: primary / secondary / labels / disabled-placeholder |
-| `line` / `line-strong`                          | hairline / emphasized border                              |
-| `accent` / `accent-hover` / `accent-fg`         | primary action fill and its text                          |
-| `success` `warning` `danger` `info` `ai`        | semantic foregrounds                                      |
-| `…-soft` / `…-line`                             | tinted background / border for each semantic color        |
-| `diff-add` `diff-del` (+ `-strong`)             | diff line / word backgrounds                              |
+| Utility suffix                                  | Role                                                                    |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| `frame`                                         | window background behind panels                                         |
+| `canvas`                                        | page background                                                         |
+| `surface`                                       | cards, inputs, sidebar rows on hover target                             |
+| `raised`                                        | elements on top of a surface                                            |
+| `overlay`                                       | menus, popovers, dialogs                                                |
+| `inset`                                         | wells: code blocks, terminals, quiet insets                             |
+| `hover` / `active` / `selected`                 | translucent state layers (stack on any surface)                         |
+| `fg` / `fg-secondary` / `fg-muted` / `fg-faint` | text: primary / secondary / labels / disabled-placeholder               |
+| `line` / `line-strong`                          | hairline / emphasized border                                            |
+| `accent` / `accent-hover` / `accent-fg`         | primary action fill and its text                                        |
+| `success` `warning` `danger` `info` `ai`        | semantic foregrounds                                                    |
+| `…-soft` / `…-line`                             | tinted background / border for each semantic color                      |
+| `…-solid` + `on-solid`                          | filled semantic surface with white text (switch on, solid badge); 4.5:1 |
+| `track`                                         | off track of a Switch                                                   |
+| `diff-add` `diff-del` (+ `-strong`)             | diff line / word backgrounds                                            |
 
 `fg-faint` is for placeholders and disabled text only — it does not pass AA for body copy.
 
@@ -67,10 +72,29 @@ numbers that change or align.
 ### Space, size, radius
 
 - 4px grid: `gap-1`=4, `gap-2`=8, `gap-3`=12, `gap-4`=16, `gap-6`=24, `gap-8`=32.
-- Control heights: `h-control-sm` 24 · `h-control-md` 28 (default) · `h-control-lg` 32 · `h-control-xl` 36. Rows: `h-row` (32, or 28 in compact density).
-- Radius: `rounded-xs` 4 (kbd, checkbox) · `rounded-sm` 6 (badges, small buttons) · `rounded-md` 8 (controls, rows) · `rounded-lg` 10 (cards, inputs) · `rounded-xl` 14 (panels, dialogs) · `rounded-2xl` 20 (composer, large cards) · `rounded-bubble` 18 (chat bubbles) · `rounded-full`.
+- Control heights: `h-control-xs` 24 · `h-control-sm` 28 · `h-control-md` 32 (default) · `h-control-lg` 36 · `h-control-xl` 40. Rows: `h-row` (32, or 28 in compact density).
+- Radius: `rounded-xs` 4 (kbd, checkbox) · `rounded-sm` 6 (badges, xs buttons, menu items) · `rounded-md` 8 (sm/md controls, rows) · `rounded-lg` 10 (lg controls, cards) · `rounded-xl` 14 (panels, dialogs) · `rounded-2xl` 20 (composer, large cards) · `rounded-bubble` 18 (chat bubbles) · `rounded-full`.
 - Page padding 24px; card padding 16px; panel padding 12px; list row padding-x 8px.
 - Icons: lucide, `strokeWidth={1.75}`, 16px in controls and rows (`size-4`), 14px in dense meta (`size-3.5`), 20px in the rail. See [Icons](#icons).
+
+### Control scale
+
+Every control — `Button`, `IconButton`, `Input`, `SearchInput`, `Textarea`, `Select`, `Combobox`,
+`SegmentedControl`, pill `Tabs` — shares one scale. Pick the size by context, never by eye:
+
+| Size | Height | Text        | Padding-x | Icon  | Radius       | Use                                                                 |
+| ---- | ------ | ----------- | --------- | ----- | ------------ | ------------------------------------------------------------------- |
+| `xs` | 24     | `text-xs`   | 8         | 14    | `rounded-sm` | Button/IconButton only: inline chrome in rows, code headers, toasts |
+| `sm` | 28     | `text-sm`   | 10        | 14–16 | `rounded-md` | dense toolbars, filters, table headers                              |
+| `md` | 32     | `text-sm`   | 12        | 16    | `rounded-md` | **default**: forms, dialogs, settings, page headers                 |
+| `lg` | 36     | `text-base` | 14–16     | 16–18 | `rounded-lg` | onboarding, empty-state actions, hero dialogs                       |
+
+- Fields: label above in `text-sm font-medium text-fg-secondary`, 6px to the control, hint or error
+  6px below in `text-xs`. Placeholders are always `text-fg-faint`.
+- `Textarea` auto-grows by default (3 → 12 rows); pass `autoGrow={false}` for a fixed, resizable box.
+- `Select`/`Combobox` options are 32px rows with the same text size and icon column as the
+  trigger; the chosen option is `font-medium` with a check on the right. Action menus stay at 28px rows.
+- Custom control-like elements in features use `h-control-*` and `rounded-md` so they line up.
 
 ### Elevation
 
@@ -103,28 +127,30 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 **Actions**
 
-- `Button` — `variant`: `primary | secondary | ghost | outline | danger` (default `secondary`); `size`: `sm | md | lg` (24/28/32); `icon`, `iconRight`, `loading`, `kbd` (key list), `asChild`. `buttonVariants` gives the classes for non-button elements.
-- `IconButton` — required `label` (aria-label + tooltip), icon as `children`; `size` `sm | md | lg`, `variant`, `active`.
+- `Button` — `variant`: `primary | secondary | ghost | outline | danger` (default `secondary`); `size`: `xs | sm | md | lg` (24/28/32/36, default `md`); `icon`, `iconRight`, `loading`, `kbd` (key list), `asChild`. `buttonVariants` gives the classes for non-button elements.
+- `IconButton` — required `label` (aria-label + tooltip), icon as `children`; `size` `xs | sm | md | lg` (same heights as Button), `variant`, `active`.
 - `ButtonGroup` (`attached`), `SplitButton` (`options`, `onSelect`, `selected`, `menuLabel`), `Link` (`variant` `default | muted`, `external`, `asChild`).
 
 **Inputs** — controlled with `value` + `onValueChange` unless noted.
 
-- `Input` — native input props plus `size` (`sm | md | lg`), `leading`, `trailing`, `invalid`, `containerClassName`. Give it a label (`Field`) or `aria-label`.
-- `Textarea` (`autoGrow`, `minRows`, `maxRows`, `invalid`), `SearchInput` (`value`, `onValueChange`, `clearLabel`, `kbd`; Esc clears).
+- `Input` — native input props plus `size` (`sm | md | lg`, 28/32/36), `leading`, `trailing`, `invalid`, `containerClassName`. Give it a label (`Field`) or `aria-label`. Number fields are `type="number"` with the unit in `trailing`. `controlFrame` / `controlSize` give the same metrics to custom fields.
+- `Textarea` (`autoGrow` default **on**, `minRows` 3, `maxRows` 12, `invalid`), `SearchInput` (`value`, `onValueChange`, `clearLabel`, `kbd`; Esc clears).
 - `Select` and `Combobox` — `options: { value, label, … }[]`, `placeholder`, `size`, `invalid`; Combobox adds `searchPlaceholder`, `emptyText`.
-- `Checkbox` and `Switch` — Radix props (`checked`, `onCheckedChange`) plus `label`, `description` (Checkbox) / `size` (Switch).
-- `RadioGroup` (`options`, `variant` `default | card`, `orientation`), `SegmentedControl` (`options`, `size`, `fullWidth`), `Slider` (`min`, `max`, `step`, `marks`, `getValueText`, `onValueCommit`).
+- `Checkbox` and `Switch` — Radix props (`checked`, `onCheckedChange`) plus `label`, `description` (Checkbox) / `size` `sm | md` (Switch). Switch on = green track (`success-solid`), off = grey `track`, white thumb, focus ring; Checkbox checked = neutral accent.
+- `RadioGroup` (`options`, `variant` `default | card`, `orientation`), `SegmentedControl` (`options`, `size` `sm | md | lg`, `fullWidth`), `Slider` (`min`, `max`, `step`, `marks`, `getValueText`, `onValueCommit`).
 - `Field` — `label`, `hint`, `error`, `optional` + `optionalLabel`, `htmlFor`; wraps one control and wires ids (`useField` inside custom controls).
 - `FileDrop` (`onFiles`, `title`, `hint`, `accept`, `multiple`), `TagInput` (`value: string[]`, `validate`, `max`, `removeLabel`).
 
 **Display**
 
-- `Badge` (`tone`: `neutral | success | warning | danger | info | ai`, `size`, `dot`), `Tag` (`hue`, `onRemove`, `removeLabel`), `Kbd` (`keys`, renders `mod` per platform; `formatKeys` for strings), `CodeText`.
+- `Badge` — `tone`: `neutral | success | warning | danger | info | ai`; `variant`: `quiet` (default: text, optional `dot` or icon, no box) `| soft` (tinted chip) `| solid` (filled, white text); `size` `sm | md`. With `dot`, quiet text stays neutral and the dot carries the tone.
+- `Tag` (`hue`, `variant` `quiet | chip`, `onRemove`, `removeLabel`) — quiet muted text by default, a chip when removable. `Kbd` (`keys`, renders `mod` per platform; `formatKeys` for strings), `CodeText`.
+- `Text` (`variant`: `heading | title | label | body | secondary | meta | overline | display`, `as`, `truncate`) and `textStyles` (the same recipes as class strings).
 - `Avatar` — people (initials from `name`, optional `src`, `size` `xs…xl`, `hue`). Agents use `AgentAvatar`.
-- `Card` (`interactive`) with `CardHeader`, `CardTitle`, `CardDescription`, `CardBody`, `CardFooter`. `Separator`, `KeyValue` (`items`, `divided`).
+- `Card` (`interactive`, `variant` `outline | flat | ghost`) with `CardHeader`, `CardTitle` (title level), `CardDescription` (secondary level), `CardBody`, `CardFooter` (no divider). `Separator`, `KeyValue` (`items`, `divided`).
 - `Progress` (`value` or indeterminate, `tone`), `Meter` (usage bar: `value` 0–100, `warnAt`, `criticalAt`, `valueText`), `RingProgress` (same thresholds, `size`, `children` in the middle).
-- `Skeleton` (`lines`), `Spinner` (`size`, `label`), `StatusDot` (`tone`, `size` 6/8, `pulse`, `label`), `StatusGlyph` (`status`: an `AgentStatus`, `label`).
-- `EmptyState` (`icon`, `title`, `description`, `action`, `size`), `Stat` (`label`, `value`, `hint`, `trend`, `invertTrend`), `AnimatedNumber` (`value`, `format`), `Timestamp` (`date`; relative, full date in `title`).
+- `Skeleton` (`lines`; low-contrast blocks with a slow sheen), `Spinner` (`size`, `label`), `StatusDot` (`tone`, `size` 6/8, `pulse`, `label`), `StatusGlyph` (`status`: an `AgentStatus`, `label`).
+- `EmptyState` (`icon`, `title`, `description`, `action`, `size`), `Stat` (`label`, `value`, `hint`, `trend` shown as quiet coloured text, `invertTrend`), `AnimatedNumber` (`value`, `format`), `Timestamp` (`date`; relative, full date in `title`).
 - `DataTable` — `columns`, `rows`, `getRowId`, `onRowClick`, `selectedId`, `defaultSort`, `empty`, `density`. Sorting is built in (`sortRows`).
 
 **Overlays**
@@ -155,7 +181,7 @@ Real vendor logos, bundled (no remote loads; the CSP stays `default-src 'self'`)
 
 - `ProviderIcon` — `brand`: a `ProviderBrand`. Company logos (Anthropic, OpenAI, Google, xAI, OpenRouter, Ollama, Mistral, DeepSeek). `custom` is a neutral lucide `Server`.
 - `ModelIcon` — `model`: a model id or API slug (`claude-opus-5-5`, `meta-llama/llama-4-maverick`, `qwen3-coder:32b`); `provider` is the fallback. Draws the family's product logo (Claude, GPT → OpenAI, Grok, Gemini, Gemma, Llama → Meta, Qwen, DeepSeek, Mistral/Codestral). Prefer it in model pickers and per-model rows; use `ProviderIcon` for provider rows.
-- `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Brands in neither package (Slack today) and unknown keys draw a `Monogram`.
+- `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Slack is in neither package, so its mark is vendored in `brands/art/slack.ts` (simple-icons 13, CC0; devicon, MIT). Unknown keys draw a `Monogram`.
 - Shared props: `size` (designed for 14 / 16 / 20 / 24 / 32; logos are inset so they match a lucide icon of the same size), `label` (`null` = decorative, default = brand name), `color` (vendor colours; default monochrome `currentColor`), `className`.
 - Monochrome is the default everywhere. Use `color` only where the logo is the content: catalog tiles, chart legends, provider cards. Never colour a logo inside a row, menu or chip.
 - `brandColor(key)` → hex or `undefined`, from the packages' data, for chart series and legend dots (features must not hard-code hex). Monochrome brands (OpenAI, xAI, Ollama, GitHub, Notion, Vercel…) return `undefined`: use the chart palette for them. Anthropic returns Claude's colour.
@@ -164,12 +190,17 @@ Real vendor logos, bundled (no remote loads; the CSP stays `default-src 'self'`)
 ### Charts (`@/design-system/charts`)
 
 Pure SVG, token colors, responsive to container width, animated on mount (instant under reduced
-motion).
+motion). **Filled, not hollow:** areas, bars, rings and cells are solid shapes; lines are for
+trends only. Gridlines are dashed hairlines; the baseline is the only solid one.
 
-- `LineChart` (`fill`), `AreaChart` (`stacked`), `BarChart` (`stacked`) share `CartesianChartProps`: `series: { name, values, color? }[]`, `labels`, `height`, `formatValue`, `yTicks`, `monochrome` (first series in `fg`), `label`.
-- `DonutChart` (`segments`, `size`, `thickness`, `center`, `formatValue`), `Sparkline` (`values`, `width`, `height`, `color`, `area`), `Heatmap` (`rows: number[][]`, `rowLabels`, `columnLabels`, `cellSize`, `hue`, `formatValue`).
-- `ChartLegend` (`items`, `monochrome`) and `ChartTooltip` (`title`, `rows`) for custom layouts; `seriesColor`, `useElementSize` and the scale helpers (`niceTicks`, `linearScale`, `linePath`, `areaPath`, `arcPath`, `monotonePath`) for new charts.
-- **Accessibility:** pass `label` to give a chart `role="img"` and a name. Without it the SVG is `aria-hidden`, so put the numbers in text nearby.
+- `LineChart` (`fill`), `AreaChart` (`stacked`), `BarChart` (`stacked`) share `CartesianChartProps`: `series: { name, values, color? }[]`, `labels`, `height`, `formatValue`, `yTicks`, `monochrome` (first series in `fg`), `totalLabel` (stacked: adds a total row to the tooltip), `label`.
+  - Stacked areas are near-opaque bands with a crisp 2px top line; overlapping areas fade from 50%.
+  - Stacked bars (daily cost by provider) are solid columns ~70% of their slot with 1.5px gaps between segments and 3px rounded tops. The tooltip lists the top segment first with its share.
+  - `color` on a series takes any CSS colour, e.g. a provider brand colour from `@/design-system/brands`; otherwise the token palette (`chartSeries`) is used in order.
+- `DonutChart` (`segments`, `size`, `thickness` default ≈ 20% of the size, `center`, `formatValue`) — a full ring of solid segments with hairline gaps; hover shows value and share in the middle.
+- `Sparkline` (`values`, `width`, `height`, `color`, `area` default **on**), `Heatmap` (`rows: number[][]` in 0..1, `rowLabels`, `columnLabels`, `cellSize`, `hue` or `color`, `formatValue`) — solid cells in four opaque steps (`heatmapFill`).
+- `ChartLegend` (`items: { name, color?, value?, share?, detail?, icon? }[]`, `layout` `inline | list`, `monochrome`) — `list` puts the value right-aligned and "share · detail" underneath, for the legend beside a chart. `ChartTooltip` (`title`, `rows` with optional `detail`, `total`). Helpers: `seriesColor`, `formatShare`, `useElementSize` and the scale helpers (`niceTicks`, `linearScale`, `linePath`, `areaPath`, `arcPath`, `monotonePath`).
+- **Accessibility:** pass `label` to give a chart `role="img"` and a name. Without it the SVG is `aria-hidden`, so put the numbers in text nearby (a `list` legend with values does this). Never rely on colour alone: legends name every series, and tooltips repeat names next to values.
 
 ### Motion (`@/design-system/motion`)
 
@@ -247,13 +278,53 @@ and reduced opacity for `sleeping`.
 - Never draw or approximate a logo. A brand in neither package gets a `Monogram` until a permissively licensed source ships it.
 - All product names, logos and brands are property of their respective owners. They are used only to identify the services Koda connects to and do not imply endorsement. Follow each vendor's brand guidelines: no recolouring beyond mono/official colours, no distortion, no logo as decoration.
 
+## Density rules
+
+Calm surfaces, few boxes, clear hierarchy. Feature screens follow these; reviewers check them.
+
+**Type hierarchy (three levels per row)**
+
+- Title: `text-base font-medium text-fg` (`textStyles.title`; `label` = `text-sm font-medium` in dense lists).
+- Secondary: `text-sm text-fg-secondary` — one supporting sentence, never two.
+- Meta: `text-xs text-fg-muted` — counts, times, ids, joined with `·` on one line.
+- Don't add a fourth colour or size to a row; drop or merge information instead.
+
+**Pills and badges**
+
+- Default to a quiet `Badge` (text + dot) or plain meta text. A role, a model name, a count or a
+  "connected" state is _text_, not a capsule.
+- `variant="solid"` only for a state that asks for action now (needs you, failed, expired key) —
+  **at most one solid badge per view region** (a card, a row, a panel header).
+- `variant="soft"` only where items must read as separate tokens (file status in a diff, labels on
+  an issue). Never put soft badges in every row of a list.
+- **Max one accent per row:** one coloured element (dot, badge, icon or trend) per row; everything
+  else neutral. Status already shown by an avatar ring or glyph does not get a badge too.
+- No badge that repeats the section title or the obvious ("Active" in a list of active things).
+
+**Boxes and lines**
+
+- One container level: a bordered card may hold rows, not more bordered cards. Inside a panel use
+  `Card variant="flat"` or no card at all.
+- Separate with space first, a hairline second, a box last. Lists inside a card use dividers
+  (`divide-y divide-line`) or spacing, not per-row borders.
+- Card footers have no divider line; settings groups are one bordered card with hairline-divided
+  rows (label + secondary on the left, control on the right, min height 52px).
+- Icons in a row: one leading icon or avatar, at most two trailing actions (on hover when not
+  primary).
+- Empty states: one illustration or icon, one title (`text-base`), one sentence, one action.
+
+**Controls**
+
+- Forms use `md` controls; toolbars above lists use `sm`; `xs` only for inline chrome.
+- One primary button per view region; the rest `secondary` or `ghost`.
+
 ## Patterns
 
 - **Lists**: row height `h-row`, `rounded-md`, hover `bg-hover`, selected `bg-selected` + `text-fg`. Trailing meta in `text-xs text-fg-muted tabular`.
 - **Section headers**: `text-2xs font-medium text-fg-muted`, chevron on hover, actions on hover.
-- **Cards**: `bg-surface border border-line rounded-lg`; no shadow.
-- **Forms**: label above control (`text-xs font-medium text-fg-secondary`), hint below in `text-xs text-fg-muted`; settings rows are label+description left, control right, min height 44px.
+- **Cards**: `bg-surface border border-line rounded-lg`; no shadow; title `text-base`, description `text-sm text-fg-secondary`.
+- **Forms**: label above control (`text-sm font-medium text-fg-secondary`), hint below in `text-xs text-fg-muted`; `md` controls; settings rows are label+description left, control right, min height 52px.
 - **Empty states**: mascot (`sleeping` or `idle`, `xl`), one-line title, one-line hint, one primary action.
-- **Loading**: skeletons that match the final layout; `MascotLoader` only for full-page waits.
+- **Loading**: calm skeletons that match the final layout (blocks for text lines, circles for avatars); `Spinner` inside buttons and small inline waits; mascot loaders only for full-page waits.
 - **Destructive actions**: `danger` variant + `ConfirmDialog` naming the thing being removed.
 - **Numbers**: tokens via `formatTokens`, money via `formatCost`, time via `formatRelative` / `formatDuration`.

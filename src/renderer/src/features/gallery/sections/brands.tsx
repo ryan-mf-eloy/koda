@@ -37,7 +37,7 @@ const models: [ModelFamily, string][] = [
   ['mistral', 'codestral-3'],
 ];
 
-const integrations: (IntegrationBrand | 'mcp-playwright' | 'acme-crm')[] = [
+const integrations: (IntegrationBrand | 'mcp-playwright')[] = [
   'github',
   'gitlab',
   'linear',
@@ -57,7 +57,6 @@ const integrations: (IntegrationBrand | 'mcp-playwright' | 'acme-crm')[] = [
   'mcp',
   'mcp-playwright',
   'webhook',
-  'acme-crm',
 ];
 
 const groups: { title: string; description: string; rows: LogoRow[] }[] = [
@@ -84,7 +83,7 @@ const groups: { title: string; description: string; rows: LogoRow[] }[] = [
   {
     title: 'BrandIcon',
     description:
-      'Integration logos (simple-icons). Brands in neither package (Slack) and unknown keys render a Monogram; `mcp-*` server ids use the MCP logo.',
+      'Integration logos (simple-icons; Slack is vendored). `mcp-*` server ids use the MCP logo.',
     rows: integrations.map((brand) => ({
       key: brand,
       name: brandLabel(brand),
@@ -122,7 +121,7 @@ function Brands() {
           <BrandIcon brand="linear" label={null} /> Connected
         </span>
         <span className="flex items-center gap-2 text-sm">
-          <Monogram text="Acme CRM" /> Monogram fallback
+          <Monogram text="Internal API" /> Unknown service
         </span>
       </Specimen>
       <Specimen title="Catalog tiles" description="Large tiles may use the brand colour.">

@@ -42,5 +42,6 @@ MIT
 
 Bundled third-party artwork: AI provider and model logos from
 [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) (MIT) and integration logos from
-[simple-icons](https://github.com/simple-icons/simple-icons) (CC0-1.0). Product names and logos are
+[simple-icons](https://github.com/simple-icons/simple-icons) (CC0-1.0); the Slack mark comes from
+simple-icons and [devicon](https://github.com/devicons/devicon) (MIT). Product names and logos are
 trademarks of their respective owners, used only to identify the services Koda connects to.

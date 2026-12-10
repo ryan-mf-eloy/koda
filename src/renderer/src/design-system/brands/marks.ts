@@ -31,6 +31,7 @@ import {
 import type { ProviderBrand } from '@/domain';
 import { lobe } from './art/lobe';
 import { fromPath, type LogoArt } from './art/parse';
+import { slack, slackColor, slackHex } from './art/slack';
 import type { IntegrationBrand, ModelFamily } from './labels';
 
 /**
@@ -89,12 +90,13 @@ export const modelMarks: Record<ModelFamily, BrandMark> = {
   mistral: logo(lobe.mistral, lobe.mistralColor, hex(siMistralai)),
 };
 
-/** Integrations. Slack is in neither package, so it has no entry (monogram). */
+/** Integrations. Slack is in neither package, so its mark is vendored in `art/slack`. */
 export const integrationMarks: Partial<Record<IntegrationBrand, BrandMark>> = {
   github: simple(siGithub),
   gitlab: simple(siGitlab),
   linear: simple(siLinear),
   jira: simple(siJira),
+  slack: logo(slack, slackColor, slackHex),
   discord: simple(siDiscord),
   gmail: simple(siGmail),
   'google-calendar': simple(siGooglecalendar),
