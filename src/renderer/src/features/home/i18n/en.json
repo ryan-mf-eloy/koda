@@ -21,71 +21,94 @@
   "actions": {
     "newTask": "New task"
   },
+  "more_one": "+{{count}} more",
+  "more_other": "+{{count}} more",
   "tasks": {
     "title": "Tasks",
     "open": "Open tasks",
-    "needsYou_one": "needs you",
-    "needsYou_other": "need you",
-    "inProgress": "In progress",
-    "inReview": "In review",
-    "doneToday": "Done today",
-    "more_one": "and {{count}} more",
-    "more_other": "and {{count}} more",
-    "clear": "Nothing is waiting on you.",
+    "count": {
+      "needsYou_one": "{{count}} needs you",
+      "needsYou_other": "{{count}} need you",
+      "inReview": "{{count}} in review",
+      "inProgress": "{{count}} in progress"
+    },
+    "status": {
+      "backlog": "Backlog",
+      "needs-you": "Needs you",
+      "planned": "Planned",
+      "in-progress": "In progress",
+      "in-review": "In review",
+      "done": "Done",
+      "cancelled": "Cancelled"
+    },
+    "assignee": "Assigned to {{name}}",
+    "clear": "Nothing in motion. Planned work is on the board.",
     "empty": "No tasks yet. Write down the first thing the team should do.",
     "create": "Create a task"
   },
   "cost": {
-    "title": "Cost",
-    "open": "Open reports",
-    "today": "today",
-    "tokens": "{{tokens}} tokens",
-    "week": "Last 7 days",
-    "weekTotal": "{{cost}} in 7 days",
-    "chart": "Cost per day, last 7 days",
-    "limit": "Tightest limit",
     "used": "{{value}} used",
     "remaining": "{{value}} left",
-    "resets": "resets in {{time}}",
-    "noLimits": "No plan limits to watch.",
-    "empty": "No spend yet. Costs show up here once an agent runs.",
-    "connect": "Connect a model"
+    "resets": "resets in {{time}}"
   },
   "agents": {
     "title": "Agents",
     "open": "Open agents",
-    "working": "working",
-    "openChat": "Chat with {{name}}: {{state}}",
-    "resting": "Everyone is resting. Message an agent to get something going.",
-    "state": {
-      "needs-you": "Needs you",
-      "failed": "Failed",
-      "working": "Working",
-      "resting": "Resting"
+    "count": {
+      "needsYou_one": "{{count}} needs you",
+      "needsYou_other": "{{count}} need you",
+      "working": "{{count}} working",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed"
     },
+    "mood": {
+      "waiting": "Needs you",
+      "error": "Failed",
+      "thinking": "Thinking",
+      "working": "Working",
+      "speaking": "Replying",
+      "success": "Done",
+      "idle": "Idle",
+      "sleeping": "Sleeping"
+    },
+    "tasksOf": "Tasks {{name}} is on",
     "empty": "No agents yet.",
     "create": "Create an agent",
-    "more": "{{count}} more agents"
+    "more_one": "+{{count}} more agent",
+    "more_other": "+{{count}} more agents"
   },
   "git": {
     "title": "Git",
     "open": "Open code",
     "clean": "Working tree clean",
     "changes": "Review changes",
-    "noReviews": "No pull requests waiting for review",
-    "ci": {
-      "success": "CI passing",
-      "failure": "CI failing",
-      "running": "CI running",
-      "queued": "CI queued",
-      "skipped": "CI skipped",
-      "cancelled": "CI cancelled"
+    "files_one": "{{count}} uncommitted file",
+    "files_other": "{{count}} uncommitted files",
+    "pulls": "Pull requests",
+    "noPulls": "No open pull requests",
+    "pull": {
+      "draft": "Draft",
+      "changes-requested": "Changes requested",
+      "review-required": "Awaiting review",
+      "approved": "Approved"
     },
-    "noCi": "No pipelines yet",
+    "checks": {
+      "failure": "Checks failing",
+      "running": "Checks running",
+      "success": "Checks passing"
+    },
+    "pipelines": "Pipelines",
+    "ci": {
+      "success": "Passed",
+      "failure": "Failed",
+      "running": "Running",
+      "queued": "Queued",
+      "skipped": "Skipped",
+      "cancelled": "Cancelled"
+    },
+    "noCi": "No pipeline runs yet",
     "empty": "No repository yet. Connect your code host, or add a project from the sidebar.",
-    "connect": "Connect a code host",
-    "files_one": "uncommitted file",
-    "files_other": "uncommitted files"
+    "connect": "Connect a code host"
   },
   "loading": "Loading your summary",
   "error": "The summary could not load."

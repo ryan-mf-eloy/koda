@@ -4,7 +4,9 @@ import { Link } from 'react-router';
 import { Reveal } from '@/design-system/motion';
 import { Button } from '@/design-system/primitives';
 import { formatCost } from '@/shared/lib/format';
-import { dayPart, firstName } from '../lib/summary';
+import { dayPart, firstName, type TightestLimit } from '../lib/summary';
+import { quietLink } from '../lib/styles';
+import { LimitFact } from './LimitFact';
 
 export interface HomeHeaderProps {
   name: string;
@@ -12,10 +14,12 @@ export interface HomeHeaderProps {
   needsYou: number;
   working: number;
   costUsd: number;
+  /** The plan limit closest to running out, if any provider has one. */
+  limit?: TightestLimit;
 }
 
-/** Greeting, date and the day in one sentence — the same facts as the areas below. */
-export function HomeHeader({ name, now, needsYou, working, costUsd }: HomeHeaderProps) {
+/** Greeting, date and the day in one sentence: what needs you, who works, spend and plan limit. */
+export function HomeHeader({ name, now, needsYou, working, costUsd, limit }: HomeHeaderProps) {
   const { t, i18n } = useTranslation('home');
   const date = new Intl.DateTimeFormat(i18n.language, {
     weekday: 'long',
@@ -30,12 +34,15 @@ export function HomeHeader({ name, now, needsYou, working, costUsd }: HomeHeader
       t('summary.nothingNeedsYou')
     ),
     working ? t('summary.working', { count: working }) : t('summary.noneWorking'),
-    t('summary.spent', { cost: formatCost(costUsd, i18n.language) }),
-  ];
+    <Link to="/reports" className={quietLink}>
+      {t('summary.spent', { cost: formatCost(costUsd, i18n.language) })}
+    </Link>,
+    limit ? <LimitFact limit={limit} /> : null,
+  ].filter(Boolean);
 
   return (
     <Reveal>
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <header className="flex items-center justify-between gap-6">
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight text-fg">
             {t(`greeting.${dayPart(now.getHours())}`, { name: firstName(name) })}
@@ -52,7 +59,7 @@ export function HomeHeader({ name, now, needsYou, working, costUsd }: HomeHeader
             ))}
           </p>
         </div>
-        <Button asChild variant="primary" icon={<Plus strokeWidth={1.75} />}>
+        <Button asChild variant="primary" className="shrink-0" icon={<Plus strokeWidth={1.75} />}>
           <Link to="/tasks?new=1">{t('actions.newTask')}</Link>
         </Button>
       </header>

@@ -12,61 +12,71 @@ The screen the app opens on: the day at a glance, everything above the fold. Own
 
 ## Layout
 
-A centred column (`PageBody maxWidth="lg"`, 1152px) with a header line and a 2 × 2 grid of areas
-(one column below a 768px container). At 1440×900 and at 1280×720 with the sidebar open and the
-status bar visible, nothing scrolls. On windows taller than 860px the spacing opens up; below
-800px tall the tasks area lists two rows instead of three. Smaller windows scroll the page.
+A centred column (`PageBody maxWidth="lg"`, 1152px) with a header line and **two columns, no
+cards**: the team on the left, the work on the right, split by one vertical hairline. Sections are
+a heading and rows — no surfaces, no pills; hierarchy comes from type and spacing. Below a 768px
+container the columns stack. At 1440×900 and at 1280×720 with the sidebar open and the status bar
+visible, nothing scrolls: windows up to 800px tall show fewer rows (`use-short-window.ts`) and each
+capped list ends in a "+N more" link. Smaller windows scroll the page.
 
 ### Header
 
 - `h1` greeting by part of the day and first name ("Good afternoon, Maya").
-- One line: the date, then the same facts the areas show — tasks that need you (medium weight when
-  there are any), agents working, today's cost — joined with `·`.
+- One line joined with `·`: the date, tasks that need you (medium weight when there are any),
+  agents working, today's cost (opens Reports) and the tightest usage window across connected
+  providers — logo, name, used/left (follows the usage-display preference) and time to reset, the
+  same window the status bar shows first (opens Providers).
 - One primary action: **New task** (`/tasks?new=1`).
 
-### Areas
+### Left column — Agents
 
-Each area is one outlined surface with a quiet `h2` label and one link into its full screen
-("Open tasks →"). Each leads with one big number (`text-3xl` semibold, muted when zero) and a
-short label, then a few rows. Rows are links with full names (`aria-label`).
+Heading with counts (needs you · failed · working) and "Open agents →". One row per agent (up to
+nine; seven on short windows):
 
-1. **Tasks** — number of tasks in a `needs-you` state; up to three of them, most urgent first
-   (priority, then most recently updated), each with the assignee's mascot, title and key, opening
-   the task drawer (`/tasks/:id`). Under a hairline, three quiet numbers: In progress · In review ·
-   Done today (tasks of the `done` kind updated today). Workflow state kinds, so custom states count.
-2. **Agents** — number of agents working (thinking, working or replying), and the whole team as live
-   mascots (`AgentAvatar`, follows the live store; `lg` when the row fits, else `md`, else `+N`).
-   Below, up to three rows ordered needs you → failed → working: name, what the agent is doing now
-   (`useAgentLive` semantics) and its state; each opens the agent's chat (`/chat/dm-<id>`).
-3. **Cost** — today's spend (big) with tokens and the 7-day total; a small filled bar chart of the
-   last seven days (today's bar uses today's figure so the two agree); under a hairline, the
-   tightest usage window across connected providers with its provider logo, a `Meter`, used/left
-   (follows the usage-display preference) and time to reset — the same window the status bar shows
-   first.
-4. **Git** — the current repository and branch (the worktree on the status bar's branch, else the
-   first repository's primary worktree); uncommitted files (big) with `+added −removed`, linking to
-   the changes screen. Under a hairline: pull requests waiting for review across repositories (open,
-   not draft, review required; up to two, opening the pull request) and the latest CI run of the
-   branch (`StatusGlyph`, state, commit message, time) opening the pipeline.
+- live mascot (`AgentAvatar`, follows the live store), name, role, and the state in words on the
+  right: Needs you (warning), Failed (danger), Thinking / Working / Replying, Done (success), Idle,
+  Sleeping;
+- a second line with what the agent is doing now (`useAgentLive` semantics), when it has one;
+- under it, the tasks the agent is on — assigned tasks that need you, are in review or in progress —
+  as workflow glyph, key and title (two; one on short windows; then "+N more"). Each opens the task.
+
+Who needs you comes first, then who failed; everyone else keeps the team's order so rows do not
+jump as live states change. The row opens the agent's chat (`/chat/dm-<id>`).
+
+### Right column — Tasks, then Git
+
+1. **Tasks** — heading with counts (need you · in review · in progress) and "Open tasks →". Rows in
+   that order, most urgent first: workflow state glyph (the team's own states and colours), key,
+   title (medium weight when it needs you), the state's name and the assignee's mascot. Seven rows
+   (five on short windows), then "+N more". Each opens the task drawer (`/tasks/:id`).
+2. **Git** — "Open code →", then:
+   - the current repository and branch (the worktree on the status bar's branch, else the first
+     repository's primary worktree) with uncommitted files and `+added −removed`, opening the
+     changes screen;
+   - **Pull requests** — open and draft ones across repositories, the ones that want attention
+     first (changes requested or failing checks, then awaiting review, approved, drafts): number,
+     title, author, what it waits on (Draft / Awaiting review / Changes requested / Approved) and
+     its checks as one glyph (failing, running, passing). Four rows (three on short windows);
+   - **Pipelines** — the latest runs of the current repository: status glyph, commit title, branch,
+     workflow and state ("CI · Failed"), how long ago. Three rows (two on short windows).
 
 ## Data
 
 All read through `@/services` in one load (`hooks/use-home-data.ts`): `session.user`,
-`session.status` (today's cost and tokens, current branch), `tasks.list`, `agents.list`,
-`providers.list` (usage windows), `reports.usage('7d')`, `code.repos`, then
-`code.pullRequests` per repository and `code.sourceControl` / `code.pipelines` for the current
-worktree. Summaries are pure functions in `lib/summary.ts` (unit tested).
+`session.status` (today's cost, current branch), `tasks.list`, `tasks.workflow` (state colours and
+names), `agents.list`, `providers.list` (usage windows), `code.repos`, then `code.pullRequests` per
+repository and `code.sourceControl` / `code.pipelines` for the current worktree. Summaries are pure
+functions in `lib/summary.ts` (unit tested).
 
 ## States
 
-- **Loading** — skeleton of the header and four areas, `role="status"`.
-- **Empty** (fresh workspace) — each area says what will appear there in one sentence with one
-  action: Create a task, Connect a model, Connect a code host; agents show the team resting. Preview
-  it with `/?live=off#/home?preview=empty`; `?preview=loading` holds the skeleton.
+- **Loading** — skeleton of the header and the two columns, `role="status"`.
+- **Empty** (fresh workspace) — tasks and git each say what will appear there in one sentence with
+  one action (Create a task, Connect a code host); the team shows idle. Preview it with
+  `/?live=off#/home?preview=empty`; `?preview=loading` holds the skeleton.
 - **Error** — one muted line.
 
 ## Motion
 
-The header and the four areas fade up once, staggered 25ms (`Reveal`); the cost bars grow on mount.
-Numbers do not count up. Mascots move only as their live state asks. Everything is instant under
-reduced motion.
+The header and the two columns fade up once, staggered (`Reveal`). Numbers do not count up. Mascots
+move only as their live state asks. Everything is instant under reduced motion.
