@@ -5,6 +5,7 @@ import { conceptIcons } from '@/design-system/icons';
 import { Button, Page, PageBody, PageHeader, Tabs } from '@/design-system/primitives';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useAgentList } from '../store/use-agents';
+import { useTemplates } from '../store/use-templates';
 import { AgentGrid } from './AgentGrid';
 import { TeamPanel } from './TeamPanel';
 import { TemplateGallery } from './TemplateGallery';
@@ -19,6 +20,7 @@ export function AgentsPage() {
   const [params, setParams] = useSearchParams();
   const tab: AgentsTab = params.get('tab') === 'templates' ? 'templates' : 'agents';
   const agents = useAgentList();
+  const templates = useTemplates();
 
   return (
     <Page>
@@ -42,7 +44,7 @@ export function AgentsPage() {
             label={t('list.tabsLabel')}
             items={[
               { value: 'agents', label: t('list.yours'), count: agents.data?.length },
-              { value: 'templates', label: t('list.templates') },
+              { value: 'templates', label: t('list.templates'), count: templates.data?.length },
             ]}
           />
         }

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
-import type { AgentTemplate, MascotSpec } from '@/domain';
+import type { MascotSpec, StarterAgent } from '@/domain';
 import type { OnboardingAction, OnboardingState } from '../lib/onboarding-reducer';
 import { ConnectStep } from './ConnectStep';
 import { ReadyStep } from './ReadyStep';
@@ -13,14 +13,14 @@ export interface StepBodyProps {
   state: OnboardingState;
   dispatch: (action: OnboardingAction) => void;
   hero: MascotSpec;
-  templates: AgentTemplate[] | undefined;
+  starters: StarterAgent[] | undefined;
   onFinish: () => void;
 }
 
 const TEST_MS = 900;
 
 /** The current step's content plus its footer actions. */
-export function StepBody({ state, dispatch, hero, templates, onFinish }: StepBodyProps) {
+export function StepBody({ state, dispatch, hero, starters, onFinish }: StepBodyProps) {
   const { t } = useTranslation('onboarding');
   const next = () => dispatch({ type: 'next' });
   const back = () => dispatch({ type: 'back' });
@@ -28,7 +28,7 @@ export function StepBody({ state, dispatch, hero, templates, onFinish }: StepBod
     dispatch({ type: 'testStart' });
     window.setTimeout(() => dispatch({ type: 'testDone' }), TEST_MS);
   };
-  const team = (templates ?? []).filter((template) => state.templates.includes(template.id));
+  const team = (starters ?? []).filter((starter) => state.team.includes(starter.id));
 
   switch (state.step) {
     case 0:
@@ -65,9 +65,9 @@ export function StepBody({ state, dispatch, hero, templates, onFinish }: StepBod
         <>
           <div className="flex flex-1 flex-col p-8 pb-6">
             <TeamStep
-              templates={templates}
-              selected={state.templates}
-              onToggle={(id) => dispatch({ type: 'toggleTemplate', id })}
+              starters={starters}
+              selected={state.team}
+              onToggle={(id) => dispatch({ type: 'toggleTeammate', id })}
             />
           </div>
           <StepFooter

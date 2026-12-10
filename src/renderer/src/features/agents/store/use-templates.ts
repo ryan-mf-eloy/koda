@@ -1,28 +1,21 @@
-import { useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useEffect, useMemo } from 'react';
 import type { AgentTemplate } from '@/domain';
-import { services, useResource, type Resource } from '@/services';
+import type { Resource } from '@/services';
+import { useTemplatesStore } from './templates-store';
 
-/** i18n key segment for a catalog id (ids may hold characters i18next treats as separators). */
-const keyOf = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '_');
-
-/** Agent templates with their name, role and description in the current language. */
+/** The user's saved templates, newest first; loads them on first use. */
 export function useTemplates(): Resource<AgentTemplate[]> {
-  const { t } = useTranslation('agents');
-  const resource = useResource(() => services.agents.templates(), []);
-  return useMemo(() => {
-    if (resource.status !== 'ready') return resource;
-    return {
-      ...resource,
-      data: resource.data.map((template) => {
-        const base = `catalog.${keyOf(template.id)}`;
-        return {
-          ...template,
-          name: t(`${base}.name`, { defaultValue: template.name }),
-          role: t(`${base}.role`, { defaultValue: template.role }),
-          description: t(`${base}.description`, { defaultValue: template.description }),
-        };
-      }),
-    };
-  }, [resource, t]);
+  const status = useTemplatesStore((state) => state.status);
+  const templates = useTemplatesStore((state) => state.templates);
+  const load = useTemplatesStore((state) => state.load);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return useMemo<Resource<AgentTemplate[]>>(
+    () =>
+      status === 'ready'
+        ? { status: 'ready', data: templates, error: undefined }
+        : { status: 'loading', data: undefined, error: undefined },
+    [status, templates],
+  );
 }

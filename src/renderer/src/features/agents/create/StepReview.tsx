@@ -2,7 +2,7 @@ import { Pencil } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
-import { Badge, Button, KeyValue } from '@/design-system/primitives';
+import { Badge, Button, Checkbox, KeyValue } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { formatTokens } from '@/shared/lib/format';
 import type { CreationForm, CreationStep, StepErrors } from '../lib/creation';
@@ -15,6 +15,9 @@ export interface StepReviewProps {
   form: CreationForm;
   errors: StepErrors;
   onEditStep: (step: CreationStep) => void;
+  /** "Also save as a template" — saved with the agent when it is created. */
+  saveAsTemplate: boolean;
+  onSaveAsTemplateChange: (value: boolean) => void;
 }
 
 function Block({
@@ -47,7 +50,13 @@ function Block({
   );
 }
 
-export function StepReview({ form, errors, onEditStep }: StepReviewProps) {
+export function StepReview({
+  form,
+  errors,
+  onEditStep,
+  saveAsTemplate,
+  onSaveAsTemplateChange,
+}: StepReviewProps) {
   const { t, i18n } = useTranslation('agents');
   const models = useResource(() => services.providers.models(), []);
   const model = models.data?.find((item) => item.id === form.modelId);
@@ -120,6 +129,14 @@ export function StepReview({ form, errors, onEditStep }: StepReviewProps) {
             </span>
           </div>
         </Block>
+      </div>
+      <div className="mt-5 px-1">
+        <Checkbox
+          checked={saveAsTemplate}
+          onCheckedChange={(value) => onSaveAsTemplateChange(value === true)}
+          label={t('create.review.saveAsTemplate')}
+          description={t('create.review.saveAsTemplateHint')}
+        />
       </div>
     </div>
   );

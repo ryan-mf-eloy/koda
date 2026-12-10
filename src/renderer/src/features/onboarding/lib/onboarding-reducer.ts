@@ -14,7 +14,8 @@ export type ProviderChoice = (typeof PROVIDER_CHOICES)[number];
 
 export type KeyStatus = 'idle' | 'testing' | 'ok' | 'invalid';
 
-export const DEFAULT_TEMPLATES = ['t-lead', 't-builder', 't-reviewer'];
+/** Starter teammates preselected on the team step. */
+export const DEFAULT_TEAM = ['lead', 'builder', 'reviewer'];
 
 export interface OnboardingState {
   step: number;
@@ -23,7 +24,8 @@ export interface OnboardingState {
   provider: ProviderChoice | null;
   key: string;
   keyStatus: KeyStatus;
-  templates: string[];
+  /** Ids of the starter teammates picked so far. */
+  team: string[];
 }
 
 export type OnboardingAction =
@@ -34,7 +36,7 @@ export type OnboardingAction =
   | { type: 'setKey'; key: string }
   | { type: 'testStart' }
   | { type: 'testDone' }
-  | { type: 'toggleTemplate'; id: string };
+  | { type: 'toggleTeammate'; id: string };
 
 export const initialOnboarding: OnboardingState = {
   step: 0,
@@ -42,7 +44,7 @@ export const initialOnboarding: OnboardingState = {
   provider: null,
   key: '',
   keyStatus: 'idle',
-  templates: DEFAULT_TEMPLATES,
+  team: DEFAULT_TEAM,
 };
 
 /** Local providers need no key; everyone else needs something key-shaped. */
@@ -77,13 +79,11 @@ export function onboardingReducer(
     case 'testDone':
       if (state.keyStatus !== 'testing') return state;
       return { ...state, keyStatus: isKeyValid(state.provider, state.key) ? 'ok' : 'invalid' };
-    case 'toggleTemplate': {
-      const has = state.templates.includes(action.id);
+    case 'toggleTeammate': {
+      const has = state.team.includes(action.id);
       return {
         ...state,
-        templates: has
-          ? state.templates.filter((id) => id !== action.id)
-          : [...state.templates, action.id],
+        team: has ? state.team.filter((id) => id !== action.id) : [...state.team, action.id],
       };
     }
   }

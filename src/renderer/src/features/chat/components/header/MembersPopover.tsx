@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Button, Popover, Tag } from '@/design-system/primitives';
 import { useChat } from '../chat-context';
+import { AgentActivityLine } from './AgentActivityLine';
 import { roleLabel } from '@/shared/lib/role-label';
 
 /** Channel members with their role and what they're doing. */
@@ -43,9 +44,11 @@ export function MembersPopover() {
                 <Tag size="sm">{t('header.lead')}</Tag>
               ) : null}
             </span>
-            <span className="truncate text-xs text-fg-muted">
-              {agent.activity ?? roleLabel(agent.role)}
-            </span>
+            <AgentActivityLine
+              agent={agent}
+              fallback={() => roleLabel(agent.role)}
+              className="text-xs text-fg-muted"
+            />
           </span>
         </Link>
       ))}

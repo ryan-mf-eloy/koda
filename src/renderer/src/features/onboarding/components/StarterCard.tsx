@@ -1,21 +1,21 @@
 import { Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Mascot } from '@/design-system/mascots';
-import type { AgentTemplate } from '@/domain';
+import type { StarterAgent } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
-import { useTemplateText } from '../lib/use-template-text';
+import { useStarterText } from '../lib/use-starter-text';
 
-export interface TemplateCardProps {
-  template: AgentTemplate;
+export interface StarterCardProps {
+  starter: StarterAgent;
   selected: boolean;
   onToggle: () => void;
 }
 
-/** A teammate template; its mascot hops whenever it is toggled. */
-export function TemplateCard({ template, selected, onToggle }: TemplateCardProps) {
+/** A suggested teammate; its mascot hops whenever it is toggled. */
+export function StarterCard({ starter, selected, onToggle }: StarterCardProps) {
   const reduced = useReducedMotion();
-  const text = useTemplateText();
+  const text = useStarterText();
   return (
     <button
       type="button"
@@ -39,7 +39,7 @@ export function TemplateCard({ template, selected, onToggle }: TemplateCardProps
         transition={{ duration: 0.42, ease: 'easeOut' }}
       >
         <Mascot
-          spec={template.mascot}
+          spec={starter.mascot}
           mood={selected ? 'idle' : 'sleeping'}
           size="lg"
           extras={false}
@@ -47,8 +47,8 @@ export function TemplateCard({ template, selected, onToggle }: TemplateCardProps
         />
       </motion.span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium text-fg">{text.name(template)}</span>
-        <span className="truncate text-xs text-fg-muted">{text.role(template)}</span>
+        <span className="truncate text-sm font-medium text-fg">{text.name(starter)}</span>
+        <span className="truncate text-xs text-fg-muted">{text.role(starter)}</span>
       </span>
       <span
         aria-hidden

@@ -1,57 +1,123 @@
+import { Plus } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import type { AgentTemplate } from '@/domain';
-import { Skeleton, Tabs } from '@/design-system/primitives';
+import { Button, ConfirmDialog, EmptyState, Skeleton, toast } from '@/design-system/primitives';
+import { Mascot } from '@/design-system/mascots';
+import { listItem, stagger, useVariants } from '@/design-system/motion';
+import { services, useResource } from '@/services';
+import { useTemplatesStore } from '../store/templates-store';
 import { useTemplates } from '../store/use-templates';
 import { TemplateCard } from './TemplateCard';
+import { TemplateNameDialog } from './TemplateNameDialog';
 
-type Category = AgentTemplate['category'] | 'all';
-const categories: Category[] = [
-  'all',
-  'engineering',
-  'research',
-  'product',
-  'design',
-  'operations',
-  'personal',
-];
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(400px,1fr))] gap-3';
+const gridStagger = stagger();
 
-const grid = 'grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4';
-
+/** The Templates tab of /agents: the user's saved templates, newest first. */
 export function TemplateGallery() {
   const { t } = useTranslation('agents');
-  const [category, setCategory] = useState<Category>('all');
   const templates = useTemplates();
-  const all = templates.data ?? [];
-  const visible = all.filter((template) => category === 'all' || template.category === category);
+  const models = useResource(() => services.providers.models(), []);
+  const rename = useTemplatesStore((state) => state.rename);
+  const remove = useTemplatesStore((state) => state.remove);
+  const restore = useTemplatesStore((state) => state.restore);
+  // The target outlives `open` so dialogs keep their text while they animate out.
+  const [target, setTarget] = useState<AgentTemplate | null>(null);
+  const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+  const openDialog = (kind: 'rename' | 'delete', template: AgentTemplate) => {
+    setTarget(template);
+    setDialog(kind);
+  };
+  const [now] = useState(() => new Date());
+  const container = useVariants(gridStagger);
+  const item = useVariants(listItem);
+
+  if (templates.status !== 'ready') {
+    return (
+      <div className={grid}>
+        {Array.from({ length: 2 }, (_, i) => (
+          <Skeleton key={i} className="h-24 rounded-xl" />
+        ))}
+      </div>
+    );
+  }
+
+  const confirmDelete = () => {
+    if (!target) return;
+    const removed = target;
+    remove(removed.id);
+    toast({
+      tone: 'success',
+      title: t('templates.deleted', { name: removed.name }),
+      action: { label: t('common:actions.undo'), onClick: () => restore(removed) },
+    });
+  };
+
+  const modelName = (id: string | undefined) =>
+    id ? models.data?.find((model) => model.id === id)?.name : undefined;
 
   return (
-    <div className="flex flex-col gap-5">
-      <Tabs
-        variant="pill"
-        size="sm"
-        className="self-start overflow-x-auto"
-        value={category}
-        onValueChange={(value) => setCategory(value as Category)}
-        label={t('templates.categoriesLabel')}
-        items={categories.map((value) => ({
-          value,
-          label: t(`templates.categories.${value}`),
-        }))}
-      />
-      {templates.status !== 'ready' ? (
-        <div className={grid}>
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-36 rounded-xl" />
-          ))}
-        </div>
+    <>
+      {templates.data.length === 0 ? (
+        <EmptyState
+          icon={
+            <Mascot
+              spec={{ seed: 'empty-templates', shape: 'capsule', hue: 'lagoon', accessory: 'none' }}
+              mood="idle"
+              size="2xl"
+            />
+          }
+          title={t('templates.emptyTitle')}
+          description={t('templates.emptyHint')}
+          action={
+            <Button asChild variant="primary" icon={<Plus strokeWidth={1.75} />}>
+              <Link to="/agents/new">{t('templates.emptyAction')}</Link>
+            </Button>
+          }
+        />
       ) : (
-        <div className={grid}>
-          {visible.map((template) => (
-            <TemplateCard key={template.id} template={template} />
+        <motion.ul
+          aria-label={t('templates.listLabel')}
+          className={grid}
+          variants={container}
+          initial="hidden"
+          animate="visible"
+        >
+          {templates.data.map((template) => (
+            <motion.li key={template.id} variants={item} layout="position">
+              <TemplateCard
+                template={template}
+                modelName={modelName(template.modelId)}
+                now={now}
+                onRename={() => openDialog('rename', template)}
+                onDelete={() => openDialog('delete', template)}
+              />
+            </motion.li>
           ))}
-        </div>
+        </motion.ul>
       )}
-    </div>
+      <TemplateNameDialog
+        open={dialog === 'rename'}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title={t('templates.renameTitle')}
+        initialName={target?.name ?? ''}
+        ignoreId={target?.id}
+        confirmLabel={t('common:actions.rename')}
+        onSubmit={(name) => target && rename(target.id, name)}
+      />
+      <ConfirmDialog
+        open={dialog === 'delete'}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title={t('templates.deleteTitle', { name: target?.name ?? '' })}
+        description={t('templates.deleteHint')}
+        confirmLabel={t('common:actions.delete')}
+        cancelLabel={t('common:actions.cancel')}
+        closeLabel={t('common:actions.close')}
+        onConfirm={confirmDelete}
+      />
+    </>
   );
 }

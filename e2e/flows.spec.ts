@@ -98,6 +98,37 @@ test.describe('agents', () => {
     await nav.getByRole('button', { name: 'Instructions' }).click();
     await expect(main(page).getByRole('heading', { level: 2, name: 'Instructions' })).toBeVisible();
   });
+
+  test('builds a new agent while the live preview follows along', async ({ page }) => {
+    await page.goto('/#/agents/new');
+    const preview = main(page).getByRole('complementary', { name: 'Live preview' });
+    const next = main(page).getByRole('button', { name: 'Next', exact: true });
+
+    await main(page).getByRole('button', { name: 'PR reviewer', exact: true }).click();
+    await main(page).getByRole('button', { name: 'Generate' }).click();
+    await expect(
+      main(page).getByRole('heading', { level: 2, name: 'Give it an identity' }),
+    ).toBeVisible();
+    await expect(preview.getByRole('heading', { name: 'Iris' })).toBeVisible();
+
+    await next.click();
+    await main(page).getByRole('tab', { name: 'OpenAI' }).click();
+    const chosen = main(page)
+      .getByRole('radiogroup', { name: 'Model' })
+      .getByRole('radio', { checked: true });
+    const model = (await chosen.locator('span.font-medium').innerText()).trim();
+    // The model line shows the chosen model with its family / provider mark.
+    await expect(preview.getByText(model, { exact: true })).toBeVisible();
+    await expect(preview.locator('[data-model] svg')).toBeVisible();
+
+    await next.click();
+    await main(page)
+      .getByRole('radiogroup', { name: 'Access to Slack' })
+      .getByRole('radio', { name: 'Read & write' })
+      .click();
+    await expect(preview.getByRole('img', { name: 'Slack' })).toBeVisible();
+    await expect(preview.getByRole('img', { name: 'GitHub' })).toBeVisible();
+  });
 });
 
 test.describe('chat blocks', () => {

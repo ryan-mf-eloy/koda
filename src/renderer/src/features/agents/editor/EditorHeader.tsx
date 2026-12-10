@@ -1,4 +1,4 @@
-import { Copy, MessageSquare, Ellipsis, Pause, Play, Trash2, Upload } from 'lucide-react';
+import { BookmarkPlus, Copy, MessageSquare, Ellipsis, Pause, Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -12,12 +12,17 @@ import {
   toast,
 } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
+import { agentToTemplate } from '../lib/creation';
 import { moodTone } from '../lib/moods';
+import { ownSkills } from '../lib/skills';
+import { TemplateNameDialog } from '../list/TemplateNameDialog';
+import { useSaveTemplate } from '../list/use-save-template';
 import type { EditorSection } from '../lib/sections';
 import { agentIdFor, useAgentsStore } from '../store/agents-store';
 import { useDraft } from '../store/draft-context';
 import { useAgentList } from '../store/use-agents';
 import { DeleteAgentDialog } from '../sections/DeleteAgentDialog';
+import { useSkillLibrary } from '../skills/use-skill-library';
 import { InlineName } from './InlineName';
 
 export interface EditorHeaderProps {
@@ -35,6 +40,18 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
   const paused = useAgentsStore((state) => state.paused.includes(original.id));
   const togglePaused = useAgentsStore((state) => state.togglePaused);
   const [deleting, setDeleting] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const library = useSkillLibrary();
+  const saveTemplate = useSaveTemplate();
+
+  // Saves what is on screen, unsaved edits included: the user is looking at it.
+  const saveAsTemplate = (name: string) => {
+    const skills = ownSkills(library.skills, original.id).map((skill) => skill.name);
+    saveTemplate({
+      ...agentToTemplate(draft, new Date().toISOString(), skills),
+      name,
+    });
+  };
 
   const duplicate = () => {
     const ids = (agents.data ?? []).map((agent) => agent.id);
@@ -101,12 +118,10 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           }
         >
           <MenuItem
-            icon={<Upload strokeWidth={1.75} />}
-            onSelect={() =>
-              toast({ tone: 'success', title: t('editor.exported', { name: draft.name }) })
-            }
+            icon={<BookmarkPlus strokeWidth={1.75} />}
+            onSelect={() => setSavingTemplate(true)}
           >
-            {t('editor.exportTemplate')}
+            {t('editor.saveTemplate')}
           </MenuItem>
           <MenuItem
             icon={paused ? <Play strokeWidth={1.75} /> : <Pause strokeWidth={1.75} />}
@@ -130,6 +145,15 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
         </Menu>
       </div>
       <DeleteAgentDialog open={deleting} onOpenChange={setDeleting} />
+      <TemplateNameDialog
+        open={savingTemplate}
+        onOpenChange={setSavingTemplate}
+        title={t('templates.saveTitle')}
+        description={t('templates.saveDescription', { name: draft.name })}
+        initialName={draft.name}
+        confirmLabel={t('templates.saveAction')}
+        onSubmit={saveAsTemplate}
+      />
     </header>
   );
 }

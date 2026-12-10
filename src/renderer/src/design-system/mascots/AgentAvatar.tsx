@@ -1,4 +1,5 @@
-import type { AgentMood, MascotSpec } from '@/domain';
+import type { AgentMood, ID, MascotSpec } from '@/domain';
+import { useLiveMood } from '@/shared/agents';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
 import { mascotPalette } from './color';
@@ -7,13 +8,21 @@ import { mascotPixels, type MascotSize } from './sizes';
 
 /** The parts of an agent an avatar needs. */
 export interface AvatarAgent {
+  /** With an id the avatar follows the agent's live state (`@/shared/agents`). */
+  id?: ID;
   name: string;
   mascot: MascotSpec;
+  /** Stored mood, shown while nothing live overrides it. */
   mood?: AgentMood;
 }
 
 export interface AgentAvatarProps {
   agent: AvatarAgent;
+  /**
+   * Force a mood instead of the agent's live one: a message's own state in a transcript, a run's
+   * outcome, a picker that should stay calm. Leave it out to follow the agent live.
+   */
+  mood?: AgentMood;
   size?: MascotSize;
   /**
    * Show the small status mark for the agent's mood. Default true. Turn it off wherever the
@@ -70,6 +79,7 @@ export function statusMetrics(px: number) {
  */
 export function AgentAvatar({
   agent,
+  mood: moodOverride,
   size = 'md',
   showStatus = true,
   animated = true,
@@ -81,7 +91,8 @@ export function AgentAvatar({
 }: AgentAvatarProps) {
   const reduced = useReducedMotion();
   const px = mascotPixels(size);
-  const mood = agent.mood ?? 'idle';
+  const liveMood = useLiveMood(agent.id, agent.mood ?? 'idle');
+  const mood = moodOverride ?? liveMood;
   const name = label === null ? undefined : (label ?? agent.name);
   const status = showStatus && !dimmed && px >= STATUS_MIN;
   const metrics = statusMetrics(px);
@@ -133,7 +144,8 @@ export function AgentAvatar({
                 width: metrics.pill ? metrics.dot : metrics.flag - 2,
                 height: metrics.pill ? metrics.dot : metrics.flag - 2,
                 background: color,
-                animationDelay: `${i * 160}ms`,
+                // Negative delays: the rhythm is already under way when the mark appears.
+                animationDelay: `${(i - 3) * (mood === 'speaking' ? 200 : 160)}ms`,
               }}
             />
           ))}

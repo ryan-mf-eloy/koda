@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import type { AgentMood } from '@/domain';
+import { isBusyMood, resolveAgentLive, useAgentLiveStore } from '@/shared/agents';
 import type { RunningAgent } from '../components/AgentsItem';
 import type { PendingDecision } from '../components/NeedsYouItem';
+import { busySince } from '../lib/busy-since';
 import { usageProviders } from '../lib/usage';
 import { useLiveStatus } from './use-live-status';
 import { useStatusData } from './use-status-data';
@@ -9,14 +10,13 @@ import { useStatusData } from './use-status-data';
 /** When the bar first loaded; anchors made-up start times for agents without a session. */
 const loadedAt = Date.now();
 
-const busy: AgentMood[] = ['working', 'thinking', 'speaking'];
-
 /** Status bar data shaped for its items: live usage, running agents, pending decisions. */
 export function useStatusModel() {
   const data = useStatusData();
   const { status, agents, conversations, tasks, inbox } = data;
   const live = useLiveStatus(data.providers, status);
   const providers = useMemo(() => usageProviders(live.providers), [live.providers]);
+  const agentLive = useAgentLiveStore((state) => state.live);
 
   const running = useMemo<RunningAgent[]>(() => {
     const sessionsByAgent = new Map<string, number>();
@@ -27,14 +27,17 @@ export function useStatusModel() {
         sessionsByAgent.set(id, Math.min(sessionsByAgent.get(id) ?? started, started));
       }
     }
-    return agents
-      .filter((agent) => busy.includes(agent.mood) || (agent.workingCount ?? 0) > 0)
-      .map((agent, index) => ({
-        agent,
-        activity: agent.activity ?? '',
-        startedAt: sessionsByAgent.get(agent.id) ?? loadedAt - (index + 2) * 7 * 60_000,
-      }));
-  }, [agents, conversations]);
+    const list: RunningAgent[] = [];
+    agents.forEach((agent, index) => {
+      const { mood, activity } = resolveAgentLive(agent, agentLive[agent.id]);
+      if (!isBusyMood(mood)) return;
+      // Live runs start when they started; agents busy in the data get a plausible start.
+      const startedAt =
+        busySince(agent.id) ?? sessionsByAgent.get(agent.id) ?? loadedAt - (index + 2) * 7 * 60_000;
+      list.push({ agent, mood, activity: activity ?? '', startedAt });
+    });
+    return list;
+  }, [agents, conversations, agentLive]);
 
   const pending = useMemo<PendingDecision[]>(() => {
     const fromTasks = tasks
@@ -58,7 +61,7 @@ export function useStatusModel() {
     const list = [...fromTasks, ...fromInbox];
     if (list.length) return list;
     return agents
-      .filter((agent) => agent.mood === 'waiting')
+      .filter((agent) => resolveAgentLive(agent, agentLive[agent.id]).mood === 'waiting')
       .map((agent) => ({
         id: agent.id,
         title: agent.activity ?? agent.name,
@@ -66,7 +69,7 @@ export function useStatusModel() {
         href: `/chat/dm-${agent.id}`,
         agent,
       }));
-  }, [agents, tasks, inbox]);
+  }, [agents, tasks, inbox, agentLive]);
 
   return { ...data, providers, live, running, pending };
 }

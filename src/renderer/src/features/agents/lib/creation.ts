@@ -109,9 +109,14 @@ export function emptyForm(mascot: MascotSpec): CreationForm {
   };
 }
 
+/** Instructions for a template saved without any (a short, safe starting point). */
+const starterInstructions = (description: string) =>
+  `# Role\n${description}\n\n# How you work\n- Ask before anything that sends, spends, deletes or publishes.\n- Lead with the outcome, then the details.`;
+
 /**
- * Applies a template: identity, a starter instruction and its skills. Library skills it names are
- * simply left on; the rest become the new agent's own skills (via `seed`).
+ * Applies a saved template: identity, the mascot (with a fresh seed so the new agent is its own
+ * character), and whatever it saved of the brain and tools. Library skills it names are simply
+ * left on; the rest become the new agent's own skills (via `seed`).
  */
 export function applyTemplate(
   form: CreationForm,
@@ -121,14 +126,71 @@ export function applyTemplate(
   return {
     ...form,
     templateId: template.id,
-    name: template.id === 't-blank' ? '' : template.name,
+    name: template.name,
     role: template.role,
     description: template.description,
     mascot: { ...template.mascot, seed: `${template.mascot.seed}-${Date.now().toString(36)}` },
-    instructions: `# Role\n${template.description}\n\n# How you work\n- Ask before anything that sends, spends, deletes or publishes.\n- Lead with the outcome, then the details.`,
+    providerId: template.providerId ?? form.providerId,
+    modelId: template.modelId ?? form.modelId,
+    effort: template.effort ?? form.effort,
+    instructions: template.instructions ?? starterInstructions(template.description),
+    tools: (template.tools ?? form.tools).map((tool) => ({ ...tool })),
     skills: seed(template.skills),
     disabledSkills: [],
   };
+}
+
+/** What `useTemplatesStore().save` takes: a template without its id. */
+export type TemplateInput = Omit<AgentTemplate, 'id'>;
+
+type TemplateSource = Pick<
+  Agent,
+  | 'name'
+  | 'role'
+  | 'description'
+  | 'mascot'
+  | 'providerId'
+  | 'modelId'
+  | 'effort'
+  | 'instructions'
+  | 'tools'
+>;
+
+function toTemplate(source: TemplateSource, skills: string[], now: string): TemplateInput {
+  return {
+    name: source.name.trim(),
+    role: source.role.trim(),
+    description: source.description.trim(),
+    mascot: { ...source.mascot },
+    skills: [...new Set(skills)],
+    savedAt: now,
+    providerId: source.providerId,
+    modelId: source.modelId,
+    effort: source.effort,
+    instructions: source.instructions,
+    tools: source.tools.map((tool) => ({ ...tool })),
+  };
+}
+
+/** A finished creation form as a template (saved at the end of creating an agent). */
+export function formToTemplate(form: CreationForm, now: string): TemplateInput {
+  return toTemplate(
+    form,
+    form.skills.map((skill) => skill.name),
+    now,
+  );
+}
+
+/**
+ * An existing agent as a template (the editor's "Save as template"). `ownSkills` are the names of
+ * the agent's own skills; library skills need no saving because every agent gets them.
+ */
+export function agentToTemplate(
+  agent: TemplateSource & Pick<Agent, 'skills'>,
+  now: string,
+  ownSkills: string[] = agent.skills.map((skill) => skill.name),
+): TemplateInput {
+  return toTemplate(agent, ownSkills, now);
 }
 
 /** Builds the Agent record from a finished form. */

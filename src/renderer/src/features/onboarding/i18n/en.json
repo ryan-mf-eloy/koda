@@ -30,7 +30,33 @@
     "description": "Start small. You can hire, tweak or retire agents anytime.",
     "continue_one": "Continue with {{count}} teammate",
     "continue_other": "Continue with {{count}} teammates",
-    "skip": "Continue without a team"
+    "skip": "Continue without a team",
+    "starters": {
+      "lead": {
+        "name": "Team lead",
+        "role": "Coordinator"
+      },
+      "builder": {
+        "name": "Builder",
+        "role": "Engineer"
+      },
+      "reviewer": {
+        "name": "Reviewer",
+        "role": "Code review"
+      },
+      "ci": {
+        "name": "CI watch",
+        "role": "Pipelines"
+      },
+      "researcher": {
+        "name": "Researcher",
+        "role": "Research"
+      },
+      "analyst": {
+        "name": "Analyst",
+        "role": "Data"
+      }
+    }
   },
   "style": {
     "title": "Make it yours",

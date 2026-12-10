@@ -44,6 +44,7 @@ const springs: Record<EyeSpring, { stiffness: number; damping: number }> = {
   snappy: { stiffness: 360, damping: 23 },
   soft: { stiffness: 120, damping: 17 },
   blink: { stiffness: 1300, damping: 46 },
+  talk: { stiffness: 300, damping: 25 },
 };
 
 const KEYS = ['x', 'y', 'width', 'height', 'rotation', 'radius'] as const;
@@ -78,8 +79,16 @@ function wake(driver: EyeDriver): void {
   if (!frame) frame = requestAnimationFrame(tick);
 }
 
-/** Moods that keep performing even when the user has gone still: they show work in progress. */
-const BUSY: ReadonlySet<MascotMood> = new Set(['thinking', 'working', 'speaking', 'connecting']);
+/**
+ * Moods that keep performing even when the user has gone still: they show work in progress.
+ * mascot.css keeps the body moving for the same moods, so body and eyes always agree.
+ */
+export const BUSY: ReadonlySet<MascotMood> = new Set([
+  'thinking',
+  'working',
+  'speaking',
+  'connecting',
+]);
 
 const MAX_GAZE_X = 2.6;
 const MAX_GAZE_Y = 1.8;
@@ -121,11 +130,23 @@ class EyeDriver {
     if (mood === this.mood) return;
     this.mood = mood;
     this.queue = [];
+    this.reacting = false;
     this.gaze = [0, 0];
     this.paused = false;
     this.advance();
     this.setVisibility(this.offscreen, this.still);
   }
+
+  /** Plays a one-off gesture, then settles back into the mood's performance (or rest). */
+  react(steps: EyeStep[]): void {
+    if (this.offscreen) return;
+    clearTimeout(this.timer);
+    this.reacting = true;
+    this.queue = [...steps, { eyes: expressions[performances[this.mood].rest], hold: 120 }];
+    this.advance();
+  }
+
+  private reacting = false;
 
   setGaze(dx: number, dy: number): void {
     if (!performances[this.mood].gaze) return;
@@ -163,11 +184,16 @@ class EyeDriver {
 
   private schedule(ms: number): void {
     clearTimeout(this.timer);
-    if (this.paused) return;
+    if (this.paused && !this.reacting) return;
     this.timer = setTimeout(() => this.advance(), ms);
   }
 
   private advance(): void {
+    if (this.queue.length === 0 && this.reacting) {
+      this.reacting = false;
+      // A gesture played while resting: hold the resting pose it ended on.
+      if (this.paused) return;
+    }
     if (this.queue.length === 0) this.queue = performances[this.mood].next(this.random);
     const step = this.queue.shift();
     if (!step) return;
@@ -215,6 +241,8 @@ interface EyeDriverOptions {
   seed: string;
   center: [number, number];
   start: EyePair;
+  /** A one-off gesture; plays again whenever `key` changes. */
+  reaction?: { steps: EyeStep[]; key: number };
 }
 
 /**
@@ -224,7 +252,7 @@ interface EyeDriverOptions {
 export function useEyeDriver(
   svg: RefObject<SVGSVGElement | null>,
   eyes: RefObject<[SVGGElement | null, SVGGElement | null]>,
-  { enabled, mood, seed, center, start }: EyeDriverOptions,
+  { enabled, mood, seed, center, start, reaction }: EyeDriverOptions,
 ): void {
   const driver = useRef<EyeDriver | null>(null);
   const [cx, cy] = center;
@@ -277,4 +305,14 @@ export function useEyeDriver(
   useEffect(() => {
     driver.current?.setMood(mood);
   }, [mood]);
+
+  const reactionKey = reaction?.key;
+  const played = useRef(reactionKey);
+  useEffect(() => {
+    if (reactionKey === played.current) return;
+    played.current = reactionKey;
+    if (reaction) driver.current?.react(reaction.steps);
+    // Only a new key plays the gesture; new step arrays for the same key do not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reactionKey]);
 }

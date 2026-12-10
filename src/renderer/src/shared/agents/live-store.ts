@@ -53,3 +53,21 @@ export function useAgentLive(agent: LiveSource) {
 export function useAgentMood(agent: Pick<LiveSource, 'id' | 'mood'>): AgentMood {
   return useAgentLiveStore((state) => state.live[agent.id]?.mood ?? agent.mood);
 }
+
+/**
+ * Current mood by id, for callers whose agent may have no id (drafts, illustrations): without
+ * an id the fallback is returned unchanged.
+ */
+export function useLiveMood(agentId: ID | undefined, fallback: AgentMood): AgentMood {
+  return useAgentLiveStore(
+    (state) => (agentId ? state.live[agentId]?.mood : undefined) ?? fallback,
+  );
+}
+
+/** Moods that mean the agent is doing something right now. */
+export const busyMoods: ReadonlySet<AgentMood> = new Set(['thinking', 'working', 'speaking']);
+
+/** Whether a mood means the agent is doing something right now. */
+export function isBusyMood(mood: AgentMood): boolean {
+  return busyMoods.has(mood);
+}

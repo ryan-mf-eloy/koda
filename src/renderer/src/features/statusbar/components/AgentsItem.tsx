@@ -2,7 +2,7 @@ import { Square } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { Agent } from '@/domain';
+import type { Agent, AgentMood } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { AnimatedNumber, Button, toast } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
@@ -14,6 +14,8 @@ import { StatusItem } from './StatusItem';
 
 export interface RunningAgent {
   agent: Agent;
+  /** Live mood, for the fallback line when the agent gives no activity. */
+  mood: AgentMood;
   activity: string;
   startedAt: number;
 }
@@ -53,7 +55,7 @@ export function AgentsItem({ running, measure }: AgentsItemProps) {
           {count === 0 ? (
             <p className="px-1.5 pb-1 text-xs text-fg-muted">{t('agents.none')}</p>
           ) : null}
-          {list.map(({ agent, activity, startedAt }) => (
+          {list.map(({ agent, mood, activity, startedAt }) => (
             <div
               key={agent.id}
               className="group flex items-center gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-hover"
@@ -67,7 +69,7 @@ export function AgentsItem({ running, measure }: AgentsItemProps) {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-medium text-fg">{agent.name}</span>
                   <span className="truncate text-xs text-fg-muted">
-                    {activity} ·{' '}
+                    {activity || t(`common:mood.${mood}`)} ·{' '}
                     {t('agents.elapsed', { time: formatDuration((now - startedAt) / 1000) })}
                   </span>
                 </span>

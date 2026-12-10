@@ -15,6 +15,8 @@
 }
 
 .km .km-body,
+.km .km-react,
+.km .km-ground,
 .km .km-shadow,
 .km .km-fringe,
 .km .km-sparkle,
@@ -27,10 +29,12 @@
 }
 
 .km .km-body,
+.km .km-react,
 .km .km-fringe {
   transform-origin: 50% 100%;
 }
 
+.km .km-ground,
 .km .km-shadow,
 .km .km-sparkle,
 .km .km-badge,
@@ -77,7 +81,10 @@
     animation: km-bob-shadow 0.62s var(--ease-in-out) infinite alternate;
   }
   &[data-mood='speaking'] .km-body {
-    animation: km-talk 1.5s linear infinite;
+    animation: km-speak 3.6s var(--km-ease-sine) infinite;
+  }
+  &[data-mood='speaking'] .km-shadow {
+    animation: km-speak-shadow 3.6s var(--km-ease-sine) infinite;
   }
   &[data-mood='success'] .km-body {
     animation: km-hop 3.2s var(--ease-out) infinite;
@@ -117,11 +124,29 @@
     animation: km-swing 2.8s var(--ease-in-out) infinite alternate;
   }
 
+  /* After a mood change the new loop starts once the body has glided into place (body-motion.ts). */
+  &[data-mood] .km-body,
+  &[data-mood] .km-shadow {
+    animation-delay: var(--km-settle, 0ms);
+    animation-fill-mode: both;
+  }
+
+  /* Same busy set as the eye driver (BUSY in eye-driver.ts): body and eyes rest together. */
   &[data-offscreen='true'] *,
-  &[data-still='true']:not([data-mood='working'], [data-mood='thinking'], [data-mood='connecting'])
+  &[data-still='true']:not(
+      [data-mood='working'],
+      [data-mood='thinking'],
+      [data-mood='speaking'],
+      [data-mood='connecting']
+    )
     * {
     animation-play-state: paused;
   }
+}
+
+.km {
+  /* Sine-like easing for ambient loops: no stop-and-go at each keyframe. */
+  --km-ease-sine: cubic-bezier(0.37, 0, 0.63, 1);
 }
 
 @keyframes km-breathe {
@@ -172,22 +197,50 @@
   }
 }
 
-@keyframes km-talk {
+/*
+ * Speaking: a small nod and tilt with a short breath, uneven on purpose so it never reads as a
+ * metronome. Starts and ends at rest so it blends in and out of other moods.
+ */
+@keyframes km-speak {
   0%,
-  22%,
-  50%,
-  78%,
   100% {
-    transform: scale(1, 1);
+    transform: none;
   }
-  11% {
-    transform: scale(1.02, 1.035);
+  14% {
+    transform: translateY(-0.8%) rotate(-1.1deg) scale(1.008, 1.018);
   }
-  36% {
-    transform: scale(1.01, 1.02);
+  30% {
+    transform: translateY(0.4%) rotate(-0.3deg) scale(1.01, 0.995);
   }
-  64% {
-    transform: scale(1.025, 1.04);
+  47% {
+    transform: translateY(-1%) rotate(1deg) scale(1.006, 1.022);
+  }
+  58% {
+    transform: translateY(0.3%) rotate(0.5deg) scale(1.008, 0.996);
+  }
+  76% {
+    transform: translateY(-0.5%) rotate(-0.5deg) scale(1.004, 1.012);
+  }
+  88% {
+    transform: translateY(0.2%) rotate(0deg) scale(1.004, 0.998);
+  }
+}
+
+@keyframes km-speak-shadow {
+  0%,
+  100% {
+    transform: none;
+  }
+  14%,
+  47% {
+    transform: scale(0.97);
+  }
+  30%,
+  58% {
+    transform: scale(1.01);
+  }
+  76% {
+    transform: scale(0.985);
   }
 }
 
@@ -357,7 +410,7 @@
   animation: km-dot-wave 0.96s var(--ease-in-out) infinite;
 }
 .km-dot-talk {
-  animation: km-dot-hop 0.8s var(--ease-in-out) infinite;
+  animation: km-dot-flow 1.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 @keyframes km-dot-fade {
@@ -382,14 +435,16 @@
   }
 }
 
-@keyframes km-dot-hop {
+/* A continuous wave: each dot rises and falls on a sine, a third of a cycle after its neighbour. */
+@keyframes km-dot-flow {
   0%,
-  60%,
   100% {
-    transform: translateY(0);
+    transform: translateY(22%);
+    opacity: 0.6;
   }
-  30% {
-    transform: translateY(-40%);
+  50% {
+    transform: translateY(-28%);
+    opacity: 1;
   }
 }
 

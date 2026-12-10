@@ -13,7 +13,7 @@ export function DmTitle() {
   if (!lead) return <h1 className="truncate text-base font-medium">{conversation.title}</h1>;
   return (
     <>
-      <AgentAvatar agent={{ ...lead, mood: status.mood }} size="md" label={null} />
+      <AgentAvatar agent={lead} mood={status.mood} size="md" label={null} />
       <Link
         to={`/agents/${lead.id}`}
         className="shrink-0 rounded-sm text-base font-medium text-fg hover:underline hover:underline-offset-4"

@@ -2,11 +2,12 @@ import type { HTMLAttributes } from 'react';
 import { cn } from '@/shared/lib/cn';
 import type { AvatarAgent } from './AgentAvatar';
 import { mascotPalette } from './color';
-import { Mascot } from './Mascot';
+import { StackMascot } from './StackMascot';
 import { mascotPixels, type MascotSize } from './sizes';
 
 export interface AgentStackProps {
-  agents: (AvatarAgent & { id?: string })[];
+  /** Members; those with an id follow their live mood, and busy ones animate. */
+  agents: AvatarAgent[];
   /** Most avatars shown in `row` before collapsing the rest into "+N". */
   max?: number;
   /** Avatar size in `row`; the whole tile in `grid`. */
@@ -69,12 +70,9 @@ export function AgentStack({
             className="absolute inset-0"
             style={{ background: mascotPalette(agent.mascot.hue).soft }}
           />
-          <Mascot
-            spec={agent.mascot}
-            mood={agent.mood}
+          <StackMascot
+            agent={agent}
             size={Math.round(px * 0.92)}
-            animated={false}
-            extras={false}
             style={{ marginTop: px * 0.08 }}
           />
         </span>
@@ -139,13 +137,10 @@ function AgentGrid({
       {shown.map((agent, index) => {
         const [left, top, fraction] = layout[index]!;
         return (
-          <Mascot
+          <StackMascot
             key={agent.id ?? agent.name}
-            spec={agent.mascot}
-            mood={agent.mood}
+            agent={agent}
             size={Math.round(px * fraction)}
-            animated={false}
-            extras={false}
             className="absolute"
             style={{ left: left * px, top: top * px }}
           />
