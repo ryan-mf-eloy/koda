@@ -15,4 +15,4 @@ export function useWindowWidth(): number {
 }
 
 /** Below this width the right panel floats over the page instead of pushing it. */
-export const OVERLAY_BELOW = 1100;
+export const OVERLAY_BELOW = 1240;

@@ -49,7 +49,6 @@ export function TasksPage() {
   usePageTab({
     title: selected ? `${selected.key} · ${t('title')}` : t('title'),
     icon: <ListChecks strokeWidth={1.75} />,
-    state: tasks.some((task) => task.status === 'needs-you') ? 'needs-you' : undefined,
   });
 
   const openTask = useCallback((task: Task) => navigate(`/tasks/${task.id}`), [navigate]);
