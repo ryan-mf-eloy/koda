@@ -110,8 +110,6 @@ export function PipelineDetail({ pipeline }: PipelineDetailProps) {
           key={selected.job.id}
           job={selected.job}
           stage={selected.stage}
-          canExplain={canExplain && selected.job.status === 'failure' && !explaining}
-          onExplain={() => setExplaining(true)}
           onRerun={() => rerun([jobKey(selected.job)])}
         />
       ) : null}

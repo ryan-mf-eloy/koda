@@ -12,6 +12,7 @@ import { useWorktreeChanges } from '../hooks/use-worktree-changes';
 import { useChangesStore } from '../store/changes-store';
 import { DiffViewer } from '../diff/DiffViewer';
 import { CodeFrame } from '../shared/CodeFrame';
+import { RepoPanel } from '../shared/RepoPanel';
 import { BranchRow } from './BranchRow';
 import { ChangeNotes } from './ChangeNotes';
 import { ChangesSkeleton } from './ChangesSkeleton';
@@ -25,8 +26,10 @@ export function ChangesPage() {
   const { repoId = '', worktreeId = '' } = useParams();
   const { t } = useTranslation('code');
   const { repo, worktree } = useRepo(repoId, worktreeId);
+  // A worktree of another repository is treated as missing instead of mixing both repos' data.
+  const known = !!repo?.worktrees.some((w) => w.id === worktreeId);
   usePageTab({
-    title: worktree ? worktree.name : t('tabs.changes'),
+    title: worktree && known ? worktree.name : t('tabs.changes'),
     icon: <FileDiff strokeWidth={1.75} />,
   });
 
@@ -39,7 +42,9 @@ export function ChangesPage() {
   const addNote = useChangesStore((s) => s.addNote);
   const [selected, setSelected] = useState<string>();
 
-  useEffect(() => setActiveWorktree(repoId, worktreeId), [setActiveWorktree, repoId, worktreeId]);
+  useEffect(() => {
+    if (known) setActiveWorktree(repoId, worktreeId);
+  }, [known, setActiveWorktree, repoId, worktreeId]);
 
   const pullRequest = pulls.data?.find((pr) => pr.sourceBranch === worktree?.branch);
   const changes = useWorktreeChanges(source.data, !!pullRequest);
@@ -58,7 +63,7 @@ export function ChangesPage() {
   let body;
   if (source.status !== 'ready' || !repo || !worktree) {
     body = <ChangesSkeleton />;
-  } else if (!source.data || !changes) {
+  } else if (!known || !source.data || !changes) {
     body = (
       <EmptyState
         className="h-full"
@@ -146,9 +151,13 @@ export function ChangesPage() {
   return (
     <CodeFrame repoId={repoId} tab="changes" worktreeId={worktreeId}>
       {body}
-      {repo && worktree ? (
+      {repo && worktree && known ? (
         <RightPanelContent>
           <WorktreePanel repo={repo} worktree={worktree} pullRequest={pullRequest} />
+        </RightPanelContent>
+      ) : repo ? (
+        <RightPanelContent>
+          <RepoPanel repo={repo} />
         </RightPanelContent>
       ) : null}
     </CodeFrame>

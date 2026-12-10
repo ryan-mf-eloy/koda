@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Repo, SourceControlState } from '@/domain';
-import { Button, Textarea, toast } from '@/design-system/primitives';
+import { Button, controlFrame, Textarea, toast } from '@/design-system/primitives';
 import { useReducedMotion } from '@/shared/preferences';
 import type { WorktreeChanges } from '../hooks/use-worktree-changes';
 import { useChangesStore } from '../store/changes-store';
@@ -114,7 +114,7 @@ export function CommitPanel({ repo, state, changes, userName, prNumber }: Commit
 
   return (
     <div className="flex shrink-0 flex-col gap-2 border-t border-line p-3">
-      <div className="relative">
+      <div className={controlFrame({ focus: 'within' })}>
         <Textarea
           autoGrow
           minRows={3}
@@ -123,20 +123,22 @@ export function CommitPanel({ repo, state, changes, userName, prNumber }: Commit
           aria-label={t('commit.message')}
           placeholder={t('commit.placeholder', { branch: state.branch })}
           onChange={(event) => store.setMessage(id, event.target.value)}
-          className="pb-8 text-sm"
+          className="rounded-b-none border-0 bg-transparent text-sm hover:border-0 focus-visible:ring-0"
           readOnly={typing}
         />
-        <Button
-          size="sm"
-          variant="ghost"
-          className="absolute right-1.5 bottom-1.5 text-ai hover:text-ai"
-          icon={<Sparkles strokeWidth={1.75} />}
-          loading={typing}
-          disabled={changes.staged.length === 0 && changes.unstaged.length === 0}
-          onClick={generate}
-        >
-          {t('commit.generate')}
-        </Button>
+        <div className="flex justify-end px-1.5 pb-1.5">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-ai hover:text-ai"
+            icon={<Sparkles strokeWidth={1.75} />}
+            loading={typing}
+            disabled={changes.staged.length === 0 && changes.unstaged.length === 0}
+            onClick={generate}
+          >
+            {t('commit.generate')}
+          </Button>
+        </div>
       </div>
       <CommitButton
         stage={changes.stage}

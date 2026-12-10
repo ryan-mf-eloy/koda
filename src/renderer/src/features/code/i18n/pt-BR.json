@@ -17,7 +17,11 @@
     "terminal": "Terminal"
   },
   "header": {
-    "host": { "github": "GitHub", "gitlab": "GitLab", "local": "Local" },
+    "host": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "local": "Local"
+    },
     "runsOn": "As worktrees rodam em {{name}}",
     "switchWorktree": "Trocar de worktree",
     "worktrees": "Worktrees",
@@ -56,7 +60,11 @@
     "untracked": "Não rastreado",
     "conflicted": "Em conflito"
   },
-  "authorKind": { "agent": "agente", "bot": "bot", "human": "" },
+  "authorKind": {
+    "agent": "agente",
+    "bot": "bot",
+    "human": ""
+  },
   "changes": {
     "files_one": "{{count}} arquivo alterado",
     "files_other": "{{count}} arquivos alterados",
@@ -149,7 +157,12 @@
     "defaultBranch": "Branch padrão",
     "recentRuns": "Execuções recentes"
   },
-  "pullState": { "open": "Aberto", "draft": "Rascunho", "merged": "Mesclado", "closed": "Fechado" },
+  "pullState": {
+    "open": "Aberto",
+    "draft": "Rascunho",
+    "merged": "Mesclado",
+    "closed": "Fechado"
+  },
   "reviewDecision": {
     "approved": "Aprovado",
     "changes-requested": "Alterações solicitadas",
@@ -175,7 +188,11 @@
     "filesCount_one": "{{count}} arquivo",
     "filesCount_other": "{{count}} arquivos",
     "sections": "Seções do pull request",
-    "tab": { "conversation": "Conversa", "files": "Arquivos alterados", "checks": "Verificações" },
+    "tab": {
+      "conversation": "Conversa",
+      "files": "Arquivos alterados",
+      "checks": "Verificações"
+    },
     "files": "Arquivos alterados",
     "noFiles": "Nenhum arquivo neste pull request.",
     "mergedEvent": "Mesclado em {{branch}}",
@@ -255,13 +272,21 @@
       "ready": "Aprovado, verificações ok e sem conflitos com {{branch}}."
     },
     "mergedInto": "Em {{branch}} com {{method}}",
-    "method": { "squash": "squash", "merge": "commit de merge", "rebase": "rebase" },
+    "method": {
+      "squash": "squash",
+      "merge": "commit de merge",
+      "rebase": "rebase"
+    },
     "methodHint": {
       "squash": "Um único commit na branch base",
       "merge": "Mantém todos os commits e cria um commit de merge",
       "rebase": "Reaplica cada commit na branch base"
     },
-    "action": { "squash": "Squash e mesclar", "merge": "Mesclar", "rebase": "Rebase e mesclar" },
+    "action": {
+      "squash": "Squash e mesclar",
+      "merge": "Mesclar",
+      "rebase": "Rebase e mesclar"
+    },
     "methodLabel": "Forma de mesclar",
     "whenReady": "Mesclar quando estiver pronto",
     "checksFailing_one": "{{count}} de {{total}} verificações falhando",
@@ -277,8 +302,20 @@
   "issues": {
     "filter": "Filtrar por estado",
     "search": "Filtrar issues",
-    "stateValue": { "open": "Abertas", "closed": "Fechadas" },
-    "source": { "github": "GitHub", "gitlab": "GitLab", "linear": "Linear", "jira": "Jira" },
+    "stateValue": {
+      "open": "Abertas",
+      "closed": "Fechadas"
+    },
+    "stateSingular": {
+      "open": "Aberta",
+      "closed": "Fechada"
+    },
+    "source": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "linear": "Linear",
+      "jira": "Jira"
+    },
     "assignedTo": "Atribuída a {{name}}",
     "empty": "Nenhuma issue aqui",
     "emptyHint": "Issues do GitHub, GitLab, Linear e Jira aparecem numa lista só.",
@@ -309,7 +346,11 @@
       "schedule": "Agendado",
       "manual": "Manual"
     },
-    "stage": { "build": "Build", "test": "Testes", "deploy": "Deploy" },
+    "stage": {
+      "build": "Build",
+      "test": "Testes",
+      "deploy": "Deploy"
+    },
     "empty": "Nenhuma execução ainda",
     "emptyHint": "As execuções aparecem aqui quando o CI começa neste repositório.",
     "back": "Pipelines",

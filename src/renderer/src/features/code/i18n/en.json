@@ -17,7 +17,11 @@
     "terminal": "Terminal"
   },
   "header": {
-    "host": { "github": "GitHub", "gitlab": "GitLab", "local": "Local" },
+    "host": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "local": "Local"
+    },
     "runsOn": "Worktrees run on {{name}}",
     "switchWorktree": "Switch worktree",
     "worktrees": "Worktrees",
@@ -56,7 +60,11 @@
     "untracked": "Untracked",
     "conflicted": "Conflicted"
   },
-  "authorKind": { "agent": "agent", "bot": "bot", "human": "" },
+  "authorKind": {
+    "agent": "agent",
+    "bot": "bot",
+    "human": ""
+  },
   "changes": {
     "files_one": "{{count}} changed file",
     "files_other": "{{count}} changed files",
@@ -149,7 +157,12 @@
     "defaultBranch": "Default branch",
     "recentRuns": "Recent runs"
   },
-  "pullState": { "open": "Open", "draft": "Draft", "merged": "Merged", "closed": "Closed" },
+  "pullState": {
+    "open": "Open",
+    "draft": "Draft",
+    "merged": "Merged",
+    "closed": "Closed"
+  },
   "reviewDecision": {
     "approved": "Approved",
     "changes-requested": "Changes requested",
@@ -175,7 +188,11 @@
     "filesCount_one": "{{count}} file",
     "filesCount_other": "{{count}} files",
     "sections": "Pull request sections",
-    "tab": { "conversation": "Conversation", "files": "Files changed", "checks": "Checks" },
+    "tab": {
+      "conversation": "Conversation",
+      "files": "Files changed",
+      "checks": "Checks"
+    },
     "files": "Changed files",
     "noFiles": "No files in this pull request.",
     "mergedEvent": "Merged into {{branch}}",
@@ -194,7 +211,11 @@
     "commentPlaceholder": "Add a comment, or approve and request changes from the menu…",
     "markdownHint": "Markdown supported",
     "moreActions": "Review actions",
-    "action": { "comment": "Comment", "approve": "Approve", "request-changes": "Request changes" },
+    "action": {
+      "comment": "Comment",
+      "approve": "Approve",
+      "request-changes": "Request changes"
+    },
     "actionHint": {
       "comment": "General feedback, no verdict",
       "approve": "Good to merge",
@@ -251,13 +272,21 @@
       "ready": "Approved, all checks passed, no conflicts with {{branch}}."
     },
     "mergedInto": "Into {{branch}} with {{method}}",
-    "method": { "squash": "squash", "merge": "a merge commit", "rebase": "rebase" },
+    "method": {
+      "squash": "squash",
+      "merge": "a merge commit",
+      "rebase": "rebase"
+    },
     "methodHint": {
       "squash": "One commit on the base branch",
       "merge": "Keep every commit plus a merge commit",
       "rebase": "Replay each commit on the base branch"
     },
-    "action": { "squash": "Squash and merge", "merge": "Merge", "rebase": "Rebase and merge" },
+    "action": {
+      "squash": "Squash and merge",
+      "merge": "Merge",
+      "rebase": "Rebase and merge"
+    },
     "methodLabel": "Merge method",
     "whenReady": "Merge when ready",
     "checksFailing_one": "{{count}} of {{total}} checks failing",
@@ -273,8 +302,20 @@
   "issues": {
     "filter": "Filter by state",
     "search": "Filter issues",
-    "stateValue": { "open": "Open", "closed": "Closed" },
-    "source": { "github": "GitHub", "gitlab": "GitLab", "linear": "Linear", "jira": "Jira" },
+    "stateValue": {
+      "open": "Open",
+      "closed": "Closed"
+    },
+    "stateSingular": {
+      "open": "Open",
+      "closed": "Closed"
+    },
+    "source": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "linear": "Linear",
+      "jira": "Jira"
+    },
     "assignedTo": "Assigned to {{name}}",
     "empty": "No issues here",
     "emptyHint": "Issues from GitHub, GitLab, Linear and Jira show up in one list.",
@@ -305,7 +346,11 @@
       "schedule": "Schedule",
       "manual": "Manual"
     },
-    "stage": { "build": "Build", "test": "Test", "deploy": "Deploy" },
+    "stage": {
+      "build": "Build",
+      "test": "Test",
+      "deploy": "Deploy"
+    },
     "empty": "No pipeline runs yet",
     "emptyHint": "Runs appear here when CI starts for this repository.",
     "back": "Pipelines",

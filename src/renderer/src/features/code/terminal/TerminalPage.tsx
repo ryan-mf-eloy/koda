@@ -5,9 +5,10 @@ import { useParams } from 'react-router';
 import type { TerminalSession } from '@/domain';
 import { IconButton, Skeleton, Tooltip } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
-import { usePageTab } from '@/shared/layout';
+import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { cn } from '@/shared/lib/cn';
 import { useRepo } from '../hooks/use-repo';
+import { WorktreePanel } from '../changes/WorktreePanel';
 import { CodeFrame } from '../shared/CodeFrame';
 import { TerminalViewport } from './TerminalViewport';
 
@@ -16,7 +17,7 @@ export function TerminalPage() {
   const { repoId = '' } = useParams();
   const { t } = useTranslation('code');
   usePageTab({ title: t('tabs.terminal'), icon: <SquareTerminal strokeWidth={1.75} /> });
-  const { worktree } = useRepo(repoId);
+  const { repo, worktree } = useRepo(repoId);
   const worktreeId = worktree?.id ?? '';
   const fixtures = useResource(() => services.code.terminals(worktreeId), [worktreeId]);
   const [local, setLocal] = useState<{ worktreeId: string; sessions: TerminalSession[] } | null>(
@@ -142,6 +143,11 @@ export function TerminalPage() {
           {t('terminal.empty')}
         </button>
       )}
+      {repo && worktree ? (
+        <RightPanelContent>
+          <WorktreePanel repo={repo} worktree={worktree} />
+        </RightPanelContent>
+      ) : null}
     </CodeFrame>
   );
 }

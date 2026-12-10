@@ -84,7 +84,7 @@ export function IssueDrawer({ issue, open, onClose }: IssueDrawerProps) {
           <KeyValue
             divided
             items={[
-              { label: t('issues.state'), value: t(`issues.stateValue.${issue.state}`) },
+              { label: t('issues.state'), value: t(`issues.stateSingular.${issue.state}`) },
               { label: t('issues.comments'), value: issue.comments },
               {
                 label: t('issues.assignee'),

@@ -1,4 +1,4 @@
-import { RotateCw, Sparkles } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PipelineJob } from '@/domain';
 import { Button, Spinner } from '@/design-system/primitives';
@@ -10,13 +10,11 @@ import { useStreamedLog } from './use-streamed-log';
 export interface JobLogPanelProps {
   job: PipelineJob;
   stage: string;
-  canExplain: boolean;
-  onExplain: () => void;
   onRerun: () => void;
 }
 
 /** The selected job's log, following new lines while it runs. */
-export function JobLogPanel({ job, stage, canExplain, onExplain, onRerun }: JobLogPanelProps) {
+export function JobLogPanel({ job, stage, onRerun }: JobLogPanelProps) {
   const { t } = useTranslation('code');
   const running = job.status === 'running';
   const lines = useStreamedLog(job.log, running);
@@ -39,17 +37,6 @@ export function JobLogPanel({ job, stage, canExplain, onExplain, onRerun }: JobL
           </span>
         ) : null}
         <span className="flex-1" />
-        {canExplain ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-ai hover:text-ai"
-            icon={<Sparkles strokeWidth={1.75} />}
-            onClick={onExplain}
-          >
-            {t('pipelines.explain')}
-          </Button>
-        ) : null}
         <Button
           size="sm"
           variant="secondary"
