@@ -11,19 +11,19 @@ export interface SparklineProps {
   height?: number;
   /** Any CSS color. Defaults to the first chart color. */
   color?: string;
-  /** Fill the area under the line with a soft gradient. */
+  /** Fill the area under the line (on by default; pass `false` for a bare line). */
   area?: boolean;
   label?: string;
   className?: string;
 }
 
-/** Tiny trend line with no axes, for stats and table cells. */
+/** Tiny filled trend with no axes, for stats and table cells. */
 export function Sparkline({
   values,
   width = 80,
   height = 24,
   color = chartSeries[0],
-  area,
+  area = true,
   label,
   className,
 }: SparklineProps) {
@@ -51,8 +51,8 @@ export function Sparkline({
         <>
           <defs>
             <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor={color} stopOpacity={0.28} />
-              <stop offset="1" stopColor={color} stopOpacity={0} />
+              <stop offset="0" stopColor={color} stopOpacity={0.4} />
+              <stop offset="1" stopColor={color} stopOpacity={0.06} />
             </linearGradient>
           </defs>
           <path

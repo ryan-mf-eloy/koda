@@ -1,21 +1,26 @@
-import { CalendarClock, ListChecks } from 'lucide-react';
+import { ListChecks } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Agent, Task } from '@/domain';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { EmptyState, Tooltip } from '@/design-system/primitives';
 import { AgentIdentityHeader } from '../common/AgentIdentityHeader';
+import { TriggerIcon } from '../common/TriggerIcon';
 import { groupTasks, taskGroups } from '../lib/tasks';
 import { formatFromNow } from '../lib/time';
 import { HomeTaskGroup } from './HomeTaskGroup';
+import { HomeStorageLine } from './HomeStorageLine';
 import { PanelSection } from './PanelSection';
 
 export interface HomeOverviewTabProps {
   agent: Agent;
   tasks: Task[];
+  /** Context usage of the open conversation, rendered by the host. */
+  contextUsage?: ReactNode;
 }
 
-export function HomeOverviewTab({ agent, tasks }: HomeOverviewTabProps) {
+export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabProps) {
   const { t, i18n } = useTranslation('agents');
   const groups = groupTasks(tasks, agent.id);
   const routines = agent.routines.filter((routine) => routine.enabled);
@@ -41,7 +46,8 @@ export function HomeOverviewTab({ agent, tasks }: HomeOverviewTabProps) {
                 key={group}
                 group={group}
                 tasks={groups[group]}
-                limit={group === 'closed' ? 0 : 5}
+                limit={group === 'closed' ? 2 : 5}
+                agentId={agent.id}
               />
             ))}
           </div>
@@ -66,7 +72,11 @@ export function HomeOverviewTab({ agent, tasks }: HomeOverviewTabProps) {
           <ul className="flex flex-col">
             {routines.map((routine) => (
               <li key={routine.id} className="flex h-row items-center gap-2 px-2 text-sm">
-                <CalendarClock strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
+                <TriggerIcon
+                  strokeWidth={1.75}
+                  className="size-3.5 shrink-0 text-fg-muted"
+                  kind={routine.trigger.kind}
+                />
                 <span className="min-w-0 flex-1 truncate" title={routine.name}>
                   {routine.name}
                 </span>
@@ -80,6 +90,10 @@ export function HomeOverviewTab({ agent, tasks }: HomeOverviewTabProps) {
           </ul>
         )}
       </PanelSection>
+
+      {contextUsage ? <PanelSection title={t('home.context')}>{contextUsage}</PanelSection> : null}
+
+      <HomeStorageLine agent={agent} />
 
       <PanelSection title={t('home.tools')} count={tools.length}>
         <div className="flex flex-wrap gap-1.5 px-2">

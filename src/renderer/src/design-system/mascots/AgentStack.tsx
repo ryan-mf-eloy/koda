@@ -7,13 +7,16 @@ import { mascotPixels, type MascotSize } from './sizes';
 
 export interface AgentStackProps {
   agents: (AvatarAgent & { id?: string })[];
-  /** Most avatars shown before collapsing the rest into "+N". */
+  /** Most avatars shown in `row` before collapsing the rest into "+N". */
   max?: number;
-  /** Avatar size in `row`; the whole square in `cluster`. */
+  /** Avatar size in `row`; the whole tile in `grid`. */
   size?: MascotSize;
-  /** `row`: overlapping avatars. `cluster`: 2–4 small mascots packed in one square (channel rows). */
-  layout?: 'row' | 'cluster';
-  /** Ring separating overlapping avatars, in the color of the surface behind. */
+  /**
+   * `row`: overlapping avatars. `grid`: up to four mascots packed 2×2 in one square, the group
+   * avatar of a channel. `cluster` is the older name of `grid`.
+   */
+  layout?: 'row' | 'grid' | 'cluster';
+  /** Ring separating overlapping avatars, in the colour of the surface behind. */
   ringClassName?: string;
   /** Background of each avatar disc in `row`, matching the surface behind. */
   surfaceClassName?: string;
@@ -39,8 +42,8 @@ export function AgentStack({
   const a11y: HTMLAttributes<HTMLSpanElement> =
     label === null ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label };
 
-  if (layout === 'cluster') {
-    return <AgentCluster agents={agents} px={px} a11y={a11y} className={className} />;
+  if (layout !== 'row') {
+    return <AgentGrid agents={agents} px={px} a11y={a11y} className={className} />;
   }
 
   const visible = agents.length > max ? agents.slice(0, max - 1) : agents;
@@ -52,25 +55,27 @@ export function AgentStack({
         <span
           key={agent.id ?? agent.name}
           className={cn(
-            'relative inline-flex items-center justify-center rounded-full ring-2',
+            'relative inline-flex items-center justify-center overflow-hidden rounded-full ring-2',
             surfaceClassName,
             ringClassName,
           )}
           style={{
             width: px,
             height: px,
-            marginLeft: index === 0 ? 0 : -Math.round(px * 0.24),
+            marginLeft: index === 0 ? 0 : -Math.round(px * 0.26),
           }}
         >
           <span
-            className="absolute inset-0 rounded-full"
+            className="absolute inset-0"
             style={{ background: mascotPalette(agent.mascot.hue).soft }}
           />
           <Mascot
             spec={agent.mascot}
             mood={agent.mood}
-            size={Math.round(px * 0.86)}
+            size={Math.round(px * 0.92)}
             animated={false}
+            extras={false}
+            style={{ marginTop: px * 0.08 }}
           />
         </span>
       ))}
@@ -81,7 +86,7 @@ export function AgentStack({
             px >= 28 ? 'text-xs' : 'text-2xs',
             ringClassName,
           )}
-          style={{ width: px, height: px, marginLeft: -Math.round(px * 0.24) }}
+          style={{ width: px, height: px, marginLeft: -Math.round(px * 0.26) }}
         >
           +{rest}
         </span>
@@ -90,27 +95,27 @@ export function AgentStack({
   );
 }
 
-/** Cell layouts as [left, top, size] fractions of the square, per member count. */
+/** Cells as [left, top, size] fractions of the tile, per member count. */
 const cells: Record<number, [number, number, number][]> = {
   1: [[0, 0, 1]],
   2: [
-    [0, 0, 0.62],
-    [0.38, 0.38, 0.62],
+    [-0.02, 0.02, 0.6],
+    [0.42, 0.38, 0.6],
   ],
   3: [
-    [0, 0, 0.54],
-    [0.46, 0, 0.54],
+    [-0.02, -0.02, 0.54],
+    [0.48, -0.02, 0.54],
     [0.23, 0.46, 0.54],
   ],
   4: [
-    [0, 0, 0.5],
-    [0.5, 0, 0.5],
-    [0, 0.5, 0.5],
-    [0.5, 0.5, 0.5],
+    [-0.02, -0.02, 0.54],
+    [0.48, -0.02, 0.54],
+    [-0.02, 0.48, 0.54],
+    [0.48, 0.48, 0.54],
   ],
 };
 
-function AgentCluster({
+function AgentGrid({
   agents,
   px,
   a11y,
@@ -140,6 +145,7 @@ function AgentCluster({
             mood={agent.mood}
             size={Math.round(px * fraction)}
             animated={false}
+            extras={false}
             className="absolute"
             style={{ left: left * px, top: top * px }}
           />
@@ -148,7 +154,7 @@ function AgentCluster({
       {overflow ? (
         <span
           className="absolute flex items-center justify-center rounded-full bg-raised text-2xs font-medium text-fg-muted tabular"
-          style={{ left: px / 2, top: px / 2, width: px / 2, height: px / 2 }}
+          style={{ left: px * 0.53, top: px * 0.53, width: px * 0.44, height: px * 0.44 }}
         >
           +{agents.length - 3}
         </span>

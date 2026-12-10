@@ -1,4 +1,4 @@
-import { Copy, CornerUpLeft, Link2, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react';
+import { Copy, CornerUpLeft, Ellipsis, Link2, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton, Menu, MenuItem, MenuSeparator, toast } from '@/design-system/primitives';
@@ -47,7 +47,7 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
   return (
     <div
       className={cn(
-        'absolute -top-3.5 right-1 z-10 flex items-center gap-0.5 rounded-md bg-overlay p-0.5 shadow-md',
+        'absolute -top-4 right-2 z-10 flex items-center rounded-lg bg-overlay p-0.5 shadow-md',
         'pointer-events-none opacity-0 transition-opacity duration-(--duration-fast)',
         'group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 group-hover/message:pointer-events-auto group-hover/message:opacity-100',
         pinnedOpen > 0 && 'pointer-events-auto opacity-100',
@@ -55,7 +55,7 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
     >
       <IconButton
         label={t('toolbar.reply')}
-        size="sm"
+        size="xs"
         onClick={() => store().setReplyTo(id, message.id)}
       >
         <CornerUpLeft strokeWidth={1.75} />
@@ -64,13 +64,13 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         onPick={(emoji) => store().toggleReaction(id, message.id, emoji)}
         onOpenChange={track}
       />
-      <IconButton label={t('common:actions.copy')} size="sm" onClick={copy}>
+      <IconButton label={t('common:actions.copy')} size="xs" onClick={copy}>
         <Copy strokeWidth={1.75} />
       </IconButton>
       {isAgent ? (
         <IconButton
           label={t('common:actions.retry')}
-          size="sm"
+          size="xs"
           onClick={retry}
           disabled={phase !== 'idle'}
         >
@@ -81,8 +81,8 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         align="end"
         onOpenChange={track}
         trigger={
-          <IconButton label={t('common:actions.more')} size="sm">
-            <MoreHorizontal strokeWidth={1.75} />
+          <IconButton label={t('common:actions.more')} size="xs">
+            <Ellipsis strokeWidth={1.75} />
           </IconButton>
         }
       >

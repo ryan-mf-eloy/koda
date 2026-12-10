@@ -15,7 +15,13 @@
     "unknownAgent": "Agente",
     "messageFrom": "{{name}} às {{time}}",
     "messageFromYou": "Você às {{time}}",
-    "attachment": "Anexo"
+    "attachment": "Anexo",
+    "isThinking": "{{name}} está pensando",
+    "historyLoading": "Carregando mensagens anteriores",
+    "historyStart": "Este é o início da conversa",
+    "historyStartDm": "Este é o início da sua conversa com {{name}}",
+    "loading": "Carregando mensagens",
+    "broughtIn": "{{name}} entrou nesta conversa"
   },
   "reactions": {
     "label": "{{emoji}} {{count}}, alternar sua reação",
@@ -33,12 +39,24 @@
     "mention": "Mencionar",
     "commands": "Comandos",
     "agents": "Agentes",
-    "otherAgents": "Outros agentes",
     "files": "Arquivos",
     "everyone": "Avisar todos os agentes do canal",
     "hintNavigate": "navegar",
     "hintSelect": "escolher",
-    "hintDismiss": "fechar"
+    "hintDismiss": "fechar",
+    "builtIn": {
+      "plan": "Fazer um plano antes de qualquer coisa",
+      "review": "Revisar as alterações atuais",
+      "remember": "Salvar algo na memória",
+      "task": "Transformar isto em uma tarefa",
+      "fork": "Continuar em uma nova conversa",
+      "compact": "Resumir a conversa para liberar contexto",
+      "clear": "Recomeçar com o contexto vazio",
+      "model": "Trocar o modelo desta conversa",
+      "export": "Exportar a conversa em Markdown",
+      "help": "Mostrar o que este agente sabe fazer"
+    },
+    "bringIn": "Trazer para esta conversa"
   },
   "composer": {
     "placeholderDm": "Mensagem para {{name}}…",
@@ -81,7 +99,8 @@
     "attachmentsOnly_one": "{{count}} anexo",
     "attachmentsOnly_other": "{{count}} anexos",
     "replyingTo": "Respondendo a {{name}}",
-    "cancelReply": "Cancelar resposta"
+    "cancelReply": "Cancelar resposta",
+    "contextTooltip": "{{percent}} do contexto em uso · {{used}} de {{total}} tokens — clique para ver os detalhes"
   },
   "pending": {
     "decision": "{{name}} precisa de uma decisão sua",
@@ -90,6 +109,8 @@
     "show": "Mostrar na conversa",
     "previous": "Pedido anterior",
     "next": "Próximo pedido",
+    "answer": "Responder",
+    "hide": "Ocultar",
     "fillIn_one": "Preencher",
     "fillIn_other": "Preencher {{count}} campos"
   },
@@ -148,5 +169,69 @@
         "d": "Revise minhas alterações não commitadas"
       }
     }
+  },
+  "context": {
+    "title": "Contexto",
+    "used": "usado",
+    "ofLimit": "{{used}} / {{limit}}",
+    "summary": "{{percent}} da janela de contexto em uso ({{used}} de {{limit}} tokens). {{parts}}.",
+    "part": "{{name}} {{percent}}",
+    "breakdown": "Composição do contexto",
+    "categories": {
+      "messages": "Mensagens",
+      "files": "Arquivos e anexos",
+      "tools": "Definições de ferramentas",
+      "integrations": "Integrações",
+      "instructions": "Instruções de integrações",
+      "skills": "Habilidades",
+      "knowledge": "Conhecimento",
+      "memory": "Memória",
+      "subagents": "Subagentes",
+      "system": "Prompt de sistema"
+    },
+    "buffer": "Reserva de compactação",
+    "free": "Espaço livre",
+    "onDemand": "Carregado sob demanda, não conta",
+    "deferred": "{{name}} · {{count}}",
+    "more_one": "Mais {{count}} · {{tokens}}",
+    "more_other": "Mais {{count}} · {{tokens}}",
+    "segment": "{{name}} · {{tokens}} · {{percent}}",
+    "notice": {
+      "warning": "Faltam {{tokens}} até as mensagens antigas serem resumidas.",
+      "warningOff": "Faltam {{tokens}}. O auto-compactar está desligado.",
+      "critical": "Quase cheio: faltam {{tokens}}. Compacte agora para continuar a conversa.",
+      "criticalOff": "Quase cheio: faltam {{tokens}} e o auto-compactar está desligado. Compacte agora.",
+      "due": "As mensagens antigas serão resumidas antes da próxima resposta."
+    },
+    "autoCompact": {
+      "label": "Compactar em",
+      "auto": "Automático · {{tokens}}",
+      "share": "{{percent}} · {{tokens}}",
+      "off": "Desligado",
+      "hintAuto": "As mensagens antigas são resumidas quando só resta a reserva.",
+      "hintShare": "Valores menores resumem as mensagens antigas antes e mantêm as respostas rápidas.",
+      "hintOff": "Nada é resumido. O agente para quando a janela enche.",
+      "switch": "Compactação automática"
+    },
+    "compactNow": "Compactar agora",
+    "clear": "Limpar conversa",
+    "compacted": "Conversa compactada",
+    "compactedDetail": "{{tokens}} tokens liberados. Um resumo substitui as mensagens antigas.",
+    "clearTitle": "Limpar esta conversa?",
+    "clearDescription": "Todas as mensagens desta conversa saem da transcrição e do contexto do agente. Memória e conhecimento continuam.",
+    "cleared": "Conversa limpa"
+  },
+  "agent": {
+    "openChat": "Abrir conversa com {{name}}",
+    "openPage": "Abrir a página de {{name}}",
+    "openChatPrefix": "Abrir conversa com"
+  },
+  "attachments": {
+    "openImage": "Abrir imagem {{name}}",
+    "moreImages_one": "Mais {{count}} imagem",
+    "moreImages_other": "Mais {{count}} imagens",
+    "hintImage": "abre a imagem",
+    "hintPreview": "abre uma prévia",
+    "hintReveal": "mostra na conversa"
   }
 }

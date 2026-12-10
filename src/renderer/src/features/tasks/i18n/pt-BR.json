@@ -3,6 +3,7 @@
   "unassigned": "Sem responsável",
   "unknownAgent": "Agente",
   "status": {
+    "backlog": "Backlog",
     "needs-you": "Precisa de você",
     "planned": "Planejadas",
     "in-progress": "Em andamento",
@@ -60,6 +61,7 @@
     "assignee": "Responsável",
     "priority": "Prioridade",
     "labels": "Etiquetas",
+    "noDue": "Sem prazo",
     "due": "Prazo",
     "searchAgents": "Buscar agentes…",
     "addLabel": "Adicionar etiqueta…",
@@ -67,7 +69,9 @@
   },
   "column": {
     "add": "Nova tarefa em {{status}}",
-    "empty": "Solte tarefas aqui"
+    "empty": "Solte tarefas aqui",
+    "expand": "Expandir",
+    "collapse": "Recolher {{status}}"
   },
   "view": {
     "label": "Visualização",
@@ -96,7 +100,8 @@
     "sources": "Origem",
     "remove": "Remover {{value}}",
     "clear": "Limpar",
-    "clearAll": "Limpar filtros"
+    "clearAll": "Limpar filtros",
+    "states": "Status"
   },
   "waiting": {
     "title": "Aguardando você",
@@ -107,7 +112,8 @@
   },
   "drawer": {
     "noDescription": "Ainda sem descrição.",
-    "noLinks": "Nada vinculado ainda."
+    "noLinks": "Nada vinculado ainda.",
+    "editDescription": "Editar descrição"
   },
   "subtasks": {
     "title": "Subtarefas",
@@ -124,7 +130,10 @@
     "placeholder": "Comente ou diga ao agente o que fazer…",
     "toSend": "para enviar",
     "send": "Enviar comentário",
-    "ack": "Beleza — vou levar isso em conta e posto uma atualização aqui."
+    "ack": "Beleza — vou levar isso em conta e posto uma atualização aqui.",
+    "movedTo": "moveu para",
+    "autoMovedTo": "Movida para",
+    "automatic": "Automático"
   },
   "newTask": {
     "button": "Nova tarefa",
@@ -161,5 +170,101 @@
     "keyboardHint": "Alt mais seta para a esquerda ou direita move o cartão para outra coluna. Alt mais seta para cima ou para baixo muda a ordem.",
     "moved": "{{key}} movida para {{status}}, posição {{position}} de {{total}}.",
     "reordered": "{{key}} movida para a posição {{position}} de {{total}}."
+  },
+  "loading": "Reunindo tarefas…",
+  "workflowLink": "Fluxo de trabalho",
+  "kind": {
+    "backlog": "Backlog",
+    "needs-you": "Esperando você",
+    "planned": "Não iniciadas",
+    "in-progress": "Iniciadas",
+    "in-review": "Revisão",
+    "done": "Concluídas",
+    "cancelled": "Encerradas"
+  },
+  "picker": {
+    "searchStates": "Mudar status…",
+    "noStates": "Nenhum status encontrado",
+    "searchLabels": "Adicionar etiquetas…",
+    "noLabels": "Nenhuma etiqueta encontrada",
+    "createLabel": "Criar etiqueta “{{name}}”"
+  },
+  "pull": {
+    "stage": {
+      "draft": "Rascunho",
+      "open": "Aberto",
+      "review-requested": "Revisão solicitada",
+      "changes-requested": "Mudanças solicitadas",
+      "approved": "Aprovado",
+      "merged": "Mesclado",
+      "closed": "Fechado"
+    },
+    "checks": {
+      "passing": "Verificações ok",
+      "failing": "Verificações falhando",
+      "running": "Verificações rodando"
+    }
+  },
+  "dev": {
+    "title": "Desenvolvimento",
+    "menu": "Ações de desenvolvimento",
+    "simulate": "Simular um evento",
+    "empty": "Nenhuma branch ou pull request ainda.",
+    "createBranch": "Criar branch",
+    "branchCopied": "Nome da branch copiado: {{name}}",
+    "copyBranch": "Copiar nome da branch",
+    "commits_one": "{{count}} commit",
+    "commits_other": "{{count}} commits",
+    "diff": "{{additions}} linhas adicionadas, {{deletions}} removidas",
+    "run": {
+      "working": "trabalhando",
+      "waiting": "esperando você",
+      "finished": "terminou",
+      "failed": "falhou"
+    }
+  },
+  "automation": {
+    "when": "Quando {{event}}",
+    "movesTo": "move para",
+    "none": "Nenhuma regra vai mover esta tarefa agora.",
+    "edit": "Editar fluxo",
+    "moved": "Movida para {{state}} — {{event}}",
+    "stayed": "{{event}} — nenhuma regra moveu esta tarefa",
+    "undo": "Desfazer"
+  },
+  "trigger": {
+    "agent-started": "o agente começar",
+    "agent-question": "o agente fizer uma pergunta",
+    "agent-finished": "o agente terminar",
+    "agent-failed": "o agente falhar",
+    "branch-created": "uma branch for criada",
+    "pr-draft": "um pull request em rascunho for aberto",
+    "pr-opened": "o pull request for aberto",
+    "review-requested": "uma revisão for solicitada",
+    "changes-requested": "mudanças forem solicitadas",
+    "checks-failed": "as verificações falharem",
+    "pr-merged": "o pull request for mesclado",
+    "pr-closed": "o pull request for fechado"
+  },
+  "via": {
+    "agent-started": "agente começou",
+    "agent-question": "agente fez uma pergunta",
+    "agent-finished": "agente terminou",
+    "agent-failed": "agente falhou",
+    "branch-created": "branch criada",
+    "pr-draft": "pull request em rascunho aberto",
+    "pr-opened": "pull request aberto",
+    "review-requested": "revisão solicitada",
+    "changes-requested": "mudanças solicitadas",
+    "checks-failed": "verificações falharam",
+    "pr-merged": "pull request mesclado",
+    "pr-closed": "pull request fechado"
+  },
+  "mentions": {
+    "menu": "Mencionar um agente",
+    "pick": "para mencionar",
+    "dismiss": "para fechar",
+    "notified_one": "{{names}} foi avisado",
+    "notified_other": "{{names}} foram avisados"
   }
 }

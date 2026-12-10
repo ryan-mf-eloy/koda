@@ -17,6 +17,7 @@ import { useAutomationsStore } from '../store/automations-store';
 import { AutomationEditor } from './AutomationEditor';
 import { AutomationMenu } from './AutomationMenu';
 import { AutomationSwitch } from './AutomationSwitch';
+import { AutomationsSkeleton } from './AutomationsSkeleton';
 import { AutomationsSidePanel } from './AutomationsSidePanel';
 import { useAutomationsData } from './use-automations-data';
 import { useTriggerLabel } from './use-trigger-label';
@@ -56,7 +57,7 @@ export function AutomationDetailPage() {
       <Page>
         <PageHeader title={<Skeleton className="h-4 w-40" />} icon={back} />
         <PageBody>
-          <Skeleton lines={8} />
+          <AutomationsSkeleton />
         </PageBody>
       </Page>
     );
@@ -83,7 +84,15 @@ export function AutomationDetailPage() {
         title={automation.name}
         description={
           <span className="inline-flex items-center gap-1.5">
-            {agent ? <AgentAvatar agent={agent} size="xs" /> : null}
+            {agent ? (
+              <AgentAvatar
+                agent={agent}
+                size="sm"
+                showStatus={false}
+                animated={false}
+                label={null}
+              />
+            ) : null}
             {agent?.name} · {triggerLabel(automation)}
           </span>
         }

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
-import { defaultFormat, seriesColor } from './colors';
+import { defaultFormat, formatShare, seriesColor } from './colors';
 import { arcPath } from './scale';
 import './charts.css';
 
@@ -15,7 +15,7 @@ export interface DonutChartProps {
   segments: DonutSegment[];
   /** Diameter in px. */
   size?: number;
-  /** Ring thickness in px. */
+  /** Ring thickness in px. Defaults to a thick ring (about a fifth of the diameter). */
   thickness?: number;
   /** Content in the hole; replaced by the hovered segment while hovering. */
   center?: ReactNode;
@@ -24,13 +24,17 @@ export interface DonutChartProps {
   className?: string;
 }
 
-const GAP = 3;
+/** Hairline gap between segments, in px along the ring. */
+const GAP = 2;
 
-/** Share of a whole as a ring of rounded segments with gaps between them. */
+/**
+ * Share of a whole as a full, thick ring of solid segments separated by hairline gaps. Hovering a
+ * segment dims the others and shows its value and share in the middle.
+ */
 export function DonutChart({
   segments,
   size = 160,
-  thickness = 14,
+  thickness = Math.max(8, Math.round(size * 0.2)),
   center,
   formatValue = defaultFormat,
   label,
@@ -41,8 +45,8 @@ export function DonutChart({
   const total = segments.reduce((sum, s) => sum + Math.max(0, s.value), 0);
   const radius = (size - thickness) / 2;
   const c = size / 2;
-  // Round caps poke out by half the thickness; trim each end by that plus half the gap.
-  const trim = (thickness / 2 + GAP / 2) / radius;
+  const visible = segments.filter((s) => s.value > 0).length;
+  const gap = visible > 1 ? GAP / radius : 0;
 
   const sweeps = segments.map((s) =>
     total > 0 ? (Math.max(0, s.value) / total) * Math.PI * 2 : 0,
@@ -50,15 +54,10 @@ export function DonutChart({
   const arcs = segments.map((segment, index) => {
     const sweep = sweeps[index]!;
     const start = sweeps.slice(0, index).reduce((sum, value) => sum + value, 0);
-    const full = segments.filter((s) => s.value > 0).length === 1 && sweep > 0;
     const color = seriesColor({ name: segment.label, values: [], color: segment.color }, index);
-    if (full) return { start, end: start + Math.PI * 2 - 0.0001, color, round: false, index };
-    const room = sweep - trim * 2;
-    if (room > 0)
-      return { start: start + trim, end: start + sweep - trim, color, round: true, index };
-    const mid = start + sweep / 2;
-    const half = Math.max(0.002, sweep / 2 - GAP / 2 / radius);
-    return { start: mid - half, end: mid + half, color, round: false, index };
+    // Keep tiny segments visible as a sliver instead of letting the gap swallow them.
+    const room = Math.max(sweep > 0 ? 0.01 : 0, sweep - gap);
+    return { start: start + (sweep - room) / 2, end: start + (sweep + room) / 2, color, index };
   });
 
   const active = hovered === null ? null : segments[hovered];
@@ -81,9 +80,8 @@ export function DonutChart({
           cy={c}
           r={radius}
           fill="none"
-          stroke="var(--line)"
+          stroke="var(--bg-active)"
           strokeWidth={thickness}
-          opacity={total > 0 ? 0 : 1}
         />
         {arcs.map((arc) =>
           arc.end > arc.start ? (
@@ -97,29 +95,36 @@ export function DonutChart({
               fill="none"
               stroke={arc.color}
               strokeWidth={thickness}
-              strokeLinecap={arc.round ? 'round' : 'butt'}
+              strokeLinecap="butt"
               pathLength={1}
               className={reduced ? undefined : 'kc-draw'}
               style={{
-                animationDelay: reduced ? undefined : `${arc.index * 60}ms`,
-                opacity: hovered === null || hovered === arc.index ? 1 : 0.4,
+                animationDelay: reduced ? undefined : `${arc.index * 50}ms`,
+                opacity: hovered === null || hovered === arc.index ? 1 : 0.35,
                 transition: 'opacity var(--duration-fast) var(--ease-out)',
               }}
               onPointerEnter={() => setHovered(arc.index)}
               onPointerLeave={() => setHovered(null)}
             >
-              <title>{`${segments[arc.index]!.label}: ${formatValue(segments[arc.index]!.value)}`}</title>
+              <title>{`${segments[arc.index]!.label}: ${formatValue(segments[arc.index]!.value)} (${formatShare(segments[arc.index]!.value, total)})`}</title>
             </path>
           ) : null,
         )}
       </svg>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+      <div
+        className="pointer-events-none absolute flex flex-col items-center justify-center text-center"
+        style={{ inset: thickness }}
+      >
         {active ? (
           <>
-            <span className="text-lg font-semibold text-fg tabular">
+            <span
+              className={cn('font-semibold text-fg tabular', size >= 120 ? 'text-lg' : 'text-sm')}
+            >
               {formatValue(active.value)}
             </span>
-            <span className="max-w-[70%] truncate text-xs text-fg-muted">{active.label}</span>
+            <span className="max-w-full truncate text-xs text-fg-muted">
+              {active.label} · {formatShare(active.value, total)}
+            </span>
           </>
         ) : (
           center

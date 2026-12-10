@@ -235,7 +235,7 @@
     "defaultApprove": "Tudo certo por aqui.",
     "defaultChanges": "Por favor, resolva os comentários acima.",
     "askJuno": "Pedir revisão à Juno",
-    "askJunoHint": "A Juno revisa pull requests atrás de bugs, mudanças arriscadas e testes faltando.",
+    "askJunoHint": "A Juno revisa pull requests em busca de bugs, mudanças arriscadas e testes faltando.",
     "askedJuno": "A Juno está revisando este pull request"
   },
   "checks": {
@@ -261,7 +261,7 @@
     "title": {
       "merged": "Mesclado",
       "closed": "Fechado sem mesclar",
-      "changes-requested": "Alterações solicitadas",
+      "changes-requested": "Ainda não pode mesclar",
       "failing_one": "{{count}} verificação falhando",
       "failing_other": "{{count}} verificações falhando",
       "pending": "Aguardando verificações ou revisão",
@@ -379,5 +379,6 @@
     "clear": "Limpar",
     "close": "Fechar {{name}}",
     "empty": "Nenhum terminal. Clique para abrir um."
-  }
+  },
+  "loading": "Lendo o repositório…"
 }

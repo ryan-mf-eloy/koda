@@ -1,4 +1,4 @@
-import { BarChart3, Bug, FilePlus2, Package, Sun, Wrench } from 'lucide-react';
+import { ChartColumn, Bug, FilePlus2, Package, Sun, Wrench } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
@@ -11,7 +11,7 @@ export interface TemplateGridProps {
 const icons: Record<TemplateId, typeof Sun> = {
   digest: Sun,
   triage: Bug,
-  report: BarChart3,
+  report: ChartColumn,
   ci: Wrench,
   deps: Package,
   blank: FilePlus2,

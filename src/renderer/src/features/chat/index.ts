@@ -5,6 +5,17 @@ import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 
+export {
+  ContextUsagePanel,
+  type ContextUsagePanelProps,
+} from './components/context/ContextUsagePanel';
+export {
+  summarizeContext,
+  formatTokenCount,
+  type ContextSummary,
+  type ContextState,
+} from './lib/context-usage';
+
 export const chatFeature: FeatureManifest = {
   id: 'chat',
   routes: routes,

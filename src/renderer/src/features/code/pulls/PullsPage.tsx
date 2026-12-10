@@ -72,7 +72,7 @@ export function PullsPage() {
           <EmptyState
             icon={
               <Mascot
-                spec={{ seed: 'no-prs', shape: 'pill', hue: 155, eyes: 'oval' }}
+                spec={{ seed: 'no-prs', shape: 'capsule', hue: 'moss', accessory: 'none' }}
                 mood="sleeping"
                 size="xl"
               />

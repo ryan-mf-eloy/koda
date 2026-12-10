@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { FolderGit2, GitPullRequest, GitPullRequestDraft, GitMerge, Zap } from 'lucide-react';
+import { FolderGit2, GitPullRequest, GitPullRequestDraft, GitMerge, Workflow } from 'lucide-react';
 import type { AgentStatus } from '@/design-system/primitives';
 import type {
   Agent,
@@ -15,6 +15,7 @@ import type {
 import type { RegisteredCommand } from '../store';
 import { SETTINGS_SECTIONS } from './built-in-commands';
 import type { SearchItem } from './results';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface SearchData {
   agents: Agent[];
@@ -28,6 +29,7 @@ export interface SearchData {
 }
 
 const taskStatus: Record<TaskStatus, AgentStatus> = {
+  backlog: 'idle',
   'needs-you': 'needs-you',
   planned: 'queued',
   'in-progress': 'working',
@@ -87,9 +89,9 @@ export function buildIndex(
       id: `agent:${agent.id}`,
       group: 'agents',
       title: agent.name,
-      subtitle: agent.activity ?? agent.role,
-      keywords: [agent.role],
-      meta: agent.activity ? { kind: 'text', text: agent.role } : undefined,
+      subtitle: agent.activity ?? roleLabel(agent.role),
+      keywords: [agent.role, roleLabel(agent.role)],
+      meta: agent.activity ? { kind: 'text', text: roleLabel(agent.role) } : undefined,
       leading: { kind: 'agent', agent },
       href: `/agents/${agent.id}`,
     });
@@ -137,7 +139,7 @@ export function buildIndex(
         .filter(Boolean)
         .join(' · '),
       keywords: [automation.description],
-      leading: { kind: 'icon', icon: Zap },
+      leading: { kind: 'icon', icon: Workflow },
       href: `/automations/${automation.id}`,
     });
   }

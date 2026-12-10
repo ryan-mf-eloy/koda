@@ -31,6 +31,7 @@ export function CodeBlock({ block }: CodeBlockProps) {
   return (
     <BlockCard>
       <BlockCardHeader
+        variant="bar"
         icon={<FileCode2 strokeWidth={1.75} />}
         title={
           block.filename ? (

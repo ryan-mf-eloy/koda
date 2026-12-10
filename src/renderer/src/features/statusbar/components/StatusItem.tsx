@@ -23,15 +23,13 @@ export interface StatusItemProps {
 const base =
   'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-xs whitespace-nowrap [&_svg]:size-3.5 [&_svg]:shrink-0';
 
+// Calm by design: no tinted blocks. Tones only change the text weight and colour; the glyph,
+// dot or meter inside the item carries the signal colour.
+const hover = 'hover:bg-hover hover:text-fg data-[state=open]:bg-hover data-[state=open]:text-fg';
 const tones: Record<StatusTone, string> = {
-  neutral:
-    'text-fg-muted hover:bg-hover hover:text-fg data-[state=open]:bg-hover data-[state=open]:text-fg',
-  // Light theme: the amber token is under 4.5:1 on its tint, so text goes neutral and only the
-  // icons and meters keep the signal colour.
-  warning:
-    'bg-warning-soft text-warning light:text-fg-secondary light:[&_svg]:text-warning hover:bg-warning-soft data-[state=open]:ring-1 data-[state=open]:ring-warning-line',
-  danger:
-    'bg-danger-soft text-danger hover:bg-danger-soft data-[state=open]:ring-1 data-[state=open]:ring-danger-line',
+  neutral: `text-fg-muted ${hover}`,
+  warning: `text-fg-secondary ${hover}`,
+  danger: `text-danger ${hover}`,
 };
 
 /** One status bar entry: a quiet button that opens a popover above it. */

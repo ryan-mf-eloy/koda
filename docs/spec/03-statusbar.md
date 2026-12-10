@@ -7,12 +7,13 @@ opens a popover above it. Owner: `features/statusbar`.
 ## Left — usage per provider
 
 One chip per connected provider that reports usage windows:
-`[provider glyph] [mini bar] 42% 2h 48m · 59% 4d 6h`
+`[ProviderIcon] [mini bar] 42% 2h 48m`
 
-- Each window: percentage used (or remaining, per the `usageDisplay` preference) and time until
-  reset. The mini bar shows the tightest window.
-- ≥ 80%: the chip turns `warning`; ≥ 95%: `danger`.
-- `statusBarDetail = compact` shows only the tightest window per provider.
+- The chip shows only the tightest window: percentage used (or remaining, per the `usageDisplay`
+  preference) and time until reset. The other windows are in the popover.
+- Chips have no background tint. At ≥ 80% the percentage turns `font-medium text-fg`; at ≥ 95% it
+  turns `text-danger`. The mini bar carries the colour.
+- `statusBarDetail = compact` drops the reset time.
 - When space runs out: drop bars, then labels, then collapse providers into `+N` (the most
   constrained provider collapses last).
 - **Popover**: provider name and plan; each window as a full-width `Meter` with reset time, sorted
@@ -22,7 +23,7 @@ One chip per connected provider that reports usage windows:
 
 - **Agents**: `● 4 running` with a pulsing dot when > 0. Popover lists running agents (avatar,
   activity line, elapsed time, Stop button).
-- **Needs you**: amber `? 2` — only shown when > 0. Popover lists pending decisions with a jump link.
+- **Needs you**: `? 2` in `text-fg-secondary` (no tint) — only shown when > 0. Popover lists pending decisions with a jump link.
 
 ## Right — environment
 

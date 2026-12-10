@@ -18,7 +18,7 @@ export interface PullStateBadgeProps {
 export function PullStateBadge({ state }: PullStateBadgeProps) {
   const { t } = useTranslation('code');
   return (
-    <Badge tone={tones[state]} className="h-6 gap-1.5 px-2 text-sm [&_svg]:size-3.5">
+    <Badge tone={tones[state]} variant="soft" className="h-6 gap-1.5 px-2 text-sm [&_svg]:size-3.5">
       <PullStateIcon state={state} className="mt-0 text-current" />
       {t(`pullState.${state}`)}
     </Badge>

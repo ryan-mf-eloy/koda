@@ -102,7 +102,7 @@
     },
     "statusBarDetail": {
       "label": "Status bar detail",
-      "description": "How much the bottom bar shows."
+      "description": "Compact hides when each usage limit resets."
     },
     "language": {
       "label": "Language",
@@ -309,7 +309,8 @@
         "title": "This is how Koda sounds",
         "description": "A soft chime, never more than once a minute."
       }
-    }
+    },
+    "resets": "resets in {{time}}"
   },
   "actions": {
     "change": "Change",

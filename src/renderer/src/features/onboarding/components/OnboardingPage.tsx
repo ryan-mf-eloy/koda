@@ -16,7 +16,7 @@ import { ProgressDots } from './ProgressDots';
 import { StepBody } from './StepBody';
 
 const FIRST_CHAT = '/chat/launch';
-const fallbackHero: MascotSpec = { seed: 'nova', shape: 'blob', hue: 85, eyes: 'round' };
+const fallbackHero: MascotSpec = { seed: 'nova', shape: 'circle', hue: 'honey', accessory: 'none' };
 
 const slide: Variants = {
   enter: (direction: number) => ({ opacity: 0, x: direction * 24 }),

@@ -1,17 +1,19 @@
 import { ChevronRight, CircleX } from 'lucide-react';
 import { useState } from 'react';
-import type { ToolCall } from '@/domain';
+import type { MascotSpec, ToolCall } from '@/domain';
+import { MascotLoader } from '@/design-system/mascots';
 import { Collapse, Shimmer } from '@/design-system/motion';
-import { Spinner } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { toolIcons } from './tool-icons';
 
 export interface ToolCallRowProps {
   call: ToolCall;
+  /** The working agent's mascot, shown in place of the icon while the call runs. */
+  mascot?: MascotSpec;
 }
 
 /** `icon  Verb  target-in-mono        +6 −2`; rows with output expand to a mono inset. */
-export function ToolCallRow({ call }: ToolCallRowProps) {
+export function ToolCallRow({ call, mascot }: ToolCallRowProps) {
   const [open, setOpen] = useState(false);
   const Icon = toolIcons[call.kind];
   const failed = call.status === 'failed';
@@ -22,14 +24,16 @@ export function ToolCallRow({ call }: ToolCallRowProps) {
     <>
       <span className="flex size-4 shrink-0 items-center justify-center">
         {running ? (
-          <Spinner size={13} className="text-fg-muted" />
+          <span aria-hidden className="flex">
+            <MascotLoader variant="inline" spec={mascot} size={14} />
+          </span>
         ) : failed ? (
           <CircleX strokeWidth={1.75} className="size-3.5 text-danger" aria-hidden />
         ) : (
           <Icon strokeWidth={1.75} className="size-3.5 text-fg-muted" aria-hidden />
         )}
       </span>
-      <span className={cn('shrink-0', failed ? 'text-danger' : 'text-fg-secondary')}>
+      <span className={cn('shrink-0 text-xs', failed ? 'text-danger' : 'text-fg-secondary')}>
         {running ? <Shimmer>{call.label}</Shimmer> : call.label}
       </span>
       {call.target ? (
@@ -60,7 +64,7 @@ export function ToolCallRow({ call }: ToolCallRowProps) {
   );
 
   const rowClass =
-    'group/row flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-sm';
+    'group/row flex h-6 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-xs';
 
   return (
     <li>

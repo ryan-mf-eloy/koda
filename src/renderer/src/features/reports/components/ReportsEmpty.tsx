@@ -17,7 +17,7 @@ export function ReportsEmpty() {
       className="py-24"
       icon={
         <Mascot
-          spec={{ seed: 'reports-empty', shape: 'blob', hue: 245, eyes: 'round' }}
+          spec={{ seed: 'reports-empty', shape: 'circle', hue: 'sky', accessory: 'none' }}
           mood="idle"
           size="xl"
         />

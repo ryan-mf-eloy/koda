@@ -6,7 +6,7 @@ import { useField } from './Field';
 /** Shared frame for text-like controls (Input, Textarea, Select and Combobox triggers). */
 export const controlFrame = cva(
   [
-    'w-full rounded-lg border border-line-strong bg-surface text-fg',
+    'w-full rounded-md border border-line-strong bg-surface text-fg',
     'transition-[border-color,box-shadow] duration-(--duration-fast) ease-out',
     'hover:border-ring/60',
     'has-[:disabled]:pointer-events-none has-[:disabled]:opacity-50',
@@ -38,10 +38,15 @@ export const controlFrame = cva(
   },
 );
 
+/**
+ * One metric set for every field-like control. Heights come from the control tokens
+ * (sm 28 · md 32 · lg 36); text stays 13px so a field never reads smaller than its label.
+ * Icons: 14px at sm, 16px above. Radius follows Button at the same size.
+ */
 export const controlSize = {
-  sm: 'h-control-sm gap-1.5 px-2 text-xs rounded-md',
-  md: 'h-control-md gap-2 px-2.5 text-sm',
-  lg: 'h-control-lg gap-2 px-3 text-sm',
+  sm: "h-control-sm gap-1.5 rounded-md px-2.5 text-sm [&_svg:not([class*='size-'])]:size-3.5",
+  md: "h-control-md gap-2 rounded-md px-3 text-sm [&_svg:not([class*='size-'])]:size-4",
+  lg: "h-control-lg gap-2 rounded-lg px-3.5 text-base [&_svg:not([class*='size-'])]:size-4",
 } as const;
 
 export type ControlSize = keyof typeof controlSize;
@@ -82,9 +87,7 @@ export function Input({
         containerClassName,
       )}
     >
-      {leading ? (
-        <span className="flex shrink-0 items-center text-fg-muted [&_svg]:size-4">{leading}</span>
-      ) : null}
+      {leading ? <span className="flex shrink-0 items-center text-fg-muted">{leading}</span> : null}
       <input
         id={id ?? field?.id}
         aria-invalid={isInvalid || undefined}
@@ -96,9 +99,7 @@ export function Input({
         {...props}
       />
       {trailing ? (
-        <span className="flex shrink-0 items-center gap-1 text-fg-muted [&_svg]:size-4">
-          {trailing}
-        </span>
+        <span className="flex shrink-0 items-center gap-1 text-fg-muted">{trailing}</span>
       ) : null}
     </div>
   );

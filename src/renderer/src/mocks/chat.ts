@@ -1,4 +1,5 @@
 import type { ID, Message, MessageBlock, Reaction, SlashCommand, ToolCall } from '@/domain';
+import { cardCover, favicon, ogImage, screenshot } from './chat-media';
 import { showcaseMessages } from './chat-showcase';
 import { ago, DAY, HOUR } from './time';
 
@@ -169,6 +170,95 @@ const launch: Message[] = [
     ],
     { replyToId: 'launch-eu-ask' },
   ),
+  agent('launch', 'nova', 90, [
+    text('Morning status, two days out. Numbers from the soft launch look healthy.'),
+    {
+      type: 'stats',
+      items: [
+        {
+          label: 'Trial starts',
+          value: '1,284',
+          delta: { value: '+12%', direction: 'up' },
+          trend: [62, 70, 66, 81, 90, 88, 104, 118],
+        },
+        {
+          label: 'Trial → paid',
+          value: '17.3%',
+          delta: { value: '+1.4 pt', direction: 'up' },
+          trend: [14.1, 14.6, 15.2, 15.0, 15.9, 16.4, 16.8, 17.3],
+        },
+        {
+          label: 'Open blockers',
+          value: '1',
+          delta: { value: '−2', direction: 'down', good: true },
+        },
+      ],
+    },
+    {
+      type: 'list',
+      title: 'Launch checklist',
+      items: [
+        { id: 'lc-1', title: 'Pricing page reads plans from config', meta: 'Rune', checked: true },
+        { id: 'lc-2', title: 'Competitor pricing scan', meta: 'Echo', checked: true },
+        { id: 'lc-3', title: 'Review and merge #412', meta: 'Juno', checked: false },
+        { id: 'lc-4', title: 'Launch email and release notes', meta: 'Sage', checked: false },
+      ],
+    },
+  ]),
+  agent('launch', 'nova', 45, [
+    text('Sage’s draft of the launch post is up. Preview below; the social card is Pixel’s.'),
+    {
+      type: 'link',
+      url: 'https://acme.com/blog/checkout-v2',
+      site: 'Acme Blog',
+      favicon: favicon('A', 265),
+      title: 'Checkout, rebuilt: faster and clearer pricing',
+      description:
+        'One-tap checkout, prices that include VAT where they should, and a pricing page you can read in ten seconds.',
+      image: ogImage({ hue: 265, pattern: 'stack', kicker: 'Launch', title: 'Checkout, rebuilt' }),
+      imageAlt: 'Social card for the checkout v2 launch post',
+      author: 'Sage',
+    },
+  ]),
+  user(
+    'launch',
+    32,
+    'The annual toggle wraps on my phone. @rune can you take a look? Price sheet and the brief are attached for reference.',
+    {
+      id: 'launch-mobile',
+      attachments: [
+        {
+          name: 'pricing-mobile.png',
+          sizeBytes: 412_800,
+          mime: 'image/png',
+          url: screenshot({ hue: 265, device: 'phone', content: 'pricing' }),
+          width: 390,
+          height: 844,
+        },
+        {
+          name: 'pricing-desktop.png',
+          sizeBytes: 1_284_000,
+          mime: 'image/png',
+          url: screenshot({ hue: 265, device: 'desktop', content: 'pricing' }),
+          width: 1440,
+          height: 900,
+        },
+        {
+          name: 'eu-price-points.xlsx',
+          sizeBytes: 38_400,
+          mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        },
+        { name: 'checkout-v2-launch-brief.pdf', sizeBytes: 2_310_000, mime: 'application/pdf' },
+      ],
+    },
+  ),
+  agent(
+    'launch',
+    'rune',
+    30,
+    'On it. The label wraps below 400px, so I will shorten it to “Yearly” and ask @juno to review the change with the fallback.',
+    { replyToId: 'launch-mobile' },
+  ),
   agent(
     'launch',
     'juno',
@@ -245,12 +335,90 @@ const dmNova: Message[] = [
   agent('dm-nova', 'nova', 37, [novaDecisionRollout]),
   user(
     'dm-nova',
+    24,
+    'This is how the launch email lands in my inbox. Final copy attached, can you check it against the brief?',
+    {
+      attachments: [
+        {
+          name: 'inbox-preview.png',
+          sizeBytes: 864_000,
+          mime: 'image/png',
+          url: screenshot({ hue: 265, device: 'desktop', content: 'email' }),
+          width: 1440,
+          height: 900,
+        },
+        {
+          name: 'launch-email-final.docx',
+          sizeBytes: 52_400,
+          mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        },
+      ],
+    },
+  ),
+  agent(
+    'dm-nova',
+    'nova',
+    23,
+    'Matches the brief. One note: the footer still says 9:00. I asked @sage to fix it in the source before it goes out.',
+  ),
+  user(
+    'dm-nova',
     20,
     'Thanks. Remember that the launch is Friday at 10:00 CET, not 9:00. Marketing moved it.',
   ),
   agent('dm-nova', 'nova', 19, [
     { type: 'memory', text: 'Launch is Friday at 10:00 CET (moved from 9:00 by marketing)' },
     text("Noted, and I've updated the schedule for the email and the rollout to match."),
+  ]),
+  agent('dm-nova', 'nova', 16, [
+    text('For the rollout call, these are worth a skim:'),
+    {
+      type: 'links',
+      links: [
+        {
+          url: 'https://acme.com/runbooks/feature-flags',
+          site: 'Acme Runbooks',
+          favicon: favicon('R', 150),
+          title: 'Rolling out behind a feature flag',
+          description: 'Steps, error budgets and when to pause.',
+        },
+        {
+          url: 'https://github.com/acme/web/pull/412',
+          site: 'github.com',
+          brand: 'github',
+          title: 'Read pricing plans from config · acme/web#412',
+        },
+        {
+          url: 'https://sentry.io/organizations/acme/issues/?query=checkout',
+          site: 'sentry.io',
+          brand: 'sentry',
+          title: 'Checkout errors, last 7 days',
+          image: ogImage({ hue: 290, pattern: 'bars' }),
+        },
+      ],
+    },
+    {
+      type: 'cards',
+      layout: 'grid',
+      cards: [
+        {
+          id: 'nova-email',
+          title: 'Launch email draft',
+          description: 'Sage’s draft, proofread by Juno.',
+          meta: 'Doc · 2 min read',
+          image: cardCover({ hue: 28, pattern: 'stack', kicker: 'Email', title: 'Launch day' }),
+          action: { label: 'Open' },
+        },
+        {
+          id: 'nova-rollout',
+          title: 'Rollout plan',
+          description: '10% → 50% → 100% over two hours.',
+          meta: 'Sheet · updated 1h ago',
+          image: cardCover({ hue: 160, pattern: 'bars' }),
+          action: { label: 'Open' },
+        },
+      ],
+    },
   ]),
   agent(
     'dm-nova',
@@ -284,6 +452,7 @@ const sEuPromo: Message[] = [
       event: 'started',
       name: 'tax-rules',
       providerId: 'openai',
+      model: 'gpt-6-astra',
       conversationId: 's-tax-rules',
       at: ago(26),
       summary: 'Apply VAT after promo discounts for EU carts; keep US sales tax unchanged.',
@@ -293,6 +462,7 @@ const sEuPromo: Message[] = [
       event: 'started',
       name: 'promo-tests',
       providerId: 'xai',
+      model: 'grok-4.7',
       conversationId: 's-promo-tests',
       at: ago(26),
       summary: 'Write a test matrix: 4 EU countries × percent/fixed promos × B2B/B2C.',
@@ -304,6 +474,7 @@ const sEuPromo: Message[] = [
       event: 'finished',
       name: 'tax-rules',
       providerId: 'openai',
+      model: 'gpt-6-astra',
       conversationId: 's-tax-rules',
       at: ago(9),
       summary:
@@ -322,6 +493,7 @@ const sEuPromo: Message[] = [
       event: 'update',
       name: 'promo-tests',
       providerId: 'xai',
+      model: 'grok-4.7',
       conversationId: 's-promo-tests',
       at: ago(3),
       summary: 'Added 16 of 24 cases. Asked to include reverse charge for B2B with a valid VAT ID.',

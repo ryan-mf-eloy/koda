@@ -1,14 +1,17 @@
-import { ListChecks, SquarePlus } from 'lucide-react';
+import { ListChecks, Settings2, SquarePlus } from 'lucide-react';
 import type { FeatureManifest } from '@/shared/feature';
 import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 import { useTasksView } from './store/view-store';
+import workflowEn from './workflow/i18n/en.json';
+import workflowPtBR from './workflow/i18n/pt-BR.json';
 
 export const tasksFeature: FeatureManifest = {
   id: 'tasks',
   routes: routes,
-  locales: { en, 'pt-BR': ptBR },
+  // The workflow settings keep their strings in their own files, under `tasks:workflow.*`.
+  locales: { en: { ...en, workflow: workflowEn }, 'pt-BR': { ...ptBR, workflow: workflowPtBR } },
   commands: [
     {
       id: 'tasks.go',
@@ -28,6 +31,15 @@ export const tasksFeature: FeatureManifest = {
         navigate('/tasks');
         useTasksView.getState().setNewTaskOpen(true);
       },
+    },
+    {
+      id: 'tasks.workflow',
+      // Resolved in the `tasks` namespace, so the workflow files can own the title.
+      titleKey: 'workflow.command',
+      group: 'navigation',
+      icon: Settings2,
+      keywords: ['workflow', 'states', 'statuses', 'labels', 'automations', 'fluxo', 'estados'],
+      run: ({ navigate }) => navigate('/tasks/workflow'),
     },
   ],
 };

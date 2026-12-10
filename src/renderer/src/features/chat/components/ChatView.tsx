@@ -1,19 +1,24 @@
 import { useMemo } from 'react';
 import type {
   Agent,
+  ContextUsage,
   Conversation,
   Provider,
   Repo,
   SlashCommand,
   SourceControlState,
 } from '@/domain';
+import { agentHref } from '../lib/agent-links';
 import { cannedReply } from '../lib/canned-replies';
+import { linkMentions, mentionId } from '../lib/mentions';
+import { MentionsContext, type MentionsValue } from './blocks';
 import { useChatStore } from '../store/chat-store';
 import { ChatContext, type ChatContextValue } from './chat-context';
 import { ComposerDock } from './composer/ComposerDock';
 import { EmptyConversation } from './EmptyConversation';
 import { ChatHeader } from './header/ChatHeader';
 import { ChatRightPanel } from './panel/ChatRightPanel';
+import { Mention } from './transcript/Mention';
 import { Transcript } from './transcript/Transcript';
 
 const commonFiles = [
@@ -31,7 +36,12 @@ export interface ChatViewProps {
   providers: Provider[];
   repos: Repo[];
   sourceControl?: SourceControlState;
+  contextUsage?: ContextUsage;
+  /** Every conversation in the workspace (to find an agent's direct chat). */
+  conversations: Conversation[];
 }
+
+const NO_JOINED: string[] = [];
 
 /** The loaded chat: header, transcript (or empty state), composer and right panel. */
 export function ChatView({
@@ -41,10 +51,14 @@ export function ChatView({
   providers,
   repos,
   sourceControl,
+  contextUsage,
+  conversations,
 }: ChatViewProps) {
+  const joined = useChatStore((state) => state.chats[conversation.id]?.joined ?? NO_JOINED);
   const value = useMemo<ChatContextValue>(() => {
     const byId = new Map(agents.map((agent) => [agent.id, agent]));
-    const members = conversation.agentIds.flatMap((id) => byId.get(id) ?? []);
+    const memberIds = [...new Set([...conversation.agentIds, ...joined])];
+    const members = memberIds.flatMap((id) => byId.get(id) ?? []);
     const worktree = repos
       .flatMap((repo) => repo.worktrees)
       .find((w) => w.id === conversation.worktreeId);
@@ -63,10 +77,33 @@ export function ChatView({
       repo,
       worktree,
       sourceControl,
+      contextUsage,
       files: conversation.kind === 'session' ? files : [],
-      replyTo: (text) => cannedReply(conversation, agents, text),
+      replyTo: (text) => cannedReply({ ...conversation, agentIds: memberIds }, agents, text),
+      agentHref: (id) => agentHref(id, conversation, conversations),
     };
-  }, [conversation, agents, commands, providers, repos, sourceControl]);
+  }, [
+    conversation,
+    agents,
+    commands,
+    providers,
+    repos,
+    sourceControl,
+    contextUsage,
+    conversations,
+    joined,
+  ]);
+
+  const mentions = useMemo<MentionsValue>(
+    () => ({
+      link: (markdown) => linkMentions(markdown, agents),
+      render: (href, children) => {
+        const id = mentionId(href);
+        return id ? <Mention agentId={id}>{children}</Mention> : null;
+      },
+    }),
+    [agents],
+  );
 
   const empty = useChatStore((state) => {
     const chat = state.chats[conversation.id];
@@ -75,14 +112,16 @@ export function ChatView({
 
   return (
     <ChatContext value={value}>
-      <div className="flex h-full min-h-0 flex-col bg-canvas">
-        <ChatHeader />
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          {empty ? <EmptyConversation /> : <Transcript />}
+      <MentionsContext value={mentions}>
+        <div className="flex h-full min-h-0 flex-col bg-canvas">
+          <ChatHeader />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {empty ? <EmptyConversation /> : <Transcript />}
+          </div>
+          <ComposerDock />
+          <ChatRightPanel />
         </div>
-        <ComposerDock />
-        <ChatRightPanel />
-      </div>
+      </MentionsContext>
     </ChatContext>
   );
 }

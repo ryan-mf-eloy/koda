@@ -1,20 +1,29 @@
 import type { HTMLAttributes, Ref } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { textStyles } from './Text';
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   /** Hover feedback for clickable cards. */
   interactive?: boolean;
+  /**
+   * `outline` (default): hairline border on the surface. `flat`: surface fill, no border, for
+   * cards inside a bordered panel. `ghost`: no fill or border, just the padding and layout.
+   */
+  variant?: 'outline' | 'flat' | 'ghost';
   ref?: Ref<HTMLDivElement>;
 }
 
-/** Bordered surface for grouped content. No shadow. */
-export function Card({ interactive = false, className, ...props }: CardProps) {
+/** Surface for grouped content. No shadow; never nest an outlined card in another. */
+export function Card({ interactive = false, variant = 'outline', className, ...props }: CardProps) {
   return (
     <div
       className={cn(
-        'flex flex-col rounded-lg border border-line bg-surface',
+        'flex flex-col rounded-lg',
+        variant === 'outline' && 'border border-line bg-surface',
+        variant === 'flat' && 'bg-surface',
         interactive &&
-          'transition-[background-color,border-color] duration-(--duration-fast) ease-out hover:border-line-strong hover:bg-raised light:hover:bg-canvas',
+          'transition-[background-color,border-color] duration-(--duration-fast) ease-out hover:bg-hover',
+        interactive && variant === 'outline' && 'hover:border-line-strong',
         className,
       )}
       {...props}
@@ -34,28 +43,23 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
 
 export function CardTitle({ className, children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h3 className={cn('text-sm font-medium text-fg', className)} {...props}>
+    <h3 className={cn(textStyles.title, className)} {...props}>
       {children}
     </h3>
   );
 }
 
 export function CardDescription({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn('text-xs text-fg-muted', className)} {...props} />;
+  return <p className={cn(textStyles.secondary, className)} {...props} />;
 }
 
 export function CardBody({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('flex-1 p-4', className)} {...props} />;
 }
 
+/** Actions at the bottom. No divider: spacing separates it from the body. */
 export function CardFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      className={cn(
-        'flex items-center justify-end gap-2 border-t border-line px-4 py-3',
-        className,
-      )}
-      {...props}
-    />
+    <div className={cn('flex items-center justify-end gap-2 px-4 pb-4', className)} {...props} />
   );
 }

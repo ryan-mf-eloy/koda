@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Mascot } from '@/design-system/mascots';
-import { Button, Card, EmptyState, Skeleton } from '@/design-system/primitives';
+import { Mascot, MascotLoader } from '@/design-system/mascots';
+import { Button, EmptyState } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { ProviderLimitCard } from './ProviderLimitCard';
 
@@ -11,17 +11,7 @@ export function LimitsTab() {
   const providers = useResource(() => services.providers.list(), []);
 
   if (providers.status !== 'ready') {
-    return (
-      <div className="grid gap-4 lg:grid-cols-2">
-        {[0, 1, 2].map((i) => (
-          <Card key={i} className="gap-4 p-4">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </Card>
-        ))}
-      </div>
-    );
+    return <MascotLoader variant="page" className="min-h-80" />;
   }
 
   const withLimits = providers.data.filter((p) => p.status === 'connected' && p.usage.length > 0);
@@ -30,7 +20,7 @@ export function LimitsTab() {
       <EmptyState
         icon={
           <Mascot
-            spec={{ seed: 'limits', shape: 'cloud', hue: 245, eyes: 'round' }}
+            spec={{ seed: 'limits', shape: 'cloud', hue: 'sky', accessory: 'none' }}
             mood="sleeping"
             size="xl"
           />

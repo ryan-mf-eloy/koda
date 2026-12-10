@@ -36,7 +36,6 @@
     "item": "Abrir"
   },
   "decision": {
-    "needs": "{{name}} precisa de uma decisão sua",
     "someone": "Um agente",
     "willHappen": "O que vai acontecer",
     "youChose": "Você escolheu"
@@ -59,5 +58,6 @@
   "commands": {
     "goTo": "Ir para a caixa de entrada",
     "markAllRead": "Marcar tudo da caixa de entrada como lido"
-  }
+  },
+  "loading": "Organizando sua caixa de entrada…"
 }

@@ -11,6 +11,7 @@ export const editorSections = [
   'skills',
   'routines',
   'artifacts',
+  'storage',
   'permissions',
   'danger',
 ] as const;
@@ -29,8 +30,9 @@ export const sectionFields: Partial<Record<EditorSection, (keyof Agent)[]>> = {
   memory: ['memory', 'memoryEnabled'],
   knowledge: ['knowledge'],
   tools: ['tools'],
-  skills: ['skills'],
+  skills: ['disabledSkills'],
   routines: ['routines'],
   artifacts: ['artifacts'],
+  storage: ['storage'],
   permissions: ['permissions'],
 };

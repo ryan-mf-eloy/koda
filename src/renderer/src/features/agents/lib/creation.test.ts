@@ -10,7 +10,7 @@ import {
   validateStep,
 } from './creation';
 
-const mascot = { seed: 's', shape: 'blob', hue: 10, eyes: 'round' } as const;
+const mascot = { seed: 's', shape: 'circle', hue: 'coral', accessory: 'none' } as const;
 const filled = () => ({
   ...emptyForm({ ...mascot }),
   prompt: 'Review every pull request in acme/web.',
@@ -57,17 +57,18 @@ describe('templates and generation', () => {
     role: 'Code review',
     category: 'engineering',
     description: 'Reviews diffs.',
-    mascot: { ...mascot, hue: 300 },
+    mascot: { ...mascot, hue: 'orchid' },
     skills: ['code-review', 'security'],
   };
   it('applies identity, instructions and enables the template skills', () => {
     const form = applyTemplate(emptyForm(mascot), template);
     expect(form.templateId).toBe('t-reviewer');
     expect(form.name).toBe('Reviewer');
-    expect(form.mascot.hue).toBe(300);
-    expect(form.skills.find((s) => s.name === 'code-review')?.enabled).toBe(true);
-    expect(form.skills.find((s) => s.name === 'security')?.enabled).toBe(true);
-    expect(form.skills.find((s) => s.name === 'web-research')?.enabled).toBe(false);
+    expect(form.mascot.hue).toBe('orchid');
+    // Without a library every template skill becomes one of the agent's own.
+    expect(form.skills.map((s) => s.name)).toEqual(['code-review', 'security']);
+    expect(form.skills[1]?.title).toBe('Security');
+    expect(form.disabledSkills).toEqual([]);
     expect(isStepValid('brain', form)).toBe(true);
   });
   it('generates a valid identity and brain from the prompt', () => {
@@ -81,12 +82,29 @@ describe('templates and generation', () => {
   });
   it('builds an agent with ids derived from its own id', () => {
     const agent = formToAgent(
-      { ...filled(), links: ['https://docs.acme.dev'] },
+      {
+        ...filled(),
+        links: ['https://docs.acme.dev'],
+        skills: [
+          {
+            name: 'triage',
+            title: 'Triage',
+            description: '',
+            instructions: '',
+            files: [],
+            tools: [],
+          },
+        ],
+      },
       'iris',
       '2026-12-10T00:00:00Z',
     );
     expect(agent.id).toBe('iris');
     expect(agent.knowledge[0]).toMatchObject({ kind: 'link', status: 'indexing' });
+    expect(agent.skills).toHaveLength(1);
     expect(agent.skills.every((skill) => skill.id.startsWith('iris-'))).toBe(true);
+    expect(agent.skills.every((skill) => skill.scope === 'agent' && skill.agentId === 'iris')).toBe(
+      true,
+    );
   });
 });

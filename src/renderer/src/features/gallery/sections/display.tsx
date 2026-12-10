@@ -1,4 +1,4 @@
-import { Bot, Inbox, Plus, Sparkles } from 'lucide-react';
+import { Bot, CircleAlert, Inbox, Plus, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { hues } from '@/design-system/tokens';
 import {
@@ -27,6 +27,7 @@ import {
   StatusDot,
   StatusGlyph,
   Tag,
+  Text,
   Timestamp,
   type AgentStatus,
   type BadgeTone,
@@ -127,34 +128,89 @@ function Display() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Specimen title="Badge" column>
-        <div className="flex flex-wrap items-center gap-2">
+      <Specimen
+        title="Badge"
+        description="Quiet by default: text with a dot or icon, no box. Soft for discrete tokens; solid for the one state per view that needs action."
+        column
+      >
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="w-12 text-2xs text-fg-muted">quiet</span>
           {tones.map((tone) => (
-            <Badge key={tone} tone={tone}>
-              {tone}
-            </Badge>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {tones.map((tone) => (
-            <Badge key={tone} tone={tone} dot size="sm">
+            <Badge key={tone} tone={tone} dot>
               {tone}
             </Badge>
           ))}
           <Badge tone="ai">
             <Sparkles strokeWidth={1.75} /> Memory
           </Badge>
+          <Badge tone="warning">Rate limited</Badge>
           <Badge>12</Badge>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-12 text-2xs text-fg-muted">soft</span>
+          {tones.map((tone) => (
+            <Badge key={tone} tone={tone} variant="soft" size="sm">
+              {tone}
+            </Badge>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-12 text-2xs text-fg-muted">solid</span>
+          {tones.map((tone) => (
+            <Badge key={tone} tone={tone} variant="solid">
+              {tone}
+            </Badge>
+          ))}
+          <Badge tone="danger" variant="solid">
+            <CircleAlert strokeWidth={2} /> Needs you
+          </Badge>
+        </div>
       </Specimen>
-      <Specimen title="Tag">
-        <Tag>Team lead</Tag>
+      <Specimen title="Tag" description="Muted text next to a name; a box only when removable.">
+        <span className="flex items-center gap-2 text-sm font-medium">
+          Nova <Tag>Team lead</Tag>
+        </span>
         <Tag size="sm">Reviewer</Tag>
         <Tag hue={hues.blue}>frontend</Tag>
         <Tag hue={hues.green}>payments</Tag>
+        <Tag variant="chip">chip</Tag>
         <Tag hue={hues.pink} onRemove={() => {}}>
           removable
         </Tag>
+      </Specimen>
+      <Specimen
+        title="Text"
+        description="Three levels carry most rows: title, secondary, meta. textStyles has the same recipes as strings."
+        column
+      >
+        <div className="grid grid-cols-2 gap-6">
+          <div className="flex flex-col gap-1">
+            <Text variant="title">Checkout validation</Text>
+            <Text variant="secondary">Reviewer is checking the card form against the spec.</Text>
+            <Text variant="meta">feat/checkout-validation · 3 files · 4m ago</Text>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {(
+              [
+                'heading',
+                'title',
+                'label',
+                'body',
+                'secondary',
+                'meta',
+                'overline',
+                'display',
+              ] as const
+            ).map((variant) => (
+              <div key={variant} className="flex items-baseline gap-3">
+                <span className="w-16 shrink-0 font-mono text-2xs text-fg-muted">{variant}</span>
+                <Text variant={variant} as="span">
+                  {variant === 'display' ? '$48.20' : 'The quick agent'}
+                </Text>
+              </div>
+            ))}
+          </div>
+        </div>
       </Specimen>
       <Specimen title="StatusGlyph and StatusDot">
         {statuses.map((status) => (
@@ -256,7 +312,11 @@ function Display() {
           </Button>
         </div>
       </Specimen>
-      <Specimen title="Card" className="grid grid-cols-2 items-stretch">
+      <Specimen
+        title="Card"
+        description="outline (default) · flat (inside a bordered panel) · ghost. No dividers in footers; never nest outlined cards."
+        className="grid grid-cols-2 items-stretch"
+      >
         <Card>
           <CardHeader>
             <div>
@@ -286,13 +346,25 @@ function Display() {
             </Button>
           </CardFooter>
         </Card>
-        <Card interactive>
-          <CardBody className="flex flex-col gap-2">
-            <Bot strokeWidth={1.75} className="size-5 text-fg-muted" />
-            <CardTitle>Interactive card</CardTitle>
-            <CardDescription>Hover to see the lift. Use for pickers and galleries.</CardDescription>
-          </CardBody>
-        </Card>
+        <div className="flex flex-col gap-3">
+          <Card interactive>
+            <CardBody className="flex flex-col gap-2">
+              <Bot strokeWidth={1.75} className="size-5 text-fg-muted" />
+              <CardTitle>Interactive card</CardTitle>
+              <CardDescription>Hover for feedback. Use for pickers and galleries.</CardDescription>
+            </CardBody>
+          </Card>
+          <div className="rounded-lg border border-line p-1">
+            <Card variant="flat">
+              <CardBody className="flex flex-col gap-1">
+                <CardTitle>Flat card</CardTitle>
+                <CardDescription>
+                  Inside a bordered panel: fill only, no second border.
+                </CardDescription>
+              </CardBody>
+            </Card>
+          </div>
+        </div>
       </Specimen>
       <Specimen title="DataTable" description="Click headers to sort; rows are clickable." column>
         <DataTable

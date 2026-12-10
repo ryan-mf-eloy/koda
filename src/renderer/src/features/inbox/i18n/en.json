@@ -36,7 +36,6 @@
     "item": "Open"
   },
   "decision": {
-    "needs": "{{name}} needs a decision",
     "someone": "An agent",
     "willHappen": "What will happen",
     "youChose": "You chose"
@@ -59,5 +58,6 @@
   "commands": {
     "goTo": "Go to inbox",
     "markAllRead": "Mark all inbox items as read"
-  }
+  },
+  "loading": "Sorting your inbox…"
 }

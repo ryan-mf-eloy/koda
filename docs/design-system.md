@@ -9,8 +9,11 @@ Live reference: run `pnpm dev:web` and open `/#/_ds`.
 
 1. **Neutral first.** Black, greys and white do the work. The primary action is the inverse of the
    canvas (white on dark, near-black on light) — there is no brand accent color.
-2. **Color is a signal.** Green = done/healthy, yellow = working/attention, red = failed/destructive,
-   blue = information/links, violet = AI/memory. Never decorative.
+2. **Color is a signal.** Green = on/done/healthy, yellow = working/attention, red =
+   failed/destructive, blue = information/links, violet = AI/memory. Never decorative.
+   **Selection is neutral, state is coloured:** checkboxes, radios, sliders, segmented controls,
+   tabs and primary buttons use the neutral accent; only a Switch that is _on_ (and success states)
+   is green.
 3. **Dense where you work, airy where you read.** Lists, code and settings are compact (13px, 28–32px
    rows). Chat and documents get more room (14px, 22px line height, 720px measure).
 4. **One level of depth.** Frame → canvas → surface. Borders are hairlines; shadows only on things
@@ -25,21 +28,23 @@ design system.
 
 ### Color
 
-| Utility suffix                                  | Role                                                      |
-| ----------------------------------------------- | --------------------------------------------------------- |
-| `frame`                                         | window background behind panels                           |
-| `canvas`                                        | page background                                           |
-| `surface`                                       | cards, inputs, sidebar rows on hover target               |
-| `raised`                                        | elements on top of a surface                              |
-| `overlay`                                       | menus, popovers, dialogs                                  |
-| `inset`                                         | wells: code blocks, terminals, quiet insets               |
-| `hover` / `active` / `selected`                 | translucent state layers (stack on any surface)           |
-| `fg` / `fg-secondary` / `fg-muted` / `fg-faint` | text: primary / secondary / labels / disabled-placeholder |
-| `line` / `line-strong`                          | hairline / emphasized border                              |
-| `accent` / `accent-hover` / `accent-fg`         | primary action fill and its text                          |
-| `success` `warning` `danger` `info` `ai`        | semantic foregrounds                                      |
-| `…-soft` / `…-line`                             | tinted background / border for each semantic color        |
-| `diff-add` `diff-del` (+ `-strong`)             | diff line / word backgrounds                              |
+| Utility suffix                                  | Role                                                                    |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| `frame`                                         | window background behind panels                                         |
+| `canvas`                                        | page background                                                         |
+| `surface`                                       | cards, inputs, sidebar rows on hover target                             |
+| `raised`                                        | elements on top of a surface                                            |
+| `overlay`                                       | menus, popovers, dialogs                                                |
+| `inset`                                         | wells: code blocks, terminals, quiet insets                             |
+| `hover` / `active` / `selected`                 | translucent state layers (stack on any surface)                         |
+| `fg` / `fg-secondary` / `fg-muted` / `fg-faint` | text: primary / secondary / labels / disabled-placeholder               |
+| `line` / `line-strong`                          | hairline / emphasized border                                            |
+| `accent` / `accent-hover` / `accent-fg`         | primary action fill and its text                                        |
+| `success` `warning` `danger` `info` `ai`        | semantic foregrounds                                                    |
+| `…-soft` / `…-line`                             | tinted background / border for each semantic color                      |
+| `…-solid` + `on-solid`                          | filled semantic surface with white text (switch on, solid badge); 4.5:1 |
+| `track`                                         | off track of a Switch                                                   |
+| `diff-add` `diff-del` (+ `-strong`)             | diff line / word backgrounds                                            |
 
 `fg-faint` is for placeholders and disabled text only — it does not pass AA for body copy.
 
@@ -67,10 +72,29 @@ numbers that change or align.
 ### Space, size, radius
 
 - 4px grid: `gap-1`=4, `gap-2`=8, `gap-3`=12, `gap-4`=16, `gap-6`=24, `gap-8`=32.
-- Control heights: `h-control-sm` 24 · `h-control-md` 28 (default) · `h-control-lg` 32 · `h-control-xl` 36. Rows: `h-row` (32, or 28 in compact density).
-- Radius: `rounded-xs` 4 (kbd, checkbox) · `rounded-sm` 6 (badges, small buttons) · `rounded-md` 8 (controls, rows) · `rounded-lg` 10 (cards, inputs) · `rounded-xl` 14 (panels, dialogs) · `rounded-2xl` 20 (composer, large cards) · `rounded-bubble` 18 (chat bubbles) · `rounded-full`.
+- Control heights: `h-control-xs` 24 · `h-control-sm` 28 · `h-control-md` 32 (default) · `h-control-lg` 36 · `h-control-xl` 40. Rows: `h-row` (32, or 28 in compact density).
+- Radius: `rounded-xs` 4 (kbd, checkbox) · `rounded-sm` 6 (badges, xs buttons, menu items) · `rounded-md` 8 (sm/md controls, rows) · `rounded-lg` 10 (lg controls, cards) · `rounded-xl` 14 (panels, dialogs) · `rounded-2xl` 20 (composer, large cards) · `rounded-bubble` 18 (chat bubbles) · `rounded-full`.
 - Page padding 24px; card padding 16px; panel padding 12px; list row padding-x 8px.
-- Icons: lucide, `strokeWidth={1.75}`, 16px in controls and rows (`size-4`), 14px in dense meta (`size-3.5`), 20px in the rail.
+- Icons: lucide, `strokeWidth={1.75}`, 16px in controls and rows (`size-4`), 14px in dense meta (`size-3.5`), 20px in the rail. See [Icons](#icons).
+
+### Control scale
+
+Every control — `Button`, `IconButton`, `Input`, `SearchInput`, `Textarea`, `Select`, `Combobox`,
+`SegmentedControl`, pill `Tabs` — shares one scale. Pick the size by context, never by eye:
+
+| Size | Height | Text        | Padding-x | Icon  | Radius       | Use                                                                 |
+| ---- | ------ | ----------- | --------- | ----- | ------------ | ------------------------------------------------------------------- |
+| `xs` | 24     | `text-xs`   | 8         | 14    | `rounded-sm` | Button/IconButton only: inline chrome in rows, code headers, toasts |
+| `sm` | 28     | `text-sm`   | 10        | 14–16 | `rounded-md` | dense toolbars, filters, table headers                              |
+| `md` | 32     | `text-sm`   | 12        | 16    | `rounded-md` | **default**: forms, dialogs, settings, page headers                 |
+| `lg` | 36     | `text-base` | 14–16     | 16–18 | `rounded-lg` | onboarding, empty-state actions, hero dialogs                       |
+
+- Fields: label above in `text-sm font-medium text-fg-secondary`, 6px to the control, hint or error
+  6px below in `text-xs`. Placeholders are always `text-fg-faint`.
+- `Textarea` auto-grows by default (3 → 12 rows); pass `autoGrow={false}` for a fixed, resizable box.
+- `Select`/`Combobox` options are 32px rows with the same text size and icon column as the
+  trigger; the chosen option is `font-medium` with a check on the right. Action menus stay at 28px rows.
+- Custom control-like elements in features use `h-control-*` and `rounded-md` so they line up.
 
 ### Elevation
 
@@ -103,28 +127,31 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 **Actions**
 
-- `Button` — `variant`: `primary | secondary | ghost | outline | danger` (default `secondary`); `size`: `sm | md | lg` (24/28/32); `icon`, `iconRight`, `loading`, `kbd` (key list), `asChild`. `buttonVariants` gives the classes for non-button elements.
-- `IconButton` — required `label` (aria-label + tooltip), icon as `children`; `size` `sm | md | lg`, `variant`, `active`.
+- `Button` — `variant`: `primary | secondary | ghost | outline | danger` (default `secondary`); `size`: `xs | sm | md | lg` (24/28/32/36, default `md`); `icon`, `iconRight`, `loading`, `kbd` (key list), `asChild`. `buttonVariants` gives the classes for non-button elements.
+- `IconButton` — required `label` (aria-label + tooltip), icon as `children`; `size` `xs | sm | md | lg` (same heights as Button), `variant`, `active`.
 - `ButtonGroup` (`attached`), `SplitButton` (`options`, `onSelect`, `selected`, `menuLabel`), `Link` (`variant` `default | muted`, `external`, `asChild`).
 
 **Inputs** — controlled with `value` + `onValueChange` unless noted.
 
-- `Input` — native input props plus `size` (`sm | md | lg`), `leading`, `trailing`, `invalid`, `containerClassName`. Give it a label (`Field`) or `aria-label`.
-- `Textarea` (`autoGrow`, `minRows`, `maxRows`, `invalid`), `SearchInput` (`value`, `onValueChange`, `clearLabel`, `kbd`; Esc clears).
-- `Select` and `Combobox` — `options: { value, label, … }[]`, `placeholder`, `size`, `invalid`; Combobox adds `searchPlaceholder`, `emptyText`.
-- `Checkbox` and `Switch` — Radix props (`checked`, `onCheckedChange`) plus `label`, `description` (Checkbox) / `size` (Switch).
-- `RadioGroup` (`options`, `variant` `default | card`, `orientation`), `SegmentedControl` (`options`, `size`, `fullWidth`), `Slider` (`min`, `max`, `step`, `marks`, `getValueText`, `onValueCommit`).
+- `Input` — native input props plus `size` (`sm | md | lg`, 28/32/36), `leading`, `trailing`, `invalid`, `containerClassName`. Give it a label (`Field`) or `aria-label`. Number fields are `type="number"` with the unit in `trailing`. `controlFrame` / `controlSize` give the same metrics to custom fields.
+- `Textarea` (`autoGrow` default **on**, `minRows` 3, `maxRows` 12, `invalid`), `SearchInput` (`value`, `onValueChange`, `clearLabel`, `kbd`; Esc clears).
+- `Select` and `Combobox` — `options: { value, label, description?, icon?, triggerIcon?, disabled? }[]`, `placeholder`, `size`, `invalid`; Combobox adds `searchPlaceholder`, `emptyText`. Option icons sit centred against the label and description. `triggerIcon` is what the closed control shows instead of `icon` when the list's visual would not fit the control height (agent pickers: `md` avatar in the list, `sm` in the trigger).
+- `Checkbox` and `Switch` — Radix props (`checked`, `onCheckedChange`) plus `label`, `description` (Checkbox) / `size` `sm | md` (Switch). Switch on = green track (`success-solid`), off = grey `track`, white thumb, focus ring; Checkbox checked = neutral accent.
+- `RadioGroup` (`options`, `variant` `default | card`, `orientation`), `SegmentedControl` (`options`, `size` `sm | md | lg`, `fullWidth`), `Slider` (`min`, `max`, `step`, `marks`, `getValueText`, `onValueCommit`).
 - `Field` — `label`, `hint`, `error`, `optional` + `optionalLabel`, `htmlFor`; wraps one control and wires ids (`useField` inside custom controls).
+- `DatePicker` (`value: 'YYYY-MM-DD'`, `onValueChange`, `placeholder`, `labels`, `clearable`, `locale`) — a field with its own month calendar; value, month and weekdays follow the app language. Use it instead of `<input type="date">`, which follows the operating system. Arrow keys move between days. For a time of day, use a `Select` of formatted times for the same reason.
 - `FileDrop` (`onFiles`, `title`, `hint`, `accept`, `multiple`), `TagInput` (`value: string[]`, `validate`, `max`, `removeLabel`).
 
 **Display**
 
-- `Badge` (`tone`: `neutral | success | warning | danger | info | ai`, `size`, `dot`), `Tag` (`hue`, `onRemove`, `removeLabel`), `Kbd` (`keys`, renders `mod` per platform; `formatKeys` for strings), `CodeText`.
+- `Badge` — `tone`: `neutral | success | warning | danger | info | ai`; `variant`: `quiet` (default: text, optional `dot` or icon, no box) `| soft` (tinted chip) `| solid` (filled, white text); `size` `sm | md`. With `dot`, quiet text stays neutral and the dot carries the tone.
+- `Tag` (`hue`, `variant` `quiet | chip`, `onRemove`, `removeLabel`) — quiet muted text by default, a chip when removable. `Kbd` (`keys`, renders `mod` per platform; `formatKeys` for strings), `CodeText`.
+- `Text` (`variant`: `heading | title | label | body | secondary | meta | overline | display`, `as`, `truncate`) and `textStyles` (the same recipes as class strings).
 - `Avatar` — people (initials from `name`, optional `src`, `size` `xs…xl`, `hue`). Agents use `AgentAvatar`.
-- `Card` (`interactive`) with `CardHeader`, `CardTitle`, `CardDescription`, `CardBody`, `CardFooter`. `Separator`, `KeyValue` (`items`, `divided`).
+- `Card` (`interactive`, `variant` `outline | flat | ghost`) with `CardHeader`, `CardTitle` (title level), `CardDescription` (secondary level), `CardBody`, `CardFooter` (no divider). `Separator`, `KeyValue` (`items`, `divided`).
 - `Progress` (`value` or indeterminate, `tone`), `Meter` (usage bar: `value` 0–100, `warnAt`, `criticalAt`, `valueText`), `RingProgress` (same thresholds, `size`, `children` in the middle).
-- `Skeleton` (`lines`), `Spinner` (`size`, `label`), `StatusDot` (`tone`, `size` 6/8, `pulse`, `label`), `StatusGlyph` (`status`: an `AgentStatus`, `label`).
-- `EmptyState` (`icon`, `title`, `description`, `action`, `size`), `Stat` (`label`, `value`, `hint`, `trend`, `invertTrend`), `AnimatedNumber` (`value`, `format`), `Timestamp` (`date`; relative, full date in `title`).
+- `Skeleton` (`lines`; low-contrast blocks with a slow sheen), `Spinner` (`size`, `label`), `StatusDot` (`tone`, `size` 6/8, `pulse`, `label`), `StatusGlyph` (`status`: an `AgentStatus`, `label`).
+- `EmptyState` (`icon`, `title`, `description`, `action`, `size`), `Stat` (`label`, `value`, `hint`, `trend` shown as quiet coloured text, `invertTrend`), `AnimatedNumber` (`value`, `format`), `Timestamp` (`date`; relative, full date in `title`).
 - `DataTable` — `columns`, `rows`, `getRowId`, `onRowClick`, `selectedId`, `defaultSort`, `empty`, `density`. Sorting is built in (`sortRows`).
 
 **Overlays**
@@ -143,28 +170,39 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 ### Identity (`@/design-system/mascots`)
 
-- `Mascot` — `spec: MascotSpec`, `mood`, `size` (named or px), `animated`, `extras`, `label`.
-- `AgentAvatar` — `agent: { name, mascot, mood? }`, `size`, `showStatus`, `animated`, `label` (`null` = decorative).
-- `AgentStack` — `agents`, `max` (+N), `size`, `layout` `row | cluster`.
-- `MascotLoader` (`caption`, `spec`, `size`), `MascotPicker` (`value`, `onChange`, translated `labels`).
-- Helpers: `randomMascot(seed)`, `mascotShapes`, `mascotEyes`, `mascotSizes` / `mascotPixels`, `hueColor` / `hueSoft` / `mascotPalette`, `hashSeed`, `seededRandom`, `blinkTiming`.
+- `Mascot` — `spec: MascotSpec`, `mood` (`AgentMood` or `connecting`), `size` (named or px), `animated`, `extras`, `expression` (freeze one expression), `label`.
+- `AgentAvatar` — `agent: { name, mascot, mood? }`, `size`, `showStatus`, `animated`, `dimmed` (paused or unavailable: the mascot fades, no status), `ringClassName` / `surfaceClassName` (match the surface behind), `label` (`null` = decorative). See [Agent avatars in context](#agent-avatars-in-context).
+- `AgentStack` — `agents`, `max` (+N), `size`, `layout` `row | grid` (`cluster` is the old name of `grid`), `ringClassName`, `surfaceClassName`, `label`.
+- `MascotLoader` — `variant` `page | inline | typing`, `spec` (default `kodaMascot`), `label`, `size`. Use it instead of spinners wherever an agent or Koda is the one working.
+- `MascotPicker` — `value`, `onChange`, `preview` (default on), optional `labels` overrides; titles and option names come from `common:mascot.*`.
+- Lists and helpers: `mascotShapes`, `mascotHues`, `mascotAccessories`, `expressionNames`, `mascotMoods`, `useMascotLabels()` (`shape(id)`, `hue(id)`, `accessory(id)`), `randomMascot(seed, { accessory? })`, `mascotPalette(hue)`, `mascotHueColor(hue, { l, c, alpha })` for text and chart marks in an agent's colour, `mascotHueDegrees`, `isMascotHue`, `hueColor` / `hueSoft` (degree hues for tags and charts), `mascotSizes` / `mascotPixels`, `hashSeed`, `seededRandom`.
 
 ### Brands (`@/design-system/brands`)
 
-`ProviderIcon` (`brand`: a `ProviderBrand`, including `custom` for hand-added endpoints) and
-`BrandIcon` (integrations; unknown brands fall back to a monogram). Both take `size` and `label`
-(`null` = decorative). `brandLabel(brand)` gives the display name. Simple original monochrome
-glyphs, not vendor logos.
+Real vendor logos, bundled (no remote loads; the CSP stays `default-src 'self'`). See [Icons](#icons) for sources and the trademark note.
+
+- `ProviderIcon` — `brand`: a `ProviderBrand`. Company logos (Anthropic, OpenAI, Google, xAI, OpenRouter, Ollama, Mistral, DeepSeek). `custom` is a neutral lucide `Server`.
+- `ModelIcon` — `model`: a model id or API slug (`claude-opus-5-5`, `meta-llama/llama-4-maverick`, `qwen3-coder:32b`); `provider` is the fallback. Draws the family's product logo (Claude, GPT → OpenAI, Grok, Gemini, Gemma, Llama → Meta, Qwen, DeepSeek, Mistral/Codestral). Prefer it in model pickers and per-model rows; use `ProviderIcon` for provider rows.
+- `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Slack is in neither package, so its mark is vendored in `brands/art/slack.ts` (simple-icons 13, CC0; devicon, MIT). Unknown keys draw a `Monogram`.
+- Shared props: `size` (designed for 14 / 16 / 20 / 24 / 32; logos are inset so they match a lucide icon of the same size), `label` (`null` = decorative, default = brand name), `color` (vendor colours; default monochrome `currentColor`), `className`.
+- Monochrome is the default everywhere. Use `color` only where the logo is the content: catalog tiles, chart legends, provider cards. Never colour a logo inside a row, menu or chip.
+- `brandColor(key)` → hex or `undefined`, from the packages' data, for chart series and legend dots (features must not hard-code hex). Monochrome brands (OpenAI, xAI, Ollama, GitHub, Notion, Vercel…) return `undefined`: use the chart palette for them. Anthropic returns Claude's colour.
+- Also: `brandLabel(key)`, `modelFamily(id)`, `Monogram` (`text`, `size`, `label`).
 
 ### Charts (`@/design-system/charts`)
 
 Pure SVG, token colors, responsive to container width, animated on mount (instant under reduced
-motion).
+motion). **Filled, not hollow:** areas, bars, rings and cells are solid shapes; lines are for
+trends only. Gridlines are dashed hairlines; the baseline is the only solid one.
 
-- `LineChart` (`fill`), `AreaChart` (`stacked`), `BarChart` (`stacked`) share `CartesianChartProps`: `series: { name, values, color? }[]`, `labels`, `height`, `formatValue`, `yTicks`, `monochrome` (first series in `fg`), `label`.
-- `DonutChart` (`segments`, `size`, `thickness`, `center`, `formatValue`), `Sparkline` (`values`, `width`, `height`, `color`, `area`), `Heatmap` (`rows: number[][]`, `rowLabels`, `columnLabels`, `cellSize`, `hue`, `formatValue`).
-- `ChartLegend` (`items`, `monochrome`) and `ChartTooltip` (`title`, `rows`) for custom layouts; `seriesColor`, `useElementSize` and the scale helpers (`niceTicks`, `linearScale`, `linePath`, `areaPath`, `arcPath`, `monotonePath`) for new charts.
-- **Accessibility:** pass `label` to give a chart `role="img"` and a name. Without it the SVG is `aria-hidden`, so put the numbers in text nearby.
+- `LineChart` (`fill`), `AreaChart` (`stacked`), `BarChart` (`stacked`) share `CartesianChartProps`: `series: { name, values, color? }[]`, `labels`, `height`, `formatValue`, `yTicks`, `monochrome` (first series in `fg`), `totalLabel` (stacked: adds a total row to the tooltip), `label`.
+  - Stacked areas are near-opaque bands with a crisp 2px top line; overlapping areas fade from 50%.
+  - Stacked bars (daily cost by provider) are solid columns ~70% of their slot with 1.5px gaps between segments and 3px rounded tops. The tooltip lists the top segment first with its share.
+  - `color` on a series takes any CSS colour, e.g. a provider brand colour from `@/design-system/brands`; otherwise the token palette (`chartSeries`) is used in order.
+- `DonutChart` (`segments`, `size`, `thickness` default ≈ 20% of the size, `center`, `formatValue`) — a full ring of solid segments with hairline gaps; hover shows value and share in the middle.
+- `Sparkline` (`values`, `width`, `height`, `color`, `area` default **on**), `Heatmap` (`rows: number[][]` in 0..1, `rowLabels`, `columnLabels`, `cellSize`, `hue` or `color`, `formatValue`) — solid cells in four opaque steps (`heatmapFill`).
+- `ChartLegend` (`items: { name, color?, value?, share?, detail?, icon? }[]`, `layout` `inline | list`, `monochrome`) — `list` puts the value right-aligned and "share · detail" underneath, for the legend beside a chart. `ChartTooltip` (`title`, `rows` with optional `detail`, `total`). Helpers: `seriesColor`, `formatShare`, `useElementSize` and the scale helpers (`niceTicks`, `linearScale`, `linePath`, `areaPath`, `arcPath`, `monotonePath`).
+- **Accessibility:** pass `label` to give a chart `role="img"` and a name. Without it the SVG is `aria-hidden`, so put the numbers in text nearby (a `list` legend with values does this). Never rely on colour alone: legends name every series, and tooltips repeat names next to values.
 
 ### Motion (`@/design-system/motion`)
 
@@ -174,39 +212,179 @@ motion).
 
 ## Mascots ("Kodas")
 
-Each agent is a small character drawn from a `MascotSpec { seed, shape, hue, eyes }`.
+Each agent is a small plush character drawn from `MascotSpec { seed, shape, hue, accessory }`.
+Charm comes from texture and proportion, not from cartoon features. All art is original and drawn
+in code (`design-system/mascots`).
 
-- **Shapes** — `blob gem cube cloud drop star pill hex ghost`: soft, rounded silhouettes in a 64×64 viewBox.
-- **Body** — two-stop OKLCH gradient from the hue (light top-left → deeper bottom-right), an inner highlight and a soft contact shadow, so it reads as a small 3D toy at 20px and at 160px.
-- **Face** — two eyes (`round oval dot wide`) with a tiny specular dot; an optional mouth appears only in some moods. Eyes are dark on light bodies; always high contrast.
-- **Moods**
+- **Shapes** — `circle square diamond cloud drop capsule star bean`, each a polar radius in a
+  100×100 viewBox (`shapes.ts`), resting on a shared ground line. The outline is sampled evenly to
+  grow the fur and to find accessory anchors (`geometry.ts`).
+- **Furs** — a closed palette: `coral tangerine honey moss mint lagoon sky iris orchid cocoa fog`.
+  Each name maps to tuned OKLCH light / base / dark / deep / sheen colours (`color.ts`). Use
+  `mascotHueColor` when a feature needs the agent's colour as text or a chart mark.
+- **Fur** — a dark back fringe for depth, the lit body (radial light from the top-left), a soft
+  front fringe of tufts that lean with gravity, combed strands in shadow and highlight, ambient
+  occlusion at the bottom and, from 56px, a fine noise grain. From 80px the strands double and
+  thin. At 24px and below the body is drawn smooth with the same lighting, so it reads as the same
+  character. Fur geometry is seeded and memoised per shape and seed.
+- **Face** — only two felt pill eyes in the middle of the body: cream (not white), a soft shadow
+  below, no pupils, no mouth, no brows. Each eye is `{ x, y, width, height, rotation, radius }`;
+  expressions are pairs of eyes (`expressions.ts`): `neutral blink happy focused surprised sleepy
+wink quizzical lookLeft lookRight lookUp lookDown sad dizzy excited grimace reading wide`. Eyes
+  scale up on small mascots (×1.5 at ≤20px) so the face stays legible.
+- **Accessories** — exactly one, or `none`: `cap beanie tophat crown tuft headphones glasses
+sunglasses monocle moustache cigar earring bowtie scarf`. Each is drawn with its own shading and
+  placed on per-shape anchors (head, eyes, mouth, sides, ear, neck). Eyewear follows the eye scale.
+  Fabric colours are picked to contrast with the fur.
+- **Motion** — eyes are animated by springs (`eye-driver.ts`): numeric properties morph between
+  poses (≈180–320ms with a slight overshoot; blinks are a fast squash), written straight to the SVG
+  without React renders, on one shared animation frame. Body motion is CSS (transform/opacity).
 
-| Mood       | Face                                                | Body                                   | Extra                     |
-| ---------- | --------------------------------------------------- | -------------------------------------- | ------------------------- |
-| `idle`     | open, blinks every 3–6s, glances toward the pointer | slow breathing (scale 1 ↔ 1.03, 4s)    | —                         |
-| `thinking` | eyes look up-left, slow blink                       | gentle sway                            | three dots orbiting above |
-| `working`  | focused (slightly narrowed)                         | quick subtle bob                       | rotating dashed ring      |
-| `speaking` | open, small mouth opens/closes                      | tiny bounce per "syllable"             | —                         |
-| `success`  | happy arcs `^ ^`                                    | one hop then settle                    | brief sparkle             |
-| `error`    | worried, brows tilt                                 | short shake once, then droop           | —                         |
-| `waiting`  | wide, looking at the user                           | slow tilt left/right                   | yellow `?` badge pulses   |
-| `sleeping` | closed lines                                        | slow deep breathing, slightly squashed | floating `z`              |
+| Mood         | Eyes (performance)                                                  | Body                       | Extra (≥56px) |
+| ------------ | ------------------------------------------------------------------- | -------------------------- | ------------- |
+| `idle`       | blinks, glances left/right, saccades, rare grimace; follows pointer | breathing, fur sways       | —             |
+| `thinking`   | drift up and scan side to side, an occasional quizzical look        | slow ponder sway           | —             |
+| `working`    | focused, quick left→right reading hops and a sweep back             | rhythmic bob               | —             |
+| `speaking`   | gentle rhythmic squash, like syllables                              | talking pulse              | —             |
+| `success`    | happy squint, an excited pop now and then                           | hop every few seconds      | sparkles      |
+| `error`      | dizzy, then settles into sad                                        | one shake, then deflates   | —             |
+| `waiting`    | wide, straight at the user, double blink                            | tilt / wave                | `!` badge     |
+| `sleeping`   | flat dashes breathing                                               | slow deep breath, squashed | floating `z`  |
+| `connecting` | eyes pulse in turn (loaders only)                                   | quick breathing            | —             |
 
-- **Sizes** — `xs` 16, `sm` 20, `md` 28, `lg` 40, `xl` 64, `2xl` 96, `hero` 160. Below 28px, drop the mouth, sparkle and orbit details; keep eyes and status.
-- **Performance** — CSS animations on transforms/opacity only; pause when `animateMascots` is off, under reduced motion, when offscreen, and after 6s without pointer activity (except `working`/`thinking`, which loop gently while true).
-- **Determinism** — same spec, same drawing. Blink timing is derived from the seed so a row of agents never blinks in unison.
+- **Sizes** — `xs` 18, `sm` 24 (sidebar agent rows), `md` 34 (conversation rows, chat messages), `lg` 48, `xl` 72 (cards, headers), `2xl` 112, `hero` 184 (editor and picker preview); any number works.
+- **Performance** — loops pause when `animateMascots` is off, offscreen, and after 6s without
+  pointer activity (except `thinking`, `working`, `speaking`, `connecting`). Use `animated={false}`
+  for long lists and pickers. Under reduced motion every mood shows a static pose.
+- **Determinism** — same spec, same drawing. The eye performance is seeded too, so agents side by
+  side never move in sync.
 
-`AgentAvatar` adds status: a 2px ring segment that rotates for `working`, a pulsing yellow dot for
-`waiting`, a red dot for `error`, a green dot that fades after 3s for `success`, nothing for `idle`,
-and reduced opacity for `sleeping`.
+`AgentAvatar` adds a quiet corner mark: a small pill with three dots in the agent's colour while
+`thinking` / `working` / `speaking` (each with its own rhythm; one pulsing dot below 30px), a single
+dot for `waiting` (warning), `error` (danger) and `success` (fades after 3s), nothing for `idle`, and
+reduced opacity for `sleeping`. The mark and its surface ring sit inside the avatar's box in the
+bottom-right corner, below the eye line, at every size; below 24px there is no mark. Never wrap a
+ring, spinner or progress arc around a mascot. `AgentStack layout="grid"` packs up to four mascots
+2×2 as a channel avatar.
+
+The drawn size comes only from `size`: the mascot pins its width and height (`--km-size`), so
+containers that size every svg inside them (`[&_svg]:size-4` in menus, tiles, options) cannot shrink
+it, and the box is reserved before the art paints (no layout shift).
+
+### Agent avatars in context
+
+| Context                                                    | Size                                | Status               | Motion     |
+| ---------------------------------------------------------- | ----------------------------------- | -------------------- | ---------- |
+| Inline with one line of text (meta lines, headers, chips)  | `sm` 24                             | live views only      | off        |
+| Single-line menu items, filters, mention menu, table cells | `sm` 24                             | off                  | off        |
+| Two-line rows and selector options (name + role)           | `md` 34, centred against both lines | off in pickers       | off        |
+| Selector trigger (32px control)                            | `sm` 24 via `triggerIcon`           | off                  | off        |
+| Live lists: sidebar, task board, inbox, automations, chat  | `md` (`sm` on small cards)          | standard corner mark | lists: off |
+| Timelines of future runs                                   | `md`, the mascot is the node        | off                  | off        |
+| Cards, headers, drawers                                    | `lg`+                               | as the screen needs  | on         |
+| Dense meta where only 16–18px fit                          | `xs` 18, deliberately               | off                  | off        |
+
+- An option in a picker is an identity, not a live view: `showStatus={false}`, `animated={false}`
+  (or the `idle` mood when the selected option animates).
+- Paused or unavailable agents: `dimmed` on the avatar; the row's text turns `text-fg-muted` /
+  `text-fg-secondary` and is never faded with opacity (contrast must stay at 4.5:1). No extra red
+  dot unless the agent failed and the list is live.
+- Placeholders (unassigned, loading) take the same box as the avatar they stand for.
+
+`MascotLoader` tells a wait with eyes, not spinners: `page` (64px, eyes scanning up),
+`inline` (16px, eyes pulsing in turn; fits buttons and rows, centred on the text's middle line), `typing` (28px, eyes reading along,
+for "is replying" rows).
+
+## Icons
+
+### Interface icons (lucide-react)
+
+- Stroke `1.75` everywhere (`ICON_STROKE`). Only small confirmation marks (menu/select checks, copy-done, sort arrows) use 2–2.5.
+- Sizes (`iconSizes`): 14 `size-3.5` dense meta, chips and tight lists · 16 `size-4` controls, rows, menu items (default) · 20 `size-5` the rail and onboarding cards · 24/32 catalog tiles and hero empty states.
+- Icons sit in `text-fg-muted` (or inherit) and take the text colour of their row; no coloured icons except status (`success`, `warning`, `danger`) and `text-ai` for AI-generated content.
+- Use the current lucide names, not the deprecated aliases: `ChartColumn` (not `BarChart3`), `Ellipsis` (`MoreHorizontal`), `CodeXml` (`Code2`), `CirclePlus` (`PlusCircle`), `CircleX` (`XCircle`), `TriangleAlert` (`AlertTriangle`), `SquareKanban` (`KanbanSquare`).
+- An icon always means the same thing. Product concepts come from `conceptIcons` in `@/design-system/icons`:
+
+| Concept                                    | Icon                                                    | Notes                                                                               |
+| ------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Agent                                      | `Bot`                                                   | A specific agent shows its `AgentAvatar` instead.                                   |
+| Chat · channel                             | `MessageSquare` · `Hash`                                |                                                                                     |
+| Task                                       | `ListChecks`                                            |                                                                                     |
+| Automation                                 | `Workflow`                                              | Not for CI pipelines.                                                               |
+| Schedule trigger · event trigger           | `CalendarClock` · `Zap`                                 | `Clock` only for durations/times, `AlarmClock` for snooze.                          |
+| Routine (agent)                            | `Repeat`                                                |                                                                                     |
+| Integration · MCP server                   | `Blocks` · `ServerCog`                                  | `Plug`/`PlugZap` are the _connect / test connection_ actions, not the concept.      |
+| Provider · model                           | `Cpu`                                                   | A specific one: `ProviderIcon` / `ModelIcon`.                                       |
+| Reasoning / thinking / effort              | `Lightbulb`                                             |                                                                                     |
+| Memory (agent)                             | `Brain`                                                 | App RAM in the status bar is `MemoryStick`.                                         |
+| Knowledge                                  | `BookOpen`                                              | Item kinds: `FileText`, `Link2`, `Folder`, `GitBranch`.                             |
+| Skill                                      | `GraduationCap`                                         |                                                                                     |
+| Tool (call or grant)                       | `Wrench`                                                |                                                                                     |
+| Artifact                                   | `Package`                                               | Kinds: `FileText`, `LayoutTemplate`, `FileCode2`, `Image`, `Sheet`, `Presentation`. |
+| Inbox                                      | `Inbox`                                                 |                                                                                     |
+| Report · spend                             | `ChartColumn` · `Wallet`                                |                                                                                     |
+| Project / repo                             | `FolderGit2`                                            |                                                                                     |
+| Code · changes · PR · issue                | `CodeXml` · `FileDiff` · `GitPullRequest` · `CircleDot` |                                                                                     |
+| CI pipeline                                | `CirclePlay`                                            |                                                                                     |
+| Terminal · branch                          | `SquareTerminal` · `GitBranch`                          |                                                                                     |
+| Settings                                   | `Settings` (area) · `Settings2` (a section's options)   |                                                                                     |
+| AI assist (generate, explain, suggest fix) | `Sparkles`                                              | An action, never a noun; not for "popular", "new", skills or memory.                |
+
+### Brand logos and trademarks
+
+- AI provider and model logos: [`@lobehub/icons-static-svg`](https://github.com/lobehub/lobe-icons) (MIT). Each SVG is imported on its own with `?raw`, so only the ~20 used files are bundled. The React package `@lobehub/icons` is not used: it peers on `@lobehub/ui` (antd).
+- Integration logos and brand colours: [`simple-icons`](https://simpleicons.org) (CC0). Named imports (`siGithub`) tree-shake to the icons used.
+- Never draw or approximate a logo. A brand in neither package gets a `Monogram` until a permissively licensed source ships it.
+- All product names, logos and brands are property of their respective owners. They are used only to identify the services Koda connects to and do not imply endorsement. Follow each vendor's brand guidelines: no recolouring beyond mono/official colours, no distortion, no logo as decoration.
+
+## Density rules
+
+Calm surfaces, few boxes, clear hierarchy. Feature screens follow these; reviewers check them.
+
+**Type hierarchy (three levels per row)**
+
+- Title: `text-base font-medium text-fg` (`textStyles.title`; `label` = `text-sm font-medium` in dense lists).
+- Secondary: `text-sm text-fg-secondary` — one supporting sentence, never two.
+- Meta: `text-xs text-fg-muted` — counts, times, ids, joined with `·` on one line.
+- Don't add a fourth colour or size to a row; drop or merge information instead.
+
+**Pills and badges**
+
+- Default to a quiet `Badge` (text + dot) or plain meta text. A role, a model name, a count or a
+  "connected" state is _text_, not a capsule.
+- `variant="solid"` only for a state that asks for action now (needs you, failed, expired key) —
+  **at most one solid badge per view region** (a card, a row, a panel header).
+- `variant="soft"` only where items must read as separate tokens (file status in a diff, labels on
+  an issue). Never put soft badges in every row of a list.
+- **Max one accent per row:** one coloured element (dot, badge, icon or trend) per row; everything
+  else neutral. Status already shown by an avatar ring or glyph does not get a badge too.
+- No badge that repeats the section title or the obvious ("Active" in a list of active things).
+
+**Boxes and lines**
+
+- One container level: a bordered card may hold rows, not more bordered cards. Inside a panel use
+  `Card variant="flat"` or no card at all.
+- Separate with space first, a hairline second, a box last. Lists inside a card use dividers
+  (`divide-y divide-line`) or spacing, not per-row borders.
+- Card footers have no divider line; settings groups are one bordered card with hairline-divided
+  rows (label + secondary on the left, control on the right, min height 52px).
+- Icons in a row: one leading icon or avatar, at most two trailing actions (on hover when not
+  primary).
+- Empty states: one illustration or icon, one title (`text-base`), one sentence, one action.
+
+**Controls**
+
+- Forms use `md` controls; toolbars above lists use `sm`; `xs` only for inline chrome.
+- One primary button per view region; the rest `secondary` or `ghost`.
 
 ## Patterns
 
 - **Lists**: row height `h-row`, `rounded-md`, hover `bg-hover`, selected `bg-selected` + `text-fg`. Trailing meta in `text-xs text-fg-muted tabular`.
 - **Section headers**: `text-2xs font-medium text-fg-muted`, chevron on hover, actions on hover.
-- **Cards**: `bg-surface border border-line rounded-lg`; no shadow.
-- **Forms**: label above control (`text-xs font-medium text-fg-secondary`), hint below in `text-xs text-fg-muted`; settings rows are label+description left, control right, min height 44px.
+- **Cards**: `bg-surface border border-line rounded-lg`; no shadow; title `text-base`, description `text-sm text-fg-secondary`.
+- **Forms**: label above control (`text-sm font-medium text-fg-secondary`), hint below in `text-xs text-fg-muted`; `md` controls; settings rows are label+description left, control right, min height 52px.
 - **Empty states**: mascot (`sleeping` or `idle`, `xl`), one-line title, one-line hint, one primary action.
-- **Loading**: skeletons that match the final layout; `MascotLoader` only for full-page waits.
+- **Loading**: calm skeletons that match the final layout (blocks for text lines, circles for avatars); `MascotLoader` (`page`, `inline`, `typing`) when an agent or Koda is doing the work; `Spinner` only for generic system waits.
 - **Destructive actions**: `danger` variant + `ConfirmDialog` naming the thing being removed.
-- **Numbers**: tokens via `formatTokens`, money via `formatCost`, time via `formatRelative` / `formatDuration`.
+- **Numbers**: tokens via `formatTokens`, money via `formatCost` (cents; a third decimal only below one cent), time via `formatRelative` / `formatDuration`. Chart y-axes take `formatTick` for shorter labels (`formatCostTick`: "$50", not "$50.00").
+- **Agent roles**: show them through `roleLabel` (`@/shared/lib/role-label`) so the built-in agents' roles are translated; a role someone typed is shown as written.

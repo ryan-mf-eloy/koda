@@ -1,10 +1,24 @@
-import { AtSign, Brain, Cpu, FileText, GitBranch, Globe, Zap } from 'lucide-react';
+import {
+  AtSign,
+  Brain,
+  Cpu,
+  FileText,
+  Filter,
+  GitBranch,
+  Globe,
+  MoreHorizontal,
+  Plus,
+  Zap,
+} from 'lucide-react';
 import { useState } from 'react';
 import {
+  Button,
   Checkbox,
   Combobox,
+  DatePicker,
   Field,
   FileDrop,
+  IconButton,
   Input,
   RadioGroup,
   SearchInput,
@@ -46,6 +60,7 @@ const efforts = [
 function Inputs() {
   const [query, setQuery] = useState('');
   const [model, setModel] = useState('sonnet');
+  const [due, setDue] = useState<string | undefined>('2026-12-18');
   const [branch, setBranch] = useState<string | undefined>('main');
   const [view, setView] = useState('list');
   const [range, setRange] = useState('week');
@@ -58,11 +73,64 @@ function Inputs() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Specimen title="Input" description="Sizes 24 / 28 / 32, slots and invalid state." column>
+      <Specimen
+        title="Control scale"
+        description="One height per size for every control: sm 28 (dense toolbars) · md 32 (forms, default) · lg 36 (onboarding, hero dialogs). xs 24 exists for Button and IconButton only."
+        column
+      >
+        {(['sm', 'md', 'lg'] as const).map((size) => (
+          <div key={size} className="flex items-center gap-2">
+            <span className="w-6 text-xs text-fg-muted">{size}</span>
+            <SearchInput
+              size={size}
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Search"
+              containerClassName="w-48"
+            />
+            <Select
+              size={size}
+              value={model}
+              onValueChange={setModel}
+              options={models}
+              aria-label="Model"
+              className="w-36"
+            />
+            <SegmentedControl
+              aria-label="Range"
+              size={size}
+              value={range}
+              onValueChange={setRange}
+              options={[
+                { value: 'day', label: '24h' },
+                { value: 'week', label: '7d' },
+                { value: 'month', label: '30d' },
+              ]}
+            />
+            <Button size={size} icon={<Filter {...icon} />}>
+              Filter
+            </Button>
+            <Button size={size} variant="primary" icon={<Plus {...icon} />}>
+              New task
+            </Button>
+            <IconButton label="More" size={size} variant="secondary">
+              <MoreHorizontal {...icon} />
+            </IconButton>
+          </div>
+        ))}
+      </Specimen>
+      <Specimen title="Input" description="Sizes 28 / 32 / 36, slots and invalid state." column>
         <div className="grid grid-cols-3 gap-3">
           <Input size="sm" placeholder="Small" />
           <Input placeholder="Medium (default)" />
           <Input size="lg" placeholder="Large" />
+          <Input
+            type="number"
+            defaultValue={25}
+            min={0}
+            trailing={<span className="text-xs">USD / month</span>}
+            aria-label="Budget"
+          />
           <Input leading={<AtSign {...icon} />} placeholder="username" />
           <Input
             leading={<Globe {...icon} />}
@@ -98,18 +166,17 @@ function Inputs() {
           <Field label="Webhook URL" error="Must start with https://">
             <Input defaultValue="http://hooks.example.com" />
           </Field>
-          <Field label="Notes" optional>
+          <Field label="Notes" optional hint="Grows from 2 to 6 rows, then scrolls.">
             <Textarea
-              autoGrow
               minRows={2}
               maxRows={6}
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
-              placeholder="Auto-grows from 2 to 6 rows"
+              placeholder="Anything the agent should know"
             />
           </Field>
           <Field label="System prompt">
-            <Textarea placeholder="Fixed rows, resizable" />
+            <Textarea autoGrow={false} placeholder="Fixed 3 rows, resizable" />
           </Field>
         </div>
       </Specimen>
@@ -130,6 +197,14 @@ function Inputs() {
           <Field label="Placeholder">
             <Select options={models} placeholder="Choose a model" size="sm" />
           </Field>
+        </div>
+      </Specimen>
+      <Specimen
+        title="DatePicker"
+        description="Own calendar, so the date reads in the app language rather than the system's."
+      >
+        <div className="w-60">
+          <DatePicker value={due} onValueChange={setDue} placeholder="No due date" />
         </div>
       </Specimen>
       <Specimen
@@ -169,8 +244,12 @@ function Inputs() {
         <div className="ml-8 flex flex-col gap-3">
           <Switch label="Animate mascots" defaultChecked />
           <Switch label="Compact density" />
-          <Switch label="Small" size="sm" defaultChecked />
+          <Switch label="Disabled on" disabled defaultChecked />
           <Switch label="Disabled" disabled />
+        </div>
+        <div className="ml-8 flex flex-col gap-3">
+          <Switch label="Small on" size="sm" defaultChecked />
+          <Switch label="Small off" size="sm" />
         </div>
       </Specimen>
       <Specimen title="RadioGroup" column>

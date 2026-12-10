@@ -8,12 +8,6 @@
     "models": "Models",
     "defaults": "Defaults"
   },
-  "status": {
-    "connected": "Connected",
-    "error": "Error",
-    "disconnected": "Not connected",
-    "local": "Local"
-  },
   "tier": {
     "flagship": "Flagship",
     "balanced": "Balanced",
@@ -26,15 +20,13 @@
     "reasoning": "Reasoning",
     "audio": "Audio",
     "code": "Code",
-    "fast": "Fast",
-    "missing": "No {{name}}"
+    "fast": "Fast"
   },
   "list": {
     "active": "Connected",
     "available": "Available",
-    "models_one": "{{count}} model",
-    "models_other": "{{count}} models",
-    "models_zero": "{{count}} models"
+    "modelsOn_one": "{{count}} model on",
+    "modelsOn_other": "{{count}} models on"
   },
   "connection": {
     "title": "Connection",
@@ -74,22 +66,11 @@
     "count_one": "{{count}} model",
     "count_other": "{{count}} models",
     "count_zero": "{{count}} models",
-    "columns": {
-      "enabled": "Enabled",
-      "name": "Model",
-      "provider": "Provider",
-      "tier": "Tier",
-      "context": "Context",
-      "price": "In / out per MTok",
-      "capabilities": "Capabilities"
-    },
     "filters": {
       "provider": "Provider",
       "allProviders": "All providers",
       "capability": "Capability",
-      "anyCapability": "Any capability",
-      "tier": "Tier",
-      "anyTier": "Any tier"
+      "anyCapability": "Any capability"
     },
     "sort": {
       "label": "Sort by",
@@ -99,6 +80,13 @@
       "context": "Sort: Context",
       "asc": "Ascending",
       "desc": "Descending"
+    },
+    "meta": "{{context}} context",
+    "unusable": "Connect {{name}} to turn its models on.",
+    "noMatchHint": "Try another search or clear the filters.",
+    "groupStatus": {
+      "error": "key rejected",
+      "disconnected": "not connected"
     }
   },
   "notConnected": {
@@ -120,7 +108,8 @@
     "more": "More actions for {{name}}",
     "remove": "Remove provider",
     "removeTitle": "Remove {{name}}?",
-    "removeDescription": "Its models turn off and agents using them switch to the fallback model. You can connect it again any time."
+    "removeDescription": "Its models turn off and agents using them switch to the fallback model. You can connect it again any time.",
+    "back": "All providers"
   },
   "drawer": {
     "enabled": "Enabled",
@@ -167,7 +156,9 @@
     "fallback": "Fallback when a limit is reached",
     "fallbackHint": "Work continues on this model until the limit resets.",
     "effort": "Reasoning effort by default",
-    "effortHint": "Higher effort thinks longer and costs more."
+    "effortHint": "Higher effort thinks longer and costs more.",
+    "behaviour": "When something goes wrong",
+    "fallbackModel": "Fallback model"
   },
   "add": {
     "title": "Add provider",
@@ -211,5 +202,31 @@
     "5h": "5h",
     "week": "Weekly",
     "opus-week": "Opus weekly"
+  },
+  "line": {
+    "plan": "{{plan}} plan · signed in",
+    "subscription": "Signed in with your subscription",
+    "apiKey": "API key {{key}}",
+    "local": "Local · {{url}}",
+    "error": "The API key was rejected",
+    "notConnected": "Not connected"
+  },
+  "row": {
+    "connect": "Connect"
+  },
+  "unavailable": {
+    "off": "Turned off · {{name}}",
+    "notConnected": "{{name}} isn't connected",
+    "error": "{{name}} key was rejected"
+  },
+  "providerDescriptions": {
+    "anthropic": "Claude models for reasoning, coding and long-running agents.",
+    "openai": "GPT models and Codex for coding agents.",
+    "xai": "Grok models with real-time knowledge.",
+    "google": "Gemini models with large context and multimodal input.",
+    "openrouter": "One key for hundreds of models from many providers.",
+    "ollama": "Run open models locally. Nothing leaves your machine.",
+    "mistral": "European models with strong multilingual and code output.",
+    "deepseek": "Reasoning models at a very low price per token."
   }
 }

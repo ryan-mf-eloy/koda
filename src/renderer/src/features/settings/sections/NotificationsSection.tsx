@@ -73,7 +73,7 @@ export function NotificationsSection() {
               <div className="flex items-center gap-2 text-xs text-fg-muted">
                 <span>{t('options.dndFrom')}</span>
                 <Select
-                  size="sm"
+                  size="md"
                   className="w-24"
                   value={s.dndFrom}
                   onValueChange={(dndFrom) => save.settings('doNotDisturb', { dndFrom })}
@@ -82,7 +82,7 @@ export function NotificationsSection() {
                 />
                 <span>{t('options.dndTo')}</span>
                 <Select
-                  size="sm"
+                  size="md"
                   className="w-24"
                   value={s.dndTo}
                   onValueChange={(dndTo) => save.settings('doNotDisturb', { dndTo })}

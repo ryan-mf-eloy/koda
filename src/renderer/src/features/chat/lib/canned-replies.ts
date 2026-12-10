@@ -1,15 +1,20 @@
 import type { Agent, Conversation, ToolCall } from '@/domain';
 import type { ReplyScript } from '../store/chat-store';
+import { mentionedAgents } from './mentions';
 
-/** Picks which agent answers: an @mentioned member first, then the lead, then the first member. */
+/**
+ * Picks which agent answers: an @mentioned member first, then any @mentioned agent (it has just
+ * been brought into the conversation), then the lead, then the first member.
+ */
 export function respondingAgent(conversation: Conversation, agents: Agent[], text: string): string {
-  const members = agents.filter((agent) => conversation.agentIds.includes(agent.id));
-  const mentioned = members.find((agent) => new RegExp(`(^|\\s)@${agent.name}\\b`, 'i').test(text));
+  const mentioned = mentionedAgents(text, agents);
+  const member = mentioned.find((agent) => conversation.agentIds.includes(agent.id));
   return (
-    mentioned?.id ??
+    member?.id ??
+    mentioned[0]?.id ??
     conversation.leadAgentId ??
     conversation.agentIds[0] ??
-    members[0]?.id ??
+    agents[0]?.id ??
     'nova'
   );
 }

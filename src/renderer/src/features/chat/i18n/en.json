@@ -15,7 +15,13 @@
     "unknownAgent": "Agent",
     "messageFrom": "{{name}} at {{time}}",
     "messageFromYou": "You at {{time}}",
-    "attachment": "Attachment"
+    "attachment": "Attachment",
+    "isThinking": "{{name}} is thinking",
+    "historyLoading": "Loading earlier messages",
+    "historyStart": "This is the start of the conversation",
+    "historyStartDm": "This is the start of your conversation with {{name}}",
+    "loading": "Loading messages",
+    "broughtIn": "{{name}} was brought into this chat"
   },
   "reactions": {
     "label": "{{emoji}} {{count}}, toggle your reaction",
@@ -33,12 +39,24 @@
     "mention": "Mention",
     "commands": "Commands",
     "agents": "Agents",
-    "otherAgents": "Other agents",
     "files": "Files",
     "everyone": "Notify every agent in the channel",
     "hintNavigate": "navigate",
     "hintSelect": "select",
-    "hintDismiss": "dismiss"
+    "hintDismiss": "dismiss",
+    "builtIn": {
+      "plan": "Make a plan before doing anything",
+      "review": "Review the current changes",
+      "remember": "Save something to memory",
+      "task": "Turn this into a task",
+      "fork": "Continue in a new conversation",
+      "compact": "Summarize the conversation to free up context",
+      "clear": "Start over with an empty context",
+      "model": "Switch the model for this conversation",
+      "export": "Export the transcript as Markdown",
+      "help": "Show what this agent can do"
+    },
+    "bringIn": "Bring into this chat"
   },
   "composer": {
     "placeholderDm": "Message {{name}}…",
@@ -81,7 +99,8 @@
     "attachmentsOnly_one": "{{count}} attachment",
     "attachmentsOnly_other": "{{count}} attachments",
     "replyingTo": "Replying to {{name}}",
-    "cancelReply": "Cancel reply"
+    "cancelReply": "Cancel reply",
+    "contextTooltip": "{{percent}} of context used · {{used}} of {{total}} tokens — click for details"
   },
   "pending": {
     "decision": "{{name}} needs a decision",
@@ -90,6 +109,8 @@
     "show": "Show in conversation",
     "previous": "Previous request",
     "next": "Next request",
+    "answer": "Answer",
+    "hide": "Hide",
     "fillIn_one": "Fill in",
     "fillIn_other": "Fill in {{count}} fields"
   },
@@ -148,5 +169,69 @@
         "d": "Review my uncommitted changes"
       }
     }
+  },
+  "context": {
+    "title": "Context",
+    "used": "used",
+    "ofLimit": "{{used}} / {{limit}}",
+    "summary": "{{percent}} of the context window used ({{used}} of {{limit}} tokens). {{parts}}.",
+    "part": "{{name}} {{percent}}",
+    "breakdown": "Context breakdown",
+    "categories": {
+      "messages": "Messages",
+      "files": "Files and attachments",
+      "tools": "Tool definitions",
+      "integrations": "Integration tools",
+      "instructions": "Integration instructions",
+      "skills": "Skills",
+      "knowledge": "Knowledge",
+      "memory": "Memory",
+      "subagents": "Sub-agents",
+      "system": "System prompt"
+    },
+    "buffer": "Auto-compact reserve",
+    "free": "Free space",
+    "onDemand": "Loaded on demand, not counted",
+    "deferred": "{{name}} · {{count}}",
+    "more_one": "{{count}} more · {{tokens}}",
+    "more_other": "{{count}} more · {{tokens}}",
+    "segment": "{{name}} · {{tokens}} · {{percent}}",
+    "notice": {
+      "warning": "{{tokens}} left before older messages are summarised.",
+      "warningOff": "{{tokens}} left. Auto-compact is off.",
+      "critical": "Almost full: {{tokens}} left. Compact now to keep the thread going.",
+      "criticalOff": "Almost full: {{tokens}} left and auto-compact is off. Compact now.",
+      "due": "Older messages will be summarised before the next reply."
+    },
+    "autoCompact": {
+      "label": "Compact at",
+      "auto": "Auto · {{tokens}}",
+      "share": "{{percent}} · {{tokens}}",
+      "off": "Off",
+      "hintAuto": "Older messages are summarised when only the reserve is left.",
+      "hintShare": "Lower values summarise older messages sooner and keep replies fast.",
+      "hintOff": "Nothing is summarised. The agent stops when the window is full.",
+      "switch": "Auto-compact"
+    },
+    "compactNow": "Compact now",
+    "clear": "Clear conversation",
+    "compacted": "Conversation compacted",
+    "compactedDetail": "Freed {{tokens}} tokens. A summary now stands in for older messages.",
+    "clearTitle": "Clear this conversation?",
+    "clearDescription": "Every message in this thread is removed from the transcript and from the agent's context. Memory and knowledge stay.",
+    "cleared": "Conversation cleared"
+  },
+  "agent": {
+    "openChat": "Open chat with {{name}}",
+    "openPage": "Open {{name}}'s page",
+    "openChatPrefix": "Open chat with"
+  },
+  "attachments": {
+    "openImage": "Open image {{name}}",
+    "moreImages_one": "{{count}} more image",
+    "moreImages_other": "{{count}} more images",
+    "hintImage": "opens the image",
+    "hintPreview": "opens a preview",
+    "hintReveal": "shows it in the conversation"
   }
 }

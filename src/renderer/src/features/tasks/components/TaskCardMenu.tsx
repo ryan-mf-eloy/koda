@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Copy, ExternalLink, MoreHorizontal, Signal, XCircle } from 'lucide-react';
+import { ArrowRightLeft, Copy, ExternalLink, Ellipsis, Signal, CircleX } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Task } from '@/domain';
 import {
@@ -14,10 +14,13 @@ import {
   toast,
 } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import { boardStatuses, priorities } from '../lib/meta';
+import { priorities, statesOrBuiltin } from '../lib/meta';
+import { useStateName } from '../lib/use-state-name';
+import { categories, defaultState, orderedStates, stateOf, statesIn } from '../lib/workflow';
 import { useTasksStore } from '../store/tasks-store';
+import { useWorkflowStore } from '../store/workflow-store';
 import { PriorityIcon } from './PriorityIcon';
-import { TaskStatusGlyph } from './TaskStatusGlyph';
+import { StateGlyph } from './StateGlyph';
 
 export interface TaskCardMenuProps {
   task: Task;
@@ -33,6 +36,9 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
   const { t } = useTranslation('tasks');
   const move = useTasksStore((state) => state.move);
   const update = useTasksStore((state) => state.update);
+  const nameOf = useStateName();
+  const states = orderedStates(statesOrBuiltin(useWorkflowStore((store) => store.states)));
+  const current = stateOf(task, states);
 
   const copyLink = () => {
     void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/tasks/${task.id}`);
@@ -49,7 +55,7 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
           data-no-drag
           className={cn('relative z-10', className)}
         >
-          <MoreHorizontal {...icon} />
+          <Ellipsis {...icon} />
         </IconButton>
       }
     >
@@ -60,17 +66,27 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
       ) : null}
       <MenuSub label={t('card.moveTo')} icon={<ArrowRightLeft {...icon} />}>
         <MenuRadioGroup
-          value={task.status}
-          onValueChange={(status) => move(task.id, status as Task['status'], null)}
+          value={current.id}
+          onValueChange={(stateId) => move(task.id, stateId, null)}
         >
-          {boardStatuses.map((status) => (
-            <MenuRadioItem key={status} value={status}>
-              <span className="flex items-center gap-2">
-                <TaskStatusGlyph status={status} />
-                {t(`status.${status}`)}
-              </span>
-            </MenuRadioItem>
-          ))}
+          {categories.map((category) => {
+            const group = statesIn(states, category);
+            if (group.length === 0) return null;
+            return (
+              <div key={category} role="presentation">
+                {states[0]?.category === category ? null : <MenuSeparator />}
+                {group.length > 1 ? <MenuLabel>{t(`kind.${category}`)}</MenuLabel> : null}
+                {group.map((state) => (
+                  <MenuRadioItem key={state.id} value={state.id}>
+                    <span className="flex items-center gap-2">
+                      <StateGlyph state={state} />
+                      {nameOf(state)}
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </div>
+            );
+          })}
         </MenuRadioGroup>
         {onOpen ? (
           <>
@@ -101,13 +117,13 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
       <MenuItem icon={<Copy {...icon} />} onSelect={copyLink}>
         {t('actions.copyLink')}
       </MenuItem>
-      {task.status !== 'cancelled' ? (
+      {current.category !== 'cancelled' ? (
         <>
           <MenuSeparator />
           <MenuItem
             tone="danger"
-            icon={<XCircle {...icon} />}
-            onSelect={() => move(task.id, 'cancelled', null)}
+            icon={<CircleX {...icon} />}
+            onSelect={() => move(task.id, defaultState(states, 'cancelled').id, null)}
           >
             {t('actions.cancelTask')}
           </MenuItem>

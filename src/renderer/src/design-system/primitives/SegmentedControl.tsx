@@ -15,7 +15,8 @@ export interface SegmentedControlProps<V extends string = string> {
   value: V;
   onValueChange: (value: V) => void;
   options: SegmentedOption<V>[];
-  size?: 'sm' | 'md';
+  /** Same heights as the other controls: sm 28 · md 32 · lg 36. */
+  size?: 'sm' | 'md' | 'lg';
   /** Stretch segments to fill the width. */
   fullWidth?: boolean;
   'aria-label'?: string;
@@ -59,7 +60,7 @@ export function SegmentedControl<V extends string = string>({
       aria-label={ariaLabel}
       className={cn(
         'inline-flex items-center gap-0.5 rounded-md bg-hover p-0.5',
-        size === 'sm' ? 'h-control-sm' : 'h-control-md',
+        { sm: 'h-control-sm', md: 'h-control-md', lg: 'h-control-lg rounded-lg' }[size],
         fullWidth && 'flex w-full',
         className,
       )}
@@ -83,7 +84,11 @@ export function SegmentedControl<V extends string = string>({
               'relative flex h-full items-center justify-center gap-1.5 rounded-sm font-medium whitespace-nowrap select-none',
               'transition-colors duration-(--duration-fast) ease-out disabled:opacity-50',
               "[&_svg:not([class*='size-'])]:size-3.5",
-              size === 'sm' ? 'px-2 text-xs' : 'px-2.5 text-sm',
+              size === 'sm'
+                ? 'px-2.5 text-sm'
+                : size === 'lg'
+                  ? 'px-3.5 text-base'
+                  : 'px-3 text-sm',
               fullWidth && 'flex-1',
               selected ? 'text-fg' : 'text-fg-muted hover:text-fg-secondary',
             )}
@@ -92,7 +97,7 @@ export function SegmentedControl<V extends string = string>({
               <motion.span
                 layoutId={layoutId}
                 transition={reduced ? { duration: 0 } : spring.snappy}
-                className="absolute inset-0 rounded-sm bg-raised shadow-sm ring-1 ring-line light:bg-surface"
+                className="absolute inset-0 rounded-sm bg-active shadow-sm light:bg-surface light:ring-1 light:ring-line"
               />
             ) : null}
             <span className="relative flex items-center gap-1.5">

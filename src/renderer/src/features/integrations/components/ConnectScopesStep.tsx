@@ -9,6 +9,8 @@ import { KodaLink } from './KodaLink';
 export interface ConnectScopesStepProps {
   integration: Integration;
   reconnect: boolean;
+  /** Account being signed in again. */
+  accountHandle?: string;
   apiKey: string;
   onApiKeyChange: (value: string) => void;
   onSubmit: () => void;
@@ -18,6 +20,7 @@ export interface ConnectScopesStepProps {
 export function ConnectScopesStep({
   integration,
   reconnect,
+  accountHandle,
   apiKey,
   onApiKeyChange,
   onSubmit,
@@ -29,7 +32,7 @@ export function ConnectScopesStep({
   return (
     <div className="flex flex-col gap-4">
       <KodaLink>
-        <BrandTile brand={integration.brand} size="lg" />
+        <BrandTile brand={integration.brand} size="xl" />
       </KodaLink>
 
       {reconnect ? (
@@ -38,7 +41,10 @@ export function ConnectScopesStep({
           <div className="flex flex-col gap-0.5">
             <span className="text-sm font-medium">{t('attention.title')}</span>
             <span className="text-xs text-fg-secondary">
-              {t('attention.description', { name: integration.name })}
+              {t('attention.description', {
+                name: integration.name,
+                account: accountHandle ?? integration.name,
+              })}
             </span>
           </div>
         </div>
@@ -56,7 +62,7 @@ export function ConnectScopesStep({
                 <span className="flex items-center gap-1.5 text-sm">
                   {text.scope(integration.id, scope).label}
                   {scope.risky ? (
-                    <Badge tone="warning" size="sm">
+                    <Badge tone="warning" size="sm" dot>
                       {t('risky')}
                     </Badge>
                   ) : null}

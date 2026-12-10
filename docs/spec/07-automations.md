@@ -6,10 +6,10 @@ Work that runs without being asked. Owner: `features/automations`.
 
 - Header: title, count, "New automation". Tabs: **All** · **Scheduled** · **Event-driven** ·
   **Paused**.
-- List of rows (64px cards): trigger icon in a soft square (clock / bolt / webhook), name +
-  description (1 line), trigger chip ("Weekdays 9:00 AM", "New GitHub issue"), agent avatar + name,
+- One bordered list with divided 60px rows: the agent's `md` avatar (shows its mood), name, and a
+  second line "trigger · agent" ("Weekdays 9:00 AM · Nova"),
   last run status glyph + relative time, next run ("in 19h"), a sparkline of the last 14 runs
-  (green/red bars), enable switch, `⋯` (Run now, Edit, Duplicate, Delete).
+  (neutral bars, failures red), enable switch, `⋯` (Run now, Edit, Duplicate, Delete).
 - Above the list: three stats — Active, Runs this week, Success rate — and an "Upcoming" strip with
   the next 5 runs on a timeline.
 

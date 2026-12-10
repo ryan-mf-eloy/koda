@@ -18,7 +18,7 @@ export function ProvidersSection() {
   const providers = useResource(() => services.providers.list(), []);
   const items = providers.data?.map((p) => ({
     id: p.id,
-    icon: <ProviderIcon brand={p.brand} label={null} />,
+    icon: <ProviderIcon brand={p.brand} label={null} color />,
     name: p.name,
     detail: t('summary.models', {
       count: p.models.filter((m) => m.enabled).length,

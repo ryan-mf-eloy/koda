@@ -96,8 +96,9 @@ export function UsageChartCard({ report, animationKey }: UsageChartCardProps) {
           series={series}
           labels={labels}
           height={280}
-          stacked={metric === 'tokens'}
+          stacked
           formatValue={format}
+          formatTick={metric === 'cost' ? f.costTick : undefined}
           label={t('usage.title')}
         />
       </CardBody>

@@ -68,7 +68,7 @@ export function ComposerMenu({
                   index === activeIndex && 'bg-hover',
                 )}
               >
-                <span className="flex size-5 shrink-0 items-center justify-center">
+                <span className="flex h-6 min-w-5 shrink-0 items-center justify-center">
                   {entry.icon}
                 </span>
                 <span

@@ -4,6 +4,7 @@ import { Mascot } from '@/design-system/mascots';
 import type { AgentTemplate } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
+import { useTemplateText } from '../lib/use-template-text';
 
 export interface TemplateCardProps {
   template: AgentTemplate;
@@ -14,6 +15,7 @@ export interface TemplateCardProps {
 /** A teammate template; its mascot hops whenever it is toggled. */
 export function TemplateCard({ template, selected, onToggle }: TemplateCardProps) {
   const reduced = useReducedMotion();
+  const text = useTemplateText();
   return (
     <button
       type="button"
@@ -45,8 +47,8 @@ export function TemplateCard({ template, selected, onToggle }: TemplateCardProps
         />
       </motion.span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium text-fg">{template.name}</span>
-        <span className="truncate text-xs text-fg-muted">{template.role}</span>
+        <span className="truncate text-sm font-medium text-fg">{text.name(template)}</span>
+        <span className="truncate text-xs text-fg-muted">{text.role(template)}</span>
       </span>
       <span
         aria-hidden

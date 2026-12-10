@@ -34,10 +34,10 @@ export function ReactionBar({ message, align = 'start' }: ReactionBarProps) {
           whileTap={reduced ? undefined : { scale: 0.88 }}
           transition={spring.snappy}
           className={cn(
-            'flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular transition-colors duration-(--duration-fast)',
+            'flex h-6 items-center gap-1 rounded-full px-2 text-xs tabular transition-colors duration-(--duration-fast)',
             reaction.mine
-              ? 'border-info-line bg-info-soft text-fg'
-              : 'border-line bg-surface text-fg-secondary hover:bg-hover',
+              ? 'bg-selected font-medium text-fg ring-1 ring-inset ring-line-strong'
+              : 'bg-hover text-fg-secondary hover:bg-active',
           )}
         >
           <span aria-hidden>{reaction.emoji}</span>

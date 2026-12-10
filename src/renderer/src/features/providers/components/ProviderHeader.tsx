@@ -2,44 +2,37 @@ import { Ellipsis, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
-import {
-  Badge,
-  ConfirmDialog,
-  IconButton,
-  Menu,
-  MenuItem,
-  toast,
-} from '@/design-system/primitives';
+import { ConfirmDialog, IconButton, Menu, MenuItem, toast } from '@/design-system/primitives';
+import { cn } from '@/shared/lib/cn';
+import { statusLine } from '../lib/status';
 import { useProviders } from '../store';
 import { ProviderGlyph } from './ProviderGlyph';
-import { ProviderStatus } from './ProviderStatus';
 
 export interface ProviderHeaderProps {
   provider: Provider;
 }
 
-/** Glyph, name, status, plan and the `⋯` menu (Remove). */
+/** Logo tile, name, one status line and the `⋯` menu (Remove). */
 export function ProviderHeader({ provider }: ProviderHeaderProps) {
   const { t } = useTranslation('providers');
   const remove = useProviders((state) => state.remove);
+  const select = useProviders((state) => state.select);
   const [confirming, setConfirming] = useState(false);
+  const line = statusLine(provider);
 
   return (
-    <div className="flex items-center gap-3">
-      <ProviderGlyph provider={provider} size="lg" />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex items-center gap-2">
-          <h2 className="truncate text-lg font-medium">{provider.name}</h2>
-          <ProviderStatus provider={provider} />
-          {provider.plan ? (
-            <Badge size="sm" tone="ai">
-              {provider.plan}
-            </Badge>
-          ) : null}
-        </div>
-        {provider.description ? (
-          <p className="truncate text-sm text-fg-muted">{provider.description}</p>
-        ) : null}
+    <div className="flex items-center gap-4">
+      <ProviderGlyph provider={provider} size="xl" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <h2 className="truncate text-2xl font-semibold">{provider.name}</h2>
+        <p
+          className={cn(
+            'truncate text-sm',
+            line.tone === 'danger' ? 'text-danger' : 'text-fg-secondary',
+          )}
+        >
+          {t(`line.${line.key}`, line.values)}
+        </p>
       </div>
       <Menu
         align="end"
@@ -67,6 +60,7 @@ export function ProviderHeader({ provider }: ProviderHeaderProps) {
         tone="danger"
         onConfirm={() => {
           remove(provider.id);
+          select(null);
           toast({ title: t('toast.removed', { name: provider.name }) });
         }}
       />

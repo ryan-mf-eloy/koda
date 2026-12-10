@@ -3,6 +3,7 @@
   "unassigned": "Unassigned",
   "unknownAgent": "Agent",
   "status": {
+    "backlog": "Backlog",
     "needs-you": "Needs you",
     "planned": "Planned",
     "in-progress": "In progress",
@@ -60,6 +61,7 @@
     "assignee": "Assignee",
     "priority": "Priority",
     "labels": "Labels",
+    "noDue": "No due date",
     "due": "Due date",
     "searchAgents": "Search agents…",
     "addLabel": "Add a label…",
@@ -67,7 +69,9 @@
   },
   "column": {
     "add": "New task in {{status}}",
-    "empty": "Drop tasks here"
+    "empty": "Drop tasks here",
+    "expand": "Expand",
+    "collapse": "Collapse {{status}}"
   },
   "view": {
     "label": "View",
@@ -96,7 +100,8 @@
     "sources": "Source",
     "remove": "Remove {{value}}",
     "clear": "Clear",
-    "clearAll": "Clear filters"
+    "clearAll": "Clear filters",
+    "states": "Status"
   },
   "waiting": {
     "title": "Waiting on you",
@@ -107,7 +112,8 @@
   },
   "drawer": {
     "noDescription": "No description yet.",
-    "noLinks": "Nothing linked yet."
+    "noLinks": "Nothing linked yet.",
+    "editDescription": "Edit description"
   },
   "subtasks": {
     "title": "Subtasks",
@@ -124,7 +130,10 @@
     "placeholder": "Comment or tell the agent what to do…",
     "toSend": "to send",
     "send": "Send comment",
-    "ack": "Got it — I'll factor that in and post an update here."
+    "ack": "Got it — I'll factor that in and post an update here.",
+    "movedTo": "moved it to",
+    "autoMovedTo": "Moved to",
+    "automatic": "Automatic"
   },
   "newTask": {
     "button": "New task",
@@ -161,5 +170,101 @@
     "keyboardHint": "Alt plus Left or Right arrow moves the card to another column. Alt plus Up or Down arrow reorders it.",
     "moved": "{{key}} moved to {{status}}, position {{position}} of {{total}}.",
     "reordered": "{{key}} moved to position {{position}} of {{total}}."
+  },
+  "loading": "Gathering tasks…",
+  "workflowLink": "Workflow",
+  "kind": {
+    "backlog": "Backlog",
+    "needs-you": "Waiting on you",
+    "planned": "Unstarted",
+    "in-progress": "Started",
+    "in-review": "Review",
+    "done": "Completed",
+    "cancelled": "Closed"
+  },
+  "picker": {
+    "searchStates": "Change status…",
+    "noStates": "No matching status",
+    "searchLabels": "Add labels…",
+    "noLabels": "No matching labels",
+    "createLabel": "Create label “{{name}}”"
+  },
+  "pull": {
+    "stage": {
+      "draft": "Draft",
+      "open": "Open",
+      "review-requested": "Review requested",
+      "changes-requested": "Changes requested",
+      "approved": "Approved",
+      "merged": "Merged",
+      "closed": "Closed"
+    },
+    "checks": {
+      "passing": "Checks passing",
+      "failing": "Checks failing",
+      "running": "Checks running"
+    }
+  },
+  "dev": {
+    "title": "Development",
+    "menu": "Development actions",
+    "simulate": "Simulate an event",
+    "empty": "No branch or pull request yet.",
+    "createBranch": "Create branch",
+    "branchCopied": "Branch name copied: {{name}}",
+    "copyBranch": "Copy branch name",
+    "commits_one": "{{count}} commit",
+    "commits_other": "{{count}} commits",
+    "diff": "{{additions}} lines added, {{deletions}} removed",
+    "run": {
+      "working": "working",
+      "waiting": "waiting on you",
+      "finished": "finished",
+      "failed": "failed"
+    }
+  },
+  "automation": {
+    "when": "When {{event}}",
+    "movesTo": "moves to",
+    "none": "No rule will move this task next.",
+    "edit": "Edit workflow",
+    "moved": "Moved to {{state}} — {{event}}",
+    "stayed": "{{event}} — no rule moved this task",
+    "undo": "Undo"
+  },
+  "trigger": {
+    "agent-started": "the agent starts",
+    "agent-question": "the agent asks you something",
+    "agent-finished": "the agent finishes",
+    "agent-failed": "the agent fails",
+    "branch-created": "a branch is created",
+    "pr-draft": "a draft pull request is opened",
+    "pr-opened": "the pull request is opened",
+    "review-requested": "a review is requested",
+    "changes-requested": "changes are requested",
+    "checks-failed": "checks fail",
+    "pr-merged": "the pull request is merged",
+    "pr-closed": "the pull request is closed"
+  },
+  "via": {
+    "agent-started": "agent started",
+    "agent-question": "agent asked a question",
+    "agent-finished": "agent finished",
+    "agent-failed": "agent failed",
+    "branch-created": "branch created",
+    "pr-draft": "draft pull request opened",
+    "pr-opened": "pull request opened",
+    "review-requested": "review requested",
+    "changes-requested": "changes requested",
+    "checks-failed": "checks failed",
+    "pr-merged": "pull request merged",
+    "pr-closed": "pull request closed"
+  },
+  "mentions": {
+    "menu": "Mention an agent",
+    "pick": "to mention",
+    "dismiss": "to close",
+    "notified_one": "{{names}} was notified",
+    "notified_other": "{{names}} were notified"
   }
 }

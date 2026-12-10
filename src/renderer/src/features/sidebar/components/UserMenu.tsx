@@ -14,6 +14,7 @@ import {
   toast,
 } from '@/design-system/primitives';
 import { usePreferences } from '@/shared/preferences';
+import { useFooterLinks } from '../hooks/use-footer-links';
 
 export interface UserMenuProps {
   trigger: ReactElement;
@@ -25,13 +26,14 @@ const themes: ThemePreference[] = ['dark', 'light', 'system'];
 const locales: Locale[] = ['en', 'pt-BR'];
 const icon = { strokeWidth: 1.75 } as const;
 
-/** Account menu: profile, theme and language submenus, shortcuts, sign out. */
+/** Account menu: profile, workspace utilities (integrations, models, settings, help), theme and language submenus, shortcuts, sign out. */
 export function UserMenu({ trigger, email, side = 'top' }: UserMenuProps) {
   const { t } = useTranslation('sidebar');
   const navigate = useNavigate();
   const theme = usePreferences((state) => state.theme);
   const locale = usePreferences((state) => state.locale);
   const setPreferences = usePreferences((state) => state.set);
+  const links = useFooterLinks();
 
   return (
     <Menu trigger={trigger} side={side} align="start" contentClassName="min-w-56">
@@ -39,6 +41,13 @@ export function UserMenu({ trigger, email, side = 'top' }: UserMenuProps) {
       <MenuItem icon={<UserRound {...icon} />} onSelect={() => navigate('/settings/profile')}>
         {t('footer.profile')}
       </MenuItem>
+      <MenuSeparator />
+      {links.map(({ id, icon: Icon, label, kbd, run }) => (
+        <MenuItem key={id} icon={<Icon {...icon} />} kbd={kbd} onSelect={() => run()}>
+          {label}
+        </MenuItem>
+      ))}
+      <MenuSeparator />
       <MenuSub label={t('footer.theme')} icon={<Palette {...icon} />}>
         <MenuRadioGroup
           value={theme}

@@ -16,7 +16,7 @@ const categories: Category[] = [
   'personal',
 ];
 
-const grid = 'grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4';
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4';
 
 export function TemplateGallery() {
   const { t } = useTranslation('agents');
@@ -37,14 +37,12 @@ export function TemplateGallery() {
         items={categories.map((value) => ({
           value,
           label: t(`templates.categories.${value}`),
-          count:
-            value === 'all' ? all.length : all.filter((item) => item.category === value).length,
         }))}
       />
       {templates.status !== 'ready' ? (
         <div className={grid}>
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-40 rounded-xl" />
+            <Skeleton key={i} className="h-36 rounded-xl" />
           ))}
         </div>
       ) : (

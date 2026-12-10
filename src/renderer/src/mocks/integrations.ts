@@ -1,4 +1,4 @@
-import type { Integration, IntegrationScope, McpServer } from '@/domain';
+import type { ID, Integration, IntegrationAccount, IntegrationScope, McpServer } from '@/domain';
 import { ago, DAY, HOUR } from './time';
 
 /** Owned by features/integrations. */
@@ -11,18 +11,58 @@ const scope = (
   risky = false,
 ): IntegrationScope => ({ id, label, description, granted, risky });
 
-export const integrations: Integration[] = [
+const account = (
+  id: string,
+  name: string,
+  handle: string,
+  connectedMinutesAgo: number,
+  agentIds: ID[],
+  extra: Partial<IntegrationAccount> = {},
+): IntegrationAccount => ({
+  id,
+  name,
+  handle,
+  status: 'connected',
+  connectedAt: ago(connectedMinutesAgo),
+  agentIds,
+  isDefault: false,
+  ...extra,
+});
+
+/** Catalog entry before its summary fields (status, account, agentIds) are derived from accounts. */
+type CatalogEntry = Omit<Integration, 'status' | 'account' | 'agentIds' | 'connectedAt'>;
+
+function summarize(entry: CatalogEntry): Integration {
+  const accounts = [...entry.accounts].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+  const main = accounts[0];
+  const connectedAt = accounts.map((item) => item.connectedAt).sort()[0];
+  return {
+    ...entry,
+    accounts,
+    status: !main
+      ? 'available'
+      : accounts.some((item) => item.status !== 'connected')
+        ? 'needs-attention'
+        : 'connected',
+    account: main ? `${main.name} · ${main.handle}` : undefined,
+    agentIds: [...new Set(accounts.flatMap((item) => item.agentIds))],
+    connectedAt,
+  };
+}
+
+const catalog: CatalogEntry[] = [
   {
     id: 'github',
     name: 'GitHub',
     brand: 'github',
     category: 'code',
     description: 'Repositories, pull requests, issues and Actions for acme/web and acme/internal.',
-    status: 'connected',
-    account: 'acme · maya@acme.dev',
-    popular: true,
-    connectedAt: ago(38 * DAY),
-    agentIds: ['nova', 'rune', 'juno', 'bolt'],
+    accounts: [
+      account('gh-acme', 'Acme', 'maya@acme.dev', 38 * DAY, ['nova', 'rune', 'juno', 'bolt'], {
+        isDefault: true,
+      }),
+      account('gh-maya', 'Maya Costa', '@maya-costa', 9 * DAY, ['rune']),
+    ],
     scopes: [
       scope('repo:read', 'Read repositories', 'Clone, browse files and read commit history.'),
       scope('pr:write', 'Open pull requests', 'Push branches and open or update pull requests.'),
@@ -80,8 +120,7 @@ export const integrations: Integration[] = [
     brand: 'gitlab',
     category: 'code',
     description: 'Merge requests, pipelines and issues on GitLab.com or self-managed.',
-    status: 'available',
-    agentIds: [],
+    accounts: [],
     scopes: [
       scope('read_repository', 'Read repositories', 'Browse files and history.'),
       scope('write_repository', 'Push branches', 'Push commits to non-protected branches.'),
@@ -94,11 +133,11 @@ export const integrations: Integration[] = [
     brand: 'linear',
     category: 'project',
     description: 'Create, triage and update issues and cycles in the Acme workspace.',
-    status: 'connected',
-    account: 'Acme · maya@acme.dev',
-    popular: true,
-    connectedAt: ago(21 * DAY),
-    agentIds: ['nova', 'rune', 'echo'],
+    accounts: [
+      account('li-acme', 'Acme', 'maya@acme.dev', 21 * DAY, ['nova', 'rune', 'echo'], {
+        isDefault: true,
+      }),
+    ],
     scopes: [
       scope('read', 'Read issues', 'Issues, projects, cycles and comments.'),
       scope('write', 'Create and update issues', 'Change status, assignee and labels.'),
@@ -135,8 +174,7 @@ export const integrations: Integration[] = [
     brand: 'jira',
     category: 'project',
     description: 'Sync issues, sprints and transitions from Jira Cloud.',
-    status: 'available',
-    agentIds: [],
+    accounts: [],
     scopes: [
       scope('read:jira-work', 'Read issues', 'Issues, sprints and boards.'),
       scope('write:jira-work', 'Update issues', 'Transition issues and add comments.', true, true),
@@ -148,11 +186,12 @@ export const integrations: Integration[] = [
     brand: 'slack',
     category: 'communication',
     description: 'Read channels, post updates and answer mentions in #launch and #eng.',
-    status: 'connected',
-    account: 'acme.slack.com',
-    popular: true,
-    connectedAt: ago(30 * DAY),
-    agentIds: ['nova', 'bolt', 'sage'],
+    accounts: [
+      account('sl-acme', 'Acme', 'acme.slack.com', 30 * DAY, ['nova', 'bolt', 'sage'], {
+        isDefault: true,
+      }),
+      account('sl-community', 'Koda Community', 'koda-community.slack.com', 12 * DAY, ['echo']),
+    ],
     scopes: [
       scope('channels:read', 'Read channels', 'Public channels the app is added to.'),
       scope('chat:write', 'Post messages', 'Send messages as Koda.', true, true),
@@ -189,8 +228,7 @@ export const integrations: Integration[] = [
     brand: 'discord',
     category: 'communication',
     description: 'Answer questions in your community server and route bugs to tasks.',
-    status: 'available',
-    agentIds: [],
+    accounts: [],
     scopes: [
       scope('messages.read', 'Read messages', 'Channels the bot can see.'),
       scope('messages.write', 'Send messages', 'Reply in threads and channels.', true, true),
@@ -202,11 +240,14 @@ export const integrations: Integration[] = [
     brand: 'gmail',
     category: 'communication',
     description: 'Triage the inbox, draft replies and send follow-ups after approval.',
-    status: 'needs-attention',
-    account: 'maya@acme.dev',
-
-    connectedAt: ago(62 * DAY),
-    agentIds: ['nova'],
+    accounts: [
+      account('gm-work', 'Maya Costa', 'maya@acme.dev', 62 * DAY, ['nova'], {
+        isDefault: true,
+        status: 'expired',
+      }),
+      account('gm-personal', 'Maya Costa', 'maya.costa@gmail.com', 15 * DAY, ['echo']),
+      account('gm-billing', 'Acme Billing', 'billing@acme.dev', 4 * DAY, []),
+    ],
     scopes: [
       scope('gmail.readonly', 'Read email', 'Messages and threads in your inbox.'),
       scope('gmail.compose', 'Draft replies', 'Create drafts without sending.'),
@@ -235,8 +276,7 @@ export const integrations: Integration[] = [
     brand: 'google-calendar',
     category: 'productivity',
     description: 'Check availability, schedule meetings and prepare agendas.',
-    status: 'available',
-    agentIds: [],
+    accounts: [],
     scopes: [
       scope('calendar.readonly', 'Read events', 'Events and free/busy times.'),
       scope('calendar.events', 'Create events', 'Add and update meetings.', true, true),
@@ -248,9 +288,7 @@ export const integrations: Integration[] = [
     brand: 'google-drive',
     category: 'productivity',
     description: 'Search docs and sheets and use them as agent knowledge.',
-    status: 'available',
-
-    agentIds: [],
+    accounts: [],
     scopes: [
       scope('drive.readonly', 'Read files', 'Docs, Sheets and PDFs you can open.'),
       scope('drive.file', 'Create files', 'Save reports and exports to Drive.', true, true),
@@ -262,9 +300,8 @@ export const integrations: Integration[] = [
     brand: 'notion',
     category: 'productivity',
     description: 'Read specs and wikis, and keep pages like the launch plan up to date.',
-    status: 'available',
-    popular: true,
-    agentIds: [],
+    accounts: [],
+    recommended: true,
     scopes: [
       scope('read_content', 'Read pages', 'Pages and databases shared with Koda.'),
       scope('update_content', 'Edit pages', 'Update text and database rows.', true, true),
@@ -276,8 +313,7 @@ export const integrations: Integration[] = [
     brand: 'figma',
     category: 'design',
     description: 'Read frames, comments and variables to critique and implement designs.',
-    status: 'available',
-    agentIds: [],
+    accounts: [],
     scopes: [
       scope('file_read', 'Read files', 'Frames, components and variables.'),
       scope('comments', 'Post comments', 'Leave design feedback on frames.', true, true),
@@ -289,9 +325,9 @@ export const integrations: Integration[] = [
     brand: 'sentry',
     category: 'code',
     description: 'Investigate errors and link stack traces to the code that caused them.',
-    status: 'available',
+    accounts: [],
+    recommended: true,
     auth: 'api-key',
-    agentIds: [],
     scopes: [
       scope('event:read', 'Read issues and events', 'Errors, stack traces and releases.'),
       scope('event:write', 'Resolve issues', 'Mark issues resolved or ignored.', true, true),
@@ -303,9 +339,9 @@ export const integrations: Integration[] = [
     brand: 'vercel',
     category: 'code',
     description: 'Preview deployments, build logs and environment variables.',
-    status: 'available',
+    accounts: [],
+    recommended: true,
     auth: 'api-key',
-    agentIds: [],
     scopes: [
       scope('deployments:read', 'Read deployments', 'Status, logs and preview URLs.'),
       scope('deployments:write', 'Promote deployments', 'Promote and roll back.', true, true),
@@ -317,9 +353,8 @@ export const integrations: Integration[] = [
     brand: 'postgres',
     category: 'data',
     description: 'Query a database with a read-only role to answer data questions.',
-    status: 'available',
+    accounts: [],
     auth: 'api-key',
-    agentIds: [],
     scopes: [
       scope('select', 'Run read queries', 'SELECT on the schemas you allow.'),
       scope('write', 'Write data', 'INSERT, UPDATE and DELETE.', false, true),
@@ -331,9 +366,8 @@ export const integrations: Integration[] = [
     brand: 'stripe',
     category: 'data',
     description: 'Look up customers, invoices and promo codes for pricing work.',
-    status: 'available',
+    accounts: [],
     auth: 'api-key',
-    agentIds: [],
     scopes: [
       scope('read', 'Read billing data', 'Customers, invoices, prices and coupons.'),
       scope('coupons:write', 'Create promo codes', 'Create and expire coupons.', false, true),
@@ -345,12 +379,300 @@ export const integrations: Integration[] = [
     brand: 'telegram',
     category: 'communication',
     description: 'Talk to your agents from your phone through a Telegram bot.',
-    status: 'available',
+    accounts: [],
     auth: 'api-key',
-    agentIds: [],
     scopes: [
       scope('messages', 'Send and receive messages', 'Chats with the bot.'),
       scope('groups', 'Join groups', 'Answer when mentioned in groups.', false),
+    ],
+  },
+  {
+    id: 'supabase',
+    name: 'Supabase',
+    brand: 'supabase',
+    category: 'data',
+    description: 'Query tables, run migrations and read logs of a Supabase project.',
+    accounts: [],
+    recommended: true,
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare',
+    brand: 'cloudflare',
+    category: 'code',
+    description: 'Deploy workers, read analytics and manage DNS records.',
+    accounts: [],
+    recommended: true,
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'datadog',
+    name: 'Datadog',
+    brand: 'datadog',
+    category: 'code',
+    description: 'Query logs, metrics and monitors when something breaks.',
+    accounts: [],
+    recommended: true,
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'hugging-face',
+    name: 'Hugging Face',
+    brand: 'hugging-face',
+    category: 'data',
+    description: 'Search models and datasets, and run inference endpoints.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'docker',
+    name: 'Docker',
+    brand: 'docker',
+    category: 'code',
+    description: 'List containers and images, read logs and restart services.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'bitbucket',
+    name: 'Bitbucket',
+    brand: 'bitbucket',
+    category: 'code',
+    description: 'Repositories, pull requests and pipelines on Bitbucket.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'asana',
+    name: 'Asana',
+    brand: 'asana',
+    category: 'project',
+    description: 'Create and update tasks, and follow project timelines.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'trello',
+    name: 'Trello',
+    brand: 'trello',
+    category: 'project',
+    description: 'Move cards across boards and keep checklists up to date.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'clickup',
+    name: 'ClickUp',
+    brand: 'clickup',
+    category: 'project',
+    description: 'Tasks, docs and sprints in your ClickUp workspace.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'confluence',
+    name: 'Confluence',
+    brand: 'confluence',
+    category: 'productivity',
+    description: 'Read and draft pages in your team wiki.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'dropbox',
+    name: 'Dropbox',
+    brand: 'dropbox',
+    category: 'productivity',
+    description: 'Find, read and save files in your Dropbox.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'airtable',
+    name: 'Airtable',
+    brand: 'airtable',
+    category: 'data',
+    description: 'Read and update records in your bases.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'zoom',
+    name: 'Zoom',
+    brand: 'zoom',
+    category: 'communication',
+    description: 'Schedule meetings and fetch recordings and transcripts.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'whatsapp',
+    name: 'WhatsApp',
+    brand: 'whatsapp',
+    category: 'communication',
+    description: 'Message your agents from WhatsApp.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'intercom',
+    name: 'Intercom',
+    brand: 'intercom',
+    category: 'communication',
+    description: 'Read conversations and draft replies to customers.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'pagerduty',
+    name: 'PagerDuty',
+    brand: 'pagerduty',
+    category: 'code',
+    description: 'See who is on call and acknowledge incidents.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'mongodb',
+    name: 'MongoDB',
+    brand: 'mongodb',
+    category: 'data',
+    description: 'Run read queries on collections you allow.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'redis',
+    name: 'Redis',
+    brand: 'redis',
+    category: 'data',
+    description: 'Inspect keys and queues in a Redis instance.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'shopify',
+    name: 'Shopify',
+    brand: 'shopify',
+    category: 'data',
+    description: 'Look up orders, products and discounts in your store.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'hubspot',
+    name: 'HubSpot',
+    brand: 'hubspot',
+    category: 'data',
+    description: 'Contacts, deals and campaigns in your CRM.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'youtube',
+    name: 'YouTube',
+    brand: 'youtube',
+    category: 'design',
+    description: 'Fetch video details and transcripts for research.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
+    ],
+  },
+  {
+    id: 'zapier',
+    name: 'Zapier',
+    brand: 'zapier',
+    category: 'productivity',
+    description: 'Trigger zaps and connect thousands of other apps.',
+    accounts: [],
+    auth: 'api-key',
+    scopes: [
+      scope('read', 'Read data', 'Read what the app exposes to your account.'),
+      scope('write', 'Make changes', 'Create and update items on your behalf.', false, true),
     ],
   },
   {
@@ -359,15 +681,16 @@ export const integrations: Integration[] = [
     brand: 'webhook',
     category: 'data',
     description: 'Trigger automations from any service with a signed HTTPS endpoint.',
-    status: 'available',
+    accounts: [],
     auth: 'api-key',
-    agentIds: [],
     scopes: [
       scope('receive', 'Receive events', 'Accept signed POST requests.'),
       scope('send', 'Send requests', 'Call external URLs from automations.', true, true),
     ],
   },
 ];
+
+export const integrations: Integration[] = catalog.map(summarize);
 
 export const mcpServers: McpServer[] = [
   {

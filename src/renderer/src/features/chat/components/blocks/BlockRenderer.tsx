@@ -1,5 +1,9 @@
 import type { MessageBlock } from '@/domain';
 import { CodeBlock } from './code/CodeBlock';
+import { CardsBlock } from './data/CardsBlock';
+import { ChartBlock } from './data/ChartBlock';
+import { ListBlock } from './data/ListBlock';
+import { StatsBlock } from './data/StatsBlock';
 import { DecisionBlock } from './decision/DecisionBlock';
 import { DiffBlock } from './diff/DiffBlock';
 import { ArtifactCard } from './entities/ArtifactCard';
@@ -8,12 +12,12 @@ import { IssueCard } from './entities/IssueCard';
 import { PullRequestCard } from './entities/PullRequestCard';
 import { TaskCard } from './entities/TaskCard';
 import { FormBlock } from './form/FormBlock';
+import { LinkBlock } from './links/LinkBlock';
+import { LinksBlock } from './links/LinksBlock';
 import { AudioBlock } from './media/AudioBlock';
 import { ImagesBlock } from './media/ImagesBlock';
-import { ChartBlock } from './simple/ChartBlock';
 import { ErrorBlock } from './simple/ErrorBlock';
 import { FileBlock } from './simple/FileBlock';
-import { LinkBlock } from './simple/LinkBlock';
 import { MemoryBlock } from './simple/MemoryBlock';
 import { PlanBlock } from './simple/PlanBlock';
 import { SourcesBlock } from './simple/SourcesBlock';
@@ -45,6 +49,14 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
       return <AudioBlock block={block} />;
     case 'link':
       return <LinkBlock block={block} />;
+    case 'links':
+      return <LinksBlock block={block} />;
+    case 'cards':
+      return <CardsBlock block={block} />;
+    case 'list':
+      return <ListBlock block={block} />;
+    case 'stats':
+      return <StatsBlock block={block} />;
     case 'file':
       return <FileBlock block={block} />;
     case 'table':
@@ -72,11 +84,11 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
     case 'error':
       return <ErrorBlock block={block} />;
     case 'work':
-      return <WorkBlock block={block} />;
+      return <WorkBlock block={block} mascot={context.mascot} />;
     case 'worker':
       return <WorkerBlock block={block} />;
     case 'plan':
-      return <PlanBlock block={block} />;
+      return <PlanBlock block={block} mascot={context.mascot} />;
     default:
       return assertNever(block);
   }

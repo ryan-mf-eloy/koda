@@ -2,7 +2,6 @@ import { CircleCheck, FileWarning, MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ReviewComment } from '@/domain';
 import { Timestamp } from '@/design-system/primitives';
-import { cn } from '@/shared/lib/cn';
 import { AuthorAvatar } from '../shared/AuthorAvatar';
 import { Markdown } from '../shared/Markdown';
 
@@ -23,27 +22,13 @@ export function TimelineEvent({ comment }: TimelineEventProps) {
   return (
     <div className="flex gap-3">
       <AuthorAvatar author={comment.author} size="md" className="mt-1" />
-      <div
-        className={cn(
-          'min-w-0 flex-1 overflow-hidden rounded-lg border bg-surface',
-          review === 'changes-requested'
-            ? 'border-danger-line'
-            : review === 'approved'
-              ? 'border-success-line'
-              : 'border-line',
-        )}
-      >
+      <div className="min-w-0 flex-1 overflow-hidden rounded-lg border border-line bg-surface">
         <header className="flex h-9 items-center gap-1.5 border-b border-line bg-raised/40 px-3 text-xs text-fg-muted">
           {review ? reviewIcon[review] : null}
           <span className="text-sm font-medium text-fg">{comment.author.name}</span>
           <span>{review ? t(`review.event.${review}`) : t('review.event.commented')}</span>
           <span aria-hidden>·</span>
           <Timestamp date={comment.at} />
-          {comment.author.kind !== 'human' ? (
-            <span className="ml-auto rounded-xs border border-line px-1 text-2xs">
-              {t(`authorKind.${comment.author.kind}`)}
-            </span>
-          ) : null}
         </header>
         <div className="px-3 py-2.5">
           <Markdown>{comment.body}</Markdown>

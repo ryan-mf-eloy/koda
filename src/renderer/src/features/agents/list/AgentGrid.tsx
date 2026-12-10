@@ -12,7 +12,7 @@ import { AgentCard } from './AgentCard';
 import { AgentCardSkeleton } from './AgentCardSkeleton';
 
 const gridStagger = stagger();
-const grid = 'grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4';
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(340px,1fr))] gap-4';
 
 export function AgentGrid() {
   const { t } = useTranslation('agents');
@@ -37,7 +37,7 @@ export function AgentGrid() {
       <EmptyState
         icon={
           <Mascot
-            spec={{ seed: 'empty-agents', shape: 'blob', hue: 245, eyes: 'round' }}
+            spec={{ seed: 'empty-agents', shape: 'circle', hue: 'sky', accessory: 'none' }}
             mood="sleeping"
             size="2xl"
           />

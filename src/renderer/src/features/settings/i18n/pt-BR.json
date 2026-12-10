@@ -102,7 +102,7 @@
     },
     "statusBarDetail": {
       "label": "Detalhe da barra de status",
-      "description": "Quanto a barra inferior mostra."
+      "description": "Compacta oculta quando cada limite de uso renova."
     },
     "language": {
       "label": "Idioma",
@@ -309,7 +309,8 @@
         "title": "É assim que o Koda soa",
         "description": "Um aviso suave, no máximo uma vez por minuto."
       }
-    }
+    },
+    "resets": "renova em {{time}}"
   },
   "actions": {
     "change": "Alterar",

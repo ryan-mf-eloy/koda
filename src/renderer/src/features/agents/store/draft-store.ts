@@ -28,6 +28,11 @@ export interface DraftState {
   set: <K extends keyof AgentDraft>(key: K, value: AgentDraft[K]) => void;
   /** Derive the next draft from the current one. */
   update: (recipe: (draft: AgentDraft) => AgentDraft) => void;
+  /**
+   * A change that takes effect at once (files deleted on disk, cache cleared): applied to the saved
+   * state and the draft alike, so it never shows as an unsaved edit.
+   */
+  apply: (recipe: (agent: AgentDraft) => AgentDraft) => void;
   /** Throw away local edits. */
   discard: () => void;
   /** Accept the draft as the new saved state and return it. */
@@ -43,6 +48,8 @@ export function createDraftStore(agent: Agent): DraftStore {
     draft: initial,
     set: (key, value) => set((state) => ({ draft: { ...state.draft, [key]: value } })),
     update: (recipe) => set((state) => ({ draft: recipe(state.draft) })),
+    apply: (recipe) =>
+      set((state) => ({ original: recipe(state.original), draft: recipe(state.draft) })),
     discard: () => set((state) => ({ draft: state.original })),
     commit: () => {
       const { draft } = get();

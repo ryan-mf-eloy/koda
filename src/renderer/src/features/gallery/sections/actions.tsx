@@ -52,13 +52,16 @@ function Actions() {
           </Button>
         ))}
       </Specimen>
-      <Specimen title="Sizes" description="24 / 28 / 32px.">
-        {(['sm', 'md', 'lg'] as const).map((size) => (
+      <Specimen
+        title="Sizes"
+        description="xs 24 (inline chrome) · sm 28 · md 32 (default) · lg 36 — the same heights as inputs."
+      >
+        {(['xs', 'sm', 'md', 'lg'] as const).map((size) => (
           <Button key={size} size={size} variant="primary" icon={<Plus {...icon} />}>
             New task
           </Button>
         ))}
-        {(['sm', 'md', 'lg'] as const).map((size) => (
+        {(['xs', 'sm', 'md', 'lg'] as const).map((size) => (
           <Button key={size} size={size}>
             Cancel
           </Button>
@@ -97,7 +100,7 @@ function Actions() {
           </IconButton>
         ))}
         <span className="mx-2 h-5 w-px bg-line" />
-        {(['sm', 'md', 'lg'] as const).map((size) => (
+        {(['xs', 'sm', 'md', 'lg'] as const).map((size) => (
           <IconButton key={size} label={`More (${size})`} size={size}>
             <MoreHorizontal {...icon} />
           </IconButton>

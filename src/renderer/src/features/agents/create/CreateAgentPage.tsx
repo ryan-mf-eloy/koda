@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Sparkles, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -27,10 +27,11 @@ import { CreatePreview } from './CreatePreview';
 import { CreateStepBody } from './CreateStepBody';
 import { CreateSuccess } from './CreateSuccess';
 import { useCreateAgent } from './use-create-agent';
+import { useSkillSeeder } from './use-skill-seeder';
 
 export function CreateAgentPage() {
   const { t } = useTranslation('agents');
-  usePageTab({ title: t('create.title'), icon: <Sparkles strokeWidth={1.75} /> });
+  usePageTab({ title: t('create.title'), icon: <Bot strokeWidth={1.75} /> });
   const [params] = useSearchParams();
   const templates = useTemplates();
   const agents = useAgentList();
@@ -46,6 +47,7 @@ export function CreateAgentPage() {
   const viewport = useRef<HTMLDivElement>(null);
   const [generating, setGenerating] = useState(false);
   const { create, created } = useCreateAgent();
+  const seed = useSkillSeeder();
 
   // Pre-fill from ?template= once the templates arrive (adjusting state during render).
   const templateParam = params.get('template');
@@ -53,7 +55,7 @@ export function CreateAgentPage() {
     const template = templates.data.find((item) => item.id === templateParam);
     setAppliedTemplate(templateParam);
     if (template) {
-      setForm((current) => applyTemplate(current, template));
+      setForm((current) => applyTemplate(current, template, seed));
       setStep('identity');
       setVisited(new Set(['start', 'identity']));
     }
@@ -95,7 +97,7 @@ export function CreateAgentPage() {
     <Page className="relative">
       <PageHeader
         title={t('create.title')}
-        icon={<Sparkles strokeWidth={1.75} />}
+        icon={<Bot strokeWidth={1.75} />}
         actions={
           <IconButton label={t('common:actions.close')} onClick={() => navigate('/agents')}>
             <X strokeWidth={1.75} />

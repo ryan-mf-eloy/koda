@@ -4,15 +4,7 @@ import type { Provider } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
 import { Sparkline } from '@/design-system/charts';
 import { seededRandom } from '@/design-system/mascots';
-import {
-  Badge,
-  Card,
-  CardBody,
-  CardHeader,
-  Meter,
-  Select,
-  Switch,
-} from '@/design-system/primitives';
+import { Card, CardBody, CardHeader, Meter, Select, Switch } from '@/design-system/primitives';
 import { formatDuration } from '@/shared/lib/format';
 import { usePreferences } from '@/shared/preferences';
 import { defaultAlert, useReportsStore } from '../lib/reports-store';
@@ -41,9 +33,7 @@ export function ProviderLimitCard({ provider }: ProviderLimitCardProps) {
     <Card>
       <CardHeader className="items-center">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex size-7 items-center justify-center rounded-md bg-hover text-fg">
-            <ProviderIcon brand={provider.brand} size={16} label={null} />
-          </span>
+          <ProviderIcon brand={provider.brand} size={20} label={null} className="text-fg" />
           <div className="min-w-0">
             <div className="truncate text-sm font-medium text-fg">{provider.name}</div>
             <div className="truncate text-xs text-fg-muted">
@@ -51,9 +41,6 @@ export function ProviderLimitCard({ provider }: ProviderLimitCardProps) {
             </div>
           </div>
         </div>
-        <Badge tone="success" dot size="sm">
-          {t('common:status.connected')}
-        </Badge>
       </CardHeader>
       <CardBody className="flex flex-col gap-4">
         {provider.usage.map((window) => {
@@ -88,7 +75,7 @@ export function ProviderLimitCard({ provider }: ProviderLimitCardProps) {
             </div>
           );
         })}
-        <div className="-mx-4 -mb-4 flex items-center gap-3 border-t border-line px-4 py-2.5">
+        <div className="flex items-center gap-3 pt-1">
           <BellRing strokeWidth={1.75} className="size-4 text-fg-muted" />
           <Switch
             size="sm"

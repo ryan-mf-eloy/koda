@@ -81,7 +81,7 @@ export function IssuesPage() {
           <EmptyState
             icon={
               <Mascot
-                spec={{ seed: 'no-issues', shape: 'star', hue: 85, eyes: 'round' }}
+                spec={{ seed: 'no-issues', shape: 'star', hue: 'honey', accessory: 'none' }}
                 mood="sleeping"
                 size="xl"
               />

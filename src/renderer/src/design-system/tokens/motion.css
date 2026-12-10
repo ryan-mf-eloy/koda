@@ -15,6 +15,7 @@
   --animate-fade-up: fade-up var(--duration-slow) var(--ease-out) both;
   --animate-scale-in: scale-in var(--duration-base) var(--ease-out) both;
   --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-shimmer-soft: shimmer 2.4s var(--ease-in-out) infinite;
   --animate-pulse-soft: pulse-soft 2s var(--ease-in-out) infinite;
   --animate-spin: spin 0.9s linear infinite;
   --animate-caret: caret 1s steps(1) infinite;

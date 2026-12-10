@@ -17,10 +17,10 @@ export function SessionTitle() {
       {lead ? (
         <AgentAvatar agent={{ ...lead, mood: status.mood }} size="sm" label={lead.name} />
       ) : null}
-      <h1 className="min-w-0 truncate text-base font-medium text-fg">{conversation.title}</h1>
+      <h1 className="min-w-24 truncate text-base font-medium text-fg">{conversation.title}</h1>
       {worktree ? (
         <Tooltip content={t('header.branchOf', { repo: repo ? `${repo.owner}/${repo.name}` : '' })}>
-          <span className="flex h-5 max-w-56 shrink-0 items-center gap-1 rounded-sm bg-hover px-1.5 font-mono text-xs text-fg-secondary">
+          <span className="flex h-5 max-w-56 min-w-0 items-center gap-1 rounded-sm bg-hover px-1.5 font-mono text-xs text-fg-secondary">
             <GitBranch strokeWidth={1.75} className="size-3 shrink-0" />
             <span className="truncate">{worktree.branch}</span>
           </span>
@@ -37,12 +37,18 @@ export function SessionTitle() {
       ) : null}
       {status.live ? <StatusLine line={status.line} live className="lg:hidden 2xl:flex" /> : null}
       {worktree ? (
-        <Button variant="ghost" size="sm" asChild className="ml-1 shrink-0">
-          <Link to={`/code/${worktree.repoId}/changes/${worktree.id}`}>
-            <GitCompareArrows strokeWidth={1.75} className="size-3.5" />
-            {t('header.openChanges')}
-          </Link>
-        </Button>
+        <Tooltip content={t('header.openChanges')}>
+          <Button variant="ghost" size="sm" asChild className="ml-1 shrink-0">
+            <Link
+              to={`/code/${worktree.repoId}/changes/${worktree.id}`}
+              aria-label={t('header.openChanges')}
+            >
+              <GitCompareArrows strokeWidth={1.75} className="size-3.5" />
+              {/* Icon only when the header is narrow, so the title keeps its room. */}
+              <span className="hidden @2xl:inline">{t('header.openChanges')}</span>
+            </Link>
+          </Button>
+        </Tooltip>
       ) : null}
     </>
   );

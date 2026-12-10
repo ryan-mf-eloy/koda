@@ -17,10 +17,44 @@ export type IntegrationBrand =
   | 'postgres'
   | 'stripe'
   | 'telegram'
+  | 'supabase'
+  | 'cloudflare'
+  | 'datadog'
+  | 'hugging-face'
+  | 'asana'
+  | 'trello'
+  | 'dropbox'
+  | 'bitbucket'
+  | 'confluence'
+  | 'airtable'
+  | 'docker'
+  | 'mongodb'
+  | 'redis'
+  | 'todoist'
+  | 'clickup'
+  | 'pagerduty'
+  | 'intercom'
+  | 'zoom'
+  | 'google-sheets'
+  | 'google-docs'
+  | 'google-slides'
+  | 'whatsapp'
+  | 'youtube'
+  | 'hubspot'
+  | 'zapier'
+  | 'shopify'
+  | 'obsidian'
+  | 'excel'
+  | 'word'
+  | 'powerpoint'
   | 'mcp'
   | 'webhook';
 
-const names: Record<ProviderBrand | IntegrationBrand, string> = {
+/** Model families that have their own logo (a product mark, not the provider's). */
+export type ModelFamily =
+  'claude' | 'gpt' | 'grok' | 'gemini' | 'gemma' | 'llama' | 'qwen' | 'deepseek' | 'mistral';
+
+const names: Record<ProviderBrand | IntegrationBrand | ModelFamily, string> = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
   google: 'Google',
@@ -46,13 +80,51 @@ const names: Record<ProviderBrand | IntegrationBrand, string> = {
   postgres: 'Postgres',
   stripe: 'Stripe',
   telegram: 'Telegram',
+  supabase: 'Supabase',
+  cloudflare: 'Cloudflare',
+  datadog: 'Datadog',
+  'hugging-face': 'Hugging Face',
+  asana: 'Asana',
+  trello: 'Trello',
+  dropbox: 'Dropbox',
+  bitbucket: 'Bitbucket',
+  confluence: 'Confluence',
+  airtable: 'Airtable',
+  docker: 'Docker',
+  mongodb: 'MongoDB',
+  redis: 'Redis',
+  todoist: 'Todoist',
+  clickup: 'ClickUp',
+  pagerduty: 'PagerDuty',
+  intercom: 'Intercom',
+  zoom: 'Zoom',
+  'google-sheets': 'Google Sheets',
+  'google-docs': 'Google Docs',
+  'google-slides': 'Google Slides',
+  whatsapp: 'WhatsApp',
+  youtube: 'YouTube',
+  hubspot: 'HubSpot',
+  zapier: 'Zapier',
+  shopify: 'Shopify',
+  obsidian: 'Obsidian',
+  excel: 'Excel',
+  word: 'Word',
+  powerpoint: 'PowerPoint',
   mcp: 'MCP',
   webhook: 'Webhook',
+  claude: 'Claude',
+  gpt: 'GPT',
+  grok: 'Grok',
+  gemini: 'Gemini',
+  gemma: 'Gemma',
+  llama: 'Llama',
+  qwen: 'Qwen',
 };
 
-/** Human name of a provider or integration brand, for accessible labels. */
+/** Human name of a provider, model family or integration brand, for accessible labels. */
 export function brandLabel(brand: string): string {
   if (brand in names) return names[brand as keyof typeof names];
+  if (brand.startsWith('mcp-')) return `MCP ${brand.slice(4)}`;
   return brand
     .split(/[-_\s]+/)
     .filter(Boolean)

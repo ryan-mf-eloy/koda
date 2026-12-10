@@ -20,7 +20,7 @@ export function NoteCard({ note, agentName, sent, onSend, onDelete }: NoteCardPr
   return (
     <article className="animate-fade-up rounded-lg border border-line bg-surface p-3 font-sans shadow-sm">
       <header className="mb-1.5 flex items-center gap-2">
-        <AuthorAvatar author={note.author} size="xs" />
+        <AuthorAvatar author={note.author} size="sm" />
         <span className="text-sm font-medium text-fg">{note.author.name}</span>
         {note.author.kind !== 'human' ? (
           <span className="text-2xs text-fg-muted">{t('review.agent')}</span>

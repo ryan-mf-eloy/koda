@@ -10,7 +10,7 @@ export interface CaughtUpProps {
   onShowRead: () => void;
 }
 
-const fallback: MascotSpec = { seed: 'inbox', shape: 'blob', hue: 155, eyes: 'round' };
+const fallback: MascotSpec = { seed: 'inbox', shape: 'circle', hue: 'moss', accessory: 'none' };
 
 /** Nothing unread: a happy mascot, and a way back to earlier items. */
 export function CaughtUp({ spec, readCount, onShowRead }: CaughtUpProps) {

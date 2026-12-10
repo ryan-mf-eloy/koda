@@ -1,10 +1,21 @@
-import type { Task, TaskPriority, TaskStatus } from '@/domain';
-import { allStatuses, closedStatuses, priorities, priorityRank, type TaskSource } from './meta';
+import type { Task, TaskPriority, WorkflowState } from '@/domain';
+import {
+  builtinStates,
+  closedStatuses,
+  priorities,
+  priorityRank,
+  stateIdOf,
+  statesOrBuiltin,
+  type TaskSource,
+} from './meta';
+import { orderedStates } from './workflow';
 
 /** Sentinel used in the assignee filter for tasks with nobody on them. */
 export const UNASSIGNED = 'unassigned';
 
 export interface TaskFilters {
+  /** Workflow state ids. */
+  states: string[];
   assignees: string[];
   priorities: TaskPriority[];
   labels: string[];
@@ -13,10 +24,17 @@ export interface TaskFilters {
 
 export type FilterKey = keyof TaskFilters;
 
-export const emptyFilters: TaskFilters = { assignees: [], priorities: [], labels: [], sources: [] };
+export const emptyFilters: TaskFilters = {
+  states: [],
+  assignees: [],
+  priorities: [],
+  labels: [],
+  sources: [],
+};
 
 export function activeFilterCount(filters: TaskFilters): number {
   return (
+    filters.states.length +
     filters.assignees.length +
     filters.priorities.length +
     filters.labels.length +
@@ -40,6 +58,8 @@ export interface FilterOptions {
   query: string;
   /** When false, done and cancelled tasks are left out. */
   showClosed: boolean;
+  /** The team's states, to resolve the state filter. */
+  states?: WorkflowState[];
 }
 
 function matchesQuery(task: Task, query: string): boolean {
@@ -53,9 +73,16 @@ function matchesQuery(task: Task, query: string): boolean {
 }
 
 /** Applies search, filter chips and the "show closed" toggle, keeping the input order. */
-export function filterTasks(tasks: Task[], { filters, query, showClosed }: FilterOptions): Task[] {
+export function filterTasks(
+  tasks: Task[],
+  { filters, query, showClosed, states = builtinStates }: FilterOptions,
+): Task[] {
   return tasks.filter((task) => {
-    if (!showClosed && closedStatuses.has(task.status)) return false;
+    // A state picked in the filter shows its tasks even when they are closed.
+    const state = stateIdOf(task, states);
+    if (filters.states.length > 0 && !filters.states.includes(state)) return false;
+    if (!showClosed && closedStatuses.has(task.status) && !filters.states.includes(state))
+      return false;
     if (!matchesQuery(task, query)) return false;
     if (
       filters.assignees.length > 0 &&
@@ -79,7 +106,7 @@ export function collectLabels(tasks: Task[]): string[] {
 export type GroupBy = 'status' | 'assignee' | 'priority';
 
 export interface TaskGroup {
-  /** A status, a priority, an agent id or `unassigned`. */
+  /** A state id, a priority, an agent id or `unassigned`. */
   id: string;
   tasks: Task[];
 }
@@ -92,12 +119,13 @@ export function groupTasks(
   tasks: Task[],
   groupBy: GroupBy,
   agentOrder: string[] = [],
+  states: WorkflowState[] = builtinStates,
 ): TaskGroup[] {
   let order: string[];
   let keyOf: (task: Task) => string;
   if (groupBy === 'status') {
-    order = allStatuses;
-    keyOf = (task) => task.status;
+    order = orderedStates(statesOrBuiltin(states)).map((state) => state.id);
+    keyOf = (task) => stateIdOf(task, states);
   } else if (groupBy === 'priority') {
     order = priorities;
     keyOf = (task) => task.priority;
@@ -111,9 +139,13 @@ export function groupTasks(
     .filter((group) => group.tasks.length > 0);
 }
 
-/** Tasks of one board column, in board order. */
-export function columnTasks(tasks: Task[], status: TaskStatus): Task[] {
-  return tasks.filter((task) => task.status === status);
+/** Tasks of one board column (a state), in board order. */
+export function columnTasks(
+  tasks: Task[],
+  stateId: string,
+  states: WorkflowState[] = builtinStates,
+): Task[] {
+  return tasks.filter((task) => stateIdOf(task, states) === stateId);
 }
 
 export function byPriority(a: Task, b: Task): number {

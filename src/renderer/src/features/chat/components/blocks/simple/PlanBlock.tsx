@@ -1,5 +1,6 @@
 import { Circle, CircleCheck, ListChecks } from 'lucide-react';
-import { Spinner } from '@/design-system/primitives';
+import type { MascotSpec } from '@/domain';
+import { MascotLoader } from '@/design-system/mascots';
 import { Shimmer } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard, BlockCardHeader } from '../BlockCard';
@@ -8,10 +9,12 @@ import { useBlocksT } from '../use-blocks-t';
 
 export interface PlanBlockProps {
   block: BlockOf<'plan'>;
+  /** The agent's mascot, working on the active step. */
+  mascot?: MascotSpec;
 }
 
-/** Checklist of steps: pending (hollow), active (spinner + shimmer), done (green check). */
-export function PlanBlock({ block }: PlanBlockProps) {
+/** Checklist of steps: pending (hollow), active (the agent's mascot + shimmer), done (check). */
+export function PlanBlock({ block, mascot }: PlanBlockProps) {
   const { t } = useBlocksT();
   const done = block.steps.filter((step) => step.status === 'done').length;
   const total = block.steps.length;
@@ -24,7 +27,7 @@ export function PlanBlock({ block }: PlanBlockProps) {
         meta={t('plan.progress', { done, total })}
         actions={
           <span
-            className="mr-1.5 h-1 w-16 overflow-hidden rounded-full bg-hover"
+            className="mr-2.5 h-1 w-16 overflow-hidden rounded-full bg-hover"
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={total}
@@ -38,14 +41,16 @@ export function PlanBlock({ block }: PlanBlockProps) {
           </span>
         }
       />
-      <ol className="flex flex-col py-1.5">
+      <ol className="flex flex-col px-1 pt-1 pb-2">
         {block.steps.map((step, index) => (
           <li key={index} className="flex min-h-8 items-center gap-2.5 px-3 text-sm">
             <span className="flex size-4 shrink-0 items-center justify-center">
               {step.status === 'done' ? (
                 <CircleCheck strokeWidth={1.75} className="size-4 text-success" aria-hidden />
               ) : step.status === 'active' ? (
-                <Spinner size={14} className="text-warning" />
+                <span aria-hidden className="flex">
+                  <MascotLoader variant="inline" spec={mascot} />
+                </span>
               ) : (
                 <Circle strokeWidth={1.75} className="size-4 text-fg-faint" aria-hidden />
               )}

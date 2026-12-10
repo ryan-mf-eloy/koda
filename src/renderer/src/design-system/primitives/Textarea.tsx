@@ -11,10 +11,11 @@ import { useField } from './Field';
 import { controlFrame } from './Input';
 
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
-  /** Grow with the content between `minRows` and `maxRows`. */
+  /** Grow with the content between `minRows` and `maxRows`. On by default. */
   autoGrow?: boolean;
+  /** Height floor in rows (default 3). */
   minRows?: number;
-  /** Past this many rows the textarea scrolls. */
+  /** Past this many rows the textarea scrolls (default 12 while auto-growing). */
   maxRows?: number;
   invalid?: boolean;
   ref?: Ref<HTMLTextAreaElement>;
@@ -22,9 +23,9 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
 
 /** Multi-line text input that can grow with its content. */
 export function Textarea({
-  autoGrow = false,
+  autoGrow = true,
   minRows = 3,
-  maxRows,
+  maxRows = autoGrow ? 12 : undefined,
   invalid,
   className,
   id,
@@ -76,7 +77,7 @@ export function Textarea({
       }}
       className={cn(
         controlFrame({ invalid: isInvalid, focus: 'self' }),
-        'block px-2.5 py-1.5 text-sm placeholder:text-fg-faint disabled:pointer-events-none disabled:opacity-50',
+        'block px-3 py-1.5 text-sm placeholder:text-fg-faint disabled:pointer-events-none disabled:opacity-50',
         autoGrow ? 'resize-none' : 'resize-y',
         className,
       )}

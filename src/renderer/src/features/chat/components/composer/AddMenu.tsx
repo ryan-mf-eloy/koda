@@ -2,7 +2,7 @@ import { BookOpen, FileUp, ImagePlus, Link2, Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton, Menu, MenuItem, MenuSub } from '@/design-system/primitives';
-import type { Attachment } from '../model';
+import { filesToAttachments, type Attachment } from '../model';
 import { useChat } from '../chat-context';
 
 export interface AddMenuProps {
@@ -10,13 +10,9 @@ export interface AddMenuProps {
   onAddLink: () => void;
 }
 
-export function filesToAttachments(files: FileList | File[]): Attachment[] {
-  return Array.from(files).map((file) => ({
-    name: file.name || 'pasted-image.png',
-    sizeBytes: file.size,
-    mime: file.type || 'application/octet-stream',
-  }));
-}
+/** Attachments for local files; images get an object URL for their thumbnail. */
+export const attachFiles = (files: ArrayLike<File>): Attachment[] =>
+  filesToAttachments(files, (file) => URL.createObjectURL(file));
 
 /** The composer's `+`: upload a file or image, add a link, or attach from the agent's knowledge. */
 export function AddMenu({ onAttach, onAddLink }: AddMenuProps) {
@@ -27,7 +23,7 @@ export function AddMenu({ onAttach, onAddLink }: AddMenuProps) {
   const knowledge = lead?.knowledge.filter((item) => item.kind !== 'folder') ?? [];
 
   const onFiles = (files: FileList | null) => {
-    if (files?.length) onAttach(filesToAttachments(files));
+    if (files?.length) onAttach(attachFiles(files));
   };
 
   return (
@@ -37,7 +33,10 @@ export function AddMenu({ onAttach, onAddLink }: AddMenuProps) {
         type="file"
         multiple
         hidden
-        onChange={(event) => onFiles(event.target.files)}
+        onChange={(event) => {
+          onFiles(event.target.files);
+          event.target.value = '';
+        }}
       />
       <input
         ref={imageInput}
@@ -45,7 +44,10 @@ export function AddMenu({ onAttach, onAddLink }: AddMenuProps) {
         accept="image/*"
         multiple
         hidden
-        onChange={(event) => onFiles(event.target.files)}
+        onChange={(event) => {
+          onFiles(event.target.files);
+          event.target.value = '';
+        }}
       />
       <Menu
         side="top"

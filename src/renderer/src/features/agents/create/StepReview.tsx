@@ -6,7 +6,9 @@ import { Badge, Button, KeyValue } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { formatTokens } from '@/shared/lib/format';
 import type { CreationForm, CreationStep, StepErrors } from '../lib/creation';
+import { librarySkills } from '../lib/skills';
 import { estimateTokens } from '../lib/tokens';
+import { useSkillLibrary } from '../skills/use-skill-library';
 import { StepHeading } from './StepHeading';
 
 export interface StepReviewProps {
@@ -50,7 +52,13 @@ export function StepReview({ form, errors, onEditStep }: StepReviewProps) {
   const models = useResource(() => services.providers.models(), []);
   const model = models.data?.find((item) => item.id === form.modelId);
   const tools = form.tools.filter((tool) => tool.access !== 'off');
-  const skills = form.skills.filter((skill) => skill.enabled);
+  const library = librarySkills(useSkillLibrary().skills);
+  const skills = [
+    ...form.skills.map((skill) => ({ key: skill.name, title: skill.title })),
+    ...library
+      .filter((skill) => !form.disabledSkills.includes(skill.id))
+      .map((skill) => ({ key: skill.id, title: skill.title })),
+  ];
   const problems = Object.values(errors);
 
   return (
@@ -99,19 +107,14 @@ export function StepReview({ form, errors, onEditStep }: StepReviewProps) {
                 </Badge>
               ))}
             </div>
-            <div className="flex flex-wrap gap-1">
-              {skills.map((skill) => (
-                <span
-                  key={skill.id}
-                  className="rounded-sm border border-line bg-inset px-1.5 py-px font-mono text-2xs text-fg-secondary"
-                >
-                  {skill.name}
-                </span>
-              ))}
-              {skills.length === 0 ? (
-                <span className="text-fg-muted">{t('create.review.noSkills')}</span>
-              ) : null}
-            </div>
+            <p className="text-fg-secondary">
+              {skills.length === 0
+                ? t('create.review.noSkills')
+                : t('create.review.skills', {
+                    count: skills.length,
+                    list: skills.map((skill) => skill.title).join(', '),
+                  })}
+            </p>
             <span className="text-xs text-fg-muted">
               {t('create.review.knowledge', { count: form.files.length + form.links.length })}
             </span>

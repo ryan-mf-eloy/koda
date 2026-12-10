@@ -1,5 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import type { MascotSpec } from '@/domain';
+import { MascotLoader } from '@/design-system/mascots';
 import { Collapse, Shimmer } from '@/design-system/motion';
 import { formatDuration } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
@@ -10,10 +12,15 @@ import { useElapsed } from './use-elapsed';
 
 export interface WorkBlockProps {
   block: BlockOf<'work'>;
+  /** The working agent's mascot, for the live row. */
+  mascot?: MascotSpec;
 }
 
-/** Reasoning and tool calls folded into one line: "Worked for 38s ›". */
-export function WorkBlock({ block }: WorkBlockProps) {
+/**
+ * Reasoning and tool calls folded into one quiet line: "Worked for 38s · 8 steps ›". While running
+ * the agent's mascot reads along beside "Working for 6s · Reading checkout.ts".
+ */
+export function WorkBlock({ block, mascot }: WorkBlockProps) {
   const { t } = useBlocksT();
   const running = block.status === 'running';
   const [open, setOpen] = useState(false);
@@ -30,38 +37,48 @@ export function WorkBlock({ block }: WorkBlockProps) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="group flex h-7 w-fit max-w-full items-center gap-1.5 rounded-md pr-1.5 pl-0.5 text-sm text-fg-muted transition-colors duration-(--duration-fast) hover:text-fg"
+        className="group -ml-1 flex h-6 w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-xs text-fg-muted transition-colors duration-(--duration-fast) hover:bg-hover hover:text-fg-secondary"
       >
         {running ? (
-          <Shimmer className="font-medium">{t('work.working', { duration })}</Shimmer>
+          <>
+            <span aria-hidden className="flex shrink-0">
+              <MascotLoader variant="inline" spec={mascot} />
+            </span>
+            <Shimmer className="shrink-0 font-medium">{t('work.working', { duration })}</Shimmer>
+            {current && !open ? (
+              <span className="flex min-w-0 items-center gap-1">
+                <span aria-hidden>·</span>
+                <span className="shrink-0 text-fg-muted">{current.label}</span>
+                {current.target ? (
+                  <span className="truncate font-mono text-fg-muted">{current.target}</span>
+                ) : null}
+              </span>
+            ) : null}
+          </>
         ) : (
-          <span>{t('work.worked', { duration })}</span>
+          <>
+            <span className="shrink-0">{t('work.worked', { duration })}</span>
+            <span className="shrink-0 tabular">
+              · {t('work.steps', { count: block.calls.length })}
+            </span>
+            {failed > 0 ? (
+              <span className="shrink-0 text-danger">· {t('work.failed', { count: failed })}</span>
+            ) : null}
+          </>
         )}
-        <span className="text-fg-faint tabular">
-          · {t('work.steps', { count: block.calls.length })}
-        </span>
-        {failed > 0 ? (
-          <span className="text-danger/90">· {t('work.failed', { count: failed })}</span>
-        ) : null}
         <ChevronRight
           strokeWidth={1.75}
           aria-hidden
           className={cn(
-            'size-3.5 text-fg-faint transition-transform duration-(--duration-base) group-hover:text-fg-muted',
+            'size-3.5 shrink-0 text-fg-faint transition-transform duration-(--duration-base) group-hover:text-fg-muted',
             open && 'rotate-90',
           )}
         />
       </button>
-      {running && current && !open ? (
-        <p className="flex min-w-0 items-center gap-1.5 pl-0.5 text-xs text-fg-muted">
-          <span className="shrink-0">{current.label}</span>
-          {current.target ? <span className="truncate font-mono">{current.target}</span> : null}
-        </p>
-      ) : null}
       <Collapse open={open}>
-        <ol className="mt-1 ml-1.5 flex flex-col border-l border-line pl-2.5">
+        <ol className="mt-1 mb-1 ml-1 flex flex-col border-l border-line pl-2">
           {block.calls.map((call) => (
-            <ToolCallRow key={call.id} call={call} />
+            <ToolCallRow key={call.id} call={call} mascot={mascot} />
           ))}
         </ol>
       </Collapse>

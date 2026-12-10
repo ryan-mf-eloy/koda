@@ -30,7 +30,7 @@ export function FormSummary({ title, fields, values, onEdit, compact }: FormSumm
 
   return (
     <BlockCard narrow={!compact} className="flex flex-col">
-      <div className="flex items-center gap-2 border-b border-line py-2 pr-2 pl-3">
+      <div className="flex items-center gap-2 pt-2.5 pr-2 pl-4">
         <CircleCheck strokeWidth={1.75} className="size-4 shrink-0 text-success" aria-hidden />
         <p className="min-w-0 flex-1 truncate text-sm">
           <span className="font-medium text-fg">{title}</span>
@@ -40,7 +40,7 @@ export function FormSummary({ title, fields, values, onEdit, compact }: FormSumm
           {t('common:actions.edit')}
         </Button>
       </div>
-      <dl className="grid grid-cols-[minmax(0,auto)_1fr] gap-x-6 gap-y-2 px-3 py-3 text-sm">
+      <dl className="grid grid-cols-[minmax(0,auto)_1fr] gap-x-6 gap-y-2 px-4 pt-2 pb-4 text-sm">
         {fields.map((field) => (
           <div key={field.id} className="contents">
             <dt className="text-fg-muted">{field.label}</dt>

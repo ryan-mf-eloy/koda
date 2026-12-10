@@ -188,5 +188,23 @@
   "commands": {
     "go": "Ir para Relatórios",
     "budget": "Definir orçamento mensal"
+  },
+  "loading": "Fazendo as contas…",
+  "plans": {
+    "title": "Planos e API",
+    "summary": "{{api}} em chaves de API · {{plans}} em planos neste período",
+    "plan": "{{name}} · {{price}}/mês",
+    "payg": "Chave de API · pago por uso",
+    "local": "Roda neste computador · sem cobrança",
+    "limit": "Limite {{label}} usado",
+    "api": "API",
+    "planCost": "plano"
+  },
+  "spend": {
+    "daily": "Custo diário",
+    "meta": "{{sessions}} sessões · estimativa de API · {{cache}} de cache",
+    "share": "{{share}} do custo",
+    "tokens": "{{tokens}} tokens",
+    "total": "Total"
   }
 }

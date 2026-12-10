@@ -95,7 +95,7 @@ export function AutomationsPage() {
                 initial="hidden"
                 animate="visible"
                 role="list"
-                className="@container flex flex-col gap-2"
+                className="@container flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface"
               >
                 {visible.map((automation) => (
                   <motion.div key={automation.id} role="listitem" variants={item} layout="position">

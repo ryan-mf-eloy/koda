@@ -1,5 +1,7 @@
 import { agents, agentTemplates } from '@/mocks/agents';
+import { artifactContent } from '@/mocks/artifact-content';
 import { messagesByConversation, slashCommands } from '@/mocks/chat';
+import { contextUsageFor } from '@/mocks/context';
 import {
   issues,
   pipelines,
@@ -11,10 +13,12 @@ import { integrations, mcpServers } from '@/mocks/integrations';
 import { modelDefaults, models, providers } from '@/mocks/providers';
 import { buildUsageReport } from '@/mocks/reports';
 import { shortcuts } from '@/mocks/settings';
+import { skills } from '@/mocks/skills';
 import { currentUser } from '@/mocks/user';
 import { automations } from '@/mocks/automations';
 import { inboxItems } from '@/mocks/inbox';
 import { tasks } from '@/mocks/tasks';
+import { taskWorkflow } from '@/mocks/workflow';
 import { conversations, hosts, repos, sidebarSections, statusSnapshot } from '@/mocks/workspace';
 import type { KodaServices } from './types';
 
@@ -31,12 +35,17 @@ export const mockServices: KodaServices = {
     list: () => ok(agents),
     get: (id) => ok(agents.find((agent) => agent.id === id)),
     templates: () => ok(agentTemplates),
+    artifactContent: (artifact) => ok(artifactContent(artifact)),
+  },
+  skills: {
+    list: () => ok(skills),
   },
   chat: {
     conversations: () => ok(conversations),
     conversation: (id) => ok(conversations.find((conversation) => conversation.id === id)),
     messages: (conversationId) => ok(messagesByConversation[conversationId] ?? []),
     slashCommands: () => ok(slashCommands),
+    contextUsage: (conversationId) => ok(contextUsageFor(conversationId)),
   },
   sidebar: {
     sections: () => ok(sidebarSections),
@@ -44,6 +53,7 @@ export const mockServices: KodaServices = {
   tasks: {
     list: () => ok(tasks),
     get: (id) => ok(tasks.find((task) => task.id === id)),
+    workflow: () => ok(taskWorkflow),
   },
   automations: {
     list: () => ok(automations),

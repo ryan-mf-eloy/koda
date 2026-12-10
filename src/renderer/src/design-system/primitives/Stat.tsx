@@ -15,7 +15,7 @@ export interface StatProps {
   className?: string;
 }
 
-/** A headline number with label, optional hint and trend pill. */
+/** A headline number with label, optional hint and a quiet coloured trend (arrow + percent). */
 export function Stat({
   label,
   value,
@@ -44,12 +44,8 @@ export function Stat({
         {trend !== undefined ? (
           <span
             className={cn(
-              'inline-flex h-5 items-center gap-0.5 rounded-sm px-1 text-xs font-medium tabular',
-              rounded === 0
-                ? 'bg-hover text-fg-muted'
-                : good
-                  ? 'bg-success-soft text-success'
-                  : 'bg-danger-soft text-danger',
+              'inline-flex items-center gap-0.5 text-xs font-medium tabular',
+              rounded === 0 ? 'text-fg-muted' : good ? 'text-success' : 'text-danger',
             )}
           >
             {rounded !== 0 ? <Arrow aria-hidden strokeWidth={2} className="size-3" /> : null}

@@ -7,15 +7,14 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
-import type { TaskStatus } from '@/domain';
 import { duration, ease } from '@/design-system/tokens';
 
 export interface DragState {
   taskId: string;
   width: number;
   height: number;
-  /** Column under the pointer, if any. */
-  overStatus: TaskStatus | null;
+  /** Column (state id) under the pointer, if any. */
+  overStatus: string | null;
   /** Card the placeholder sits before; null = end of the column. */
   beforeId: string | null;
   /** True while the lifted card glides into its slot after release. */
@@ -31,7 +30,7 @@ interface Pending {
   offsetY: number;
   width: number;
   height: number;
-  status: TaskStatus;
+  status: string;
   nextId: string | null;
 }
 
@@ -39,11 +38,8 @@ export interface BoardDrag {
   drag: DragState | null;
   x: MotionValue<number>;
   y: MotionValue<number>;
-  registerColumn: (status: TaskStatus) => (element: HTMLElement | null) => void;
-  startPointer: (
-    taskId: string,
-    status: TaskStatus,
-  ) => (event: ReactPointerEvent<HTMLElement>) => void;
+  registerColumn: (status: string) => (element: HTMLElement | null) => void;
+  startPointer: (taskId: string, status: string) => (event: ReactPointerEvent<HTMLElement>) => void;
   /** True during and right after a drag, so the card's click doesn't open it. */
   consumeClick: () => boolean;
 }
@@ -53,11 +49,11 @@ const EDGE = 56;
 
 /** Finds the column under the pointer and the card the drop slot should precede. */
 function hitTest(
-  columns: Map<TaskStatus, HTMLElement>,
+  columns: Map<string, HTMLElement>,
   x: number,
   y: number,
   draggedId: string,
-): { overStatus: TaskStatus | null; beforeId: string | null } {
+): { overStatus: string | null; beforeId: string | null } {
   for (const [status, element] of columns) {
     const rect = element.getBoundingClientRect();
     if (x < rect.left || x > rect.right) continue;
@@ -79,7 +75,7 @@ function hitTest(
  */
 export function useBoardDrag(
   scroller: RefObject<HTMLElement | null>,
-  onDrop: (taskId: string, status: TaskStatus, beforeId: string | null) => void,
+  onDrop: (taskId: string, status: string, beforeId: string | null) => void,
   reduced: boolean,
 ): BoardDrag {
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -87,12 +83,12 @@ export function useBoardDrag(
   const y = useMotionValue(0);
   const pending = useRef<Pending | null>(null);
   const active = useRef(false);
-  const target = useRef<{ overStatus: TaskStatus | null; beforeId: string | null }>({
+  const target = useRef<{ overStatus: string | null; beforeId: string | null }>({
     overStatus: null,
     beforeId: null,
   });
   const clickBlocked = useRef(false);
-  const columns = useRef(new Map<TaskStatus, HTMLElement>());
+  const columns = useRef(new Map<string, HTMLElement>());
   const dropRef = useRef(onDrop);
 
   useEffect(() => {
@@ -100,7 +96,7 @@ export function useBoardDrag(
   }, [onDrop]);
 
   const registerColumn = useCallback(
-    (status: TaskStatus) => (element: HTMLElement | null) => {
+    (status: string) => (element: HTMLElement | null) => {
       if (element) columns.current.set(status, element);
       else columns.current.delete(status);
     },
@@ -108,7 +104,7 @@ export function useBoardDrag(
   );
 
   const startPointer = useCallback(
-    (taskId: string, status: TaskStatus) => (event: ReactPointerEvent<HTMLElement>) => {
+    (taskId: string, status: string) => (event: ReactPointerEvent<HTMLElement>) => {
       if (event.button !== 0 || active.current) return;
       if ((event.target as HTMLElement).closest('[data-no-drag]')) return;
       const rect = event.currentTarget.getBoundingClientRect();

@@ -21,7 +21,7 @@ export function PreviewAction({ item, agentName, onOpen }: PreviewActionProps) {
   if (item.kind === 'decision') {
     return (
       <div className="flex flex-col gap-3">
-        <DecisionBox item={item} agentName={agentName} />
+        <DecisionBox item={item} />
         <Button
           variant="ghost"
           size="sm"

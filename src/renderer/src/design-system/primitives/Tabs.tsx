@@ -95,11 +95,11 @@ export function Tabs({
               'focus-visible:outline-2 focus-visible:outline-ring',
               "[&_svg:not([class*='size-'])]:size-4",
               selected ? 'text-fg' : 'text-fg-muted hover:text-fg-secondary',
-              variant === 'underline' && (size === 'sm' ? 'h-8 text-xs' : 'h-10 text-sm'),
+              variant === 'underline' && (size === 'sm' ? 'h-8 text-sm' : 'h-10 text-sm'),
               variant === 'pill' &&
                 cn(
                   'rounded-sm px-2.5',
-                  size === 'sm' ? 'h-control-sm text-xs' : 'h-control-md text-sm',
+                  size === 'sm' ? 'h-control-sm text-sm' : 'h-control-md text-sm',
                 ),
             )}
           >
@@ -112,7 +112,7 @@ export function Tabs({
                   'absolute',
                   variant === 'underline'
                     ? 'inset-x-0 -bottom-px h-0.5 rounded-full bg-fg'
-                    : 'inset-0 rounded-sm bg-raised shadow-sm',
+                    : 'inset-0 rounded-sm bg-active shadow-sm light:bg-surface light:ring-1 light:ring-line',
                 )}
               />
             ) : null}

@@ -44,18 +44,14 @@
   },
   "branch": {
     "label": "Branch {{branch}}",
-    "title": "Current worktree",
     "ahead": "{{count}} ahead",
     "behind": "{{count}} behind",
-    "lastCommit": "Last commit",
-    "checks": "Checks",
     "ci": {
       "passing": "Checks passing",
       "failing": "Checks failing",
       "pending": "Checks running"
     },
-    "open": "Open changes",
-    "none": "No worktree open"
+    "open": "Open changes"
   },
   "terminals": {
     "label": "{{count}} terminals",
@@ -73,7 +69,6 @@
   "memory": {
     "label": "Memory {{value}}",
     "title": "Memory",
-    "total": "Total",
     "process": {
       "renderer": "Interface",
       "main": "App process",

@@ -47,7 +47,7 @@ export function SessionsTable({ rows, agents, models, selectedId, onOpen }: Sess
             {agent ? (
               <AgentAvatar
                 agent={agent}
-                size="xs"
+                size="sm"
                 showStatus={false}
                 animated={false}
                 label={null}

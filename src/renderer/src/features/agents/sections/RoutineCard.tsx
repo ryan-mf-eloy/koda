@@ -1,4 +1,4 @@
-import { Clock, MoreHorizontal, Play, Webhook, Zap, type LucideIcon } from 'lucide-react';
+import { CalendarClock, Ellipsis, Play, Webhook, Zap, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Routine } from '@/domain';
@@ -8,7 +8,7 @@ import { useDescribeCron } from '../common/use-describe-cron';
 import { formatFromNow } from '../lib/time';
 
 const triggerIcon: Record<Routine['trigger']['kind'], LucideIcon> = {
-  schedule: Clock,
+  schedule: CalendarClock,
   event: Zap,
   webhook: Webhook,
 };
@@ -42,14 +42,19 @@ export function RoutineCard({ routine, onChange, onEdit, onDelete }: RoutineCard
 
   return (
     <article
-      className={cn(
-        'flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 transition-opacity',
-        !routine.enabled && 'opacity-70',
-      )}
+      className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4"
+      data-enabled={routine.enabled}
     >
       <header className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h3 className="truncate text-sm font-medium">{routine.name}</h3>
+          <h3
+            className={cn(
+              'truncate text-sm font-medium',
+              routine.enabled ? 'text-fg' : 'text-fg-secondary',
+            )}
+          >
+            {routine.name}
+          </h3>
           <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-sm border border-line bg-inset px-1.5 py-0.5 text-xs text-fg-secondary">
             <Icon strokeWidth={1.75} className="size-3.5 shrink-0" />
             <span className="truncate">{label}</span>
@@ -90,7 +95,7 @@ export function RoutineCard({ routine, onChange, onEdit, onDelete }: RoutineCard
           align="end"
           trigger={
             <IconButton size="sm" label={t('common:actions.more')}>
-              <MoreHorizontal strokeWidth={1.75} />
+              <Ellipsis strokeWidth={1.75} />
             </IconButton>
           }
         >

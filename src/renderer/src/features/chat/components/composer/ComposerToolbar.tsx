@@ -4,8 +4,8 @@ import { IconButton } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { useChatStore, type Attachment } from '../model';
 import { useChat } from '../chat-context';
+import { ContextUsageButton } from '../context/ContextUsageButton';
 import { AddMenu } from './AddMenu';
-import { ContextRing } from './ContextRing';
 import { ModelPicker } from './ModelPicker';
 import { PermissionMenu } from './PermissionMenu';
 import { SendButton } from './SendButton';
@@ -24,32 +24,28 @@ export interface ComposerToolbarProps {
 /** Bottom row of the composer: + and permissions on the left; model, context, voice and send on the right. */
 export function ComposerToolbar(props: ComposerToolbarProps) {
   const { t } = useTranslation('chat');
-  const { conversation, lead, providers } = useChat();
+  const { conversation } = useChat();
   const id = conversation.id;
   const settings = useChatStore((state) => state.chats[id]?.composer);
-  const messageCount = useChatStore((state) => state.chats[id]?.messages.length ?? 0);
   const setComposer = useChatStore((state) => state.setComposer);
   const stop = useChatStore((state) => state.stop);
   if (!settings) return null;
 
-  const model = providers.flatMap((p) => p.models).find((m) => m.id === settings.modelId);
-  const usage = Math.min(0.99, (lead?.contextUsage ?? 0.12) + messageCount * 0.004);
-
   return (
-    <div className="flex items-center gap-1 px-1.5 pb-1.5">
+    <div className="@container flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
       <AddMenu onAttach={props.onAttach} onAddLink={props.onAddLink} />
       <PermissionMenu
         value={settings.permissionMode}
         onChange={(permissionMode) => setComposer(id, { permissionMode })}
       />
-      <div className="flex-1" />
+      <div className="min-w-0 flex-1" />
       <ModelPicker
         modelId={settings.modelId}
         effort={settings.effort}
         onModelChange={(modelId) => setComposer(id, { modelId })}
         onEffortChange={(effort) => setComposer(id, { effort })}
       />
-      <ContextRing usage={usage} contextWindow={model?.contextWindow ?? 200_000} />
+      <ContextUsageButton />
       <IconButton
         label={props.recording ? t('composer.stopRecording') : t('composer.voice')}
         onClick={props.onToggleRecording}

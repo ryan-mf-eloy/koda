@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
 import type { AgentTemplate } from '@/domain';
+import { useTemplateText } from '../lib/use-template-text';
 
 export interface ReadyStepProps {
   team: AgentTemplate[];
@@ -13,6 +14,7 @@ const container = stagger({ step: 0.07, delay: 0.1 });
 /** Step 5: the chosen mascots gather in a row and look at you. */
 export function ReadyStep({ team }: ReadyStepProps) {
   const { t } = useTranslation('onboarding');
+  const text = useTemplateText();
   const parent = useVariants(container);
   const child = useVariants(listItem);
   return (
@@ -30,7 +32,7 @@ export function ReadyStep({ team }: ReadyStepProps) {
             className="flex w-20 flex-col items-center gap-2"
           >
             <Mascot spec={template.mascot} mood="success" size="xl" />
-            <span className="w-full truncate text-xs text-fg-secondary">{template.name}</span>
+            <span className="w-full truncate text-xs text-fg-secondary">{text.name(template)}</span>
           </motion.li>
         ))}
       </motion.ul>

@@ -27,7 +27,7 @@ export function AddMenu({ trigger, side = 'bottom' }: AddMenuProps) {
       contentClassName="min-w-52"
       trigger={
         trigger ?? (
-          <IconButton label={t('create')} variant="secondary" size="lg">
+          <IconButton label={t('create')} variant="ghost" size="md">
             <Plus strokeWidth={1.75} />
           </IconButton>
         )

@@ -13,13 +13,16 @@ export interface RunSparklineProps {
 }
 
 const tone: Record<AutomationRun['status'], string> = {
-  success: 'bg-success',
+  success: 'bg-fg-muted',
   failed: 'bg-danger',
   running: 'bg-warning animate-pulse-soft',
   skipped: 'bg-fg-faint opacity-50',
 };
 
-/** The last runs as bars: green succeeded, red failed, short grey skipped. Oldest on the left. */
+/**
+ * The last runs as bars: neutral succeeded, red failed (the only colour), short faint skipped.
+ * Oldest on the left. A wall of green says nothing; failures should stand out.
+ */
 export function RunSparkline({ runs, count = 14, className }: RunSparklineProps) {
   const { t } = useTranslation('automations');
   const reduced = useReducedMotion();
@@ -32,10 +35,10 @@ export function RunSparkline({ runs, count = 14, className }: RunSparklineProps)
     <span
       role="img"
       aria-label={t('row.history', { count: recent.length, success, failed })}
-      className={cn('flex h-4 items-end gap-[3px]', className)}
+      className={cn('flex h-4 items-end gap-0.5', className)}
     >
       {empty.map((_, i) => (
-        <span key={`e${i}`} className="h-1 w-0.5 rounded-full bg-hover" />
+        <span key={`e${i}`} className="h-1 w-[3px] rounded-full bg-hover" />
       ))}
       {recent.map((run, i) => (
         <motion.span
@@ -44,8 +47,8 @@ export function RunSparkline({ runs, count = 14, className }: RunSparklineProps)
           animate={{ scaleY: 1 }}
           transition={{ duration: duration.slow, ease: ease.out, delay: reduced ? 0 : i * 0.015 }}
           className={cn(
-            'w-0.5 origin-bottom rounded-full',
-            run.status === 'skipped' ? 'h-1.5' : 'h-full',
+            'w-[3px] origin-bottom rounded-full',
+            run.status === 'skipped' ? 'h-1.5' : run.status === 'success' ? 'h-2/3' : 'h-full',
             tone[run.status],
           )}
         />

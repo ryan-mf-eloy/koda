@@ -1,14 +1,21 @@
 import { ArrowUp } from 'lucide-react';
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconButton, Kbd, Textarea } from '@/design-system/primitives';
+import type { Agent } from '@/domain';
+import { IconButton, Kbd } from '@/design-system/primitives';
+import { MentionTextarea } from './MentionTextarea';
 
 export interface CommentBoxProps {
   onSubmit: (text: string) => void;
+  /** Who `@` can mention. */
+  agents: Agent[];
 }
 
-/** "Comment or tell the agent what to do…" — Enter sends, Shift+Enter breaks the line. */
-export function CommentBox({ onSubmit }: CommentBoxProps) {
+/**
+ * "Comment or tell the agent what to do…" — Enter sends, Shift+Enter breaks the line, `@` mentions
+ * an agent.
+ */
+export function CommentBox({ onSubmit, agents }: CommentBoxProps) {
   const { t } = useTranslation('tasks');
   const [text, setText] = useState('');
 
@@ -32,16 +39,18 @@ export function CommentBox({ onSubmit }: CommentBoxProps) {
       onSubmit={send}
       className="flex w-full flex-col gap-1 rounded-lg border border-line bg-surface p-1.5 focus-within:border-line-strong"
     >
-      <Textarea
+      <MentionTextarea
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onValueChange={setText}
+        agents={agents}
+        placement="above"
         onKeyDown={onKeyDown}
         placeholder={t('activity.placeholder')}
         aria-label={t('activity.placeholder')}
         autoGrow
         minRows={1}
         maxRows={6}
-        className="border-0 bg-transparent px-1.5 py-1 shadow-none focus-visible:outline-none"
+        className="border-0 bg-transparent px-1.5 py-1 shadow-none focus-within:ring-0 hover:border-0 focus-visible:ring-0 focus-visible:outline-none"
       />
       <div className="flex items-center justify-between pl-1.5">
         <span className="text-2xs text-fg-faint">

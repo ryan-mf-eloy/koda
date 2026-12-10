@@ -8,7 +8,12 @@ export interface NoResultsProps {
   query: string;
 }
 
-const mascot = { seed: 'integrations-empty', shape: 'ghost', hue: 230, eyes: 'wide' } as const;
+const mascot = {
+  seed: 'integrations-empty',
+  shape: 'bean',
+  hue: 'sky',
+  accessory: 'none',
+} as const;
 
 /** Search with nothing in the catalog: offer to request it or add it as an MCP server. */
 export function NoResults({ query }: NoResultsProps) {

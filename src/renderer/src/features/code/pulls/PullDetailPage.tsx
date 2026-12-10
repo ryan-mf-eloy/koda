@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
 import type { PullRequest } from '@/domain';
 import { Mascot } from '@/design-system/mascots';
-import { EmptyState, Skeleton, Tabs } from '@/design-system/primitives';
+import { EmptyState, Tabs } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useEffectivePull } from '../hooks/use-effective-pull';
@@ -38,18 +38,17 @@ export function PullDetailPage() {
   return (
     <CodeFrame repoId={repoId} tab="pulls" worktreeId={prWorktree?.id}>
       {pr.status !== 'ready' ? (
-        <div className="flex flex-col gap-3 p-6">
-          <Skeleton className="h-6 w-96" />
-          <Skeleton className="h-4 w-72" />
-          <ListSkeleton rows={4} />
-        </div>
+        <ListSkeleton />
       ) : pr.data ? (
         <Loaded pr={pr.data} />
       ) : (
         <EmptyState
           className="h-full"
           icon={
-            <Mascot spec={{ seed: 'no-pr', shape: 'ghost', hue: 300, eyes: 'round' }} size="xl" />
+            <Mascot
+              spec={{ seed: 'no-pr', shape: 'bean', hue: 'orchid', accessory: 'none' }}
+              size="xl"
+            />
           }
           title={t('pulls.notFound', { number })}
           description={t('pulls.notFoundHint')}

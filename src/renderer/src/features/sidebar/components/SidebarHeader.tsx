@@ -17,7 +17,7 @@ export function SidebarHeader() {
       <button
         type="button"
         onClick={() => setSearchOpen(true)}
-        className="group flex h-control-lg min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-surface pr-1.5 pl-2.5 text-sm text-fg-muted shadow-sm transition-[border-color,color] duration-(--duration-fast) outline-none hover:border-line-strong hover:text-fg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+        className="group flex h-control-md min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-surface pr-1.5 pl-2.5 text-sm text-fg-muted transition-[border-color,color] duration-(--duration-fast) outline-none hover:border-line-strong hover:text-fg-secondary focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Search strokeWidth={1.75} className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-left">{t('searchHint')}</span>
@@ -26,7 +26,7 @@ export function SidebarHeader() {
       <Tooltip content={unreadOnly ? t('showAll') : t('unreadOnly')}>
         <IconButton
           label={t('unreadOnly')}
-          size="lg"
+          size="md"
           active={unreadOnly}
           aria-pressed={unreadOnly}
           onClick={() => setUnreadOnly(!unreadOnly)}

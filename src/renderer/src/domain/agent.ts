@@ -11,18 +11,49 @@ export type AgentMood =
   | 'waiting' // needs a decision from the user
   | 'sleeping';
 
+/** Plush silhouettes. */
 export type MascotShape =
-  'blob' | 'gem' | 'cube' | 'cloud' | 'drop' | 'star' | 'pill' | 'hex' | 'ghost';
+  'circle' | 'square' | 'diamond' | 'cloud' | 'drop' | 'capsule' | 'star' | 'bean';
 
-export type MascotEyes = 'round' | 'oval' | 'dot' | 'wide';
+/** The closed fur palette. Each name maps to tuned colours in design-system/mascots. */
+export type MascotHue =
+  | 'coral'
+  | 'tangerine'
+  | 'honey'
+  | 'moss'
+  | 'mint'
+  | 'lagoon'
+  | 'sky'
+  | 'iris'
+  | 'orchid'
+  | 'cocoa'
+  | 'fog';
+
+/** The one accessory a mascot may wear. */
+export type MascotAccessory =
+  | 'none'
+  | 'cap'
+  | 'tophat'
+  | 'beanie'
+  | 'crown'
+  | 'glasses'
+  | 'sunglasses'
+  | 'monocle'
+  | 'earring'
+  | 'cigar'
+  | 'bowtie'
+  | 'scarf'
+  | 'headphones'
+  | 'tuft'
+  | 'moustache';
 
 /** Everything needed to draw a mascot. Same spec → same character, always. */
 export interface MascotSpec {
+  /** Drives the fur pattern and blink rhythm, so two identical specs still feel individual. */
   seed: string;
   shape: MascotShape;
-  /** OKLCH hue in degrees, 0–360. */
-  hue: number;
-  eyes: MascotEyes;
+  hue: MascotHue;
+  accessory: MascotAccessory;
 }
 
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'max';
@@ -51,12 +82,39 @@ export interface KnowledgeItem {
   addedAt: ISODate;
 }
 
+/** Reference material or a script that ships with a skill. */
+export interface SkillFile {
+  name: string;
+  sizeBytes: number;
+}
+
+/** `global`: in the workspace library, available to every agent. `agent`: one agent only. */
+export type SkillScope = 'global' | 'agent';
+
+/** `built-in` skills ship with Koda and are read-only; `custom` ones are written by the team. */
+export type SkillSource = 'built-in' | 'custom';
+
+/**
+ * A reusable capability an agent loads when its description matches the work at hand:
+ * a trigger description, markdown instructions and optional files and tools.
+ */
 export interface Skill {
   id: ID;
+  /** Slug, unique among the skills one agent can see (e.g. `release-notes`). */
   name: string;
+  title: string;
+  /** When to use it, in one or two sentences. The agent reads this to decide. */
   description: string;
-  enabled: boolean;
-  source: 'built-in' | 'library' | 'agent';
+  /** Markdown body the agent follows once the skill is loaded. */
+  instructions: string;
+  files: SkillFile[];
+  /** Integration ids the skill needs (`github`, `slack`…). */
+  tools: ID[];
+  scope: SkillScope;
+  /** Owner when `scope` is `agent`. */
+  agentId?: ID;
+  source: SkillSource;
+  updatedAt: ISODate;
 }
 
 export type RoutineTrigger =
@@ -75,13 +133,108 @@ export interface Routine {
   nextRunAt?: ISODate;
 }
 
+/** What an artifact is, which decides how it is previewed. */
+export type ArtifactType =
+  | 'sheet' // xlsx, Google Sheets, csv
+  | 'pdf'
+  | 'image'
+  | 'document' // docx, Google Docs
+  | 'markdown'
+  | 'slides' // pptx, Google Slides
+  | 'code'
+  | 'page' // a web page (html)
+  | 'chart';
+
+/** Whose file format it is: Microsoft Office, Google Workspace, or a plain/open format. */
+export type ArtifactSource = 'microsoft' | 'google' | 'plain';
+
+/** Where an artifact came from. */
+export interface ArtifactOrigin {
+  kind: 'conversation' | 'task';
+  /** Conversation id or task id. */
+  id: ID;
+  /** Human label, e.g. "#launch" or "KODA-44". */
+  label: string;
+}
+
 export interface Artifact {
   id: ID;
+  /** File name shown to the user. */
   title: string;
+  /**
+   * Coarse kind, kept for older callers (chat cards). New code reads `type`, which is precise
+   * (pdf, markdown and chart fold into document / document / image here).
+   */
   kind: 'document' | 'page' | 'code' | 'image' | 'sheet' | 'slides';
+  type: ArtifactType;
+  source: ArtifactSource;
+  /** File extension without the dot (`xlsx`, `gsheet`, `md`, `ts`…). */
+  extension: string;
   summary: string;
+  createdAt: ISODate;
   updatedAt: ISODate;
-  sizeBytes?: number;
+  sizeBytes: number;
+  /** The agent that produced it. */
+  agentId: ID;
+  origin?: ArtifactOrigin;
+  /** Path inside the agent's output folder, e.g. `~/Koda/agents/nova/launch-plan.docx`. */
+  path: string;
+  /** Images: has an alpha channel (previewed on a checkerboard). */
+  transparent?: boolean;
+}
+
+/** Preview data for one artifact, by type (mock content in this phase). */
+export type ArtifactContent =
+  | { type: 'sheet'; sheets: ArtifactSheet[] }
+  | { type: 'pdf'; pages: ArtifactDocBlock[][] }
+  | { type: 'document'; pages: ArtifactDocBlock[][] }
+  | { type: 'markdown'; markdown: string }
+  | { type: 'image'; width: number; height: number; transparent: boolean; hue: number }
+  | { type: 'slides'; slides: { title: string; bullets: string[] }[] }
+  | { type: 'code'; language: string; code: string }
+  | { type: 'page'; url: string; title: string; blocks: ArtifactDocBlock[] }
+  | { type: 'chart'; labels: string[]; series: { name: string; values: number[] }[] };
+
+export interface ArtifactSheet {
+  name: string;
+  /** Header row first. Numbers stay numbers so they can be formatted. */
+  rows: (string | number | null)[][];
+  /** Per-column number format, by column index. */
+  formats?: Record<number, 'currency' | 'percent' | 'integer'>;
+}
+
+export type ArtifactDocBlock =
+  | { kind: 'h1' | 'h2' | 'p'; text: string }
+  | { kind: 'list'; items: string[]; ordered?: boolean }
+  | { kind: 'table'; rows: string[][] };
+
+/** Disk use of one agent, by category, in bytes. */
+export interface StorageBreakdown {
+  artifacts: number;
+  memory: number;
+  knowledge: number;
+  cache: number;
+}
+
+/** A folder, besides the output folder, the agent may use. */
+export interface AllowedDirectory {
+  path: string;
+  access: 'read' | 'write';
+}
+
+export interface AgentStorage {
+  /** Sum of the breakdown. */
+  usedBytes: number;
+  /** `null` = unlimited. */
+  limitBytes: number | null;
+  breakdown: StorageBreakdown;
+  /** Folder the agent writes its outputs to. */
+  outputDir: string;
+  /** Only write inside the output folder (and the extra folders with write access). */
+  restrictToOutputDir: boolean;
+  extraDirs: AllowedDirectory[];
+  /** When the cache was last cleared. */
+  lastCleanedAt?: ISODate;
 }
 
 export interface AgentToolGrant {
@@ -125,9 +278,13 @@ export interface Agent {
   memory: MemoryEntry[];
   knowledge: KnowledgeItem[];
   tools: AgentToolGrant[];
+  /** This agent's own skills (`scope: 'agent'`). Library skills come from `services.skills`. */
   skills: Skill[];
+  /** Library skills (global or built-in) this agent has switched off. */
+  disabledSkills: ID[];
   routines: Routine[];
   artifacts: Artifact[];
+  storage: AgentStorage;
   permissions: AgentPermissions;
   recentActivity: AgentActivity[];
   /** 0–1 share of the context window in use. */
@@ -155,5 +312,6 @@ export interface AgentTemplate {
   description: string;
   category: 'engineering' | 'research' | 'product' | 'design' | 'operations' | 'personal';
   mascot: MascotSpec;
+  /** Skill names: library skills stay on; unknown names become the new agent's own skills. */
   skills: string[];
 }

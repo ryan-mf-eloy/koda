@@ -8,15 +8,24 @@ export interface ToolGrantRowProps {
   grant: AgentToolGrant;
   onChange: (grant: AgentToolGrant) => void;
   name?: string;
+  /** BrandIcon key; defaults to the integration id. */
+  brand?: string;
   account?: string;
   /** Integration needs reconnecting. */
   warning?: string;
 }
 
 /** Brand glyph, name/account, access segmented control and the "Ask before acting" switch. */
-export function ToolGrantRow({ grant, onChange, name, account, warning }: ToolGrantRowProps) {
+export function ToolGrantRow({
+  grant,
+  onChange,
+  name,
+  brand,
+  account,
+  warning,
+}: ToolGrantRowProps) {
   const { t } = useTranslation('agents');
-  const label = name ?? brandLabel(grant.integrationId);
+  const label = name ?? brandLabel(brand ?? grant.integrationId);
   const off = grant.access === 'off';
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
@@ -27,7 +36,7 @@ export function ToolGrantRow({ grant, onChange, name, account, warning }: ToolGr
             off ? 'text-fg-muted' : 'text-fg',
           )}
         >
-          <BrandIcon brand={grant.integrationId} size={16} label={null} />
+          <BrandIcon brand={brand ?? grant.integrationId} size={16} label={null} />
         </span>
         <span className="flex min-w-0 flex-col">
           <span className={cn('truncate text-sm', off && 'text-fg-muted')}>{label}</span>

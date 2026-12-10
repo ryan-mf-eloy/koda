@@ -1,0 +1,59 @@
+import { render, waitFor } from '@testing-library/react';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Artifact, ArtifactType } from '@/domain';
+import { services } from '@/services';
+import { initI18n } from '@/shared/i18n';
+import { ArtifactThumbnail } from './ArtifactThumbnail';
+
+initI18n({}, 'en');
+
+let all: Artifact[] = [];
+const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+
+beforeAll(async () => {
+  rect.mockReturnValue({ width: 240, height: 180 } as DOMRect);
+  all = (await services.agents.list()).flatMap((agent) => agent.artifacts);
+});
+afterAll(() => rect.mockRestore());
+
+const first = (type: ArtifactType, transparent = false) =>
+  all.find((item) => item.type === type && Boolean(item.transparent) === transparent)!;
+
+/** Text the miniature must show: the file's own content, not placeholder bars. */
+const expected: [ArtifactType, (container: HTMLElement) => void][] = [
+  ['document', (c) => expect(c).toHaveTextContent('Launch plan')],
+  ['pdf', (c) => expect(c).toHaveTextContent('Merge freeze')],
+  ['sheet', (c) => expect(c).toHaveTextContent('Agent')],
+  ['slides', (c) => expect(c).toHaveTextContent('Launch status')],
+  ['chart', (c) => expect(c).toHaveTextContent('Nova')],
+  ['code', (c) => expect(c).toHaveTextContent('import')],
+  ['markdown', (c) => expect(c.querySelector('h1')).not.toBeNull()],
+  ['page', (c) => expect(c).toHaveTextContent('Welcome to Acme')],
+  ['image', (c) => expect(c.querySelector('svg')).not.toBeNull()],
+];
+
+describe('ArtifactThumbnail', () => {
+  it.each(expected)('draws a miniature of the real %s content', async (type, check) => {
+    const artifact = first(type);
+    const { container } = render(<ArtifactThumbnail artifact={artifact} />);
+    const tile = container.firstElementChild as HTMLElement;
+    expect(tile).toHaveAttribute('aria-hidden', 'true');
+    expect(tile).toHaveAttribute('data-artifact-type', type);
+    await waitFor(() => check(tile));
+    expect(tile.querySelector('button, a, input:not([disabled]), [tabindex]')).toBeNull();
+  });
+
+  it('shows the cut-out image on a checkerboard', async () => {
+    const { container } = render(<ArtifactThumbnail artifact={first('image', true)} />);
+    await waitFor(() => expect(container.querySelector('ellipse')).not.toBeNull());
+  });
+
+  it('falls back to the type glyph when there is no preview', async () => {
+    const spy = vi.spyOn(services.agents, 'artifactContent').mockResolvedValue(undefined);
+    const artifact = { ...first('document'), id: 'missing', updatedAt: '2026-01-01T00:00:00Z' };
+    const { container } = render(<ArtifactThumbnail artifact={artifact} size="row" />);
+    await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
+    expect(container).not.toHaveTextContent('Launch plan');
+    spy.mockRestore();
+  });
+});

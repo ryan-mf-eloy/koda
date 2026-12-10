@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentMood } from '@/domain';
-import { BrandIcon } from '@/design-system/brands';
+import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { Mascot, mascotPalette } from '@/design-system/mascots';
 import { TypingDots } from '@/design-system/motion';
 import type { CreationForm, CreationStep } from '../lib/creation';
@@ -69,9 +69,16 @@ export function CreatePreview({ form, step, generating }: CreatePreviewProps) {
             </div>
           </div>
           {tools.length > 0 ? (
-            <div className="flex items-center justify-center gap-1.5 text-fg-muted">
+            <div className="flex items-center justify-center gap-1.5 text-xs text-fg-muted">
+              <span className="mr-0.5">{t('home.tools')}</span>
               {tools.map((tool) => (
-                <BrandIcon key={tool.integrationId} brand={tool.integrationId} size={14} />
+                <span
+                  key={tool.integrationId}
+                  role="img"
+                  aria-label={brandLabel(tool.integrationId)}
+                >
+                  <BrandIcon brand={tool.integrationId} size={14} />
+                </span>
               ))}
             </div>
           ) : null}

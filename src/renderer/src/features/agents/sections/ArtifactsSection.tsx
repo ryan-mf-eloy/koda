@@ -1,154 +1,170 @@
-import { Download, LayoutGrid, List, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
-import type { Artifact } from '@/domain';
-import {
-  EmptyState,
-  IconButton,
-  SegmentedControl,
-  Timestamp,
-  toast,
-} from '@/design-system/primitives';
+import type { Artifact, ArtifactType } from '@/domain';
+import { EmptyState, toast } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
 import { cn } from '@/shared/lib/cn';
-import { formatBytes } from '@/shared/lib/format';
+import { ArtifactRow } from '../artifacts/ArtifactRow';
+import { ArtifactsToolbar, type ArtifactView } from '../artifacts/ArtifactsToolbar';
+import { ArtifactTile } from '../artifacts/ArtifactTile';
+import { NewArtifactMenu } from '../artifacts/NewArtifactMenu';
+import { useDeleteArtifacts } from '../artifacts/use-delete-artifacts';
+import { ArtifactViewer } from '../artifacts/viewer/ArtifactViewer';
+import {
+  neighbour,
+  presentTypes,
+  queryArtifacts,
+  totalSize,
+  type ArtifactSort,
+} from '../lib/artifacts';
 import { useDraft } from '../store/draft-context';
-import { ArtifactKindIcon } from '../common/ArtifactKindIcon';
-import { ArtifactDrawer } from './ArtifactDrawer';
+import { useApplyNow } from '../store/use-apply-now';
 import { SectionFrame } from './SectionFrame';
 
 export function ArtifactsSection() {
   const { t } = useTranslation('agents');
   const draft = useDraft((state) => state.draft);
-  const set = useDraft((state) => state.set);
-  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const apply = useApplyNow();
+  const [view, setView] = useState<ArtifactView>('grid');
+  const [search, setSearch] = useState('');
+  const [type, setType] = useState<ArtifactType | 'all'>('all');
+  const [sort, setSort] = useState<ArtifactSort>('updated');
+  const [selected, setSelected] = useState<string[]>([]);
   const [params, setParams] = useSearchParams();
   const openId = params.get('artifact');
-  const open = draft.artifacts.find((artifact) => artifact.id === openId) ?? null;
-  const setOpen = (artifact: Artifact | null) =>
+
+  const visible = useMemo(
+    () => queryArtifacts(draft.artifacts, { search, type, sort }),
+    [draft.artifacts, search, type, sort],
+  );
+  const chosen = visible.filter((item) => selected.includes(item.id));
+
+  const setOpenId = (id: string | null) =>
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        if (artifact) next.set('artifact', artifact.id);
+        if (id) next.set('artifact', id);
         else next.delete('artifact');
         return next;
       },
       { replace: true },
     );
 
-  const download = (artifact: Artifact) =>
-    toast({ tone: 'success', title: t('artifacts.downloaded', { name: artifact.title }) });
-  const remove = (artifact: Artifact) =>
-    set(
-      'artifacts',
-      draft.artifacts.filter((item) => item.id !== artifact.id),
-    );
+  const remove = useDeleteArtifacts(apply, (ids) => {
+    setSelected((current) => current.filter((id) => !ids.includes(id)));
+    if (openId && ids.includes(openId)) {
+      const rest = visible.filter((item) => !ids.includes(item.id));
+      const next = neighbour([...rest, ...visible.filter((item) => item.id === openId)], openId, 1);
+      setOpenId(next && next.id !== openId ? next.id : null);
+    }
+  });
+
+  const actions = {
+    onOpen: (artifact: Artifact) => setOpenId(artifact.id),
+    onDownload: (artifact: Artifact) =>
+      toast({ tone: 'success', title: t('artifacts.downloaded', { name: artifact.title }) }),
+    onReveal: (artifact: Artifact) =>
+      toast({ title: t('artifacts.revealed'), description: artifact.path }),
+    onDelete: remove.request,
+    onRename: (artifact: Artifact, title: string) =>
+      apply((agent) => ({
+        ...agent,
+        artifacts: agent.artifacts.map((item) =>
+          item.id === artifact.id ? { ...item, title } : item,
+        ),
+      })),
+  };
+  const toggle = (id: string, on: boolean) =>
+    setSelected((current) => (on ? [...current, id] : current.filter((other) => other !== id)));
 
   return (
     <SectionFrame
       section="artifacts"
       actions={
-        <SegmentedControl
-          size="sm"
-          value={view}
-          onValueChange={setView}
-          aria-label={t('artifacts.view')}
-          options={[
-            {
-              value: 'grid',
-              label: (
-                <LayoutGrid
-                  strokeWidth={1.75}
-                  className="size-3.5"
-                  aria-label={t('artifacts.grid')}
-                />
-              ),
-            },
-            {
-              value: 'list',
-              label: (
-                <List strokeWidth={1.75} className="size-3.5" aria-label={t('artifacts.list')} />
-              ),
-            },
-          ]}
+        <NewArtifactMenu
+          agentName={draft.name}
+          onCreate={(kind) =>
+            toast({
+              tone: 'success',
+              title: t(`artifacts.create.asked.${kind}`, { name: draft.name }),
+              description: t('artifacts.create.askedHint'),
+            })
+          }
         />
       }
     >
       {draft.artifacts.length === 0 ? (
         <EmptyState
-          icon={<Mascot spec={draft.mascot} mood="idle" size="xl" />}
+          icon={<Mascot spec={draft.mascot} mood="sleeping" size="xl" />}
           title={t('artifacts.emptyTitle')}
           description={t('artifacts.emptyHint', { name: draft.name })}
         />
       ) : (
-        <ul
-          className={cn(
-            view === 'grid'
-              ? 'grid grid-cols-1 gap-3 sm:grid-cols-2'
-              : 'divide-y divide-line rounded-lg border border-line bg-surface',
-          )}
-        >
-          {draft.artifacts.map((artifact) => (
-            <li
-              key={artifact.id}
+        <div className="flex flex-col gap-4">
+          <ArtifactsToolbar
+            search={search}
+            onSearchChange={setSearch}
+            type={type}
+            types={presentTypes(draft.artifacts)}
+            onTypeChange={setType}
+            sort={sort}
+            onSortChange={setSort}
+            view={view}
+            onViewChange={setView}
+            selectedCount={chosen.length}
+            selectedBytes={totalSize(chosen)}
+            visibleCount={visible.length}
+            onSelectAll={(all) => setSelected(all ? visible.map((item) => item.id) : [])}
+            onDeleteSelected={() => remove.request(chosen)}
+          />
+          {visible.length === 0 ? (
+            <p className="py-10 text-center text-sm text-fg-muted">{t('artifacts.noMatch')}</p>
+          ) : (
+            <ul
+              aria-label={t('sections.artifacts')}
               className={cn(
-                'group relative flex gap-3',
                 view === 'grid'
-                  ? 'flex-col rounded-lg border border-line bg-surface p-4 hover:border-line-strong'
-                  : 'items-center px-3 py-2.5',
+                  ? 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-5 gap-y-7'
+                  : 'divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface',
               )}
             >
-              <button
-                type="button"
-                onClick={() => setOpen(artifact)}
-                className={cn(
-                  'flex min-w-0 flex-1 gap-3 rounded-md text-left outline-none focus-visible:outline-2 focus-visible:outline-ring',
-                  view === 'grid' ? 'flex-col' : 'items-center',
-                )}
-              >
-                <ArtifactKindIcon kind={artifact.kind} size={view === 'grid' ? 'md' : 'sm'} />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate text-sm font-medium">{artifact.title}</span>
-                  <span
-                    className={cn(
-                      'text-xs text-fg-muted',
-                      view === 'grid' ? 'line-clamp-2' : 'truncate',
-                    )}
-                  >
-                    {artifact.summary}
-                  </span>
-                </span>
-              </button>
-              <div
-                className={cn(
-                  'flex items-center gap-2 text-xs text-fg-muted tabular',
-                  view === 'grid' && 'border-t border-line pt-2',
-                )}
-              >
-                <Timestamp date={artifact.updatedAt} />
-                {artifact.sizeBytes ? <span>· {formatBytes(artifact.sizeBytes)}</span> : null}
-                <span className="flex-1" />
-                <IconButton
-                  size="sm"
-                  label={t('common:actions.download')}
-                  onClick={() => download(artifact)}
-                >
-                  <Download strokeWidth={1.75} />
-                </IconButton>
-                <IconButton
-                  size="sm"
-                  label={t('common:actions.delete')}
-                  onClick={() => remove(artifact)}
-                >
-                  <Trash2 strokeWidth={1.75} />
-                </IconButton>
-              </div>
-            </li>
-          ))}
-        </ul>
+              {visible.map((artifact) =>
+                view === 'grid' ? (
+                  <ArtifactTile
+                    key={artifact.id}
+                    artifact={artifact}
+                    selected={selected.includes(artifact.id)}
+                    selecting={chosen.length > 0}
+                    onSelectedChange={(on) => toggle(artifact.id, on)}
+                    {...actions}
+                  />
+                ) : (
+                  <ArtifactRow
+                    key={artifact.id}
+                    artifact={artifact}
+                    selected={selected.includes(artifact.id)}
+                    onSelectedChange={(on) => toggle(artifact.id, on)}
+                    {...actions}
+                  />
+                ),
+              )}
+            </ul>
+          )}
+        </div>
       )}
-      <ArtifactDrawer artifact={open} onClose={() => setOpen(null)} onDownload={download} />
+      <ArtifactViewer
+        artifacts={visible}
+        openId={openId}
+        onOpenIdChange={setOpenId}
+        mascot={draft.mascot}
+        agentName={draft.name}
+        onDownload={actions.onDownload}
+        onReveal={actions.onReveal}
+        onRename={actions.onRename}
+        onDelete={actions.onDelete}
+      />
+      {remove.dialog}
     </SectionFrame>
   );
 }

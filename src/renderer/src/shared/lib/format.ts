@@ -1,4 +1,5 @@
 /** Locale-aware formatters. Keep every number/date shown in the UI going through here. */
+import { i18n } from '@/shared/i18n';
 
 /** 950 → "950", 1799 → "1.8k" ("1,8k" in pt-BR), 2_400_000 → "2.4M". */
 export function formatTokens(value: number, locale = 'en'): string {
@@ -12,7 +13,19 @@ export function formatCost(usd: number, locale = 'en'): string {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: 2,
-    maximumFractionDigits: usd > 0 && usd < 1 ? 3 : 2,
+    // Two decimals everywhere so columns line up; a third only for sub-cent amounts.
+    maximumFractionDigits: usd > 0 && usd < 0.01 ? 3 : 2,
+  }).format(usd);
+}
+
+/** Axis labels for money: whole amounts drop the cents ("$50"), the rest keep two ("$0.50"). */
+export function formatCostTick(usd: number, locale = 'en'): string {
+  const digits = Number.isInteger(usd) ? 0 : 2;
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   }).format(usd);
 }
 
@@ -32,13 +45,26 @@ export function formatDuration(totalSeconds: number): string {
   return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
 }
 
-/** Compact relative time for lists: "now", "6m", "3h", "2d", then a short date. */
+/**
+ * Compact relative time for lists: "now", "6m", "3h", "2d", then a short date. Portuguese spells
+ * it "há 6 min", "há 3 h", "há 2 d", because a bare "15h" reads as a time of day there.
+ */
 export function formatRelative(iso: string, now: Date = new Date(), locale = 'en'): string {
   const seconds = (now.getTime() - new Date(iso).getTime()) / 1000;
-  if (seconds < 45) return locale.startsWith('pt') ? 'agora' : 'now';
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
-  if (seconds < 86_400) return `${Math.round(seconds / 3600)}h`;
-  if (seconds < 7 * 86_400) return `${Math.round(seconds / 86_400)}d`;
+  const pt = locale.startsWith('pt');
+  if (seconds < 45) return pt ? 'agora' : 'now';
+  if (seconds < 3600) {
+    const minutes = Math.round(seconds / 60);
+    return pt ? `há ${minutes} min` : `${minutes}m`;
+  }
+  if (seconds < 86_400) {
+    const hours = Math.round(seconds / 3600);
+    return pt ? `há ${hours} h` : `${hours}h`;
+  }
+  if (seconds < 7 * 86_400) {
+    const days = Math.round(seconds / 86_400);
+    return pt ? `há ${days} d` : `${days}d`;
+  }
   return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(new Date(iso));
 }
 
@@ -48,10 +74,10 @@ export function formatTime(iso: string, locale = 'en'): string {
   );
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${trim(bytes / 1024 ** 3)} GB`;
-  if (bytes >= 1024 ** 2) return `${trim(bytes / 1024 ** 2)} MB`;
-  if (bytes >= 1024) return `${trim(bytes / 1024)} KB`;
+export function formatBytes(bytes: number, locale: string = i18n.language ?? 'en'): string {
+  if (bytes >= 1024 ** 3) return `${compact(bytes / 1024 ** 3, locale)} GB`;
+  if (bytes >= 1024 ** 2) return `${compact(bytes / 1024 ** 2, locale)} MB`;
+  if (bytes >= 1024) return `${compact(bytes / 1024, locale)} KB`;
   return `${bytes} B`;
 }
 
@@ -61,8 +87,4 @@ function compact(value: number, locale: string): string {
     maximumFractionDigits: value >= 100 ? 0 : 1,
     useGrouping: false,
   }).format(value);
-}
-
-function trim(value: number): string {
-  return value >= 100 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/, '');
 }

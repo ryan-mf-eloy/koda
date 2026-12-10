@@ -8,12 +8,6 @@
     "models": "Modelos",
     "defaults": "Padrões"
   },
-  "status": {
-    "connected": "Conectado",
-    "error": "Erro",
-    "disconnected": "Não conectado",
-    "local": "Local"
-  },
   "tier": {
     "flagship": "Topo de linha",
     "balanced": "Equilibrado",
@@ -26,15 +20,13 @@
     "reasoning": "Raciocínio",
     "audio": "Áudio",
     "code": "Código",
-    "fast": "Rápido",
-    "missing": "Sem {{name}}"
+    "fast": "Rápido"
   },
   "list": {
     "active": "Conectados",
     "available": "Disponíveis",
-    "models_one": "{{count}} modelo",
-    "models_other": "{{count}} modelos",
-    "models_zero": "{{count}} modelos"
+    "modelsOn_one": "{{count}} modelo ativo",
+    "modelsOn_other": "{{count}} modelos ativos"
   },
   "connection": {
     "title": "Conexão",
@@ -74,22 +66,11 @@
     "count_one": "{{count}} modelo",
     "count_other": "{{count}} modelos",
     "count_zero": "{{count}} modelos",
-    "columns": {
-      "enabled": "Ativo",
-      "name": "Modelo",
-      "provider": "Provedor",
-      "tier": "Categoria",
-      "context": "Contexto",
-      "price": "Entrada / saída por MTok",
-      "capabilities": "Recursos"
-    },
     "filters": {
       "provider": "Provedor",
       "allProviders": "Todos os provedores",
       "capability": "Recurso",
-      "anyCapability": "Qualquer recurso",
-      "tier": "Categoria",
-      "anyTier": "Qualquer categoria"
+      "anyCapability": "Qualquer recurso"
     },
     "sort": {
       "label": "Ordenar por",
@@ -99,6 +80,13 @@
       "context": "Ordenar: Contexto",
       "asc": "Crescente",
       "desc": "Decrescente"
+    },
+    "meta": "contexto de {{context}}",
+    "unusable": "Conecte {{name}} para ativar os modelos.",
+    "noMatchHint": "Tente outra busca ou limpe os filtros.",
+    "groupStatus": {
+      "error": "chave recusada",
+      "disconnected": "não conectado"
     }
   },
   "notConnected": {
@@ -120,7 +108,8 @@
     "more": "Mais ações para {{name}}",
     "remove": "Remover provedor",
     "removeTitle": "Remover {{name}}?",
-    "removeDescription": "Os modelos dele são desativados e os agentes que os usam passam para o modelo reserva. Você pode conectar de novo quando quiser."
+    "removeDescription": "Os modelos dele são desativados e os agentes que os usam passam para o modelo reserva. Você pode conectar de novo quando quiser.",
+    "back": "Todos os provedores"
   },
   "drawer": {
     "enabled": "Ativo",
@@ -167,7 +156,9 @@
     "fallback": "Modelo reserva quando um limite é atingido",
     "fallbackHint": "O trabalho continua neste modelo até o limite renovar.",
     "effort": "Esforço de raciocínio padrão",
-    "effortHint": "Mais esforço pensa por mais tempo e custa mais."
+    "effortHint": "Mais esforço pensa por mais tempo e custa mais.",
+    "behaviour": "Quando algo dá errado",
+    "fallbackModel": "Modelo reserva"
   },
   "add": {
     "title": "Adicionar provedor",
@@ -211,5 +202,31 @@
     "5h": "5h",
     "week": "Semanal",
     "opus-week": "Opus semanal"
+  },
+  "line": {
+    "plan": "Plano {{plan}} · conectado",
+    "subscription": "Conectado com sua assinatura",
+    "apiKey": "Chave de API {{key}}",
+    "local": "Local · {{url}}",
+    "error": "A chave de API foi recusada",
+    "notConnected": "Não conectado"
+  },
+  "row": {
+    "connect": "Conectar"
+  },
+  "unavailable": {
+    "off": "Desativado · {{name}}",
+    "notConnected": "{{name}} não está conectado",
+    "error": "A chave do {{name}} foi recusada"
+  },
+  "providerDescriptions": {
+    "anthropic": "Modelos Claude para raciocínio, código e agentes de longa duração.",
+    "openai": "Modelos GPT e Codex para agentes de código.",
+    "xai": "Modelos Grok com conhecimento em tempo real.",
+    "google": "Modelos Gemini com contexto amplo e entrada multimodal.",
+    "openrouter": "Uma chave para centenas de modelos de vários provedores.",
+    "ollama": "Rode modelos abertos localmente. Nada sai da sua máquina.",
+    "mistral": "Modelos europeus fortes em vários idiomas e em código.",
+    "deepseek": "Modelos de raciocínio com preço muito baixo por token."
   }
 }

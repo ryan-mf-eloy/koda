@@ -17,21 +17,22 @@
       "pixel": "Configure Pixel",
       "sage": "Configure Sage",
       "bolt": "Configure Bolt"
-    }
+    },
+    "skills": "Open skills",
+    "newSkill": "New skill"
   },
   "list": {
     "tabsLabel": "Agents views",
     "yours": "Your agents",
     "templates": "Templates",
     "paused": "Paused",
-    "context": "Context window {{value}} full",
-    "contextLabel": "Context usage",
     "working_one": "{{count}} task running",
     "working_other": "{{count}} tasks running",
     "working_zero": "{{count}} tasks running",
     "emptyTitle": "No agents yet",
     "emptyHint": "Agents are teammates with their own skills, tools and memory.",
-    "emptyAction": "Create your first agent"
+    "emptyAction": "Create your first agent",
+    "chatWith": "Chat with {{name}}"
   },
   "team": {
     "title": "Team at a glance",
@@ -55,7 +56,9 @@
       "personal": "Personal"
     },
     "addNamed": "Add {{name}}",
-    "noSkills": "No skills — you choose everything."
+    "noSkills": "No skills — you choose everything.",
+    "skills_one": "Skill: {{list}}",
+    "skills_other": "{{count}} skills: {{list}}"
   },
   "create": {
     "title": "New agent",
@@ -132,7 +135,9 @@
       "noSkills": "No skills",
       "knowledge_one": "{{count}} knowledge source",
       "knowledge_other": "{{count}} knowledge sources",
-      "knowledge_zero": "{{count}} knowledge sources"
+      "knowledge_zero": "{{count}} knowledge sources",
+      "skills_one": "{{count}} skill: {{list}}",
+      "skills_other": "{{count}} skills: {{list}}"
     },
     "errors": {
       "promptShort": "Describe the job in at least a short sentence, or pick a template.",
@@ -175,6 +180,7 @@
     "skills": "Skills",
     "routines": "Routines",
     "artifacts": "Artifacts",
+    "storage": "Storage",
     "permissions": "Permissions",
     "danger": "Danger zone"
   },
@@ -186,9 +192,10 @@
     "memory": "Things the agent remembers between conversations.",
     "knowledge": "Files, links and repositories the agent can search.",
     "tools": "Apps the agent can read from or act in.",
-    "skills": "Reusable abilities the agent can call on.",
+    "skills": "Library skills it may use, and the ones only it has.",
     "routines": "Instructions the agent runs on a schedule or when something happens.",
     "artifacts": "Documents, code and assets the agent has produced.",
+    "storage": "Disk space the agent uses and the folders it may write to.",
     "permissions": "What the agent may do without asking you first.",
     "danger": "Irreversible actions. Take a breath first."
   },
@@ -201,6 +208,7 @@
       "settings": "Settings"
     },
     "missing": "Agent not found",
+    "context": "Context",
     "work": "Work",
     "groups": {
       "needs-you": "Needs you",
@@ -255,12 +263,9 @@
     "descriptionPlaceholder": "Breaks big asks into tasks and keeps you posted.",
     "descriptionHint": "One sentence. Shown on cards and when someone mentions the agent.",
     "look": "Look",
-    "shape": "Shape",
-    "color": "Color",
-    "eyes": "Eyes",
-    "shuffle": "Shuffle",
     "moodPreview": "Preview a mood",
-    "moodPreviewHint": "Preview only. The real mood follows what the agent is doing."
+    "moodPreviewHint": "Preview only. The real mood follows what the agent is doing.",
+    "surprise": "Surprise me"
   },
   "instructions": {
     "title": "Instructions",
@@ -426,23 +431,171 @@
     },
     "toolCount_one": "{{count}} tool",
     "toolCount_other": "{{count}} tools",
-    "toolCount_zero": "{{count}} tools"
+    "toolCount_zero": "{{count}} tools",
+    "accounts_one": "{{count}} account",
+    "accounts_other": "{{count}} accounts"
   },
   "skills": {
-    "browse": "Browse library",
-    "new": "New skill",
-    "newDescription": "Describe when the agent should use this skill.",
-    "libraryToast": "The skill library opens in a later version",
-    "enabledCount_one": "{{count}} of {{total}} enabled",
-    "enabledCount_other": "{{count}} of {{total}} enabled",
-    "enabledCount_zero": "{{count}} of {{total}} enabled",
-    "source": {
-      "built-in": "Built-in",
-      "library": "Library",
-      "agent": "Agent-made"
+    "title": "Skills",
+    "description": "Reusable abilities agents load when they need them",
+    "loading": "Opening the skill library…",
+    "hero": {
+      "title": "Teach your agents once",
+      "description": "Global skills work for every agent. Agent skills belong to one."
     },
-    "emptyTitle": "No skills yet",
-    "emptyHint": "Add skills to teach {{name}} repeatable ways of working."
+    "search": "Search skills",
+    "searchAgent": "Search this agent's skills",
+    "new": "New skill",
+    "open": "Open",
+    "openLibrary": "Skill library",
+    "filters": {
+      "label": "Filter skills",
+      "all": "All",
+      "global": "Global",
+      "agents": "By agent",
+      "built-in": "Built-in"
+    },
+    "sections": {
+      "global": "Global",
+      "built-in": "Built-in"
+    },
+    "scope": {
+      "global": "Every agent",
+      "agent": "One agent"
+    },
+    "meta": {
+      "global": "Global",
+      "builtIn": "Built-in",
+      "everyone": "used by every agent",
+      "usedBy_one": "used by {{count}} agent",
+      "usedBy_other": "used by {{count}} agents",
+      "usedBy_zero": "switched off everywhere",
+      "only": "Only {{name}}"
+    },
+    "noResults": {
+      "title": "No skill matches “{{query}}”",
+      "description": "Write it once and every agent can use it."
+    },
+    "emptyFilter": {
+      "title": "Nothing here yet",
+      "description": "Skills you create show up in this list."
+    },
+    "panel": {
+      "library": "Library",
+      "builtIn_one": "{{count}} built-in",
+      "builtIn_other": "{{count}} built-in",
+      "builtIn_zero": "none built-in",
+      "agentSkills": "Agent skills",
+      "acrossAgents_one": "across {{count}} agent",
+      "acrossAgents_other": "across {{count}} agents",
+      "acrossAgents_zero": "none yet",
+      "howTitle": "How agents use skills",
+      "how": {
+        "read": "Every agent reads the “When to use” line of each skill it has.",
+        "load": "When the work matches, it loads that skill's instructions and files.",
+        "follow": "It follows them and uses the tools the skill needs, with your permissions."
+      },
+      "recent": "Recently edited"
+    },
+    "groups": {
+      "own": "{{name}}'s own skills",
+      "library": "From the library"
+    },
+    "enabledCount_one": "{{count}} of {{total}} on",
+    "enabledCount_other": "{{count}} of {{total}} on",
+    "enabledCount_zero": "{{count}} of {{total}} on",
+    "toggleLabel": "Use {{title}} for {{name}}",
+    "emptyTitle": "{{name}} has no skills of its own",
+    "emptyHint": "Write one for a job only this agent does.",
+    "createHint": "Library skills are on for every new agent. Switch off the ones it will never need.",
+    "removeOwn": "Remove {{title}}",
+    "templateDescription": "Use when the work calls for {{title}}. Describe the situations in your own words.",
+    "copyTitle": "{{title}} (copy)",
+    "customTitle": "{{title}} (custom)",
+    "editor": {
+      "newTitle": "New skill",
+      "newHint": "A reusable way of working, loaded when it fits",
+      "more": "More actions",
+      "create": "Create skill",
+      "customise": "Duplicate to customise",
+      "readOnly": "Built-in skills ship with Koda and can't be edited. Duplicate it to make your own version.",
+      "title": "Title",
+      "titlePlaceholder": "Release notes",
+      "name": "Name",
+      "nameHint": "Lowercase letters, numbers and dashes. Agents refer to the skill by this name.",
+      "description": "When to use",
+      "descriptionPlaceholder": "Use when a version is tagged or someone asks what shipped…",
+      "descriptionHint": "Agents read this line to decide whether to load the skill. Start with “Use when…”, name the situations and the result.",
+      "instructions": "Instructions",
+      "instructionsPlaceholder": "# Release notes\n\n1. Collect the pull requests merged since the last tag.\n2. …",
+      "instructionsHint": "Markdown. Loaded only when the skill is used · about {{value}} tokens",
+      "previewEmpty": "Nothing to preview yet.",
+      "scope": "Available to",
+      "scopeGlobalHint": "In the library: every agent can use it, and each agent can switch it off.",
+      "scopeAgentHint": "Only {{name}} can use it.",
+      "agent": "Agent",
+      "pickAgent": "Choose an agent",
+      "searchAgents": "Search agents",
+      "noAgents": "No agents found",
+      "tools": "Tools it needs",
+      "toolsHint": "The agent still needs access to these in its Tools section.",
+      "addTool": "Add tool",
+      "connected": "Connected",
+      "otherApps": "Other apps",
+      "removeTool": "Remove {{name}}",
+      "files": "Files",
+      "optional": "Optional",
+      "dropTitle": "Add reference files or scripts",
+      "dropHint": "Templates, examples, checklists — the agent reads them with the instructions",
+      "removeFile": "Remove {{name}}",
+      "instructionsHintEmpty": "Markdown. Loaded only when the skill is used."
+    },
+    "menu": {
+      "duplicate": "Duplicate",
+      "copyTo": "Copy to an agent",
+      "moveGlobal": "Move to the library",
+      "makeSpecific": "Make specific to",
+      "moveTo": "Move to another agent",
+      "delete": "Delete skill"
+    },
+    "errors": {
+      "titleRequired": "Give the skill a title.",
+      "descriptionShort": "Say when an agent should use it, in a sentence.",
+      "agentRequired": "Choose the agent this skill belongs to.",
+      "name": {
+        "required": "Give the skill a name.",
+        "format": "Use lowercase letters, numbers and single dashes, like release-notes.",
+        "long": "Keep the name under 48 characters.",
+        "taken": "An agent that would see this skill already has one with this name."
+      }
+    },
+    "delete": {
+      "title": "Delete “{{title}}”?",
+      "description_one": "{{list}} loses it. This can't be undone after you leave this page.",
+      "description_other": "{{list}} lose it. This can't be undone after you leave this page.",
+      "description_zero": "No agent uses it right now.",
+      "nobody": "No agent uses it right now.",
+      "more_one": "{{count}} more",
+      "more_other": "{{count}} more",
+      "confirm": "Delete skill"
+    },
+    "discard": {
+      "title": "Discard your changes?",
+      "description": "The edits to this skill haven't been saved.",
+      "keep": "Keep editing"
+    },
+    "toast": {
+      "created": "{{title}} created",
+      "saved": "{{title}} saved",
+      "duplicated": "{{title}} created",
+      "copied": "Copied to {{name}}",
+      "copiedHint": "{{name}} now uses its own copy instead of {{title}}.",
+      "moveTaken": "Another skill is already called {{name}} there",
+      "moveTakenHint": "Rename one of them first.",
+      "movedGlobal": "{{title}} is now in the library",
+      "movedAgent": "{{title}} now belongs to {{name}}",
+      "deleted": "{{title}} deleted"
+    }
   },
   "routines": {
     "new": "New routine",
@@ -529,21 +682,88 @@
     "view": "View",
     "grid": "Grid",
     "list": "List",
-    "kind": "Kind",
-    "kinds": {
-      "document": "Document",
-      "page": "Page",
-      "code": "Code",
-      "image": "Image",
-      "sheet": "Spreadsheet",
-      "slides": "Slides"
-    },
-    "updated": "Updated",
-    "size": "Size",
     "downloaded": "Downloading {{name}}",
-    "previewHint": "Preview opens in the full viewer",
     "emptyTitle": "No artifacts yet",
-    "emptyHint": "Documents, code and assets {{name}} makes will collect here."
+    "emptyHint": "Documents, code and assets {{name}} makes will collect here.",
+    "allTypes": "All types",
+    "filterType": "Filter by type",
+    "search": "Search artifacts",
+    "noMatch": "No artifacts match. Try another type or search.",
+    "bulkLabel": "Selected artifacts",
+    "select": "Select {{name}}",
+    "selectAll": "Select all",
+    "clearSelection": "Clear selection",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "moreFor": "More actions for {{name}}",
+    "reveal": "Reveal in folder",
+    "revealed": "Shown in the folder",
+    "deleteOne": "Delete “{{name}}”?",
+    "deleteMany_one": "Delete {{count}} artifact?",
+    "deleteMany_other": "Delete {{count}} artifacts?",
+    "deleteHint": "The file is removed from the agent's output folder and frees {{size}}. You can undo right after.",
+    "deleted": "Deleted {{name}}",
+    "deletedMany_one": "Deleted {{count}} artifact",
+    "deletedMany_other": "Deleted {{count}} artifacts",
+    "freed": "{{size}} freed",
+    "types": {
+      "document": "Documents",
+      "sheet": "Spreadsheets",
+      "slides": "Presentations",
+      "pdf": "PDFs",
+      "image": "Images",
+      "chart": "Charts",
+      "markdown": "Markdown",
+      "code": "Code",
+      "page": "Web pages"
+    },
+    "sort": {
+      "updated": "Recently updated",
+      "name": "Name",
+      "size": "Size",
+      "type": "Type"
+    },
+    "formats": {
+      "google": {
+        "sheet": "Google Sheets",
+        "document": "Google Docs",
+        "slides": "Google Slides"
+      },
+      "microsoft": {
+        "sheet": "Excel",
+        "document": "Word",
+        "slides": "PowerPoint"
+      }
+    },
+    "downloadFor": "Download {{name}}",
+    "age": {
+      "now": "just now",
+      "minutes_one": "{{count}} min ago",
+      "minutes_other": "{{count}} min ago",
+      "hours_one": "{{count}}h ago",
+      "hours_other": "{{count}}h ago",
+      "days_one": "{{count}}d ago",
+      "days_other": "{{count}}d ago"
+    },
+    "create": {
+      "button": "New",
+      "label": "Ask {{name}} to make",
+      "kinds": {
+        "document": "Document",
+        "slides": "Slides",
+        "sheet": "Spreadsheet",
+        "chart": "Chart",
+        "image": "Image"
+      },
+      "asked": {
+        "document": "Asked {{name}} for a new document",
+        "slides": "Asked {{name}} for a new deck",
+        "sheet": "Asked {{name}} for a new spreadsheet",
+        "chart": "Asked {{name}} for a new chart",
+        "image": "Asked {{name}} for a new image"
+      },
+      "askedHint": "It shows up here when it is ready."
+    }
   },
   "permissions": {
     "mode": "Mode",
@@ -693,5 +913,93 @@
       "role": "Custom",
       "description": "Start from scratch with your own instructions."
     }
+  },
+  "viewer": {
+    "previous": "Previous artifact",
+    "next": "Next artifact",
+    "position": "{{n}} of {{total}}",
+    "updated": "updated {{date}}",
+    "by": "by {{name}}",
+    "loading": "Opening {{name}}…",
+    "unsupportedTitle": "No preview for this file",
+    "unsupportedHint": "Koda can't show {{format}} files yet. Download it to open it in another app.",
+    "openConversation": "Open conversation",
+    "openTask": "Open {{label}}",
+    "newName": "New name",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit",
+    "pages": "Pages",
+    "pageN": "Page {{n}}",
+    "pageOf": "Page {{n}} of {{total}}",
+    "prevPage": "Previous page",
+    "nextPage": "Next page",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
+    "sheets": "Sheets",
+    "sheetGrid": "Sheet {{name}}",
+    "slides": "Slides",
+    "slideN": "Slide {{n}}: {{title}}",
+    "dimensions": "{{width}} × {{height}} px",
+    "transparent": "transparent background",
+    "lines_one": "{{count}} line",
+    "lines_other": "{{count}} lines"
+  },
+  "storage": {
+    "usedOf": "{{used}} of {{limit}}",
+    "usedUnlimited": "{{used}} used · no limit",
+    "manage": "Manage",
+    "ofLimit": "of {{limit}} used ({{percent}})",
+    "noLimitUsed": "used · no limit",
+    "unlimited": "no limit",
+    "barLabel": "{{used}} used of {{limit}}",
+    "status": {
+      "near": "Almost full",
+      "full": "Full"
+    },
+    "nearHint": "{{name}} is close to its limit. Clear the cache, delete old artifacts or raise the limit.",
+    "fullHint": "Storage is full. {{name}} has paused writing outputs and will ask you before saving anything until you free space or raise the limit.",
+    "categories": {
+      "artifacts": "Artifacts",
+      "knowledge": "Knowledge files",
+      "memory": "Memory",
+      "cache": "Cache and logs"
+    },
+    "categoryHints": {
+      "artifacts": "Documents, sheets and media it made",
+      "knowledge": "Indexed files and repositories",
+      "memory": "What it remembers between chats",
+      "cache": "Safe to clear any time"
+    },
+    "lastCleaned": "Cache last cleared {{when}}",
+    "neverCleaned": "Cache never cleared",
+    "clearCache": "Clear cache",
+    "cacheCleared": "Cache cleared, {{size}} freed",
+    "manageArtifacts": "Manage artifacts",
+    "limitTitle": "Limit",
+    "limit": "Limit storage",
+    "limitHint": "When the limit is reached, the agent stops writing outputs and asks you.",
+    "limitSize": "Storage limit",
+    "custom": "Custom",
+    "customValue": "Custom limit",
+    "unit": "Unit",
+    "freeAfter": "{{free}} free with this limit",
+    "overBy": "Already {{over}} over this limit — the agent would stop writing outputs.",
+    "outputDir": "Output folder",
+    "choose": "Choose folder",
+    "recentFolders": "Recent folders",
+    "reveal": "Reveal in folder",
+    "resetDir": "Reset to {{path}}",
+    "restrict": "Only write inside this folder",
+    "restrictHint": "Writing anywhere else needs one of the folders below, or your approval.",
+    "noExtraDirs": "No other folders. Add one to let the agent read or write there.",
+    "extraDirsHint": "Other folders the agent may use.",
+    "addDir": "Add folder",
+    "accessFor": "Access to {{path}}",
+    "access": {
+      "read": "Read only",
+      "write": "Read & write"
+    },
+    "removeDir": "Remove {{path}}"
   }
 }

@@ -28,7 +28,7 @@ export interface ListRowProps {
   ref?: Ref<HTMLDivElement>;
 }
 
-const heights = { sm: 'h-control-md', md: 'h-row', lg: 'min-h-12 py-1.5' } as const;
+const heights = { sm: 'h-control-sm', md: 'h-row', lg: 'min-h-12 py-1.5' } as const;
 
 /** The standard list / navigation row. The whole row is one click target; trailing controls stay separate. */
 export function ListRow({

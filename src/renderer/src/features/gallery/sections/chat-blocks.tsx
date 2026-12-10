@@ -10,30 +10,36 @@ import type { GallerySection } from '../section';
 
 const context = { conversationId: 'dm-rune', agentId: 'rune' };
 
-const allTypes: MessageBlockType[] = [
-  'text',
-  'code',
-  'diff',
-  'images',
-  'audio',
-  'link',
-  'file',
-  'table',
-  'chart',
-  'decision',
-  'form',
-  'task',
-  'pull-request',
-  'ci',
-  'issue',
-  'artifact',
-  'sources',
-  'memory',
-  'error',
-  'work',
-  'worker',
-  'plan',
-];
+// Keyed by type so a new block type fails the typecheck until it is listed here.
+const typeIndex = {
+  text: true,
+  code: true,
+  diff: true,
+  images: true,
+  audio: true,
+  link: true,
+  links: true,
+  cards: true,
+  list: true,
+  stats: true,
+  file: true,
+  table: true,
+  chart: true,
+  decision: true,
+  form: true,
+  task: true,
+  'pull-request': true,
+  ci: true,
+  issue: true,
+  artifact: true,
+  sources: true,
+  memory: true,
+  error: true,
+  work: true,
+  worker: true,
+  plan: true,
+} satisfies Record<MessageBlockType, true>;
+const allTypes = Object.keys(typeIndex) as MessageBlockType[];
 
 const missing: MessageBlock[] = [
   { type: 'task', taskId: 'task-999' },

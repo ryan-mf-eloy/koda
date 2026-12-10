@@ -1,4 +1,4 @@
-import { Copy, MoreHorizontal, Pencil, Play, Trash2 } from 'lucide-react';
+import { Copy, Ellipsis, Pencil, Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -66,7 +66,7 @@ export function AutomationMenu({ automation, showEdit = true, className }: Autom
             size="sm"
             className={className}
           >
-            <MoreHorizontal {...icon} />
+            <Ellipsis {...icon} />
           </IconButton>
         }
       >

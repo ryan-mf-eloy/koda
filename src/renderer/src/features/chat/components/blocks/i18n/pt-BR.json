@@ -49,13 +49,15 @@
       "video": "Vídeo",
       "archive": "Arquivo compactado",
       "sheet": "Planilha",
+      "slides": "Apresentação",
       "code": "Código",
       "doc": "Documento",
       "other": "Arquivo"
     }
   },
   "sources": {
-    "title": "Fontes"
+    "count_one": "{{count}} fonte",
+    "count_other": "{{count}} fontes"
   },
   "memory": {
     "saved": "Salvo na memória",
@@ -170,10 +172,7 @@
       "image": "Imagem",
       "sheet": "Planilha",
       "slides": "Apresentação"
-    },
-    "openAgent": "Abrir {{name}}",
-    "noPreview": "Ainda sem pré-visualização",
-    "noPreviewHint": "As pré-visualizações chegam com o visualizador de arquivos. Peça a {{name}} um resumo ou o texto completo na conversa."
+    }
   },
   "work": {
     "working": "Trabalhando há {{duration}}",
@@ -184,12 +183,54 @@
     "failed_other": "{{count}} falharam"
   },
   "worker": {
-    "started": "Worker <b>{{name}}</b> iniciado",
-    "update": "Novidade do worker <b>{{name}}</b>",
-    "finished": "Worker <b>{{name}}</b> concluiu",
-    "failed": "Worker <b>{{name}}</b> falhou",
-    "open": "Abrir worker {{name}}",
-    "showSummary": "Ver resumo",
-    "hideSummary": "Ocultar resumo"
+    "open": "Abrir subagente {{name}}",
+    "kind": {
+      "started": "Subagente iniciado",
+      "update": "Novidade do subagente",
+      "finished": "Subagente concluído",
+      "failed": "Subagente falhou"
+    },
+    "state": {
+      "started": "Trabalhando",
+      "update": "Novidade",
+      "finished": "Concluído",
+      "failed": "Falhou"
+    }
+  },
+  "links": {
+    "title": "Links",
+    "count_one": "{{count}} link",
+    "count_other": "{{count}} links",
+    "showMore_one": "Mostrar mais {{count}} link",
+    "showMore_other": "Mostrar mais {{count}} links",
+    "showLess": "Mostrar menos"
+  },
+  "cards": {
+    "label": "Cartões",
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} itens",
+    "previous": "Rolar para trás",
+    "next": "Rolar para frente"
+  },
+  "list": {
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} itens",
+    "progress": "{{done}} de {{total}} feitos",
+    "showMore_one": "Mostrar mais {{count}}",
+    "showMore_other": "Mostrar mais {{count}}",
+    "showLess": "Mostrar menos"
+  },
+  "stats": {
+    "up": "Subiu",
+    "down": "Caiu",
+    "flat": "Sem mudança"
+  },
+  "chart": {
+    "total": "Total"
+  },
+  "video": {
+    "play": "Reproduzir vídeo: {{title}}",
+    "pause": "Pausar",
+    "replay": "Reproduzir de novo"
   }
 }

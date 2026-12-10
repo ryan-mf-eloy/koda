@@ -1,4 +1,4 @@
-import { Box, FolderX } from 'lucide-react';
+import { FolderGit2, FolderX } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Agent, UsageReport } from '@/domain';
@@ -22,7 +22,7 @@ export function ReportsRightPanel({ report, agents }: ReportsRightPanelProps) {
       <section className="flex flex-col gap-3">
         <h2 className="text-2xs font-medium text-fg-muted">{t('panel.byProject')}</h2>
         {report.byProject.map((row) => {
-          const Icon = row.id === 'none' ? FolderX : Box;
+          const Icon = row.id === 'none' ? FolderX : FolderGit2;
           return (
             <div key={row.id} className="flex flex-col gap-1.5">
               <div className="flex items-center gap-2 text-sm">
@@ -46,7 +46,7 @@ export function ReportsRightPanel({ report, agents }: ReportsRightPanelProps) {
               {agent ? (
                 <AgentAvatar
                   agent={agent}
-                  size="xs"
+                  size="sm"
                   showStatus={false}
                   animated={false}
                   label={null}

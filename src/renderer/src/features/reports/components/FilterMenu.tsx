@@ -1,4 +1,4 @@
-import { Bot, Box, Cpu, ListFilter, X } from 'lucide-react';
+import { Bot, Cpu, FolderGit2, ListFilter, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, Model, UsageReport } from '@/domain';
 import {
@@ -52,7 +52,7 @@ export function FilterMenu({ agents, models, report }: FilterMenuProps) {
       icon: Cpu,
       options: models.map((m) => ({ id: m.id, label: m.name })),
     },
-    { key: 'projectId', label: t('filters.project'), icon: Box, options: projects },
+    { key: 'projectId', label: t('filters.project'), icon: FolderGit2, options: projects },
   ];
 
   const single = groups

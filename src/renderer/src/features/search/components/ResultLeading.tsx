@@ -16,16 +16,16 @@ export function ResultLeading({ leading }: ResultLeadingProps) {
         <AgentAvatar
           agent={leading.agent}
           size="sm"
+          showStatus={false}
           animated={false}
           label={null}
-          ringClassName="ring-overlay"
         />
       ) : leading.kind === 'channel' ? (
         <Hash strokeWidth={1.75} className="size-4" />
       ) : leading.kind === 'status' ? (
         <StatusGlyph status={leading.status} size={14} />
       ) : leading.kind === 'provider' ? (
-        <ProviderIcon brand={leading.brand} size={16} label={null} />
+        <ProviderIcon brand={leading.brand} size={16} label={null} color />
       ) : (
         <leading.icon strokeWidth={1.75} className="size-4" />
       )}

@@ -10,7 +10,7 @@ export const buttonVariants = cva(
     'relative inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap select-none',
     'transition-[background-color,color,border-color,box-shadow,transform,opacity] duration-(--duration-fast) ease-out',
     'active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50',
-    "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    "[&_svg]:shrink-0 [&_svg:not([class*='size-']):not(.km)]:size-4",
   ],
   {
     variants: {
@@ -21,10 +21,12 @@ export const buttonVariants = cva(
         outline: 'border border-line-strong text-fg hover:bg-hover',
         danger: 'border border-danger-line bg-danger-soft text-danger hover:bg-danger/20',
       },
+      // Same heights and radii as the field controls (see `controlSize` in Input).
       size: {
-        sm: 'h-control-sm gap-1 rounded-sm px-2 text-xs',
-        md: 'h-control-md gap-1.5 rounded-md px-2.5 text-sm',
-        lg: 'h-control-lg gap-2 rounded-md px-3 text-sm',
+        xs: "h-control-xs gap-1 rounded-sm px-2 text-xs [&_svg:not([class*='size-'])]:size-3.5",
+        sm: 'h-control-sm gap-1.5 rounded-md px-2.5 text-sm',
+        md: 'h-control-md gap-1.5 rounded-md px-3 text-sm',
+        lg: 'h-control-lg gap-2 rounded-lg px-4 text-base',
       },
     },
     defaultVariants: { variant: 'secondary', size: 'md' },
@@ -66,7 +68,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const Component = asChild ? Slot.Root : 'button';
-  const leading = loading ? <Spinner size={size === 'sm' ? 12 : 14} /> : icon;
+  const leading = loading ? <Spinner size={size === 'xs' ? 12 : 14} /> : icon;
 
   return (
     <Component
@@ -84,7 +86,7 @@ export function Button({
         <Kbd
           keys={kbd}
           bare
-          className={cn('ml-0.5 text-current opacity-60', size === 'sm' && 'text-2xs')}
+          className={cn('ml-0.5 text-current opacity-60', size === 'xs' && 'text-2xs')}
         />
       ) : null}
     </Component>

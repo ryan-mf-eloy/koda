@@ -17,21 +17,22 @@
       "pixel": "Configurar Pixel",
       "sage": "Configurar Sage",
       "bolt": "Configurar Bolt"
-    }
+    },
+    "skills": "Abrir habilidades",
+    "newSkill": "Nova habilidade"
   },
   "list": {
     "tabsLabel": "Visões de agentes",
     "yours": "Seus agentes",
     "templates": "Modelos",
     "paused": "Pausado",
-    "context": "Janela de contexto {{value}} cheia",
-    "contextLabel": "Uso de contexto",
     "working_one": "{{count}} tarefa em andamento",
     "working_other": "{{count}} tarefas em andamento",
     "working_zero": "{{count}} tarefas em andamento",
     "emptyTitle": "Nenhum agente ainda",
     "emptyHint": "Agentes são colegas de equipe com habilidades, ferramentas e memória próprias.",
-    "emptyAction": "Crie seu primeiro agente"
+    "emptyAction": "Crie seu primeiro agente",
+    "chatWith": "Conversar com {{name}}"
   },
   "team": {
     "title": "Visão geral da equipe",
@@ -55,7 +56,9 @@
       "personal": "Pessoal"
     },
     "addNamed": "Adicionar {{name}}",
-    "noSkills": "Sem habilidades — você escolhe tudo."
+    "noSkills": "Sem habilidades — você escolhe tudo.",
+    "skills_one": "Habilidade: {{list}}",
+    "skills_other": "{{count}} habilidades: {{list}}"
   },
   "create": {
     "title": "Novo agente",
@@ -132,7 +135,9 @@
       "noSkills": "Nenhuma habilidade",
       "knowledge_one": "{{count}} fonte de conhecimento",
       "knowledge_other": "{{count}} fontes de conhecimento",
-      "knowledge_zero": "{{count}} fontes de conhecimento"
+      "knowledge_zero": "{{count}} fontes de conhecimento",
+      "skills_one": "{{count}} habilidade: {{list}}",
+      "skills_other": "{{count}} habilidades: {{list}}"
     },
     "errors": {
       "promptShort": "Descreva o trabalho em pelo menos uma frase curta, ou escolha um modelo.",
@@ -175,6 +180,7 @@
     "skills": "Habilidades",
     "routines": "Rotinas",
     "artifacts": "Artefatos",
+    "storage": "Armazenamento",
     "permissions": "Permissões",
     "danger": "Zona de perigo"
   },
@@ -186,9 +192,10 @@
     "memory": "O que o agente lembra de uma conversa para outra.",
     "knowledge": "Arquivos, links e repositórios que o agente pode consultar.",
     "tools": "Apps que o agente pode ler ou usar.",
-    "skills": "Habilidades reutilizáveis que o agente pode acionar.",
+    "skills": "Habilidades da biblioteca que ele pode usar e as que só ele tem.",
     "routines": "Instruções que o agente executa num horário ou quando algo acontece.",
     "artifacts": "Documentos, código e materiais que o agente produziu.",
+    "storage": "Espaço em disco que o agente usa e as pastas onde ele pode gravar.",
     "permissions": "O que o agente pode fazer sem perguntar antes.",
     "danger": "Ações sem volta. Respire fundo antes."
   },
@@ -201,6 +208,7 @@
       "settings": "Ajustes"
     },
     "missing": "Agente não encontrado",
+    "context": "Contexto",
     "work": "Trabalho",
     "groups": {
       "needs-you": "Precisa de você",
@@ -255,12 +263,9 @@
     "descriptionPlaceholder": "Quebra pedidos grandes em tarefas e mantém você informado.",
     "descriptionHint": "Uma frase. Aparece nos cards e quando alguém menciona o agente.",
     "look": "Visual",
-    "shape": "Forma",
-    "color": "Cor",
-    "eyes": "Olhos",
-    "shuffle": "Sortear",
     "moodPreview": "Ver um humor",
-    "moodPreviewHint": "Só uma prévia. O humor real acompanha o que o agente está fazendo."
+    "moodPreviewHint": "Só uma prévia. O humor real acompanha o que o agente está fazendo.",
+    "surprise": "Me surpreenda"
   },
   "instructions": {
     "title": "Instruções",
@@ -374,7 +379,7 @@
       "feedback": "Feedback"
     },
     "source": {
-      "user": "Sua",
+      "user": "De você",
       "agent": "Aprendida"
     },
     "pinned": "Fixada",
@@ -426,23 +431,171 @@
     },
     "toolCount_one": "{{count}} ferramenta",
     "toolCount_other": "{{count}} ferramentas",
-    "toolCount_zero": "{{count}} ferramentas"
+    "toolCount_zero": "{{count}} ferramentas",
+    "accounts_one": "{{count}} conta",
+    "accounts_other": "{{count}} contas"
   },
   "skills": {
-    "browse": "Ver biblioteca",
-    "new": "Nova habilidade",
-    "newDescription": "Descreva quando o agente deve usar essa habilidade.",
-    "libraryToast": "A biblioteca de habilidades chega numa próxima versão",
-    "enabledCount_one": "{{count}} de {{total}} ativada",
-    "enabledCount_other": "{{count}} de {{total}} ativadas",
-    "enabledCount_zero": "{{count}} de {{total}} ativadas",
-    "source": {
-      "built-in": "Nativa",
-      "library": "Biblioteca",
-      "agent": "Criada pelo agente"
+    "title": "Habilidades",
+    "description": "Habilidades reutilizáveis que os agentes carregam quando precisam",
+    "loading": "Abrindo a biblioteca de habilidades…",
+    "hero": {
+      "title": "Ensine seus agentes uma vez",
+      "description": "Habilidades globais valem para todos os agentes. As de agente pertencem a um só."
     },
-    "emptyTitle": "Nenhuma habilidade ainda",
-    "emptyHint": "Adicione habilidades para ensinar a {{name}} jeitos repetíveis de trabalhar."
+    "search": "Buscar habilidades",
+    "searchAgent": "Buscar habilidades deste agente",
+    "new": "Nova habilidade",
+    "open": "Abrir",
+    "openLibrary": "Biblioteca",
+    "filters": {
+      "label": "Filtrar habilidades",
+      "all": "Todas",
+      "global": "Globais",
+      "agents": "Por agente",
+      "built-in": "Nativas"
+    },
+    "sections": {
+      "global": "Globais",
+      "built-in": "Nativas"
+    },
+    "scope": {
+      "global": "Todos os agentes",
+      "agent": "Um agente"
+    },
+    "meta": {
+      "global": "Global",
+      "builtIn": "Nativa",
+      "everyone": "usada por todos os agentes",
+      "usedBy_one": "usada por {{count}} agente",
+      "usedBy_other": "usada por {{count}} agentes",
+      "usedBy_zero": "desligada em todos",
+      "only": "Só {{name}}"
+    },
+    "noResults": {
+      "title": "Nenhuma habilidade corresponde a “{{query}}”",
+      "description": "Escreva uma vez e todos os agentes podem usar."
+    },
+    "emptyFilter": {
+      "title": "Nada aqui ainda",
+      "description": "As habilidades que você criar aparecem nesta lista."
+    },
+    "panel": {
+      "library": "Biblioteca",
+      "builtIn_one": "{{count}} nativa",
+      "builtIn_other": "{{count}} nativas",
+      "builtIn_zero": "nenhuma nativa",
+      "agentSkills": "De agentes",
+      "acrossAgents_one": "em {{count}} agente",
+      "acrossAgents_other": "em {{count}} agentes",
+      "acrossAgents_zero": "nenhuma ainda",
+      "howTitle": "Como os agentes usam habilidades",
+      "how": {
+        "read": "Cada agente lê a linha “Quando usar” de cada habilidade que tem.",
+        "load": "Quando o trabalho combina, carrega as instruções e os arquivos dela.",
+        "follow": "Segue as instruções e usa as ferramentas necessárias, com as suas permissões."
+      },
+      "recent": "Editadas recentemente"
+    },
+    "groups": {
+      "own": "Habilidades próprias de {{name}}",
+      "library": "Da biblioteca"
+    },
+    "enabledCount_one": "{{count}} de {{total}} ligada",
+    "enabledCount_other": "{{count}} de {{total}} ligadas",
+    "enabledCount_zero": "{{count}} de {{total}} ligadas",
+    "toggleLabel": "Usar {{title}} em {{name}}",
+    "emptyTitle": "{{name}} não tem habilidades próprias",
+    "emptyHint": "Escreva uma para um trabalho que só este agente faz.",
+    "createHint": "As habilidades da biblioteca vêm ligadas em todo agente novo. Desligue as que ele nunca vai usar.",
+    "removeOwn": "Remover {{title}}",
+    "templateDescription": "Use quando o trabalho pedir {{title}}. Descreva as situações com suas palavras.",
+    "copyTitle": "{{title}} (cópia)",
+    "customTitle": "{{title}} (personalizada)",
+    "editor": {
+      "newTitle": "Nova habilidade",
+      "newHint": "Um jeito de trabalhar reutilizável, carregado quando faz sentido",
+      "more": "Mais ações",
+      "create": "Criar habilidade",
+      "customise": "Duplicar para personalizar",
+      "readOnly": "Habilidades nativas vêm com o Koda e não podem ser editadas. Duplique para ter sua própria versão.",
+      "title": "Título",
+      "titlePlaceholder": "Notas de versão",
+      "name": "Nome",
+      "nameHint": "Letras minúsculas, números e hifens. Os agentes chamam a habilidade por este nome.",
+      "description": "Quando usar",
+      "descriptionPlaceholder": "Use quando uma versão for marcada ou alguém perguntar o que saiu…",
+      "descriptionHint": "Os agentes leem esta linha para decidir se carregam a habilidade. Comece com “Use quando…”, cite as situações e o resultado.",
+      "instructions": "Instruções",
+      "instructionsPlaceholder": "# Notas de versão\n\n1. Junte os pull requests mesclados desde a última tag.\n2. …",
+      "instructionsHint": "Markdown. Carregadas só quando a habilidade é usada · cerca de {{value}} tokens",
+      "previewEmpty": "Nada para pré-visualizar ainda.",
+      "scope": "Disponível para",
+      "scopeGlobalHint": "Na biblioteca: todo agente pode usar, e cada agente pode desligar.",
+      "scopeAgentHint": "Só {{name}} pode usar.",
+      "agent": "Agente",
+      "pickAgent": "Escolha um agente",
+      "searchAgents": "Buscar agentes",
+      "noAgents": "Nenhum agente encontrado",
+      "tools": "Ferramentas necessárias",
+      "toolsHint": "O agente ainda precisa de acesso a elas na seção Ferramentas.",
+      "addTool": "Adicionar ferramenta",
+      "connected": "Conectadas",
+      "otherApps": "Outros apps",
+      "removeTool": "Remover {{name}}",
+      "files": "Arquivos",
+      "optional": "Opcional",
+      "dropTitle": "Adicione arquivos de referência ou scripts",
+      "dropHint": "Modelos, exemplos, checklists — o agente lê junto com as instruções",
+      "removeFile": "Remover {{name}}",
+      "instructionsHintEmpty": "Markdown. Carregadas só quando a habilidade é usada."
+    },
+    "menu": {
+      "duplicate": "Duplicar",
+      "copyTo": "Copiar para um agente",
+      "moveGlobal": "Mover para a biblioteca",
+      "makeSpecific": "Tornar exclusiva de",
+      "moveTo": "Mover para outro agente",
+      "delete": "Excluir habilidade"
+    },
+    "errors": {
+      "titleRequired": "Dê um título à habilidade.",
+      "descriptionShort": "Diga em uma frase quando um agente deve usá-la.",
+      "agentRequired": "Escolha o agente dono desta habilidade.",
+      "name": {
+        "required": "Dê um nome à habilidade.",
+        "format": "Use letras minúsculas, números e hifens simples, como notas-de-versao.",
+        "long": "Use menos de 48 caracteres no nome.",
+        "taken": "Um agente que veria esta habilidade já tem outra com este nome."
+      }
+    },
+    "delete": {
+      "title": "Excluir “{{title}}”?",
+      "description_one": "{{list}} perde a habilidade. Não dá para desfazer depois que você sair desta página.",
+      "description_other": "{{list}} perdem a habilidade. Não dá para desfazer depois que você sair desta página.",
+      "description_zero": "Nenhum agente usa esta habilidade agora.",
+      "nobody": "Nenhum agente usa esta habilidade agora.",
+      "more_one": "mais {{count}}",
+      "more_other": "mais {{count}}",
+      "confirm": "Excluir habilidade"
+    },
+    "discard": {
+      "title": "Descartar as alterações?",
+      "description": "As edições desta habilidade não foram salvas.",
+      "keep": "Continuar editando"
+    },
+    "toast": {
+      "created": "{{title}} criada",
+      "saved": "{{title}} salva",
+      "duplicated": "{{title}} criada",
+      "copied": "Copiada para {{name}}",
+      "copiedHint": "{{name}} agora usa a própria cópia em vez de {{title}}.",
+      "moveTaken": "Já existe outra habilidade chamada {{name}} lá",
+      "moveTakenHint": "Renomeie uma delas antes.",
+      "movedGlobal": "{{title}} agora está na biblioteca",
+      "movedAgent": "{{title}} agora pertence a {{name}}",
+      "deleted": "{{title}} excluída"
+    }
   },
   "routines": {
     "new": "Nova rotina",
@@ -529,21 +682,88 @@
     "view": "Visualização",
     "grid": "Grade",
     "list": "Lista",
-    "kind": "Tipo",
-    "kinds": {
-      "document": "Documento",
-      "page": "Página",
-      "code": "Código",
-      "image": "Imagem",
-      "sheet": "Planilha",
-      "slides": "Apresentação"
-    },
-    "updated": "Atualizado",
-    "size": "Tamanho",
     "downloaded": "Baixando {{name}}",
-    "previewHint": "A prévia abre no visualizador completo",
     "emptyTitle": "Nenhum artefato ainda",
-    "emptyHint": "Documentos, código e materiais que {{name}} produzir ficam aqui."
+    "emptyHint": "Documentos, código e materiais que {{name}} produzir ficam aqui.",
+    "allTypes": "Todos os tipos",
+    "filterType": "Filtrar por tipo",
+    "search": "Buscar artefatos",
+    "noMatch": "Nenhum artefato encontrado. Tente outro tipo ou busca.",
+    "bulkLabel": "Artefatos selecionados",
+    "select": "Selecionar {{name}}",
+    "selectAll": "Selecionar todos",
+    "clearSelection": "Limpar seleção",
+    "selected_one": "{{count}} selecionado",
+    "selected_other": "{{count}} selecionados",
+    "moreFor": "Mais ações para {{name}}",
+    "reveal": "Mostrar na pasta",
+    "revealed": "Mostrado na pasta",
+    "deleteOne": "Excluir “{{name}}”?",
+    "deleteMany_one": "Excluir {{count}} artefato?",
+    "deleteMany_other": "Excluir {{count}} artefatos?",
+    "deleteHint": "O arquivo sai da pasta de saída do agente e libera {{size}}. Dá para desfazer logo em seguida.",
+    "deleted": "{{name}} excluído",
+    "deletedMany_one": "{{count}} artefato excluído",
+    "deletedMany_other": "{{count}} artefatos excluídos",
+    "freed": "{{size}} liberados",
+    "types": {
+      "document": "Documentos",
+      "sheet": "Planilhas",
+      "slides": "Apresentações",
+      "pdf": "PDFs",
+      "image": "Imagens",
+      "chart": "Gráficos",
+      "markdown": "Markdown",
+      "code": "Código",
+      "page": "Páginas web"
+    },
+    "sort": {
+      "updated": "Mais recentes",
+      "name": "Nome",
+      "size": "Tamanho",
+      "type": "Tipo"
+    },
+    "formats": {
+      "google": {
+        "sheet": "Planilhas Google",
+        "document": "Documentos Google",
+        "slides": "Apresentações Google"
+      },
+      "microsoft": {
+        "sheet": "Excel",
+        "document": "Word",
+        "slides": "PowerPoint"
+      }
+    },
+    "downloadFor": "Baixar {{name}}",
+    "age": {
+      "now": "agora",
+      "minutes_one": "há {{count}} min",
+      "minutes_other": "há {{count}} min",
+      "hours_one": "há {{count}} h",
+      "hours_other": "há {{count}} h",
+      "days_one": "há {{count}} dia",
+      "days_other": "há {{count}} dias"
+    },
+    "create": {
+      "button": "Novo",
+      "label": "Pedir a {{name}}",
+      "kinds": {
+        "document": "Documento",
+        "slides": "Apresentação",
+        "sheet": "Planilha",
+        "chart": "Gráfico",
+        "image": "Imagem"
+      },
+      "asked": {
+        "document": "Pedido enviado: {{name}} vai criar um documento",
+        "slides": "Pedido enviado: {{name}} vai criar uma apresentação",
+        "sheet": "Pedido enviado: {{name}} vai criar uma planilha",
+        "chart": "Pedido enviado: {{name}} vai criar um gráfico",
+        "image": "Pedido enviado: {{name}} vai criar uma imagem"
+      },
+      "askedHint": "Aparece aqui quando estiver pronto."
+    }
   },
   "permissions": {
     "mode": "Modo",
@@ -693,5 +913,93 @@
       "role": "Personalizado",
       "description": "Comece do zero com suas próprias instruções."
     }
+  },
+  "viewer": {
+    "previous": "Artefato anterior",
+    "next": "Próximo artefato",
+    "position": "{{n}} de {{total}}",
+    "updated": "atualizado {{date}}",
+    "by": "por {{name}}",
+    "loading": "Abrindo {{name}}…",
+    "unsupportedTitle": "Sem prévia para este arquivo",
+    "unsupportedHint": "O Koda ainda não mostra arquivos {{format}}. Baixe para abrir em outro app.",
+    "openConversation": "Abrir conversa",
+    "openTask": "Abrir {{label}}",
+    "newName": "Novo nome",
+    "zoomIn": "Aumentar zoom",
+    "zoomOut": "Diminuir zoom",
+    "fit": "Ajustar",
+    "pages": "Páginas",
+    "pageN": "Página {{n}}",
+    "pageOf": "Página {{n}} de {{total}}",
+    "prevPage": "Página anterior",
+    "nextPage": "Próxima página",
+    "pageCount_one": "{{count}} página",
+    "pageCount_other": "{{count}} páginas",
+    "sheets": "Abas",
+    "sheetGrid": "Aba {{name}}",
+    "slides": "Slides",
+    "slideN": "Slide {{n}}: {{title}}",
+    "dimensions": "{{width}} × {{height}} px",
+    "transparent": "fundo transparente",
+    "lines_one": "{{count}} linha",
+    "lines_other": "{{count}} linhas"
+  },
+  "storage": {
+    "usedOf": "{{used}} de {{limit}}",
+    "usedUnlimited": "{{used}} usados · sem limite",
+    "manage": "Gerenciar",
+    "ofLimit": "de {{limit}} usados ({{percent}})",
+    "noLimitUsed": "usados · sem limite",
+    "unlimited": "sem limite",
+    "barLabel": "{{used}} usados de {{limit}}",
+    "status": {
+      "near": "Quase cheio",
+      "full": "Cheio"
+    },
+    "nearHint": "{{name}} está perto do limite. Limpe o cache, exclua artefatos antigos ou aumente o limite.",
+    "fullHint": "O armazenamento está cheio. {{name}} pausou a gravação de saídas e vai pedir sua aprovação antes de salvar algo até você liberar espaço ou aumentar o limite.",
+    "categories": {
+      "artifacts": "Artefatos",
+      "knowledge": "Arquivos de conhecimento",
+      "memory": "Memória",
+      "cache": "Cache e logs"
+    },
+    "categoryHints": {
+      "artifacts": "Documentos, planilhas e mídia que ele criou",
+      "knowledge": "Arquivos e repositórios indexados",
+      "memory": "O que ele lembra entre conversas",
+      "cache": "Pode limpar a qualquer momento"
+    },
+    "lastCleaned": "Cache limpo {{when}}",
+    "neverCleaned": "Cache nunca foi limpo",
+    "clearCache": "Limpar cache",
+    "cacheCleared": "Cache limpo, {{size}} liberados",
+    "manageArtifacts": "Gerenciar artefatos",
+    "limitTitle": "Limite",
+    "limit": "Limitar armazenamento",
+    "limitHint": "Ao atingir o limite, o agente para de gravar saídas e pergunta a você.",
+    "limitSize": "Limite de armazenamento",
+    "custom": "Personalizado",
+    "customValue": "Limite personalizado",
+    "unit": "Unidade",
+    "freeAfter": "{{free}} livres com este limite",
+    "overBy": "Já está {{over}} acima deste limite — o agente pararia de gravar saídas.",
+    "outputDir": "Pasta de saída",
+    "choose": "Escolher pasta",
+    "recentFolders": "Pastas recentes",
+    "reveal": "Mostrar na pasta",
+    "resetDir": "Voltar para {{path}}",
+    "restrict": "Gravar só nesta pasta",
+    "restrictHint": "Gravar em outro lugar exige uma das pastas abaixo ou a sua aprovação.",
+    "noExtraDirs": "Nenhuma outra pasta. Adicione uma para o agente ler ou gravar nela.",
+    "extraDirsHint": "Outras pastas que o agente pode usar.",
+    "addDir": "Adicionar pasta",
+    "accessFor": "Acesso a {{path}}",
+    "access": {
+      "read": "Só leitura",
+      "write": "Leitura e escrita"
+    },
+    "removeDir": "Remover {{path}}"
   }
 }

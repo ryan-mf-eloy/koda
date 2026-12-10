@@ -54,7 +54,7 @@ export function HomeTasksTab({ agent, tasks }: HomeTasksTabProps) {
       ) : (
         <div className="flex flex-col gap-0.5">
           {visible.map((task) => (
-            <HomeTaskRow key={task.id} task={task} />
+            <HomeTaskRow key={task.id} task={task} agentId={agent.id} />
           ))}
         </div>
       )}

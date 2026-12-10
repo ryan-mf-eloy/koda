@@ -36,7 +36,7 @@ export function EmptyState({
         </div>
       ) : null}
       <div className="flex max-w-sm flex-col gap-1">
-        <p className={cn('font-medium text-fg', small ? 'text-sm' : 'text-lg')}>{title}</p>
+        <p className={cn('font-medium text-fg', small ? 'text-sm' : 'text-base')}>{title}</p>
         {description ? (
           <p className={cn('text-fg-muted', small ? 'text-xs' : 'text-sm')}>{description}</p>
         ) : null}

@@ -4,6 +4,7 @@ import { Tag } from '@/design-system/primitives';
 import { useChat } from '../chat-context';
 import { StatusLine } from './StatusLine';
 import { useLiveStatus } from './use-live-status';
+import { roleLabel } from '@/shared/lib/role-label';
 
 /** Agent avatar, name, role tag and live activity. */
 export function DmTitle() {
@@ -19,7 +20,7 @@ export function DmTitle() {
       >
         <h1>{lead.name}</h1>
       </Link>
-      <Tag>{conversation.tag ?? lead.role}</Tag>
+      <Tag>{roleLabel(conversation.tag ?? lead.role)}</Tag>
       <StatusLine line={status.line} live={status.live} />
     </>
   );

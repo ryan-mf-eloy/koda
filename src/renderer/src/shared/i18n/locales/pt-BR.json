@@ -1,5 +1,8 @@
 {
-  "app": { "name": "Koda", "tagline": "Seu time de agentes de IA" },
+  "app": {
+    "name": "Koda",
+    "tagline": "Seu time de agentes de IA"
+  },
   "actions": {
     "save": "Salvar",
     "cancel": "Cancelar",
@@ -71,6 +74,53 @@
     "waiting": "Precisa de você",
     "sleeping": "Dormindo"
   },
+  "mascot": {
+    "shape": "Forma",
+    "color": "Cor",
+    "accessory": "Acessório",
+    "surprise": "Surpreenda-me",
+    "loading": "Carregando…",
+    "shapes": {
+      "circle": "Círculo",
+      "square": "Quadrado",
+      "diamond": "Losango",
+      "cloud": "Nuvem",
+      "drop": "Gota",
+      "capsule": "Cápsula",
+      "star": "Estrela",
+      "bean": "Feijão"
+    },
+    "hues": {
+      "coral": "Coral",
+      "tangerine": "Tangerina",
+      "honey": "Mel",
+      "moss": "Musgo",
+      "mint": "Menta",
+      "lagoon": "Lagoa",
+      "sky": "Céu",
+      "iris": "Íris",
+      "orchid": "Orquídea",
+      "cocoa": "Cacau",
+      "fog": "Névoa"
+    },
+    "accessories": {
+      "none": "Nenhum",
+      "cap": "Boné",
+      "beanie": "Gorro",
+      "tophat": "Cartola",
+      "crown": "Coroa",
+      "tuft": "Topete",
+      "headphones": "Fones",
+      "glasses": "Óculos",
+      "sunglasses": "Óculos escuros",
+      "monocle": "Monóculo",
+      "moustache": "Bigode",
+      "cigar": "Charuto",
+      "earring": "Brinco",
+      "bowtie": "Gravata-borboleta",
+      "scarf": "Cachecol"
+    }
+  },
   "status": {
     "connected": "Conectado",
     "disconnected": "Não conectado",
@@ -87,14 +137,23 @@
     "enabled": "Ativado",
     "disabled": "Desativado"
   },
-  "effort": { "low": "Baixo", "medium": "Médio", "high": "Alto", "max": "Máximo" },
+  "effort": {
+    "low": "Baixo",
+    "medium": "Médio",
+    "high": "Alto",
+    "max": "Máximo"
+  },
   "permission": {
     "ask": "Perguntar antes",
     "auto-edit": "Editar sozinho",
     "full-access": "Acesso total",
     "plan": "Só planejar"
   },
-  "time": { "now": "agora", "today": "Hoje", "yesterday": "Ontem" },
+  "time": {
+    "now": "agora",
+    "today": "Hoje",
+    "yesterday": "Ontem"
+  },
   "state": {
     "loading": "Carregando…",
     "empty": "Nada por aqui ainda",
@@ -103,5 +162,21 @@
   },
   "you": "Você",
   "optional": "Opcional",
-  "required": "Obrigatório"
+  "required": "Obrigatório",
+  "roles": {
+    "team-lead": "Líder do time",
+    "builder": "Desenvolvedor",
+    "research": "Pesquisa",
+    "reviewer": "Revisor",
+    "design": "Design",
+    "docs": "Documentação",
+    "ci-watch": "Monitor de CI",
+    "engineering": "Engenharia"
+  },
+  "calendar": {
+    "previousMonth": "Mês anterior",
+    "nextMonth": "Próximo mês",
+    "today": "Hoje",
+    "clear": "Limpar"
+  }
 }

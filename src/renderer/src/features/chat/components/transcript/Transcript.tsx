@@ -7,6 +7,7 @@ import { groupMessages } from '../model';
 import { useChatStore } from '../model';
 import { useChat } from '../chat-context';
 import { DaySeparator } from './DaySeparator';
+import { HistoryStart } from './HistoryStart';
 import { JumpToLatest } from './JumpToLatest';
 import { MessageGroup } from './MessageGroup';
 import { ThinkingRow } from './ThinkingRow';
@@ -78,8 +79,9 @@ export function Transcript() {
           role="log"
           aria-live="polite"
           aria-relevant="additions"
-          className={cn('mx-auto flex w-full flex-col gap-5 px-6 pt-6 pb-10', column)}
+          className={cn('mx-auto flex w-full flex-col gap-4 px-6 pt-2 pb-10', column)}
         >
+          <HistoryStart root={viewport} />
           {items.map((item) =>
             item.kind === 'day' ? (
               <DaySeparator key={item.key} item={item} />

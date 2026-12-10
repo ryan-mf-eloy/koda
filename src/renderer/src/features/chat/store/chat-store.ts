@@ -1,12 +1,20 @@
 import { create } from 'zustand';
-import type { ComposerSettings, Message, MessageBlock, ToolCall } from '@/domain';
+import type {
+  AutoCompactSetting,
+  ComposerSettings,
+  Message,
+  MessageAttachment,
+  MessageBlock,
+  ToolCall,
+} from '@/domain';
+import type { ContextAdjustments } from '../lib/context-usage';
 
 /** Timings of the simulated agent. Exported for tests. */
 export const THINK_MS = 900;
 export const TOOL_STEP_MS = 700;
 export const TOKEN_MS = 38;
 
-export type Attachment = NonNullable<Message['attachments']>[number];
+export type Attachment = MessageAttachment;
 
 /** What the simulated agent will do in reply. */
 export interface ReplyScript {
@@ -22,6 +30,8 @@ export interface OutgoingMessage {
   text: string;
   attachments?: Attachment[];
   replyToId?: string;
+  /** Agents mentioned from outside the conversation: each joins with a quiet system line. */
+  bringIn?: string[];
 }
 
 export interface QueuedMessage {
@@ -42,6 +52,10 @@ export interface ConversationChat {
   draft: string;
   replyToId?: string;
   composer: ComposerSettings;
+  /** Live changes to the loaded context snapshot (new messages, compactions, setting). */
+  context: ContextAdjustments;
+  /** Agents brought in by an @mention after the conversation loaded. */
+  joined: string[];
 }
 
 interface ChatState {
@@ -68,6 +82,9 @@ interface ChatState {
   setDraft: (conversationId: string, draft: string) => void;
   setReplyTo: (conversationId: string, messageId: string | undefined) => void;
   setComposer: (conversationId: string, patch: Partial<ComposerSettings>) => void;
+  setAutoCompact: (conversationId: string, value: AutoCompactSetting) => void;
+  /** Summarises the thread: message tokens drop to `messageTokens`. */
+  compactContext: (conversationId: string, messageTokens: number) => void;
 }
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -207,7 +224,22 @@ export const useChatStore = create<ChatState>()((set, get) => {
       attachments: outgoing.attachments?.length ? outgoing.attachments : undefined,
       replyToId: outgoing.replyToId,
     };
-    patchChat(id, (chat) => ({ messages: [...chat.messages, message] }));
+    const joined = get().chats[id]?.joined ?? [];
+    const fresh = [...new Set(outgoing.bringIn ?? [])].filter(
+      (agentId) => !joined.includes(agentId),
+    );
+    const notices: Message[] = fresh.map((agentId) => ({
+      id: uid('notice'),
+      conversationId: id,
+      author: { kind: 'system' },
+      createdAt: message.createdAt,
+      blocks: [],
+      notice: { kind: 'agent-joined', agentId },
+    }));
+    patchChat(id, (chat) => ({
+      messages: [...chat.messages, message, ...notices],
+      joined: [...chat.joined, ...fresh],
+    }));
     startReply(id, script);
   };
 
@@ -221,7 +253,15 @@ export const useChatStore = create<ChatState>()((set, get) => {
           : {
               chats: {
                 ...state.chats,
-                [id]: { messages, phase: 'idle', queue: [], draft: '', composer },
+                [id]: {
+                  messages,
+                  phase: 'idle',
+                  queue: [],
+                  draft: '',
+                  composer,
+                  context: { baseCount: messages.length },
+                  joined: [],
+                },
               },
             },
       ),
@@ -316,13 +356,24 @@ export const useChatStore = create<ChatState>()((set, get) => {
 
     clear: (id) => {
       get().stop(id);
-      patchChat(id, () => ({ messages: [], queue: [], replyToId: undefined }));
+      patchChat(id, (chat) => ({
+        messages: [],
+        queue: [],
+        replyToId: undefined,
+        context: { ...chat.context, messageTokens: 0, baseCount: 0 },
+      }));
     },
 
     setDraft: (id, draft) => patchChat(id, () => ({ draft })),
     setReplyTo: (id, replyToId) => patchChat(id, () => ({ replyToId })),
     setComposer: (id, patch) =>
       patchChat(id, (chat) => ({ composer: { ...chat.composer, ...patch } })),
+    setAutoCompact: (id, autoCompactAt) =>
+      patchChat(id, (chat) => ({ context: { ...chat.context, autoCompactAt } })),
+    compactContext: (id, messageTokens) =>
+      patchChat(id, (chat) => ({
+        context: { ...chat.context, messageTokens, baseCount: chat.messages.length },
+      })),
   };
 });
 

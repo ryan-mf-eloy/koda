@@ -38,12 +38,13 @@ export function Destinations() {
                     : t('destinations.unread', { count })
                 }
                 className={cn(
-                  'min-w-5 rounded-full px-1.5 text-center text-2xs leading-4.5 font-semibold tabular',
-                  tone === 'warning'
-                    ? 'bg-warning-soft text-warning'
-                    : 'bg-active text-fg-secondary',
+                  'flex items-center gap-1.5 text-xs tabular',
+                  tone === 'warning' ? 'font-medium text-fg' : 'text-fg-muted',
                 )}
               >
+                {tone === 'warning' ? (
+                  <span aria-hidden className="size-1.5 rounded-full bg-warning" />
+                ) : null}
                 {count}
               </span>
             ) : null}

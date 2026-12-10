@@ -1,7 +1,9 @@
 import { ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { AnimatedNumber, Button, PopoverClose, Skeleton } from '@/design-system/primitives';
+import { ModelIcon } from '@/design-system/brands';
+import { MascotLoader } from '@/design-system/mascots';
+import { AnimatedNumber, Button, PopoverClose } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { formatCost, formatPercent, formatTokens } from '@/shared/lib/format';
 import { PopoverSection } from './PopoverSection';
@@ -56,19 +58,21 @@ export function TodayPopover({ tokens, costUsd }: TodayPopoverProps) {
       </dl>
       <div className="flex flex-col gap-1.5">
         <h4 className="text-2xs font-medium text-fg-muted">{t('today.topModels')}</h4>
-        {report.status === 'loading' ? <Skeleton lines={3} /> : null}
+        {report.status === 'loading' ? <MascotLoader variant="inline" /> : null}
         {models.map((model) => (
           <div key={model.id} className="flex items-center gap-2 text-xs">
-            <span className="min-w-0 flex-1 truncate font-mono text-fg-secondary">
-              {model.sublabel ?? model.label}
-            </span>
+            <ModelIcon model={model.id} size={14} label={null} className="shrink-0 text-fg-muted" />
+            <span className="min-w-0 flex-1 truncate text-fg-secondary">{model.label}</span>
             <span className="w-16 overflow-hidden rounded-full bg-active">
               <span
                 className="block h-1 rounded-full bg-fg-muted"
                 style={{ width: formatPercent(model.share) }}
               />
             </span>
-            <span className="w-14 text-right text-fg-muted tabular">{cost(model.costUsd)}</span>
+            {/* Today's total split by the model's share, so the rows add up to the figure above. */}
+            <span className="w-14 text-right text-fg-muted tabular">
+              {cost(model.share * costUsd)}
+            </span>
           </div>
         ))}
       </div>

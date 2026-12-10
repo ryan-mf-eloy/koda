@@ -10,30 +10,44 @@ export interface HeatmapProps {
   cellSize?: number;
   /** OKLCH hue of the ramp. Defaults to green. */
   hue?: number;
+  /** Any CSS colour for the ramp; overrides `hue`. */
+  color?: string;
   /** Text for each cell's native tooltip. */
   formatValue?: (value: number, row: number, column: number) => string;
   label?: string;
   className?: string;
 }
 
-/** Grid of rounded cells whose opacity follows the value (activity by day/hour). */
+/** Opaque ramp steps (share of the full colour mixed into the empty-cell colour). */
+const STEPS = [28, 48, 70, 100];
+
+/** Solid colour for a 0..1 intensity: empty, then four opaque steps of the hue. */
+export function heatmapFill(value: number, color: string): string {
+  const v = Math.min(1, Math.max(0, value));
+  if (v === 0) return 'var(--bg-active)';
+  const step = STEPS[Math.min(STEPS.length - 1, Math.floor(v * STEPS.length))]!;
+  return `color-mix(in oklab, ${color} ${step}%, var(--bg-raised))`;
+}
+
+/** Grid of solid rounded cells stepped by value (activity by day/hour). */
 export function Heatmap({
   rows,
   rowLabels,
   columnLabels,
   cellSize = 12,
   hue = 155,
+  color: colorProp,
   formatValue = (value) => `${Math.round(value * 100)}%`,
   label,
   className,
 }: HeatmapProps) {
-  const gap = Math.max(2, Math.round(cellSize / 4));
+  const gap = Math.max(2, Math.round(cellSize / 6));
   const columns = Math.max(0, ...rows.map((row) => row.length));
   const labelWidth = rowLabels ? Math.max(...rowLabels.map((l) => l.length)) * 6.4 + 8 : 0;
   const top = columnLabels ? 16 : 0;
   const width = labelWidth + columns * (cellSize + gap) - gap;
   const height = top + rows.length * (cellSize + gap) - gap;
-  const color = hueColor(hue, { l: 0.7, c: 0.15 });
+  const color = colorProp ?? hueColor(hue, { l: 0.7, c: 0.15 });
   const every = Math.max(1, Math.ceil(28 / (cellSize + gap)));
 
   return (
@@ -70,7 +84,6 @@ export function Heatmap({
             </text>
           ) : null}
           {row.map((value, c) => {
-            const v = Math.min(1, Math.max(0, value));
             return (
               <rect
                 key={c}
@@ -78,9 +91,8 @@ export function Heatmap({
                 y={top + r * (cellSize + gap)}
                 width={cellSize}
                 height={cellSize}
-                rx={Math.max(2, cellSize / 4)}
-                fill={v === 0 ? 'var(--bg-active)' : color}
-                fillOpacity={v === 0 ? 1 : 0.18 + v * 0.82}
+                rx={Math.max(2, cellSize / 5)}
+                fill={heatmapFill(value, color)}
               >
                 <title>
                   {[rowLabels?.[r], columnLabels?.[c], formatValue(value, r, c)]

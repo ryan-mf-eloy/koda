@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Agent, ProviderBrand, UsageBreakdownRow, UsageReport } from '@/domain';
-import { ProviderIcon } from '@/design-system/brands';
+import { ModelIcon } from '@/design-system/brands';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Card, DataTable, type DataTableColumn } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
@@ -69,9 +69,14 @@ export function BreakdownTable({
                 label={null}
               />
             ) : (
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-hover text-fg-secondary">
-                <ProviderIcon brand={brandOf(row.id)} size={12} label={null} />
-              </span>
+              <ModelIcon
+                model={row.id}
+                provider={brandOf(row.id)}
+                size={16}
+                label={null}
+                color
+                className="shrink-0 text-fg-secondary"
+              />
             )}
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="truncate text-sm text-fg">{row.label}</span>

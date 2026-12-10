@@ -45,7 +45,6 @@ export function InboxPage() {
   usePageTab({
     title: t('title'),
     icon: <Inbox strokeWidth={1.75} />,
-    state: counts['needs-you'] ? 'needs-you' : undefined,
   });
 
   const rows = visibleItems(items, { filter, snoozed, showRead });
@@ -123,7 +122,7 @@ export function InboxPage() {
       />
       <div ref={bodyRef} className="flex min-h-0 flex-1">
         {!ready ? (
-          <InboxSkeleton wide={wide} />
+          <InboxSkeleton />
         ) : caughtUp ? (
           <CaughtUp
             spec={agents.get('nova')?.mascot}

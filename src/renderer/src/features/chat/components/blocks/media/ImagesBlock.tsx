@@ -1,16 +1,30 @@
+import { Play } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
+import { formatAudioTime } from './audio';
 import { Lightbox } from './Lightbox';
 
 const MAX_TILES = 4;
+
+/** Grid classes for the mosaic, and which tile (if any) spans the large slot. */
+export function mosaicLayout(count: number): { grid: string; feature: boolean } {
+  if (count <= 1) return { grid: 'grid-cols-1', feature: false };
+  if (count === 2) return { grid: 'grid-cols-2', feature: false };
+  if (count === 3) return { grid: 'grid-cols-3 grid-rows-2', feature: true };
+  return { grid: 'grid-cols-2 grid-rows-2', feature: false };
+}
 
 export interface ImagesBlockProps {
   block: BlockOf<'images'>;
 }
 
-/** One large image, or a grid of up to four with "+N". Click opens the lightbox. */
+/**
+ * A gallery of images and videos. One item shows large; three make a mosaic with the first one
+ * featured; four or more a 2×2 grid ending in "+N". Videos show a play mark and their length.
+ * Everything opens in the lightbox, where videos play.
+ */
 export function ImagesBlock({ block }: ImagesBlockProps) {
   const { t } = useBlocksT();
   const [open, setOpen] = useState<number | null>(null);
@@ -18,29 +32,30 @@ export function ImagesBlock({ block }: ImagesBlockProps) {
   const single = images.length === 1;
   const tiles = images.slice(0, MAX_TILES);
   const extra = images.length - tiles.length;
+  const layout = mosaicLayout(images.length);
 
   return (
     <>
-      <div
-        className={cn(
-          'grid max-w-xl gap-1.5',
-          single ? 'grid-cols-1' : images.length === 3 ? 'grid-cols-3' : 'grid-cols-2',
-        )}
-      >
+      <div className={cn('grid max-w-xl gap-1', layout.grid, !single && 'aspect-[16/10]')}>
         {tiles.map((image, index) => {
           const isLast = index === tiles.length - 1 && extra > 0;
+          const featured = layout.feature && index === 0;
+          const label = isLast
+            ? t('images.more', { count: extra })
+            : image.video
+              ? t('video.play', { title: image.alt })
+              : t('images.open', { alt: image.alt });
           return (
             <button
               key={image.id}
               type="button"
               onClick={() => setOpen(index)}
-              aria-label={
-                isLast ? t('images.more', { count: extra }) : t('images.open', { alt: image.alt })
-              }
+              aria-label={label}
               className={cn(
-                'group relative overflow-hidden rounded-lg border border-line bg-inset',
-                'transition-[border-color,transform] duration-(--duration-fast) ease-out hover:border-line-strong active:scale-[0.99]',
-                single ? 'w-fit max-w-full' : 'aspect-[4/3]',
+                'group relative min-h-0 overflow-hidden bg-inset outline-none focus-visible:ring-2 focus-visible:ring-line-strong',
+                'transition-transform duration-(--duration-fast) ease-out active:scale-[0.99]',
+                single ? 'w-fit max-w-full rounded-xl' : 'rounded-lg',
+                featured && 'col-span-2 row-span-2',
               )}
             >
               <img
@@ -50,10 +65,27 @@ export function ImagesBlock({ block }: ImagesBlockProps) {
                 height={image.height}
                 loading="lazy"
                 className={cn(
-                  'block transition-transform duration-(--duration-slow) ease-out group-hover:scale-[1.02]',
+                  'block transition-[transform,opacity] duration-(--duration-slow) ease-out group-hover:scale-[1.02]',
                   single ? 'h-auto max-h-105 w-auto max-w-full' : 'size-full object-cover',
                 )}
               />
+              {image.video && !isLast ? (
+                <>
+                  <span className="absolute inset-0 flex items-center justify-center">
+                    <span
+                      className={cn(
+                        'flex items-center justify-center rounded-full bg-canvas/75 text-fg shadow-md backdrop-blur-sm',
+                        featured || single ? 'size-12' : 'size-9',
+                      )}
+                    >
+                      <Play strokeWidth={1.75} className="ml-0.5 size-4" fill="currentColor" />
+                    </span>
+                  </span>
+                  <span className="absolute right-1.5 bottom-1.5 rounded-sm bg-canvas/75 px-1.5 py-0.5 text-2xs font-medium text-fg tabular backdrop-blur-sm">
+                    {formatAudioTime(image.video.durationSeconds)}
+                  </span>
+                </>
+              ) : null}
               {isLast ? (
                 <span className="absolute inset-0 flex items-center justify-center bg-canvas/70 text-xl font-semibold text-fg backdrop-blur-[2px]">
                   +{extra}

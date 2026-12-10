@@ -8,6 +8,13 @@ export interface SharedFile {
   detail?: string;
   at: string;
   messageId: string;
+  mime?: string;
+  /** Image pixels (object URL or data URI) for the thumbnail and lightbox. */
+  url?: string;
+  width?: number;
+  height?: number;
+  /** Set for files attached to a message: their position in `message.attachments`. */
+  attachmentIndex?: number;
 }
 
 /** Files, images and links shared in a conversation, newest first. */
@@ -18,10 +25,15 @@ export function sharedFiles(messages: Message[]): SharedFile[] {
       result.push({
         id: `${message.id}-a${i}`,
         name: file.name,
-        kind: file.mime.startsWith('image/') ? 'image' : 'file',
+        kind: file.mime.startsWith('image/') && file.url ? 'image' : 'file',
         sizeBytes: file.sizeBytes,
         at: message.createdAt,
         messageId: message.id,
+        mime: file.mime,
+        url: file.url,
+        width: file.width,
+        height: file.height,
+        attachmentIndex: i,
       }),
     );
     message.blocks.forEach((block, i) => {
@@ -34,13 +46,18 @@ export function sharedFiles(messages: Message[]): SharedFile[] {
           sizeBytes: block.sizeBytes,
           at: message.createdAt,
           messageId: message.id,
+          mime: block.mime,
         });
       if (block.type === 'images')
         block.images.forEach((image) =>
           result.push({
             id: `${id}-${image.id}`,
             name: image.alt,
-            kind: 'image',
+            kind: image.video ? 'file' : 'image',
+            mime: image.video ? 'video/mp4' : 'image/png',
+            url: image.video ? undefined : image.src,
+            width: image.width,
+            height: image.height,
             at: message.createdAt,
             messageId: message.id,
           }),

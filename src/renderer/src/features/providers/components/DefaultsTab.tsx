@@ -1,12 +1,12 @@
-import { Code2, MessageSquare, Type, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ReasoningEffort } from '@/domain';
 import { Card, Combobox, PageBody, SegmentedControl, Switch } from '@/design-system/primitives';
-import { useProviders } from '../store';
-import { DefaultRoleCard } from './DefaultRoleCard';
+import { useProviders, type DefaultRole } from '../store';
+import { DefaultRoleRow } from './DefaultRoleRow';
 import { useModelOptions } from './useModelOptions';
 
 const efforts: ReasoningEffort[] = ['low', 'medium', 'high', 'max'];
+const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 
 /** Which model does what by default, the fallback, and default reasoning effort. */
 export function DefaultsTab() {
@@ -18,58 +18,65 @@ export function DefaultsTab() {
   const fallbackOptions = useModelOptions(fallback.modelId);
 
   return (
-    <PageBody maxWidth="md" className="flex flex-col gap-6">
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-sm font-medium">{t('defaults.title')}</h2>
-          <p className="text-xs text-fg-muted">{t('defaults.description')}</p>
+    <PageBody maxWidth="md" className="flex flex-col gap-10 px-8 pt-8 pb-12">
+      <section aria-labelledby="defaults-roles" className="flex flex-col gap-3">
+        <div className="flex flex-col">
+          <h2 id="defaults-roles" className="text-lg font-medium">
+            {t('defaults.title')}
+          </h2>
+          <p className="text-sm text-fg-secondary">{t('defaults.description')}</p>
         </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <DefaultRoleCard kind="chat" icon={MessageSquare} />
-          <DefaultRoleCard kind="coding" icon={Code2} />
-          <DefaultRoleCard kind="fast" icon={Zap} />
-          <DefaultRoleCard kind="title" icon={Type} />
-        </div>
+        <Card className="divide-y divide-line p-0">
+          {roles.map((role) => (
+            <DefaultRoleRow key={role} role={role} />
+          ))}
+        </Card>
       </section>
-      <Card className="divide-y divide-line">
-        <div className="flex flex-col gap-3 p-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex flex-col gap-0.5">
+
+      <section aria-labelledby="defaults-behaviour" className="flex flex-col gap-3">
+        <h2 id="defaults-behaviour" className="text-lg font-medium">
+          {t('defaults.behaviour')}
+        </h2>
+        <Card className="divide-y divide-line p-0">
+          <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+            <div className="flex min-w-0 flex-1 flex-col">
               <label htmlFor="fallback-switch" className="text-sm font-medium">
                 {t('defaults.fallback')}
               </label>
-              <p className="text-xs text-fg-muted">{t('defaults.fallbackHint')}</p>
+              <p className="text-sm text-fg-secondary">{t('defaults.fallbackHint')}</p>
             </div>
-            <Switch
-              id="fallback-switch"
-              checked={fallback.enabled}
-              onCheckedChange={(enabled) => setFallback({ enabled })}
+            <div className="flex items-center gap-3">
+              <Combobox
+                value={fallback.modelId}
+                disabled={!fallback.enabled}
+                onValueChange={(modelId) => setFallback({ modelId })}
+                options={fallbackOptions}
+                aria-label={t('defaults.fallbackModel')}
+                searchPlaceholder={t('defaults.searchModels')}
+                emptyText={t('models.noMatch')}
+                className="w-64"
+              />
+              <Switch
+                id="fallback-switch"
+                checked={fallback.enabled}
+                onCheckedChange={(enabled) => setFallback({ enabled })}
+              />
+            </div>
+          </div>
+          <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="text-sm font-medium">{t('defaults.effort')}</span>
+              <p className="text-sm text-fg-secondary">{t('defaults.effortHint')}</p>
+            </div>
+            <SegmentedControl<ReasoningEffort>
+              value={effort}
+              onValueChange={setDefaultEffort}
+              aria-label={t('defaults.effort')}
+              options={efforts.map((value) => ({ value, label: t(`common:effort.${value}`) }))}
             />
           </div>
-          <Combobox
-            value={fallback.modelId}
-            disabled={!fallback.enabled}
-            onValueChange={(modelId) => setFallback({ modelId })}
-            options={fallbackOptions}
-            aria-label={t('defaults.fallback')}
-            searchPlaceholder={t('defaults.searchModels')}
-            emptyText={t('models.noMatch')}
-            className="max-w-sm"
-          />
-        </div>
-        <div className="flex min-h-11 items-center justify-between gap-4 p-4">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-sm font-medium">{t('defaults.effort')}</span>
-            <p className="text-xs text-fg-muted">{t('defaults.effortHint')}</p>
-          </div>
-          <SegmentedControl<ReasoningEffort>
-            value={effort}
-            onValueChange={setDefaultEffort}
-            aria-label={t('defaults.effort')}
-            options={efforts.map((value) => ({ value, label: t(`common:effort.${value}`) }))}
-          />
-        </div>
-      </Card>
+        </Card>
+      </section>
     </PageBody>
   );
 }

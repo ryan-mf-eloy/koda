@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { Brain } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import type { BlockOf } from '../types';
@@ -14,7 +14,7 @@ export function MemoryBlock({ block }: MemoryBlockProps) {
   const [saved, setSaved] = useState(true);
   return (
     <div className="flex min-h-7 items-center gap-2 text-sm" aria-live="polite">
-      <Sparkles
+      <Brain
         strokeWidth={1.75}
         aria-hidden
         className={cn('size-3.5 shrink-0', saved ? 'text-ai' : 'text-fg-faint')}

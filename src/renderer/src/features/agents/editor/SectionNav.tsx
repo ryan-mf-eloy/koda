@@ -1,20 +1,15 @@
 import {
   Activity,
-  BookOpen,
-  Brain,
-  Cpu,
-  FileText,
   Fingerprint,
-  Package,
-  Plug,
-  Repeat,
+  FileText,
+  HardDrive,
   ShieldCheck,
-  Sparkles,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
+import { conceptIcons } from '@/design-system/icons';
 import { cn } from '@/shared/lib/cn';
 import { editorSections, type EditorSection } from '../lib/sections';
 import { useDraftStore } from '../store/draft-context';
@@ -24,13 +19,14 @@ const icons: Record<EditorSection, LucideIcon> = {
   overview: Activity,
   identity: Fingerprint,
   instructions: FileText,
-  model: Cpu,
-  memory: Brain,
-  knowledge: BookOpen,
-  tools: Plug,
-  skills: Sparkles,
-  routines: Repeat,
-  artifacts: Package,
+  model: conceptIcons.model,
+  memory: conceptIcons.memory,
+  knowledge: conceptIcons.knowledge,
+  tools: conceptIcons.tool,
+  skills: conceptIcons.skill,
+  routines: conceptIcons.routine,
+  artifacts: conceptIcons.artifact,
+  storage: HardDrive,
   permissions: ShieldCheck,
   danger: TriangleAlert,
 };

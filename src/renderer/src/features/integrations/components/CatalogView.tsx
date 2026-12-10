@@ -1,73 +1,118 @@
+import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
-import { EmptyState, PageBody } from '@/design-system/primitives';
-import {
-  categoryCounts,
-  filterIntegrations,
-  isSetUp,
-  type CategoryFilter,
-  type IntegrationsTab,
-} from '../lib/filter';
+import { Button, EmptyState, PageBody, SearchInput } from '@/design-system/primitives';
+import { Reveal } from '@/design-system/motion';
+import { catalogSections, isSetUp, type CatalogFilter } from '../lib/filter';
 import { useCatalogText } from '../lib/use-catalog-text';
 import { useIntegrations } from '../store';
-import { CatalogGrid } from './CatalogGrid';
-import { CategoryRail } from './CategoryRail';
-import { ConnectedStrip } from './ConnectedStrip';
+import { CatalogSectionView } from './CatalogSectionView';
+import { ConnectedSummary } from './ConnectedSummary';
+import { FilterPills } from './FilterPills';
 import { NoResults } from './NoResults';
 
 export interface CatalogViewProps {
-  tab: Exclude<IntegrationsTab, 'mcp'>;
-  category: CategoryFilter;
-  onCategoryChange: (category: CategoryFilter) => void;
+  filter: CatalogFilter;
+  onFilterChange: (filter: CatalogFilter) => void;
   query: string;
+  onQueryChange: (query: string) => void;
 }
 
-const sleepy = { seed: 'integrations-none', shape: 'cloud', hue: 160, eyes: 'round' } as const;
+const sleepy = {
+  seed: 'integrations-none',
+  shape: 'cloud',
+  hue: 'mint',
+  accessory: 'none',
+} as const;
 
-/** Category rail + connected strip + catalog grid (All and Connected tabs). */
-export function CatalogView({ tab, category, onCategoryChange, query }: CatalogViewProps) {
+/** Title and connected summary, one wide search, category pills, then sections of rows. */
+export function CatalogView({ filter, onFilterChange, query, onQueryChange }: CatalogViewProps) {
   const { t } = useTranslation('integrations');
   const text = useCatalogText();
   const served = useIntegrations((state) => state.integrations);
+  const servers = useIntegrations((state) => state.mcpServers);
+  const setMcpDialogOpen = useIntegrations((state) => state.setMcpDialogOpen);
   // Search matches the description the user actually reads, in their language.
   const integrations = served.map((item) => ({ ...item, description: text.description(item) }));
-  const agents = useIntegrations((state) => state.agents);
-  const filtered = filterIntegrations(integrations, { tab, category, query });
-  const counts = categoryCounts(integrations, { tab, query });
-  const showStrip = tab === 'all' && category === 'all' && !query.trim();
+  const sections = catalogSections(integrations, servers, filter, query);
   const setUp = integrations.filter(isSetUp);
 
+  const pick = (next: CatalogFilter) => {
+    onFilterChange(next);
+    onQueryChange('');
+  };
+
   return (
-    <div className="flex min-h-0 flex-1">
-      <CategoryRail value={category} onValueChange={onCategoryChange} counts={counts} />
-      <PageBody className="flex flex-col gap-6">
-        {showStrip ? <ConnectedStrip integrations={setUp} agents={agents} /> : null}
-        {filtered.length > 0 ? (
-          <section aria-labelledby="catalog-heading" className="flex flex-col gap-2">
-            <h2 id="catalog-heading" className="text-2xs font-medium text-fg-muted">
-              {tab === 'connected'
-                ? t('connectedHeading', { count: filtered.length })
-                : category === 'all'
-                  ? t('catalogHeading', { count: filtered.length })
-                  : t('categoryHeading', {
-                      category: t(`categories.${category}`),
-                      count: filtered.length,
-                    })}
-            </h2>
-            <CatalogGrid integrations={filtered} agents={agents} />
-          </section>
-        ) : query.trim() ? (
-          <NoResults query={query} />
-        ) : (
-          <EmptyState
-            icon={<Mascot spec={sleepy} mood="sleeping" size="xl" />}
-            title={t(tab === 'connected' ? 'emptyConnected.title' : 'emptyCategory.title')}
-            description={t(
-              tab === 'connected' ? 'emptyConnected.description' : 'emptyCategory.description',
-            )}
+    <PageBody maxWidth="lg" className="@container flex flex-col gap-6 px-8 pt-8 pb-12">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <h2 className="text-2xl font-semibold">{t('hero.title')}</h2>
+        <ConnectedSummary
+          integrations={setUp}
+          selected={filter === 'connected'}
+          onOpen={() => pick(filter === 'connected' ? 'all' : 'connected')}
+        />
+      </div>
+
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-2">
+          <SearchInput
+            value={query}
+            onValueChange={onQueryChange}
+            placeholder={t('search')}
+            aria-label={t('search')}
+            clearLabel={t('common:actions.clear')}
+            size="lg"
+            containerClassName="flex-1 rounded-full px-4 h-control-xl"
           />
-        )}
-      </PageBody>
-    </div>
+          <Button
+            size="lg"
+            variant="secondary"
+            icon={<Plus strokeWidth={1.75} />}
+            className="h-control-xl shrink-0 rounded-full px-4"
+            onClick={() => setMcpDialogOpen(true)}
+            aria-label={t('addMcp')}
+          >
+            {/* Icon only when the page is narrow, so the search keeps its room. */}
+            <span className="hidden @xl:inline">{t('addMcp')}</span>
+          </Button>
+        </div>
+        <FilterPills value={filter} onValueChange={pick} />
+      </div>
+
+      {sections.length > 0 ? (
+        <div className="flex flex-col gap-10 pt-2">
+          {sections.map((section, index) => (
+            <Reveal key={`${filter}-${section.id}`} index={index}>
+              <CatalogSectionView section={section} onViewAll={pick} />
+            </Reveal>
+          ))}
+        </div>
+      ) : query.trim() ? (
+        <NoResults query={query} />
+      ) : (
+        <EmptyState
+          icon={<Mascot spec={sleepy} mood="sleeping" size="xl" />}
+          title={t(filter === 'connected' ? 'emptyConnected.title' : 'emptyCategory.title')}
+          description={t(
+            filter === 'connected' ? 'emptyConnected.description' : 'emptyCategory.description',
+          )}
+          action={
+            filter === 'mcp' ? (
+              <Button
+                variant="primary"
+                icon={<Plus strokeWidth={1.75} />}
+                onClick={() => setMcpDialogOpen(true)}
+              >
+                {t('addMcp')}
+              </Button>
+            ) : (
+              <Button variant="secondary" onClick={() => pick('all')}>
+                {t('filters.showAll')}
+              </Button>
+            )
+          }
+        />
+      )}
+    </PageBody>
   );
 }

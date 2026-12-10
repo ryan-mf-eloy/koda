@@ -77,7 +77,7 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
               </span>
             </div>
             {!editing ? (
-              <Button size="sm" variant="danger" onClick={() => setEditing(true)}>
+              <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
                 {t('connection.updateKey')}
               </Button>
             ) : null}

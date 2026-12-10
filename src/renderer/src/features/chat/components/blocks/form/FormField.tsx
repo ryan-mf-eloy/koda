@@ -29,9 +29,9 @@ export function FormField({ field, id, value, error, onChange }: FormFieldProps)
 
   if (field.kind === 'toggle') {
     return (
-      <div className="flex min-h-11 items-center justify-between gap-4 rounded-md border border-line bg-inset/50 px-3 py-2">
+      <div className="flex min-h-9 items-center justify-between gap-4">
         <div className="flex flex-col">
-          <label htmlFor={id} className="text-sm text-fg">
+          <label htmlFor={id} className="text-sm font-medium text-fg-secondary">
             {field.label}
           </label>
           {field.help ? <p className="text-xs text-fg-muted">{field.help}</p> : null}
@@ -49,10 +49,10 @@ export function FormField({ field, id, value, error, onChange }: FormFieldProps)
         className="flex flex-col gap-1.5"
         aria-invalid={Boolean(error) || undefined}
       >
-        <legend className="mb-1.5 flex w-full items-baseline justify-between text-xs font-medium text-fg-secondary">
+        <legend className="mb-1.5 flex w-full items-baseline justify-between text-sm font-medium text-fg-secondary">
           {field.label}
           {optional ? (
-            <span className="text-2xs font-normal text-fg-muted">{t('form.optional')}</span>
+            <span className="text-xs font-normal text-fg-muted">{t('form.optional')}</span>
           ) : null}
         </legend>
         {field.kind === 'radio' ? (

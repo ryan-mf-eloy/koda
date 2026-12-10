@@ -17,7 +17,7 @@ export interface ModelPickerProps {
 
 const usable = (provider: Provider) => provider.status === 'connected';
 
-/** Provider tabs over a grid of model cards with context window and price. */
+/** Connected-provider tabs over a grid of model cards with context window and price. */
 export function ModelPicker({ value, onChange }: ModelPickerProps) {
   const { t } = useTranslation('agents');
   const providers = useResource(() => services.providers.list(), []);
@@ -35,6 +35,11 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
   }
 
   const current = providers.data.find((provider) => provider.id === value.providerId);
+  // Only connected providers are offered (plus the current one if it went offline); the rest are
+  // set up on the Providers page, not picked here.
+  const offered = providers.data.filter(
+    (provider) => usable(provider) || provider.id === value.providerId,
+  );
   const models = (current?.models ?? []).filter((model) => model.enabled);
 
   return (
@@ -50,7 +55,7 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
           const first = provider?.models.find((model) => model.enabled);
           if (first) onChange({ providerId, modelId: first.id });
         }}
-        items={providers.data.map((provider) => ({
+        items={offered.map((provider) => ({
           value: provider.id,
           disabled: !usable(provider),
           icon: <ProviderIcon brand={provider.brand} size={14} label={null} />,

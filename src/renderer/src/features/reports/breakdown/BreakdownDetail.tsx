@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Agent, UsageBreakdownRow, UsageReport } from '@/domain';
 import { AreaChart } from '@/design-system/charts';
-import { AgentAvatar, hueColor } from '@/design-system/mascots';
+import { AgentAvatar, mascotHueColor } from '@/design-system/mascots';
 import { AnimatedNumber, Card, CardBody, SegmentedControl } from '@/design-system/primitives';
 import { chartSeries } from '@/design-system/tokens';
 import { cn } from '@/shared/lib/cn';
@@ -25,7 +25,7 @@ export function BreakdownDetail({ kind, report, row, agent }: BreakdownDetailPro
   const metric = useReportsStore((s) => s.metric);
   const setMetric = useReportsStore((s) => s.setMetric);
   const format = metric === 'cost' ? f.cost : metric === 'tokens' ? f.tokens : f.count;
-  const color = agent ? hueColor(agent.mascot.hue, { l: 0.72, c: 0.13 }) : chartSeries[0];
+  const color = agent ? mascotHueColor(agent.mascot.hue, { l: 0.72, c: 0.13 }) : chartSeries[0];
 
   const figures = [
     { label: t('table.cost'), value: row.costUsd, format: f.cost },
@@ -72,7 +72,9 @@ export function BreakdownDetail({ kind, report, row, agent }: BreakdownDetailPro
           series={[{ name: row.label, values: rowSeries(report, row, metric), color }]}
           labels={report.series.map((p) => pointLabel(p.date, report.range, f.locale))}
           height={200}
+          stacked
           formatValue={format}
+          formatTick={metric === 'cost' ? f.costTick : undefined}
           label={t('detail.chartLabel', { name: row.label })}
         />
       </CardBody>

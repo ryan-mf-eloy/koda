@@ -60,7 +60,7 @@ export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
   return (
     <BlockCard tone="warning" narrow={!compact}>
       <form noValidate onSubmit={submit} aria-label={block.title} className="flex flex-col">
-        <div className={cn('flex flex-col gap-1 pr-4 pl-5', compact ? 'pt-3' : 'pt-4')}>
+        <div className={cn('flex flex-col gap-1 px-4', compact ? 'pt-3' : 'pt-4')}>
           <p className="flex items-center gap-1.5 text-2xs font-medium text-warning">
             <ClipboardList strokeWidth={1.75} className="size-3.5" aria-hidden />
             {t('form.needed')}
@@ -70,7 +70,7 @@ export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
             <p className="text-sm text-fg-secondary">{block.description}</p>
           ) : null}
         </div>
-        <div className={cn('flex flex-col pr-4 pl-5', compact ? 'gap-3 py-3' : 'gap-4 py-4')}>
+        <div className={cn('flex flex-col px-4', compact ? 'gap-3 py-3' : 'gap-4 py-4')}>
           {block.fields.map((field) => (
             <FormField
               key={field.id}
@@ -82,7 +82,7 @@ export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
             />
           ))}
         </div>
-        <div className="flex items-center justify-end gap-3 border-t border-line py-2.5 pr-3 pl-5">
+        <div className="flex items-center justify-end gap-3 px-4 pb-4">
           {errorCount > 0 ? (
             <p className="mr-auto text-xs text-danger" aria-live="polite">
               {t('form.fixErrors', { count: errorCount })}

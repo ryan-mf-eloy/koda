@@ -44,18 +44,14 @@
   },
   "branch": {
     "label": "Branch {{branch}}",
-    "title": "Worktree atual",
     "ahead": "{{count}} à frente",
     "behind": "{{count}} atrás",
-    "lastCommit": "Último commit",
-    "checks": "Verificações",
     "ci": {
       "passing": "Verificações passando",
       "failing": "Verificações falhando",
       "pending": "Verificações rodando"
     },
-    "open": "Abrir alterações",
-    "none": "Nenhuma worktree aberta"
+    "open": "Abrir alterações"
   },
   "terminals": {
     "label": "{{count}} terminais",
@@ -73,7 +69,6 @@
   "memory": {
     "label": "Memória {{value}}",
     "title": "Memória",
-    "total": "Total",
     "process": {
       "renderer": "Interface",
       "main": "Processo do app",

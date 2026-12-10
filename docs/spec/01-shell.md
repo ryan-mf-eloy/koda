@@ -21,7 +21,7 @@ contextual panel right, status bar at the bottom. Owner: `app/shell`.
 - Window background is `frame`. The sidebar sits directly on the frame (no card). The page and the
   right panel are `canvas` cards with `rounded-xl` and a hairline border, separated by a 4px gap that
   hosts the resize handle. 4px gap between the cards and the status bar / window edge on the right.
-- Minimum window 960×600. Below 1100px wide the right panel overlays the page instead of pushing it.
+- Minimum window 960×600. Below 1240px wide the right panel overlays the page instead of pushing it.
 
 ## Title bar (40px, drag region)
 

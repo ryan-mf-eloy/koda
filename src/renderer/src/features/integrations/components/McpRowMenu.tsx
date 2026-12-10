@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, FileText, RotateCw, Trash2 } from 'lucide-react';
+import { CirclePause, CirclePlay, Copy, Ellipsis, FileText, RotateCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { McpServer } from '@/domain';
@@ -24,6 +24,8 @@ export function McpRowMenu({ server, onViewLog }: McpRowMenuProps) {
   const { t } = useTranslation('integrations');
   const restartMcp = useIntegrations((state) => state.restartMcp);
   const removeMcp = useIntegrations((state) => state.removeMcp);
+  const toggleMcp = useIntegrations((state) => state.toggleMcp);
+  const stopped = server.status === 'stopped';
   const [confirming, setConfirming] = useState(false);
 
   return (
@@ -36,6 +38,12 @@ export function McpRowMenu({ server, onViewLog }: McpRowMenuProps) {
           </IconButton>
         }
       >
+        <MenuItem
+          icon={stopped ? <CirclePlay {...icon} /> : <CirclePause {...icon} />}
+          onSelect={() => toggleMcp(server.id)}
+        >
+          {stopped ? t('mcpRow.start') : t('mcpRow.stop')}
+        </MenuItem>
         <MenuItem
           icon={<RotateCw {...icon} />}
           onSelect={() => {

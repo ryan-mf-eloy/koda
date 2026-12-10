@@ -13,7 +13,7 @@ export function GroupHeading({ label, filterHint, tone = 'default' }: GroupHeadi
   const { t } = useTranslation('search');
   return (
     <span className="flex h-7 items-center justify-between px-3 pt-1 text-2xs font-medium">
-      <span className={tone === 'warning' ? 'text-warning' : 'text-fg-muted'}>{label}</span>
+      <span className={tone === 'warning' ? 'text-fg-secondary' : 'text-fg-muted'}>{label}</span>
       {filterHint ? (
         <span className="flex animate-fade-in items-center gap-1 text-fg-faint">
           <Kbd keys={['tab']} bare className="text-2xs text-fg-faint" />

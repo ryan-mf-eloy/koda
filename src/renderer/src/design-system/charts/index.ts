@@ -7,6 +7,7 @@ export { Heatmap, type HeatmapProps } from './Heatmap';
 export { ChartLegend, type ChartLegendProps, type ChartLegendItem } from './ChartLegend';
 export { ChartTooltip, type ChartTooltipProps, type ChartTooltipRow } from './ChartTooltip';
 export { useElementSize, type ElementSize } from './use-element-size';
-export { seriesColor } from './colors';
+export { seriesColor, formatShare } from './colors';
+export { heatmapFill } from './Heatmap';
 export { niceTicks, linearScale, monotonePath, linePath, areaPath, arcPath } from './scale';
 export type { ChartSeries, CartesianChartProps } from './types';

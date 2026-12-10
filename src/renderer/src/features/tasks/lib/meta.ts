@@ -1,17 +1,31 @@
-import type { Task, TaskPriority, TaskStatus } from '@/domain';
+import type { Task, TaskLabel, TaskPriority, TaskStatus, WorkflowState } from '@/domain';
+import { categories, closedCategories, findLabel, stateOf } from './workflow';
 
-/** Columns of the board, left to right. `needs-you` only shows when it has cards. */
-export const boardStatuses: TaskStatus[] = [
-  'needs-you',
-  'planned',
-  'in-progress',
-  'in-review',
-  'done',
-];
+/** Kinds that count as closed work (hidden unless "Show closed" is on). */
+export const closedStatuses: ReadonlySet<TaskStatus> = closedCategories;
 
-export const allStatuses: TaskStatus[] = [...boardStatuses, 'cancelled'];
+/**
+ * One unnamed state per kind (`id` = kind). Used when the team's workflow has not loaded yet,
+ * so a task that only carries its kind still resolves to a state.
+ */
+export const builtinStates: WorkflowState[] = categories.map((category) => ({
+  id: category,
+  category,
+  hue: null,
+}));
 
-export const closedStatuses: ReadonlySet<TaskStatus> = new Set(['done', 'cancelled']);
+/** The team's states, or the built-in ones while the workflow is empty. */
+export function statesOrBuiltin(states: WorkflowState[]): WorkflowState[] {
+  return states.length > 0 ? states : builtinStates;
+}
+
+/** Id of the state a task sits in (its board column). */
+export function stateIdOf(
+  task: Pick<Task, 'status' | 'stateId'>,
+  states: WorkflowState[] = builtinStates,
+): string {
+  return stateOf(task, statesOrBuiltin(states)).id;
+}
 
 export const priorities: TaskPriority[] = ['urgent', 'high', 'medium', 'low', 'none'];
 
@@ -27,8 +41,13 @@ export type TaskSource = NonNullable<Task['source']>;
 
 export const sources: TaskSource[] = ['koda', 'github', 'gitlab', 'linear', 'jira'];
 
-/** Stable hue (OKLCH degrees) per label so the same label always gets the same dot. */
-export function labelHue(label: string): number {
+/**
+ * Hue (OKLCH degrees) of a label: the colour the team gave it in the workflow, or a stable hue
+ * from its name for labels that are not in the catalogue.
+ */
+export function labelHue(label: string, catalogue: TaskLabel[] = []): number {
+  const known = findLabel(catalogue, label);
+  if (known) return known.hue;
   let hash = 0;
   for (const char of label) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   const palette = [25, 55, 85, 155, 190, 245, 275, 300, 350];
@@ -85,7 +104,8 @@ export function pickAssignee(labels: string[]): string {
  */
 export const eventCode = {
   created: '::created',
-  status: (status: TaskStatus) => `::status:${status}`,
+  /** A state id; old entries carry a kind, which resolves to the first state of that kind. */
+  status: (stateId: string) => `::status:${stateId}`,
   assigned: (agentId: string) => `::assigned:${agentId}`,
   priority: (priority: TaskPriority) => `::priority:${priority}`,
 } as const;
@@ -93,7 +113,7 @@ export const eventCode = {
 export type ParsedEvent =
   | { kind: 'text'; text: string }
   | { kind: 'created' }
-  | { kind: 'status'; status: TaskStatus }
+  | { kind: 'status'; stateId: string }
   | { kind: 'assigned'; agentId: string }
   | { kind: 'priority'; priority: TaskPriority };
 
@@ -104,8 +124,19 @@ export function parseEvent(text: string): ParsedEvent {
   const kind = split < 0 ? body : body.slice(0, split);
   const value = split < 0 ? '' : body.slice(split + 1);
   if (kind === 'created') return { kind: 'created' };
-  if (kind === 'status') return { kind: 'status', status: value as TaskStatus };
+  if (kind === 'status') return { kind: 'status', stateId: value };
   if (kind === 'assigned') return { kind: 'assigned', agentId: value };
   if (kind === 'priority') return { kind: 'priority', priority: value as TaskPriority };
   return { kind: 'text', text };
+}
+
+/** The state an activity entry points at: a state id, or (older entries) a kind. */
+export function eventState(id: string, states: WorkflowState[]): WorkflowState | undefined {
+  const list = statesOrBuiltin(states);
+  return (
+    list.find((state) => state.id === id) ??
+    (categories.includes(id as TaskStatus)
+      ? stateOf({ status: id as TaskStatus }, list)
+      : undefined)
+  );
 }

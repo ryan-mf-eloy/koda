@@ -2,7 +2,7 @@ import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } f
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { PullRequest } from '@/domain';
-import { Badge, Button, toast } from '@/design-system/primitives';
+import { Button, toast } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
@@ -11,14 +11,12 @@ import { ChecksLine } from './ChecksLine';
 import { EntitySkeleton, EntityUnavailable } from './EntityState';
 import { Reviewers } from './Reviewers';
 
-const stateStyle: Record<
-  PullRequest['state'],
-  { icon: typeof GitPullRequest; tone: 'success' | 'neutral' | 'ai' | 'danger'; text: string }
-> = {
-  open: { icon: GitPullRequest, tone: 'success', text: 'text-success' },
-  draft: { icon: GitPullRequestDraft, tone: 'neutral', text: 'text-fg-muted' },
-  merged: { icon: GitMerge, tone: 'ai', text: 'text-ai' },
-  closed: { icon: GitPullRequestClosed, tone: 'danger', text: 'text-danger' },
+/** The state is told once: by the coloured icon (the text beside it stays quiet). */
+const stateStyle: Record<PullRequest['state'], { icon: typeof GitPullRequest; text: string }> = {
+  open: { icon: GitPullRequest, text: 'text-success' },
+  draft: { icon: GitPullRequestDraft, text: 'text-fg-muted' },
+  merged: { icon: GitMerge, text: 'text-ai' },
+  closed: { icon: GitPullRequestClosed, text: 'text-danger' },
 };
 
 export interface PullRequestCardProps {
@@ -47,35 +45,34 @@ export function PullRequestCard({ repoId, number }: PullRequestCardProps) {
   };
 
   return (
-    <BlockCard narrow className="flex flex-col">
-      <div className="flex items-start gap-3 p-3 pb-2.5">
+    <BlockCard narrow className="flex flex-col gap-3 p-4">
+      <div className="flex min-w-0 items-start gap-2.5">
         <style.icon
           strokeWidth={1.75}
           className={cn('mt-0.5 size-4 shrink-0', style.text)}
           aria-hidden
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <Link to={href} className="flex min-w-0 items-baseline gap-2 rounded-xs hover:underline">
-            <span className="shrink-0 font-mono text-xs text-fg-muted">#{pr.number}</span>
             <span className="truncate text-sm font-medium text-fg">{pr.title}</span>
+            <span className="shrink-0 font-mono text-xs text-fg-muted">#{pr.number}</span>
           </Link>
-          <p className="flex min-w-0 items-center gap-2 font-mono text-xs text-fg-muted">
-            <span className="truncate">
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-fg-muted">
+            <span className="shrink-0">{t(`pr.state.${pr.state}`)}</span>
+            <span aria-hidden>·</span>
+            <span className="truncate font-mono">
               {pr.sourceBranch} → {pr.targetBranch}
             </span>
-            <span className="shrink-0 text-success">+{pr.added}</span>
-            <span className="-ml-1 shrink-0 text-danger">−{pr.removed}</span>
+            <span className="shrink-0 font-mono text-success">+{pr.added}</span>
+            <span className="shrink-0 font-mono text-danger">−{pr.removed}</span>
           </p>
         </div>
-        <Badge tone={style.tone} size="sm" className="shrink-0">
-          {t(`pr.state.${pr.state}`)}
-        </Badge>
       </div>
-      <div className="flex flex-col gap-2 border-t border-line px-3 py-2.5 text-xs text-fg-secondary">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-6.5 text-xs text-fg-secondary">
         <ChecksLine checks={pr.checks} />
         <Reviewers reviewers={pr.reviewers} />
       </div>
-      <div className="flex items-center justify-end gap-1.5 border-t border-line bg-inset/40 px-3 py-2">
+      <div className="flex items-center justify-end gap-1.5">
         <Button size="sm" variant="ghost" onClick={() => navigate(href)}>
           {t('pr.review')}
         </Button>

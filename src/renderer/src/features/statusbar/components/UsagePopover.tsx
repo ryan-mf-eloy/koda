@@ -1,4 +1,4 @@
-import { AlertTriangle, RefreshCw, Settings2 } from 'lucide-react';
+import { RefreshCw, Settings2, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Provider } from '@/domain';
@@ -91,7 +91,7 @@ export function UsagePopover({ provider }: UsagePopoverProps) {
                 'bg-warning-soft text-warning light:text-fg light:[&_svg]:text-warning',
           )}
         >
-          <AlertTriangle strokeWidth={1.75} className="size-3.5 shrink-0" />
+          <TriangleAlert strokeWidth={1.75} className="size-3.5 shrink-0" />
           {tone === 'danger' ? t('usage.critical') : t('usage.warning')}
         </p>
       ) : null}

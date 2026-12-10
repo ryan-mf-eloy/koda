@@ -1,46 +1,12 @@
 {
   "title": "Integrations",
   "description": "Tools your agents can use",
-  "search": "Search integrations",
-  "searchServers": "Search servers",
+  "search": "Search apps and MCP servers",
   "addMcp": "Add MCP server",
-  "popular": "Popular",
-  "manage": "Manage",
-  "fix": "Fix",
   "risky": "Risky",
-  "categoriesLabel": "Categories",
-  "tabs": {
-    "all": "All",
-    "connected": "Connected",
-    "mcp": "MCP servers"
-  },
-  "categories": {
-    "all": "All",
-    "code": "Code",
-    "communication": "Communication",
-    "productivity": "Productivity",
-    "project": "Project management",
-    "data": "Data",
-    "design": "Design",
-    "mcp": "MCP"
-  },
   "status": {
-    "connected": "Connected",
-    "needsAttention": "Needs attention",
-    "available": "Not connected"
+    "connected": "Connected"
   },
-  "connectedStrip_one": "Connected · {{count}}",
-  "connectedStrip_other": "Connected · {{count}}",
-  "connectedStrip_zero": "Connected · {{count}}",
-  "catalogHeading_one": "Catalog · {{count}}",
-  "catalogHeading_other": "Catalog · {{count}}",
-  "catalogHeading_zero": "Catalog · {{count}}",
-  "connectedHeading_one": "{{count}} set up",
-  "connectedHeading_other": "{{count}} set up",
-  "connectedHeading_zero": "{{count}} set up",
-  "categoryHeading_one": "{{category}} · {{count}}",
-  "categoryHeading_other": "{{category}} · {{count}}",
-  "categoryHeading_zero": "{{category}} · {{count}}",
   "noResults": {
     "title": "No integration called “{{query}}”",
     "description": "Ask us to add it, or plug it in yourself through an MCP server.",
@@ -77,11 +43,13 @@
     "accessFor": "Access for {{name}}",
     "askFirst": "Ask before acting",
     "activity": "Recent activity",
-    "noActivity": "No tool calls yet."
+    "noActivity": "No tool calls yet.",
+    "summary": "{{accounts}} · {{agents}}",
+    "disconnectAll": "Disconnect all accounts"
   },
   "attention": {
-    "title": "The token expired",
-    "description": "Koda can't reach {{name}} until you sign in again. Agents that use it are paused.",
+    "title": "The sign-in expired",
+    "description": "Koda can't reach {{account}} until you sign in again. Agents that use it are paused.",
     "reconnect": "Reconnect"
   },
   "disconnectConfirm": {
@@ -90,7 +58,6 @@
   },
   "connect": {
     "title": "Connect {{name}}",
-    "reconnectTitle": "Reconnect {{name}}",
     "successTitle": "{{name}} is connected",
     "willBeAble": "Koda will be able to",
     "continueWith": "Continue with {{name}}",
@@ -107,35 +74,25 @@
     "chooseAgents": "Choose which agents can use it",
     "selected_one": "{{count}} selected",
     "selected_other": "{{count}} selected",
-    "selected_zero": "{{count}} selected"
+    "selected_zero": "{{count}} selected",
+    "titles": {
+      "new": "Connect {{name}}",
+      "add": "Add a {{name}} account",
+      "reconnect": "Reconnect {{name}}"
+    },
+    "accountAddedTitle": "{{name}} account added"
   },
   "mcp": {
-    "summary": "{{running}} of {{total}} servers running",
-    "intro": "MCP servers give agents extra tools. Koda starts local servers on demand.",
-    "emptyTitle": "No MCP servers yet",
-    "emptyDescription": "Add a local command or a remote URL to give agents more tools.",
-    "noMatch": "No servers match your search.",
     "viewLog": "View log",
     "restart": "Restart",
     "copyEndpoint": "Copy endpoint",
-    "toggle": "Run {{name}}",
     "actions": "Actions for {{name}}",
     "logTitle": "Log · {{name}}",
     "removeTitle": "Remove {{name}}?",
     "removeDescription": "Agents lose the tools this server provides.",
     "status": {
       "running": "Running",
-      "stopped": "Stopped",
       "error": "Error"
-    },
-    "columns": {
-      "status": "Status",
-      "name": "Name",
-      "transport": "Transport",
-      "endpoint": "Endpoint",
-      "tools": "Tools",
-      "enabled": "On",
-      "actions": "Actions"
     }
   },
   "mcpDialog": {
@@ -173,7 +130,7 @@
     "running_other": "{{count}} running",
     "running_zero": "{{count}} running",
     "attention": "Needs attention",
-    "tokenExpired": "{{name}} token expired",
+    "tokenExpired": "{{name}} · {{account}} expired",
     "serverError": "{{name}} can't connect",
     "activity": "Recent tool calls"
   },
@@ -184,14 +141,15 @@
     "mcpAdded": "{{name}} added",
     "mcpRemoved": "{{name}} removed",
     "mcpRestarted": "{{name}} restarted",
-    "copied": "Endpoint copied"
+    "copied": "Endpoint copied",
+    "mcpStarted": "{{name}} started",
+    "accountRemoved": "{{account}} disconnected",
+    "defaultSet": "{{account}} is now the default",
+    "accountAdded": "{{account}} added"
   },
   "commands": {
     "go": "Go to Integrations",
     "addMcp": "Add MCP server"
-  },
-  "railLabels": {
-    "project": "Projects"
   },
   "catalog": {
     "github": {
@@ -450,6 +408,361 @@
           "description": "Call external URLs from automations."
         }
       }
+    },
+    "supabase": {
+      "description": "Query tables, run migrations and read logs of a Supabase project.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "cloudflare": {
+      "description": "Deploy workers, read analytics and manage DNS records.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "datadog": {
+      "description": "Query logs, metrics and monitors when something breaks.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "hugging-face": {
+      "description": "Search models and datasets, and run inference endpoints.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "docker": {
+      "description": "List containers and images, read logs and restart services.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "bitbucket": {
+      "description": "Repositories, pull requests and pipelines on Bitbucket.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "asana": {
+      "description": "Create and update tasks, and follow project timelines.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "trello": {
+      "description": "Move cards across boards and keep checklists up to date.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "clickup": {
+      "description": "Tasks, docs and sprints in your ClickUp workspace.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "confluence": {
+      "description": "Read and draft pages in your team wiki.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "dropbox": {
+      "description": "Find, read and save files in your Dropbox.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "airtable": {
+      "description": "Read and update records in your bases.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "zoom": {
+      "description": "Schedule meetings and fetch recordings and transcripts.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "whatsapp": {
+      "description": "Message your agents from WhatsApp.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "intercom": {
+      "description": "Read conversations and draft replies to customers.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "pagerduty": {
+      "description": "See who is on call and acknowledge incidents.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "mongodb": {
+      "description": "Run read queries on collections you allow.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "redis": {
+      "description": "Inspect keys and queues in a Redis instance.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "shopify": {
+      "description": "Look up orders, products and discounts in your store.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "hubspot": {
+      "description": "Contacts, deals and campaigns in your CRM.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "youtube": {
+      "description": "Fetch video details and transcripts for research.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "zapier": {
+      "description": "Trigger zaps and connect thousands of other apps.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
     }
+  },
+  "loading": "Loading the catalog…",
+  "hero": {
+    "title": "Connect your tools"
+  },
+  "summary": {
+    "connected_one": "{{count}} connected",
+    "connected_other": "{{count}} connected"
+  },
+  "filters": {
+    "label": "Filter by category",
+    "all": "All",
+    "connected": "Connected",
+    "code": "Code",
+    "communication": "Communication",
+    "productivity": "Productivity",
+    "project": "Projects",
+    "data": "Data",
+    "design": "Design & media",
+    "mcp": "MCP servers",
+    "more": "More",
+    "showAll": "Show everything"
+  },
+  "sections": {
+    "results": "Results",
+    "recommended": "Recommended for you",
+    "connected": "Connected",
+    "local": "On this computer",
+    "remote": "Remote MCP servers"
+  },
+  "viewAll": "View all",
+  "viewAllLabel": "View all {{count}} in {{section}}",
+  "row": {
+    "expired": "{{account}} needs a new sign-in",
+    "accounts_one": "{{count}} account",
+    "accounts_other": "{{count}} accounts",
+    "connectLabel": "Connect {{name}}",
+    "reconnectLabel": "Reconnect {{name}}"
+  },
+  "mcpRow": {
+    "running_one": "{{count}} tool · {{endpoint}}",
+    "running_other": "{{count}} tools · {{endpoint}}",
+    "stopped": "Stopped · {{endpoint}}",
+    "start": "Start",
+    "stop": "Stop",
+    "startLabel": "Start {{name}}",
+    "openLabel": "{{name}} log"
+  },
+  "accounts": {
+    "title": "Accounts",
+    "count_one": "{{count}} account",
+    "count_other": "{{count}} accounts",
+    "default": "Default",
+    "since": "since",
+    "status": {
+      "expired": "Sign-in expired",
+      "error": "Rejected by the service"
+    },
+    "agentsLabel_one": "{{count}} agent uses {{account}}. Choose agents",
+    "agentsLabel_other": "{{count}} agents use {{account}}. Choose agents",
+    "noAgents": "Choose agents",
+    "actions": "Actions for {{account}}",
+    "setDefault": "Make default",
+    "chooseAgents": "Choose agents…",
+    "disconnect": "Disconnect account",
+    "agentsTitle": "Agents that can use this account",
+    "add": "Add account",
+    "disconnectTitle": "Disconnect {{account}}?",
+    "disconnectDescription": "Agents using this account lose access to it. Other accounts stay connected."
   }
 }

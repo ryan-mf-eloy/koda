@@ -5,6 +5,7 @@ import { AgentAvatar } from '@/design-system/mascots';
 import { applyEntry, detectTrigger, filterEntries, type ComposerTrigger } from '../model';
 import { commandIcon } from '../../lib/command-icons';
 import { useChat } from '../chat-context';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface ComposerMenuEntry {
   id: string;
@@ -35,19 +36,23 @@ export function useComposerMenu(text: string, caret: number) {
     if (trigger.kind === 'command') {
       return commands.map((command) => {
         const Icon = commandIcon(command.name);
+        // Built-in commands have a translated description; custom ones keep their own.
+        const description = t(`menu.builtIn.${command.id}`, { defaultValue: command.description });
         return {
           id: `cmd-${command.id}`,
           value: command.name,
           label: `/${command.name}`,
-          description: command.description,
-          keywords: command.description,
+          description,
+          keywords: `${description} ${command.description}`,
           icon: <Icon strokeWidth={1.75} className={iconClass} />,
           group: t('menu.commands'),
         };
       });
     }
     const memberIds = new Set(members.map((agent) => agent.id));
-    const ordered = [...members, ...agents.filter((agent) => !memberIds.has(agent.id))];
+    // In a direct chat the agent you are talking to needs no mention.
+    const inChat = conversation.kind === 'dm' ? members.slice(1) : members;
+    const ordered = [...inChat, ...agents.filter((agent) => !memberIds.has(agent.id))];
     const entries: ComposerMenuEntry[] = [];
     if (conversation.kind === 'channel') {
       entries.push({
@@ -60,17 +65,17 @@ export function useComposerMenu(text: string, caret: number) {
       });
     }
     for (const agent of ordered) {
-      const member = memberIds.has(agent.id) || conversation.kind !== 'channel';
+      const member = memberIds.has(agent.id);
       entries.push({
         id: `agent-${agent.id}`,
         value: agent.name.toLowerCase(),
         label: agent.name,
-        description: agent.role,
+        description: roleLabel(agent.role),
         keywords: `${agent.role} ${agent.description}`,
         icon: (
           <AgentAvatar agent={agent} size="sm" showStatus={false} animated={false} label={null} />
         ),
-        group: member ? t('menu.agents') : t('menu.otherAgents'),
+        group: member ? t('menu.agents') : t('menu.bringIn'),
       });
     }
     for (const path of files) {

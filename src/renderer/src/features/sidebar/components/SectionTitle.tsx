@@ -1,4 +1,4 @@
-import { ChevronRight, MoreHorizontal, Plus } from 'lucide-react';
+import { ChevronRight, Ellipsis, Plus } from 'lucide-react';
 import { useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton, Menu } from '@/design-system/primitives';
@@ -124,7 +124,7 @@ export function SectionTitle({ section, position, hasUnread, onAdd }: SectionTit
           onOpenChange={setMenuOpen}
           trigger={
             <IconButton size="sm" label={t('section.actions', { name })}>
-              <MoreHorizontal strokeWidth={1.75} />
+              <Ellipsis strokeWidth={1.75} />
             </IconButton>
           }
         >

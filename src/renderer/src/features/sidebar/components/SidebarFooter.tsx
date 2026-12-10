@@ -1,34 +1,16 @@
 import { ChevronsUpDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useLocation } from 'react-router';
-import { Avatar, IconButton, Tooltip } from '@/design-system/primitives';
+import { Avatar } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
-import { useFooterLinks } from '../hooks/use-footer-links';
-import { isUnder } from '../hooks/use-sidebar-nav';
 import { UserMenu } from './UserMenu';
 
-/** Bottom of the expanded sidebar: utility icons, then the user chip. */
+/** Bottom of the expanded sidebar: the user chip; workspace utilities live in its menu. */
 export function SidebarFooter() {
   const { t } = useTranslation('sidebar');
-  const { pathname } = useLocation();
-  const links = useFooterLinks();
   const user = useResource(() => services.session.user(), []);
 
   return (
-    <div className="flex flex-col gap-1 border-t border-line px-2 pt-2 pb-2">
-      <div className="flex items-center gap-0.5">
-        {links.map(({ id, icon: Icon, label, path, kbd, run }) => (
-          <Tooltip key={id} content={label} kbd={kbd}>
-            <IconButton
-              label={label}
-              active={path ? isUnder(pathname, path) : false}
-              onClick={(event) => run(event)}
-            >
-              <Icon strokeWidth={1.75} />
-            </IconButton>
-          </Tooltip>
-        ))}
-      </div>
+    <div className="border-t border-line p-2">
       <UserMenu
         trigger={
           <button

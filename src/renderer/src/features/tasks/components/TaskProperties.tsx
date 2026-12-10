@@ -3,14 +3,23 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Agent, Task } from '@/domain';
-import { Combobox, IconButton, Input, Select, TagInput } from '@/design-system/primitives';
+import { Combobox, DatePicker, IconButton, Select } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import { roleLabel } from '@/shared/lib/role-label';
 import { UNASSIGNED } from '../lib/filters';
-import { allStatuses, priorities } from '../lib/meta';
+import { priorities, statesOrBuiltin } from '../lib/meta';
+import { useStateName } from '../lib/use-state-name';
+import { stateOf } from '../lib/workflow';
 import { useTasksStore } from '../store/tasks-store';
+import { useWorkflowStore } from '../store/workflow-store';
 import { AssigneeAvatar } from './AssigneeAvatar';
+import { asOption } from './assignee-option';
+import { LabelPicker } from './LabelPicker';
+import { LabelTags } from './LabelTags';
 import { PriorityIcon } from './PriorityIcon';
-import { TaskStatusGlyph } from './TaskStatusGlyph';
+import { PropertyButton } from './PropertyButton';
+import { StateGlyph } from './StateGlyph';
+import { StatePicker } from './StatePicker';
 
 export interface TaskPropertiesProps {
   task: Task;
@@ -47,21 +56,25 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
   const id = (field: string) => `task-${task.id}-${field}`;
   const navigate = useNavigate();
   const assignee = agents.find((agent) => agent.id === task.assigneeAgentId);
+  const nameOf = useStateName();
+  const state = stateOf(task, statesOrBuiltin(useWorkflowStore((store) => store.states)));
 
   return (
     <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
       <Row label={t('fields.status')} htmlFor={id('status')}>
-        <Select
-          id={id('status')}
-          size="sm"
-          value={task.status}
-          onValueChange={(status) => update(task.id, { status })}
-          options={allStatuses.map((status) => ({
-            value: status,
-            label: t(`status.${status}`),
-            icon: <TaskStatusGlyph status={status} />,
-          }))}
-          className="w-full max-w-60"
+        <StatePicker
+          value={state.id}
+          onChange={(stateId) => update(task.id, { stateId })}
+          trigger={
+            <PropertyButton
+              id={id('status')}
+              aria-label={`${t('fields.status')}: ${nameOf(state)}`}
+              className="w-full max-w-60"
+            >
+              <StateGlyph state={state} />
+              <span className="truncate">{nameOf(state)}</span>
+            </PropertyButton>
+          }
         />
       </Row>
       <Row
@@ -71,7 +84,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
       >
         <Combobox
           id={id('assignee')}
-          size="sm"
+          size="md"
           value={task.assigneeAgentId ?? UNASSIGNED}
           onValueChange={(value) =>
             update(task.id, { assigneeAgentId: value === UNASSIGNED ? undefined : value })
@@ -81,20 +94,22 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
             ...agents.map((agent) => ({
               value: agent.id,
               label: agent.name,
-              description: agent.role,
-              icon: <AssigneeAvatar agent={agent} size="xs" tooltip={false} />,
+              description: roleLabel(agent.role),
+              icon: <AssigneeAvatar {...asOption} agent={agent} size="md" />,
+              triggerIcon: <AssigneeAvatar {...asOption} agent={agent} size="sm" />,
             })),
             {
               value: UNASSIGNED,
               label: t('unassigned'),
-              icon: <AssigneeAvatar agent={undefined} size="xs" tooltip={false} />,
+              icon: <AssigneeAvatar {...asOption} agent={undefined} size="md" />,
+              triggerIcon: <AssigneeAvatar {...asOption} agent={undefined} size="sm" />,
             },
           ]}
           className="w-full max-w-60"
         />
         {assignee ? (
           <IconButton
-            size="sm"
+            size="md"
             label={t('fields.openAgent', { name: assignee.name })}
             onClick={() => navigate(`/agents/${assignee.id}`)}
           >
@@ -105,7 +120,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
       <Row label={t('fields.priority')} htmlFor={id('priority')}>
         <Select
           id={id('priority')}
-          size="sm"
+          size="md"
           value={task.priority}
           onValueChange={(priority) => update(task.id, { priority })}
           options={priorities.map((priority) => ({
@@ -117,28 +132,41 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
         />
       </Row>
       <Row label={t('fields.labels')} htmlFor={id('labels')}>
-        <TagInput
-          id={id('labels')}
+        <LabelPicker
           value={task.labels}
-          onValueChange={(labels) => update(task.id, { labels })}
-          placeholder={t('fields.addLabel')}
-          removeLabel={(label) => t('filters.remove', { value: label })}
+          onChange={(labels) => update(task.id, { labels })}
+          trigger={
+            <PropertyButton
+              id={id('labels')}
+              aria-label={`${t('fields.labels')}: ${task.labels.join(' ') || t('fields.addLabel')}`}
+              className="h-auto min-h-control-md w-full max-w-80 py-1"
+            >
+              {task.labels.length > 0 ? (
+                <LabelTags labels={task.labels} max={6} size="md" />
+              ) : (
+                <span className="text-fg-faint">{t('fields.addLabel')}</span>
+              )}
+            </PropertyButton>
+          }
         />
       </Row>
       <Row label={t('fields.due')} htmlFor={id('due')}>
-        <Input
+        <DatePicker
           id={id('due')}
-          type="date"
-          size="sm"
-          value={toDateInput(task.dueAt)}
-          onChange={(event) =>
+          value={toDateInput(task.dueAt) || undefined}
+          onValueChange={(day) =>
             update(task.id, {
-              dueAt: event.target.value
-                ? new Date(`${event.target.value}T18:00:00`).toISOString()
-                : undefined,
+              dueAt: day ? new Date(`${day}T18:00:00`).toISOString() : undefined,
             })
           }
-          containerClassName="w-full max-w-60"
+          placeholder={t('fields.noDue')}
+          labels={{
+            previousMonth: t('common:calendar.previousMonth'),
+            nextMonth: t('common:calendar.nextMonth'),
+            today: t('common:calendar.today'),
+            clear: t('common:calendar.clear'),
+          }}
+          className="w-full max-w-60"
         />
       </Row>
     </div>

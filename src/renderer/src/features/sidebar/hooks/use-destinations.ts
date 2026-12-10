@@ -1,4 +1,5 @@
-import { BarChart3, Bot, Inbox, ListChecks, Workflow, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { conceptIcons as c } from '@/design-system/icons';
 import { useSidebarContext } from './sidebar-context';
 
 export interface Destination {
@@ -17,10 +18,10 @@ export function useDestinations(): Destination[] {
   const needsYou = tasks.filter((task) => task.status === 'needs-you').length;
 
   return [
-    { id: 'inbox', path: '/inbox', icon: Inbox, count: unread },
-    { id: 'tasks', path: '/tasks', icon: ListChecks, count: needsYou, tone: 'warning' },
-    { id: 'automations', path: '/automations', icon: Workflow },
-    { id: 'agents', path: '/agents', icon: Bot },
-    { id: 'reports', path: '/reports', icon: BarChart3 },
+    { id: 'inbox', path: '/inbox', icon: c.inbox, count: unread },
+    { id: 'tasks', path: '/tasks', icon: c.task, count: needsYou, tone: 'warning' },
+    { id: 'automations', path: '/automations', icon: c.automation },
+    { id: 'agents', path: '/agents', icon: c.agent },
+    { id: 'reports', path: '/reports', icon: c.report },
   ];
 }

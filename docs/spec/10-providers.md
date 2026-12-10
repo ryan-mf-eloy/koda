@@ -5,45 +5,55 @@ Owner: `features/providers`.
 
 ## Page (`/providers`)
 
-Header: title "Models", "Add provider". Tabs: **Providers** · **Models** · **Defaults**.
+Header: title "Models", "Add provider". Tabs: **Providers** · **Models** · **Defaults**. Same visual
+language as the integrations catalog: light logo tiles, quiet rows, one action per row.
 
 ### Providers
 
-Two-pane: provider list left (260px), detail right.
+A list, or the detail of one provider (no two-pane split).
 
-- List row: provider glyph, name, status dot (connected green / error red / not connected grey),
-  number of enabled models.
-- Detail:
-  - Title row: glyph, name, status badge, plan ("Max 20x"), `⋯` (Remove).
-  - **Connection** card: auth method segmented control where applicable (Subscription sign-in / API
-    key / Local). API key field (masked `sk-…4f2a`, reveal, replace), optional base URL, "Test
-    connection" → inline result (✓ "Connected · 182 ms" or ✗ with the error). Error state for
-    OpenRouter: red inset "Invalid API key" + "Update key".
-  - **Usage limits** card (when reported): each window as a Meter with reset time.
-  - **Models** card: table — switch, name, slug (mono), tier badge (Flagship / Balanced / Fast /
-    Local), context ("1M"), price in/out per MTok, capability glyphs (vision, tools, reasoning,
-    audio, code, fast) with tooltips. "Refresh models".
-  - Not connected (Google): centred explainer + key field + "Connect".
+- **Row** (no card borders): rounded-square light tile with the provider logo in colour, name, one
+  status line and exactly one action.
+  - Status line: "Max 20x · 12 models on", "API key · 8 models on", "Local · localhost:11434",
+    "Invalid API key" (danger), or "Not connected".
+  - Action: "Connect" when not connected, "Fix" on error, otherwise a chevron that opens the detail.
+- **Detail** ("All providers" back link):
+  - Header: large tile, name, status line, `⋯` (Remove for custom providers).
+  - **Connection**: auth method segmented control where applicable (Subscription sign-in / API key /
+    Local). API key field (masked, reveal, replace), optional base URL, "Test connection" → inline
+    result (✓ "Connected · 182 ms" or ✗ with the error). OpenRouter error: "Invalid API key" +
+    "Update key".
+  - **Usage limits** (when reported): each window as a Meter with reset time.
+  - **Models**: quiet rows — `ModelIcon`, name, meta "1M context · $3 / $15", capability icons
+    present on the model only (vision, tools, reasoning = lightbulb, audio, code, fast) each with a
+    tooltip, and a green switch. "Refresh models".
+  - Not connected (Google): large tile, explainer, key field, "Connect", list of the models that
+    would become available.
   - Local (Ollama): base URL, "Detected 2 models", "Pull a model" input.
 
 ### Models
 
-All models across providers in one table with search, filter by provider / capability / tier,
-sortable by price and context. Row click opens a side drawer: description, pricing, context,
-capabilities, "Used by" agents, "Set as default for…".
+All models grouped by provider, quiet rows as above, with search and filters by provider and
+capability. Empty search shows the mascot empty state. Row click opens a drawer: description,
+pricing, context, capabilities, "Used by" agents, "Set as default for…".
 
 ### Defaults
 
-Four cards: **Chat**, **Coding**, **Fast tasks**, **Titles & summaries** — each a model combobox with
-the current choice, a one-line explanation, and estimated cost per 1M tokens. Below: "Fallback when a
-limit is reached" (model picker + switch) and "Reasoning effort by default" (segmented).
+Settings-group card with one row per role: **Chat**, **Coding**, **Fast tasks**, **Titles &
+summaries** — label, one-line explanation, and a model combobox showing `ModelIcon`. Below:
+"Behaviour" group with the fallback model (picker + switch) and default reasoning effort
+(segmented).
+
+Model selectors everywhere list every model; unavailable ones are disabled and say why in the
+secondary text ("Turned off", "Provider not connected", "Provider has an error").
 
 ## Add provider dialog
 
-Grid of providers (glyph + name), including "OpenAI-compatible endpoint" and "Local (Ollama / LM
-Studio)" → form (name, base URL, key) → test → done.
+Grid of providers (tile + name; already added ones say "Added"), including "OpenAI-compatible
+endpoint" and "Local (Ollama / LM Studio)" → form (name, base URL, key) → test → done.
 
 ## Acceptance
 
-- Enabling/disabling a model updates counts everywhere on the page.
-- Every provider status (connected, error, not connected, local) has a designed state.
+- Enabling/disabling a model updates counts and status lines everywhere on the page.
+- Every provider status (connected, error, not connected, local) has a designed state; status line
+  and unavailable reasons are covered by `lib/status.test.ts`.

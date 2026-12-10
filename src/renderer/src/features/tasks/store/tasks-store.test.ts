@@ -192,7 +192,7 @@ describe('task helpers', () => {
   });
 
   it('parses event codes', () => {
-    expect(parseEvent(eventCode.status('done'))).toEqual({ kind: 'status', status: 'done' });
+    expect(parseEvent(eventCode.status('done'))).toEqual({ kind: 'status', stateId: 'done' });
     expect(parseEvent(eventCode.assigned('rune'))).toEqual({ kind: 'assigned', agentId: 'rune' });
     expect(parseEvent('plain words')).toEqual({ kind: 'text', text: 'plain words' });
   });

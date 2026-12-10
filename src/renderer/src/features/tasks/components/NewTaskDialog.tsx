@@ -3,23 +3,24 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Agent, TaskPriority } from '@/domain';
-import {
-  Button,
-  Combobox,
-  Dialog,
-  Field,
-  Input,
-  Select,
-  TagInput,
-  Textarea,
-  toast,
-} from '@/design-system/primitives';
+import { Button, Combobox, Dialog, Field, Input, Select, toast } from '@/design-system/primitives';
+import { roleLabel } from '@/shared/lib/role-label';
 import { UNASSIGNED } from '../lib/filters';
-import { pickAssignee, priorities } from '../lib/meta';
+import { pickAssignee, priorities, statesOrBuiltin } from '../lib/meta';
+import { useStateName } from '../lib/use-state-name';
+import { closedCategories, defaultState } from '../lib/workflow';
 import { useTasksStore } from '../store/tasks-store';
 import { useTasksView } from '../store/view-store';
+import { useWorkflowStore } from '../store/workflow-store';
 import { AssigneeAvatar } from './AssigneeAvatar';
+import { asOption } from './assignee-option';
+import { LabelPicker } from './LabelPicker';
+import { LabelTags } from './LabelTags';
+import { MentionTextarea } from './MentionTextarea';
 import { PriorityIcon } from './PriorityIcon';
+import { PropertyButton } from './PropertyButton';
+import { StateGlyph } from './StateGlyph';
+import { StatePicker } from './StatePicker';
 
 export interface NewTaskDialogProps {
   agents: Agent[];
@@ -28,12 +29,17 @@ export interface NewTaskDialogProps {
 const AUTO = 'auto';
 const formId = 'new-task-form';
 
-/** Title, description, assignee ("Let Nova decide"), priority, labels → Create / Create and start. */
+/**
+ * Title, description (with `@` mentions), assignee ("Let Nova decide"), priority, status and
+ * labels → Create / Create and start.
+ */
 export function NewTaskDialog({ agents }: NewTaskDialogProps) {
   const { t } = useTranslation('tasks');
   const navigate = useNavigate();
   const open = useTasksView((state) => state.newTaskOpen);
-  const status = useTasksView((state) => state.newTaskStatus);
+  const columnStateId = useTasksView((state) => state.newTaskStateId);
+  const states = statesOrBuiltin(useWorkflowStore((state) => state.states));
+  const nameOf = useStateName();
   const setOpen = useTasksView((state) => state.setNewTaskOpen);
   const add = useTasksStore((state) => state.add);
   const update = useTasksStore((state) => state.update);
@@ -44,6 +50,12 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [labels, setLabels] = useState<string[]>([]);
   const [touched, setTouched] = useState(false);
+  // The column's state until someone picks another one; closed states start as Planned.
+  const [pickedState, setPickedState] = useState<string | null>(null);
+  const column = states.find((state) => state.id === columnStateId);
+  const initial =
+    column && !closedCategories.has(column.category) ? column : defaultState(states, 'planned');
+  const chosen = states.find((state) => state.id === pickedState) ?? initial;
 
   const reset = () => {
     setTitle('');
@@ -52,6 +64,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
     setPriority('medium');
     setLabels([]);
     setTouched(false);
+    setPickedState(null);
   };
 
   const create = (start: boolean) => {
@@ -65,11 +78,8 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
       assigneeAgentId: assignee === AUTO || assignee === UNASSIGNED ? undefined : assignee,
       priority,
       labels,
-      status: start
-        ? 'in-progress'
-        : status === 'done' || status === 'cancelled'
-          ? 'planned'
-          : status,
+      status: start ? 'in-progress' : chosen.category,
+      stateId: start ? undefined : chosen.id,
     });
     if (assignee === AUTO) {
       const chosen = pickAssignee(labels);
@@ -129,9 +139,10 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
           />
         </Field>
         <Field label={t('fields.description')} optional optionalLabel={t('common:optional')}>
-          <Textarea
+          <MentionTextarea
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
+            onValueChange={setDescription}
+            agents={agents}
             placeholder={t('newTask.descriptionPlaceholder')}
             autoGrow
             minRows={3}
@@ -150,21 +161,26 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
                   label: t('newTask.letNova'),
                   description: t('newTask.letNovaHint'),
                   icon: nova ? (
-                    <AssigneeAvatar agent={nova} size="xs" tooltip={false} />
+                    <AssigneeAvatar {...asOption} agent={nova} size="md" />
                   ) : (
                     <Sparkles strokeWidth={1.75} className="size-4 text-ai" />
                   ),
+                  triggerIcon: nova ? (
+                    <AssigneeAvatar {...asOption} agent={nova} size="sm" />
+                  ) : undefined,
                 },
                 ...agents.map((agent) => ({
                   value: agent.id,
                   label: agent.name,
-                  description: agent.role,
-                  icon: <AssigneeAvatar agent={agent} size="xs" tooltip={false} />,
+                  description: roleLabel(agent.role),
+                  icon: <AssigneeAvatar {...asOption} agent={agent} size="md" />,
+                  triggerIcon: <AssigneeAvatar {...asOption} agent={agent} size="sm" />,
                 })),
                 {
                   value: UNASSIGNED,
                   label: t('unassigned'),
-                  icon: <AssigneeAvatar agent={undefined} size="xs" tooltip={false} />,
+                  icon: <AssigneeAvatar {...asOption} agent={undefined} size="md" />,
+                  triggerIcon: <AssigneeAvatar {...asOption} agent={undefined} size="sm" />,
                 },
               ]}
             />
@@ -181,14 +197,42 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
             />
           </Field>
         </div>
-        <Field label={t('fields.labels')} optional optionalLabel={t('common:optional')}>
-          <TagInput
-            value={labels}
-            onValueChange={setLabels}
-            placeholder={t('fields.addLabel')}
-            removeLabel={(label) => t('filters.remove', { value: label })}
-          />
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t('fields.status')}>
+            <StatePicker
+              value={chosen.id}
+              onChange={setPickedState}
+              trigger={
+                <PropertyButton aria-label={`${t('fields.status')}: ${nameOf(chosen)}`}>
+                  <StateGlyph state={chosen} />
+                  <span className="truncate">{nameOf(chosen)}</span>
+                </PropertyButton>
+              }
+            />
+          </Field>
+          <Field label={t('fields.labels')} optional optionalLabel={t('common:optional')}>
+            <LabelPicker
+              value={labels}
+              onChange={setLabels}
+              trigger={
+                <PropertyButton
+                  aria-label={`${t('fields.labels')}: ${labels.join(' ') || t('fields.addLabel')}`}
+                >
+                  {labels.length > 0 ? (
+                    <LabelTags
+                      labels={labels}
+                      max={labels.length}
+                      size="md"
+                      className="flex-nowrap overflow-hidden"
+                    />
+                  ) : (
+                    <span className="text-fg-faint">{t('fields.addLabel')}</span>
+                  )}
+                </PropertyButton>
+              }
+            />
+          </Field>
+        </div>
       </form>
     </Dialog>
   );

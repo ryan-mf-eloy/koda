@@ -1,9 +1,9 @@
-import { ArrowUpRight, Server } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { AgentToolGrant } from '@/domain';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
-import { Button, Skeleton, StatusDot, Switch } from '@/design-system/primitives';
+import { Button, Skeleton, Switch } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { useDraft } from '../store/draft-context';
 import { ToolGrantRow } from '../common/ToolGrantRow';
@@ -56,7 +56,12 @@ export function ToolsSection() {
                 grant={grant}
                 onChange={change}
                 name={integration?.name}
-                account={integration?.account}
+                brand={integration?.brand}
+                account={
+                  integration && integration.accounts.length > 1
+                    ? t('tools.accounts', { count: integration.accounts.length })
+                    : integration?.account
+                }
                 warning={
                   integration?.status === 'needs-attention' ? t('tools.needsAttention') : undefined
                 }
@@ -96,27 +101,23 @@ export function ToolsSection() {
         ) : (
           <div className="divide-y divide-line rounded-lg border border-line bg-surface">
             {(servers.data ?? []).map((server) => (
-              <div key={server.id} className="flex min-h-12 items-center gap-3 px-3 py-2">
-                <Server strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" />
+              <div key={server.id} className="flex min-h-13 items-center gap-3 px-3 py-2">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg">
+                  <BrandIcon brand="mcp" size={16} label={null} />
+                </span>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm">{server.name}</span>
-                  <span className="truncate font-mono text-2xs text-fg-muted">
-                    {server.endpoint}
+                  <span
+                    className={
+                      server.status === 'error'
+                        ? 'truncate text-xs text-danger'
+                        : 'truncate text-xs text-fg-muted'
+                    }
+                  >
+                    {t(`tools.server.${server.status}`)} ·{' '}
+                    {t('tools.toolCount', { count: server.toolCount })}
                   </span>
                 </div>
-                <StatusDot
-                  tone={
-                    server.status === 'running'
-                      ? 'success'
-                      : server.status === 'error'
-                        ? 'danger'
-                        : 'neutral'
-                  }
-                  label={t(`tools.server.${server.status}`)}
-                />
-                <span className="w-16 text-right text-xs text-fg-muted tabular">
-                  {t('tools.toolCount', { count: server.toolCount })}
-                </span>
                 <Switch
                   size="sm"
                   defaultChecked={server.status === 'running'}

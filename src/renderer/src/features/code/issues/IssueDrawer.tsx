@@ -90,7 +90,7 @@ export function IssueDrawer({ issue, open, onClose }: IssueDrawerProps) {
                 label: t('issues.assignee'),
                 value: assignee ? (
                   <span className="inline-flex items-center gap-1.5">
-                    <AgentAvatar agent={assignee} size="xs" showStatus={false} label={null} />
+                    <AgentAvatar agent={assignee} size="sm" showStatus={false} label={null} />
                     {assignee.name}
                   </span>
                 ) : (

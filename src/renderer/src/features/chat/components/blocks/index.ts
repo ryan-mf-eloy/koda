@@ -8,3 +8,4 @@ export { FormBlock, type FormBlockProps } from './form/FormBlock';
 export { BlockCard, BlockCardHeader } from './BlockCard';
 export { Markdown } from './text/Markdown';
 export type { BlockContext, BlockOf } from './types';
+export { MentionsContext, type MentionsValue } from './text/mentions-context';

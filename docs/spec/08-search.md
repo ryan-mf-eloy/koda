@@ -8,7 +8,8 @@ Centred dialog, 640px wide, top at 18% of the window, `rounded-xl shadow-lg bg-o
 
 1. **Input row** (48px): search icon, input ("Search or type a command…"), scope chip when a scope is
    active, `Esc` hint.
-2. **Results** (max 420px, scroll): grouped with small headers.
+2. **Results** (max 420px, scroll): grouped with small neutral headers ("Needs you" is
+   `text-fg-secondary`, not amber). While the index loads, an inline `MascotLoader` replaces the rows.
 3. **Footer** (32px): key hints — `↑↓` navigate · `↵` open · `mod+↵` open in new tab · `Tab` filter.
 
 ## Content

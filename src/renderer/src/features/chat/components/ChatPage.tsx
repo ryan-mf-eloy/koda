@@ -1,4 +1,4 @@
-import { Code2, Hash, MessageSquare } from 'lucide-react';
+import { CodeXml, Hash, MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
@@ -22,27 +22,39 @@ function defaultComposer(conversation: Conversation, agents: Agent[]): ComposerS
 }
 
 async function loadChat(conversationId: string) {
-  const [conversation, agents, messages, commands, providers, repos] = await Promise.all([
-    services.chat.conversation(conversationId),
-    services.agents.list(),
-    services.chat.messages(conversationId),
-    services.chat.slashCommands(),
-    services.providers.list(),
-    services.code.repos(),
-  ]);
+  const [conversation, agents, messages, commands, providers, repos, contextUsage, conversations] =
+    await Promise.all([
+      services.chat.conversation(conversationId),
+      services.agents.list(),
+      services.chat.messages(conversationId),
+      services.chat.slashCommands(),
+      services.providers.list(),
+      services.code.repos(),
+      services.chat.contextUsage(conversationId),
+      services.chat.conversations(),
+    ]);
   const sourceControl = conversation?.worktreeId
     ? await services.code.sourceControl(conversation.worktreeId)
     : undefined;
   if (conversation) {
     useChatStore.getState().seed(conversationId, messages, defaultComposer(conversation, agents));
   }
-  return { conversation, agents, commands, providers, repos, sourceControl };
+  return {
+    conversation,
+    agents,
+    commands,
+    providers,
+    repos,
+    sourceControl,
+    contextUsage,
+    conversations,
+  };
 }
 
 const kindIcon = {
   dm: <MessageSquare strokeWidth={1.75} />,
   channel: <Hash strokeWidth={1.75} />,
-  session: <Code2 strokeWidth={1.75} />,
+  session: <CodeXml strokeWidth={1.75} />,
 } as const;
 
 /** `/chat/:conversationId` — a dm, a channel or a coding session. */
@@ -68,7 +80,7 @@ export function ChatPage() {
         <EmptyState
           icon={
             <Mascot
-              spec={{ seed: 'lost', shape: 'ghost', hue: 245, eyes: 'wide' }}
+              spec={{ seed: 'lost', shape: 'bean', hue: 'sky', accessory: 'none' }}
               mood="sleeping"
               size="xl"
             />

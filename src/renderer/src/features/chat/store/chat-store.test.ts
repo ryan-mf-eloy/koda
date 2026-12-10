@@ -41,6 +41,24 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('chat store', () => {
+  it('brings mentioned agents in with a notice after the message', () => {
+    const image = { name: 'a.png', sizeBytes: 10, mime: 'image/png', url: 'blob:a' };
+    store().send(
+      'c',
+      { text: '@echo look', attachments: [image], bringIn: ['echo'] },
+      { agentId: 'echo', text: 'Sure' },
+    );
+    const [sent, notice] = chat().messages.slice(-2);
+    expect(sent?.attachments).toEqual([image]);
+    expect(notice?.author).toEqual({ kind: 'system' });
+    expect(notice?.notice).toEqual({ kind: 'agent-joined', agentId: 'echo' });
+    expect(chat().joined).toEqual(['echo']);
+    vi.runAllTimers();
+    store().send('c', { text: '@echo again', bringIn: ['echo'] }, { agentId: 'echo', text: 'Ok' });
+    expect(chat().joined).toEqual(['echo']);
+    expect(chat().messages.filter((m) => m.notice)).toHaveLength(1);
+  });
+
   it('seeds once and keeps live state on later seeds', () => {
     store().toggleReaction('c', 'm1', '👍');
     store().seed('c', [], composer);
@@ -164,5 +182,22 @@ describe('tokenize', () => {
   it('keeps whitespace so streamed text rebuilds exactly', () => {
     const text = 'Hello,  world.\n\nNext line';
     expect(tokenize(text).join('')).toBe(text);
+  });
+});
+
+describe('context adjustments', () => {
+  beforeEach(() => {
+    resetChatStore();
+    useChatStore.getState().seed('c', [seedMessage], composer);
+  });
+
+  it('records the setting, compactions and clears', () => {
+    const store = useChatStore.getState();
+    expect(chat().context).toEqual({ baseCount: 1 });
+    store.setAutoCompact('c', 0.75);
+    store.compactContext('c', 9_000);
+    expect(chat().context).toEqual({ autoCompactAt: 0.75, messageTokens: 9_000, baseCount: 1 });
+    store.clear('c');
+    expect(chat().context).toEqual({ autoCompactAt: 0.75, messageTokens: 0, baseCount: 0 });
   });
 });

@@ -261,7 +261,7 @@
     "title": {
       "merged": "Merged",
       "closed": "Closed without merging",
-      "changes-requested": "Changes requested",
+      "changes-requested": "Can't merge yet",
       "failing_one": "{{count}} check failing",
       "failing_other": "{{count}} checks failing",
       "pending": "Waiting on checks or review",
@@ -379,5 +379,6 @@
     "clear": "Clear",
     "close": "Close {{name}}",
     "empty": "No terminals. Click to open one."
-  }
+  },
+  "loading": "Reading the repository…"
 }

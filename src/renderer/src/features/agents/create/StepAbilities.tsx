@@ -1,9 +1,12 @@
 import { Link2, Plus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, FileDrop, IconButton, Input, Switch } from '@/design-system/primitives';
+import { Button, FileDrop, IconButton, Input } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import type { CreationForm } from '../lib/creation';
+import { librarySkills, toggleSkill } from '../lib/skills';
+import { AgentSkillRow } from '../sections/AgentSkillRow';
+import { useSkillLibrary } from '../skills/use-skill-library';
 import { KnowledgeKindIcon } from '../common/KnowledgeKindIcon';
 import { ToolGrantRow } from '../common/ToolGrantRow';
 import { StepHeading } from './StepHeading';
@@ -25,6 +28,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
   const { t } = useTranslation('agents');
   const [link, setLink] = useState('');
+  const library = librarySkills(useSkillLibrary().skills);
   const addLink = () => {
     const value = link.trim();
     if (!value) return;
@@ -54,26 +58,38 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
         </Group>
 
         <Group title={t('sections.skills')}>
-          <div className="divide-y divide-line rounded-lg border border-line bg-surface">
-            {form.skills.map((skill, index) => (
-              <label key={skill.id} className="flex h-11 cursor-pointer items-center gap-3 px-3">
-                <span className="flex-1 truncate font-mono text-xs">{skill.name}</span>
-                <span className="text-2xs text-fg-muted">{t(`skills.source.${skill.source}`)}</span>
-                <Switch
-                  size="sm"
-                  checked={skill.enabled}
-                  aria-label={skill.name}
-                  onCheckedChange={(enabled) =>
-                    onChange({
-                      skills: form.skills.map((item, i) =>
-                        i === index ? { ...item, enabled } : item,
-                      ),
-                    })
-                  }
-                />
-              </label>
+          <p className="-mt-1 text-xs text-fg-muted">{t('skills.createHint')}</p>
+          <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+            {form.skills.map((skill) => (
+              <AgentSkillRow
+                key={skill.name}
+                skill={skill}
+                trailing={
+                  <IconButton
+                    size="sm"
+                    variant="ghost"
+                    label={t('skills.removeOwn', { title: skill.title })}
+                    onClick={() =>
+                      onChange({ skills: form.skills.filter((item) => item.name !== skill.name) })
+                    }
+                  >
+                    <X strokeWidth={1.75} />
+                  </IconButton>
+                }
+              />
             ))}
-          </div>
+            {library.map((skill) => (
+              <AgentSkillRow
+                key={skill.id}
+                skill={skill}
+                enabled={!form.disabledSkills.includes(skill.id)}
+                switchLabel={skill.title}
+                onEnabledChange={(on) =>
+                  onChange({ disabledSkills: toggleSkill(form.disabledSkills, skill.id, on) })
+                }
+              />
+            ))}
+          </ul>
         </Group>
 
         <Group title={t('sections.knowledge')}>

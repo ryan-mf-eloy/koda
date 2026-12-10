@@ -1,7 +1,7 @@
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ID, Integration } from '@/domain';
+import type { ID, Integration, IntegrationAccount } from '@/domain';
 import { Button, Dialog, toast } from '@/design-system/primitives';
 import { useIntegrations } from '../store';
 import { ConnectingStep } from './ConnectingStep';
@@ -13,13 +13,17 @@ type Step = 'scopes' | 'connecting' | 'success';
 /** How long the simulated OAuth / key check takes. */
 const CONNECT_MS = 1600;
 
-/** Connect / reconnect flow: scopes → waiting for the provider → success with agent picker. */
+/**
+ * Connect, add another account, or sign an expired account in again:
+ * scopes → waiting for the provider → success with an agent picker for that account.
+ */
 export function ConnectDialog() {
   const { t } = useTranslation('integrations');
   const connectId = useIntegrations((state) => state.connectId);
   const current = useIntegrations((state) =>
     state.integrations.find((item) => item.id === state.connectId),
   );
+  const mode = useIntegrations((state) => state.connectMode);
   const openConnect = useIntegrations((state) => state.openConnect);
   const connect = useIntegrations((state) => state.connect);
   const grantAgents = useIntegrations((state) => state.grantAgents);
@@ -29,7 +33,7 @@ export function ConnectDialog() {
   const [step, setStep] = useState<Step>('scopes');
   const [apiKey, setApiKey] = useState('');
   const [picked, setPicked] = useState<ID[]>([]);
-  const [reconnect, setReconnect] = useState(false);
+  const [account, setAccount] = useState<IntegrationAccount | undefined>();
 
   // Reset the flow each time the dialog opens for an integration (adjusting state during render).
   if (connectId !== openedFor) {
@@ -37,19 +41,35 @@ export function ConnectDialog() {
     if (connectId !== null && current) {
       setStep('scopes');
       setApiKey('');
-      setPicked(current.agentIds.length ? current.agentIds : ['nova']);
-      setReconnect(current.status === 'needs-attention');
+      setAccount(undefined);
+      const target =
+        mode.kind === 'reconnect'
+          ? current.accounts.find((item) => item.id === mode.accountId)
+          : undefined;
+      setPicked(target ? target.agentIds : mode.kind === 'new' ? ['nova'] : []);
     }
   }
   if (current && current !== shown) setShown(current);
+  const reconnect = mode.kind === 'reconnect';
+  const target =
+    mode.kind === 'reconnect'
+      ? shown?.accounts.find((item) => item.id === mode.accountId)
+      : undefined;
 
   const finishConnecting = useEffectEvent(() => {
     if (!shown) return;
-    connect(shown.id);
+    const added = connect(shown.id, mode);
+    setAccount(added);
     setStep('success');
     toast({
       tone: 'success',
-      title: t(reconnect ? 'toast.reconnected' : 'toast.connected', { name: shown.name }),
+      title: t(
+        `toast.${mode.kind === 'add' ? 'accountAdded' : reconnect ? 'reconnected' : 'connected'}`,
+        {
+          name: shown.name,
+          account: added?.handle,
+        },
+      ),
     });
   });
 
@@ -61,7 +81,7 @@ export function ConnectDialog() {
 
   const close = () => openConnect(null);
   const finish = () => {
-    if (shown) grantAgents(shown.id, picked);
+    if (shown && account) grantAgents(shown.id, picked, account.id);
     close();
   };
 
@@ -69,8 +89,8 @@ export function ConnectDialog() {
   const apiKeyAuth = shown?.auth === 'api-key';
   const title =
     step === 'success'
-      ? t('connect.successTitle', { name })
-      : t(reconnect ? 'connect.reconnectTitle' : 'connect.title', { name });
+      ? t(mode.kind === 'add' ? 'connect.accountAddedTitle' : 'connect.successTitle', { name })
+      : t(`connect.titles.${mode.kind}`, { name });
 
   const footer =
     step === 'scopes' ? (
@@ -121,6 +141,7 @@ export function ConnectDialog() {
         <ConnectScopesStep
           integration={shown}
           reconnect={reconnect}
+          accountHandle={target?.handle}
           apiKey={apiKey}
           onApiKeyChange={setApiKey}
           onSubmit={() => apiKey.trim().length >= 8 && setStep('connecting')}
@@ -130,7 +151,7 @@ export function ConnectDialog() {
         <ConnectingStep name={name} brand={shown.brand} apiKey={apiKeyAuth} />
       ) : null}
       {shown && step === 'success' ? (
-        <ConnectSuccessStep integration={shown} picked={picked} onPickedChange={setPicked} />
+        <ConnectSuccessStep account={account} picked={picked} onPickedChange={setPicked} />
       ) : null}
     </Dialog>
   );

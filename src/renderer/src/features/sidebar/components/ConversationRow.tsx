@@ -2,7 +2,6 @@ import { BellOff, Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Conversation } from '@/domain';
 import { AgentAvatar, AgentStack } from '@/design-system/mascots';
-import { Tag } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
 import { useRowDrop } from '../hooks/use-drop';
@@ -24,7 +23,10 @@ export interface ConversationRowProps {
   muted: boolean;
 }
 
-/** 44px two-line row for a direct chat or a channel. Unread rows are bold. */
+/**
+ * 48px two-line row for a direct chat or a channel: avatar, name, one line of preview, and the
+ * time (or the unread count) on the right. Unread rows are bold.
+ */
 export function ConversationRow({
   conversation,
   section,
@@ -49,7 +51,7 @@ export function ConversationRow({
     <SidebarRow
       dragKey={rowKey}
       active={pathname === href}
-      className="h-11 gap-2.5"
+      className="h-12 gap-2.5 pl-1.5"
       onActivate={(event) => go(href, event)}
       lineBefore={drop.lineBefore}
       lineAfter={isLast && drop.lineAfter}
@@ -79,9 +81,9 @@ export function ConversationRow({
         />
       }
     >
-      <span className="flex size-7 shrink-0 items-center justify-center">
+      <span className="flex size-9 shrink-0 items-center justify-center">
         {isChannel ? (
-          <AgentStack agents={members} layout="cluster" size="md" label={null} />
+          <AgentStack agents={members} layout="grid" size="md" label={null} />
         ) : members[0] ? (
           <AgentAvatar agent={members[0]} size="md" ringClassName="ring-frame" label={null} />
         ) : null}
@@ -91,11 +93,6 @@ export function ConversationRow({
           <span className={cn('truncate', bold ? 'font-semibold text-fg' : 'font-medium')}>
             {name}
           </span>
-          {conversation.tag && !isChannel ? (
-            <Tag size="sm" className="min-w-0 shrink">
-              {conversation.tag}
-            </Tag>
-          ) : null}
           {pinned ? (
             <Pin
               strokeWidth={1.75}
@@ -104,7 +101,7 @@ export function ConversationRow({
             />
           ) : null}
         </span>
-        <span className={cn('truncate text-xs', bold ? 'text-fg' : 'text-fg-muted')}>
+        <span className={cn('truncate text-xs', bold ? 'text-fg-secondary' : 'text-fg-muted')}>
           {conversation.preview}
         </span>
       </span>
