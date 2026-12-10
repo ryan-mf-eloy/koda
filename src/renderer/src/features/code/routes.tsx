@@ -1,12 +1,12 @@
 import type { RouteObject } from 'react-router';
-import { ChangesPage } from './components/changes/ChangesPage';
-import { CodeIndexRedirect } from './components/CodeIndexRedirect';
-import { IssuesPage } from './components/issues/IssuesPage';
-import { PipelineDetailPage } from './components/pipelines/PipelineDetailPage';
-import { PipelinesPage } from './components/pipelines/PipelinesPage';
-import { PullDetailPage } from './components/pulls/PullDetailPage';
-import { PullsPage } from './components/pulls/PullsPage';
-import { TerminalPage } from './components/terminal/TerminalPage';
+import { ChangesPage } from './changes/ChangesPage';
+import { CodeIndexRedirect } from './shared/CodeIndexRedirect';
+import { IssuesPage } from './issues/IssuesPage';
+import { PipelineDetailPage } from './pipelines/PipelineDetailPage';
+import { PipelinesPage } from './pipelines/PipelinesPage';
+import { PullDetailPage } from './pulls/PullDetailPage';
+import { PullsPage } from './pulls/PullsPage';
+import { TerminalPage } from './terminal/TerminalPage';
 
 export const routes: RouteObject[] = [
   { path: 'code/:repoId', element: <CodeIndexRedirect /> },

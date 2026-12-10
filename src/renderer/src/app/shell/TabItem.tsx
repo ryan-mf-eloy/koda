@@ -54,7 +54,7 @@ export function TabItem({
       onDragEndCapture={onDragEnd}
       role="presentation"
       className={cn(
-        'group/tab relative flex h-8 max-w-50 min-w-24 flex-1 basis-50 items-center rounded-md no-drag',
+        'group/tab relative flex h-8 w-44 min-w-24 shrink items-center rounded-md no-drag',
         'transition-colors duration-(--duration-fast) ease-out',
         active ? 'bg-active text-fg' : 'text-fg-muted hover:bg-hover hover:text-fg-secondary',
       )}

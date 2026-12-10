@@ -35,7 +35,7 @@ export function SessionTitle() {
           <span className="text-danger">−{worktree.removed}</span>
         </span>
       ) : null}
-      {status.live ? <StatusLine line={status.line} live /> : null}
+      {status.live ? <StatusLine line={status.line} live className="lg:hidden 2xl:flex" /> : null}
       {worktree ? (
         <Button variant="ghost" size="sm" asChild className="ml-1 shrink-0">
           <Link to={`/code/${worktree.repoId}/changes/${worktree.id}`}>

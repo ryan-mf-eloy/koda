@@ -55,16 +55,16 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
           </Link>
           <p className="truncate text-xs text-fg-muted">{automation.description}</p>
         </div>
-        <span className="hidden w-44 shrink-0 lg:block">
+        <span className="hidden w-40 shrink-0 @2xl:block">
           <span className="inline-flex max-w-full items-center rounded-sm bg-hover px-1.5 py-0.5 text-xs text-fg-secondary">
             <span className="truncate">{triggerLabel(automation)}</span>
           </span>
         </span>
-        <span className="hidden w-24 shrink-0 items-center gap-1.5 text-xs text-fg-secondary xl:flex">
+        <span className="hidden w-24 shrink-0 items-center gap-1.5 text-xs text-fg-secondary @4xl:flex">
           {agent ? <AgentAvatar agent={agent} size="xs" /> : null}
           <span className="truncate">{agent?.name}</span>
         </span>
-        <span className="flex w-20 shrink-0 items-center gap-1.5 text-xs text-fg-muted tabular">
+        <span className="flex w-16 shrink-0 items-center gap-1.5 text-xs text-fg-muted tabular">
           {last ? (
             <>
               <RunStatusGlyph status={last.status} size={12} />
@@ -78,7 +78,7 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
           <span className="sr-only">{t('row.nextRun')}: </span>
           {next}
         </span>
-        <RunSparkline runs={automation.runs} className="hidden shrink-0 md:flex" />
+        <RunSparkline runs={automation.runs} className="hidden shrink-0 @xl:flex" />
       </div>
       <div className="relative z-10 flex shrink-0 items-center gap-1.5">
         <AutomationSwitch automation={automation} />

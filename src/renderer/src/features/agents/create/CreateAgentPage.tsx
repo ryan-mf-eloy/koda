@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Sparkles, X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
@@ -43,6 +43,7 @@ export function CreateAgentPage() {
   const [step, setStep] = useState<CreationStep>('start');
   const [visited, setVisited] = useState<Set<CreationStep>>(() => new Set(['start']));
   const [showErrors, setShowErrors] = useState(false);
+  const viewport = useRef<HTMLDivElement>(null);
   const [generating, setGenerating] = useState(false);
   const { create, created } = useCreateAgent();
 
@@ -63,6 +64,7 @@ export function CreateAgentPage() {
   const index = creationSteps.indexOf(step);
 
   const goTo = (next: CreationStep) => {
+    viewport.current?.scrollTo({ top: 0 });
     setShowErrors(false);
     setStep(next);
     setVisited((current) => new Set(current).add(next));
@@ -90,7 +92,7 @@ export function CreateAgentPage() {
     setForm((current) => ({ ...current, ...changes }));
 
   return (
-    <Page>
+    <Page className="relative">
       <PageHeader
         title={t('create.title')}
         icon={<Sparkles strokeWidth={1.75} />}
@@ -100,14 +102,14 @@ export function CreateAgentPage() {
           </IconButton>
         }
       />
-      <PageBody maxWidth="lg" className="flex flex-col gap-8">
+      <PageBody maxWidth="lg" className="flex flex-col gap-8 pb-0" viewportRef={viewport}>
         <Stepper
           label={t('create.stepsLabel')}
           current={step}
           onStepClick={(id) => visited.has(id as CreationStep) && goTo(id as CreationStep)}
           steps={creationSteps.map((id) => ({ id, label: t(`create.steps.${id}`) }))}
         />
-        <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
+        <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex w-full max-w-[560px] min-w-0 flex-col gap-8">
             <CreateStepBody
               step={step}
@@ -120,7 +122,7 @@ export function CreateAgentPage() {
               onGenerated={() => goTo('identity')}
               onEditStep={goTo}
             />
-            <div className="flex items-center gap-2 border-t border-line pt-4">
+            <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t border-line bg-canvas py-4">
               {index > 0 ? (
                 <Button
                   variant="ghost"

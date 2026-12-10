@@ -12,6 +12,7 @@ import { revealMessage } from '../model';
 import { useChatStore } from '../model';
 import { DecisionBlock, FormBlock } from '../blocks';
 import { useChat } from '../chat-context';
+import { PendingFormSummary } from './PendingFormSummary';
 import { composerInputId } from '../composer/Composer';
 
 const EMPTY: Message[] = [];
@@ -29,6 +30,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
   const messages = useChatStore((state) => state.chats[conversation.id]?.messages ?? EMPTY);
   const pending = useMemo(() => pendingRequests(messages), [messages]);
   const [cursor, setCursor] = useState(0);
+  const [openForm, setOpenForm] = useState<string | null>(null);
   const index = Math.min(cursor, Math.max(0, pending.length - 1));
   const current = pending[index];
   const local = useRef<HTMLDivElement | null>(null);
@@ -143,8 +145,10 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       >
         {current.block.type === 'decision' ? (
           <DecisionBlock block={current.block} onChange={answer} compact />
-        ) : (
+        ) : openForm === current.key ? (
           <FormBlock block={current.block} onChange={answer} compact />
+        ) : (
+          <PendingFormSummary block={current.block} onOpen={() => setOpenForm(current.key)} />
         )}
       </div>
     </motion.div>

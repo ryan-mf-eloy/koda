@@ -79,6 +79,7 @@
       "unnamed": "Seu agente",
       "noRole": "Adicione uma função",
       "hello": "Oi, eu sou {{name}}. {{what}}",
+      "helloUnnamed": "Oi! Me dê um nome e conte do que você precisa.",
       "defaultWhat": "Me diga do que você precisa e eu cuido do resto."
     },
     "start": {

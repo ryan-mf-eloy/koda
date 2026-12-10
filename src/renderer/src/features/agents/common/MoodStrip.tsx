@@ -8,17 +8,19 @@ export interface MoodStripProps {
   spec: MascotSpec;
   value: AgentMood;
   onChange: (mood: AgentMood) => void;
+  /** 8 in one row (wide) or 4 per row (narrow). */
+  columns?: 4 | 8;
   className?: string;
 }
 
 /** A row of small mascots, one per mood, to preview how the agent looks in each state. */
-export function MoodStrip({ spec, value, onChange, className }: MoodStripProps) {
+export function MoodStrip({ spec, value, onChange, columns = 8, className }: MoodStripProps) {
   const { t } = useTranslation('agents');
   return (
     <div
       role="radiogroup"
       aria-label={t('identity.moodPreview')}
-      className={cn('grid grid-cols-4 gap-1 sm:grid-cols-8', className)}
+      className={cn('grid gap-1', columns === 8 ? 'grid-cols-8' : 'grid-cols-4', className)}
     >
       {moods.map((mood) => (
         <button

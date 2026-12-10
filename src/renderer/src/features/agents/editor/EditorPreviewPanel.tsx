@@ -35,12 +35,7 @@ export function EditorPreviewPanel() {
           <span className="truncate text-xs text-fg-muted">{draft.role}</span>
         </div>
       </div>
-      <MoodStrip
-        spec={draft.mascot}
-        value={shown}
-        onChange={setMood}
-        className="grid-cols-4! sm:grid-cols-4!"
-      />
+      <MoodStrip spec={draft.mascot} value={shown} onChange={setMood} columns={4} />
       <KeyValue
         className="px-1"
         items={[

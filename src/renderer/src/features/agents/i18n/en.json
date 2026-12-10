@@ -79,6 +79,7 @@
       "unnamed": "Your agent",
       "noRole": "Add a role",
       "hello": "Hi, I'm {{name}}. {{what}}",
+      "helloUnnamed": "Hi! Give me a name and tell me what you need.",
       "defaultWhat": "Tell me what you need and I'll take it from there."
     },
     "start": {

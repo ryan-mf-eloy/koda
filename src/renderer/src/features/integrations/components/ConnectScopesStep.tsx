@@ -75,6 +75,7 @@ export function ConnectScopesStep({
         >
           <Field label={t('connect.apiKey')} hint={t('connect.apiKeyHint')}>
             <Input
+              autoFocus
               type="password"
               autoComplete="off"
               spellCheck={false}

@@ -126,7 +126,7 @@ export function DriftingBackdrop() {
       {DRIFTERS.map((drifter) => (
         <span
           key={drifter.seed}
-          className="ob-drift absolute opacity-[0.09] light:opacity-[0.12]"
+          className="ob-drift absolute opacity-[0.09] light:opacity-[0.1]"
           data-still={reduced ? 'true' : 'false'}
           style={
             {

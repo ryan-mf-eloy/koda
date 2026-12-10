@@ -74,13 +74,13 @@ export function TaskCard({ task, agent, onOpen, onPointerDown, lifted, className
       <LabelTags labels={task.labels} />
 
       {task.status === 'needs-you' && task.waitingReason ? (
-        <p className="line-clamp-3 rounded-md border border-warning-line bg-warning-soft px-2 py-1.5 text-xs text-fg-secondary">
-          {task.waitingReason}
+        <p className="rounded-md border border-warning-line bg-warning-soft px-2 py-1.5 text-xs text-fg-secondary">
+          <span className="line-clamp-3">{task.waitingReason}</span>
         </p>
       ) : null}
 
       <footer className="flex h-5 items-center gap-2.5 text-xs text-fg-muted">
-        <AssigneeAvatar agent={agent} size="sm" ringClassName="ring-surface" />
+        <AssigneeAvatar agent={agent} size="sm" tooltip={false} ringClassName="ring-surface" />
         {progress.total > 0 ? (
           <span
             className={cn(

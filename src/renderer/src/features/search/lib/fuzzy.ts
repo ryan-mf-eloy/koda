@@ -121,7 +121,9 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
 export function wordPrefixMatch(query: string, text: string): number | null {
   const tokens = normalize(query).split(/\s+/).filter(Boolean);
   if (!tokens.length) return null;
-  const words = normalize(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = normalize(text)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
   for (const token of tokens) {
     const bare = token.replace(/^[^\p{L}\p{N}]+/u, '');
     if (!bare || !words.some((word) => word.startsWith(bare))) return null;

@@ -55,7 +55,8 @@ export interface ResultGroup {
 export function rankItem(item: SearchItem, query: string): RankedItem | null {
   const title = fuzzyMatch(query, item.title);
   // Below one point per typed character the match is mostly gaps: too loose to show.
-  if (title && title.score >= query.replace(/\s+/g, '').length) return { item, ranges: title.ranges, score: title.score };
+  if (title && title.score >= query.replace(/\s+/g, '').length)
+    return { item, ranges: title.ranges, score: title.score };
   let best: number | null = null;
   for (const extra of [item.subtitle, ...(item.keywords ?? [])]) {
     if (!extra) continue;

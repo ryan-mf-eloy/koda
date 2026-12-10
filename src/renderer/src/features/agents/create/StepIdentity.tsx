@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { Field, Input, Textarea } from '@/design-system/primitives';
-import { MascotPicker } from '@/design-system/mascots';
+import { Shuffle } from 'lucide-react';
+import { Button, Field, Input, Textarea } from '@/design-system/primitives';
+import { MascotPicker, randomMascot } from '@/design-system/mascots';
 import { NAME_MAX, type CreationForm, type StepErrors } from '../lib/creation';
 import { StepHeading } from './StepHeading';
 
@@ -47,9 +48,20 @@ export function StepIdentity({ form, errors, onChange }: StepIdentityProps) {
             onChange={(event) => onChange({ description: event.target.value })}
           />
         </Field>
-        <div className="flex flex-col gap-2">
-          <span className="text-xs font-medium text-fg-secondary">{t('identity.look')}</span>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-fg-secondary">{t('identity.look')}</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Shuffle strokeWidth={1.75} />}
+              onClick={() => onChange({ mascot: randomMascot(`new-${Date.now().toString(36)}`) })}
+            >
+              {t('identity.shuffle')}
+            </Button>
+          </div>
           <MascotPicker
+            className="rounded-xl border border-line bg-surface p-4 [&>div:first-child]:hidden"
             value={form.mascot}
             onChange={(mascot) => onChange({ mascot })}
             labels={{

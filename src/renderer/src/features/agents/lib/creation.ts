@@ -207,6 +207,7 @@ export function generateFromPrompt(form: CreationForm): CreationForm {
       role: 'Reviewer',
       shape: 'cloud',
       hue: 300,
+      skills: ['code-review'],
     },
     {
       match: /(test|bug|code|build|ship)/,
@@ -214,6 +215,7 @@ export function generateFromPrompt(form: CreationForm): CreationForm {
       role: 'Builder',
       shape: 'cube',
       hue: 155,
+      skills: ['write-tests', 'code-review'],
     },
     {
       match: /(research|compare|sources|market)/,
@@ -221,27 +223,40 @@ export function generateFromPrompt(form: CreationForm): CreationForm {
       role: 'Research',
       shape: 'drop',
       hue: 245,
+      skills: ['web-research'],
     },
-    { match: /(design|copy|ui|screen)/, name: 'Muse', role: 'Design', shape: 'star', hue: 350 },
+    {
+      match: /(design|copy|ui|screen)/,
+      name: 'Muse',
+      role: 'Design',
+      shape: 'star',
+      hue: 350,
+      skills: ['ux-copy'],
+    },
     {
       match: /(mail|inbox|calendar|meeting)/,
       name: 'Wren',
       role: 'Assistant',
       shape: 'blob',
       hue: 215,
+      skills: ['status-update'],
     },
   ].find((entry) => entry.match.test(lower)) ?? {
     name: 'Orbit',
     role: 'Assistant',
     shape: 'ghost',
     hue: 85,
+    skills: ['web-research'],
   };
-  const firstSentence = prompt.split(/[.!?\n]/)[0]?.trim() ?? prompt;
+  const firstSentence = `${prompt.split(/[.!?\n]/)[0]?.trim() ?? prompt}.`;
   return {
     ...form,
     name: form.name || guess.name,
     role: form.role || guess.role,
     description: form.description || firstSentence,
+    skills: form.skills.map((skill) =>
+      guess.skills.includes(skill.name) ? { ...skill, enabled: true } : skill,
+    ),
     mascot: {
       ...form.mascot,
       shape: guess.shape as MascotSpec['shape'],

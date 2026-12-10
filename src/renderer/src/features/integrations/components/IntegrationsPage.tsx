@@ -49,7 +49,7 @@ export function IntegrationsPage() {
               aria-label={t('search')}
               clearLabel={t('common:actions.clear')}
               size="sm"
-              containerClassName="w-56"
+              containerClassName="w-48"
             />
             <Button
               size="sm"

@@ -32,10 +32,10 @@ export function RunSparkline({ runs, count = 14, className }: RunSparklineProps)
     <span
       role="img"
       aria-label={t('row.history', { count: recent.length, success, failed })}
-      className={cn('flex h-5 items-end gap-0.5', className)}
+      className={cn('flex h-4 items-end gap-[3px]', className)}
     >
       {empty.map((_, i) => (
-        <span key={`e${i}`} className="h-1 w-[3px] rounded-full bg-hover" />
+        <span key={`e${i}`} className="h-1 w-0.5 rounded-full bg-hover" />
       ))}
       {recent.map((run, i) => (
         <motion.span
@@ -44,8 +44,8 @@ export function RunSparkline({ runs, count = 14, className }: RunSparklineProps)
           animate={{ scaleY: 1 }}
           transition={{ duration: duration.slow, ease: ease.out, delay: reduced ? 0 : i * 0.015 }}
           className={cn(
-            'w-[3px] origin-bottom rounded-full',
-            run.status === 'skipped' ? 'h-2' : 'h-full',
+            'w-0.5 origin-bottom rounded-full',
+            run.status === 'skipped' ? 'h-1.5' : 'h-full',
             tone[run.status],
           )}
         />

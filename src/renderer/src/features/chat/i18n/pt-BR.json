@@ -89,7 +89,9 @@
     "position": "{{index}} de {{total}}",
     "show": "Mostrar na conversa",
     "previous": "Pedido anterior",
-    "next": "Próximo pedido"
+    "next": "Próximo pedido",
+    "fillIn_one": "Preencher",
+    "fillIn_other": "Preencher {{count}} campos"
   },
   "status": {
     "thinking": "{{name}} está pensando…",

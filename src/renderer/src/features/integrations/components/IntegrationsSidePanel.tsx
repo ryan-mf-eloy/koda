@@ -11,7 +11,7 @@ export function IntegrationsSidePanel() {
   const servers = useIntegrations((state) => state.mcpServers);
   const agents = useIntegrations((state) => state.agents);
   const openConnect = useIntegrations((state) => state.openConnect);
-  const connected = integrations.filter((item) => item.status === 'connected').length;
+  const connected = integrations.filter((item) => item.status !== 'available').length;
   const attention = integrations.filter((item) => item.status === 'needs-attention');
   const brokenServers = servers.filter((server) => server.status === 'error');
   const activity = integrations

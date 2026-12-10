@@ -36,7 +36,7 @@ export function CreatePreview({ form, step, generating }: CreatePreviewProps) {
 
   return (
     <aside
-      className="w-full min-w-0 lg:sticky lg:top-0 lg:w-[380px] lg:shrink-0"
+      className="w-full min-w-0 lg:sticky lg:top-0 lg:w-[400px] lg:shrink-0"
       aria-label={t('create.preview.label')}
     >
       <div className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -61,7 +61,7 @@ export function CreatePreview({ form, step, generating }: CreatePreviewProps) {
               {generating ? (
                 <TypingDots />
               ) : (
-                t('create.preview.hello', {
+                t(form.name.trim() ? 'create.preview.hello' : 'create.preview.helloUnnamed', {
                   name,
                   what: form.description.trim() || t('create.preview.defaultWhat'),
                 })
@@ -79,6 +79,7 @@ export function CreatePreview({ form, step, generating }: CreatePreviewProps) {
       </div>
       <MoodStrip
         className="mt-3"
+        columns={4}
         spec={form.mascot}
         value={mood}
         onChange={(next) => setOverride({ step, mood: next })}

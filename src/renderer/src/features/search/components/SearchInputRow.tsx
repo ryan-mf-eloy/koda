@@ -13,7 +13,7 @@ export interface SearchInputRowProps {
 
 /** 48px row: search icon, active scope chip, the input and an Esc hint. */
 export function SearchInputRow({ value, onValueChange, scope, onClearScope }: SearchInputRowProps) {
-  const { t } = useTranslation('search');
+  const { t, i18n } = useTranslation('search');
   return (
     <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-4">
       <Search strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" />
@@ -35,7 +35,11 @@ export function SearchInputRow({ value, onValueChange, scope, onClearScope }: Se
         value={value}
         onValueChange={onValueChange}
         placeholder={
-          scope ? t('placeholderScoped', { scope: t(`scopes.${scope}`) }) : t('placeholder')
+          scope
+            ? t('placeholderScoped', {
+                scope: t(`scopes.${scope}`).toLocaleLowerCase(i18n.language),
+              })
+            : t('placeholder')
         }
         className="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-fg-faint"
       />
