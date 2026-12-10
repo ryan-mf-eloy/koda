@@ -1,0 +1,107 @@
+import { useId } from 'react';
+import { useReducedMotion } from '@/shared/preferences';
+import { CartesianFrame } from './CartesianFrame';
+import { defaultFormat, seriesColor } from './colors';
+import { areaPath, monotonePath, type ChartPoint } from './scale';
+import type { CartesianChartProps } from './types';
+
+export interface SeriesChartProps extends CartesianChartProps {
+  variant: 'line' | 'area';
+  /** Line chart only: tint the area under each line faintly. */
+  fill?: boolean;
+}
+
+/** Shared implementation of LineChart and AreaChart. */
+export function SeriesChart({
+  series,
+  labels,
+  height = 200,
+  formatValue = defaultFormat,
+  yTicks = 4,
+  monochrome,
+  label,
+  className,
+  variant,
+  fill,
+}: SeriesChartProps) {
+  const reduced = useReducedMotion();
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const all = series.flatMap((s) => s.values);
+  const extent = [Math.min(0, ...all), Math.max(0, ...all)] as const;
+  const colors = series.map((s, i) => seriesColor(s, i, monochrome));
+  const tinted = variant === 'area' || fill;
+
+  return (
+    <CartesianFrame
+      labels={labels}
+      extent={extent}
+      height={height}
+      yTicks={yTicks}
+      formatValue={formatValue}
+      mode="point"
+      label={label}
+      className={className}
+      tooltipRows={(i) =>
+        series.map((s, k) => ({ name: s.name, value: formatValue(s.values[i] ?? 0), color: colors[k]! }))
+      }
+      renderHover={(layout, i) => (
+        <line
+          x1={layout.x(i)}
+          x2={layout.x(i)}
+          y1={layout.plot.top}
+          y2={layout.plot.bottom}
+          stroke="var(--line-strong)"
+          shapeRendering="crispEdges"
+        />
+      )}
+    >
+      {(layout, hovered) => (
+        <>
+          <defs>
+            {series.map((s, k) => (
+              <linearGradient key={s.name} id={`${id}-${k}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor={colors[k]} stopOpacity={variant === 'area' ? 0.32 : 0.14} />
+                <stop offset="1" stopColor={colors[k]} stopOpacity={0} />
+              </linearGradient>
+            ))}
+          </defs>
+          {series.map((s, k) => {
+            const points: ChartPoint[] = s.values.map((v, i) => [layout.x(i), layout.y(v)]);
+            const line = monotonePath(points);
+            return (
+              <g key={s.name}>
+                {tinted ? (
+                  <path
+                    d={areaPath(line, points, layout.baseline)}
+                    fill={`url(#${id}-${k})`}
+                    className={reduced ? undefined : 'kc-fade'}
+                  />
+                ) : null}
+                <path
+                  d={line}
+                  fill="none"
+                  stroke={colors[k]}
+                  strokeWidth={variant === 'area' ? 1.5 : 1.75}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  pathLength={1}
+                  className={reduced ? undefined : 'kc-draw'}
+                />
+                {hovered !== null && s.values[hovered] !== undefined ? (
+                  <circle
+                    cx={layout.x(hovered)}
+                    cy={layout.y(s.values[hovered]!)}
+                    r={3.5}
+                    fill={colors[k]}
+                    stroke="var(--bg-surface)"
+                    strokeWidth={2}
+                  />
+                ) : null}
+              </g>
+            );
+          })}
+        </>
+      )}
+    </CartesianFrame>
+  );
+}

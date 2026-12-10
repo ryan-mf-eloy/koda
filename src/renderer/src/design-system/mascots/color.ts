@@ -36,7 +36,8 @@ export function hueSoft(hue: number): string {
  */
 function hueCorrection(hue: number): [number, number] {
   const h = clampHue(hue);
-  if (h >= 70 && h <= 130) return [0.05, 0.95];
+  if (h >= 70 && h <= 115) return [0.09, 1.05];
+  if (h > 115 && h <= 135) return [0.05, 1];
   if (h >= 200 && h <= 290) return [-0.01, 1.08];
   return [0, 1];
 }

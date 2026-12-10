@@ -18,14 +18,21 @@ export const controlFrame = cva(
         false: '',
       },
       focus: {
-        within:
-          'focus-within:border-ring focus-within:ring-3 focus-within:ring-hover',
+        within: 'focus-within:border-ring focus-within:ring-3 focus-within:ring-hover',
         self: 'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-hover data-[state=open]:border-ring',
       },
     },
     compoundVariants: [
-      { invalid: true, focus: 'within', className: 'focus-within:border-danger focus-within:ring-danger-soft' },
-      { invalid: true, focus: 'self', className: 'focus-visible:border-danger focus-visible:ring-danger-soft' },
+      {
+        invalid: true,
+        focus: 'within',
+        className: 'focus-within:border-danger focus-within:ring-danger-soft',
+      },
+      {
+        invalid: true,
+        focus: 'self',
+        className: 'focus-visible:border-danger focus-visible:ring-danger-soft',
+      },
     ],
     defaultVariants: { invalid: false, focus: 'within' },
   },

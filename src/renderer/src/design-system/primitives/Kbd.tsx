@@ -47,7 +47,9 @@ const otherKeys: Record<string, string> = {
 /** Maps key names (`mod`, `shift`, `alt`, `enter`, `esc`, letters…) to their platform labels. */
 export function formatKeys(keys: string[], platform: Platform = currentPlatform): string[] {
   const table = platform === 'mac' ? macKeys : otherKeys;
-  return keys.map((key) => table[key.toLowerCase()] ?? (key.length === 1 ? key.toUpperCase() : key));
+  return keys.map(
+    (key) => table[key.toLowerCase()] ?? (key.length === 1 ? key.toUpperCase() : key),
+  );
 }
 
 export interface KbdProps extends HTMLAttributes<HTMLElement> {

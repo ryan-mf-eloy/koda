@@ -72,14 +72,20 @@ export function Drawer({
                 exit={
                   reduced
                     ? { opacity: 0, transition: { duration: 0 } }
-                    : { x: '100%', opacity: 0, transition: { duration: duration.base, ease: ease.inOut } }
+                    : {
+                        x: '100%',
+                        opacity: 0,
+                        transition: { duration: duration.base, ease: ease.inOut },
+                      }
                 }
               >
                 {header ?? (
                   <header className="flex min-h-12 items-center gap-3 border-b border-line px-4 py-2">
                     <div className="flex min-w-0 flex-1 flex-col">
                       {title ? (
-                        <RDialog.Title className="truncate text-base font-medium">{title}</RDialog.Title>
+                        <RDialog.Title className="truncate text-base font-medium">
+                          {title}
+                        </RDialog.Title>
                       ) : null}
                       {description ? (
                         <RDialog.Description className="truncate text-xs text-fg-muted">

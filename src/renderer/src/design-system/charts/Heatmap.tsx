@@ -1,0 +1,83 @@
+import { cn } from '@/shared/lib/cn';
+import { hueColor } from '@/design-system/mascots/color';
+
+export interface HeatmapProps {
+  /** Intensities in 0..1, one array per row. */
+  rows: number[][];
+  rowLabels?: string[];
+  columnLabels?: string[];
+  /** Cell edge in px. */
+  cellSize?: number;
+  /** OKLCH hue of the ramp. Defaults to green. */
+  hue?: number;
+  /** Text for each cell's native tooltip. */
+  formatValue?: (value: number, row: number, column: number) => string;
+  label?: string;
+  className?: string;
+}
+
+/** Grid of rounded cells whose opacity follows the value (activity by day/hour). */
+export function Heatmap({
+  rows,
+  rowLabels,
+  columnLabels,
+  cellSize = 12,
+  hue = 155,
+  formatValue = (value) => `${Math.round(value * 100)}%`,
+  label,
+  className,
+}: HeatmapProps) {
+  const gap = Math.max(2, Math.round(cellSize / 4));
+  const columns = Math.max(0, ...rows.map((row) => row.length));
+  const labelWidth = rowLabels ? Math.max(...rowLabels.map((l) => l.length)) * 6.4 + 8 : 0;
+  const top = columnLabels ? 16 : 0;
+  const width = labelWidth + columns * (cellSize + gap) - gap;
+  const height = top + rows.length * (cellSize + gap) - gap;
+  const color = hueColor(hue, { l: 0.7, c: 0.15 });
+  const every = Math.max(1, Math.ceil(28 / (cellSize + gap)));
+
+  return (
+    <svg width={width} height={height} role="img" aria-label={label} className={cn('block', className)}>
+      {columnLabels?.map((text, c) =>
+        c % every === 0 ? (
+          <text key={c} x={labelWidth + c * (cellSize + gap)} y={10} className="fill-fg-muted text-2xs">
+            {text}
+          </text>
+        ) : null,
+      )}
+      {rows.map((row, r) => (
+        <g key={r}>
+          {rowLabels?.[r] ? (
+            <text
+              x={0}
+              y={top + r * (cellSize + gap) + cellSize / 2}
+              dy="0.32em"
+              className="fill-fg-muted text-2xs"
+            >
+              {rowLabels[r]}
+            </text>
+          ) : null}
+          {row.map((value, c) => {
+            const v = Math.min(1, Math.max(0, value));
+            return (
+              <rect
+                key={c}
+                x={labelWidth + c * (cellSize + gap)}
+                y={top + r * (cellSize + gap)}
+                width={cellSize}
+                height={cellSize}
+                rx={Math.max(2, cellSize / 4)}
+                fill={v === 0 ? 'var(--bg-active)' : color}
+                fillOpacity={v === 0 ? 1 : 0.18 + v * 0.82}
+              >
+                <title>
+                  {[rowLabels?.[r], columnLabels?.[c], formatValue(value, r, c)].filter(Boolean).join(' · ')}
+                </title>
+              </rect>
+            );
+          })}
+        </g>
+      ))}
+    </svg>
+  );
+}

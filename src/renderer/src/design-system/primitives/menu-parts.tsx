@@ -21,8 +21,8 @@ function useParts(): typeof RDropdownMenu {
 
 const itemBase = cn(
   'relative flex min-h-control-md cursor-default items-center gap-2 rounded-sm px-2 text-sm text-fg outline-none select-none',
-  'data-[highlighted]:bg-hover data-[disabled]:pointer-events-none data-[disabled]:text-fg-faint',
-  "[&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
+  'data-[disabled]:pointer-events-none data-[disabled]:text-fg-faint data-[highlighted]:bg-hover',
+  "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 );
 
 const iconSlot = 'flex size-4 shrink-0 items-center justify-center text-fg-muted';
@@ -60,7 +60,9 @@ export function MenuItem({
         className,
       )}
     >
-      {icon ? <span className={cn(iconSlot, tone === 'danger' && 'text-danger')}>{icon}</span> : null}
+      {icon ? (
+        <span className={cn(iconSlot, tone === 'danger' && 'text-danger')}>{icon}</span>
+      ) : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {kbd ? <Kbd keys={kbd} bare className="ml-4 text-fg-muted" /> : null}
     </P.Item>
@@ -191,10 +193,7 @@ export function MenuSub({ label, icon, children, disabled }: MenuSubProps) {
   const P = useParts();
   return (
     <P.Sub>
-      <P.SubTrigger
-        disabled={disabled}
-        className={cn(itemBase, 'data-[state=open]:bg-hover')}
-      >
+      <P.SubTrigger disabled={disabled} className={cn(itemBase, 'data-[state=open]:bg-hover')}>
         {icon ? <span className={iconSlot}>{icon}</span> : null}
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <ChevronRight strokeWidth={1.75} className="ml-4 size-3.5 text-fg-muted" />

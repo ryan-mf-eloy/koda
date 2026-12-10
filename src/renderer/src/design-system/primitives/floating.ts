@@ -11,4 +11,5 @@ export const floatingMotion =
   'animate-scale-in data-[state=closed]:animate-[fade-in_var(--duration-fast)_ease-in_reverse_both]';
 
 /** Menu list padding and sizing shared by dropdown, context and sub menus. */
-export const menuContent = 'min-w-48 max-w-80 overflow-y-auto p-1 max-h-(--radix-popper-available-height)';
+export const menuContent =
+  'min-w-48 max-w-80 overflow-y-auto p-1 max-h-(--radix-popper-available-height)';

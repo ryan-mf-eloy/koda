@@ -89,14 +89,15 @@ function ToastCard({ record, closeLabel }: { record: ToastRecord; closeLabel: st
       onPointerLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="flex items-start gap-2.5 rounded-lg bg-overlay py-2.5 pr-2 pl-3 text-fg shadow-md"
+      className={cn(
+        'flex gap-2.5 rounded-lg bg-overlay py-2.5 pr-2 pl-3 text-fg shadow-md',
+        record.description ? 'items-start' : 'items-center',
+      )}
     >
       {icon ? <span className="flex h-5 shrink-0 items-center">{icon}</span> : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="text-sm font-medium">{record.title}</p>
-        {record.description ? (
-          <p className="text-xs text-fg-muted">{record.description}</p>
-        ) : null}
+        {record.description ? <p className="text-xs text-fg-muted">{record.description}</p> : null}
       </div>
       {record.action ? (
         <Button
@@ -111,7 +112,12 @@ function ToastCard({ record, closeLabel }: { record: ToastRecord; closeLabel: st
           {record.action.label}
         </Button>
       ) : null}
-      <IconButton label={closeLabel} size="sm" className={cn('-my-px')} onClick={() => dismiss(record.id)}>
+      <IconButton
+        label={closeLabel}
+        size="sm"
+        className="-my-px"
+        onClick={() => dismiss(record.id)}
+      >
         <X strokeWidth={1.75} />
       </IconButton>
     </div>

@@ -111,12 +111,22 @@ export function Dialog({
                   )}
                 </header>
                 {children ? (
-                  <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 pb-4 text-sm', bodyClassName)}>
+                  <div
+                    className={cn(
+                      'min-h-0 flex-1 overflow-y-auto px-5 pb-4 text-sm',
+                      bodyClassName,
+                    )}
+                  >
                     {children}
                   </div>
                 ) : null}
                 {footer ? (
-                  <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+                  <footer
+                    className={cn(
+                      'flex items-center justify-end gap-2 px-5',
+                      children ? 'border-t border-line py-3' : 'pt-1 pb-4',
+                    )}
+                  >
                     {footer}
                   </footer>
                 ) : null}
