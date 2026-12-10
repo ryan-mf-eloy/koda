@@ -207,19 +207,19 @@
     transform: none;
   }
   14% {
-    transform: translateY(-0.8%) rotate(-1.1deg) scale(1.008, 1.018);
+    transform: translateY(-1%) rotate(-1.6deg) scale(1.01, 1.022);
   }
   30% {
-    transform: translateY(0.4%) rotate(-0.3deg) scale(1.01, 0.995);
+    transform: translateY(0.5%) rotate(-0.4deg) scale(1.012, 0.992);
   }
   47% {
-    transform: translateY(-1%) rotate(1deg) scale(1.006, 1.022);
+    transform: translateY(-1.2%) rotate(1.4deg) scale(1.008, 1.026);
   }
   58% {
     transform: translateY(0.3%) rotate(0.5deg) scale(1.008, 0.996);
   }
   76% {
-    transform: translateY(-0.5%) rotate(-0.5deg) scale(1.004, 1.012);
+    transform: translateY(-0.6%) rotate(-0.8deg) scale(1.006, 1.014);
   }
   88% {
     transform: translateY(0.2%) rotate(0deg) scale(1.004, 0.998);

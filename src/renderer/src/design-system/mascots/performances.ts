@@ -85,7 +85,7 @@ export function speakingPhrase(random: () => number): EyeStep[] {
     // Stressed syllables open wider and last longer; the last one of a phrase trails off.
     const stressed = random() < 0.3;
     const last = i === count - 1;
-    const squash = stressed ? between(random, 0.74, 0.82) : between(random, 0.83, 0.93);
+    const squash = stressed ? between(random, 0.68, 0.78) : between(random, 0.79, 0.9);
     const [minHold, maxHold] = SPEAKING.syllableHold;
     const hold = stressed || last ? between(random, 160, maxHold) : between(random, minHold, 170);
     steps.push({
