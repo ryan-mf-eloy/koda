@@ -55,6 +55,17 @@
   --info: #5aa2ff;
   --ai: #a78bfa;
 
+  /* Solid fills for the rare element that must shout (switch on, solid badges).
+     Each passes 4.5:1 against --on-solid and 3:1 against the surfaces. */
+  --on-solid: #ffffff;
+  --success-solid: #178246;
+  --warning-solid: #a35f00;
+  --danger-solid: #d63a3e;
+  --info-solid: #2f6fe0;
+  --ai-solid: #7c4ee0;
+  /* Off track of switches: visible against every surface, white thumb on top. */
+  --track: #5c5c63;
+
   /* Diff */
   --diff-add-bg: rgb(74 222 128 / 0.12);
   --diff-add-strong: rgb(74 222 128 / 0.26);
@@ -104,6 +115,13 @@
   --info: #1a5fd0;
   --ai: #6c3fcf;
 
+  --success-solid: #15803d;
+  --warning-solid: #a35f00;
+  --danger-solid: #c0262a;
+  --info-solid: #1a5fd0;
+  --ai-solid: #6c3fcf;
+  --track: #b4b4bb;
+
   --diff-add-bg: rgb(22 163 74 / 0.1);
   --diff-add-strong: rgb(22 163 74 / 0.22);
   --diff-del-bg: rgb(220 47 51 / 0.09);
@@ -125,10 +143,13 @@
 
   /* Density: [data-density='compact'] tightens rows */
   --row-height: 32px;
-  --control-sm: 24px;
-  --control-md: 28px;
-  --control-lg: 32px;
-  --control-xl: 36px;
+  /* One scale for every control (buttons, inputs, selects, segmented, tabs-as-pills).
+     xs is for inline chrome only (copy buttons, chips inside rows); forms default to md. */
+  --control-xs: 24px;
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 36px;
+  --control-xl: 40px;
 }
 
 [data-density='compact'] {
@@ -166,6 +187,14 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-fg: var(--accent-fg);
+
+  --color-on-solid: var(--on-solid);
+  --color-track: var(--track);
+  --color-success-solid: var(--success-solid);
+  --color-warning-solid: var(--warning-solid);
+  --color-danger-solid: var(--danger-solid);
+  --color-info-solid: var(--info-solid);
+  --color-ai-solid: var(--ai-solid);
 
   --color-success: var(--success);
   --color-success-soft: color-mix(in oklab, var(--success) var(--tint-soft), transparent);
@@ -239,6 +268,7 @@
   --spacing-titlebar: var(--titlebar-height);
   --spacing-statusbar: var(--statusbar-height);
   --spacing-row: var(--row-height);
+  --spacing-control-xs: var(--control-xs);
   --spacing-control-sm: var(--control-sm);
   --spacing-control-md: var(--control-md);
   --spacing-control-lg: var(--control-lg);

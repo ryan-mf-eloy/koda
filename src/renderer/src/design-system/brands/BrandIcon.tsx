@@ -1,25 +1,34 @@
-import { Glyph } from './Glyph';
-import { brandGlyphs } from './glyphs';
 import { brandLabel, type IntegrationBrand } from './labels';
-import { Monogram } from './Monogram';
+import { Mark } from './Mark';
+import { integrationMarks } from './marks';
 
 export interface BrandIconProps {
-  /** Integration key (e.g. `github`). Unknown keys render a monogram. */
+  /**
+   * Integration key (e.g. `github`) or MCP server id (`mcp-…`, drawn with the MCP logo).
+   * Keys with no packaged logo render a monogram.
+   */
   brand: IntegrationBrand | (string & {});
-  /** Pixels. Default 16. */
+  /** Pixels: 14, 16 (default), 20, 24 or 32. */
   size?: number;
   /** Accessible name; defaults to the brand's name. `null` makes it decorative. */
   label?: string | null;
+  /** Draw in the vendor's colour (catalog tiles). Default: monochrome `currentColor`. */
+  color?: boolean;
   className?: string;
 }
 
-/** Monochrome glyph for an integration. Inherits text color. */
-export function BrandIcon({ brand, size = 16, label, className }: BrandIconProps) {
-  const name = label === null ? undefined : (label ?? brandLabel(brand));
-  const glyph = brandGlyphs[brand as IntegrationBrand];
+/** The integration's real logo, monochrome by default. */
+export function BrandIcon({ brand, size = 16, label, color = false, className }: BrandIconProps) {
+  const key = brand.startsWith('mcp-') ? 'mcp' : brand;
+  const name = brandLabel(brand);
   return (
-    <Glyph size={size} label={name} className={className}>
-      {glyph ?? <Monogram text={brandLabel(brand)} />}
-    </Glyph>
+    <Mark
+      mark={integrationMarks[key as IntegrationBrand]}
+      name={name}
+      size={size}
+      label={label === null ? undefined : (label ?? name)}
+      color={color}
+      className={className}
+    />
   );
 }

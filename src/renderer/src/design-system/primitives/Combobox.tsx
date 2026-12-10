@@ -67,7 +67,7 @@ export function Combobox<V extends string = string>({
       >
         <span
           className={cn(
-            'flex min-w-0 items-center gap-2 truncate [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted',
+            'flex min-w-0 items-center gap-2 truncate [&_svg]:shrink-0 [&_svg]:text-fg-muted',
             !current && 'text-fg-faint',
           )}
         >
@@ -86,11 +86,11 @@ export function Combobox<V extends string = string>({
           )}
         >
           <Command loop>
-            <div className="flex items-center gap-2 border-b border-line px-2.5">
-              <Search strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
+            <div className="flex items-center gap-2 border-b border-line px-3">
+              <Search strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" />
               <Command.Input
                 placeholder={searchPlaceholder}
-                className="h-control-lg min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-faint"
+                className="h-control-md min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-faint"
               />
             </div>
             <Command.List className="max-h-64 overflow-y-auto p-1">
@@ -107,19 +107,31 @@ export function Combobox<V extends string = string>({
                     onValueChange(option.value);
                     setOpen(false);
                   }}
-                  className="flex cursor-default items-start gap-2 rounded-md px-2 py-1.5 text-sm text-fg select-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0"
+                  className={cn(
+                    'flex min-h-control-md cursor-default gap-2 rounded-sm px-2 py-1.5 text-sm text-fg select-none',
+                    'data-[disabled=true]:opacity-50 data-[selected=true]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0',
+                    option.description ? 'items-start' : 'items-center',
+                    option.value === value && 'font-medium',
+                  )}
                 >
-                  {option.icon ? <span className="mt-0.5 text-fg-muted">{option.icon}</span> : null}
+                  {option.icon ? (
+                    <span className={cn('text-fg-muted', option.description && 'mt-0.5')}>
+                      {option.icon}
+                    </span>
+                  ) : null}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{option.label}</span>
                     {option.description ? (
-                      <span className="text-xs text-fg-muted">{option.description}</span>
+                      <span className="text-xs font-normal text-fg-muted">
+                        {option.description}
+                      </span>
                     ) : null}
                   </span>
                   <Check
                     strokeWidth={1.75}
                     className={cn(
-                      'mt-0.5 size-3.5! text-fg-secondary',
+                      'size-3.5! text-fg-secondary',
+                      option.description && 'mt-0.5',
                       option.value === value ? 'opacity-100' : 'opacity-0',
                     )}
                   />

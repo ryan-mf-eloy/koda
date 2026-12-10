@@ -66,7 +66,12 @@ export function SplitButton({
             aria-label={menuLabel}
             className={cn(
               'px-0',
-              size === 'sm' ? 'w-control-sm' : size === 'lg' ? 'w-control-lg' : 'w-control-md',
+              {
+                xs: 'w-control-xs',
+                sm: 'w-control-sm',
+                md: 'w-control-md',
+                lg: 'w-control-lg',
+              }[size],
               variant === 'primary' && 'border-l border-accent-fg/15',
             )}
           >
@@ -83,7 +88,7 @@ export function SplitButton({
               <DropdownMenu.Item
                 key={option.value}
                 onSelect={() => onSelect(option.value)}
-                className="flex cursor-default items-start gap-2 rounded-md px-2 py-1.5 text-sm text-fg outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0"
+                className="flex min-h-control-sm cursor-default items-start gap-2 rounded-sm px-2 py-1 text-sm text-fg outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0"
               >
                 {option.icon ? <span className="mt-0.5 text-fg-muted">{option.icon}</span> : null}
                 <span className="flex min-w-0 flex-1 flex-col">

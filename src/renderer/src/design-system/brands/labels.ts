@@ -20,7 +20,11 @@ export type IntegrationBrand =
   | 'mcp'
   | 'webhook';
 
-const names: Record<ProviderBrand | IntegrationBrand, string> = {
+/** Model families that have their own logo (a product mark, not the provider's). */
+export type ModelFamily =
+  'claude' | 'gpt' | 'grok' | 'gemini' | 'gemma' | 'llama' | 'qwen' | 'deepseek' | 'mistral';
+
+const names: Record<ProviderBrand | IntegrationBrand | ModelFamily, string> = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
   google: 'Google',
@@ -48,9 +52,16 @@ const names: Record<ProviderBrand | IntegrationBrand, string> = {
   telegram: 'Telegram',
   mcp: 'MCP',
   webhook: 'Webhook',
+  claude: 'Claude',
+  gpt: 'GPT',
+  grok: 'Grok',
+  gemini: 'Gemini',
+  gemma: 'Gemma',
+  llama: 'Llama',
+  qwen: 'Qwen',
 };
 
-/** Human name of a provider or integration brand, for accessible labels. */
+/** Human name of a provider, model family or integration brand, for accessible labels. */
 export function brandLabel(brand: string): string {
   if (brand in names) return names[brand as keyof typeof names];
   return brand

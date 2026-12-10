@@ -17,10 +17,12 @@ const iconButtonVariants = cva(
         outline: 'border border-line-strong text-fg-secondary hover:bg-hover hover:text-fg',
         primary: 'bg-accent text-accent-fg shadow-sm hover:bg-accent-hover',
       },
+      // Matches Button heights so icon and text buttons line up in a toolbar.
       size: {
-        sm: "size-control-sm rounded-sm [&_svg:not([class*='size-'])]:size-3.5",
+        xs: "size-control-xs rounded-sm [&_svg:not([class*='size-'])]:size-3.5",
+        sm: "size-control-sm rounded-md [&_svg:not([class*='size-'])]:size-4",
         md: "size-control-md rounded-md [&_svg:not([class*='size-'])]:size-4",
-        lg: "size-control-lg rounded-md [&_svg:not([class*='size-'])]:size-4",
+        lg: "size-control-lg rounded-lg [&_svg:not([class*='size-'])]:size-4.5",
       },
     },
     defaultVariants: { variant: 'ghost', size: 'md' },
@@ -30,7 +32,8 @@ const iconButtonVariants = cva(
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Required accessible name. Wrap in <Tooltip> to show it on hover. */
   label: string;
-  size?: 'sm' | 'md' | 'lg';
+  /** xs 24 · sm 28 · md 32 (default) · lg 36. */
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   variant?: 'ghost' | 'secondary' | 'outline' | 'primary';
   /** Pressed / selected look. */
   active?: boolean;

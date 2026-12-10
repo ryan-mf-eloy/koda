@@ -101,7 +101,7 @@ function ToastCard({ record, closeLabel }: { record: ToastRecord; closeLabel: st
       </div>
       {record.action ? (
         <Button
-          size="sm"
+          size="xs"
           variant="secondary"
           className="mt-px"
           onClick={() => {
@@ -114,7 +114,7 @@ function ToastCard({ record, closeLabel }: { record: ToastRecord; closeLabel: st
       ) : null}
       <IconButton
         label={closeLabel}
-        size="sm"
+        size="xs"
         className="-my-px"
         onClick={() => dismiss(record.id)}
       >

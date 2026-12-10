@@ -11,18 +11,56 @@ export type AgentMood =
   | 'waiting' // needs a decision from the user
   | 'sleeping';
 
+/** Plush silhouettes. */
 export type MascotShape =
-  'blob' | 'gem' | 'cube' | 'cloud' | 'drop' | 'star' | 'pill' | 'hex' | 'ghost';
+  | 'circle'
+  | 'square'
+  | 'diamond'
+  | 'cloud'
+  | 'drop'
+  | 'capsule'
+  | 'star'
+  | 'bean';
 
-export type MascotEyes = 'round' | 'oval' | 'dot' | 'wide';
+/** The closed fur palette. Each name maps to tuned colours in design-system/mascots. */
+export type MascotHue =
+  | 'coral'
+  | 'tangerine'
+  | 'honey'
+  | 'moss'
+  | 'mint'
+  | 'lagoon'
+  | 'sky'
+  | 'iris'
+  | 'orchid'
+  | 'cocoa'
+  | 'fog';
+
+/** The one accessory a mascot may wear. */
+export type MascotAccessory =
+  | 'none'
+  | 'cap'
+  | 'tophat'
+  | 'beanie'
+  | 'crown'
+  | 'glasses'
+  | 'sunglasses'
+  | 'monocle'
+  | 'earring'
+  | 'cigar'
+  | 'bowtie'
+  | 'scarf'
+  | 'headphones'
+  | 'tuft'
+  | 'moustache';
 
 /** Everything needed to draw a mascot. Same spec → same character, always. */
 export interface MascotSpec {
+  /** Drives the fur pattern and blink rhythm, so two identical specs still feel individual. */
   seed: string;
   shape: MascotShape;
-  /** OKLCH hue in degrees, 0–360. */
-  hue: number;
-  eyes: MascotEyes;
+  hue: MascotHue;
+  accessory: MascotAccessory;
 }
 
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'max';

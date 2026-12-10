@@ -1,24 +1,36 @@
 import type { ProviderBrand } from '@/domain';
-import { Glyph } from './Glyph';
-import { providerGlyphs } from './glyphs';
 import { brandLabel } from './labels';
-import { Monogram } from './Monogram';
+import { Mark } from './Mark';
+import { providerMarks } from './marks';
 
 export interface ProviderIconProps {
   brand: ProviderBrand;
-  /** Pixels. Default 16. */
+  /** Pixels: 14, 16 (default), 20, 24 or 32. */
   size?: number;
   /** Accessible name; defaults to the brand's name. `null` makes it decorative. */
   label?: string | null;
+  /** Draw in the vendor's colours (charts, catalog tiles). Default: monochrome `currentColor`. */
+  color?: boolean;
   className?: string;
 }
 
-/** Monochrome glyph for an AI model provider. Inherits text color. */
-export function ProviderIcon({ brand, size = 16, label, className }: ProviderIconProps) {
-  const name = label === null ? undefined : (label ?? brandLabel(brand));
+/** The AI provider's real logo. `custom` endpoints get a neutral server icon. */
+export function ProviderIcon({
+  brand,
+  size = 16,
+  label,
+  color = false,
+  className,
+}: ProviderIconProps) {
+  const name = brandLabel(brand);
   return (
-    <Glyph size={size} label={name} className={className}>
-      {providerGlyphs[brand] ?? <Monogram text={brandLabel(brand)} />}
-    </Glyph>
+    <Mark
+      mark={providerMarks[brand]}
+      name={name}
+      size={size}
+      label={label === null ? undefined : (label ?? name)}
+      color={color}
+      className={className}
+    />
   );
 }
