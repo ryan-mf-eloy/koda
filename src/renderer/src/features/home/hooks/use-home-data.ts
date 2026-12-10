@@ -7,7 +7,7 @@ import type {
   SourceControlState,
   StatusSnapshot,
   Task,
-  UsagePoint,
+  TaskWorkflow,
   User,
 } from '@/domain';
 import { services, useResource, type Resource } from '@/services';
@@ -18,10 +18,10 @@ export interface HomeData {
   user: User;
   status: StatusSnapshot;
   tasks: Task[];
+  /** The team's workflow states, for each task's glyph and state name. */
+  workflow?: TaskWorkflow;
   agents: Agent[];
   providers: Provider[];
-  /** Daily usage of the last seven days, oldest first. */
-  week: UsagePoint[];
   /** Where the user is working, if a repository is open. */
   current?: CurrentWorktree;
   sourceControl?: SourceControlState;
@@ -32,13 +32,13 @@ export interface HomeData {
 }
 
 async function loadHome(): Promise<HomeData> {
-  const [user, status, tasks, agents, providers, report, repos] = await Promise.all([
+  const [user, status, tasks, workflow, agents, providers, repos] = await Promise.all([
     services.session.user(),
     services.session.status(),
     services.tasks.list(),
+    services.tasks.workflow(),
     services.agents.list(),
     services.providers.list(),
-    services.reports.usage('7d'),
     services.code.repos(),
   ]);
   const current = currentWorktree(repos, status.branch);
@@ -53,9 +53,9 @@ async function loadHome(): Promise<HomeData> {
     user,
     status,
     tasks,
+    workflow,
     agents,
     providers,
-    week: report.series,
     current,
     sourceControl,
     pipelines,
@@ -72,7 +72,6 @@ export function freshWorkspace(data: HomeData): HomeData {
     tasks: [],
     agents: data.agents.map((agent) => ({ ...agent, mood: 'idle', activity: undefined })),
     providers: data.providers.map((provider) => ({ ...provider, usage: [] })),
-    week: data.week.map((point) => ({ ...point, costUsd: 0, costByProvider: {} })),
     current: undefined,
     sourceControl: undefined,
     pipelines: [],

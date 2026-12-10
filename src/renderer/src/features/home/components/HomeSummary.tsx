@@ -1,19 +1,21 @@
 import { useMemo } from 'react';
+import { Reveal } from '@/design-system/motion';
 import { useAgentLiveStore, resolveAgentLive } from '@/shared/agents';
 import type { HomeData } from '../hooks/use-home-data';
+import { useShortWindow } from '../hooks/use-short-window';
 import {
-  latestPipeline,
-  pullsAwaitingReview,
+  activeTasks,
+  openPullRequests,
+  recentPipelines,
   summarizeAgents,
   summarizeTasks,
+  tasksByAgent,
   tightestLimit,
-  weekEndingToday,
 } from '../lib/summary';
-import { AgentsArea } from './AgentsArea';
-import { CostArea } from './CostArea';
-import { GitArea } from './GitArea';
+import { GitSection } from './GitSection';
 import { HomeHeader } from './HomeHeader';
-import { TasksArea } from './TasksArea';
+import { TasksSection } from './TasksSection';
+import { TeamColumn } from './TeamColumn';
 
 export interface HomeSummaryProps {
   data: HomeData;
@@ -21,12 +23,18 @@ export interface HomeSummaryProps {
   stillAgents?: boolean;
 }
 
-/** The header line and the four areas, all from one load. */
+/**
+ * The header line and two columns from one load: the team on the left (who is doing what), the
+ * work on the right (tasks, then git). No surfaces — a hairline between the columns and headings.
+ */
 export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
   const live = useAgentLiveStore((state) => state.live);
   const now = useMemo(() => new Date(), []);
+  const short = useShortWindow();
 
   const tasks = useMemo(() => summarizeTasks(data.tasks, now), [data.tasks, now]);
+  const active = useMemo(() => activeTasks(data.tasks), [data.tasks]);
+  const byAgent = useMemo(() => tasksByAgent(data.tasks), [data.tasks]);
   const agents = useMemo(
     () =>
       summarizeAgents(data.agents, (agent) =>
@@ -35,9 +43,8 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
     [data.agents, live, stillAgents],
   );
   const limit = useMemo(() => tightestLimit(data.providers), [data.providers]);
-  const reviews = useMemo(() => pullsAwaitingReview(data.pulls), [data.pulls]);
-  const branch = data.sourceControl?.branch ?? data.current?.worktree.branch;
-  const pipeline = useMemo(() => latestPipeline(data.pipelines, branch), [data.pipelines, branch]);
+  const pulls = useMemo(() => openPullRequests(data.pulls), [data.pulls]);
+  const pipelines = useMemo(() => recentPipelines(data.pipelines), [data.pipelines]);
   const repoLabel = (repoId: string) => {
     const repo = data.repos.find((item) => item.id === repoId);
     return repo ? `${repo.owner}/${repo.name}` : repoId;
@@ -51,25 +58,41 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
         needsYou={tasks.needsYou.length}
         working={agents.working}
         costUsd={data.status.todayCostUsd}
+        limit={limit}
       />
-      <div className="grid gap-4 @3xl/home:grid-cols-2 [@media(min-height:860px)]:gap-5">
-        <TasksArea summary={tasks} agents={data.agents} index={0} />
-        <AgentsArea summary={agents} index={1} />
-        <CostArea
-          costUsd={data.status.todayCostUsd}
-          tokens={data.status.todayTokens}
-          week={weekEndingToday(data.week, data.status.todayCostUsd)}
-          limit={limit}
+      <div className="grid gap-y-8 @3xl/home:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <Reveal index={1} delay={0.04} className="min-w-0 @3xl/home:pr-8">
+          <TeamColumn
+            summary={agents}
+            tasksByAgent={byAgent}
+            workflow={data.workflow}
+            short={short}
+            still={stillAgents}
+          />
+        </Reveal>
+        <Reveal
           index={2}
-        />
-        <GitArea
-          current={data.current}
-          sourceControl={data.sourceControl}
-          reviews={reviews}
-          pipeline={pipeline}
-          repoLabel={repoLabel}
-          index={3}
-        />
+          delay={0.04}
+          className="@container/work flex min-w-0 flex-col gap-5 @3xl/home:border-l @3xl/home:border-line @3xl/home:pl-8 [@media(min-height:860px)]:gap-7"
+        >
+          <TasksSection
+            summary={tasks}
+            active={active}
+            agents={data.agents}
+            workflow={data.workflow}
+            max={short ? 5 : 7}
+          />
+          <GitSection
+            current={data.current}
+            sourceControl={data.sourceControl}
+            pulls={pulls}
+            pipelines={pipelines}
+            repoLabel={repoLabel}
+            maxPulls={short ? 3 : 4}
+            maxPipelines={short ? 2 : 3}
+            now={now}
+          />
+        </Reveal>
       </div>
     </div>
   );

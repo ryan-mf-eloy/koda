@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  Agent,
-  FileChange,
-  Pipeline,
-  Provider,
-  PullRequest,
-  Repo,
-  Task,
-  UsagePoint,
-} from '@/domain';
+import type { Agent, FileChange, Pipeline, Provider, PullRequest, Repo, Task } from '@/domain';
 import {
   agentState,
   changeTotals,
@@ -16,14 +7,17 @@ import {
   dayPart,
   firstName,
   isSameDay,
-  latestPipeline,
-  openPulls,
-  pullsAwaitingReview,
+  openPullRequests,
+  pullStatus,
+  checksState,
+  recentPipelines,
+  activeTasks,
+  tasksByAgent,
+  taskState,
+  capRows,
   summarizeAgents,
   summarizeTasks,
-  teamFit,
   tightestLimit,
-  weekEndingToday,
 } from './summary';
 
 const NOW = new Date(2026, 11, 10, 15, 0);
@@ -101,7 +95,7 @@ describe('summarizeTasks', () => {
 });
 
 describe('summarizeAgents', () => {
-  it('puts who needs you, then who failed, then who works first; keeps data order otherwise', () => {
+  it('puts who needs you, then who failed first; everyone else keeps data order', () => {
     const team = [
       agent('a', 'idle'),
       agent('b', 'working', 'Running tests'),
@@ -111,7 +105,7 @@ describe('summarizeAgents', () => {
       agent('f', 'sleeping'),
     ];
     const summary = summarizeAgents(team, (item) => ({ mood: item.mood, activity: item.activity }));
-    expect(summary.team.map((entry) => entry.agent.id)).toEqual(['d', 'c', 'b', 'e', 'a', 'f']);
+    expect(summary.team.map((entry) => entry.agent.id)).toEqual(['d', 'c', 'a', 'b', 'e', 'f']);
     expect(summary.active.map((entry) => entry.agent.id)).toEqual(['d', 'c', 'b', 'e']);
     expect(summary).toMatchObject({ working: 2, needsYou: 1, failed: 1 });
   });
@@ -179,44 +173,86 @@ describe('git', () => {
     expect(changeTotals(changes)).toEqual({ files: 2, added: 10, removed: 6 });
   });
 
-  it('keeps open pull requests waiting for review, newest first', () => {
+  it('lists open and draft pull requests, the ones that want attention first', () => {
     const pulls = [
       pull(5, {}),
       pull(1, {}),
       pull(2, { state: 'draft' }),
       pull(3, { reviewDecision: 'approved' }),
       pull(4, { state: 'merged' }),
+      pull(6, { reviewDecision: 'changes-requested' }),
+      pull(7, { reviewDecision: 'approved', checks: [{ status: 'failure' }] as never }),
     ];
-    expect(pullsAwaitingReview(pulls).map((item) => item.number)).toEqual([1, 5]);
-    expect(openPulls(pulls)).toBe(4);
+    expect(openPullRequests(pulls).map((item) => item.number)).toEqual([6, 7, 1, 5, 3, 2]);
   });
 
-  it('takes the latest pipeline of the branch, else of the repository', () => {
+  it('names what a pull request waits on and sums up its checks', () => {
+    expect(pullStatus(pull(1, { state: 'draft', reviewDecision: 'approved' }))).toBe('draft');
+    expect(pullStatus(pull(1, { reviewDecision: 'changes-requested' }))).toBe('changes-requested');
+    const checks = (...status: string[]) => status.map((item) => ({ status: item })) as never;
+    expect(checksState(pull(1, { checks: checks('success', 'failure', 'running') }))).toBe(
+      'failure',
+    );
+    expect(checksState(pull(1, { checks: checks('success', 'queued') }))).toBe('running');
+    expect(checksState(pull(1, { checks: checks('success', 'skipped') }))).toBe('success');
+    expect(checksState(pull(1, {}))).toBe('none');
+  });
+
+  it('orders pipelines newest first without touching the input', () => {
     const pipelines = [
-      { id: 'old', branch: 'feature/x', startedAt: hoursAgo(5) },
-      { id: 'new', branch: 'feature/x', startedAt: hoursAgo(1) },
-      { id: 'main', branch: 'main', startedAt: hoursAgo(0.1) },
+      { id: 'old', startedAt: hoursAgo(5) },
+      { id: 'new', startedAt: hoursAgo(1) },
+      { id: 'mid', startedAt: hoursAgo(3) },
     ] as Pipeline[];
-    expect(latestPipeline(pipelines, 'feature/x')?.id).toBe('new');
-    expect(latestPipeline(pipelines, 'other')?.id).toBe('main');
-    expect(latestPipeline([], 'main')).toBeUndefined();
+    expect(recentPipelines(pipelines).map((item) => item.id)).toEqual(['new', 'mid', 'old']);
+    expect(pipelines[0]?.id).toBe('old');
   });
 });
 
-describe('cost week', () => {
-  it("replaces today's point with the live figure", () => {
-    const week = [{ costUsd: 3 }, { costUsd: 40 }] as UsagePoint[];
-    expect(weekEndingToday(week, 14.62).map((point) => point.costUsd)).toEqual([3, 14.62]);
-    expect(weekEndingToday([], 5)).toEqual([]);
-  });
-});
+describe('active tasks', () => {
+  const board = [
+    task('1', 'in-progress', { assigneeAgentId: 'rune', priority: 'high' }),
+    task('2', 'backlog', { assigneeAgentId: 'rune' }),
+    task('3', 'needs-you', { assigneeAgentId: 'rune' }),
+    task('4', 'in-review', { assigneeAgentId: 'juno', priority: 'low' }),
+    task('5', 'in-review', { priority: 'urgent' }),
+    task('6', 'done', { assigneeAgentId: 'juno' }),
+    task('7', 'planned', { assigneeAgentId: 'juno' }),
+  ];
 
-describe('teamFit', () => {
-  it('uses large mascots when the team fits, small ones next, then "+N"', () => {
-    expect(teamFit(420, 7)).toEqual({ size: 'lg', shown: 7 });
-    expect(teamFit(330, 7)).toEqual({ size: 'md', shown: 7 });
-    expect(teamFit(280, 7)).toEqual({ size: 'md', shown: 5 });
-    expect(teamFit(0, 7)).toEqual({ size: 'md', shown: 0 });
+  it('keeps what needs you, is in review or in progress, in that order, most urgent first', () => {
+    expect(activeTasks(board).map((item) => item.id)).toEqual(['3', '5', '4', '1']);
+  });
+
+  it('groups active tasks by assignee and leaves unassigned ones out', () => {
+    const byAgent = tasksByAgent(board);
+    expect(byAgent.get('rune')?.map((item) => item.id)).toEqual(['3', '1']);
+    expect(byAgent.get('juno')?.map((item) => item.id)).toEqual(['4']);
+    expect(byAgent.size).toBe(2);
+  });
+
+  it("resolves a task's workflow state, falling back to the first of its kind", () => {
+    const workflow = {
+      states: [
+        { id: 'doing', category: 'in-progress', hue: 80 },
+        { id: 'staging', name: 'Staging', category: 'in-progress', hue: 200 },
+      ],
+    } as never;
+    expect(taskState(task('1', 'in-progress', { stateId: 'staging' }), workflow)).toEqual({
+      category: 'in-progress',
+      hue: 200,
+      name: 'Staging',
+    });
+    expect(taskState(task('1', 'in-progress'), workflow).hue).toBe(80);
+    expect(taskState(task('1', 'in-review'), workflow)).toEqual({
+      category: 'in-review',
+      hue: null,
+    });
+  });
+
+  it('caps rows and counts the rest', () => {
+    expect(capRows([1, 2, 3], 2)).toEqual({ shown: [1, 2], more: 1 });
+    expect(capRows([1], 4)).toEqual({ shown: [1], more: 0 });
   });
 });
 

@@ -8,7 +8,8 @@ import type {
   Repo,
   Task,
   TaskPriority,
-  UsagePoint,
+  TaskStatus,
+  TaskWorkflow,
   UsageWindow,
   Worktree,
 } from '@/domain';
@@ -63,6 +64,57 @@ export function summarizeTasks(tasks: Task[], now: Date): TasksSummary {
   };
 }
 
+/** Work that is moving or waiting on someone, in the order the home screen reads it. */
+const activeRank: Partial<Record<TaskStatus, number>> = {
+  'needs-you': 0,
+  'in-review': 1,
+  'in-progress': 2,
+};
+
+/** Tasks that need the user, are in review or in progress — in that order, most urgent first. */
+export function activeTasks(tasks: Task[]): Task[] {
+  return tasks
+    .filter((task) => activeRank[task.status] !== undefined)
+    .sort(
+      (a, b) =>
+        activeRank[a.status]! - activeRank[b.status]! ||
+        priorityRank[a.priority] - priorityRank[b.priority] ||
+        Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+    );
+}
+
+/** Active tasks by assignee, each list in `activeTasks` order. Unassigned tasks are left out. */
+export function tasksByAgent(tasks: Task[]): Map<string, Task[]> {
+  const byAgent = new Map<string, Task[]>();
+  for (const task of activeTasks(tasks)) {
+    if (!task.assigneeAgentId) continue;
+    const list = byAgent.get(task.assigneeAgentId) ?? [];
+    list.push(task);
+    byAgent.set(task.assigneeAgentId, list);
+  }
+  return byAgent;
+}
+
+/** The workflow state a task is in: its own, else the first state of its kind, else neutral. */
+export function taskState(
+  task: Pick<Task, 'status' | 'stateId'>,
+  workflow?: Pick<TaskWorkflow, 'states'>,
+): { category: TaskStatus; hue: number | null; name?: string } {
+  const states = workflow?.states ?? [];
+  const state =
+    states.find((item) => item.id === task.stateId) ??
+    states.find((item) => item.category === task.status);
+  return state
+    ? { category: state.category, hue: state.hue, name: state.name }
+    : { category: task.status, hue: null };
+}
+
+/** Splits a list into the rows that fit and how many are left for a "+N" link. */
+export function capRows<T>(items: T[], max: number): { shown: T[]; more: number } {
+  const shown = items.slice(0, Math.max(0, max));
+  return { shown, more: items.length - shown.length };
+}
+
 export type AgentState = 'needs-you' | 'failed' | 'working' | 'resting';
 
 /** What an agent's mood means for the person looking at the home screen. */
@@ -81,7 +133,10 @@ export interface AgentNow {
 }
 
 export interface AgentsSummary {
-  /** The whole team in a stable order: needs you, failed, working, then the rest (data order). */
+  /**
+   * The whole team: who needs you, then who failed, then everyone else in data order. Working and
+   * resting agents keep their place, so rows do not jump as live moods change.
+   */
   team: AgentNow[];
   /** Agents with something to say: needs you, failed, working — in that order. */
   active: AgentNow[];
@@ -90,7 +145,7 @@ export interface AgentsSummary {
   failed: number;
 }
 
-const stateRank: Record<AgentState, number> = { 'needs-you': 0, failed: 1, working: 2, resting: 3 };
+const stateRank: Record<AgentState, number> = { 'needs-you': 0, failed: 1, working: 2, resting: 2 };
 
 /**
  * `now` resolves an agent's current mood and activity (the live store, or the record). Kept as a
@@ -115,16 +170,6 @@ export function summarizeAgents(
     needsYou: count('needs-you'),
     failed: count('failed'),
   };
-}
-
-/**
- * The report's last seven days with today's point set to the live figure the status bar shows,
- * so the bar for today and the headline number agree.
- */
-export function weekEndingToday(week: UsagePoint[], todayCostUsd: number): UsagePoint[] {
-  if (week.length === 0) return week;
-  const last = week[week.length - 1]!;
-  return [...week.slice(0, -1), { ...last, costUsd: todayCostUsd }];
 }
 
 export interface TightestLimit {
@@ -191,23 +236,44 @@ export function changeTotals(changes: FileChange[]): ChangeTotals {
   );
 }
 
-/** Open, non-draft pull requests still waiting for a review, newest activity first. */
-export function pullsAwaitingReview(pulls: PullRequest[]): PullRequest[] {
+/** What a pull request is waiting on, as one word for the row. */
+export type PullStatus = 'draft' | 'changes-requested' | 'review-required' | 'approved';
+
+export function pullStatus(pull: PullRequest): PullStatus {
+  if (pull.state === 'draft') return 'draft';
+  return pull.reviewDecision;
+}
+
+export type ChecksState = 'failure' | 'running' | 'success' | 'none';
+
+/** The checks of a pull request as one state: any failure wins, then anything still running. */
+export function checksState(pull: PullRequest): ChecksState {
+  const checks = pull.checks ?? [];
+  if (checks.some((check) => check.status === 'failure')) return 'failure';
+  if (checks.some((check) => check.status === 'running' || check.status === 'queued')) {
+    return 'running';
+  }
+  return checks.some((check) => check.status === 'success') ? 'success' : 'none';
+}
+
+/** How soon a pull request wants a person: broken or sent back first, drafts last. */
+function pullRank(pull: PullRequest): number {
+  const status = pullStatus(pull);
+  if (status === 'draft') return 3;
+  if (status === 'changes-requested' || checksState(pull) === 'failure') return 0;
+  return status === 'review-required' ? 1 : 2;
+}
+
+/** Open and draft pull requests, the ones that want attention first, then newest activity. */
+export function openPullRequests(pulls: PullRequest[]): PullRequest[] {
   return pulls
-    .filter((pull) => pull.state === 'open' && pull.reviewDecision === 'review-required')
-    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    .filter((pull) => pull.state === 'open' || pull.state === 'draft')
+    .sort((a, b) => pullRank(a) - pullRank(b) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
-export function openPulls(pulls: PullRequest[]): number {
-  return pulls.filter((pull) => pull.state === 'open' || pull.state === 'draft').length;
-}
-
-/** The latest pipeline on `branch`, else the latest in the repository. */
-export function latestPipeline(pipelines: Pipeline[], branch?: string): Pipeline | undefined {
-  const newest = (list: Pipeline[]) =>
-    [...list].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0];
-  const onBranch = branch ? pipelines.filter((pipeline) => pipeline.branch === branch) : [];
-  return newest(onBranch) ?? newest(pipelines);
+/** Pipeline runs, newest first. */
+export function recentPipelines(pipelines: Pipeline[]): Pipeline[] {
+  return [...pipelines].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
 }
 
 export type DayPart = 'morning' | 'afternoon' | 'evening' | 'night';
@@ -222,24 +288,4 @@ export function dayPart(hour: number): DayPart {
 /** First name for a greeting ("Maya Costa" → "Maya"). */
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? '';
-}
-
-export interface TeamFit {
-  size: 'lg' | 'md';
-  /** How many mascots to draw; the rest become a "+N" link. */
-  shown: number;
-}
-
-/** Width of one mascot slot (avatar + hit padding + gap). */
-export const TEAM_SLOT = { lg: 60, md: 46 } as const;
-
-/**
- * Picks the largest mascot size at which the whole team fits in `width`; when even the small size
- * does not fit, keeps as many as fit and leaves one slot for "+N".
- */
-export function teamFit(width: number, count: number): TeamFit {
-  if (count * TEAM_SLOT.lg <= width) return { size: 'lg', shown: count };
-  if (count * TEAM_SLOT.md <= width) return { size: 'md', shown: count };
-  const slots = Math.floor(width / TEAM_SLOT.md);
-  return { size: 'md', shown: Math.max(0, Math.min(count, slots - 1)) };
 }

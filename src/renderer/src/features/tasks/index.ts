@@ -43,3 +43,4 @@ export const tasksFeature: FeatureManifest = {
     },
   ],
 };
+export { StateGlyph, type StateGlyphProps } from './components/StateGlyph';
