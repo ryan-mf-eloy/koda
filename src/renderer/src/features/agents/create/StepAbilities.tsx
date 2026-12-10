@@ -125,6 +125,7 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
               leading={<Link2 strokeWidth={1.75} />}
               value={link}
               placeholder={t('knowledge.linkPlaceholder')}
+              aria-label={t('knowledge.linkLabel')}
               onChange={(event) => setLink(event.target.value)}
               onKeyDown={(event) => event.key === 'Enter' && addLink()}
             />

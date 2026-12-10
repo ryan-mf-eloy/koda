@@ -366,7 +366,10 @@ export const useChatStore = create<ChatState>()((set, get) => {
             ),
         }));
       }
-      setAgentLive(chat.activeAgentId, chat.activeAgentId ? { mood: 'idle', activity: null } : null);
+      setAgentLive(
+        chat.activeAgentId,
+        chat.activeAgentId ? { mood: 'idle', activity: null } : null,
+      );
       patchChat(id, () => ({ phase: 'idle', streamingId: undefined, activeAgentId: undefined }));
     },
 

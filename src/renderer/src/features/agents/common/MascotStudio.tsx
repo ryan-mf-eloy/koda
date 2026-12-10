@@ -1,14 +1,9 @@
 import { Shuffle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ID, MascotSpec } from '@/domain';
+import type { AgentMood, ID, MascotSpec } from '@/domain';
 import { Button } from '@/design-system/primitives';
-import {
-  Mascot,
-  MascotPicker,
-  mascotPalette,
-  type MascotReaction,
-} from '@/design-system/mascots';
+import { Mascot, MascotPicker, mascotPalette, type MascotReaction } from '@/design-system/mascots';
 import { useLiveMood } from '@/shared/agents';
 import { surpriseMascot } from '../lib/mascot';
 
@@ -17,8 +12,8 @@ export interface MascotStudioProps {
   onChange: (next: MascotSpec) => void;
   /** Accessible name of the big preview (the agent's name). */
   name: string;
-  /** The saved agent, so the preview shows what it is doing now. A draft stays idle. */
-  agentId?: ID;
+  /** The saved agent (id + stored mood), so the preview shows what it is doing now. A draft stays idle. */
+  agent?: { id: ID; mood: AgentMood };
   /** Show the big preview. Off where the page already shows one (creation flow). */
   preview?: boolean;
 }
@@ -30,9 +25,9 @@ const look = (spec: MascotSpec) => `${spec.hue}|${spec.shape}|${spec.accessory}`
  * "Surprise me", then colour, shape and one accessory. Moods are never picked by hand: they follow
  * what the agent is doing. A change of look plays one curious glance.
  */
-export function MascotStudio({ value, onChange, name, agentId, preview = true }: MascotStudioProps) {
+export function MascotStudio({ value, onChange, name, agent, preview = true }: MascotStudioProps) {
   const { t } = useTranslation('agents');
-  const mood = useLiveMood(agentId, 'idle');
+  const mood = useLiveMood(agent?.id, agent?.mood ?? 'idle');
   const palette = mascotPalette(value.hue);
   const [reaction, setReaction] = useState<MascotReaction | undefined>(undefined);
   const previous = useRef(look(value));

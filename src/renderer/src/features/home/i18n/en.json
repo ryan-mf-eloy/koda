@@ -1,0 +1,92 @@
+{
+  "title": "Home",
+  "commands": {
+    "go": "Go to Home"
+  },
+  "greeting": {
+    "morning": "Good morning, {{name}}",
+    "afternoon": "Good afternoon, {{name}}",
+    "evening": "Good evening, {{name}}",
+    "night": "Working late, {{name}}"
+  },
+  "summary": {
+    "needsYou_one": "{{count}} task needs you",
+    "needsYou_other": "{{count}} tasks need you",
+    "nothingNeedsYou": "Nothing needs you",
+    "working_one": "{{count}} agent working",
+    "working_other": "{{count}} agents working",
+    "noneWorking": "The team is resting",
+    "spent": "{{cost}} today"
+  },
+  "actions": {
+    "newTask": "New task"
+  },
+  "tasks": {
+    "title": "Tasks",
+    "open": "Open tasks",
+    "needsYou_one": "needs you",
+    "needsYou_other": "need you",
+    "inProgress": "In progress",
+    "inReview": "In review",
+    "doneToday": "Done today",
+    "more_one": "and {{count}} more",
+    "more_other": "and {{count}} more",
+    "clear": "Nothing is waiting on you.",
+    "empty": "No tasks yet. Write down the first thing the team should do.",
+    "create": "Create a task"
+  },
+  "cost": {
+    "title": "Cost",
+    "open": "Open reports",
+    "today": "today",
+    "tokens": "{{tokens}} tokens",
+    "week": "Last 7 days",
+    "weekTotal": "{{cost}} in 7 days",
+    "chart": "Cost per day, last 7 days",
+    "limit": "Tightest limit",
+    "used": "{{value}} used",
+    "remaining": "{{value}} left",
+    "resets": "resets in {{time}}",
+    "noLimits": "No plan limits to watch.",
+    "empty": "No spend yet. Costs show up here once an agent runs.",
+    "connect": "Connect a model"
+  },
+  "agents": {
+    "title": "Agents",
+    "open": "Open agents",
+    "working": "working",
+    "openChat": "Chat with {{name}}: {{state}}",
+    "resting": "Everyone is resting. Message an agent to get something going.",
+    "state": {
+      "needs-you": "Needs you",
+      "failed": "Failed",
+      "working": "Working",
+      "resting": "Resting"
+    },
+    "empty": "No agents yet.",
+    "create": "Create an agent",
+    "more": "{{count}} more agents"
+  },
+  "git": {
+    "title": "Git",
+    "open": "Open code",
+    "clean": "Working tree clean",
+    "changes": "Review changes",
+    "noReviews": "No pull requests waiting for review",
+    "ci": {
+      "success": "CI passing",
+      "failure": "CI failing",
+      "running": "CI running",
+      "queued": "CI queued",
+      "skipped": "CI skipped",
+      "cancelled": "CI cancelled"
+    },
+    "noCi": "No pipelines yet",
+    "empty": "No repository yet. Connect your code host, or add a project from the sidebar.",
+    "connect": "Connect a code host",
+    "files_one": "uncommitted file",
+    "files_other": "uncommitted files"
+  },
+  "loading": "Loading your summary",
+  "error": "The summary could not load."
+}

@@ -52,6 +52,7 @@
     "undo": "Desfazer"
   },
   "nav": {
+    "home": "Início",
     "inbox": "Caixa de entrada",
     "tasks": "Tarefas",
     "automations": "Automações",

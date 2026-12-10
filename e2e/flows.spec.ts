@@ -165,9 +165,7 @@ test.describe('templates', () => {
     await expect(preview.locator('[data-model]')).toHaveAttribute('data-model', /.+/);
   });
 
-  test('deletes every template, shows the empty state, and undo restores one', async ({
-    page,
-  }) => {
+  test('deletes every template, shows the empty state, and undo restores one', async ({ page }) => {
     await page.goto('/#/agents');
     await main(page).getByRole('tab', { name: 'Templates' }).click();
     const list = main(page).getByRole('list', { name: 'Saved templates' });

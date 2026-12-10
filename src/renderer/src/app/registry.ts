@@ -3,6 +3,7 @@ import { automationsFeature } from '@/features/automations';
 import { chatFeature } from '@/features/chat';
 import { codeFeature } from '@/features/code';
 import { galleryFeature } from '@/features/gallery';
+import { homeFeature } from '@/features/home';
 import { inboxFeature } from '@/features/inbox';
 import { integrationsFeature } from '@/features/integrations';
 import { onboardingFeature } from '@/features/onboarding';
@@ -18,6 +19,7 @@ import type { LocaleBundle } from '@/shared/i18n';
 
 /** Every feature in the app. Adding a feature means adding one line here. */
 export const features: FeatureManifest[] = [
+  homeFeature,
   chatFeature,
   inboxFeature,
   agentsFeature,

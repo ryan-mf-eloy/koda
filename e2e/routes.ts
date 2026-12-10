@@ -1,5 +1,6 @@
 /** Every screen worth looking at. Used by the smoke test and the screenshot run. */
 export const routes: { name: string; path: string }[] = [
+  { name: 'home', path: '/home' },
   { name: 'chat-channel', path: '/chat/launch' },
   { name: 'chat-dm', path: '/chat/dm-nova' },
   { name: 'chat-rich', path: '/chat/dm-rune' },

@@ -1,12 +1,13 @@
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import type { MascotMood, MascotReaction } from '@/design-system/mascots';
-import { fade, Presence, TypingDots, useVariants } from '@/design-system/motion';
+import { fade, Presence, useVariants } from '@/design-system/motion';
 import { services, useResource } from '@/services';
 import { AgentModelIcon } from '../common/AgentModelIcon';
 import type { CreationForm } from '../lib/creation';
 import { librarySkills } from '../lib/skills';
 import { useSkillLibrary } from '../skills/use-skill-library';
+import { GreetingBubble } from './GreetingBubble';
 import { PreviewFacts } from './PreviewFacts';
 import { PreviewStage } from './PreviewStage';
 import { useTypedText } from './use-typed-text';
@@ -70,22 +71,12 @@ export function CreatePreview({ form, generating, reaction }: CreatePreviewProps
               </Presence>
             </div>
           </div>
-          <div className="rounded-bubble rounded-bl-sm bg-raised px-3.5 py-2.5 text-sm text-fg">
-            {generating ? (
-              <TypingDots />
-            ) : (
-              // The full text reserves the bubble's height so retyping never makes it jump.
-              <span className="grid">
-                <span aria-hidden className="invisible col-start-1 row-start-1">
-                  {typing ? greeting : shown}
-                </span>
-                <span aria-hidden className="col-start-1 row-start-1">
-                  {shown}
-                </span>
-                <span className="sr-only">{greeting}</span>
-              </span>
-            )}
-          </div>
+          <GreetingBubble
+            greeting={greeting}
+            shown={shown}
+            typing={typing}
+            generating={generating}
+          />
           <PreviewFacts
             tools={form.tools}
             skills={skills}

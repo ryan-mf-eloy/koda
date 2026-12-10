@@ -284,13 +284,17 @@ entry wins over the stored `agent.mood` / `agent.activity`; without one the reco
 members lists, chat header, agent pages) animates the same agent at once without wiring. Writers:
 
 - **Chat** — while an agent replies: `thinking` → `working` (activity = the running tool call) →
-  `speaking` → cleared when it finishes, is stopped or the chat is cleared.
+  `speaking` → `success` for ~2.4s → `idle` when it finishes (`idle` at once when stopped or the chat
+  is cleared). It never drops back to the stored mood, which may be a busy one and would read as a
+  jump.
 - **Activity simulator** (`app/activity`, mock phase) — agents the data marks as busy loop through
   think → work on two or three things (lines from `services.agents.activityScript()`) → reply →
-  `success` (~4s) → idle rest → again; idle agents wake for one round now and then; `success`
-  settles to idle after ~4s. It never touches an agent someone else is driving, nor `waiting`,
-  `error` or `sleeping` agents, and schedules nothing while the window is hidden. `?live=off`
-  turns it off (e2e, screenshots).
+  `success` (~3s) → idle rest (12–24s) → again; idle agents wake for one round now and then;
+  `success` settles to idle. Timings are calm on purpose (`defaultTiming`). It never touches an
+  agent someone else is driving, nor `waiting`, `error` or `sleeping` agents, and schedules nothing
+  while the window is hidden. A resting entry (`idle`/`success`) left by someone else counts as
+  free: after a chat reply the agent rests first, then resumes its rounds. `?live=off` turns it off;
+  e2e specs load with it off by default (`e2e/fixtures.ts`, opt in with `test.use({ live: 'on' })`).
 
 Pass `mood` to `AgentAvatar` only where the avatar shows something other than the agent's current
 state (a transcript message, a run's outcome, a picker).
@@ -361,6 +365,7 @@ for "is replying" rows).
 | Skill                                      | `GraduationCap`                                         |                                                                                     |
 | Tool (call or grant)                       | `Wrench`                                                |                                                                                     |
 | Artifact                                   | `Package`                                               | Kinds: `FileText`, `LayoutTemplate`, `FileCode2`, `Image`, `Sheet`, `Presentation`. |
+| Home (start screen)                        | `House`                                                 | The day's summary; first row of the sidebar.                                        |
 | Inbox                                      | `Inbox`                                                 |                                                                                     |
 | Report · spend                             | `ChartColumn` · `Wallet`                                |                                                                                     |
 | Project / repo                             | `FolderGit2`                                            |                                                                                     |

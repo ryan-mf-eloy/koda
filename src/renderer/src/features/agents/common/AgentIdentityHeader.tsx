@@ -32,11 +32,7 @@ export function AgentIdentityHeader({ agent }: AgentIdentityHeaderProps) {
           <span className="truncate text-sm text-fg-muted">{roleLabel(agent.role)}</span>
         </div>
         <p className="flex min-w-0 items-start gap-1.5 text-sm text-fg-secondary">
-          <StatusDot
-            tone={tone}
-            label={t(`common:mood.${mood}`)}
-            className="mt-1.5 shrink-0"
-          />
+          <StatusDot tone={tone} label={t(`common:mood.${mood}`)} className="mt-1.5 shrink-0" />
           <span className="line-clamp-2">{activity ?? t(`common:mood.${mood}`)}</span>
         </p>
       </div>

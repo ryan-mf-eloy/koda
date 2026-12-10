@@ -404,6 +404,7 @@
     "dropTitle": "Solte arquivos ou clique para enviar",
     "dropHint": "PDF, Markdown, texto, planilhas — até 50 MB cada",
     "linkPlaceholder": "https://docs.acme.dev/…",
+    "linkLabel": "Link para uma página ou documento",
     "addLink": "Adicionar link",
     "status": {
       "indexed": "Indexado",

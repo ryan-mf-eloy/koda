@@ -8,7 +8,7 @@ export function IdentitySection() {
   const { t } = useTranslation('agents');
   const draft = useDraft((state) => state.draft);
   const set = useDraft((state) => state.set);
-  const agentId = useDraft((state) => state.original.id);
+  const original = useDraft((state) => state.original);
 
   return (
     <SectionFrame section="identity">
@@ -42,7 +42,7 @@ export function IdentitySection() {
           value={draft.mascot}
           onChange={(mascot) => set('mascot', mascot)}
           name={draft.name}
-          agentId={agentId}
+          agent={original}
         />
       </div>
     </SectionFrame>

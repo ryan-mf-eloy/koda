@@ -1,0 +1,92 @@
+{
+  "title": "Início",
+  "commands": {
+    "go": "Ir para o Início"
+  },
+  "greeting": {
+    "morning": "Bom dia, {{name}}",
+    "afternoon": "Boa tarde, {{name}}",
+    "evening": "Boa noite, {{name}}",
+    "night": "Trabalhando até tarde, {{name}}"
+  },
+  "summary": {
+    "needsYou_one": "{{count}} tarefa precisa de você",
+    "needsYou_other": "{{count}} tarefas precisam de você",
+    "nothingNeedsYou": "Nada precisa de você",
+    "working_one": "{{count}} agente trabalhando",
+    "working_other": "{{count}} agentes trabalhando",
+    "noneWorking": "A equipe está descansando",
+    "spent": "{{cost}} hoje"
+  },
+  "actions": {
+    "newTask": "Nova tarefa"
+  },
+  "tasks": {
+    "title": "Tarefas",
+    "open": "Abrir tarefas",
+    "needsYou_one": "precisa de você",
+    "needsYou_other": "precisam de você",
+    "inProgress": "Em andamento",
+    "inReview": "Em revisão",
+    "doneToday": "Concluídas hoje",
+    "more_one": "e mais {{count}}",
+    "more_other": "e mais {{count}}",
+    "clear": "Nada está esperando por você.",
+    "empty": "Nenhuma tarefa ainda. Anote a primeira coisa que a equipe deve fazer.",
+    "create": "Criar tarefa"
+  },
+  "cost": {
+    "title": "Custo",
+    "open": "Abrir relatórios",
+    "today": "hoje",
+    "tokens": "{{tokens}} tokens",
+    "week": "Últimos 7 dias",
+    "weekTotal": "{{cost}} em 7 dias",
+    "chart": "Custo por dia, últimos 7 dias",
+    "limit": "Limite mais apertado",
+    "used": "{{value}} usado",
+    "remaining": "{{value}} restante",
+    "resets": "renova em {{time}}",
+    "noLimits": "Nenhum limite de plano para acompanhar.",
+    "empty": "Nenhum gasto ainda. Os custos aparecem aqui quando um agente trabalhar.",
+    "connect": "Conectar um modelo"
+  },
+  "agents": {
+    "title": "Agentes",
+    "open": "Abrir agentes",
+    "working": "trabalhando",
+    "openChat": "Conversar com {{name}}: {{state}}",
+    "resting": "Todos estão descansando. Mande uma mensagem a um agente para começar.",
+    "state": {
+      "needs-you": "Precisa de você",
+      "failed": "Falhou",
+      "working": "Trabalhando",
+      "resting": "Descansando"
+    },
+    "empty": "Nenhum agente ainda.",
+    "create": "Criar agente",
+    "more": "Mais {{count}} agentes"
+  },
+  "git": {
+    "title": "Git",
+    "open": "Abrir código",
+    "clean": "Nada para commitar",
+    "changes": "Revisar alterações",
+    "noReviews": "Nenhum pull request aguardando revisão",
+    "ci": {
+      "success": "CI passando",
+      "failure": "CI falhando",
+      "running": "CI rodando",
+      "queued": "CI na fila",
+      "skipped": "CI ignorada",
+      "cancelled": "CI cancelada"
+    },
+    "noCi": "Nenhum pipeline ainda",
+    "empty": "Nenhum repositório ainda. Conecte seu host de código ou adicione um projeto pela barra lateral.",
+    "connect": "Conectar host de código",
+    "files_one": "arquivo sem commit",
+    "files_other": "arquivos sem commit"
+  },
+  "loading": "Carregando seu resumo",
+  "error": "Não foi possível carregar o resumo."
+}
