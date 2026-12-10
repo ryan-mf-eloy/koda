@@ -1,0 +1,76 @@
+# 11 — Code
+
+Review what agents changed and ship it. Owner: `features/code`.
+
+All routes share a project header: repo glyph + `owner/name`, host chip (GitHub / GitLab), worktree
+switcher (dropdown with status glyphs and branches), and tabs: **Changes** · **Pull requests**
+(count) · **Issues** (count) · **Pipelines** (CI glyph) · **Terminal**.
+
+`/code/:repoId` redirects to the primary worktree's changes.
+
+## Changes (`/code/:repoId/changes/:worktreeId`)
+
+Three areas: file list (left, 280px) · diff viewer (centre) · commit panel (inside the file list
+column, bottom).
+
+- **Branch row**: `feature/checkout-flow-v2 → main`, ahead/behind (`↑2 ↓0`), `+36 −3`.
+- **File list**: sections "Staged changes (2)" and "Changes (3)", each collapsible with "Stage all" /
+  "Unstage all". Row: file icon, name, dimmed directory, `+14 −3`, status letter (M/A/D/R/U, colored),
+  and on hover stage/unstage and discard buttons. Tree/list toggle. Selected file highlights.
+- **Diff viewer**: sticky file header (path with copy, status, `+/−`, previous/next change arrows,
+  **Unified | Split** toggle, wrap toggle, "Open file"). Lines: gutter with old/new numbers, `+`/`−`
+  marker, syntax-highlighted code (Shiki), add/del row backgrounds with stronger word-level
+  highlights, hunk headers as quiet separators with "Expand" affordance. Split view shows old left,
+  new right, aligned.
+  - Hovering a line shows a `+` in the gutter to add a **review note**; notes render inline as a
+    card (your avatar, text, "Send to agent", Delete). Existing agent comments render the same way.
+- **Commit panel**: message textarea with "✦ Generate" (simulated typing of a message), and one
+  stateful primary button: **Stage files → Commit → Push → Create PR**, with a dropdown for
+  alternatives (Commit & push, Amend, Stash). Under it, the last 3 commits (sha mono, message, time).
+- Empty: "Working tree clean" with a success mascot.
+
+## Pull requests (`/code/:repoId/pulls`, `/pulls/:number`)
+
+**List**: filter tabs (Open · Draft · Merged · Closed), rows with state icon, title, `#number`,
+author (agent avatar or name), branch, labels, checks glyph, review state, comments count, updated.
+
+**Detail**: header with state badge (Open green / Draft grey / Merged violet / Closed red), title,
+`#412`, `source → target` branch chips, author, `+a −b`, files/commits counts. Tabs:
+**Conversation** · **Files changed** · **Checks**.
+
+- Conversation: description (markdown), timeline of comments and review events; review comments
+  show their code context (3 lines) and thread replies with Resolve; comment box with
+  Comment / Approve / Request changes split button; "Ask Juno to review" action.
+- Files changed: file tree + the same diff viewer, with inline comments.
+- Checks: list of checks with status glyph, name, duration, detail; failing ones first, expandable
+  to a log excerpt (mono inset, error lines red) with "Re-run" and "Fix with Rune".
+- **Sidebar** (right panel content): Reviewers with state, Labels, Linked tasks/issues, and the
+  **merge box** — states: "Checks running" (pending), "1 check failing" (blocked, red), "Changes
+  requested", "Ready to merge" (green, primary "Merge" with method dropdown: squash / merge /
+  rebase, and "Merge when ready" toggle), "Merged".
+
+## Issues (`/code/:repoId/issues`)
+
+List with source glyph (GitHub / GitLab / Linear / Jira), number, title, labels (hue dots), assignee
+agent, comments, age. Row click opens a drawer: body, labels, "Assign to agent" (creates a task +
+worktree, simulated), "Open in browser".
+
+## Pipelines (`/code/:repoId/pipelines`, `/pipelines/:pipelineId`)
+
+**List**: status glyph, workflow name, commit message + sha, branch, trigger, duration, started.
+
+**Detail**: stages as columns left to right connected by lines; each job a pill with status glyph,
+name, duration. Selecting a job shows its log below (mono, line numbers, ANSI-like coloring, error
+lines highlighted, auto-scroll for running jobs). Actions: Re-run failed, Cancel, "Explain failure"
+(Bolt's summary appears in an inset).
+
+## Terminal (tab)
+
+Visual only: tabs of terminal sessions, a mono viewport rendering `lines` with prompt coloring and a
+blinking cursor on the active one; "New terminal", split, clear.
+
+## Acceptance
+
+- Unified/split toggle keeps scroll position.
+- The stateful commit button walks through its stages with local state.
+- PR merge box covers all five states across the mock PRs.

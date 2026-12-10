@@ -1,0 +1,165 @@
+{
+  "title": "Tarefas",
+  "unassigned": "Sem responsável",
+  "unknownAgent": "Agente",
+  "status": {
+    "needs-you": "Precisa de você",
+    "planned": "Planejadas",
+    "in-progress": "Em andamento",
+    "in-review": "Em revisão",
+    "done": "Concluídas",
+    "cancelled": "Canceladas"
+  },
+  "priority": {
+    "urgent": "Urgente",
+    "high": "Alta",
+    "medium": "Média",
+    "low": "Baixa",
+    "none": "Sem prioridade"
+  },
+  "source": {
+    "koda": "Koda",
+    "github": "GitHub",
+    "gitlab": "GitLab",
+    "linear": "Linear",
+    "jira": "Jira",
+    "from": "Veio do {{source}}"
+  },
+  "due": {
+    "today": "Hoje",
+    "tomorrow": "Amanhã",
+    "yesterday": "Ontem",
+    "on": "Prazo: {{date}}",
+    "overdueOn": "Atrasada desde {{date}}"
+  },
+  "card": {
+    "menu": "Ações de {{key}}",
+    "moveTo": "Mover para",
+    "subtasks": "{{done}} de {{total}} subtarefas feitas",
+    "moveHint": "entre colunas"
+  },
+  "links": {
+    "title": "Vínculos",
+    "pull-request": "Pull request",
+    "conversation": "Conversa",
+    "issue": "Issue",
+    "url": "Link"
+  },
+  "toast": {
+    "linkCopied": "Link de {{key}} copiado",
+    "created": "{{key}} criada"
+  },
+  "actions": {
+    "copyLink": "Copiar link",
+    "cancelTask": "Cancelar tarefa"
+  },
+  "fields": {
+    "title": "Título",
+    "description": "Descrição",
+    "status": "Status",
+    "assignee": "Responsável",
+    "priority": "Prioridade",
+    "labels": "Etiquetas",
+    "due": "Prazo",
+    "searchAgents": "Buscar agentes…",
+    "addLabel": "Adicionar etiqueta…",
+    "openAgent": "Abrir {{name}}"
+  },
+  "column": {
+    "add": "Nova tarefa em {{status}}",
+    "empty": "Solte tarefas aqui"
+  },
+  "view": {
+    "label": "Visualização",
+    "board": "Quadro",
+    "list": "Lista"
+  },
+  "columns": {
+    "key": "ID",
+    "title": "Título",
+    "updated": "Atualizada"
+  },
+  "groupBy": {
+    "status": "Status",
+    "assignee": "Responsável",
+    "priority": "Prioridade"
+  },
+  "toolbar": {
+    "search": "Buscar tarefas",
+    "groupBy": "Agrupar: {{group}}",
+    "showClosed": "Mostrar fechadas"
+  },
+  "filters": {
+    "assignees": "Responsável",
+    "priorities": "Prioridade",
+    "labels": "Etiqueta",
+    "sources": "Origem",
+    "remove": "Remover {{value}}",
+    "clear": "Limpar",
+    "clearAll": "Limpar filtros"
+  },
+  "waiting": {
+    "title": "Aguardando você",
+    "titleAgent": "{{name}} está esperando você",
+    "fallback": "Um agente precisa de uma decisão para continuar.",
+    "reply": "Responder em {{name}}",
+    "unblock": "Desbloquear e seguir"
+  },
+  "drawer": {
+    "noDescription": "Ainda sem descrição.",
+    "noLinks": "Nada vinculado ainda."
+  },
+  "subtasks": {
+    "title": "Subtarefas",
+    "progress": "{{done}} de {{total}} subtarefas feitas",
+    "add": "Adicionar subtarefa"
+  },
+  "activity": {
+    "title": "Atividade",
+    "created": "criou a tarefa",
+    "status": "moveu para {{status}}",
+    "priority": "mudou a prioridade para {{priority}}",
+    "assigned": "atribuiu a {{name}}",
+    "unassigned": "removeu o responsável",
+    "placeholder": "Comente ou diga ao agente o que fazer…",
+    "toSend": "para enviar",
+    "send": "Enviar comentário",
+    "ack": "Beleza — vou levar isso em conta e posto uma atualização aqui."
+  },
+  "newTask": {
+    "button": "Nova tarefa",
+    "title": "Nova tarefa",
+    "description": "Passe um trabalho para um agente. Dá para mudar tudo depois.",
+    "titlePlaceholder": "O que precisa acontecer?",
+    "titleRequired": "Dê um título para a tarefa.",
+    "descriptionPlaceholder": "Contexto, links, como fica quando estiver pronto… Aceita Markdown.",
+    "letNova": "Deixar a Nova decidir",
+    "letNovaHint": "A Nova escolhe o melhor agente",
+    "create": "Criar",
+    "createAndStart": "Criar e começar"
+  },
+  "empty": {
+    "title": "Nenhuma tarefa ainda",
+    "hint": "Crie uma ou peça para a Nova planejar sua semana.",
+    "create": "Criar tarefa",
+    "askNova": "Pedir à Nova para planejar a semana",
+    "filteredTitle": "Nenhuma tarefa encontrada",
+    "filteredHint": "Tente menos filtros ou outra busca."
+  },
+  "panel": {
+    "overview": "Visão geral",
+    "waiting": "Aguardando você",
+    "nothingWaiting": "Nada está travado em você.",
+    "workload": "Tarefas abertas por agente",
+    "openTasks": "tarefas abertas"
+  },
+  "commands": {
+    "go": "Ir para Tarefas",
+    "new": "Nova tarefa"
+  },
+  "board": {
+    "keyboardHint": "Alt mais seta para a esquerda ou direita move o cartão para outra coluna. Alt mais seta para cima ou para baixo muda a ordem.",
+    "moved": "{{key}} movida para {{status}}, posição {{position}} de {{total}}.",
+    "reordered": "{{key}} movida para a posição {{position}} de {{total}}."
+  }
+}

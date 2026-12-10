@@ -1,0 +1,96 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ScrollArea } from '@/design-system/primitives';
+import type { Message } from '@/domain';
+import { cn } from '@/shared/lib/cn';
+import { useChatColumn } from '../../lib/use-chat-column';
+import { groupMessages } from '../model';
+import { useChatStore } from '../model';
+import { useChat } from '../chat-context';
+import { DaySeparator } from './DaySeparator';
+import { JumpToLatest } from './JumpToLatest';
+import { MessageGroup } from './MessageGroup';
+import { ThinkingRow } from './ThinkingRow';
+
+const EMPTY: Message[] = [];
+const NEAR_BOTTOM = 56;
+
+/** The scrolling message column. Sticks to the bottom while content streams in, unless you scroll up. */
+export function Transcript() {
+  const { conversation, agentById } = useChat();
+  const chat = useChatStore((state) => state.chats[conversation.id]);
+  const messages = chat?.messages ?? EMPTY;
+  const items = useMemo(() => groupMessages(messages), [messages]);
+  const thinkingAgent = chat?.phase === 'thinking' ? agentById(chat.activeAgentId) : undefined;
+  const column = useChatColumn();
+
+  const viewport = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const [atBottom, setAtBottom] = useState(true);
+  const [seen, setSeen] = useState(messages.length);
+
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, []);
+
+  useEffect(() => {
+    const element = viewport.current;
+    const inner = content.current;
+    if (!element || !inner) return;
+    const observer = new ResizeObserver(() => {
+      if (stick.current) element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, []);
+
+  // Sending a message always brings you back to the bottom.
+  const last = messages.at(-1);
+  useEffect(() => {
+    const element = viewport.current;
+    if (!element || last?.author.kind !== 'user') return;
+    stick.current = true;
+    element.scrollTop = element.scrollHeight;
+  }, [last]);
+
+  const onScroll = () => {
+    const element = viewport.current;
+    if (!element) return;
+    const bottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM;
+    stick.current = bottom;
+    setAtBottom(bottom);
+    if (bottom) setSeen(messages.length);
+  };
+
+  const jump = () => {
+    const element = viewport.current;
+    if (!element) return;
+    stick.current = true;
+    element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+  };
+
+  return (
+    <>
+      <ScrollArea className="min-h-0 flex-1" viewportRef={viewport} onScroll={onScroll}>
+        <div
+          ref={content}
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          className={cn('mx-auto flex w-full flex-col gap-5 px-6 pt-6 pb-10', column)}
+        >
+          {items.map((item) =>
+            item.kind === 'day' ? (
+              <DaySeparator key={item.key} item={item} />
+            ) : (
+              <MessageGroup key={item.key} item={item} streamingId={chat?.streamingId} />
+            ),
+          )}
+          {thinkingAgent ? <ThinkingRow agent={thinkingAgent} /> : null}
+        </div>
+      </ScrollArea>
+      <JumpToLatest visible={!atBottom && messages.length > seen} onClick={jump} />
+    </>
+  );
+}

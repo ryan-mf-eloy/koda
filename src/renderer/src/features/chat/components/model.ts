@@ -1,0 +1,12 @@
+/**
+ * Feature-internal barrel so nested component folders reach `lib/` and `store/` with a
+ * one-level import (the lint rule forbids `../../`).
+ */
+export * from '../lib/canned-replies';
+export * from '../lib/composer-menu';
+export * from '../lib/grouping';
+export * from '../lib/message-text';
+export * from '../lib/pending';
+export * from '../lib/reveal';
+export * from '../lib/use-hue-text';
+export * from '../store/chat-store';

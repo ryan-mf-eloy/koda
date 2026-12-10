@@ -1,0 +1,57 @@
+import { Bot, Plus, Settings2 } from 'lucide-react';
+import type { Command, FeatureManifest } from '@/shared/feature';
+import en from './i18n/en.json';
+import ptBR from './i18n/pt-BR.json';
+import { routes } from './routes';
+
+export { AgentHomePanel, type AgentHomePanelProps } from './home/AgentHomePanel';
+
+const teamCommands: Command[] = [
+  ['nova', 'Nova'],
+  ['rune', 'Rune'],
+  ['echo', 'Echo'],
+  ['juno', 'Juno'],
+  ['pixel', 'Pixel'],
+  ['sage', 'Sage'],
+  ['bolt', 'Bolt'],
+].map(([id, name]) => ({
+  id: `agents.configure.${id}`,
+  titleKey: `commands.configure.${id}`,
+  group: 'actions',
+  icon: Settings2,
+  keywords: [name!, 'agent', 'settings', 'configure'],
+  run: ({ navigate }) => navigate(`/agents/${id}`),
+}));
+
+export const agentsFeature: FeatureManifest = {
+  id: 'agents',
+  routes,
+  locales: { en, 'pt-BR': ptBR },
+  commands: [
+    {
+      id: 'agents.go',
+      titleKey: 'commands.go',
+      group: 'navigation',
+      icon: Bot,
+      keywords: ['agents', 'team', 'mascots'],
+      run: ({ navigate }) => navigate('/agents'),
+    },
+    {
+      id: 'agents.new',
+      titleKey: 'commands.new',
+      group: 'create',
+      icon: Plus,
+      keywords: ['agent', 'create', 'add', 'template'],
+      run: ({ navigate }) => navigate('/agents/new'),
+    },
+    {
+      id: 'agents.templates',
+      titleKey: 'commands.templates',
+      group: 'navigation',
+      icon: Bot,
+      keywords: ['templates', 'gallery'],
+      run: ({ navigate }) => navigate('/agents?tab=templates'),
+    },
+    ...teamCommands,
+  ],
+};

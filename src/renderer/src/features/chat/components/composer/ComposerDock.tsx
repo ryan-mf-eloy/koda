@@ -1,0 +1,34 @@
+import { useRef } from 'react';
+import { Presence } from '@/design-system/motion';
+import { cn } from '@/shared/lib/cn';
+import { useChatColumn } from '../../lib/use-chat-column';
+import { PendingRequestCard } from '../pending/PendingRequestCard';
+import { Composer } from './Composer';
+import { QueuedMessages } from './QueuedMessages';
+
+/** Bottom of the chat column: pending request card, queued messages and the composer, over a fade. */
+export function ComposerDock() {
+  const pending = useRef<HTMLDivElement>(null);
+  const column = useChatColumn();
+  return (
+    <div className="relative z-10 shrink-0">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 -top-10 h-10 bg-linear-to-t from-canvas to-transparent"
+      />
+      <div className={cn('mx-auto flex w-full flex-col gap-2 px-6 pb-4', column)}>
+        <Presence>
+          <PendingRequestCard ref={pending} />
+        </Presence>
+        <QueuedMessages />
+        <Composer
+          onFocusPending={() => {
+            if (!pending.current) return false;
+            pending.current.focus();
+            return true;
+          }}
+        />
+      </div>
+    </div>
+  );
+}

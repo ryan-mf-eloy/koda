@@ -1,0 +1,165 @@
+{
+  "title": "Tasks",
+  "unassigned": "Unassigned",
+  "unknownAgent": "Agent",
+  "status": {
+    "needs-you": "Needs you",
+    "planned": "Planned",
+    "in-progress": "In progress",
+    "in-review": "In review",
+    "done": "Done",
+    "cancelled": "Cancelled"
+  },
+  "priority": {
+    "urgent": "Urgent",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low",
+    "none": "No priority"
+  },
+  "source": {
+    "koda": "Koda",
+    "github": "GitHub",
+    "gitlab": "GitLab",
+    "linear": "Linear",
+    "jira": "Jira",
+    "from": "From {{source}}"
+  },
+  "due": {
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "yesterday": "Yesterday",
+    "on": "Due {{date}}",
+    "overdueOn": "Overdue since {{date}}"
+  },
+  "card": {
+    "menu": "Actions for {{key}}",
+    "moveTo": "Move to",
+    "subtasks": "{{done}} of {{total}} subtasks done",
+    "moveHint": "between columns"
+  },
+  "links": {
+    "title": "Links",
+    "pull-request": "Pull request",
+    "conversation": "Conversation",
+    "issue": "Issue",
+    "url": "Link"
+  },
+  "toast": {
+    "linkCopied": "Link to {{key}} copied",
+    "created": "{{key}} created"
+  },
+  "actions": {
+    "copyLink": "Copy link",
+    "cancelTask": "Cancel task"
+  },
+  "fields": {
+    "title": "Title",
+    "description": "Description",
+    "status": "Status",
+    "assignee": "Assignee",
+    "priority": "Priority",
+    "labels": "Labels",
+    "due": "Due date",
+    "searchAgents": "Search agents…",
+    "addLabel": "Add a label…",
+    "openAgent": "Open {{name}}"
+  },
+  "column": {
+    "add": "New task in {{status}}",
+    "empty": "Drop tasks here"
+  },
+  "view": {
+    "label": "View",
+    "board": "Board",
+    "list": "List"
+  },
+  "columns": {
+    "key": "ID",
+    "title": "Title",
+    "updated": "Updated"
+  },
+  "groupBy": {
+    "status": "Status",
+    "assignee": "Assignee",
+    "priority": "Priority"
+  },
+  "toolbar": {
+    "search": "Search tasks",
+    "groupBy": "Group: {{group}}",
+    "showClosed": "Show closed"
+  },
+  "filters": {
+    "assignees": "Assignee",
+    "priorities": "Priority",
+    "labels": "Label",
+    "sources": "Source",
+    "remove": "Remove {{value}}",
+    "clear": "Clear",
+    "clearAll": "Clear filters"
+  },
+  "waiting": {
+    "title": "Waiting on you",
+    "titleAgent": "{{name}} is waiting on you",
+    "fallback": "An agent needs a decision before it can continue.",
+    "reply": "Reply in {{name}}",
+    "unblock": "Unblock and continue"
+  },
+  "drawer": {
+    "noDescription": "No description yet.",
+    "noLinks": "Nothing linked yet."
+  },
+  "subtasks": {
+    "title": "Subtasks",
+    "progress": "{{done}} of {{total}} subtasks done",
+    "add": "Add a subtask"
+  },
+  "activity": {
+    "title": "Activity",
+    "created": "created the task",
+    "status": "moved it to {{status}}",
+    "priority": "set priority to {{priority}}",
+    "assigned": "assigned it to {{name}}",
+    "unassigned": "removed the assignee",
+    "placeholder": "Comment or tell the agent what to do…",
+    "toSend": "to send",
+    "send": "Send comment",
+    "ack": "Got it — I'll factor that in and post an update here."
+  },
+  "newTask": {
+    "button": "New task",
+    "title": "New task",
+    "description": "Hand work to an agent. You can change everything later.",
+    "titlePlaceholder": "What needs to happen?",
+    "titleRequired": "Give the task a title.",
+    "descriptionPlaceholder": "Context, links, what done looks like… Markdown works.",
+    "letNova": "Let Nova decide",
+    "letNovaHint": "Nova picks the best agent",
+    "create": "Create",
+    "createAndStart": "Create and start"
+  },
+  "empty": {
+    "title": "No tasks yet",
+    "hint": "Create one, or ask Nova to plan your week.",
+    "create": "Create a task",
+    "askNova": "Ask Nova to plan your week",
+    "filteredTitle": "No tasks match",
+    "filteredHint": "Try fewer filters or a different search."
+  },
+  "panel": {
+    "overview": "Overview",
+    "waiting": "Waiting on you",
+    "nothingWaiting": "Nothing is blocked on you.",
+    "workload": "Open tasks by agent",
+    "openTasks": "open tasks"
+  },
+  "commands": {
+    "go": "Go to Tasks",
+    "new": "New task"
+  },
+  "board": {
+    "keyboardHint": "Alt plus Left or Right arrow moves the card to another column. Alt plus Up or Down arrow reorders it.",
+    "moved": "{{key}} moved to {{status}}, position {{position}} of {{total}}.",
+    "reordered": "{{key}} moved to position {{position}} of {{total}}."
+  }
+}

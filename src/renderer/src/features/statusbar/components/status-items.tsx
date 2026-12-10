@@ -1,0 +1,90 @@
+import type { ReactNode } from 'react';
+import type { StatusModel } from '../hooks/use-status-model';
+import type { StatusItemId } from '../lib/overflow';
+import { AgentsItem } from './AgentsItem';
+import { BranchItem } from './BranchItem';
+import { HostsItem } from './HostsItem';
+import { MemoryItem } from './MemoryItem';
+import { NeedsYouItem } from './NeedsYouItem';
+import { NotificationsItem } from './NotificationsItem';
+import { PortsItem } from './PortsItem';
+import { SyncItem } from './SyncItem';
+import { TerminalsItem } from './TerminalsItem';
+import { TodayItem } from './TodayItem';
+
+export interface StatusEntry {
+  id: StatusItemId;
+  render: (measure?: boolean) => ReactNode;
+}
+
+/** Activity items shown after the usage chips. */
+export function centerEntries(model: StatusModel): StatusEntry[] {
+  const entries: StatusEntry[] = [
+    { id: 'agents', render: (measure) => <AgentsItem running={model.running} measure={measure} /> },
+  ];
+  if (model.pending.length > 0) {
+    entries.push({
+      id: 'needsYou',
+      render: (measure) => <NeedsYouItem pending={model.pending} measure={measure} />,
+    });
+  }
+  return entries;
+}
+
+/** Environment items on the right, in display order. */
+export function rightEntries(model: StatusModel): StatusEntry[] {
+  const { status, live } = model;
+  if (!status) return [];
+  const entries: StatusEntry[] = [
+    {
+      id: 'today',
+      render: (measure) => (
+        <TodayItem tokens={live.todayTokens} costUsd={live.todayCostUsd} measure={measure} />
+      ),
+    },
+  ];
+  if (status.branch) {
+    entries.push({
+      id: 'branch',
+      render: (measure) => (
+        <BranchItem branch={status.branch} ci={status.ci} repos={model.repos} measure={measure} />
+      ),
+    });
+  }
+  entries.push(
+    {
+      id: 'terminals',
+      render: (measure) => (
+        <TerminalsItem
+          count={model.terminals.length || status.terminals}
+          terminals={model.terminals}
+          measure={measure}
+        />
+      ),
+    },
+    { id: 'ports', render: (measure) => <PortsItem ports={status.ports} measure={measure} /> },
+    {
+      id: 'memory',
+      render: (measure) => <MemoryItem bytes={status.memoryBytes} measure={measure} />,
+    },
+    {
+      id: 'hosts',
+      render: (measure) => (
+        <HostsItem
+          hosts={model.hosts}
+          online={status.hostsOnline}
+          total={status.hostsTotal}
+          measure={measure}
+        />
+      ),
+    },
+    { id: 'sync', render: (measure) => <SyncItem initial={status.sync} measure={measure} /> },
+    {
+      id: 'notifications',
+      render: (measure) => (
+        <NotificationsItem items={model.inbox} agents={model.agents} measure={measure} />
+      ),
+    },
+  );
+  return entries;
+}

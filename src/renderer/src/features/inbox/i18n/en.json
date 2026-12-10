@@ -1,0 +1,63 @@
+{
+  "title": "Inbox",
+  "filtersLabel": "Filter inbox",
+  "markAllRead": "Mark all as read",
+  "earlier": "Earlier",
+  "system": "Koda",
+  "filters": {
+    "all": "All",
+    "needs-you": "Needs you",
+    "mentions": "Mentions",
+    "finished": "Finished",
+    "failed": "Failed"
+  },
+  "kinds": {
+    "decision": "Decision",
+    "mention": "Mention",
+    "finished": "Finished",
+    "failed": "Failed",
+    "automation": "Automation",
+    "review": "Review"
+  },
+  "actions": {
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "snooze": "Snooze until tomorrow"
+  },
+  "snoozed": {
+    "title": "Snoozed until tomorrow at 9:00"
+  },
+  "open": {
+    "conversation": "Open conversation",
+    "task": "Open task",
+    "pullRequest": "Open pull request",
+    "pipeline": "Open pipeline",
+    "automation": "Open automation",
+    "item": "Open"
+  },
+  "decision": {
+    "needs": "{{name}} needs a decision",
+    "someone": "An agent",
+    "willHappen": "What will happen",
+    "youChose": "You chose"
+  },
+  "failure": {
+    "output": "Error output",
+    "retrying": "Retrying…",
+    "retried": "Retry started. {{name}} will report back here."
+  },
+  "preview": {
+    "summary": "Summary",
+    "review": "Review comment",
+    "reply": "Reply in thread"
+  },
+  "empty": {
+    "title": "You're all caught up",
+    "description": "New decisions, mentions and results will land here.",
+    "showRead": "Show {{count}} earlier"
+  },
+  "commands": {
+    "goTo": "Go to inbox",
+    "markAllRead": "Mark all inbox items as read"
+  }
+}

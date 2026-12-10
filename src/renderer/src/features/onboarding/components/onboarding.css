@@ -1,0 +1,19 @@
+/* Ambient drift for the onboarding backdrop: transforms only, paused under reduced motion. */
+@keyframes ob-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--ob-dx), var(--ob-dy), 0) rotate(var(--ob-rot));
+  }
+}
+
+.ob-drift {
+  animation: ob-drift var(--ob-dur) ease-in-out var(--ob-delay) infinite;
+  will-change: transform;
+}
+
+.ob-drift[data-still='true'] {
+  animation: none;
+}

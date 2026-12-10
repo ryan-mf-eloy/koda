@@ -1,0 +1,441 @@
+{
+  "title": "Configurações",
+  "saved": "Salvo",
+  "sections": {
+    "general": "Geral",
+    "appearance": "Aparência",
+    "language": "Idioma e região",
+    "notifications": "Notificações",
+    "shortcuts": "Atalhos",
+    "providers": "Provedores",
+    "integrations": "Integrações",
+    "git": "Git",
+    "privacy": "Privacidade e dados",
+    "about": "Sobre"
+  },
+  "sectionDescriptions": {
+    "general": "Como o Koda abre e como as conversas se comportam.",
+    "appearance": "Tema, densidade e animações. As mudanças valem na hora.",
+    "language": "Idioma, datas, horários e fuso horário.",
+    "notifications": "Escolha o que pode interromper você, e quando.",
+    "shortcuts": "Atalhos de teclado. Clique em um atalho para gravar outro.",
+    "providers": "Provedores de modelos conectados ao Koda.",
+    "integrations": "Apps e serviços que seus agentes podem usar.",
+    "git": "Branches, commits e pull requests criados pelos seus agentes.",
+    "privacy": "O que o Koda guarda e o que sai da sua máquina.",
+    "about": "Versão, atualizações e quem faz o Koda."
+  },
+  "groups": {
+    "startup": "Inicialização",
+    "conversations": "Conversas",
+    "workspace": "Espaço de trabalho",
+    "theme": "Tema",
+    "layout": "Layout",
+    "motion": "Movimento",
+    "statusBar": "Barra de status",
+    "language": "Idioma",
+    "formats": "Formatos",
+    "events": "Eventos",
+    "delivery": "Entrega",
+    "providers": "Provedores",
+    "integrations": "Integrações",
+    "branches": "Branches",
+    "commits": "Commits",
+    "pullRequests": "Pull requests",
+    "telemetry": "Telemetria",
+    "storage": "Armazenamento",
+    "danger": "Zona de perigo",
+    "updates": "Atualizações"
+  },
+  "rows": {
+    "launchAtLogin": {
+      "label": "Abrir ao iniciar a sessão",
+      "description": "Abre o Koda quando você entra no computador."
+    },
+    "landingPage": {
+      "label": "Página inicial",
+      "description": "O que aparece quando o Koda abre."
+    },
+    "sendWith": {
+      "label": "Enviar mensagens com",
+      "description": "A outra combinação insere uma nova linha."
+    },
+    "confirmClose": {
+      "label": "Confirmar antes de fechar",
+      "description": "Pergunta antes de sair com agentes ainda trabalhando."
+    },
+    "permissionMode": {
+      "label": "Modo de permissão padrão",
+      "description": "Quanto os novos agentes podem fazer antes de perguntar."
+    },
+    "workspaceFolder": {
+      "label": "Pasta do espaço de trabalho",
+      "description": "Onde o Koda guarda projetos, anexos e exportações."
+    },
+    "theme": {
+      "label": "Tema",
+      "description": "Sistema acompanha o modo claro ou escuro do computador."
+    },
+    "density": {
+      "label": "Densidade",
+      "description": "Compacta mostra mais linhas em listas e tabelas."
+    },
+    "fontSize": {
+      "label": "Tamanho da fonte da interface",
+      "description": "Tamanho do texto em menus, listas e controles."
+    },
+    "chatWidth": {
+      "label": "Largura do chat",
+      "description": "Até onde as mensagens podem se estender na conversa."
+    },
+    "animateMascots": {
+      "label": "Animar agentes",
+      "description": "Deixa os mascotes piscarem, respirarem e reagirem."
+    },
+    "reduceMotion": {
+      "label": "Reduzir movimento",
+      "description": "Desliga transições e efeitos em movimento no app todo."
+    },
+    "usageDisplay": {
+      "label": "Mostrar uso como",
+      "description": "Exibe os limites como usado ou restante."
+    },
+    "statusBarDetail": {
+      "label": "Detalhe da barra de status",
+      "description": "Quanto a barra inferior mostra."
+    },
+    "language": {
+      "label": "Idioma",
+      "description": "Vale na hora para o app inteiro."
+    },
+    "dateFormat": {
+      "label": "Formato de data",
+      "description": "Usado em listas, dicas e exportações."
+    },
+    "timeFormat": {
+      "label": "Formato de hora",
+      "description": ""
+    },
+    "timezone": {
+      "label": "Fuso horário",
+      "description": "Usado em agendamentos e automações."
+    },
+    "needsYou": {
+      "label": "Precisa de você",
+      "description": "Um agente está esperando sua decisão."
+    },
+    "finished": {
+      "label": "Agente concluiu",
+      "description": "Uma tarefa ou execução terminou."
+    },
+    "failed": {
+      "label": "Agente falhou",
+      "description": "Uma execução ou pipeline falhou."
+    },
+    "mentions": {
+      "label": "Menções",
+      "description": "Alguém menciona você em um canal."
+    },
+    "sounds": {
+      "label": "Sons",
+      "description": "Toca um aviso sonoro suave com as notificações."
+    },
+    "doNotDisturb": {
+      "label": "Horário de não perturbe",
+      "description": "Silencia as notificações em horários definidos."
+    },
+    "badge": {
+      "label": "Selo no ícone do app",
+      "description": "Mostra quantos itens precisam de você."
+    },
+    "providersList": {
+      "label": "Provedores conectados",
+      "description": "Modelos que seus agentes podem usar."
+    },
+    "integrationsList": {
+      "label": "Integrações conectadas",
+      "description": "Ferramentas que seus agentes podem acessar."
+    },
+    "branchPrefix": {
+      "label": "Prefixo padrão de branch",
+      "description": "Adicionado às branches que seus agentes criam."
+    },
+    "autoFetch": {
+      "label": "Intervalo de fetch automático",
+      "description": "Com que frequência o Koda busca dos remotos."
+    },
+    "worktreePath": {
+      "label": "Criar worktrees em",
+      "description": "Pasta para worktrees lado a lado."
+    },
+    "commitAuthor": {
+      "label": "Autor dos commits",
+      "description": "Nome e e-mail nos commits feitos no Koda."
+    },
+    "signCommits": {
+      "label": "Assinar commits",
+      "description": "Assina os commits com sua chave SSH ou GPG."
+    },
+    "coAuthor": {
+      "label": "Agente como coautor",
+      "description": "Adiciona o agente em um trailer Co-authored-by."
+    },
+    "draftPrs": {
+      "label": "Abrir pull requests como rascunho",
+      "description": "Os agentes abrem rascunhos até você marcar como pronto."
+    },
+    "telemetry": {
+      "label": "Enviar dados de uso anônimos",
+      "description": "Desligado por padrão. Ajuda a corrigir falhas e lentidões."
+    },
+    "storeLocally": {
+      "label": "Guardar conversas localmente",
+      "description": "Mantém uma cópia de cada conversa neste computador."
+    },
+    "exportData": {
+      "label": "Exportar todos os dados",
+      "description": "Conversas, agentes, memória e configurações em um zip."
+    },
+    "clearMemory": {
+      "label": "Limpar a memória de todos os agentes",
+      "description": "Os agentes esquecem o que aprenderam. As conversas ficam."
+    },
+    "deleteAll": {
+      "label": "Apagar todos os dados",
+      "description": "Remove tudo o que o Koda guardou neste computador."
+    },
+    "checkUpdates": {
+      "label": "Procurar atualizações",
+      "description": "O Koda se atualiza em segundo plano."
+    },
+    "changelog": {
+      "label": "Novidades",
+      "description": "O que mudou em cada versão."
+    },
+    "licenses": {
+      "label": "Licenças",
+      "description": "O Koda e o software livre que ele usa."
+    },
+    "github": {
+      "label": "Código-fonte",
+      "description": "Relate problemas e contribua no GitHub."
+    }
+  },
+  "options": {
+    "landing": {
+      "last": "Onde parei",
+      "inbox": "Caixa de entrada",
+      "chat": "Novo chat",
+      "tasks": "Tarefas",
+      "agents": "Agentes"
+    },
+    "permission": {
+      "ask": "Pergunta antes de cada edição ou comando",
+      "auto-edit": "Edita arquivos, pergunta antes de comandos",
+      "plan": "Só planeja, nunca altera arquivos",
+      "full-access": "Faz tudo sem perguntar"
+    },
+    "theme": {
+      "dark": "Escuro",
+      "light": "Claro",
+      "system": "Sistema"
+    },
+    "density": {
+      "comfortable": "Confortável",
+      "compact": "Compacta"
+    },
+    "px": "{{value}}px",
+    "chatWidth": {
+      "narrow": "Estreita",
+      "comfortable": "Confortável",
+      "wide": "Larga"
+    },
+    "usage": {
+      "used": "Usado",
+      "remaining": "Restante"
+    },
+    "statusBar": {
+      "compact": "Compacta",
+      "detailed": "Detalhada"
+    },
+    "dateFormat": {
+      "auto": "Segue o idioma",
+      "dmy": "Dia / mês / ano",
+      "mdy": "Mês / dia / ano",
+      "ymd": "ISO 8601"
+    },
+    "timezoneAuto": "Automático ({{zone}})",
+    "dndFrom": "Das",
+    "dndTo": "às",
+    "dndHint": "“Precisa de você” continua chegando.",
+    "fetch": {
+      "off": "Nunca",
+      "5m": "A cada 5 minutos",
+      "15m": "A cada 15 minutos",
+      "60m": "A cada hora"
+    },
+    "authorName": "Nome",
+    "authorEmail": "E-mail",
+    "collected": {
+      "crashes": "Relatórios de falhas e mensagens de erro",
+      "performance": "Tempo de abertura e de carregamento das telas",
+      "features": "Quais recursos são usados, só como contagem",
+      "never": "Nunca suas mensagens, código, arquivos ou chaves."
+    }
+  },
+  "preview": {
+    "used": "{{value}} usado",
+    "left": "{{value}} restante",
+    "running_one": "{{count}} trabalhando",
+    "running_other": "{{count}} trabalhando",
+    "toast": {
+      "needsYou": {
+        "title": "Rune precisa de você",
+        "description": "Aprovar a execução dos testes de checkout em acme/web?"
+      },
+      "finished": {
+        "title": "Juno terminou a revisão",
+        "description": "PR #412 — Read pricing plans from config"
+      },
+      "failed": {
+        "title": "Pipeline falhou no e2e",
+        "description": "O Bolt já está investigando."
+      },
+      "mentions": {
+        "title": "Nova mencionou você em #launch",
+        "description": "“Maya, can you confirm the EU promo copy?”"
+      },
+      "sounds": {
+        "title": "É assim que o Koda soa",
+        "description": "Um aviso suave, no máximo uma vez por minuto."
+      }
+    }
+  },
+  "actions": {
+    "change": "Alterar",
+    "preview": "Testar",
+    "clearMemory": "Limpar memória",
+    "deleteAll": "Apagar tudo",
+    "checkUpdates": "Verificar agora",
+    "open": "Abrir",
+    "view": "Ver"
+  },
+  "toasts": {
+    "folderChanged": "Pasta do espaço de trabalho alterada para {{path}}",
+    "shortcutsReset": "Atalhos restaurados para o padrão",
+    "exported": "Seus dados estão prontos",
+    "deleted": "Todos os dados locais foram apagados",
+    "memoryCleared": "Memória de todos os agentes limpa",
+    "reset": "Configurações restauradas para o padrão"
+  },
+  "shortcuts": {
+    "search": "Buscar atalhos",
+    "resetAll": "Restaurar todos",
+    "resetOne": "Restaurar padrão",
+    "rebind": "Alterar atalho de {{action}}",
+    "recording": "Pressione as teclas…",
+    "unassigned": "Sem atalho",
+    "conflict": "já é usado por “{{action}}”.",
+    "replace": "Substituir",
+    "empty": "Nenhum atalho encontrado.",
+    "resetTitle": "Restaurar todos os atalhos?",
+    "resetDescription": "Seus atalhos personalizados voltarão ao padrão."
+  },
+  "shortcutGroups": {
+    "general": "Geral",
+    "navigation": "Navegação",
+    "chat": "Chat",
+    "code": "Código"
+  },
+  "shortcutLabels": {
+    "quick-search": "Busca rápida",
+    "toggle-sidebar": "Mostrar ou ocultar barra lateral",
+    "toggle-right-panel": "Mostrar ou ocultar painel direito",
+    "open-settings": "Abrir configurações",
+    "new-chat": "Nova conversa",
+    "new-tab": "Nova aba",
+    "close-tab": "Fechar aba",
+    "reopen-tab": "Reabrir aba fechada",
+    "toggle-theme": "Alternar tema",
+    "shortcut-help": "Mostrar atalhos",
+    "go-back": "Voltar",
+    "go-forward": "Avançar",
+    "tab-1": "Ir para a primeira aba",
+    "tab-last": "Ir para a última aba",
+    "next-tab": "Próxima aba",
+    "prev-tab": "Aba anterior",
+    "go-inbox": "Ir para a Caixa de entrada",
+    "go-tasks": "Ir para Tarefas",
+    "go-agents": "Ir para Agentes",
+    "send": "Enviar mensagem",
+    "newline": "Nova linha",
+    "stop": "Parar o agente",
+    "mention": "Mencionar um agente",
+    "slash": "Comandos de barra",
+    "attach": "Anexar um arquivo",
+    "edit-last": "Editar última mensagem",
+    "copy-last": "Copiar última resposta",
+    "open-terminal": "Mostrar ou ocultar terminal",
+    "commit": "Fazer commit das mudanças preparadas",
+    "next-change": "Próxima mudança",
+    "prev-change": "Mudança anterior",
+    "open-pr": "Abrir pull request",
+    "stage-file": "Preparar arquivo"
+  },
+  "summary": {
+    "models_one": "{{count}} modelo · {{auth}}",
+    "models_other": "{{count}} modelos · {{auth}}",
+    "auth": {
+      "api-key": "Chave de API",
+      "subscription": "Assinatura",
+      "local": "Local"
+    },
+    "manageModels": "Gerenciar modelos",
+    "manageIntegrations": "Gerenciar integrações",
+    "needsAttention": "Requer atenção"
+  },
+  "confirm": {
+    "deleteTitle": "Apagar todos os dados?",
+    "deleteDescription": "Conversas, agentes, memória e configurações neste computador serão apagados. Não dá para desfazer.",
+    "memoryTitle": "Limpar a memória de todos os agentes?",
+    "memoryDescription": "Os sete agentes vão esquecer os fatos e preferências que aprenderam. As conversas são mantidas."
+  },
+  "about": {
+    "version": "Versão {{version}}",
+    "openSource": "Feito em código aberto, com carinho.",
+    "upToDate": "Tudo em dia — o Koda {{version}} é a versão mais recente.",
+    "checking": "Procurando atualizações…"
+  },
+  "search": {
+    "placeholder": "Buscar ajustes",
+    "emptyTitle": "Nenhuma configuração para “{{query}}”",
+    "emptyHint": "Tente outra palavra, como “tema” ou “notificações”.",
+    "clear": "Limpar busca"
+  },
+  "panel": {
+    "autosave": "As mudanças são salvas na hora.",
+    "searchTip": "Busque configurações com",
+    "reset": "Restaurar padrões",
+    "resetTitle": "Restaurar todas as configurações?",
+    "resetDescription": "Tema, idioma, notificações, atalhos e todas as outras configurações voltam ao padrão."
+  },
+  "commands": {
+    "go": "Ir para Configurações",
+    "section": {
+      "general": "Configurações: Geral",
+      "appearance": "Configurações: Aparência",
+      "language": "Configurações: Idioma e região",
+      "notifications": "Configurações: Notificações",
+      "shortcuts": "Configurações: Atalhos",
+      "providers": "Configurações: Provedores",
+      "integrations": "Configurações: Integrações",
+      "git": "Configurações: Git",
+      "privacy": "Configurações: Privacidade e dados",
+      "about": "Configurações: Sobre"
+    },
+    "themeDark": "Mudar para o tema escuro",
+    "themeLight": "Mudar para o tema claro",
+    "themeSystem": "Usar o tema do sistema",
+    "language": "Trocar idioma (Português ↔ English)"
+  }
+}

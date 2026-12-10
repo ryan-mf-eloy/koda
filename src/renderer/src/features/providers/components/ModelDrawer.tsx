@@ -1,0 +1,93 @@
+import { useTranslation } from 'react-i18next';
+import { Drawer, KeyValue, Switch } from '@/design-system/primitives';
+import { formatContext, formatPrice } from '../lib/models';
+import { allModels, useProviders } from '../store';
+import { CapabilityList } from './CapabilityList';
+import { ModelUsedBy } from './ModelUsedBy';
+import { ProviderGlyph } from './ProviderGlyph';
+import { SetDefaultMenu } from './SetDefaultMenu';
+import { TierBadge } from './TierBadge';
+
+/** Side drawer with everything about one model. */
+export function ModelDrawer() {
+  const { t, i18n } = useTranslation('providers');
+  const perMTok = (value: number) => {
+    const price = formatPrice(value, i18n.language);
+    return price ? t('drawer.perMTok', { price }) : t('free');
+  };
+  const providers = useProviders((state) => state.providers);
+  const drawerModelId = useProviders((state) => state.drawerModelId);
+  const openModel = useProviders((state) => state.openModel);
+  const toggleModel = useProviders((state) => state.toggleModel);
+  const model = allModels(providers).find((item) => item.id === drawerModelId);
+  const provider = providers.find((item) => item.id === model?.providerId);
+  const usable = provider?.status === 'connected';
+
+  return (
+    <Drawer
+      open={model !== undefined}
+      onOpenChange={(open) => !open && openModel(null)}
+      title={model?.name}
+      description={model ? <span className="font-mono">{model.slug}</span> : undefined}
+      width={440}
+      closeLabel={t('common:actions.close')}
+      bodyClassName="flex flex-col gap-6 p-4"
+      footer={
+        model ? (
+          <SetDefaultMenu modelId={model.id} disabled={!model.enabled || !usable} />
+        ) : undefined
+      }
+    >
+      {model && provider ? (
+        <>
+          <div className="flex items-start gap-3">
+            <ProviderGlyph provider={provider} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-medium">{provider.name}</span>
+                <TierBadge tier={model.tier} />
+              </div>
+              {model.description ? (
+                <p className="text-sm text-fg-secondary">{model.description}</p>
+              ) : null}
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2.5">
+            <span className="flex flex-col">
+              <label htmlFor="model-drawer-enabled" className="text-sm font-medium">
+                {t('drawer.enabled')}
+              </label>
+              <span className="text-xs text-fg-muted">
+                {usable
+                  ? t('drawer.enabledHint')
+                  : t('drawer.providerOff', { name: provider.name })}
+              </span>
+            </span>
+            <Switch
+              id="model-drawer-enabled"
+              checked={model.enabled}
+              disabled={!usable}
+              onCheckedChange={() => toggleModel(model.id)}
+            />
+          </div>
+          <KeyValue
+            divided
+            items={[
+              {
+                label: t('drawer.context'),
+                value: t('drawer.tokens', {
+                  value: formatContext(model.contextWindow, i18n.language),
+                }),
+              },
+              { label: t('drawer.input'), value: perMTok(model.inputPricePerMTok) },
+              { label: t('drawer.output'), value: perMTok(model.outputPricePerMTok) },
+              { label: t('drawer.slug'), value: model.slug, mono: true },
+            ]}
+          />
+          <CapabilityList value={model.capabilities} />
+          <ModelUsedBy modelId={model.id} />
+        </>
+      ) : null}
+    </Drawer>
+  );
+}

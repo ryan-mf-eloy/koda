@@ -1,0 +1,29 @@
+import { useTranslation } from 'react-i18next';
+import type { AutomationRun } from '@/domain';
+import { StatusGlyph, type AgentStatus } from '@/design-system/primitives';
+
+export interface RunStatusGlyphProps {
+  status: AutomationRun['status'];
+  size?: number;
+  className?: string;
+}
+
+const glyph: Record<AutomationRun['status'], AgentStatus> = {
+  success: 'done',
+  failed: 'failed',
+  running: 'working',
+  skipped: 'queued',
+};
+
+/** Shape + color of a run's outcome, with a translated label. */
+export function RunStatusGlyph({ status, size = 14, className }: RunStatusGlyphProps) {
+  const { t } = useTranslation('automations');
+  return (
+    <StatusGlyph
+      status={glyph[status]}
+      size={size}
+      label={t(`run.${status}`)}
+      className={className}
+    />
+  );
+}

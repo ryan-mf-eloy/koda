@@ -1,0 +1,383 @@
+{
+  "title": "Code",
+  "commands": {
+    "changes": "Go to changes in acme/web",
+    "pulls": "Go to pull requests in acme/web",
+    "issues": "Go to issues in acme/web",
+    "pipelines": "Go to pipelines in acme/web",
+    "terminal": "Go to terminal in acme/web",
+    "newPr": "New pull request"
+  },
+  "tabs": {
+    "label": "Project sections",
+    "changes": "Changes",
+    "pulls": "Pull requests",
+    "issues": "Issues",
+    "pipelines": "Pipelines",
+    "terminal": "Terminal"
+  },
+  "header": {
+    "host": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "local": "Local"
+    },
+    "runsOn": "Worktrees run on {{name}}",
+    "switchWorktree": "Switch worktree",
+    "worktrees": "Worktrees",
+    "primary": "primary"
+  },
+  "notFound": {
+    "title": "Project not found",
+    "description": "It may have been removed, or it lives on a host that is offline.",
+    "action": "Open acme/web"
+  },
+  "worktreeStatus": {
+    "working": "Agent working",
+    "needs-you": "Needs you",
+    "done": "Done",
+    "failed": "Failed",
+    "idle": "Idle"
+  },
+  "checkStatus": {
+    "success": "Passed",
+    "failure": "Failed",
+    "running": "Running",
+    "queued": "Queued",
+    "skipped": "Skipped",
+    "cancelled": "Cancelled"
+  },
+  "checksSummary": {
+    "success": "All checks passed",
+    "failure": "Some checks failed",
+    "running": "Checks running"
+  },
+  "fileStatus": {
+    "modified": "Modified",
+    "added": "Added",
+    "deleted": "Deleted",
+    "renamed": "Renamed",
+    "untracked": "Untracked",
+    "conflicted": "Conflicted"
+  },
+  "authorKind": {
+    "agent": "agent",
+    "bot": "bot",
+    "human": ""
+  },
+  "changes": {
+    "files_one": "{{count}} changed file",
+    "files_other": "{{count}} changed files",
+    "staged": "Staged changes",
+    "unstaged": "Changes",
+    "stage": "Stage",
+    "unstage": "Unstage",
+    "stageAll": "Stage all",
+    "unstageAll": "Unstage all",
+    "discard": "Discard changes",
+    "discardTitle": "Discard changes?",
+    "discardDescription": "Your changes to {{path}} will be lost. This can't be undone.",
+    "listView": "List view",
+    "treeView": "Tree view",
+    "aheadBehind": "{{ahead}} commits ahead, {{behind}} behind the remote",
+    "clean": "Working tree clean",
+    "cleanHint": "Nothing to commit. Changes from agents and from you show up here.",
+    "noFiles": "No changes.",
+    "missing": "Worktree not found",
+    "missingHint": "It may have been removed. Pick another one from the switcher."
+  },
+  "diff": {
+    "view": "Diff layout",
+    "unified": "Unified",
+    "split": "Split",
+    "wrap": "Wrap lines",
+    "openFile": "Open file",
+    "openedInEditor": "Opened in your editor",
+    "copyPath": "Copy path",
+    "copied": "Path copied",
+    "prevFile": "Previous file",
+    "nextFile": "Next file",
+    "expandHunk": "Expand hunk",
+    "collapseHunk": "Collapse hunk",
+    "hiddenLines_one": "{{count}} unchanged line above",
+    "hiddenLines_other": "{{count}} unchanged lines above",
+    "addNoteOn": "Add a review note on line {{line}}"
+  },
+  "notes": {
+    "placeholder": "Leave a note for the agent… Markdown works.",
+    "label": "Review note on line {{line}}",
+    "onLine": "Line {{line}}",
+    "add": "Add note",
+    "send": "Send to agent",
+    "sendTo": "Send to {{name}}",
+    "sentTo": "Sent to {{name}}"
+  },
+  "commit": {
+    "message": "Commit message",
+    "placeholder": "Message (commit on {{branch}})",
+    "generate": "Generate",
+    "fallbackMessage": "Update {{files}}",
+    "stageAll": "Stage all files",
+    "commit_one": "Commit {{count}} file",
+    "commit_other": "Commit {{count}} files",
+    "push_one": "Push {{count}} commit",
+    "push_other": "Push {{count}} commits",
+    "createPr": "Create pull request",
+    "viewPr": "View pull request #{{number}}",
+    "clean": "Nothing to commit",
+    "more": "More commit actions",
+    "commitPush": "Commit & push",
+    "commitPushHint": "Commit staged files, then push",
+    "amend": "Amend last commit",
+    "amendHint": "Fold staged files into the last commit",
+    "stash": "Stash changes",
+    "stashHint": "Put every change aside for later",
+    "committed_one": "Committed {{count}} file",
+    "committed_other": "Committed {{count}} files",
+    "pushed": "Pushed to origin/{{branch}}",
+    "prCreated": "Opened pull request #{{number}}",
+    "amended": "Amended {{sha}}",
+    "stashed_one": "Stashed {{count}} change",
+    "stashed_other": "Stashed {{count}} changes",
+    "recent": "Recent commits"
+  },
+  "panel": {
+    "worktree": "Worktree",
+    "status": "Status",
+    "branch": "Branch",
+    "base": "Base",
+    "path": "Path",
+    "sessions_one": "{{count}} session",
+    "sessions_other": "{{count}} sessions",
+    "noSessions": "No agent is working here.",
+    "pullRequest": "Pull request",
+    "noPullRequest": "No pull request for this branch yet.",
+    "repository": "Repository",
+    "host": "Host",
+    "defaultBranch": "Default branch",
+    "recentRuns": "Recent runs",
+    "justOpened": "just opened"
+  },
+  "pullState": {
+    "open": "Open",
+    "draft": "Draft",
+    "merged": "Merged",
+    "closed": "Closed"
+  },
+  "reviewDecision": {
+    "approved": "Approved",
+    "changes-requested": "Changes requested",
+    "review-required": "Review required"
+  },
+  "reviewerState": {
+    "approved": "Approved",
+    "changes-requested": "Requested changes",
+    "pending": "Review pending",
+    "commented": "Commented"
+  },
+  "pulls": {
+    "filter": "Filter by state",
+    "search": "Filter pull requests",
+    "openedBy": "by {{name}}",
+    "empty": "No {{state}} pull requests",
+    "emptyHint": "Pull requests your agents open land here for review.",
+    "back": "Pull requests",
+    "wantsToMerge": "wants to merge",
+    "merged": "merged",
+    "commits_one": "{{count}} commit",
+    "commits_other": "{{count}} commits",
+    "filesCount_one": "{{count}} file",
+    "filesCount_other": "{{count}} files",
+    "sections": "Pull request sections",
+    "tab": {
+      "conversation": "Conversation",
+      "files": "Files changed",
+      "checks": "Checks"
+    },
+    "files": "Changed files",
+    "noFiles": "No files in this pull request.",
+    "mergedEvent": "Merged into {{branch}}",
+    "notFound": "Pull request #{{number}} not found",
+    "notFoundHint": "It may belong to another repository."
+  },
+  "review": {
+    "agent": "agent",
+    "resolved": "Resolved",
+    "resolve": "Resolve",
+    "unresolve": "Unresolve",
+    "show": "Show",
+    "reply": "Reply",
+    "replyPlaceholder": "Reply…",
+    "commentLabel": "Add a comment",
+    "commentPlaceholder": "Add a comment, or approve and request changes from the menu…",
+    "markdownHint": "Markdown supported",
+    "moreActions": "Review actions",
+    "action": {
+      "comment": "Comment",
+      "approve": "Approve",
+      "request-changes": "Request changes"
+    },
+    "actionHint": {
+      "comment": "General feedback, no verdict",
+      "approve": "Good to merge",
+      "request-changes": "Must be addressed before merging"
+    },
+    "event": {
+      "approved": "approved these changes",
+      "changes-requested": "requested changes",
+      "commented": "commented"
+    },
+    "submitted": {
+      "approve": "You approved this pull request",
+      "request-changes": "You requested changes",
+      "comment": "Comment added"
+    },
+    "defaultApprove": "Looks good to me.",
+    "defaultChanges": "Please address the comments above.",
+    "askJuno": "Ask Juno to review",
+    "askJunoHint": "Juno reviews pull requests for bugs, risky changes and missing tests.",
+    "askedJuno": "Juno is reviewing this pull request"
+  },
+  "checks": {
+    "summary": "{{passed}} passed · {{failed}} failed · {{running}} running",
+    "rerun": "Re-run",
+    "rerunFailed": "Re-run failed checks",
+    "fixWithRune": "Fix with Rune",
+    "fixing": "Rune is looking into {{name}}",
+    "openChat": "Open chat",
+    "noLog": "No log output."
+  },
+  "sidebar": {
+    "reviewers": "Reviewers",
+    "noReviewers": "No reviewers yet.",
+    "labels": "Labels",
+    "linked": "Linked work",
+    "noLinked": "Nothing linked.",
+    "task": "Task",
+    "issueOpen": "Open issue",
+    "issueClosed": "Closed issue"
+  },
+  "merge": {
+    "title": {
+      "merged": "Merged",
+      "closed": "Closed without merging",
+      "changes-requested": "Changes requested",
+      "failing_one": "{{count}} check failing",
+      "failing_other": "{{count}} checks failing",
+      "pending": "Waiting on checks or review",
+      "ready": "Ready to merge"
+    },
+    "description": {
+      "closed": "This pull request was closed.",
+      "changes-requested": "A reviewer asked for changes. Address them before merging.",
+      "failing": "Fix the failing checks or re-run them before merging.",
+      "pending": "Merging unlocks when every check finishes and a reviewer approves.",
+      "ready": "Approved, all checks passed, no conflicts with {{branch}}."
+    },
+    "mergedInto": "Into {{branch}} with {{method}}",
+    "method": {
+      "squash": "squash",
+      "merge": "a merge commit",
+      "rebase": "rebase"
+    },
+    "methodHint": {
+      "squash": "One commit on the base branch",
+      "merge": "Keep every commit plus a merge commit",
+      "rebase": "Replay each commit on the base branch"
+    },
+    "action": {
+      "squash": "Squash and merge",
+      "merge": "Merge",
+      "rebase": "Rebase and merge"
+    },
+    "methodLabel": "Merge method",
+    "whenReady": "Merge when ready",
+    "checksFailing_one": "{{count}} of {{total}} checks failing",
+    "checksFailing_other": "{{count}} of {{total}} checks failing",
+    "checksRunning_one": "{{count}} of {{total}} checks still running",
+    "checksRunning_other": "{{count}} of {{total}} checks still running",
+    "checksPassed_one": "{{count}} check passed",
+    "checksPassed_other": "All {{count}} checks passed",
+    "done": "Merged #{{number}}",
+    "deleteBranch": "Delete branch",
+    "branchDeleted": "Deleted {{branch}}"
+  },
+  "issues": {
+    "filter": "Filter by state",
+    "search": "Filter issues",
+    "stateValue": {
+      "open": "Open",
+      "closed": "Closed"
+    },
+    "stateSingular": {
+      "open": "Open",
+      "closed": "Closed"
+    },
+    "source": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "linear": "Linear",
+      "jira": "Jira"
+    },
+    "assignedTo": "Assigned to {{name}}",
+    "empty": "No issues here",
+    "emptyHint": "Issues from GitHub, GitLab, Linear and Jira show up in one list.",
+    "openedBy": "Opened by {{name}}",
+    "state": "State",
+    "comments": "Comments",
+    "noComments": "No comments yet.",
+    "assignee": "Assignee",
+    "unassigned": "Unassigned",
+    "assign": "Assign to agent",
+    "assignHint": "Creates a task and a worktree",
+    "assigned": "Assigned to {{name}}",
+    "assignedDetail": "Task created, worktree {{branch}} ready.",
+    "viewTask": "View task",
+    "openInBrowser": "Open in browser",
+    "openedBrowser": "Opened in your browser"
+  },
+  "pipelines": {
+    "col": {
+      "run": "Run",
+      "branch": "Branch",
+      "trigger": "Trigger",
+      "duration": "Duration",
+      "started": "Started"
+    },
+    "trigger": {
+      "push": "Push",
+      "pull-request": "Pull request",
+      "schedule": "Schedule",
+      "manual": "Manual"
+    },
+    "stage": {
+      "build": "Build",
+      "test": "Test",
+      "deploy": "Deploy"
+    },
+    "empty": "No pipeline runs yet",
+    "emptyHint": "Runs appear here when CI starts for this repository.",
+    "back": "Pipelines",
+    "started": "Started",
+    "graph": "Pipeline stages",
+    "rerunFailed": "Re-run failed",
+    "rerunJob": "Re-run job",
+    "cancel": "Cancel",
+    "explain": "Explain failure",
+    "explanation": "explains the failure",
+    "explaining": "{{name}} is reading the logs",
+    "following": "Following log",
+    "waiting": "Waiting for a runner…",
+    "logOf": "Log of {{name}}",
+    "notFound": "Pipeline run not found",
+    "notFoundHint": "Old runs are removed after 30 days."
+  },
+  "terminal": {
+    "sessions": "Terminal sessions",
+    "new": "New terminal",
+    "split": "Split",
+    "clear": "Clear",
+    "close": "Close {{name}}",
+    "empty": "No terminals. Click to open one."
+  }
+}

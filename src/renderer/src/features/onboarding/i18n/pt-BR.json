@@ -1,0 +1,53 @@
+{
+  "title": "Boas-vindas",
+  "skip": "Pular",
+  "continue": "Continuar",
+  "progress": "Progresso da configuração",
+  "stepOf": "Etapa {{current}} de {{total}}",
+  "welcome": {
+    "mascot": "Nova acenando",
+    "title": "Conheça sua equipe",
+    "pitch": "O Koda te dá um time de agentes de IA que planejam, constroem, revisam e te mantêm por dentro, enquanto você toma as decisões.",
+    "start": "Começar"
+  },
+  "connect": {
+    "title": "Conecte um modelo",
+    "description": "Seus agentes pensam com os modelos que você trouxer. Dá para adicionar outros depois.",
+    "other": "Outro",
+    "keyLabel": "Chave de API da {{name}}",
+    "keyHint": "Fica guardada no chaveiro do sistema. Nunca sai deste computador.",
+    "keyPlaceholder": "sk-…",
+    "test": "Testar",
+    "ok": "Conectado à {{name}}. Os modelos estão prontos.",
+    "invalid": "Essa chave não parece certa. Confira e tente de novo.",
+    "local": "O Koda vai procurar o Ollama rodando neste computador em localhost:11434.",
+    "detect": "Detectar Ollama",
+    "detected": "Ollama encontrado com 3 modelos locais.",
+    "later": "Faço isso depois"
+  },
+  "team": {
+    "title": "Escolha seus primeiros colegas",
+    "description": "Comece pequeno. Você pode contratar, ajustar ou aposentar agentes quando quiser.",
+    "continue_one": "Continuar com {{count}} colega",
+    "continue_other": "Continuar com {{count}} colegas",
+    "skip": "Continuar sem equipe"
+  },
+  "style": {
+    "title": "Deixe com a sua cara",
+    "description": "Dá para mudar tudo isso depois em Configurações.",
+    "theme": "Tema",
+    "language": "Idioma",
+    "themes": { "dark": "Escuro", "light": "Claro", "system": "Igual ao sistema" }
+  },
+  "ready": {
+    "title": "Sua equipe está pronta",
+    "titleAlone": "Tudo pronto",
+    "description_one": "Seu colega está te esperando em #launch. Dê um oi.",
+    "description_other": "{{count}} colegas estão te esperando em #launch. Dê um oi.",
+    "descriptionAlone": "Adicione colegas quando quiser pela página de Agentes.",
+    "open": "Abrir o Koda"
+  },
+  "commands": {
+    "welcome": "Ver o tour de boas-vindas"
+  }
+}

@@ -1,0 +1,215 @@
+{
+  "title": "Models",
+  "description": "Providers, models and which one does what",
+  "addProvider": "Add provider",
+  "free": "Free",
+  "tabs": {
+    "providers": "Providers",
+    "models": "Models",
+    "defaults": "Defaults"
+  },
+  "status": {
+    "connected": "Connected",
+    "error": "Error",
+    "disconnected": "Not connected",
+    "local": "Local"
+  },
+  "tier": {
+    "flagship": "Flagship",
+    "balanced": "Balanced",
+    "fast": "Fast",
+    "local": "Local"
+  },
+  "capability": {
+    "vision": "Vision",
+    "tools": "Tool use",
+    "reasoning": "Reasoning",
+    "audio": "Audio",
+    "code": "Code",
+    "fast": "Fast",
+    "missing": "No {{name}}"
+  },
+  "list": {
+    "active": "Connected",
+    "available": "Available",
+    "models_one": "{{count}} model",
+    "models_other": "{{count}} models",
+    "models_zero": "{{count}} models"
+  },
+  "connection": {
+    "title": "Connection",
+    "method": "Sign-in method",
+    "subscription": "Subscription",
+    "apiKey": "API key",
+    "invalidKey": "Invalid API key",
+    "invalidKeyHint": "{{name}} rejected the key on the last request (401). Agents on its models are using the fallback.",
+    "updateKey": "Update key",
+    "signedIn": "Signed in with your subscription",
+    "signedInPlan": "Signed in · {{plan}} plan",
+    "switchAccount": "Switch account",
+    "baseUrl": "Base URL",
+    "pasteKey": "Paste a new key",
+    "hideKey": "Hide key",
+    "revealKey": "Reveal key",
+    "replace": "Replace",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "ok": "Connected · {{ms}} ms"
+  },
+  "usage": {
+    "title": "Usage limits",
+    "reportedBy": "As reported by {{name}}",
+    "used": "{{percent}} used",
+    "resetsIn": "resets in {{time}}"
+  },
+  "models": {
+    "title": "Models",
+    "enabledOf": "{{enabled}} of {{total}} enabled",
+    "refresh": "Refresh models",
+    "toggle": "Enable {{name}}",
+    "defaultFor": "Default for {{roles}}",
+    "empty": "No models yet. Refresh to discover them.",
+    "noMatch": "No models match these filters.",
+    "search": "Search models",
+    "count_one": "{{count}} model",
+    "count_other": "{{count}} models",
+    "count_zero": "{{count}} models",
+    "columns": {
+      "enabled": "Enabled",
+      "name": "Model",
+      "provider": "Provider",
+      "tier": "Tier",
+      "context": "Context",
+      "price": "In / out per MTok",
+      "capabilities": "Capabilities"
+    },
+    "filters": {
+      "provider": "Provider",
+      "allProviders": "All providers",
+      "capability": "Capability",
+      "anyCapability": "Any capability",
+      "tier": "Tier",
+      "anyTier": "Any tier"
+    },
+    "sort": {
+      "label": "Sort by",
+      "name": "Sort: Name",
+      "input": "Sort: Input price",
+      "output": "Sort: Output price",
+      "context": "Sort: Context",
+      "asc": "Ascending",
+      "desc": "Descending"
+    }
+  },
+  "notConnected": {
+    "title": "Connect {{name}}",
+    "placeholder": "Paste your {{name}} API key",
+    "whereKey": "Where do I find my key?",
+    "youGet": "Models you'll get"
+  },
+  "local": {
+    "detected_one": "Detected {{count}} model",
+    "detected_other": "Detected {{count}} models",
+    "detected_zero": "Detected {{count}} models",
+    "baseUrlHint": "Where the local server is listening. Nothing leaves your machine.",
+    "pull": "Pull a model",
+    "pullAction": "Pull",
+    "pulling": "Pulling {{name}}"
+  },
+  "detail": {
+    "more": "More actions for {{name}}",
+    "remove": "Remove provider",
+    "removeTitle": "Remove {{name}}?",
+    "removeDescription": "Its models turn off and agents using them switch to the fallback model. You can connect it again any time."
+  },
+  "drawer": {
+    "enabled": "Enabled",
+    "enabledHint": "Agents and defaults can use this model.",
+    "providerOff": "Connect {{name}} to turn it on.",
+    "context": "Context window",
+    "tokens": "{{value}} tokens",
+    "input": "Input",
+    "output": "Output",
+    "perMTok": "{{price}} per 1M tokens",
+    "slug": "API ID",
+    "capabilities": "Capabilities",
+    "usedBy": "Used by",
+    "unused": "No agent uses this model yet.",
+    "defaultFor": "Default for {{roles}}",
+    "setDefault": "Set as default for…",
+    "setDefaultLabel": "Default for"
+  },
+  "defaults": {
+    "title": "Defaults",
+    "description": "The model each kind of work uses unless an agent picks its own.",
+    "roles": {
+      "chat": {
+        "title": "Chat",
+        "hint": "Conversations and channel replies."
+      },
+      "coding": {
+        "title": "Coding",
+        "hint": "Sessions in worktrees, reviews and fixes."
+      },
+      "fast": {
+        "title": "Fast tasks",
+        "hint": "Routing, triage and quick lookups."
+      },
+      "title": {
+        "title": "Titles & summaries",
+        "hint": "Naming chats and summarizing runs."
+      }
+    },
+    "modelFor": "Model for {{role}}",
+    "searchModels": "Search models…",
+    "estimate": "≈ {{price}} per 1M tokens (3:1 in/out)",
+    "estimateFree": "Free · runs locally",
+    "fallback": "Fallback when a limit is reached",
+    "fallbackHint": "Work continues on this model until the limit resets.",
+    "effort": "Reasoning effort by default",
+    "effortHint": "Higher effort thinks longer and costs more."
+  },
+  "add": {
+    "title": "Add provider",
+    "description": "Connect a model provider, any OpenAI-compatible endpoint or a local server.",
+    "added": "Added",
+    "compatible": "OpenAI-compatible endpoint",
+    "local": "Local (Ollama / LM Studio)",
+    "name": "Name",
+    "keyHint": "Stored in your system keychain.",
+    "connectTitle": "Connect {{name}}",
+    "doneTitle": "{{name}} is ready",
+    "doneHint": "Its models are on. Pick them as defaults or give them to an agent.",
+    "doneHintEmpty": "Refresh its models to see what it serves, then pick defaults.",
+    "chooseDefaults": "Choose defaults",
+    "testAndAdd": "Test and add",
+    "testing": "Testing the connection…"
+  },
+  "panel": {
+    "enabled": "Models on",
+    "ofModels": "of {{total}} available",
+    "providers": "Providers",
+    "ofProviders": "of {{total}} connected",
+    "limits": "Usage limits",
+    "defaults": "Defaults"
+  },
+  "toast": {
+    "keySaved": "New {{name}} key saved",
+    "switchAccount": "Opened the sign-in page in your browser",
+    "modelsUpToDate": "{{name}} models are up to date",
+    "connected": "{{name}} connected",
+    "openedDocs": "Opened the {{name}} key page in your browser",
+    "pulled": "{{name}} is ready",
+    "removed": "{{name}} removed",
+    "defaultSet": "Default for {{role}} updated"
+  },
+  "commands": {
+    "go": "Go to Models",
+    "add": "Add provider"
+  },
+  "usageWindow": {
+    "5h": "5h",
+    "week": "Weekly",
+    "opus-week": "Opus weekly"
+  }
+}

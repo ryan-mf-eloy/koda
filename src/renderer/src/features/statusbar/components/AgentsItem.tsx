@@ -1,0 +1,105 @@
+import { Square } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
+import type { Agent } from '@/domain';
+import { AgentAvatar } from '@/design-system/mascots';
+import { AnimatedNumber, Button, toast } from '@/design-system/primitives';
+import { cn } from '@/shared/lib/cn';
+import { formatDuration } from '@/shared/lib/format';
+import { useReducedMotion } from '@/shared/preferences';
+import { useNow } from '../hooks/use-now';
+import { PopoverSection } from './PopoverSection';
+import { StatusItem } from './StatusItem';
+
+export interface RunningAgent {
+  agent: Agent;
+  activity: string;
+  startedAt: number;
+}
+
+export interface AgentsItemProps {
+  running: RunningAgent[];
+  measure?: boolean;
+}
+
+/** `● 4 running` with a pulsing dot; the popover lists who is working and lets you stop them. */
+export function AgentsItem({ running, measure }: AgentsItemProps) {
+  const { t } = useTranslation('statusbar');
+  const navigate = useNavigate();
+  const reduced = useReducedMotion();
+  const now = useNow(15_000);
+  const [stopped, setStopped] = useState<string[]>([]);
+  const list = running.filter((item) => !stopped.includes(item.agent.id));
+  const count = list.length;
+
+  const stop = (agent: Agent) => {
+    setStopped((ids) => [...ids, agent.id]);
+    toast({
+      title: t('agents.stopped', { name: agent.name }),
+      action: {
+        label: t('common:actions.undo'),
+        onClick: () => setStopped((ids) => ids.filter((id) => id !== agent.id)),
+      },
+    });
+  };
+
+  return (
+    <StatusItem
+      measure={measure}
+      label={t('agents.label', { count })}
+      popover={
+        <PopoverSection title={t('agents.title')} className="flex flex-col gap-1 px-1.5 pb-1.5">
+          {count === 0 ? (
+            <p className="px-1.5 pb-1 text-xs text-fg-muted">{t('agents.none')}</p>
+          ) : null}
+          {list.map(({ agent, activity, startedAt }) => (
+            <div
+              key={agent.id}
+              className="group flex items-center gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-hover"
+            >
+              <button
+                type="button"
+                onClick={() => navigate(`/agents/${agent.id}`)}
+                className="flex min-w-0 flex-1 items-center gap-2.5 text-left outline-none"
+              >
+                <AgentAvatar agent={agent} size="md" ringClassName="ring-overlay" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-sm font-medium text-fg">{agent.name}</span>
+                  <span className="truncate text-xs text-fg-muted">
+                    {activity} ·{' '}
+                    {t('agents.elapsed', { time: formatDuration((now - startedAt) / 1000) })}
+                  </span>
+                </span>
+              </button>
+              <Button
+                size="sm"
+                variant="outline"
+                icon={<Square strokeWidth={2} className="size-2.5 fill-current" />}
+                onClick={() => stop(agent)}
+              >
+                {t('agents.stop')}
+              </Button>
+            </div>
+          ))}
+        </PopoverSection>
+      }
+    >
+      <span className="relative flex size-2 items-center justify-center">
+        {count > 0 && !reduced && !measure ? (
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-warning opacity-60" />
+        ) : null}
+        <span
+          className={cn('relative size-1.5 rounded-full', count > 0 ? 'bg-warning' : 'bg-fg-faint')}
+        />
+      </span>
+      {measure ? (
+        <span>{t('agents.label', { count })}</span>
+      ) : (
+        <span>
+          <AnimatedNumber value={count} /> {t('agents.running')}
+        </span>
+      )}
+    </StatusItem>
+  );
+}

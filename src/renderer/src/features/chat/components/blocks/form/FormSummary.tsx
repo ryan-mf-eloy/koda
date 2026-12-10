@@ -1,0 +1,55 @@
+import { CircleCheck, Pencil } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { FormField } from '@/domain';
+import { Button } from '@/design-system/primitives';
+import { BlockCard } from '../BlockCard';
+import { useBlocksT } from '../use-blocks-t';
+import { displayValue, type FormValues } from './form-values';
+
+export interface FormSummaryProps {
+  title: string;
+  fields: FormField[];
+  values: FormValues;
+  onEdit: () => void;
+  compact?: boolean;
+}
+
+/** Read-only answers after submitting, with "Edit" to reopen the form. */
+export function FormSummary({ title, fields, values, onEdit, compact }: FormSummaryProps) {
+  const { t } = useBlocksT();
+  const { i18n } = useTranslation();
+  const labels = {
+    yes: t('form.yes'),
+    no: t('form.no'),
+    empty: '—',
+    formatDate: (iso: string) =>
+      new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(
+        new Date(`${iso}T00:00:00`),
+      ),
+  };
+
+  return (
+    <BlockCard narrow={!compact} className="flex flex-col">
+      <div className="flex items-center gap-2 border-b border-line py-2 pr-2 pl-3">
+        <CircleCheck strokeWidth={1.75} className="size-4 shrink-0 text-success" aria-hidden />
+        <p className="min-w-0 flex-1 truncate text-sm">
+          <span className="font-medium text-fg">{title}</span>
+          <span className="text-fg-muted"> · {t('form.sent')}</span>
+        </p>
+        <Button size="sm" variant="ghost" icon={<Pencil strokeWidth={1.75} />} onClick={onEdit}>
+          {t('common:actions.edit')}
+        </Button>
+      </div>
+      <dl className="grid grid-cols-[minmax(0,auto)_1fr] gap-x-6 gap-y-2 px-3 py-3 text-sm">
+        {fields.map((field) => (
+          <div key={field.id} className="contents">
+            <dt className="text-fg-muted">{field.label}</dt>
+            <dd className="min-w-0 break-words text-fg">
+              {displayValue(field, values[field.id], labels)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </BlockCard>
+  );
+}

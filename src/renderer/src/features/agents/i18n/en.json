@@ -1,0 +1,697 @@
+{
+  "title": "Agents",
+  "actions": {
+    "new": "New agent",
+    "chat": "Chat",
+    "configure": "Configure"
+  },
+  "commands": {
+    "go": "Go to agents",
+    "new": "New agent",
+    "templates": "Browse agent templates",
+    "configure": {
+      "nova": "Configure Nova",
+      "rune": "Configure Rune",
+      "echo": "Configure Echo",
+      "juno": "Configure Juno",
+      "pixel": "Configure Pixel",
+      "sage": "Configure Sage",
+      "bolt": "Configure Bolt"
+    }
+  },
+  "list": {
+    "tabsLabel": "Agents views",
+    "yours": "Your agents",
+    "templates": "Templates",
+    "paused": "Paused",
+    "context": "Context window {{value}} full",
+    "contextLabel": "Context usage",
+    "working_one": "{{count}} task running",
+    "working_other": "{{count}} tasks running",
+    "working_zero": "{{count}} tasks running",
+    "emptyTitle": "No agents yet",
+    "emptyHint": "Agents are teammates with their own skills, tools and memory.",
+    "emptyAction": "Create your first agent"
+  },
+  "team": {
+    "title": "Team at a glance",
+    "tokens": "Tokens this week",
+    "cost": "Cost this week",
+    "groups": {
+      "attention": "Needs attention",
+      "busy": "Busy",
+      "resting": "Available"
+    }
+  },
+  "templates": {
+    "categoriesLabel": "Template categories",
+    "categories": {
+      "all": "All",
+      "engineering": "Engineering",
+      "research": "Research",
+      "product": "Product",
+      "design": "Design",
+      "operations": "Operations",
+      "personal": "Personal"
+    },
+    "addNamed": "Add {{name}}",
+    "noSkills": "No skills — you choose everything."
+  },
+  "create": {
+    "title": "New agent",
+    "stepsLabel": "Creation steps",
+    "steps": {
+      "start": "Start",
+      "identity": "Identity",
+      "brain": "Brain",
+      "abilities": "Abilities",
+      "review": "Review"
+    },
+    "stepOf": "Step {{current}} of {{total}}",
+    "create": "Create agent",
+    "toastTitle": "{{name}} is ready",
+    "toastBody": "Opening the editor so you can fine-tune it.",
+    "success": {
+      "title": "Say hi to {{name}}",
+      "hint": "Setting up memory and tools…"
+    },
+    "preview": {
+      "label": "Live preview",
+      "unnamed": "Your agent",
+      "noRole": "Add a role",
+      "hello": "Hi, I'm {{name}}. {{what}}",
+      "helloUnnamed": "Hi! Give me a name and tell me what you need.",
+      "defaultWhat": "Tell me what you need and I'll take it from there."
+    },
+    "start": {
+      "title": "What should this agent do?",
+      "description": "Describe the job in a sentence or two, or start from a template.",
+      "promptLabel": "Describe what this agent should do",
+      "placeholder": "Review every pull request in acme/web, flag risky changes and ask me before approving anything that touches payments.",
+      "try": "Try",
+      "examples": {
+        "reviewer": {
+          "label": "PR reviewer",
+          "prompt": "Review every new pull request in acme/web, look for bugs first and leave one clear summary comment."
+        },
+        "research": {
+          "label": "Market research",
+          "prompt": "Research how competitors price their plans in the EU and compare them in a table with sources."
+        },
+        "inbox": {
+          "label": "Inbox helper",
+          "prompt": "Sort my inbox every morning, draft replies to anything urgent and ask me before sending."
+        },
+        "standup": {
+          "label": "Daily standup",
+          "prompt": "Post a daily summary in #eng of what moved yesterday, what is in progress and what is blocked."
+        }
+      },
+      "generate": "Generate",
+      "generating": "Drafting name, role and instructions…",
+      "generateHint": "Fills the next steps for you. You can change everything.",
+      "orTemplate": "or start from a template"
+    },
+    "identity": {
+      "title": "Give it an identity",
+      "description": "A name, a role and a look. This is how it shows up in chats and tasks."
+    },
+    "brain": {
+      "title": "Choose its brain",
+      "description": "Pick a model, how hard it should think, and the instructions it always follows."
+    },
+    "abilities": {
+      "title": "What can it use?",
+      "description": "Tools, skills and knowledge. Start small — you can add more later."
+    },
+    "review": {
+      "title": "Review",
+      "description": "Everything looks right? You can change any of this later.",
+      "fix": "A few things need your attention before creating the agent.",
+      "noTools": "No tools",
+      "noSkills": "No skills",
+      "knowledge_one": "{{count}} knowledge source",
+      "knowledge_other": "{{count}} knowledge sources",
+      "knowledge_zero": "{{count}} knowledge sources"
+    },
+    "errors": {
+      "promptShort": "Describe the job in at least a short sentence, or pick a template.",
+      "nameRequired": "Give the agent a name.",
+      "nameLong": "Keep the name under 32 characters.",
+      "nameTaken": "Another agent already has this name.",
+      "roleRequired": "Add a short role, like “Reviewer”.",
+      "modelRequired": "Choose a model.",
+      "instructionsShort": "Write at least a sentence of instructions."
+    }
+  },
+  "editor": {
+    "notFound": "This agent doesn't exist",
+    "notFoundHint": "It may have been deleted or archived.",
+    "backToAgents": "Back to agents",
+    "sectionsLabel": "Agent settings",
+    "unsaved": "Unsaved changes",
+    "unsavedCount_one": "{{count}} unsaved change",
+    "unsavedCount_other": "{{count}} unsaved changes",
+    "unsavedCount_zero": "{{count}} unsaved changes",
+    "saved": "{{name}} saved",
+    "rename": "Click to rename",
+    "editLook": "Edit look",
+    "copyName": "{{name}} copy",
+    "duplicated": "Created {{name}}",
+    "exportTemplate": "Export as template",
+    "exported": "{{name}} exported as a template",
+    "pausedToast": "{{name}} is paused",
+    "resumed": "{{name}} is back to work",
+    "preview": "Live preview"
+  },
+  "sections": {
+    "overview": "Overview",
+    "identity": "Identity",
+    "instructions": "Instructions",
+    "model": "Model",
+    "memory": "Memory",
+    "knowledge": "Knowledge",
+    "tools": "Tools",
+    "skills": "Skills",
+    "routines": "Routines",
+    "artifacts": "Artifacts",
+    "permissions": "Permissions",
+    "danger": "Danger zone"
+  },
+  "sectionHints": {
+    "overview": "What this agent has been doing this week.",
+    "identity": "How the agent looks and introduces itself.",
+    "instructions": "The standing brief the agent reads before every task.",
+    "model": "Which model thinks for this agent, and how hard.",
+    "memory": "Things the agent remembers between conversations.",
+    "knowledge": "Files, links and repositories the agent can search.",
+    "tools": "Apps the agent can read from or act in.",
+    "skills": "Reusable abilities the agent can call on.",
+    "routines": "Instructions the agent runs on a schedule or when something happens.",
+    "artifacts": "Documents, code and assets the agent has produced.",
+    "permissions": "What the agent may do without asking you first.",
+    "danger": "Irreversible actions. Take a breath first."
+  },
+  "home": {
+    "tabsLabel": "Agent panel",
+    "tabs": {
+      "home": "Home",
+      "tasks": "Tasks",
+      "files": "Files",
+      "settings": "Settings"
+    },
+    "missing": "Agent not found",
+    "work": "Work",
+    "groups": {
+      "needs-you": "Needs you",
+      "in-progress": "In progress",
+      "planned": "Planned",
+      "closed": "Closed"
+    },
+    "showMore_one": "Show {{count}} more",
+    "showMore_other": "Show {{count}} more",
+    "showMore_zero": "Show {{count}} more",
+    "noTasks": "No tasks yet",
+    "noTasksHint": "Ask {{name}} for something in the chat and it shows up here.",
+    "noTasksFilter": "Nothing here",
+    "openTasks": "Open tasks",
+    "taskFilter": {
+      "open": "Open",
+      "needs-you": "Needs you",
+      "closed": "Closed",
+      "all": "All"
+    },
+    "routines": "Routines",
+    "noRoutines": "No active routines.",
+    "tools": "Connected tools",
+    "noTools": "No tools connected.",
+    "artifacts": "Artifacts",
+    "noArtifacts": "Nothing produced yet.",
+    "knowledge": "Knowledge",
+    "noKnowledge": "No knowledge added.",
+    "openSettings": "Open full settings"
+  },
+  "overview": {
+    "messages": "Messages",
+    "tasksDone": "Tasks done",
+    "tokens": "Tokens this week",
+    "tokensTrend": "Tokens per day, last 7 days",
+    "cost": "Cost this week",
+    "now": "Right now",
+    "idleNow": "{{name}} is free. Ask for something in the chat.",
+    "open": "Open chat",
+    "routines_one": "{{count}} active routine",
+    "routines_other": "{{count}} active routines",
+    "routines_zero": "{{count}} active routines",
+    "recent": "Recent activity",
+    "noActivity": "No activity yet"
+  },
+  "identity": {
+    "name": "Name",
+    "namePlaceholder": "Nova",
+    "role": "Role",
+    "rolePlaceholder": "Team lead",
+    "description": "Description",
+    "descriptionPlaceholder": "Breaks big asks into tasks and keeps you posted.",
+    "descriptionHint": "One sentence. Shown on cards and when someone mentions the agent.",
+    "look": "Look",
+    "shape": "Shape",
+    "color": "Color",
+    "eyes": "Eyes",
+    "shuffle": "Shuffle",
+    "moodPreview": "Preview a mood",
+    "moodPreviewHint": "Preview only. The real mood follows what the agent is doing."
+  },
+  "instructions": {
+    "title": "Instructions",
+    "mode": "Editor mode",
+    "edit": "Edit",
+    "preview": "Preview",
+    "tokens": "≈ {{value}} tokens",
+    "tokensShort_one": "≈ {{count}} token",
+    "tokensShort_other": "≈ {{count}} tokens",
+    "tokensShort_zero": "≈ {{count}} tokens",
+    "improve": "Improve with AI",
+    "improving": "Rewriting for clarity…",
+    "improved": "Instructions improved",
+    "improvedHint": "Added structure, boundaries and an output format.",
+    "placeholder": "# Role\nYou are …",
+    "empty": "Nothing written yet.",
+    "history": "History",
+    "versions": "Versions",
+    "version": {
+      "current": "Current version",
+      "previous": "Before the last section",
+      "first": "First draft"
+    },
+    "tips": "Tips for good instructions",
+    "tip": {
+      "role": {
+        "title": "Start with the role.",
+        "body": "One sentence on who the agent is and what “done” means."
+      },
+      "examples": {
+        "title": "Show, don't tell.",
+        "body": "A short example of a good answer beats a paragraph of rules."
+      },
+      "boundaries": {
+        "title": "Name the boundaries.",
+        "body": "Say what needs your approval and what is never allowed."
+      },
+      "output": {
+        "title": "Describe the output.",
+        "body": "Length, format and where results should go."
+      }
+    }
+  },
+  "model": {
+    "provider": "Provider",
+    "providerOffline": "This provider isn't connected. Pick another or connect it in Models.",
+    "model": "Model",
+    "tiers": {
+      "flagship": "Flagship",
+      "balanced": "Balanced",
+      "fast": "Fast",
+      "local": "Local"
+    },
+    "contextWindow": "{{value}} context",
+    "price": "{{input}} / {{output}} per M",
+    "free": "Runs locally · free",
+    "effort": "Reasoning effort",
+    "efforts": {
+      "low": {
+        "label": "Low",
+        "description": "Answers quickly with little deliberation. Best for routine, well-defined work."
+      },
+      "medium": {
+        "label": "Medium",
+        "description": "Thinks before acting on anything non-trivial. A good default for most agents."
+      },
+      "high": {
+        "label": "High",
+        "description": "Plans carefully and double-checks its work. Slower and uses more tokens."
+      },
+      "max": {
+        "label": "Max",
+        "description": "Explores alternatives before committing. For hard problems where quality beats speed."
+      }
+    },
+    "fallback": "Fallback model",
+    "fallbackHint": "Used when the main model is unavailable or rate limited.",
+    "noFallback": "No fallback",
+    "contextUsage": "Context usage",
+    "contextOf": "{{used}} of {{total}} tokens",
+    "autoCompact": "Compact at 90%",
+    "advanced": "Advanced",
+    "temperature": "Temperature",
+    "precise": "Precise",
+    "creative": "Creative",
+    "maxOutput": "Max output",
+    "maxOutputHint": "Upper bound for a single reply."
+  },
+  "memory": {
+    "enabled": "Memory",
+    "enabledHint": "{{name}} saves useful facts and preferences and uses them later.",
+    "count_one": "{{count}} memory",
+    "count_other": "{{count}} memories",
+    "count_zero": "{{count}} memories",
+    "add": "Add memory",
+    "addTitle": "Add memory",
+    "editTitle": "Edit memory",
+    "dialogHint": "Short, specific memories work best.",
+    "titleLabel": "Title",
+    "titlePlaceholder": "Launch is Friday at 10:00",
+    "contentLabel": "What to remember",
+    "contentPlaceholder": "Freeze merges Thursday 18:00. Maya approves the go/no-go.",
+    "kindLabel": "Kind",
+    "search": "Search memory",
+    "kindFilter": "Filter by kind",
+    "kinds": {
+      "all": "All",
+      "fact": "Fact",
+      "preference": "Preference",
+      "project": "Project",
+      "feedback": "Feedback"
+    },
+    "source": {
+      "user": "From you",
+      "agent": "Learned"
+    },
+    "pinned": "Pinned",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "emptyTitle": "Nothing remembered yet",
+    "emptyHint": "{{name}} will save things worth remembering as you work together.",
+    "noMatch": "No memories match",
+    "noMatchHint": "Try another word or kind.",
+    "disabledTitle": "Memory is off",
+    "disabledHint": "{{name}} starts every conversation from scratch.",
+    "turnOn": "Turn memory on"
+  },
+  "knowledge": {
+    "dropTitle": "Drop files or click to upload",
+    "dropHint": "PDF, Markdown, text, spreadsheets — up to 50 MB each",
+    "linkPlaceholder": "https://docs.acme.dev/…",
+    "addLink": "Add link",
+    "status": {
+      "indexed": "Indexed",
+      "failed": "Failed"
+    },
+    "removeNamed": "Remove {{name}}",
+    "emptyTitle": "No knowledge yet",
+    "emptyHint": "Add files and links the agent should search before answering.",
+    "storage": "Storage",
+    "storageOf": "{{used}} of {{total}}"
+  },
+  "tools": {
+    "access": {
+      "off": "Off",
+      "read": "Read",
+      "write": "Read & write"
+    },
+    "accessFor": "Access to {{name}}",
+    "ask": "Ask before acting",
+    "needsAttention": "Needs reconnecting",
+    "moreAvailable_one": "{{count}} more integration available",
+    "moreAvailable_other": "{{count}} more integrations available",
+    "moreAvailable_zero": "{{count}} more integrations available",
+    "connectMore": "Connect more apps in Integrations.",
+    "openIntegrations": "Integrations",
+    "mcp": "MCP servers",
+    "noMcp": "No MCP servers configured.",
+    "server": {
+      "running": "Running",
+      "stopped": "Stopped",
+      "error": "Error"
+    },
+    "toolCount_one": "{{count}} tool",
+    "toolCount_other": "{{count}} tools",
+    "toolCount_zero": "{{count}} tools"
+  },
+  "skills": {
+    "browse": "Browse library",
+    "new": "New skill",
+    "newDescription": "Describe when the agent should use this skill.",
+    "libraryToast": "The skill library opens in a later version",
+    "enabledCount_one": "{{count}} of {{total}} enabled",
+    "enabledCount_other": "{{count}} of {{total}} enabled",
+    "enabledCount_zero": "{{count}} of {{total}} enabled",
+    "source": {
+      "built-in": "Built-in",
+      "library": "Library",
+      "agent": "Agent-made"
+    },
+    "emptyTitle": "No skills yet",
+    "emptyHint": "Add skills to teach {{name}} repeatable ways of working."
+  },
+  "routines": {
+    "new": "New routine",
+    "newTitle": "New routine",
+    "editTitle": "Edit routine",
+    "dialogHint": "A routine is an instruction the agent runs on its own.",
+    "create": "Create routine",
+    "name": "Name",
+    "namePlaceholder": "Morning digest",
+    "when": "When",
+    "trigger": {
+      "schedule": "Schedule",
+      "event": "Event",
+      "webhook": "Webhook"
+    },
+    "presets": "Presets",
+    "preset": {
+      "hourly": "Every hour",
+      "daily": "Every day",
+      "weekdays": "Weekdays",
+      "weekly": "Every Monday",
+      "monthly": "Every month"
+    },
+    "cron": "Cron expression",
+    "cronHelp": "minute · hour · day of month · month · day of week",
+    "integration": "App",
+    "event": "Event",
+    "events": {
+      "issue_opened": "Issue opened",
+      "pull_request_opened": "Pull request opened",
+      "pull_request_review_requested": "Review requested",
+      "check_suite_failed": "Check fails",
+      "workflow_run_failed": "Pipeline fails",
+      "release_created": "Release created",
+      "app_mention": "Agent mentioned",
+      "message_channels": "New channel message",
+      "issue_created": "Issue created",
+      "issue_assigned": "Issue assigned",
+      "message_received": "Email received",
+      "issue_regressed": "Error regressed",
+      "file_comment": "New comment",
+      "page_updated": "Page updated",
+      "deployment_error": "Deployment failed"
+    },
+    "webhookUrl": "Webhook URL",
+    "webhookHint": "POST JSON to this URL to run the routine. The body is passed to the agent.",
+    "instruction": "Instruction",
+    "instructionPlaceholder": "Summarize what changed overnight and list anything that needs me.",
+    "errors": {
+      "name": "Give the routine a name.",
+      "instruction": "Tell the agent what to do.",
+      "cron": "That isn't a valid cron expression."
+    },
+    "enable": "Enable {{name}}",
+    "lastRun": "Last run {{when}}",
+    "nextRun": "Next {{when}}",
+    "neverRan": "Never ran",
+    "runNow": "Run now",
+    "ranToast": "{{name}} finished",
+    "emptyTitle": "No routines yet",
+    "emptyHint": "Let {{name}} do things on a schedule or when something happens."
+  },
+  "cron": {
+    "everyMinute": "Every minute",
+    "everyNMinutes_one": "Every minute",
+    "everyNMinutes_other": "Every {{count}} minutes",
+    "everyNMinutes_zero": "Every {{count}} minutes",
+    "hourly": "Every hour",
+    "hourlyAt": "Every hour at :{{minute}}",
+    "everyNHours_one": "Every hour",
+    "everyNHours_other": "Every {{count}} hours",
+    "everyNHours_zero": "Every {{count}} hours",
+    "daily": "Every day at {{time}}",
+    "weekdays": "Weekdays at {{time}}",
+    "weekends": "Weekends at {{time}}",
+    "weekly": "Every {{day}} at {{time}}",
+    "weekly_weekend": "Every {{day}} at {{time}}",
+    "days": "{{days}} at {{time}}",
+    "monthly": "Day {{day}} of every month at {{time}}",
+    "custom": "Custom schedule",
+    "invalid": "Not a valid schedule"
+  },
+  "artifacts": {
+    "view": "View",
+    "grid": "Grid",
+    "list": "List",
+    "kind": "Kind",
+    "kinds": {
+      "document": "Document",
+      "page": "Page",
+      "code": "Code",
+      "image": "Image",
+      "sheet": "Spreadsheet",
+      "slides": "Slides"
+    },
+    "updated": "Updated",
+    "size": "Size",
+    "downloaded": "Downloading {{name}}",
+    "previewHint": "Preview opens in the full viewer",
+    "emptyTitle": "No artifacts yet",
+    "emptyHint": "Documents, code and assets {{name}} makes will collect here."
+  },
+  "permissions": {
+    "mode": "Mode",
+    "modes": {
+      "ask": {
+        "label": "Ask first",
+        "short": "Asks before every change",
+        "description": "Reads freely and asks before every change or action."
+      },
+      "auto-edit": {
+        "label": "Auto-edit",
+        "short": "Edits files, asks for the rest",
+        "description": "Edits files and drafts on its own; asks before anything outside the workspace."
+      },
+      "full-access": {
+        "label": "Full access",
+        "short": "Acts without asking",
+        "description": "Runs commands and acts in connected apps without asking."
+      },
+      "plan": {
+        "label": "Plan only",
+        "short": "Proposes, never acts",
+        "description": "Investigates and proposes a plan, but never changes anything."
+      }
+    },
+    "fullAccessWarning": "Full access lets this agent run commands and act in your apps without asking. Use it only for agents you trust in a sandboxed workspace.",
+    "sensitive": "Sensitive actions",
+    "switches": {
+      "canSendMessages": {
+        "label": "Can send messages",
+        "description": "Post in Slack, reply to email and comment on your behalf."
+      },
+      "canSpendMoney": {
+        "label": "Can spend money",
+        "description": "Buy, subscribe or start paid jobs."
+      },
+      "canDeleteFiles": {
+        "label": "Can delete files",
+        "description": "Remove files, branches and records."
+      },
+      "canPublish": {
+        "label": "Can publish",
+        "description": "Deploy, release or make things public."
+      }
+    },
+    "stillAsks": "Even when allowed, Koda still asks you before the first time and whenever something looks unusual.",
+    "audience": "Who can talk to this agent",
+    "audiences": {
+      "only-me": {
+        "label": "Only me",
+        "description": "Private to you. Nobody else sees it."
+      },
+      "workspace": {
+        "label": "Workspace",
+        "description": "Anyone in the Acme workspace can chat with it and assign it tasks."
+      },
+      "anyone": {
+        "label": "Anyone with the link",
+        "description": "People outside your workspace can chat with it. It never sees your private data."
+      }
+    }
+  },
+  "danger": {
+    "reset": "Reset memory",
+    "resetHint_one": "Forget {{count}} memory. Instructions and knowledge stay.",
+    "resetHint_other": "Forget all {{count}} memories. Instructions and knowledge stay.",
+    "resetHint_zero": "Forget all {{count}} memories. Instructions and knowledge stay.",
+    "resetAction": "Reset memory",
+    "resetConfirm": "Reset {{name}}'s memory?",
+    "resetConfirmHint_one": "{{count}} memory will be forgotten.",
+    "resetConfirmHint_other": "{{count}} memories will be forgotten.",
+    "resetConfirmHint_zero": "{{count}} memories will be forgotten.",
+    "resetDone": "Memory cleared",
+    "saveToApply": "Save to apply the change.",
+    "archive": "Archive agent",
+    "archiveHint": "Hide it from the sidebar and stop its routines. You can restore it later.",
+    "archiveAction": "Archive",
+    "archiveConfirm": "Archive {{name}}?",
+    "archiveConfirmHint": "Its routines stop and it disappears from the sidebar. Conversations are kept.",
+    "archived": "{{name}} archived",
+    "delete": "Delete agent",
+    "deleteHint": "Permanently delete the agent, its memory, knowledge and routines.",
+    "deleteAction": "Delete agent",
+    "deleteConfirm": "Delete {{name}}?",
+    "deleteConfirmHint": "This permanently deletes {{name}} with its memory, knowledge and routines. Conversations stay in your history.",
+    "typeName": "Type {{name}} to confirm",
+    "deleted": "{{name}} deleted"
+  },
+  "catalog": {
+    "t-lead": {
+      "name": "Team lead",
+      "role": "Coordinator",
+      "description": "Plans work, delegates to other agents and reports back."
+    },
+    "t-builder": {
+      "name": "Builder",
+      "role": "Engineer",
+      "description": "Implements features end to end with tests and a pull request."
+    },
+    "t-reviewer": {
+      "name": "Reviewer",
+      "role": "Code review",
+      "description": "Reviews diffs for bugs and leaves actionable comments."
+    },
+    "t-ci": {
+      "name": "CI watch",
+      "role": "Pipelines",
+      "description": "Explains failing checks and retries flaky jobs."
+    },
+    "t-research": {
+      "name": "Researcher",
+      "role": "Research",
+      "description": "Reads the web and your files, and cites every claim."
+    },
+    "t-analyst": {
+      "name": "Analyst",
+      "role": "Data",
+      "description": "Queries data, builds charts and explains what changed."
+    },
+    "t-pm": {
+      "name": "Product partner",
+      "role": "Product",
+      "description": "Writes specs, triages feedback and tracks decisions."
+    },
+    "t-design": {
+      "name": "Design critic",
+      "role": "Design",
+      "description": "Reviews screens for hierarchy, consistency and accessibility."
+    },
+    "t-docs": {
+      "name": "Docs writer",
+      "role": "Docs",
+      "description": "Keeps docs and release notes in sync with the code."
+    },
+    "t-standup": {
+      "name": "Standup",
+      "role": "Daily update",
+      "description": "Posts a daily summary of what moved and what is blocked."
+    },
+    "t-inbox": {
+      "name": "Inbox helper",
+      "role": "Assistant",
+      "description": "Sorts your mail, drafts replies and asks before sending."
+    },
+    "t-blank": {
+      "name": "Blank agent",
+      "role": "Custom",
+      "description": "Start from scratch with your own instructions."
+    }
+  }
+}

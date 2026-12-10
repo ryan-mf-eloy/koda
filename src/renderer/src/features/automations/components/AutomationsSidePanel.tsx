@@ -1,0 +1,74 @@
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
+import type { Automation } from '@/domain';
+import { KeyValue, ListRow, SectionHeader } from '@/design-system/primitives';
+import { formatCost, formatRelative, formatTokens } from '@/shared/lib/format';
+import { RunStatusGlyph } from './RunStatusGlyph';
+
+export interface AutomationsSidePanelProps {
+  automations: Automation[];
+}
+
+const WEEK = 7 * 24 * 3600 * 1000;
+
+/** Right panel: this week's spend and the latest failures to look at. */
+export function AutomationsSidePanel({ automations }: AutomationsSidePanelProps) {
+  const { t, i18n } = useTranslation('automations');
+  const navigate = useNavigate();
+  const since = new Date().getTime() - WEEK;
+  const week = automations.flatMap((automation) =>
+    automation.runs
+      .filter((run) => new Date(run.startedAt).getTime() >= since)
+      .map((run) => ({ automation, run })),
+  );
+  const failures = week
+    .filter(({ run }) => run.status === 'failed')
+    .sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))
+    .slice(0, 5);
+
+  return (
+    <div className="flex flex-col gap-4 p-3">
+      <section>
+        <SectionHeader title={t('panel.thisWeek')} />
+        <KeyValue
+          className="px-2"
+          items={[
+            { label: t('stats.runsWeek'), value: week.length },
+            {
+              label: t('panel.tokens'),
+              value: formatTokens(
+                week.reduce((sum, { run }) => sum + run.tokens, 0),
+                i18n.language,
+              ),
+            },
+            {
+              label: t('panel.cost'),
+              value: formatCost(
+                week.reduce((sum, { run }) => sum + run.costUsd, 0),
+                i18n.language,
+              ),
+            },
+          ]}
+        />
+      </section>
+      <section>
+        <SectionHeader title={t('panel.failures')} count={failures.length} />
+        {failures.length === 0 ? (
+          <p className="px-2 text-xs text-fg-muted">{t('panel.noFailures')}</p>
+        ) : (
+          failures.map(({ automation, run }) => (
+            <ListRow
+              key={run.id}
+              size="lg"
+              leading={<RunStatusGlyph status="failed" />}
+              title={automation.name}
+              subtitle={run.summary}
+              meta={formatRelative(run.startedAt, new Date(), i18n.language)}
+              onClick={() => navigate(`/automations/${automation.id}`)}
+            />
+          ))
+        )}
+      </section>
+    </div>
+  );
+}

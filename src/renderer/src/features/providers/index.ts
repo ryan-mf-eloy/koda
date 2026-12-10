@@ -1,0 +1,35 @@
+import { Cpu, PlusCircle } from 'lucide-react';
+import type { FeatureManifest } from '@/shared/feature';
+import en from './i18n/en.json';
+import ptBR from './i18n/pt-BR.json';
+import { routes } from './routes';
+import { useProviders } from './store';
+
+export const providersFeature: FeatureManifest = {
+  id: 'providers',
+  routes: routes,
+  locales: { en, 'pt-BR': ptBR },
+  commands: [
+    {
+      id: 'providers.go',
+      titleKey: 'commands.go',
+      group: 'navigation',
+      icon: Cpu,
+      keywords: ['models', 'providers', 'anthropic', 'openai', 'ollama', 'api key'],
+      run: ({ navigate }) => navigate('/providers'),
+    },
+    {
+      id: 'providers.add',
+      titleKey: 'commands.add',
+      group: 'create',
+      icon: PlusCircle,
+      keywords: ['provider', 'api key', 'model', 'connect'],
+      run: ({ navigate }) => {
+        navigate('/providers');
+        useProviders.getState().setAddOpen(true);
+      },
+    },
+  ],
+};
+
+export { useUsageLabel } from './lib/use-usage-label';

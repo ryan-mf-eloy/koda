@@ -1,0 +1,122 @@
+{
+  "title": "Barra de status",
+  "usage": {
+    "chip": "Uso de {{provider}}",
+    "more": "Mais {{count}} provedores",
+    "used": "{{percent}} usado",
+    "left": "{{percent}} restante",
+    "resetsIn": "Renova em {{time}}",
+    "plan": "Plano {{plan}}",
+    "apiKey": "Chave de API",
+    "warning": "Perto do limite",
+    "critical": "Quase no fim — os agentes param em 100%",
+    "refresh": "Atualizar",
+    "refreshed": "Uso atualizado",
+    "manage": "Gerenciar provedores",
+    "showUsed": "Mostrar usado",
+    "showRemaining": "Mostrar restante"
+  },
+  "agents": {
+    "label": "{{count}} em execução",
+    "title": "Agentes trabalhando",
+    "none": "Ninguém está trabalhando agora.",
+    "stop": "Parar",
+    "stopped": "{{name}} parou",
+    "elapsed": "há {{time}}",
+    "running": "em execução"
+  },
+  "needsYou": {
+    "label": "{{count}} esperando você",
+    "title": "Esperando por você",
+    "open": "Abrir",
+    "inbox": "Abrir caixa de entrada"
+  },
+  "today": {
+    "label": "Hoje",
+    "title": "Hoje até agora",
+    "tokens": "tok",
+    "input": "Entrada",
+    "output": "Saída",
+    "cached": "Em cache",
+    "cost": "Custo",
+    "topModels": "Modelos mais usados",
+    "reports": "Abrir relatórios"
+  },
+  "branch": {
+    "label": "Branch {{branch}}",
+    "title": "Worktree atual",
+    "ahead": "{{count}} à frente",
+    "behind": "{{count}} atrás",
+    "lastCommit": "Último commit",
+    "checks": "Verificações",
+    "ci": {
+      "passing": "Verificações passando",
+      "failing": "Verificações falhando",
+      "pending": "Verificações rodando"
+    },
+    "open": "Abrir alterações",
+    "none": "Nenhuma worktree aberta"
+  },
+  "terminals": {
+    "label": "{{count}} terminais",
+    "title": "Terminais",
+    "running": "Rodando",
+    "idle": "Parado",
+    "none": "Nenhuma sessão de terminal."
+  },
+  "ports": {
+    "label": "{{count}} portas",
+    "title": "Portas encaminhadas",
+    "open": "Abrir",
+    "opened": "Abrindo localhost:{{port}}"
+  },
+  "memory": {
+    "label": "Memória {{value}}",
+    "title": "Memória",
+    "total": "Total",
+    "process": {
+      "renderer": "Interface",
+      "main": "Processo do app",
+      "agents": "Runtime dos agentes",
+      "lsp": "Servidores de linguagem",
+      "terminals": "Terminais"
+    }
+  },
+  "hosts": {
+    "label": "{{online}} hosts online, {{total}} no total",
+    "short": "{{count}} hosts",
+    "title": "Hosts",
+    "kind": {
+      "local": "Local",
+      "ssh": "SSH",
+      "cloud": "Nuvem"
+    },
+    "status": {
+      "online": "Online",
+      "offline": "Offline",
+      "connecting": "Conectando"
+    }
+  },
+  "sync": {
+    "label": "Sincronização: {{state}}",
+    "title": "Sincronização",
+    "state": {
+      "synced": "Em dia",
+      "syncing": "Sincronizando…",
+      "offline": "Offline"
+    },
+    "last": "Última sincronização {{time}}",
+    "now": "Sincronizar agora"
+  },
+  "notifications": {
+    "label": "Notificações",
+    "unread": "{{count}} notificações não lidas",
+    "title": "Notificações",
+    "empty": "Tudo em dia por aqui.",
+    "all": "Abrir caixa de entrada"
+  },
+  "commands": {
+    "toggleDetail": "Barra de status: alternar compacta / detalhada",
+    "toggleUsage": "Barra de status: mostrar uso usado / restante"
+  }
+}

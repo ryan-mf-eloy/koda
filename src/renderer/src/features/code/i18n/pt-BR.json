@@ -1,0 +1,383 @@
+{
+  "title": "Código",
+  "commands": {
+    "changes": "Ir para alterações em acme/web",
+    "pulls": "Ir para pull requests em acme/web",
+    "issues": "Ir para issues em acme/web",
+    "pipelines": "Ir para pipelines em acme/web",
+    "terminal": "Ir para o terminal em acme/web",
+    "newPr": "Novo pull request"
+  },
+  "tabs": {
+    "label": "Seções do projeto",
+    "changes": "Alterações",
+    "pulls": "Pull requests",
+    "issues": "Issues",
+    "pipelines": "Pipelines",
+    "terminal": "Terminal"
+  },
+  "header": {
+    "host": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "local": "Local"
+    },
+    "runsOn": "As worktrees rodam em {{name}}",
+    "switchWorktree": "Trocar de worktree",
+    "worktrees": "Worktrees",
+    "primary": "principal"
+  },
+  "notFound": {
+    "title": "Projeto não encontrado",
+    "description": "Ele pode ter sido removido ou está em um host offline.",
+    "action": "Abrir acme/web"
+  },
+  "worktreeStatus": {
+    "working": "Agente trabalhando",
+    "needs-you": "Precisa de você",
+    "done": "Concluída",
+    "failed": "Falhou",
+    "idle": "Parada"
+  },
+  "checkStatus": {
+    "success": "Passou",
+    "failure": "Falhou",
+    "running": "Rodando",
+    "queued": "Na fila",
+    "skipped": "Pulado",
+    "cancelled": "Cancelado"
+  },
+  "checksSummary": {
+    "success": "Todas as verificações passaram",
+    "failure": "Algumas verificações falharam",
+    "running": "Verificações em andamento"
+  },
+  "fileStatus": {
+    "modified": "Modificado",
+    "added": "Adicionado",
+    "deleted": "Excluído",
+    "renamed": "Renomeado",
+    "untracked": "Não rastreado",
+    "conflicted": "Em conflito"
+  },
+  "authorKind": {
+    "agent": "agente",
+    "bot": "bot",
+    "human": ""
+  },
+  "changes": {
+    "files_one": "{{count}} arquivo alterado",
+    "files_other": "{{count}} arquivos alterados",
+    "staged": "Alterações preparadas",
+    "unstaged": "Alterações",
+    "stage": "Preparar",
+    "unstage": "Remover da preparação",
+    "stageAll": "Preparar tudo",
+    "unstageAll": "Remover tudo da preparação",
+    "discard": "Descartar alterações",
+    "discardTitle": "Descartar alterações?",
+    "discardDescription": "Suas alterações em {{path}} serão perdidas. Não dá para desfazer.",
+    "listView": "Ver em lista",
+    "treeView": "Ver em árvore",
+    "aheadBehind": "{{ahead}} commits à frente e {{behind}} atrás do remoto",
+    "clean": "Nada alterado",
+    "cleanHint": "Não há o que commitar. Alterações dos agentes e suas aparecem aqui.",
+    "noFiles": "Sem alterações.",
+    "missing": "Worktree não encontrada",
+    "missingHint": "Ela pode ter sido removida. Escolha outra no seletor."
+  },
+  "diff": {
+    "view": "Layout do diff",
+    "unified": "Unificado",
+    "split": "Lado a lado",
+    "wrap": "Quebrar linhas",
+    "openFile": "Abrir arquivo",
+    "openedInEditor": "Aberto no seu editor",
+    "copyPath": "Copiar caminho",
+    "copied": "Caminho copiado",
+    "prevFile": "Arquivo anterior",
+    "nextFile": "Próximo arquivo",
+    "expandHunk": "Expandir trecho",
+    "collapseHunk": "Recolher trecho",
+    "hiddenLines_one": "{{count}} linha sem alteração acima",
+    "hiddenLines_other": "{{count}} linhas sem alteração acima",
+    "addNoteOn": "Adicionar nota de revisão na linha {{line}}"
+  },
+  "notes": {
+    "placeholder": "Deixe uma nota para o agente… Aceita Markdown.",
+    "label": "Nota de revisão na linha {{line}}",
+    "onLine": "Linha {{line}}",
+    "add": "Adicionar nota",
+    "send": "Enviar ao agente",
+    "sendTo": "Enviar para {{name}}",
+    "sentTo": "Enviada para {{name}}"
+  },
+  "commit": {
+    "message": "Mensagem do commit",
+    "placeholder": "Mensagem (commit em {{branch}})",
+    "generate": "Gerar",
+    "fallbackMessage": "Atualiza {{files}}",
+    "stageAll": "Preparar todos os arquivos",
+    "commit_one": "Commitar {{count}} arquivo",
+    "commit_other": "Commitar {{count}} arquivos",
+    "push_one": "Enviar {{count}} commit",
+    "push_other": "Enviar {{count}} commits",
+    "createPr": "Criar pull request",
+    "viewPr": "Ver pull request #{{number}}",
+    "clean": "Nada para commitar",
+    "more": "Mais ações de commit",
+    "commitPush": "Commitar e enviar",
+    "commitPushHint": "Commita os arquivos preparados e envia",
+    "amend": "Corrigir último commit",
+    "amendHint": "Junta os arquivos preparados ao último commit",
+    "stash": "Guardar alterações (stash)",
+    "stashHint": "Deixa todas as alterações de lado para depois",
+    "committed_one": "{{count}} arquivo commitado",
+    "committed_other": "{{count}} arquivos commitados",
+    "pushed": "Enviado para origin/{{branch}}",
+    "prCreated": "Pull request #{{number}} aberto",
+    "amended": "{{sha}} corrigido",
+    "stashed_one": "{{count}} alteração guardada",
+    "stashed_other": "{{count}} alterações guardadas",
+    "recent": "Commits recentes"
+  },
+  "panel": {
+    "worktree": "Worktree",
+    "status": "Status",
+    "branch": "Branch",
+    "base": "Base",
+    "path": "Caminho",
+    "sessions_one": "{{count}} sessão",
+    "sessions_other": "{{count}} sessões",
+    "noSessions": "Nenhum agente trabalhando aqui.",
+    "pullRequest": "Pull request",
+    "noPullRequest": "Esta branch ainda não tem pull request.",
+    "repository": "Repositório",
+    "host": "Host",
+    "defaultBranch": "Branch padrão",
+    "recentRuns": "Execuções recentes",
+    "justOpened": "recém-aberto"
+  },
+  "pullState": {
+    "open": "Aberto",
+    "draft": "Rascunho",
+    "merged": "Mesclado",
+    "closed": "Fechado"
+  },
+  "reviewDecision": {
+    "approved": "Aprovado",
+    "changes-requested": "Alterações solicitadas",
+    "review-required": "Revisão pendente"
+  },
+  "reviewerState": {
+    "approved": "Aprovou",
+    "changes-requested": "Pediu alterações",
+    "pending": "Revisão pendente",
+    "commented": "Comentou"
+  },
+  "pulls": {
+    "filter": "Filtrar por estado",
+    "search": "Filtrar pull requests",
+    "openedBy": "por {{name}}",
+    "empty": "Nenhum pull request ({{state}})",
+    "emptyHint": "Os pull requests que seus agentes abrirem chegam aqui para revisão.",
+    "back": "Pull requests",
+    "wantsToMerge": "quer mesclar",
+    "merged": "mesclou",
+    "commits_one": "{{count}} commit",
+    "commits_other": "{{count}} commits",
+    "filesCount_one": "{{count}} arquivo",
+    "filesCount_other": "{{count}} arquivos",
+    "sections": "Seções do pull request",
+    "tab": {
+      "conversation": "Conversa",
+      "files": "Arquivos alterados",
+      "checks": "Verificações"
+    },
+    "files": "Arquivos alterados",
+    "noFiles": "Nenhum arquivo neste pull request.",
+    "mergedEvent": "Mesclado em {{branch}}",
+    "notFound": "Pull request #{{number}} não encontrado",
+    "notFoundHint": "Talvez ele seja de outro repositório."
+  },
+  "review": {
+    "agent": "agente",
+    "resolved": "Resolvido",
+    "resolve": "Resolver",
+    "unresolve": "Reabrir",
+    "show": "Mostrar",
+    "reply": "Responder",
+    "replyPlaceholder": "Responder…",
+    "commentLabel": "Adicionar comentário",
+    "commentPlaceholder": "Escreva um comentário, ou aprove e peça alterações pelo menu…",
+    "markdownHint": "Aceita Markdown",
+    "moreActions": "Ações de revisão",
+    "action": {
+      "comment": "Comentar",
+      "approve": "Aprovar",
+      "request-changes": "Pedir alterações"
+    },
+    "actionHint": {
+      "comment": "Feedback geral, sem veredito",
+      "approve": "Pode mesclar",
+      "request-changes": "Precisa ser resolvido antes de mesclar"
+    },
+    "event": {
+      "approved": "aprovou as alterações",
+      "changes-requested": "pediu alterações",
+      "commented": "comentou"
+    },
+    "submitted": {
+      "approve": "Você aprovou este pull request",
+      "request-changes": "Você pediu alterações",
+      "comment": "Comentário adicionado"
+    },
+    "defaultApprove": "Tudo certo por aqui.",
+    "defaultChanges": "Por favor, resolva os comentários acima.",
+    "askJuno": "Pedir revisão à Juno",
+    "askJunoHint": "A Juno revisa pull requests atrás de bugs, mudanças arriscadas e testes faltando.",
+    "askedJuno": "A Juno está revisando este pull request"
+  },
+  "checks": {
+    "summary": "{{passed}} passaram · {{failed}} falharam · {{running}} rodando",
+    "rerun": "Rodar de novo",
+    "rerunFailed": "Rodar de novo as que falharam",
+    "fixWithRune": "Corrigir com o Rune",
+    "fixing": "O Rune está investigando {{name}}",
+    "openChat": "Abrir conversa",
+    "noLog": "Sem saída de log."
+  },
+  "sidebar": {
+    "reviewers": "Revisores",
+    "noReviewers": "Nenhum revisor ainda.",
+    "labels": "Etiquetas",
+    "linked": "Itens vinculados",
+    "noLinked": "Nada vinculado.",
+    "task": "Tarefa",
+    "issueOpen": "Issue aberta",
+    "issueClosed": "Issue fechada"
+  },
+  "merge": {
+    "title": {
+      "merged": "Mesclado",
+      "closed": "Fechado sem mesclar",
+      "changes-requested": "Alterações solicitadas",
+      "failing_one": "{{count}} verificação falhando",
+      "failing_other": "{{count}} verificações falhando",
+      "pending": "Aguardando verificações ou revisão",
+      "ready": "Pronto para mesclar"
+    },
+    "description": {
+      "closed": "Este pull request foi fechado.",
+      "changes-requested": "Um revisor pediu alterações. Resolva antes de mesclar.",
+      "failing": "Corrija as verificações que falharam ou rode de novo antes de mesclar.",
+      "pending": "A mesclagem libera quando as verificações terminarem e um revisor aprovar.",
+      "ready": "Aprovado, verificações ok e sem conflitos com {{branch}}."
+    },
+    "mergedInto": "Em {{branch}} com {{method}}",
+    "method": {
+      "squash": "squash",
+      "merge": "commit de merge",
+      "rebase": "rebase"
+    },
+    "methodHint": {
+      "squash": "Um único commit na branch base",
+      "merge": "Mantém todos os commits e cria um commit de merge",
+      "rebase": "Reaplica cada commit na branch base"
+    },
+    "action": {
+      "squash": "Squash e mesclar",
+      "merge": "Mesclar",
+      "rebase": "Rebase e mesclar"
+    },
+    "methodLabel": "Forma de mesclar",
+    "whenReady": "Mesclar quando estiver pronto",
+    "checksFailing_one": "{{count}} de {{total}} verificações falhando",
+    "checksFailing_other": "{{count}} de {{total}} verificações falhando",
+    "checksRunning_one": "{{count}} de {{total}} verificações ainda rodando",
+    "checksRunning_other": "{{count}} de {{total}} verificações ainda rodando",
+    "checksPassed_one": "{{count}} verificação passou",
+    "checksPassed_other": "As {{count}} verificações passaram",
+    "done": "#{{number}} mesclado",
+    "deleteBranch": "Excluir branch",
+    "branchDeleted": "{{branch}} excluída"
+  },
+  "issues": {
+    "filter": "Filtrar por estado",
+    "search": "Filtrar issues",
+    "stateValue": {
+      "open": "Abertas",
+      "closed": "Fechadas"
+    },
+    "stateSingular": {
+      "open": "Aberta",
+      "closed": "Fechada"
+    },
+    "source": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "linear": "Linear",
+      "jira": "Jira"
+    },
+    "assignedTo": "Atribuída a {{name}}",
+    "empty": "Nenhuma issue aqui",
+    "emptyHint": "Issues do GitHub, GitLab, Linear e Jira aparecem numa lista só.",
+    "openedBy": "Aberta por {{name}}",
+    "state": "Estado",
+    "comments": "Comentários",
+    "noComments": "Nenhum comentário ainda.",
+    "assignee": "Responsável",
+    "unassigned": "Sem responsável",
+    "assign": "Atribuir a um agente",
+    "assignHint": "Cria uma tarefa e uma worktree",
+    "assigned": "Atribuída a {{name}}",
+    "assignedDetail": "Tarefa criada e worktree {{branch}} pronta.",
+    "viewTask": "Ver tarefa",
+    "openInBrowser": "Abrir no navegador",
+    "openedBrowser": "Aberta no seu navegador"
+  },
+  "pipelines": {
+    "col": {
+      "run": "Execução",
+      "branch": "Branch",
+      "trigger": "Gatilho",
+      "duration": "Duração",
+      "started": "Início"
+    },
+    "trigger": {
+      "push": "Push",
+      "pull-request": "Pull request",
+      "schedule": "Agendado",
+      "manual": "Manual"
+    },
+    "stage": {
+      "build": "Build",
+      "test": "Testes",
+      "deploy": "Deploy"
+    },
+    "empty": "Nenhuma execução ainda",
+    "emptyHint": "As execuções aparecem aqui quando o CI começa neste repositório.",
+    "back": "Pipelines",
+    "started": "Iniciada",
+    "graph": "Etapas do pipeline",
+    "rerunFailed": "Rodar de novo as falhas",
+    "rerunJob": "Rodar job de novo",
+    "cancel": "Cancelar",
+    "explain": "Explicar a falha",
+    "explanation": "explica a falha",
+    "explaining": "{{name}} está lendo os logs",
+    "following": "Acompanhando o log",
+    "waiting": "Aguardando um runner…",
+    "logOf": "Log de {{name}}",
+    "notFound": "Execução não encontrada",
+    "notFoundHint": "Execuções antigas são removidas após 30 dias."
+  },
+  "terminal": {
+    "sessions": "Sessões de terminal",
+    "new": "Novo terminal",
+    "split": "Dividir",
+    "clear": "Limpar",
+    "close": "Fechar {{name}}",
+    "empty": "Nenhum terminal. Clique para abrir um."
+  }
+}

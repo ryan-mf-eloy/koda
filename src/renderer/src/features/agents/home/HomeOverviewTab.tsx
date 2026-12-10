@@ -1,0 +1,102 @@
+import { CalendarClock, ListChecks } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import type { Agent, Task } from '@/domain';
+import { BrandIcon, brandLabel } from '@/design-system/brands';
+import { EmptyState, Tooltip } from '@/design-system/primitives';
+import { AgentIdentityHeader } from '../common/AgentIdentityHeader';
+import { groupTasks, taskGroups } from '../lib/tasks';
+import { formatFromNow } from '../lib/time';
+import { HomeTaskGroup } from './HomeTaskGroup';
+import { PanelSection } from './PanelSection';
+
+export interface HomeOverviewTabProps {
+  agent: Agent;
+  tasks: Task[];
+}
+
+export function HomeOverviewTab({ agent, tasks }: HomeOverviewTabProps) {
+  const { t, i18n } = useTranslation('agents');
+  const groups = groupTasks(tasks, agent.id);
+  const routines = agent.routines.filter((routine) => routine.enabled);
+  const tools = agent.tools.filter((tool) => tool.access !== 'off');
+
+  return (
+    <div className="flex flex-col gap-5">
+      <AgentIdentityHeader agent={agent} />
+
+      <PanelSection title={t('home.work')}>
+        {tasks.length === 0 ? (
+          <EmptyState
+            size="sm"
+            className="rounded-lg border border-dashed border-line py-5"
+            icon={<ListChecks strokeWidth={1.75} className="size-5" />}
+            title={t('home.noTasks')}
+            description={t('home.noTasksHint', { name: agent.name })}
+          />
+        ) : (
+          <div className="flex flex-col gap-3">
+            {taskGroups.map((group) => (
+              <HomeTaskGroup
+                key={group}
+                group={group}
+                tasks={groups[group]}
+                limit={group === 'closed' ? 0 : 5}
+              />
+            ))}
+          </div>
+        )}
+      </PanelSection>
+
+      <PanelSection
+        title={t('home.routines')}
+        count={routines.length}
+        action={
+          <Link
+            to={`/agents/${agent.id}?section=routines`}
+            className="text-xs text-fg-muted hover:text-fg"
+          >
+            {t('common:actions.viewAll')}
+          </Link>
+        }
+      >
+        {routines.length === 0 ? (
+          <p className="px-2 text-xs text-fg-muted">{t('home.noRoutines')}</p>
+        ) : (
+          <ul className="flex flex-col">
+            {routines.map((routine) => (
+              <li key={routine.id} className="flex h-row items-center gap-2 px-2 text-sm">
+                <CalendarClock strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
+                <span className="min-w-0 flex-1 truncate" title={routine.name}>
+                  {routine.name}
+                </span>
+                <span className="shrink-0 text-xs text-fg-muted tabular">
+                  {routine.nextRunAt
+                    ? formatFromNow(routine.nextRunAt, i18n.language)
+                    : routine.trigger.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </PanelSection>
+
+      <PanelSection title={t('home.tools')} count={tools.length}>
+        <div className="flex flex-wrap gap-1.5 px-2">
+          {tools.map((tool) => (
+            <Tooltip key={tool.integrationId} content={brandLabel(tool.integrationId)}>
+              <span
+                role="img"
+                aria-label={brandLabel(tool.integrationId)}
+                className="flex size-8 items-center justify-center rounded-md border border-line bg-surface text-fg-secondary"
+              >
+                <BrandIcon brand={tool.integrationId} size={16} />
+              </span>
+            </Tooltip>
+          ))}
+          {tools.length === 0 ? <p className="text-xs text-fg-muted">{t('home.noTools')}</p> : null}
+        </div>
+      </PanelSection>
+    </div>
+  );
+}

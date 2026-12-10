@@ -1,0 +1,26 @@
+import { BarChart3, Bot, Inbox, ListChecks, Workflow, type LucideIcon } from 'lucide-react';
+import { useSidebarContext } from './sidebar-context';
+
+export interface Destination {
+  id: 'inbox' | 'tasks' | 'automations' | 'agents' | 'reports';
+  path: string;
+  icon: LucideIcon;
+  count?: number;
+  /** Amber counts are things waiting on the user. */
+  tone?: 'default' | 'warning';
+}
+
+/** The five fixed destinations with their live counts. */
+export function useDestinations(): Destination[] {
+  const { inbox, tasks } = useSidebarContext();
+  const unread = inbox.filter((item) => !item.read).length;
+  const needsYou = tasks.filter((task) => task.status === 'needs-you').length;
+
+  return [
+    { id: 'inbox', path: '/inbox', icon: Inbox, count: unread },
+    { id: 'tasks', path: '/tasks', icon: ListChecks, count: needsYou, tone: 'warning' },
+    { id: 'automations', path: '/automations', icon: Workflow },
+    { id: 'agents', path: '/agents', icon: Bot },
+    { id: 'reports', path: '/reports', icon: BarChart3 },
+  ];
+}

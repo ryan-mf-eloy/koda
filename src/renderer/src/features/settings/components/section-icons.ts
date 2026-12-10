@@ -1,0 +1,27 @@
+import {
+  Bell,
+  Blocks,
+  Cpu,
+  GitBranch,
+  Info,
+  Keyboard,
+  Languages,
+  Palette,
+  Settings2,
+  ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react';
+import type { SettingsSectionId } from '../lib/settings-index';
+
+export const sectionIcons: Record<SettingsSectionId, LucideIcon> = {
+  general: Settings2,
+  appearance: Palette,
+  language: Languages,
+  notifications: Bell,
+  shortcuts: Keyboard,
+  providers: Cpu,
+  integrations: Blocks,
+  git: GitBranch,
+  privacy: ShieldCheck,
+  about: Info,
+};

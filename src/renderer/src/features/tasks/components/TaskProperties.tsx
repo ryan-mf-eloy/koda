@@ -1,0 +1,146 @@
+import { ArrowUpRight } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
+import type { Agent, Task } from '@/domain';
+import { Combobox, IconButton, Input, Select, TagInput } from '@/design-system/primitives';
+import { cn } from '@/shared/lib/cn';
+import { UNASSIGNED } from '../lib/filters';
+import { allStatuses, priorities } from '../lib/meta';
+import { useTasksStore } from '../store/tasks-store';
+import { AssigneeAvatar } from './AssigneeAvatar';
+import { PriorityIcon } from './PriorityIcon';
+import { TaskStatusGlyph } from './TaskStatusGlyph';
+
+export interface TaskPropertiesProps {
+  task: Task;
+  agents: Agent[];
+}
+
+function Row({
+  label,
+  htmlFor,
+  children,
+  className,
+}: {
+  label: string;
+  htmlFor: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <>
+      <label htmlFor={htmlFor} className="flex h-control-md items-center text-xs text-fg-muted">
+        {label}
+      </label>
+      <div className={cn('min-w-0', className)}>{children}</div>
+    </>
+  );
+}
+
+const toDateInput = (iso?: string) => (iso ? iso.slice(0, 10) : '');
+
+/** Status, assignee, priority, labels and due date — every one editable in place. */
+export function TaskProperties({ task, agents }: TaskPropertiesProps) {
+  const { t } = useTranslation('tasks');
+  const update = useTasksStore((state) => state.update);
+  const id = (field: string) => `task-${task.id}-${field}`;
+  const navigate = useNavigate();
+  const assignee = agents.find((agent) => agent.id === task.assigneeAgentId);
+
+  return (
+    <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+      <Row label={t('fields.status')} htmlFor={id('status')}>
+        <Select
+          id={id('status')}
+          size="sm"
+          value={task.status}
+          onValueChange={(status) => update(task.id, { status })}
+          options={allStatuses.map((status) => ({
+            value: status,
+            label: t(`status.${status}`),
+            icon: <TaskStatusGlyph status={status} />,
+          }))}
+          className="w-full max-w-60"
+        />
+      </Row>
+      <Row
+        label={t('fields.assignee')}
+        htmlFor={id('assignee')}
+        className="flex items-center gap-1"
+      >
+        <Combobox
+          id={id('assignee')}
+          size="sm"
+          value={task.assigneeAgentId ?? UNASSIGNED}
+          onValueChange={(value) =>
+            update(task.id, { assigneeAgentId: value === UNASSIGNED ? undefined : value })
+          }
+          searchPlaceholder={t('fields.searchAgents')}
+          options={[
+            ...agents.map((agent) => ({
+              value: agent.id,
+              label: agent.name,
+              description: agent.role,
+              icon: <AssigneeAvatar agent={agent} size="xs" tooltip={false} />,
+            })),
+            {
+              value: UNASSIGNED,
+              label: t('unassigned'),
+              icon: <AssigneeAvatar agent={undefined} size="xs" tooltip={false} />,
+            },
+          ]}
+          className="w-full max-w-60"
+        />
+        {assignee ? (
+          <IconButton
+            size="sm"
+            label={t('fields.openAgent', { name: assignee.name })}
+            onClick={() => navigate(`/agents/${assignee.id}`)}
+          >
+            <ArrowUpRight strokeWidth={1.75} />
+          </IconButton>
+        ) : null}
+      </Row>
+      <Row label={t('fields.priority')} htmlFor={id('priority')}>
+        <Select
+          id={id('priority')}
+          size="sm"
+          value={task.priority}
+          onValueChange={(priority) => update(task.id, { priority })}
+          options={priorities.map((priority) => ({
+            value: priority,
+            label: t(`priority.${priority}`),
+            icon: <PriorityIcon priority={priority} />,
+          }))}
+          className="w-full max-w-60"
+        />
+      </Row>
+      <Row label={t('fields.labels')} htmlFor={id('labels')}>
+        <TagInput
+          id={id('labels')}
+          value={task.labels}
+          onValueChange={(labels) => update(task.id, { labels })}
+          placeholder={t('fields.addLabel')}
+          removeLabel={(label) => t('filters.remove', { value: label })}
+        />
+      </Row>
+      <Row label={t('fields.due')} htmlFor={id('due')}>
+        <Input
+          id={id('due')}
+          type="date"
+          size="sm"
+          value={toDateInput(task.dueAt)}
+          onChange={(event) =>
+            update(task.id, {
+              dueAt: event.target.value
+                ? new Date(`${event.target.value}T18:00:00`).toISOString()
+                : undefined,
+            })
+          }
+          containerClassName="w-full max-w-60"
+        />
+      </Row>
+    </div>
+  );
+}

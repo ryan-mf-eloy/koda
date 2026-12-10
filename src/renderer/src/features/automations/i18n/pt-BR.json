@@ -1,0 +1,240 @@
+{
+  "title": "Automações",
+  "newButton": "Nova automação",
+  "tabs": {
+    "label": "Filtrar automações",
+    "all": "Todas",
+    "scheduled": "Agendadas",
+    "event": "Por evento",
+    "paused": "Pausadas"
+  },
+  "stats": {
+    "active": "Ativas",
+    "activeHint": "de {{total}}",
+    "runsWeek": "Execuções na semana",
+    "successRate": "Taxa de sucesso",
+    "successHint": "últimos 7 dias",
+    "noData": "—"
+  },
+  "upcoming": {
+    "title": "Próximas",
+    "none": "Nada agendado. Ative uma automação agendada para ver as próximas execuções aqui.",
+    "now": "Agora"
+  },
+  "sentence": {
+    "hourly": "Executa a cada hora, no minuto {{minute}}",
+    "daily": "Executa todo dia às {{time}} ({{zone}})",
+    "weekdays": "Executa em dias úteis às {{time}} ({{zone}})",
+    "weekly": "Executa toda {{day}} às {{time}} ({{zone}})",
+    "custom": "Executa {{days}} às {{time}} ({{zone}})",
+    "noDays": "Escolha pelo menos um dia"
+  },
+  "chip": {
+    "hourly": "De hora em hora, :{{minute}}",
+    "daily": "Diário {{time}}",
+    "weekdays": "Dias úteis {{time}}",
+    "weekly": "{{day}} {{time}}",
+    "custom": "{{days}} {{time}}",
+    "webhook": "Webhook de entrada"
+  },
+  "nextRun": {
+    "in": "em {{value}}",
+    "now": "agora",
+    "none": "—",
+    "onEvent": "Por evento",
+    "paused": "Pausada"
+  },
+  "run": {
+    "success": "Concluída",
+    "failed": "Falhou",
+    "running": "Executando",
+    "skipped": "Pulada",
+    "never": "Nunca executou"
+  },
+  "row": {
+    "lastRun": "Última execução",
+    "nextRun": "Próxima execução",
+    "history": "Últimas {{count}} execuções: {{success}} com sucesso, {{failed}} com falha",
+    "enable": "Ativar {{name}}",
+    "menu": "Ações de {{name}}"
+  },
+  "menu": {
+    "runNow": "Executar agora",
+    "edit": "Editar",
+    "duplicate": "Duplicar",
+    "delete": "Excluir"
+  },
+  "confirmDelete": {
+    "title": "Excluir “{{name}}”?",
+    "description": "Ela para de executar e o histórico é apagado. Não dá para desfazer.",
+    "confirm": "Excluir automação"
+  },
+  "toast": {
+    "runStarted": "{{name}} está executando",
+    "saved": "Alterações salvas",
+    "created": "{{name}} criada",
+    "duplicated": "Duplicada como “{{name}}”",
+    "deleted": "{{name}} excluída",
+    "enabled": "{{name}} ativada",
+    "paused": "{{name}} pausada",
+    "copied": "Copiado para a área de transferência",
+    "copyName": "{{name}} (cópia)"
+  },
+  "trigger": {
+    "label": "Tipo de gatilho",
+    "schedule": "Agenda",
+    "event": "Evento",
+    "webhook": "Webhook"
+  },
+  "presets": {
+    "hourly": "A cada hora",
+    "daily": "Diário",
+    "weekdays": "Dias úteis",
+    "weekly": "Semanal",
+    "custom": "Personalizado"
+  },
+  "form": {
+    "when": "Quando",
+    "who": "Quem",
+    "what": "O quê",
+    "where": "Onde",
+    "advanced": "Avançado",
+    "name": "Nome",
+    "description": "Descrição",
+    "descriptionPlaceholder": "Uma linha sobre o que ela faz",
+    "preset": "Repetir",
+    "time": "Horário",
+    "minute": "No minuto",
+    "days": "Dias",
+    "timezone": "Fuso horário",
+    "integration": "Integração",
+    "event": "Evento",
+    "filter": "Filtro",
+    "filterPlaceholder": "ex.: label:bug branch:main",
+    "filterHint": "Só executa quando o evento bate com o filtro.",
+    "url": "URL do webhook",
+    "secret": "Segredo de assinatura",
+    "reveal": "Mostrar segredo",
+    "hide": "Ocultar segredo",
+    "copy": "Copiar",
+    "webhookHint": "Envie um POST com JSON para esta URL. O corpo fica disponível no prompt como {{payload}}.",
+    "agentHint": "O agente que executa, com o próprio modelo, memória e ferramentas.",
+    "prompt": "Instruções",
+    "promptPlaceholder": "O que o agente deve fazer a cada execução?",
+    "variables": "Inserir variável",
+    "conversation": "Uma conversa",
+    "inbox": "Caixa de entrada",
+    "none": "Lugar nenhum (silenciosa)",
+    "conversationLabel": "Conversa",
+    "noneHint": "Executa em silêncio. Os resultados ficam no histórico.",
+    "inboxHint": "Cada resultado chega na sua caixa de entrada.",
+    "model": "Modelo",
+    "modelDefault": "Modelo do agente",
+    "maxRun": "Tempo máximo",
+    "minutes": "{{count}} min",
+    "skip": "Pular se nada mudou",
+    "skipHint": "Não entrega resultado quando não há novidade desde a última execução.",
+    "unsaved": "Alterações não salvas",
+    "save": "Salvar alterações"
+  },
+  "detail": {
+    "back": "Automações",
+    "runs": "Execuções",
+    "notFound": "Automação não encontrada",
+    "notFoundHint": "Talvez tenha sido excluída.",
+    "openConversation": "Abrir conversa",
+    "openInbox": "Abrir caixa de entrada",
+    "noRuns": "Nenhuma execução ainda",
+    "noRunsHint": "Use Executar agora para testar.",
+    "tokens": "{{value}} tokens",
+    "started": "Começou {{time}}"
+  },
+  "summary": {
+    "successRate": "Sucesso",
+    "avgDuration": "Duração média",
+    "avgCost": "Custo médio"
+  },
+  "events": {
+    "github": {
+      "issues_opened": "Nova issue no GitHub",
+      "pull_request_opened": "Pull request aberto",
+      "pull_request_review_requested": "Revisão solicitada",
+      "workflow_run_failed": "CI falha na main",
+      "release_published": "Release publicada"
+    },
+    "linear": {
+      "issue_created": "Nova issue no Linear",
+      "issue_status_changed": "Issue do Linear muda de status"
+    },
+    "slack": {
+      "app_mention": "Koda mencionado no Slack",
+      "message_channels": "Nova mensagem em um canal"
+    },
+    "sentry": {
+      "issue_created": "Novo erro no Sentry",
+      "issue_regressed": "Erro do Sentry voltou"
+    },
+    "gmail": {
+      "message_received": "Novo e-mail"
+    },
+    "stripe": {
+      "invoice_payment_failed": "Pagamento falhou",
+      "customer_subscription_deleted": "Assinatura cancelada"
+    }
+  },
+  "templates": {
+    "title": "Comece por um modelo",
+    "hint": "Escolha um e ajuste, ou comece do zero.",
+    "digest": {
+      "name": "Resumo da manhã",
+      "description": "O que mudou durante a noite e o que precisa de você hoje.",
+      "prompt": "Resuma o que mudou desde {{last_run}} nas minhas conversas, pull requests e tarefas. Comece pelo que precisa de mim hoje."
+    },
+    "triage": {
+      "name": "Triagem de issues",
+      "description": "Etiquete, encontre duplicadas e encaminhe cada issue nova.",
+      "prompt": "Uma issue nova foi aberta: {{event.title}}. Adicione etiquetas, vincule duplicadas e sugira um responsável."
+    },
+    "report": {
+      "name": "Relatório semanal",
+      "description": "Uso, custo e destaques toda segunda.",
+      "prompt": "Escreva o relatório semanal de {{date}}: tokens e custo por agente, destaques e uma nota de tendência."
+    },
+    "ci": {
+      "name": "Vigiar a CI",
+      "description": "Achar a causa quando um pipeline falha na main.",
+      "prompt": "O pipeline {{event.title}} falhou. Leia os logs, decida se é instável ou real e abra uma tarefa com as evidências."
+    },
+    "deps": {
+      "name": "Atualizar dependências",
+      "description": "Juntar atualizações seguras em um único pull request.",
+      "prompt": "Procure dependências desatualizadas, junte as atualizações patch e minor em um pull request e rode os testes."
+    },
+    "blank": {
+      "name": "Em branco",
+      "description": "Comece com o formulário vazio."
+    }
+  },
+  "newDialog": {
+    "title": "Nova automação",
+    "back": "Modelos",
+    "create": "Criar automação",
+    "untitled": "Automação sem nome"
+  },
+  "empty": {
+    "title": "Nada automatizado ainda",
+    "hint": "Comece por um modelo — dá para mudar tudo depois.",
+    "tab": "Nada por aqui"
+  },
+  "panel": {
+    "thisWeek": "Esta semana",
+    "tokens": "Tokens",
+    "cost": "Custo",
+    "failures": "Falhas recentes",
+    "noFailures": "Nenhuma falha nos últimos 7 dias."
+  },
+  "commands": {
+    "go": "Ir para Automações",
+    "new": "Nova automação"
+  }
+}
