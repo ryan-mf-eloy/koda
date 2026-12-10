@@ -64,7 +64,9 @@ export function UsageOverflow({ providers, measure }: UsageOverflowProps) {
         ))}
       </span>
       <span className="tabular">+{providers.length}</span>
-      {measure ? null : <Hidden space="before">{t('usage.moreSuffix', { count: providers.length })}</Hidden>}
+      {measure ? null : (
+        <Hidden space="before">{t('usage.moreSuffix', { count: providers.length })}</Hidden>
+      )}
     </StatusItem>
   );
 }

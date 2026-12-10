@@ -14,7 +14,12 @@ describe('status bar item names', () => {
   it('names count items from the visible number', () => {
     render(
       <>
-        <PortsItem ports={[{ port: 5173, label: 'web' }, { port: 9229, label: 'debug' }]} />
+        <PortsItem
+          ports={[
+            { port: 5173, label: 'web' },
+            { port: 9229, label: 'debug' },
+          ]}
+        />
         <TerminalsItem count={3} terminals={[]} />
       </>,
     );

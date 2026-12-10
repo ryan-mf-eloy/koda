@@ -13,7 +13,7 @@ test.describe('shell', () => {
     await page.goto('/#/tasks');
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     // Collapsed, the sidebar becomes an icon rail without the conversation sections.
-    const sections = sidebar.getByRole('region', { name: 'Launch' });
+    const sections = sidebar.getByRole('group', { name: 'Launch' });
     await expect(sections).toBeVisible();
 
     const toggle = page.getByRole('banner').getByRole('button', { name: 'Toggle sidebar' });
@@ -22,7 +22,7 @@ test.describe('shell', () => {
     await toggle.click();
     await expect(sections).toBeVisible();
 
-    const launch = sidebar.getByRole('region', { name: 'Launch' });
+    const launch = sidebar.getByRole('group', { name: 'Launch' });
     const section = launch.getByRole('button', { name: 'Toggle Launch' });
     await expect(section).toHaveAttribute('aria-expanded', 'true');
     await expect(launch.getByRole('button', { name: /^Nova / })).toBeVisible();

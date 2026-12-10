@@ -23,7 +23,8 @@ export function useLiveStatus(providers: Provider[], status?: StatusSnapshot): L
     () => providers.flatMap((p) => p.usage.map((w) => windowKey(p.id, w.id))),
     [providers],
   );
-  const active = liveUpdatesEnabled() && !reduced && status !== undefined && (status.runningAgents ?? 0) > 0;
+  const active =
+    liveUpdatesEnabled() && !reduced && status !== undefined && (status.runningAgents ?? 0) > 0;
 
   useEffect(() => {
     if (!active) return;

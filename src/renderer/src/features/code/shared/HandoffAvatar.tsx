@@ -11,6 +11,7 @@ export interface HandoffAvatarProps {
  * button reads as a person to talk to rather than an AI action.
  */
 export function HandoffAvatar({ agent, size = 16 }: HandoffAvatarProps) {
-  if (!agent) return <span aria-hidden className="shrink-0" style={{ width: size, height: size }} />;
+  if (!agent)
+    return <span aria-hidden className="shrink-0" style={{ width: size, height: size }} />;
   return <AgentAvatar agent={agent} size={size} label={null} showStatus={false} animated={false} />;
 }

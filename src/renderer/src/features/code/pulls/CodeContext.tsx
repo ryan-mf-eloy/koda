@@ -37,7 +37,7 @@ export function CodeContext({ file, line, cacheKey }: CodeContextProps) {
       aria-label={t('review.codeAt', { path: file.path, line })}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- long lines scroll sideways; keyboard users must reach them
       tabIndex={0}
-      className="overflow-x-auto border-b border-line bg-canvas outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className="overflow-x-auto border-b border-line bg-canvas outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       {rows.map(({ hunk, index, line: row }) => (
         <div

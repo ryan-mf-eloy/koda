@@ -62,7 +62,11 @@ export function SyncItem({ initial, measure }: SyncItemProps) {
           </p>
           <p className="mt-1 text-xs text-fg-muted">
             {t('sync.last', {
-              time: formatRelative(new Date(lastSync).toISOString(), new Date(clockNow()), i18n.language),
+              time: formatRelative(
+                new Date(lastSync).toISOString(),
+                new Date(clockNow()),
+                i18n.language,
+              ),
             })}
           </p>
         </PopoverSection>

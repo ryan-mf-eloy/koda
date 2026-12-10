@@ -53,7 +53,9 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
       popover={<UsagePopover provider={provider} />}
     >
       <ProviderIcon brand={provider.brand} size={14} label={null} />
-      {measure ? null : <Hidden space="after">{t('usage.chip', { provider: provider.name })}:</Hidden>}
+      {measure ? null : (
+        <Hidden space="after">{t('usage.chip', { provider: provider.name })}:</Hidden>
+      )}
       {level === 'full' && tightest ? (
         <Meter
           value={tightest.used}
