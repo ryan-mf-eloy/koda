@@ -209,7 +209,7 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
 
 | Name | Input | Output | Principal | Errors |
 | --- | --- | --- | --- | --- |
-| `sessions.send` | `{ conversationId, text ≤ 100,000 chars, uploadIds ≤ 10, replyToId?, bringIn?: agentId[], delivery: 'queue' \| 'steer' }` | `{ messageId, runId, disposition: 'started' \| 'queued' \| 'steered' \| 'queued_no_steer' }` | remote-allowed | `queue.full`, `conversation.not_found`, `message.empty`, `agent.audience_denied` (L09), `agent.no_model`, `agent.archived` (L10) |
+| `sessions.send` | `{ conversationId, text ≤ 100,000 chars, uploadIds ≤ 10, replyToId?, bringIn?: agentId[], delivery: 'queue' \| 'steer' }` | `{ messageId, runId, disposition: 'started' \| 'queued' \| 'steered' \| 'queued_no_steer' }` | remote-allowed | `queue.full`, `conversation.not_found`, `message.empty`, `agent.audience_denied` (L09), `agent.no_model`, `agent.archived` (L10), `context.message_too_large` (L07) |
 | `runs.stop` | `{ runId }` or `{ conversationId }` (stops the head) | `{ ok }` | remote-allowed | `run.invalid_transition` |
 | `runs.pause` / `runs.resume` | `{ runId }` | `RunView` | remote-allowed | `run.invalid_transition` |
 | `runs.promote` | `{ runId }` (queued) | `RunView` | remote-allowed | `run.invalid_transition` |
@@ -736,7 +736,7 @@ until every unknown step is resolved, then follows the resume policy.
     automatic resume under policy `safe`.
 19. Orphan child processes from a killed Core are gone after boot; a live process whose pid matches
     but whose start time differs is not signalled.
-20. `step.started` with its idempotency key is durable before the tool's first side effect (fault
+20. `tool.started` and the `steps` row (key = `step_id`) are durable before the tool's first side effect (fault
     injection between commit and execution).
 21. Rewind with `restore` returns the worktree to the checkpoint tree, leaves HEAD, branches, index
     and stash unchanged, and leaves ignored files untouched (temporary repo, 64-char SHA repo too).
@@ -771,7 +771,7 @@ until every unknown step is resolved, then follows the resume policy.
    `session.switched` alongside L01's `lagged` and `heartbeat`; the stream cursor is
    `{ sessionId, seq }` rather than a bare number.
 5. **L02** — a durable commit (`synchronous = FULL` on the writer, or `db.durableCommit()`) used for
-   `step.started`; the `projections` table; WITHOUT ROWID for `session_events`.
+   `tool.started` and the `steps` row; the `projections` table; WITHOUT ROWID for `session_events`.
 6. **L04** — per-provider-connection `maxConcurrentRuns` (default 4, CLI 2, range 1–16); usage reset
    time exposed as `hold_until`.
 7. **L05** — runtime capabilities `steer: boolean` and `resume(runtimeRef)`; every spawned child
@@ -794,8 +794,9 @@ until every unknown step is resolved, then follows the resume policy.
 15. **L26** — settings `runs.autoResume` (`off` \| `safe`, default `safe`) and
     `runs.globalLimit` (default 6, range 1–32).
 16. **Contracts (views)** — `Message` adds `status`, `runId`, `branch`, `versionCount`;
-    `ConversationNotice.kind` adds `model-switched`, `fallback`, `compacted`, `cleared`, `rewound`,
-    `forked-from`, `queue-paused`; the `error` block
-    adds `code` and `message: { key, params }`; `Conversation` adds `status`, `muted`, `parentConversationId`, `queueState`; new `RunView` and
-    `SessionView`; `chat.messages` replaced by paged `messages.list`.
+    `ConversationNotice.kind` adds `model-switched`, `fallback`, `compacted`, `truncated`,
+    `cleared`, `rewound`, `forked-from`, `queue-paused`; the `error` block adds `code` and
+    `message: { key, params }`; `Conversation` adds `status`, `muted`, `parentConversationId`,
+    `queueState`; new `RunView`, `SessionView` and `RunLiveFacts`; `chat.messages` is replaced by
+    paged `messages.list`.
 17. **L30** — chat-store and sidebar-store rewiring as listed in §9.

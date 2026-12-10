@@ -299,9 +299,9 @@ Registration (`create_artifact`, write tools, CLI-runtime scan after each run, w
 | `image` | png, jpg, jpeg, gif, webp, avif, svg, heic | plain | `image` | `{ width, height, transparent, hue, src }`: `src` = `display-image` URL; `hue` = dominant hue 0–360 of the rendition (tint while loading); svg rasterised by `sharp` with external references disabled |
 | `chart` | `*.chart.json` (Koda chart spec written by `create_artifact` type `chart`) | plain | `image` | validated `{ title?, labels (≤ 200), series (≤ 12, values numbers) }` → `{ labels, series }` |
 
-Google shortcut files (`.gdoc`, `.gsheet`, `.gslides`) are previewed by exporting through the
-Google Drive connector (L13 §5.1) when an account is connected; otherwise `null` with "Open" (the
-shortcut's URL). Converters run in the ingest worker with a 10 s timeout and a 50 MB input cap;
+Google shortcut files (`.gdoc`, `.gsheet`, `.gslides`) hold only a URL: their content is `null`
+and "Open" opens that URL in the browser (Google Drive has no connector, L13 §5.1).
+Converters run in the ingest worker with a 10 s timeout and a 50 MB input cap;
 over either, the result is `null` and the viewer shows its "can't preview" state with Download.
 Results are cached per `(artifact, version, purpose)`; `thumbnail` returns the trimmed variant (first
 page, first 30 rows × 12 columns, first slide, first 40 lines).

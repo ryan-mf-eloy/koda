@@ -181,7 +181,7 @@ not enforced (permissions are L09's).
 
 Effective skills of an agent = library skills not in `disabledSkills` + its own skills
 (`effectiveSkills`). A skill is **available** when every integration in its `tools` has a grant
-other than `off` for the agent (L10 `agent_tool_grants`) and a connected account (L16); unavailable
+other than `off` for the agent (`integration_grants`, L16) and the agent is on a connected account (L16 §5); unavailable
 skills stay listed in the UI with "Needs <tool>" and are left out of the prompt index.
 
 ### 5.3 Progressive disclosure

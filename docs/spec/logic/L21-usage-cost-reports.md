@@ -495,7 +495,7 @@ UI changes required: the items above, plus `TrendText` handling `null`.
    `estimatedRequests: number`.
 3. `UsageBreakdownRow.trend`: `number | null`.
 4. `ProviderUsageRow.plan`: `monthlyUsd: number | null`, `used: number | null`; add
-   `estimate: true` marker on `costUsd` for subscription rows (`costIsEquivalent: boolean`).
+   `costIsEquivalent: boolean` (true when `costUsd` includes subscription API-equivalent cost).
 5. `UsageReport.budget.monthlyLimitUsd: number | null`; add `basis: 'billable' | 'equivalent'`.
 6. `SessionUsageRow.status`: add `'stopped'`.
 7. `KodaServices.reports.usage` takes `{ range, agentId?, modelId?, projectId? }`; new queries

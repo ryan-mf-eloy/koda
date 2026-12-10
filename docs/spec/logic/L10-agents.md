@@ -73,9 +73,10 @@ Indexes: `ux_agents_name_key` (partial), `ix_agents_state_sort (state, sort_key)
 TEXT NULL, `tainted` INTEGER 0, `created_at` INTEGER. PK (`agent_id`,`version`). The newest 50
 versions are kept; the first version is always kept.
 
-**`agent_tool_grants`** — `agent_id` FK CASCADE, `integration_id` TEXT, `account_id` TEXT NULL (L16;
-NULL = the integration's default account), `access` TEXT (`off`\|`read`\|`write`),
-`requires_approval` INTEGER 1. PK (`agent_id`,`integration_id`). Semantics: L09 §grants.
+**Tool grants** are not stored here: `integration_grants` (L16 §2) holds `access` and `ask_first`
+per (integration, agent) and is the source of `Agent.tools` (`requiresApproval` = `ask_first`).
+L10 writes it through L16's port inside its own transactions (create, update, duplicate, import,
+starter team). What a grant allows is L09's.
 
 **`agent_extra_dirs`** — `agent_id` FK CASCADE, `path` TEXT (absolute, realpath at save), `access`
 (`read`\|`write`), `added_at`. PK (`agent_id`,`path`). Max 20 per agent.
@@ -287,7 +288,7 @@ Order (each step idempotent, resumed at boot while `state = 'deleting'`):
 | 10 | Artifacts | rows and versions deleted; files on disk moved to the OS trash (L14 §5.9) |
 | 11 | Output folder | if it is the default `~/Koda/agents/<slug>` and now contains only empty dirs, moved to the OS trash; a custom folder is left in place |
 | 12 | Cache dir `userData/agents/<id>/` | removed |
-| 13 | Grants, extra dirs, drafts, activity, usage row | CASCADE |
+| 13 | `integration_grants` (L16), account memberships, extra dirs, drafts, activity, usage row | CASCADE / L16 port |
 | 14 | Ledger rows (L21), domain events | kept; they reference the id, resolved through `agent_tombstones` |
 | 15 | Templates saved from the agent | kept (independent copies) |
 | 16 | Agent row | deleted; tombstone written; `agent.deleted` emitted |
@@ -309,7 +310,7 @@ readable.
 | `Agent` field | Source |
 | --- | --- |
 | `id`, `name`, `role`, `description`, `mascot`, `providerId`, `modelId`, `effort`, `instructions` (current version), `memoryEnabled`, `createdAt` | `agents` row (+ instruction version) |
-| `tools` | `agent_tool_grants` |
+| `tools` | `integration_grants` (L16), one entry per catalogue integration the agent has a row for |
 | `permissions` | `perm_*` columns |
 | `memory` | L11 preview: pinned entries then newest, at most 50 (agent and workspace scope) |
 | `knowledge` | L13: all items of the agent (≤ 200) |
@@ -557,3 +558,5 @@ returns `agent.no_model`.
   `Agent` gains `fallbackModelId`, `temperature: number | null`, `maxOutputTokens`, `autoCompact`,
   `knowledgeAutoInject`, `limits`, `modelStatus`, `rev`, `counts`; `AgentStats.costPartial`.
 - L03: denylist of paths used by §5.5; main-process open/save dialogs for export and import.
+- L16: a port to write `integration_grants` rows inside L10 transactions (create, update,
+  duplicate, import, starter team) with the same consistency rules as `grantAgent`/`syncAccess`.

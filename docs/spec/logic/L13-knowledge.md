@@ -3,7 +3,7 @@
 ## 1. Purpose and scope
 
 Knowledge is reference material attached to one agent and indexed for retrieval: uploaded files,
-web links, local folders, git repositories and connected sources (Google Drive, Notion, …). This
+web links, local folders, git repositories and connected sources (GitHub, Notion, Confluence). This
 document owns: source kinds and the decision per `KnowledgeSourceBrand`, the ingestion pipeline
 (everything → Markdown, structure-aware chunking, embeddings in a worker, progress and statuses),
 incremental re-index by content hash, the daily sync, the `knowledge_search` tool and optional
@@ -42,7 +42,7 @@ of `ContextUsage`, the storage `knowledge` category.
 | `warning_codes` | TEXT JSON | yes | | e.g. `["knowledge.no_text_layer"]` |
 | `skipped_count` | INTEGER | no | 0 | unsupported or oversized documents skipped |
 | `etag` / `last_modified` | TEXT | yes | | links |
-| `sync_cursor` | TEXT | yes | | connector change token / repo HEAD |
+| `sync_cursor` | TEXT | yes | | repo HEAD commit |
 | `last_synced_at` / `next_sync_at` | INTEGER | yes | | |
 | `added_at` / `updated_at` | INTEGER | no | | |
 
@@ -83,7 +83,7 @@ One open job per item (`UNIQUE(item_id) WHERE state IN ('ready','leased')`).
 | `knowledge.get` | `{ id }` | `KnowledgeItem & { docs: page, warnings, skipped, lastSyncedAt, nextSyncAt }` | remote-allowed | `knowledge.not_found` |
 | `knowledge.docs` | `{ id, cursor?, limit≤200 }` | page of `{ title, externalId, status, skipReason, sizeBytes }` | remote-allowed | — |
 | `knowledge.sourceBrowse` | `{ brand, accountId, parentId? }` | `{ entries: { externalId, name, kind: 'folder'\|'page'\|'repo'\|'file', itemCount? }[] }` | local-only | `integration.not_connected`, `knowledge.source_hidden` |
-| `knowledge.sources` | `{}` | `{ brand, mode: 'native'\|'hidden', connected: boolean, accountIds }[]` | remote-allowed | — |
+| `knowledge.sources` | `{}` | `{ brand, mode: 'native'\|'mcp'\|'hidden', connected: boolean, accountIds }[]` | remote-allowed | — |
 | `knowledge.chunk` | `{ itemId, chunk: number }` | `{ title, headingPath, text, url? }` (for citation preview) | remote-allowed | `knowledge.not_found` |
 
 ### 3.2 Commands
@@ -148,22 +148,27 @@ limits) fail immediately.
 
 | Brand | Decision | Mechanism | Reason |
 | --- | --- | --- | --- |
-| `github` | native | git over HTTPS with the L16 GitHub account (or a local clone), file tree at a ref | GitHub is already a native connector; git gives exact diffs for re-index |
-| `notion` | native | Notion REST API (`search`, `blocks.children`) with the L16 Notion account | deterministic enumeration and `last_edited_time` per page |
-| `confluence` | native | Confluence Cloud REST v2 (`pages`, `body-format=storage`) with an Atlassian API token (L16) | API token auth needs no OAuth app |
-| `google-drive` | native | Drive API v3 (`files.list`, `files.export` to Markdown/CSV/text, `changes` token) with the L16 Google account | needed for bulk enumeration; available only when L16 has a working Google auth path (bring-your-own OAuth client) — otherwise `hidden` |
-| `dropbox` | native | Dropbox API v2 (`list_folder` + cursor, `download`) with the L16 Dropbox account (PKCE public client) | cursor-based change listing |
-| `onedrive` | hidden | — | Microsoft Graph needs an app registration and, in work tenants, admin consent; no reliable no-backend path in M4–M5 |
+| `github` | native | git over HTTPS with the L16 GitHub account (or a local clone), file tree at a ref | GitHub is a native connector (L16, L20); git gives exact diffs for re-index |
+| `notion` | via MCP | the L16 Notion account's remote MCP connection (L15): the vendor's search tool to browse, its fetch tool per picked page and its child pages | L16 connects Notion only through its MCP server; picked page ids make enumeration deterministic |
+| `confluence` | via MCP | the L16 Confluence account's Atlassian MCP connection: CQL search to browse, page fetch per picked page and its descendants | same as Notion |
+| `google-drive` | hidden | — | L16 cuts Google Drive (restricted scopes need verification and a yearly assessment for a shipped client) |
+| `dropbox` | hidden | — | no vendor MCP and no native connector in M4–M5 (L16) |
+| `onedrive` | hidden | — | Microsoft Graph needs an app registration and, in work tenants, admin consent; no no-backend path |
 | `sharepoint` | hidden | — | same as OneDrive |
 
-No knowledge source uses MCP: MCP tools offer no deterministic enumeration or change tracking
-(finding 30); agents can still use MCP tools live through L15. `knowledge.sources` returns `mode`
-per brand and whether an account is connected; the UI hides `hidden` brands and sends unconnected
-ones to the integration connect flow (L16) before `ConnectSourceDialog` browses real entries via
-`knowledge.sourceBrowse`.
+**Via MCP** sources answer finding 30 this way: the selection is a list of explicit page ids (not a
+search), so enumeration is "each picked page plus the descendants the fetch tool returns", capped at
+§5.8; there is no change cursor, so the daily sync re-fetches every page and compares
+`content_hash`, converting and embedding only changed pages. The tools are called by the Core with
+the `system` principal on behalf of the item, read-only (L15 risk class `read`); a server whose tool
+list lacks the expected search and fetch tools (checked when L16's `m5-verify` gate runs, and at
+connect) makes the brand `hidden`. A brand whose L16 entry is gated off is `hidden` too.
 
-Connector access is read-only and uses the account's read scope only; a connector item never writes
-to the source.
+`knowledge.sources` returns `mode` (`native` \| `mcp` \| `hidden`) per brand and whether an account
+is connected; the UI hides `hidden` brands and sends unconnected ones to the integration connect
+flow (L16) before `ConnectSourceDialog` browses real entries via `knowledge.sourceBrowse`.
+
+Connector access is read-only; a knowledge item never writes to the source.
 
 ### 5.2 Pipeline
 
@@ -181,8 +186,9 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      optional.
    - `git`: local path read at `HEAD` of the chosen ref, or `git clone --depth 1 --filter=blob:limit=1m`
      into `userData/agents/<id>/cache/repos/<kno>`; sync = `git fetch` + `git diff --name-status`.
-   - `connector`: enumerate the selection recursively, export each document (Drive Docs → Markdown,
-     Sheets → CSV, Slides → text; Notion blocks → Markdown; Confluence storage format → HTML).
+   - `connector` (via MCP): call the fetch tool for each picked page and each descendant it
+     reports; Notion returns Markdown, Confluence returns storage-format HTML (converted below).
+     Tool calls are rate-limited to 3 per second per account.
 2. **Convert to Markdown.**
 
    | Input | Converter | Notes |
@@ -213,9 +219,8 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
 - Item level: an upload whose blob hash equals an existing item's on the same agent returns
   `knowledge.duplicate`.
 - Doc level: on sync, a doc whose `content_hash` is unchanged is skipped (no convert, no embed).
-  Folders compare `size + mtime` first and hash only on change; repos use `git diff`; connectors
-  use `modifiedTime`/`last_edited_time` and change cursors; links use ETag/Last-Modified, then the
-  hash.
+  Folders compare `size + mtime` first and hash only on change; repos use `git diff`; MCP sources
+  re-fetch and compare `content_hash`; links use ETag/Last-Modified, then the hash.
 - Chunk level: for a changed doc, new chunks whose `chunk_hash` matches an old chunk keep its row
   and vector; only new hashes are embedded; vanished chunks are deleted.
 - Duplicating an agent (L10 §5.3) copies items and chunk rows and takes vectors from
@@ -302,8 +307,8 @@ their entries; opening one of a removed item shows "removed".
 - **Local files:** folder and repo paths are realpath-checked against the denylist (`userData`,
   `~/.ssh`, credential stores, CLI configs) at add time and at every sync; symlinks that leave the
   root are skipped.
-- **Connectors** use read scopes only; tokens stay in the vault (L03/L16) and never reach workers
-  as plaintext beyond the request call site.
+- **Connectors** call only read tools (MCP) or read git operations; tokens stay in the vault
+  (L03/L16) and never reach the parsing workers. MCP tool output is untrusted like any page.
 - **Parsing hostile files:** parsers run in the ingest worker with a 60 s timeout and a 1 GB heap
   cap per worker; a crash kills only the worker, which restarts.
 - Remote principals cannot add local folders or local repos (`local-only`).
@@ -322,7 +327,7 @@ their entries; opening one of a removed item shows "removed".
 | Screen / type | Fed by | UI change required |
 | --- | --- | --- |
 | `KnowledgeBlock` add file / link | `knowledge.addFiles`, `addLink` (uploads via L14) | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress |
-| Source tiles | `knowledge.sources` | `knowledgeSources` drops `onedrive` and `sharepoint` (hidden); tiles for unconnected sources open the integration connect flow |
+| Source tiles | `knowledge.sources` | `knowledgeSources` keeps only non-hidden brands (GitHub, Notion, Confluence at launch); tiles for unconnected sources open the integration connect flow |
 | `ConnectSourceDialog` | `knowledge.sourceBrowse`, `knowledge.connect` | real entries instead of `sourcePicks`; item counts from the source |
 | Row status / Retry / remove | status mapping §4.1, `retry`, `remove` | row shows warnings ("12 files skipped", "no text layer") and "Syncing…" during `syncing` |
 | New: folder and repo add | `addFolder`, `addRepo` | "Add folder" and "Add repository" actions in the block (desktop only) |
@@ -355,9 +360,12 @@ their entries; opening one of a removed item shows "removed".
 13. A redirect to `127.0.0.1` or a private range fails without fetching.
 14. A folder containing a symlink to `~/.ssh` indexes nothing from it.
 15. Killing the ingest worker mid-item resumes after lease expiry with no duplicate chunks.
-16. `knowledge.sources` reports `onedrive` and `sharepoint` as `hidden`, and `connect` with them
-    returns `knowledge.source_hidden`.
-17. A 401 from a connector fails the item with `integration.account_expired` and raises one inbox item.
+16. `knowledge.sources` reports `google-drive`, `dropbox`, `onedrive` and `sharepoint` as `hidden`,
+    and `connect` with them returns `knowledge.source_hidden`; with a fake Notion MCP server lacking
+    a fetch tool, `notion` is `hidden` too.
+17. A daily sync of a Notion item whose fake MCP fetch returns unchanged pages makes zero embedding
+    calls; one changed page re-embeds only that page's changed chunks.
+18. A 401 from a connector fails the item with `integration.account_expired` and raises one inbox item.
 
 ## 11. Open contract additions
 
@@ -370,8 +378,10 @@ their entries; opening one of a removed item shows "removed".
   instruction.
 - L08: register `knowledge_search` (taints the run).
 - L09: taint source `knowledge`.
-- L16: per-brand auth paths for Notion (internal integration token), Confluence (API token), Google
-  Drive (bring-your-own OAuth client), Dropbox (PKCE public client), GitHub; read-scope token
-  accessor; `integration.account_expired` event.
+- L16: knowledge uses the Notion and Confluence MCP accounts and the GitHub native account; the
+  `m5-verify` gate must also check the search and fetch tools §5.1 relies on; a git credential
+  accessor for GitHub clones; `integration.account_expired` event.
+- L15: a Core-internal call path to an account's MCP tools with principal `system`, risk `read`,
+  outside any run, rate-limited per account.
 - L22: `StatusSnapshot.sync` counts knowledge syncs in progress and failed.
 - L30: `KnowledgeItem` additions above; `knowledgeSources` list driven by `knowledge.sources`.
