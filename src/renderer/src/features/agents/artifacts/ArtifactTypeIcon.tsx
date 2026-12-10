@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Artifact, ArtifactType } from '@/domain';
-import { BrandIcon } from '@/design-system/brands';
+import { BrandIcon, type IntegrationBrand } from '@/design-system/brands';
 import { cn } from '@/shared/lib/cn';
 
 export const artifactTypeIcons: Record<ArtifactType, LucideIcon> = {
@@ -25,20 +25,26 @@ export const artifactTypeIcons: Record<ArtifactType, LucideIcon> = {
   page: Globe,
 };
 
+/** Real product logos for office formats; other types fall back to a neutral glyph. */
+const formatBrands: Partial<Record<`${Artifact['source']}:${ArtifactType}`, IntegrationBrand>> = {
+  'google:sheet': 'google-sheets',
+  'google:document': 'google-docs',
+  'google:slides': 'google-slides',
+  'microsoft:sheet': 'excel',
+  'microsoft:document': 'word',
+  'microsoft:slides': 'powerpoint',
+};
+
 export interface ArtifactTypeIconProps {
   artifact: Pick<Artifact, 'type' | 'source'>;
   size?: number;
   className?: string;
 }
 
-/**
- * The file's format mark: Google Workspace files show the Drive logo (the only Google Workspace
- * logo bundled); everything else a neutral glyph for its type.
- */
+/** The file's format mark: the product logo for Google and Microsoft files, else a type glyph. */
 export function ArtifactTypeIcon({ artifact, size = 14, className }: ArtifactTypeIconProps) {
-  if (artifact.source === 'google') {
-    return <BrandIcon brand="google-drive" size={size} label={null} className={className} />;
-  }
+  const brand = formatBrands[`${artifact.source}:${artifact.type}`];
+  if (brand) return <BrandIcon brand={brand} size={size} label={null} className={className} />;
   const Icon = artifactTypeIcons[artifact.type];
   return (
     <Icon
