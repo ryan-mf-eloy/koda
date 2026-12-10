@@ -97,6 +97,8 @@ Preferences live in L26 (`Preferences.notifications`, §5.8).
 
 ## 3. Contract
 
+Principal rules: R = `remote-allowed`, L = `local-only`.
+
 ### 3.1 Queries
 
 | Name | Input | Output | Rule |

@@ -1,0 +1,454 @@
+# L14 — Uploads, voice and artifacts
+
+## 1. Purpose and scope
+
+This document owns files that move between people, agents and models:
+
+- **Blobs**: the content-addressed store every other module references, with reference counting,
+  garbage collection and quotas.
+- **Uploads**: files a person attaches (composer, knowledge, skill files): real MIME detection,
+  size and count limits, image downscaling, and per-model adaptation of PDFs, images and audio.
+- **Voice**: dictation in the composer and `audio` blocks, through provider transcription and speech
+  when available, hidden otherwise.
+- **Artifacts**: files an agent produces in its output folder, tracked with versions and origin,
+  reconciled when edited, moved or deleted outside Koda, previewed through converters for all 9
+  `ArtifactType`s into `ArtifactContent`, opened in the OS, and HTML pages rendered in opaque-origin
+  frames.
+
+Not covered: the blob directory location and backup (L02), the custom-protocol registration and CSP
+plumbing (L03), file and shell tools (L08), how attachments enter the prompt order (L07), model
+capability data (L04), per-agent storage totals and limits (L10 §5.7).
+
+Screens served: composer attachments and voice button, user message attachments, `audio`, `images`
+and `artifact` chat blocks, the editor's Artifacts section, artifact tiles and thumbnails, the
+artifact viewer, Home panel Files tab, the Storage section's artifact numbers.
+
+## 2. Data model
+
+**`blobs`**
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT PK | no | `blb_<sha256 hex>` |
+| `size_bytes` | INTEGER | no | |
+| `mime` | TEXT | no | sniffed (§5.2) |
+| `created_at` | INTEGER | no | |
+| `zero_ref_since` | INTEGER | yes | set when the last ref is removed; GC candidate |
+
+Files live at `<blobs>/sha256/<hex[0:2]>/<hex[2:4]>/<hex>` (root from L02).
+
+**`blob_refs`** — `blob_id` FK, `owner_type` TEXT (`attachment`\|`derivative`\|`artifact_version`\|
+`knowledge_item`\|`skill_version`\|`template_skill`\|`upload_pending`\|`audio_block`), `owner_id`
+TEXT. PK (`blob_id`, `owner_type`, `owner_id`); index (`owner_type`, `owner_id`). The reference set,
+not a counter, is the truth; `ref_count` is a query.
+
+**`blob_derivatives`** — `source_blob_id`, `kind` (`model-image`\|`display-image`\|`thumbnail`\|
+`pdf-text`\|`transcript`\|`waveform`), `params` TEXT (e.g. `2048:jpeg:85`), `blob_id`, `meta` JSON
+(`width`, `height`, `pages`, `durationMs`). PK (`source_blob_id`, `kind`, `params`).
+
+**`uploads_pending`** — `id` `upl_<ulid>`, `principal`, `name`, `declared_size`, `received_bytes`,
+`temp_path`, `expires_at` (+1 h), `created_at`.
+
+**`message_attachments`** — `message_id` FK→messages CASCADE, `ord`, `blob_id`, `name`, `mime`,
+`size_bytes`, `width` NULL, `height` NULL, `duration_ms` NULL, `page_count` NULL, `flags` JSON
+(`executable`, `extension_mismatch`). PK (`message_id`, `ord`).
+
+**`artifacts`**
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | TEXT PK | no | | `art_<ulid>` |
+| `agent_id` | TEXT FK→agents | no | | |
+| `title` | TEXT | no | | file name shown (basename) |
+| `path` | TEXT | no | | absolute path; UNIQUE among `state = 'present'` |
+| `type` / `kind` / `source` / `extension` | TEXT | no | | §5.8 |
+| `summary` | TEXT | no | `''` | from `create_artifact` or the first 200 chars of extracted text |
+| `size_bytes` | INTEGER | no | | current file |
+| `content_hash` | TEXT | no | | sha256 of the current file |
+| `file_key` | TEXT | yes | | `dev:ino` (POSIX) or volume serial + file id (Windows) |
+| `mtime_ms` | INTEGER | no | | |
+| `current_version` | INTEGER | no | 1 | |
+| `origin_kind` / `origin_id` / `origin_label` | TEXT | yes | | `conversation`\|`task`, id, label at creation (`#launch`, `KODA-44`) |
+| `run_id` | TEXT | yes | | run that created it |
+| `transparent` | INTEGER | yes | | images |
+| `state` | TEXT | no | `'present'` | `present` \| `missing` \| `deleted` |
+| `state_changed_at` | INTEGER | no | | |
+| `created_at` / `updated_at` | INTEGER | no | | |
+
+Indexes: (`agent_id`, `state`, `updated_at DESC`), (`file_key`), (`content_hash`).
+
+**`artifact_versions`** — `artifact_id` FK CASCADE, `version`, `blob_id`, `size_bytes`,
+`content_hash`, `author` (`agent`\|`external`\|`user`), `run_id` NULL, `created_at`. PK
+(`artifact_id`, `version`).
+
+**`artifact_preview_cache`** — files under `userData/agents/<id>/cache/previews/<art>-<version>.json`
+(counted as agent cache, L10 §5.7); no table.
+
+## 3. Contract
+
+### 3.1 Uploads and blobs
+
+| Name | Kind | Input | Output | Principal | Errors |
+| --- | --- | --- | --- | --- | --- |
+| `uploads.fromPaths` | command | `{ grants: PathGrant[] }` (tokens issued by main for files the user picked or dropped) | `UploadRef[]` | local-only | `upload.grant_invalid`, `upload.too_large`, `upload.not_found` |
+| `uploads.begin` | command | `{ name, size, sha256? }` | `{ uploadId, chunkBytes: 1 048 576 }` | remote-allowed | `upload.too_large`, `upload.quota` |
+| `uploads.append` | command | `{ uploadId, offset, bytes }` | `{ received }` | remote-allowed | `upload.offset_mismatch`, `upload.expired` |
+| `uploads.commit` | command | `{ uploadId, sha256 }` | `UploadRef` | remote-allowed | `upload.hash_mismatch`, `upload.expired` |
+| `uploads.cancel` | command | `{ uploadId }` | ok | remote-allowed | — |
+| `blobs.url` | query | `{ blobId, derivative?: 'display-image'\|'thumbnail' }` | `{ url }` (`koda-blob://<token>`, valid 10 min) | remote-allowed (WS clients get an HTTPS URL, L24) | `blob.not_found`, `blob.forbidden` |
+| `storage.summary` | query | `{}` | `{ blobsBytes, artifactsBytes, cacheBytes, workspaceLimitBytes, diskFreeBytes }` | remote-allowed | — |
+
+`UploadRef` = `{ blobId, name, mime, sizeBytes, width?, height?, durationMs?, pageCount?, flags }`.
+An `UploadRef` is held by a `upload_pending` ref for 24 h; sending the message, adding knowledge or
+saving a skill file converts it into the owner's ref.
+
+`blobs.url` checks that the principal can see an owner of the blob (a message in a conversation it
+can read, an artifact of a visible agent).
+
+### 3.2 Voice
+
+| Name | Kind | Input | Output | Principal | Errors |
+| --- | --- | --- | --- | --- | --- |
+| `voice.capabilities` | query | `{ agentId? }` | `{ dictation: boolean, speech: boolean, via?: { providerId, model } }` | remote-allowed | — |
+| `voice.transcribe` | command | `{ upload: UploadRef, language? }` | `{ text, durationMs }` | remote-allowed | `voice.unavailable`, `voice.too_long`, `provider.*` |
+| `voice.speak` | command | `{ messageId, blockIndex?, voice? }` | `{ audioBlock }` (appended to the message) | remote-allowed | `voice.unavailable`, `voice.too_long` |
+
+### 3.3 Artifacts
+
+| Name | Kind | Input | Output | Principal | Errors |
+| --- | --- | --- | --- | --- | --- |
+| `artifacts.list` | query | `{ agentId, type?, query?, sort?: ArtifactSort, cursor?, limit≤200 = 100 }` | page of `Artifact` (`state = 'present'`) | remote-allowed | `agent.not_found` |
+| `artifacts.get` | query | `{ id }` | `Artifact & { versions }` | remote-allowed | `artifact.not_found` |
+| `artifacts.content` | query | `{ id, version?, purpose: 'thumbnail'\|'viewer' }` | `ArtifactContent \| null` | remote-allowed | `artifact.not_found` |
+| `artifacts.frameUrl` | query | `{ id, version? }` (type `page`) | `{ url }` (`koda-artifact://<token>/<entry>`, 10 min) | local-only | `artifact.not_page` |
+| `artifacts.open` | command | `{ id }` | ok | local-only | `artifact.missing`, `artifact.path_forbidden` |
+| `artifacts.reveal` | command | `{ id }` | ok | local-only | `artifact.missing` |
+| `artifacts.download` | command | `{ id, version? }` | desktop: `{ path }` via save dialog; remote: `{ url }` | remote-allowed | `artifact.not_found` |
+| `artifacts.rename` | command | `{ id, title }` | `Artifact` | remote-allowed | `artifact.name_invalid`, `artifact.name_taken` |
+| `artifacts.delete` | command | `{ ids: ID[] }` (≤ 500) | `{ freedBytes }` | remote-allowed | — |
+| `artifacts.restore` | command | `{ ids: ID[] }` | `Artifact[]` | remote-allowed | `artifact.restore_conflict` (path now taken) |
+| `artifacts.restoreVersion` | command | `{ id, version }` | `Artifact` | remote-allowed | `artifact.not_found` |
+| `artifacts.rescan` | command | `{ agentId }` | `{ added, changed, missing }` | remote-allowed | — |
+
+The Artifacts "New" menu asks the agent to start a file: the renderer composes the request in the
+user's language and calls `sessions.send` on the agent's DM (L06); no artifact command is involved.
+
+### 3.4 Tool semantics (schemas in L08)
+
+`create_artifact { path (relative to the output folder), content | fromBlob, type?, summary? }`
+writes the file atomically, then registers it (§5.6). File write/edit tools whose target is inside
+an output folder call the same registration. `read_attachment { messageId, ord, pages? }` returns
+text or page images of an attachment (§5.4).
+
+### 3.5 Domain events
+
+Emitted: `artifact.created`, `artifact.updated` (`version`, `author`), `artifact.moved`,
+`artifact.missing`, `artifact.deleted`, `artifact.restored`, `blob.gc_completed` (`freedBytes`).
+Change-feed topic `artifacts:<agentId>`. Consumed: `run.completed` (CLI-runtime output scan),
+`agent.updated` (output folder change → rewatch), `agent.deleted`.
+
+## 4. State machines
+
+### 4.1 Artifact
+
+| From \ Event | content change (agent or external) | rename/move inside watched folders | file gone (watcher/scan) | `delete` (user) | `restore` | 30 days in `missing`/`deleted` (system) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `present` | `present`, version+1 | `present`, path updated | `missing` | `deleted` (file to OS trash) | — | — |
+| `missing` | `present` (same `file_key` or hash reappears) | `present` | — | `deleted` | — | purged |
+| `deleted` | — | — | — | — | `present` (last version written back) | purged; version blob refs released |
+
+`missing` and `deleted` artifacts are hidden from lists and counted in no storage category except
+their version blobs.
+
+### 4.2 Pending upload
+
+`begun` → (`append`)* → `committed` | `cancelled` | `expired` (1 h without `append`). Temp files of
+expired uploads are deleted by the GC job.
+
+### 4.3 Blob
+
+`live` (≥ 1 ref) → `zero-ref` (last ref removed; `zero_ref_since` set) → `live` (new ref) or
+`deleted` (GC after 24 h grace).
+
+## 5. Rules and limits
+
+### 5.1 Blob store
+
+- **Write:** stream into a temp file in the blob root, hashing on the fly; `fsync`; if the target
+  exists, drop the temp (dedupe), else `rename`. Row and refs are written in the same transaction as
+  the owner.
+- **Refs:** every owner adds and removes refs in its own transactions. Deleting an owner removes its
+  refs; a blob whose last ref goes sets `zero_ref_since`.
+- **GC:** daily at 04:10 local (and at boot after 24 h): delete blobs with `zero_ref_since` older
+  than 24 h (file first, then row). Weekly mark-and-sweep: rebuild the reference set from owner
+  tables, fix `blob_refs`, and delete orphan files in the blob dir older than 24 h that have no row.
+- **Quotas:** workspace limit `storage.workspaceLimitBytes` (L26), default unlimited, range 1 GB –
+  10 TB, applied to blobs + artifacts + caches; past it, new uploads fail `upload.quota` and artifact
+  writes fail `storage.workspace_full`. Independently, any write that would leave less than 1 GB free
+  on the volume fails `storage.disk_low`. Per-agent limits are L10's.
+
+### 5.2 MIME detection
+
+Content sniffing with `file-type` (magic bytes, first 4 100 bytes). When it finds nothing: valid
+UTF-8 with no NUL in the first 8 KB is text, refined by extension (`text/markdown`, `text/csv`,
+code types); otherwise `application/octet-stream`. The declared MIME and the extension are never
+trusted; a mismatch between the extension and the sniffed type sets `flags.extension_mismatch`.
+OOXML/ODF zips are told apart by their `[Content_Types].xml` / `mimetype` entry. Executables
+(`application/x-executable`, `x-mach-binary`, `x-msdownload`, scripts with shebang) set
+`flags.executable`; they can be attached and downloaded but are never run by Koda and never
+auto-opened.
+
+### 5.3 Upload limits
+
+| Limit | Value |
+| --- | --- |
+| File size | 100 MB |
+| Attachments per message | 10 |
+| Total per message | 200 MB |
+| Image decode | ≤ 50 megapixels (larger: `upload.image_too_large`) |
+| Audio for transcription | ≤ 25 MB and ≤ 10 min |
+| Pending uploads per principal | 20 |
+
+### 5.4 Per-model adaptation
+
+At context assembly (L07 asks, this module answers), each attachment becomes one of:
+
+| Attachment | Model capability (L04 profile) | Sent as |
+| --- | --- | --- |
+| Image | vision | `model-image` derivative: long edge ≤ 2 048 px, ≤ 5 MB, JPEG q85 (PNG when transparent), EXIF stripped, auto-rotated; ≤ 20 images per request (older ones become text placeholders) |
+| Image | no vision | text placeholder `[image <name>, <w>×<h>]`; the composer warns before sending (§9) |
+| PDF | native PDF input, ≤ 100 pages and ≤ 32 MB | the PDF |
+| PDF | otherwise | `pdf-text` derivative (L13 converter), up to 20 000 tokens inline, then a note that `read_attachment` reads more pages |
+| Audio | audio input | the audio (≤ 25 MB) |
+| Audio | no audio input, transcription available | `transcript` derivative as text |
+| Audio | neither | placeholder `[audio <name>, <duration>]` |
+| DOCX/PPTX/XLSX/ODF, HTML | any | Markdown via the L13 converters, ≤ 20 000 tokens inline |
+| Text, code, CSV, JSON | any | inline text ≤ 100 000 chars, then truncated with a `read_attachment` note |
+| Video, archives, binaries | any | placeholder with name, type and size |
+
+Derivatives are computed once per `(blob, kind, params)` in a worker and cached as blobs. Images use
+`sharp` (prebuilt libvips). The original blob is always kept; the display rendition
+(`display-image`, long edge ≤ 4 096 px) is what the UI shows.
+
+### 5.5 Voice
+
+- **Dictation** (composer mic): available when `voice.capabilities.dictation` is true, i.e. a
+  connected provider offers a transcription model (L04 profile kind `transcription`: e.g.
+  OpenAI `gpt-4o-transcribe`, Groq Whisper, Mistral Voxtral) or the active agent's model accepts
+  audio input (then a one-shot transcription call is made to that model). The renderer records with
+  `MediaRecorder` (Opus/WebM, mono), shows the recording bar, uploads on stop, and
+  `voice.transcribe` returns text that is inserted into the draft (as the composer does today).
+  Dictation produces text, not an `audio` block. The audio blob is released after transcription.
+  Cost goes to the ledger with `purpose = 'transcription'`. Recording stops at 10 min.
+- **Hidden otherwise:** with no transcription path, the composer's voice button is not rendered.
+- **Speech:** `voice.speak` (from a message's `⋯` "Read aloud", and the agent tool `render` with an
+  audio block) calls a provider speech model (L04 kind `speech`), requesting WAV/PCM so the Core can
+  compute the waveform (64 peaks) and duration; the result is an `audio` block `{ title,
+  durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call ≤ 4 000 chars.
+  `purpose = 'speech'`. Hidden when no speech model is connected.
+- **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
+  renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
+  is filled lazily when transcription is available.
+- Microphone permission is granted only for the app's own origin (L03 permission handler).
+
+### 5.6 Artifact tracking
+
+An artifact is any regular file inside an agent's output folder, except hidden entries (names
+starting with `.`, which also excludes the `.claude/` and `.agents/` skill folders, L12 §5.6),
+temp files (`~$*`, `*.tmp`, `*.crdownload`, `.~lock.*`) and files whose type is not one of the 9
+types (they are counted as untracked bytes, L10 §5.7). Files in extra folders are not artifacts.
+
+Registration (`create_artifact`, write tools, CLI-runtime scan after each run, watcher, rescan):
+
+1. Stat, sniff type (§5.8), hash.
+2. Existing `present` row with the same path: if the hash changed, new version.
+3. Else, a `missing` row with the same `file_key` or `content_hash`: path updated, `present`.
+4. Else, new row: origin from the run (task wins over conversation; label from the task key or the
+   conversation's display name at that time), or none for files placed by the user.
+5. Version: the file is copied into a blob (dedupe) and an `artifact_versions` row added, `author`
+   `agent` when written by a tool/run, `external` when found by the watcher, `user` for rename or
+   restore. Up to 20 versions and 500 MB of version blobs per artifact; the oldest beyond those
+   are dropped (version 1 is kept while under the byte cap).
+
+### 5.7 Reconciliation outside Koda
+
+- **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive
+  watching on macOS, Windows and Linux), events debounced 500 ms per path.
+- **Scans:** full scan at boot, every 6 h, on `artifacts.rescan`, and when the Artifacts section opens
+  if the last scan is older than 10 min. Scans compare `size + mtime` first and hash only on change.
+- **Moves:** a disappearance followed within 5 s by an appearance with the same `file_key` (or same
+  hash when the filesystem has no stable id) is a move; inside the folder the row keeps its id and
+  versions. A move out of the folder becomes `missing`.
+- **Deletes outside Koda:** `missing`; if the file reappears within 30 days it is reattached;
+  after 30 days the row is purged.
+- **Output folder changed** (L10 §5.5): the old folder's watcher stops; artifacts there stay
+  `present` with their old paths and are rescanned on demand; new files in the old folder are no
+  longer tracked.
+
+### 5.8 Type, source and preview converters
+
+| `type` | Extensions (sniffed MIME confirms) | `source` | `kind` (coarse) | Converter → `ArtifactContent` |
+| --- | --- | --- | --- | --- |
+| `sheet` | xlsx, xlsm, xls → microsoft; csv, tsv, ods → plain; gsheet → google | as listed | `sheet` | xlsx/xlsm via `exceljs`: ≤ 10 sheets, ≤ 1 000 rows × 50 cols each, numbers kept as numbers, `formats` from number formats (`%` → percent; currency symbol or `[$` → currency; `0`/`#,##0` → integer); csv/tsv via `papaparse`; xls and ods: `null` (Download only) |
+| `pdf` | pdf | plain | `document` | `unpdf` text per page → `p` blocks (lines grouped into paragraphs), ≤ 200 pages |
+| `document` | docx → microsoft; odt, rtf → plain; gdoc → google | | `document` | docx: `mammoth` → HTML → blocks (`h1`, `h2` for h2–h6, `p`, `list`, `table`), pages split at explicit page breaks or every 3 000 chars; odt via `officeparser` → `p` blocks; rtf: `null` |
+| `markdown` | md, markdown, mdx | plain | `document` | raw text ≤ 1 MB |
+| `slides` | pptx → microsoft; odp → plain; gslides → google | | `slides` | pptx: unzip + parse slide XML: title placeholder → `title`, body paragraphs → `bullets`, ≤ 200 slides; odp: `null` |
+| `code` | ts, tsx, js, jsx, mjs, py, rb, go, rs, java, kt, swift, c, h, cpp, cs, php, sh, sql, json, yaml, yml, toml, xml, css, scss, txt, … (list in `src/contracts/artifacts/code-languages.ts`) | plain | `code` | `{ language, code }`, ≤ 512 KB / 10 000 lines (truncated, flag `truncated`) |
+| `page` | html, htm | plain | `page` | `{ url: <file name>, title: <title>, blocks }` from `defuddle` text (thumbnail and fallback) + live frame (§5.9) |
+| `image` | png, jpg, jpeg, gif, webp, avif, svg, heic | plain | `image` | `{ width, height, transparent, hue, src }`: `src` = `display-image` URL; `hue` = dominant hue 0–360 of the rendition (tint while loading); svg rasterised by `sharp` with external references disabled |
+| `chart` | `*.chart.json` (Koda chart spec written by `create_artifact` type `chart`) | plain | `image` | validated `{ title?, labels (≤ 200), series (≤ 12, values numbers) }` → `{ labels, series }` |
+
+Google shortcut files (`.gdoc`, `.gsheet`, `.gslides`) are previewed by exporting through the
+Google Drive connector (L13 §5.1) when an account is connected; otherwise `null` with "Open" (the
+shortcut's URL). Converters run in the ingest worker with a 10 s timeout and a 50 MB input cap;
+over either, the result is `null` and the viewer shows its "can't preview" state with Download.
+Results are cached per `(artifact, version, purpose)`; `thumbnail` returns the trimmed variant (first
+page, first 30 rows × 12 columns, first slide, first 40 lines).
+
+### 5.9 HTML pages in opaque-origin frames
+
+`artifacts.frameUrl` returns `koda-artifact://<token>/<entry>` where `token` (128-bit random) maps
+for 10 minutes to the artifact version's directory snapshot. The protocol handler (registered by
+main, L03) serves only files inside that directory (no `..`, realpath checked), with headers:
+
+```
+Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' koda-artifact:;
+  style-src 'unsafe-inline' koda-artifact:; img-src koda-artifact: data: blob:;
+  font-src koda-artifact: data:; media-src koda-artifact: data: blob:; connect-src 'none';
+  frame-src 'none'; form-action 'none'; base-uri 'none'
+X-Content-Type-Options: nosniff
+```
+
+The viewer embeds it as `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer">` — no
+`allow-same-origin`, `allow-top-navigation`, `allow-popups` or `allow-forms` — so the page has an
+opaque origin, cannot reach the network, the app, cookies or storage, and cannot navigate the
+window (finding 16). Thumbnails never run the page; they use the extracted blocks.
+
+### 5.10 Open, reveal, rename, delete
+
+- `open` / `reveal`: the Core verifies the path is still inside the agent's output folder or an
+  extra folder and the file's hash matches the row (else `artifact.path_forbidden` or rescans), then
+  asks main to `shell.openPath` / `showItemInFolder`. Files flagged executable are revealed, never
+  opened.
+- `rename`: new basename validated (1–255 bytes UTF-8, no path separators, no control chars, no
+  trailing dot or space, not a Windows reserved name), renamed in place; `artifact.name_taken` if the
+  target exists.
+- `delete`: files go to the OS trash (`shell.trashItem` via main; headless: `<userData>/trash/`);
+  rows become `deleted`; storage drops by their size; the response returns `freedBytes` for the
+  confirmation toast.
+- `restore` (Undo, and any time within 30 days): writes the last version blob back to the original
+  path (fails `artifact.restore_conflict` if a different file is there), row `present`.
+
+## 6. Failure and recovery
+
+| Failure | Behaviour | User sees |
+| --- | --- | --- |
+| Upload interrupted | `append` resumes from `received`; expires after 1 h | composer chip with Retry |
+| Hash mismatch on commit | upload discarded | `upload.hash_mismatch`; Retry |
+| Image too large / undecodable | refused at upload | chip error with the code's message |
+| Transcription fails | `voice.transcribe` error; audio blob kept 24 h for retry | inline error under the recording bar with Retry |
+| Converter timeout or crash | `null` content; worker restarted | "Can't preview" with Download |
+| Watcher error or overflow | full scan scheduled within 1 min | nothing |
+| Output folder unavailable (unmounted) | artifacts `missing`; reattached when it returns | artifacts hidden; Storage shows the folder error (L10) |
+| Trash unavailable | file left in place; delete reported partial | toast with "Reveal" |
+| Crash between blob write and row | orphan blob file swept by weekly GC | nothing |
+
+## 7. Security
+
+- **Rendered content (finding 16):** HTML artifacts only in the sandboxed opaque-origin frame of
+  §5.9; images reach the renderer only through `koda-blob://` / `koda-artifact://` tokens bound to
+  the visible owner; SVG is rasterised, never inlined.
+- **Path safety:** `uploads.fromPaths` accepts only grant tokens that main issued for files the user
+  chose or dropped (via `webUtils.getPathForFile`), so the renderer cannot make the Core read an
+  arbitrary path. Artifact operations re-check realpath against the agent's folders at use time.
+- **Parsing hostile files** happens in workers with timeouts and heap caps; `sharp` runs with
+  `limitInputPixels` = 50 MP; zip-based formats are read with entry and ratio limits (≤ 2 000
+  entries, ratio ≤ 100).
+- **Executables** are never run or auto-opened.
+- **Privacy:** EXIF (including GPS) is stripped from images sent to models; dictation audio goes
+  only to the provider the user connected and is deleted after transcription.
+- Blobs and artifacts are plaintext at rest (declared in L03).
+
+## 8. Performance
+
+| Operation | Budget | Technique |
+| --- | --- | --- |
+| Attach a 20 MB file from disk | ≤ 300 ms to `UploadRef` | streamed hash + rename, no extra copy |
+| Model image derivative | ≤ 400 ms for a 12 MP photo | `sharp` in a worker, cached |
+| Thumbnail content | ≤ 150 ms cached, ≤ 2 s cold | trimmed converter output, cached per version |
+| Artifact list of 2 000 | ≤ 30 ms per page | index (`agent_id`, `state`, `updated_at`) |
+| Watcher event to list update | ≤ 1 s | debounce 500 ms + change feed |
+| Weekly mark-and-sweep of 100 000 blobs | off the Core thread | worker with batched queries |
+
+## 9. UI mapping
+
+| Screen / type | Fed by | UI change required |
+| --- | --- | --- |
+| Composer attachments (`filesToAttachments`, object URLs) | `uploads.fromPaths` (desktop), `uploads.begin/append/commit` (remote) | chips show upload progress and errors; `MessageAttachment.url` becomes a `koda-blob://` URL; warning "This model can't see images/PDFs; they will be sent as text" when §5.4 degrades |
+| Voice button and recording bar | `voice.capabilities`, `voice.transcribe` | button hidden when `dictation` is false; the simulated envelope is replaced by real input levels |
+| `AudioBlock` | `audio` block with `blobId` | plays the blob instead of a timer |
+| "Read aloud" (new, message `⋯`) | `voice.speak` | shown only when `speech` is true |
+| Artifacts section, toolbar, bulk delete | `artifacts.list`, `delete`, `restore` | list paged; `queryArtifacts` refines the loaded page; Undo calls `restore` |
+| Thumbnails (`ArtifactThumbnail`) and viewer | `artifacts.content { purpose }` | `image` content gains `src`; `ImageView`/`ImageArt` draw the real image and use `hue` only as a placeholder tint |
+| `WebPageView` | `artifacts.frameUrl` | renders the sandboxed iframe inside the browser frame; blocks remain the fallback |
+| `PdfView` | `pdf` content | — (page images via pdf.js are a later improvement, not required) |
+| Viewer actions: open, reveal, download, rename, delete, open in conversation/task | commands in §3.3; `originPath` | — |
+| `artifact` chat block | `artifacts.get` | — |
+| Storage section artifacts number | L10 §5.7 | — |
+
+`Artifact` keeps its fields; the view adds `currentVersion` and `versions` count.
+
+## 10. Acceptance criteria
+
+1. Uploading the same file twice stores one blob with two refs; deleting both owners and advancing
+   the fake clock 24 h deletes the blob file.
+2. Weekly mark-and-sweep removes an orphan file with no row and repairs a missing ref row.
+3. A PNG renamed to `.pdf` is detected as `image/png` and flagged `extension_mismatch`.
+4. A 101 MB file, an 11th attachment and a 60 MP image are refused with the listed codes.
+5. `uploads.fromPaths` with a forged or reused grant token returns `upload.grant_invalid`.
+6. For a model without vision, an image attachment reaches the fake provider as the text
+   placeholder; with vision, as a JPEG ≤ 2 048 px with no EXIF.
+7. A 300-page PDF is sent as extracted text (not natively) to a model whose profile allows 100
+   pages; `read_attachment { pages }` returns later pages.
+8. With no transcription model and no audio-input model, `voice.capabilities.dictation` is false;
+   with a fake transcription provider, `voice.transcribe` returns its text and records a ledger row
+   with `purpose = 'transcription'`.
+9. `voice.speak` produces an `audio` block with 64 waveform peaks and the right duration from a fake
+   WAV.
+10. `create_artifact` registers an artifact with origin = the run's task when the run belongs to a
+    task, else its conversation.
+11. Editing the file outside Koda creates version n+1 with `author = external` within 2 s.
+12. Moving the file to a subfolder keeps the artifact id; moving it outside the folder makes it
+    `missing`; moving it back within 30 days restores it.
+13. Each of the 9 types produces the expected `ArtifactContent` shape from a fixture file; an
+    oversized or corrupt fixture returns `null` within 10 s.
+14. A page artifact loads in an iframe whose document cannot `fetch` any URL, read `parent`, or
+    navigate the top window (Electron e2e).
+15. `koda-artifact://` refuses `../` paths and expired tokens.
+16. Deleting artifacts moves files to the trash, returns `freedBytes` equal to their sizes, lowers
+    agent storage by that amount, and `restore` puts them back.
+17. Writes that would leave less than 1 GB free fail with `storage.disk_low`.
+18. `open` on a file whose hash no longer matches the row triggers a rescan instead of opening.
+
+## 11. Open contract additions
+
+- L00 §4.1: prefix `upl_` (pending upload).
+- L00 §4.6: topic `artifacts:<agentId>`.
+- L02: blob root path, temp dir on the same volume, ingest worker shared with L13, trash dir for
+  headless.
+- L03: `koda-blob:` and `koda-artifact:` protocol handlers with token maps and the CSP in §5.9;
+  path grant tokens issued by main for picked and dropped files; mic permission for the app origin.
+- L04: model profile fields `inputModalities` including `pdf` (with page and byte caps) and `audio`;
+  model kinds `transcription` and `speech`.
+- L06: `audio` block gains `blobId`; `message_attachments` owned here, linked from `messages`; a
+  message action "Read aloud".
+- L07: asks L14 for the per-model rendering of each attachment (§5.4).
+- L08: `create_artifact`, `read_attachment`; write tools call artifact registration when the target
+  is inside an output folder.
+- L10: storage counters receive artifact bytes, version blob bytes and untracked output bytes.
+- L21: `purpose` values `transcription`, `speech`.
+- L24: HTTPS blob URLs for remote clients.
+- L26: setting `storage.workspaceLimitBytes`.
+- L30: `MessageAttachment.url` from `blobs.url`; `ArtifactContent` image gains `src`; `Artifact`
+  gains `currentVersion`.

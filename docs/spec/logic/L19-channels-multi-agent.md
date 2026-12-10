@@ -82,6 +82,8 @@ Indexes: `(conversation_id, state)`, `(root_run_id)`, `(worker_id)`.
 
 ## 3. Contract
 
+Principal rule: R = `remote-allowed` (all of them; worker controls act only on the caller's own workspace and are reversible or bounded).
+
 ### 3.1 Queries
 
 | Name | Input | Output | Rule |

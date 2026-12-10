@@ -164,8 +164,12 @@ Payload fields are ids, enums and numbers; text is model output or a message key
 | `knowledge.index_failed` | L13 | `{ itemId }` | inbox |
 | `host.offline` | L24b | `{ hostId }` | inbox |
 | `webhook.received` | L18 | `{ automationId, deliveryId, size }` | triggers (internal) |
+| `agent.deleted` | L10 | `{ agentId }` | triggers (pause), L19 membership |
+| `channel.member_added` / `channel.member_removed` / `channel.lead_changed` | L19 | `{ conversationId, agentId }` | activity |
 
 ## 3. Contract
+
+Principal rules: R = `remote-allowed`, A = `remote-with-approval`, L = `local-only`.
 
 ### 3.1 Queries
 
@@ -377,7 +381,7 @@ Schedule, event, webhook, catch-up and Run-now runs are unattended. They run wit
 `computer` always ask; approvals reach the inbox and paired devices; an expired approval (24 h,
 L09) denies and holds the run, never allows. Precheck commands are user-authored (local-only
 command), run under the L09 sandbox with the scrubbed env, 60 s, no network unless the agent's
-egress list allows it. Policy details are L09 §unattended.
+egress list allows it. The policy itself is owned by L09.
 
 ### 5.10 Limits
 Per automation: `max_runs_per_hour` (default 20, 1–200). Workspace: 100 runs per hour across all
