@@ -62,16 +62,17 @@ export function TodayPopover({ tokens, costUsd }: TodayPopoverProps) {
         {models.map((model) => (
           <div key={model.id} className="flex items-center gap-2 text-xs">
             <ModelIcon model={model.id} size={14} label={null} className="shrink-0 text-fg-muted" />
-            <span className="min-w-0 flex-1 truncate font-mono text-fg-secondary">
-              {model.sublabel ?? model.label}
-            </span>
+            <span className="min-w-0 flex-1 truncate text-fg-secondary">{model.label}</span>
             <span className="w-16 overflow-hidden rounded-full bg-active">
               <span
                 className="block h-1 rounded-full bg-fg-muted"
                 style={{ width: formatPercent(model.share) }}
               />
             </span>
-            <span className="w-14 text-right text-fg-muted tabular">{cost(model.costUsd)}</span>
+            {/* Today's total split by the model's share, so the rows add up to the figure above. */}
+            <span className="w-14 text-right text-fg-muted tabular">
+              {cost(model.share * costUsd)}
+            </span>
           </div>
         ))}
       </div>

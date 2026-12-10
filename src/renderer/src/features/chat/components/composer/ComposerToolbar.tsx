@@ -32,13 +32,13 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   if (!settings) return null;
 
   return (
-    <div className="flex items-center gap-1 px-1.5 pb-1.5">
+    <div className="@container flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
       <AddMenu onAttach={props.onAttach} onAddLink={props.onAddLink} />
       <PermissionMenu
         value={settings.permissionMode}
         onChange={(permissionMode) => setComposer(id, { permissionMode })}
       />
-      <div className="flex-1" />
+      <div className="min-w-0 flex-1" />
       <ModelPicker
         modelId={settings.modelId}
         effort={settings.effort}

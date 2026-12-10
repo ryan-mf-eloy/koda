@@ -43,7 +43,19 @@
     "everyone": "Avisar todos os agentes do canal",
     "hintNavigate": "navegar",
     "hintSelect": "escolher",
-    "hintDismiss": "fechar"
+    "hintDismiss": "fechar",
+    "builtIn": {
+      "plan": "Fazer um plano antes de qualquer coisa",
+      "review": "Revisar as alterações atuais",
+      "remember": "Salvar algo na memória",
+      "task": "Transformar isto em uma tarefa",
+      "fork": "Continuar em uma nova conversa",
+      "compact": "Resumir a conversa para liberar contexto",
+      "clear": "Recomeçar com o contexto vazio",
+      "model": "Trocar o modelo desta conversa",
+      "export": "Exportar a conversa em Markdown",
+      "help": "Mostrar o que este agente sabe fazer"
+    }
   },
   "composer": {
     "placeholderDm": "Mensagem para {{name}}…",

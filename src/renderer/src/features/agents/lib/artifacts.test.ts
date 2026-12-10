@@ -116,7 +116,7 @@ describe('viewer helpers', () => {
 
   it('shows time today, a short date this year and the year before', () => {
     const now = new Date(2026, 11, 10, 15, 0);
-    expect(formatArtifactDate(new Date(2026, 11, 10, 9, 5).toISOString(), now)).toMatch(/09:05/);
+    expect(formatArtifactDate(new Date(2026, 11, 10, 9, 5).toISOString(), now)).toMatch(/\b9:05/);
     expect(formatArtifactDate(new Date(2026, 11, 8).toISOString(), now)).toBe('Dec 8');
     expect(formatArtifactDate(new Date(2025, 11, 8).toISOString(), now)).toBe('Dec 8, 2025');
   });

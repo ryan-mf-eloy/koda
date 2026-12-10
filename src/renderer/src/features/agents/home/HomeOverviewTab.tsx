@@ -1,4 +1,5 @@
 import { ListChecks } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Agent, Task } from '@/domain';
@@ -15,9 +16,11 @@ import { PanelSection } from './PanelSection';
 export interface HomeOverviewTabProps {
   agent: Agent;
   tasks: Task[];
+  /** Context usage of the open conversation, rendered by the host. */
+  contextUsage?: ReactNode;
 }
 
-export function HomeOverviewTab({ agent, tasks }: HomeOverviewTabProps) {
+export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabProps) {
   const { t, i18n } = useTranslation('agents');
   const groups = groupTasks(tasks, agent.id);
   const routines = agent.routines.filter((routine) => routine.enabled);
@@ -44,6 +47,7 @@ export function HomeOverviewTab({ agent, tasks }: HomeOverviewTabProps) {
                 group={group}
                 tasks={groups[group]}
                 limit={group === 'closed' ? 0 : 5}
+                agentId={agent.id}
               />
             ))}
           </div>
@@ -86,6 +90,8 @@ export function HomeOverviewTab({ agent, tasks }: HomeOverviewTabProps) {
           </ul>
         )}
       </PanelSection>
+
+      {contextUsage ? <PanelSection title={t('home.context')}>{contextUsage}</PanelSection> : null}
 
       <HomeStorageLine agent={agent} />
 

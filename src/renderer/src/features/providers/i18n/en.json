@@ -218,5 +218,15 @@
     "off": "Turned off · {{name}}",
     "notConnected": "{{name}} isn't connected",
     "error": "{{name}} key was rejected"
+  },
+  "providerDescriptions": {
+    "anthropic": "Claude models for reasoning, coding and long-running agents.",
+    "openai": "GPT models and Codex for coding agents.",
+    "xai": "Grok models with real-time knowledge.",
+    "google": "Gemini models with large context and multimodal input.",
+    "openrouter": "One key for hundreds of models from many providers.",
+    "ollama": "Run open models locally. Nothing leaves your machine.",
+    "mistral": "European models with strong multilingual and code output.",
+    "deepseek": "Reasoning models at a very low price per token."
   }
 }

@@ -46,7 +46,11 @@ export function CatalogView({ filter, onFilterChange, query, onQueryChange }: Ca
     <PageBody maxWidth="lg" className="@container flex flex-col gap-6 px-8 pt-8 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <h2 className="text-2xl font-semibold">{t('hero.title')}</h2>
-        <ConnectedSummary integrations={setUp} onOpen={() => pick('connected')} />
+        <ConnectedSummary
+          integrations={setUp}
+          selected={filter === 'connected'}
+          onOpen={() => pick(filter === 'connected' ? 'all' : 'connected')}
+        />
       </div>
 
       <div className="flex flex-col gap-4">
@@ -64,10 +68,12 @@ export function CatalogView({ filter, onFilterChange, query, onQueryChange }: Ca
             size="lg"
             variant="secondary"
             icon={<Plus strokeWidth={1.75} />}
-            className="h-control-xl rounded-full px-4"
+            className="h-control-xl shrink-0 rounded-full px-4"
             onClick={() => setMcpDialogOpen(true)}
+            aria-label={t('addMcp')}
           >
-            {t('addMcp')}
+            {/* Icon only when the page is narrow, so the search keeps its room. */}
+            <span className="hidden @xl:inline">{t('addMcp')}</span>
           </Button>
         </div>
         <FilterPills value={filter} onValueChange={pick} />

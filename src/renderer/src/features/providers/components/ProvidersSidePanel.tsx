@@ -76,7 +76,7 @@ export function ProvidersSidePanel() {
             <div key={role} className="flex h-7 items-center justify-between gap-2">
               <span className="text-fg-muted">{t(`defaults.roles.${role}.title`)}</span>
               <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                {model ? <ModelIcon model={model.slug} size={14} label={null} /> : null}
+                {model ? <ModelIcon model={model.slug} size={14} label={null} color /> : null}
                 <span className="truncate">{model?.name ?? '—'}</span>
               </span>
             </div>

@@ -55,7 +55,6 @@
     }
   },
   "sources": {
-    "title": "Fontes",
     "count_one": "{{count}} fonte",
     "count_other": "{{count}} fontes"
   },
@@ -172,10 +171,7 @@
       "image": "Imagem",
       "sheet": "Planilha",
       "slides": "Apresentação"
-    },
-    "openAgent": "Abrir {{name}}",
-    "noPreview": "Ainda sem pré-visualização",
-    "noPreviewHint": "As pré-visualizações chegam com o visualizador de arquivos. Peça a {{name}} um resumo ou o texto completo na conversa."
+    }
   },
   "work": {
     "working": "Trabalhando há {{duration}}",

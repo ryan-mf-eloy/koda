@@ -10,7 +10,8 @@ export interface ModelFiltersProps {
   onFilterChange: (filter: ModelFilter) => void;
   sort: ModelSort;
   onSortChange: (sort: ModelSort) => void;
-  count: number;
+  /** Matching models, shown only while a filter narrows the list. */
+  count?: number;
 }
 
 const sortKeys: ModelSortKey[] = ['name', 'input', 'output', 'context'];
@@ -36,14 +37,14 @@ export function ModelFilters({
         placeholder={t('models.search')}
         aria-label={t('models.search')}
         clearLabel={t('common:actions.clear')}
-        containerClassName="w-48"
+        containerClassName="w-48 min-w-32 shrink!"
       />
       <Select
         size="sm"
         aria-label={t('models.filters.provider')}
         value={filter.providerId}
         onValueChange={(providerId) => set({ providerId })}
-        className="w-40"
+        className="w-auto min-w-36 gap-2"
         options={[
           { value: 'all', label: t('models.filters.allProviders') },
           ...providers.map((provider) => ({ value: provider.id, label: provider.name })),
@@ -54,7 +55,7 @@ export function ModelFilters({
         aria-label={t('models.filters.capability')}
         value={filter.capability}
         onValueChange={(capability) => set({ capability: capability as ModelFilter['capability'] })}
-        className="w-40"
+        className="w-auto min-w-36 gap-2"
         options={[
           { value: 'all', label: t('models.filters.anyCapability') },
           ...capabilities.map((capability) => ({
@@ -64,14 +65,14 @@ export function ModelFilters({
         ]}
       />
       <span className="ml-auto shrink-0 text-xs whitespace-nowrap text-fg-muted tabular">
-        {t('models.count', { count })}
+        {count === undefined ? null : t('models.count', { count })}
       </span>
       <Select
         size="sm"
         aria-label={t('models.sort.label')}
         value={sort.key}
         onValueChange={(key) => onSortChange({ ...sort, key: key as ModelSortKey })}
-        className="w-40"
+        className="w-auto min-w-36 gap-2"
         options={sortKeys.map((key) => ({ value: key, label: t(`models.sort.${key}`) }))}
       />
       <IconButton

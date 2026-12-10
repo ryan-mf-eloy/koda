@@ -38,7 +38,9 @@ export function ProviderRow({ provider }: ProviderRowProps) {
             line.tone === 'danger' ? 'text-danger' : 'text-fg-secondary',
           )}
         >
-          {line.key === 'notConnected' ? provider.description : t(`line.${line.key}`, line.values)}
+          {line.key === 'notConnected'
+            ? t(`providerDescriptions.${provider.id}`, { defaultValue: provider.description })
+            : t(`line.${line.key}`, line.values)}
         </span>
       </div>
       <span className="relative z-10 flex shrink-0 items-center">

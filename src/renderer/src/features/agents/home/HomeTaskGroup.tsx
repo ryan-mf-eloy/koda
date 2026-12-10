@@ -10,10 +10,12 @@ export interface HomeTaskGroupProps {
   tasks: Task[];
   /** Rows shown before "Show N more". */
   limit?: number;
+  /** The agent whose panel lists the group. */
+  agentId?: string;
 }
 
 /** A titled group of compact task rows; "Needs you" is tinted amber. */
-export function HomeTaskGroup({ group, tasks, limit = 5 }: HomeTaskGroupProps) {
+export function HomeTaskGroup({ group, tasks, limit = 5, agentId }: HomeTaskGroupProps) {
   const { t } = useTranslation('agents');
   const [expanded, setExpanded] = useState(false);
   if (tasks.length === 0) return null;
@@ -38,7 +40,7 @@ export function HomeTaskGroup({ group, tasks, limit = 5 }: HomeTaskGroupProps) {
         <span className="tabular">{tasks.length}</span>
       </h3>
       {visible.map((task) => (
-        <HomeTaskRow key={task.id} task={task} />
+        <HomeTaskRow key={task.id} task={task} agentId={agentId} />
       ))}
       {hidden > 0 || expanded ? (
         <button

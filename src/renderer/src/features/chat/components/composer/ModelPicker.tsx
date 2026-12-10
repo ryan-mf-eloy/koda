@@ -37,7 +37,7 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
         <Button
           variant="ghost"
           size="md"
-          className="max-w-56 px-2"
+          className="max-w-56 min-w-0 shrink px-2"
           icon={
             <ModelIcon
               model={model?.slug ?? modelId}
@@ -50,7 +50,7 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
         >
           <span className="sr-only">{t('composer.model')}</span>
           <span className="truncate">{model?.name ?? modelId}</span>
-          <span className="text-fg-muted">{t(`common:effort.${effort}`)}</span>
+          <span className="hidden text-fg-muted @md:inline">{t(`common:effort.${effort}`)}</span>
         </Button>
       }
     >

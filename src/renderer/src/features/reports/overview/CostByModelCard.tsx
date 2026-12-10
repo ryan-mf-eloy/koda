@@ -68,7 +68,9 @@ export function CostByModelCard({ rows, total, animationKey }: CostByModelCardPr
           items={colored.map((item) => ({
             name: item.label,
             color: item.color,
-            icon: item.model ? <ModelIcon model={item.model} size={14} label={null} /> : undefined,
+            icon: item.model ? (
+              <ModelIcon model={item.model} size={14} label={null} color />
+            ) : undefined,
             value: f.cost(item.costUsd),
             share: f.percent(item.share),
           }))}

@@ -218,5 +218,15 @@
     "off": "Desativado · {{name}}",
     "notConnected": "{{name}} não está conectado",
     "error": "A chave do {{name}} foi recusada"
+  },
+  "providerDescriptions": {
+    "anthropic": "Modelos Claude para raciocínio, código e agentes de longa duração.",
+    "openai": "Modelos GPT e Codex para agentes de código.",
+    "xai": "Modelos Grok com conhecimento em tempo real.",
+    "google": "Modelos Gemini com contexto amplo e entrada multimodal.",
+    "openrouter": "Uma chave para centenas de modelos de vários provedores.",
+    "ollama": "Rode modelos abertos localmente. Nada sai da sua máquina.",
+    "mistral": "Modelos europeus fortes em vários idiomas e em código.",
+    "deepseek": "Modelos de raciocínio com preço muito baixo por token."
   }
 }

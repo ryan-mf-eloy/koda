@@ -30,11 +30,14 @@ export function PermissionMenu({ value, onChange }: PermissionMenuProps) {
           variant="ghost"
           size="md"
           aria-label={t('composer.permission', { mode: t(`common:permission.${value}`) })}
-          className={cn('px-2', full && 'text-warning hover:text-warning')}
+          className={cn('shrink-0 px-2', full && 'text-warning hover:text-warning')}
           icon={<Icon strokeWidth={1.75} className="size-3.5" />}
           iconRight={<ChevronDown strokeWidth={1.75} className="size-3 opacity-60" />}
         >
-          {value === 'ask' ? null : t(`common:permission.${value}`)}
+          {value === 'ask' ? null : (
+            // The mode name drops out on a narrow composer; the icon and the label stay.
+            <span className="hidden @lg:inline">{t(`common:permission.${value}`)}</span>
+          )}
         </Button>
       }
       contentClassName="w-72"

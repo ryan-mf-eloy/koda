@@ -41,7 +41,13 @@ export function ModelDrawer() {
         <>
           <div className="flex items-start gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-inset text-fg">
-              <ModelIcon model={model.slug} provider={provider.brand} size={24} label={null} />
+              <ModelIcon
+                model={model.slug}
+                provider={provider.brand}
+                size={24}
+                label={null}
+                color
+              />
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-sm text-fg-muted">

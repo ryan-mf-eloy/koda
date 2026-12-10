@@ -7,12 +7,14 @@ Connect the tools agents can use. Owner: `features/integrations`.
 One scrolling catalog, no tabs and no side rail.
 
 - **Hero**: large title "Integrations" and, when anything is set up, a summary line "N connected"
-  with a stack of logo tiles and a chevron (opens the Connected filter).
+  with a stack of logo tiles and a chevron. It toggles the Connected list and reads as selected
+  while that list shows (no extra pill, so the pill row never wraps).
 - **Search**: one wide rounded field ("Search apps and MCP servers") with an "Add MCP server" pill
-  beside it. Search also matches account names and handles.
+  beside it (icon only when the page is narrow). Search also matches account names and handles.
 - **Filter pills** (one row): All · Code · Communication · Productivity · Project · MCP servers, then
-  "More" (menu: Data, Design, Connected).
-- **Sections** (filter All): "Recommended for you" (recommended entries not yet set up), "On this
+  "More" (menu: Data, Design & media).
+- **Sections** (filter All): "Recommended for you" (six recommended entries not yet set up; they
+  are not repeated in their category preview), "On this
   computer" (local stdio MCP servers), one section per category (first 4 rows, quiet "View all"
   switches to that category's pill), "Remote MCP servers". Other filters show one flat section;
   search shows "Results".

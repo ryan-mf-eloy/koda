@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Message } from '@/domain';
+import type { Message, MessageBlock } from '@/domain';
 import { formatTime } from '@/shared/lib/format';
 import { BlockRenderer } from '../blocks';
 import { useChat } from '../chat-context';
@@ -8,6 +8,21 @@ import { AttachmentChip } from '../composer/AttachmentChip';
 import { MessageToolbar } from './MessageToolbar';
 import { ReactionBar } from './ReactionBar';
 import { ReplyReference } from './ReplyReference';
+
+/**
+ * Text sits in the bubble; cards (voice notes, files, links…) already have their own surface and
+ * stand on their own, so a card is never boxed inside the bubble.
+ */
+function segments(blocks: MessageBlock[]): { bubble: boolean; blocks: MessageBlock[] }[] {
+  const result: { bubble: boolean; blocks: MessageBlock[] }[] = [];
+  for (const block of blocks) {
+    const bubble = block.type === 'text';
+    const last = result.at(-1);
+    if (last && last.bubble === bubble) last.blocks.push(block);
+    else result.push({ bubble, blocks: [block] });
+  }
+  return result;
+}
 
 export interface UserMessageProps {
   message: Message;
@@ -41,14 +56,26 @@ export const UserMessage = memo(function UserMessage({ message }: UserMessagePro
           {time}
         </time>
         {message.blocks.length ? (
-          <div className="min-w-0 rounded-bubble bg-raised px-4 py-2.5 text-fg">
-            {message.blocks.map((block, index) => (
-              <BlockRenderer
-                key={index}
-                block={block}
-                context={{ conversationId: conversation.id }}
-              />
-            ))}
+          <div className="flex min-w-0 flex-col items-end gap-1.5">
+            {segments(message.blocks).map((segment, index) =>
+              segment.bubble ? (
+                <div key={index} className="min-w-0 rounded-bubble bg-raised px-4 py-2.5 text-fg">
+                  {segment.blocks.map((block, blockIndex) => (
+                    <BlockRenderer
+                      key={blockIndex}
+                      block={block}
+                      context={{ conversationId: conversation.id }}
+                    />
+                  ))}
+                </div>
+              ) : (
+                segment.blocks.map((block, blockIndex) => (
+                  <div key={`${index}-${blockIndex}`} className="flex w-full min-w-0 justify-end">
+                    <BlockRenderer block={block} context={{ conversationId: conversation.id }} />
+                  </div>
+                ))
+              ),
+            )}
           </div>
         ) : null}
       </div>

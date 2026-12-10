@@ -204,6 +204,7 @@
       "settings": "Ajustes"
     },
     "missing": "Agente não encontrado",
+    "context": "Contexto",
     "work": "Trabalho",
     "groups": {
       "needs-you": "Precisa de você",
@@ -374,7 +375,7 @@
       "feedback": "Feedback"
     },
     "source": {
-      "user": "Sua",
+      "user": "De você",
       "agent": "Aprendida"
     },
     "pinned": "Fixada",
@@ -567,7 +568,7 @@
       "page": "Páginas web"
     },
     "sort": {
-      "updated": "Atualizados recentemente",
+      "updated": "Mais recentes",
       "name": "Nome",
       "size": "Tamanho",
       "type": "Tipo"

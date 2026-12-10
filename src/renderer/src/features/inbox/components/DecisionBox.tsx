@@ -7,14 +7,13 @@ import { DecisionAnswered } from './DecisionAnswered';
 
 export interface DecisionBoxProps {
   item: InboxItem;
-  agentName?: string;
 }
 
 /**
- * Pending decision, styled like the chat decision block: an amber edge, who is asking, what will
- * happen, options. The question itself is the preview's heading, so it is not repeated here.
+ * Pending decision, styled like the chat decision block: an amber edge, what will happen, options.
+ * The question and who asks are the preview's heading and byline, so neither is repeated here.
  */
-export function DecisionBox({ item, agentName }: DecisionBoxProps) {
+export function DecisionBox({ item }: DecisionBoxProps) {
   const { t } = useTranslation('inbox');
   const choice = useInboxStore((state) => state.decisions[item.id]);
   const decide = useInboxStore((state) => state.decide);
@@ -32,11 +31,8 @@ export function DecisionBox({ item, agentName }: DecisionBoxProps) {
     <section className="relative overflow-hidden rounded-lg border border-line bg-surface">
       <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-warning" />
       <div className="flex flex-col gap-3 p-4 pl-5">
-        <p className="text-sm font-medium text-fg">
-          {t('decision.needs', { name: agentName ?? t('decision.someone') })}
-        </p>
         {steps.length ? (
-          <div className="rounded-md bg-inset px-3 py-2.5">
+          <div>
             <p className="mb-1.5 text-xs font-medium text-fg-muted">{t('decision.willHappen')}</p>
             <ul className="flex flex-col gap-1 text-sm text-fg-secondary">
               {steps.map((step) => (

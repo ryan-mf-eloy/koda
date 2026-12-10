@@ -22,7 +22,6 @@ export function AgentsPage() {
       <PageHeader
         title={t('title')}
         icon={<Bot strokeWidth={1.75} />}
-        count={agents.data?.length}
         actions={
           <Button asChild variant="primary" size="sm" icon={<Plus strokeWidth={1.75} />}>
             <Link to="/agents/new">{t('actions.new')}</Link>

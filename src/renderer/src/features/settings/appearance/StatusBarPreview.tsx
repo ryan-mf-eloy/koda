@@ -1,10 +1,13 @@
-import { CircleDot, GitBranch, Wallet } from 'lucide-react';
+import { CircleDot, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Meter } from '@/design-system/primitives';
 import { formatCost, formatPercent, formatTokens } from '@/shared/lib/format';
 import { usePreferences } from '@/shared/preferences';
 
-/** A mini status bar that follows the "Usage shown as" and "Status bar detail" settings live. */
+/**
+ * A mini status bar that follows the "Usage shown as" and "Status bar detail" settings live.
+ * Compact only drops the reset time after the usage figure, as the real bar does.
+ */
 export function StatusBarPreview() {
   const { t, i18n } = useTranslation('settings');
   const detail = usePreferences((s) => s.statusBarDetail);
@@ -22,24 +25,18 @@ export function StatusBarPreview() {
     >
       <span className="flex items-center gap-1.5">
         <CircleDot strokeWidth={1.75} className="size-3 text-warning" />
-        {detail === 'detailed' ? t('preview.running', { count: 3 }) : '3'}
+        {t('preview.running', { count: 3 })}
       </span>
-      {detail === 'detailed' ? (
-        <span className="flex items-center gap-1.5">
-          <GitBranch strokeWidth={1.75} className="size-3" />
-          <span className="font-mono">koda/safari-pay-tap</span>
-        </span>
-      ) : null}
       <span className="ml-auto flex items-center gap-1.5 tabular">
         <Wallet strokeWidth={1.75} className="size-3" />
-        {formatTokens(1_240_000, i18n.language)}
-        {detail === 'detailed' ? <span>· {formatCost(14.2, i18n.language)}</span> : null}
+        {formatTokens(1_240_000, i18n.language)} · {formatCost(14.2, i18n.language)}
       </span>
       <span className="flex items-center gap-1.5 tabular">
         <span className="w-10">
           <Meter value={display === 'used' ? used : 1 - used} />
         </span>
         {usage}
+        {detail === 'detailed' ? <span>· {t('preview.resets', { time: '4d 6h' })}</span> : null}
       </span>
     </div>
   );

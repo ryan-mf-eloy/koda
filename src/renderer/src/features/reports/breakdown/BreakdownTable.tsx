@@ -74,6 +74,7 @@ export function BreakdownTable({
                 provider={brandOf(row.id)}
                 size={16}
                 label={null}
+                color
                 className="shrink-0 text-fg-secondary"
               />
             )}

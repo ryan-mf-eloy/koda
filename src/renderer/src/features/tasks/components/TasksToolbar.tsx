@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Task } from '@/domain';
 import {
   Button,
+  IconButton,
   Menu,
   MenuRadioGroup,
   MenuRadioItem,
@@ -40,7 +41,7 @@ export function TasksToolbar({ tasks, agents }: TasksToolbarProps) {
           placeholder={t('toolbar.search')}
           aria-label={t('toolbar.search')}
           size="sm"
-          containerClassName="w-56 min-w-28 shrink"
+          containerClassName="w-56 min-w-32 shrink!"
         />
         <span className="mx-1 h-4 w-px bg-line" aria-hidden />
         {filterKeys.map((key) => (
@@ -57,9 +58,14 @@ export function TasksToolbar({ tasks, agents }: TasksToolbarProps) {
           <Menu
             align="end"
             trigger={
-              <Button size="sm" variant="ghost" icon={<Layers strokeWidth={1.75} />}>
-                {t('toolbar.groupBy', { group: t(`groupBy.${view.groupBy}`) })}
-              </Button>
+              // Icon-only so the toolbar fits; the current grouping is in the name and tooltip.
+              <IconButton
+                size="sm"
+                label={t('toolbar.groupBy', { group: t(`groupBy.${view.groupBy}`) })}
+                title={t('toolbar.groupBy', { group: t(`groupBy.${view.groupBy}`) })}
+              >
+                <Layers strokeWidth={1.75} />
+              </IconButton>
             }
           >
             <MenuRadioGroup

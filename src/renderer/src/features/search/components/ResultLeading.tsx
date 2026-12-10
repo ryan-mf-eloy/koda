@@ -25,7 +25,7 @@ export function ResultLeading({ leading }: ResultLeadingProps) {
       ) : leading.kind === 'status' ? (
         <StatusGlyph status={leading.status} size={14} />
       ) : leading.kind === 'provider' ? (
-        <ProviderIcon brand={leading.brand} size={16} label={null} />
+        <ProviderIcon brand={leading.brand} size={16} label={null} color />
       ) : (
         <leading.icon strokeWidth={1.75} className="size-4" />
       )}

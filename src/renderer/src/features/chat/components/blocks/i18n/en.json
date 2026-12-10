@@ -55,7 +55,6 @@
     }
   },
   "sources": {
-    "title": "Sources",
     "count_one": "{{count}} source",
     "count_other": "{{count}} sources"
   },
@@ -172,10 +171,7 @@
       "image": "Image",
       "sheet": "Sheet",
       "slides": "Slides"
-    },
-    "openAgent": "Open {{name}}",
-    "noPreview": "No preview yet",
-    "noPreviewHint": "Previews arrive with the file viewer. Ask {{name}} in the chat for a summary or the full text."
+    }
   },
   "work": {
     "working": "Working for {{duration}}",

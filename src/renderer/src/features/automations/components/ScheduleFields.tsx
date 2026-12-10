@@ -43,7 +43,7 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
           value: preset,
           label: t(`presets.${preset}`),
         }))}
-        fullWidth
+        className="self-start"
       />
       <div className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)] gap-3">
         {hourly ? (

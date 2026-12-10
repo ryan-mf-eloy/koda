@@ -36,14 +36,15 @@ export function ModelsTab() {
 
   return (
     <>
-      <PageToolbar className="h-12">
+      <PageToolbar className="h-12 [scrollbar-width:none] overflow-x-auto [&>*]:shrink-0">
         <ModelFilters
           providers={providers}
           filter={filter}
           onFilterChange={setFilter}
           sort={sort}
           onSortChange={setSort}
-          count={rows.length}
+          // The tab already shows the total; the toolbar only counts a filtered list.
+          count={rows.length < allModels(providers).length ? rows.length : undefined}
         />
       </PageToolbar>
       <PageBody maxWidth="md" className="@container flex flex-col gap-8 px-8 pt-6 pb-12">
@@ -64,7 +65,7 @@ export function ModelsTab() {
                 id={`models-${provider.id}`}
                 className="flex items-center gap-2 text-sm font-medium text-fg-secondary"
               >
-                <ProviderIcon brand={provider.brand} size={16} label={null} />
+                <ProviderIcon brand={provider.brand} size={16} label={null} color />
                 {provider.name}
                 {provider.status !== 'connected' ? (
                   <span className="text-xs font-normal text-fg-muted">

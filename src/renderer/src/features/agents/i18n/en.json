@@ -204,6 +204,7 @@
       "settings": "Settings"
     },
     "missing": "Agent not found",
+    "context": "Context",
     "work": "Work",
     "groups": {
       "needs-you": "Needs you",

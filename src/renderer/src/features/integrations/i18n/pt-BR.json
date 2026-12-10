@@ -408,6 +408,292 @@
           "description": "Chamar URLs externas a partir de automações."
         }
       }
+    },
+    "supabase": {
+      "description": "Consulte tabelas, rode migrations e leia logs de um projeto Supabase.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "cloudflare": {
+      "description": "Publique workers, leia métricas e gerencie registros DNS.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "datadog": {
+      "description": "Consulte logs, métricas e monitores quando algo quebrar.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "hugging-face": {
+      "description": "Busque modelos e datasets e rode endpoints de inferência.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "docker": {
+      "description": "Liste containers e imagens, leia logs e reinicie serviços.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "bitbucket": {
+      "description": "Repositórios, pull requests e pipelines no Bitbucket.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "asana": {
+      "description": "Crie e atualize tarefas e acompanhe cronogramas de projetos.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "trello": {
+      "description": "Mova cartões entre quadros e mantenha checklists em dia.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "clickup": {
+      "description": "Tarefas, docs e sprints no seu workspace do ClickUp.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "confluence": {
+      "description": "Leia e rascunhe páginas na wiki do time.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "dropbox": {
+      "description": "Encontre, leia e salve arquivos no seu Dropbox.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "airtable": {
+      "description": "Leia e atualize registros nas suas bases.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "zoom": {
+      "description": "Agende reuniões e busque gravações e transcrições.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "whatsapp": {
+      "description": "Converse com seus agentes pelo WhatsApp.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "intercom": {
+      "description": "Leia conversas e rascunhe respostas para clientes.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "pagerduty": {
+      "description": "Veja quem está de plantão e reconheça incidentes.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "mongodb": {
+      "description": "Rode consultas de leitura nas coleções que você liberar.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "redis": {
+      "description": "Inspecione chaves e filas de uma instância Redis.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "shopify": {
+      "description": "Consulte pedidos, produtos e descontos da sua loja.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "hubspot": {
+      "description": "Contatos, negócios e campanhas no seu CRM.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "youtube": {
+      "description": "Busque detalhes e transcrições de vídeos para pesquisa.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
+    },
+    "zapier": {
+      "description": "Dispare zaps e conecte milhares de outros apps.",
+      "scopes": {
+        "read": {
+          "label": "Ler dados",
+          "description": "Ler o que o app expõe para a sua conta."
+        },
+        "write": {
+          "label": "Fazer alterações",
+          "description": "Criar e atualizar itens em seu nome."
+        }
+      }
     }
   },
   "loading": "Carregando o catálogo…",
@@ -427,7 +713,7 @@
     "productivity": "Produtividade",
     "project": "Projetos",
     "data": "Dados",
-    "design": "Design",
+    "design": "Design e mídia",
     "mcp": "Servidores MCP",
     "more": "Mais",
     "showAll": "Mostrar tudo"

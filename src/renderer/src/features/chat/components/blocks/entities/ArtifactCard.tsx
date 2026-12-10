@@ -30,7 +30,7 @@ export function ArtifactCard({ artifactId, agentId }: ArtifactCardProps) {
 
   return (
     <BlockCard narrow className="flex items-center gap-3 p-3 pr-3.5">
-      <ArtifactThumbnail artifact={artifact} size="row" />
+      <ArtifactThumbnail artifact={artifact} size="row" className="h-12 w-16 shrink-0 rounded-md" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="truncate text-sm font-medium text-fg">{artifact.title}</p>
         <p className="line-clamp-1 text-xs text-fg-secondary">{artifact.summary}</p>

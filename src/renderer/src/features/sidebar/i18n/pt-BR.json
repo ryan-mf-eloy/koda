@@ -65,13 +65,9 @@
     "archive": "Arquivar",
     "archived": "“{{name}}” arquivada",
     "pinned": "Fixada",
-    "muted": "Silenciada",
     "unread": "{{count}} não lidas",
-    "expand": "Mostrar worktrees",
-    "collapse": "Esconder worktrees",
     "primary": "principal",
-    "checksFailing": "Verificações falhando",
-    "sessions": "Sessões"
+    "checksFailing": "Verificações falhando"
   },
   "status": {
     "working": "Trabalhando",
@@ -104,8 +100,7 @@
     "helpToast": "Documentação e comunidade em koda.dev/help"
   },
   "rail": {
-    "more": "Mais {{count}} conversas",
-    "expand": "Expandir barra lateral"
+    "more": "Mais {{count}} conversas"
   },
   "dialog": {
     "channelTitle": "Novo canal",
@@ -135,7 +130,6 @@
     "resizeSidebar": "Redimensionar a barra lateral",
     "resizePanel": "Redimensionar o painel lateral",
     "untitled": "Nova aba",
-    "window": "Controles da janela",
     "minimize": "Minimizar",
     "maximize": "Maximizar",
     "close": "Fechar janela",

@@ -408,6 +408,292 @@
           "description": "Call external URLs from automations."
         }
       }
+    },
+    "supabase": {
+      "description": "Query tables, run migrations and read logs of a Supabase project.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "cloudflare": {
+      "description": "Deploy workers, read analytics and manage DNS records.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "datadog": {
+      "description": "Query logs, metrics and monitors when something breaks.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "hugging-face": {
+      "description": "Search models and datasets, and run inference endpoints.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "docker": {
+      "description": "List containers and images, read logs and restart services.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "bitbucket": {
+      "description": "Repositories, pull requests and pipelines on Bitbucket.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "asana": {
+      "description": "Create and update tasks, and follow project timelines.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "trello": {
+      "description": "Move cards across boards and keep checklists up to date.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "clickup": {
+      "description": "Tasks, docs and sprints in your ClickUp workspace.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "confluence": {
+      "description": "Read and draft pages in your team wiki.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "dropbox": {
+      "description": "Find, read and save files in your Dropbox.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "airtable": {
+      "description": "Read and update records in your bases.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "zoom": {
+      "description": "Schedule meetings and fetch recordings and transcripts.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "whatsapp": {
+      "description": "Message your agents from WhatsApp.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "intercom": {
+      "description": "Read conversations and draft replies to customers.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "pagerduty": {
+      "description": "See who is on call and acknowledge incidents.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "mongodb": {
+      "description": "Run read queries on collections you allow.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "redis": {
+      "description": "Inspect keys and queues in a Redis instance.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "shopify": {
+      "description": "Look up orders, products and discounts in your store.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "hubspot": {
+      "description": "Contacts, deals and campaigns in your CRM.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "youtube": {
+      "description": "Fetch video details and transcripts for research.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
+    },
+    "zapier": {
+      "description": "Trigger zaps and connect thousands of other apps.",
+      "scopes": {
+        "read": {
+          "label": "Read data",
+          "description": "Read what the app exposes to your account."
+        },
+        "write": {
+          "label": "Make changes",
+          "description": "Create and update items on your behalf."
+        }
+      }
     }
   },
   "loading": "Loading the catalog…",
@@ -427,7 +713,7 @@
     "productivity": "Productivity",
     "project": "Projects",
     "data": "Data",
-    "design": "Design",
+    "design": "Design & media",
     "mcp": "MCP servers",
     "more": "More",
     "showAll": "Show everything"

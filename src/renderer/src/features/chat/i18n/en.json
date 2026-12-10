@@ -43,7 +43,19 @@
     "everyone": "Notify every agent in the channel",
     "hintNavigate": "navigate",
     "hintSelect": "select",
-    "hintDismiss": "dismiss"
+    "hintDismiss": "dismiss",
+    "builtIn": {
+      "plan": "Make a plan before doing anything",
+      "review": "Review the current changes",
+      "remember": "Save something to memory",
+      "task": "Turn this into a task",
+      "fork": "Continue in a new conversation",
+      "compact": "Summarize the conversation to free up context",
+      "clear": "Start over with an empty context",
+      "model": "Switch the model for this conversation",
+      "export": "Export the transcript as Markdown",
+      "help": "Show what this agent can do"
+    }
   },
   "composer": {
     "placeholderDm": "Message {{name}}…",

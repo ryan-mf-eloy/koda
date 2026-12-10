@@ -1,7 +1,7 @@
-import { ArrowUpRight, GitBranch } from 'lucide-react';
+import { GitBranch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Button, SectionHeader } from '@/design-system/primitives';
+import { SectionHeader } from '@/design-system/primitives';
 import type { FileChange } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useChat } from '../chat-context';
@@ -24,7 +24,7 @@ const statusTone: Record<FileChange['status'], string> = {
   conflicted: 'text-danger',
 };
 
-/** Session side panel: the worktree's changed files and a link to the full changes page. */
+/** Session side panel: the worktree, its changed files (each opens the changes page) and the context. */
 export function SessionPanel() {
   const { t } = useTranslation('chat');
   const { worktree, sourceControl, repo } = useChat();
@@ -87,14 +87,6 @@ export function SessionPanel() {
           })
         )}
       </section>
-      {changesUrl ? (
-        <Button variant="secondary" size="md" asChild>
-          <Link to={changesUrl}>
-            {t('header.openChanges')}
-            <ArrowUpRight strokeWidth={1.75} />
-          </Link>
-        </Button>
-      ) : null}
       <section className="flex flex-col gap-1">
         <SectionHeader title={t('context.title')} />
         <ConversationContextPanel heading={false} variant="summary" className="px-2" />

@@ -128,7 +128,7 @@ export function originPath(artifact: Pick<Artifact, 'origin'>): string | undefin
 export function formatArtifactDate(iso: string, now: Date = new Date(), locale = 'en'): string {
   const date = new Date(iso);
   if (date.toDateString() === now.toDateString()) {
-    return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date);
+    return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date);
   }
   return new Intl.DateTimeFormat(locale, {
     month: 'short',

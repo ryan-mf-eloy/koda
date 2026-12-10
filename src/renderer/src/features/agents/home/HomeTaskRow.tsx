@@ -1,10 +1,14 @@
 import { Link } from 'react-router';
 import type { Task } from '@/domain';
-import { StatusGlyph, Timestamp, type AgentStatus } from '@/design-system/primitives';
+import { AgentAvatar } from '@/design-system/mascots';
+import { StatusGlyph, Timestamp, Tooltip, type AgentStatus } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import { useAgent } from '../store/use-agents';
 
 export interface HomeTaskRowProps {
   task: Task;
+  /** The agent whose panel lists the row; a task owned by another agent shows that owner. */
+  agentId?: string;
 }
 
 const glyph: Record<Task['status'], AgentStatus> = {
@@ -16,8 +20,10 @@ const glyph: Record<Task['status'], AgentStatus> = {
   cancelled: 'idle',
 };
 
-/** Compact task row: status glyph, key, title, time. Links to the task. */
-export function HomeTaskRow({ task }: HomeTaskRowProps) {
+/** Compact task row: status glyph, key, title, owner when delegated, time. Links to the task. */
+export function HomeTaskRow({ task, agentId }: HomeTaskRowProps) {
+  const delegated = task.assigneeAgentId && task.assigneeAgentId !== agentId;
+  const owner = useAgent(delegated ? (task.assigneeAgentId ?? '') : '').data;
   const closed = task.status === 'done' || task.status === 'cancelled';
   return (
     <Link
@@ -35,6 +41,13 @@ export function HomeTaskRow({ task }: HomeTaskRowProps) {
       >
         {task.title}
       </span>
+      {owner ? (
+        <Tooltip content={owner.name}>
+          <span className="shrink-0">
+            <AgentAvatar agent={owner} size="sm" showStatus={false} animated={false} />
+          </span>
+        </Tooltip>
+      ) : null}
       <Timestamp date={task.updatedAt} className="shrink-0 text-xs" />
     </Link>
   );

@@ -21,11 +21,6 @@ export function FilterPills({ value, onValueChange }: FilterPillsProps) {
           {t(`filters.${filter}`)}
         </FilterPill>
       ))}
-      {value === 'connected' ? (
-        <FilterPill selected onClick={() => onValueChange('all')}>
-          {t('filters.connected')}
-        </FilterPill>
-      ) : null}
       <Menu
         align="start"
         trigger={

@@ -38,7 +38,9 @@ export function NotConnectedState({ provider }: NotConnectedStateProps) {
       <ProviderGlyph provider={provider} size="xl" />
       <div className="flex flex-col gap-1.5">
         <h2 className="text-xl font-medium">{t('notConnected.title', { name: provider.name })}</h2>
-        <p className="text-sm text-fg-muted">{provider.description}</p>
+        <p className="text-sm text-fg-muted">
+          {t(`providerDescriptions.${provider.id}`, { defaultValue: provider.description })}
+        </p>
       </div>
       <form
         className="flex w-full items-center gap-2"
@@ -83,7 +85,13 @@ export function NotConnectedState({ provider }: NotConnectedStateProps) {
           <p className="pb-1 text-sm font-medium">{t('notConnected.youGet')}</p>
           {provider.models.map((model) => (
             <div key={model.id} className="flex min-h-10 items-center gap-3">
-              <ModelIcon model={model.slug} provider={provider.brand} size={20} label={null} />
+              <ModelIcon
+                model={model.slug}
+                provider={provider.brand}
+                size={20}
+                label={null}
+                color
+              />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-medium">{model.name}</span>
                 {model.description ? (

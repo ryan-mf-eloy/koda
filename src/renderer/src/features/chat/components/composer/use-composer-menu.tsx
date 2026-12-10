@@ -35,12 +35,14 @@ export function useComposerMenu(text: string, caret: number) {
     if (trigger.kind === 'command') {
       return commands.map((command) => {
         const Icon = commandIcon(command.name);
+        // Built-in commands have a translated description; custom ones keep their own.
+        const description = t(`menu.builtIn.${command.id}`, { defaultValue: command.description });
         return {
           id: `cmd-${command.id}`,
           value: command.name,
           label: `/${command.name}`,
-          description: command.description,
-          keywords: command.description,
+          description,
+          keywords: `${description} ${command.description}`,
           icon: <Icon strokeWidth={1.75} className={iconClass} />,
           group: t('menu.commands'),
         };

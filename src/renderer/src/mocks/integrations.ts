@@ -229,7 +229,6 @@ const catalog: CatalogEntry[] = [
     category: 'communication',
     description: 'Answer questions in your community server and route bugs to tasks.',
     accounts: [],
-    recommended: true,
     scopes: [
       scope('messages.read', 'Read messages', 'Channels the bot can see.'),
       scope('messages.write', 'Send messages', 'Reply in threads and channels.', true, true),
@@ -278,7 +277,6 @@ const catalog: CatalogEntry[] = [
     category: 'productivity',
     description: 'Check availability, schedule meetings and prepare agendas.',
     accounts: [],
-    recommended: true,
     scopes: [
       scope('calendar.readonly', 'Read events', 'Events and free/busy times.'),
       scope('calendar.events', 'Create events', 'Add and update meetings.', true, true),
@@ -316,7 +314,6 @@ const catalog: CatalogEntry[] = [
     category: 'design',
     description: 'Read frames, comments and variables to critique and implement designs.',
     accounts: [],
-    recommended: true,
     scopes: [
       scope('file_read', 'Read files', 'Frames, components and variables.'),
       scope('comments', 'Post comments', 'Leave design feedback on frames.', true, true),
@@ -438,7 +435,6 @@ const catalog: CatalogEntry[] = [
     category: 'data',
     description: 'Search models and datasets, and run inference endpoints.',
     accounts: [],
-    recommended: true,
     auth: 'api-key',
     scopes: [
       scope('read', 'Read data', 'Read what the app exposes to your account.'),

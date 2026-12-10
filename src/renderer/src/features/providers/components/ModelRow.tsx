@@ -26,7 +26,7 @@ export function ModelRow({ model, provider }: ModelRowProps) {
   return (
     <li className="group relative -mx-2 flex min-h-14 items-center gap-3 rounded-lg px-2 py-2 transition-colors duration-(--duration-fast) hover:bg-hover">
       <span className="flex size-8 shrink-0 items-center justify-center text-fg">
-        <ModelIcon model={model.slug} provider={provider.brand} size={20} label={null} />
+        <ModelIcon model={model.slug} provider={provider.brand} size={20} label={null} color />
       </span>
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-2">

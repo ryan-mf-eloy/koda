@@ -30,7 +30,7 @@ export function ProviderCard({ provider, selected, connected, onSelect }: Provid
       {provider === 'other' ? (
         <Server strokeWidth={1.75} className="size-5" />
       ) : (
-        <ProviderIcon brand={provider} size={20} label={null} />
+        <ProviderIcon brand={provider} size={20} label={null} color />
       )}
       <span className="font-medium">{name}</span>
       {connected ? (

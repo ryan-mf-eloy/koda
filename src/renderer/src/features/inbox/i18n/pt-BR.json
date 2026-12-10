@@ -36,7 +36,6 @@
     "item": "Abrir"
   },
   "decision": {
-    "needs": "{{name}} precisa de uma decisão sua",
     "someone": "Um agente",
     "willHappen": "O que vai acontecer",
     "youChose": "Você escolheu"
