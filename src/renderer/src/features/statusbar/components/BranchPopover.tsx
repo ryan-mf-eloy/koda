@@ -7,6 +7,7 @@ import { services, useResource } from '@/services';
 import { formatRelative } from '@/shared/lib/format';
 import { PopoverSection } from './PopoverSection';
 import { ciStatus } from '../lib/ci';
+import { clockNow } from '@/shared/live';
 
 export interface BranchPopoverProps {
   repo: Repo;
@@ -69,7 +70,7 @@ export function BranchPopover({ repo, worktree, ci }: BranchPopoverProps) {
             <span className="truncate text-fg">{commit.message}</span>
             <span className="truncate text-2xs text-fg-muted">
               <span className="font-mono">{commit.sha.slice(0, 7)}</span> · {commit.author} ·{' '}
-              {formatRelative(commit.at, new Date(), i18n.language)}
+              {formatRelative(commit.at, new Date(clockNow()), i18n.language)}
             </span>
           </span>
         </div>

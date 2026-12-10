@@ -41,7 +41,7 @@ export function SessionRow({ session }: SessionRowProps) {
       onActivate={(event) => go(href, event)}
       trailing={
         <span className="text-2xs text-fg-muted tabular">
-          {formatRelative(session.updatedAt, new Date(), i18n.language)}
+          {formatRelative(session.updatedAt, new Date(now), i18n.language)}
         </span>
       }
     >

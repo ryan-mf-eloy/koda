@@ -6,6 +6,7 @@ import type { MatchRange } from '../lib/fuzzy';
 import type { SearchItem } from '../lib/results';
 import { HighlightedText } from './HighlightedText';
 import { ResultLeading } from './ResultLeading';
+import { clockNow } from '@/shared/live';
 
 export interface ResultRowProps {
   /** Unique cmdk value. */
@@ -38,7 +39,7 @@ export function ResultRow({ value, item, ranges = [], onPick }: ResultRowProps) 
         <Kbd keys={meta.keys} />
       ) : meta?.kind === 'time' ? (
         <span className="shrink-0 text-xs text-fg-muted tabular">
-          {formatRelative(meta.at, new Date(), i18n.language)}
+          {formatRelative(meta.at, new Date(clockNow()), i18n.language)}
         </span>
       ) : meta?.kind === 'text' ? (
         <span className="shrink-0 text-xs text-fg-muted tabular">{meta.text}</span>

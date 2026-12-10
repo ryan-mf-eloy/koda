@@ -8,13 +8,14 @@ import { formatRelative } from '@/shared/lib/format';
 import { useReducedMotion } from '@/shared/preferences';
 import { PopoverSection } from './PopoverSection';
 import { StatusItem } from './StatusItem';
+import { appStartedAt, clockNow } from '@/shared/live';
 
 export interface SyncItemProps {
   initial: StatusSnapshot['sync'];
   measure?: boolean;
 }
 
-const loadedAt = Date.now() - 2 * 60_000;
+const loadedAt = appStartedAt() - 2 * 60_000;
 
 /** Sync glyph: synced, syncing (spins) or offline. "Sync now" runs a short fake sync. */
 export function SyncItem({ initial, measure }: SyncItemProps) {
@@ -27,7 +28,7 @@ export function SyncItem({ initial, measure }: SyncItemProps) {
     if (state !== 'syncing') return;
     const id = window.setTimeout(() => {
       setState('synced');
-      setLastSync(Date.now());
+      setLastSync(clockNow());
     }, 1600);
     return () => window.clearTimeout(id);
   }, [state]);
@@ -61,7 +62,7 @@ export function SyncItem({ initial, measure }: SyncItemProps) {
           </p>
           <p className="mt-1 text-xs text-fg-muted">
             {t('sync.last', {
-              time: formatRelative(new Date(lastSync).toISOString(), new Date(), i18n.language),
+              time: formatRelative(new Date(lastSync).toISOString(), new Date(clockNow()), i18n.language),
             })}
           </p>
         </PopoverSection>

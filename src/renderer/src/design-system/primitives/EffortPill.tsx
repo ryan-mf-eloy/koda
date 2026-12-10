@@ -12,11 +12,11 @@ export interface EffortPillProps {
 const tone: Record<ReasoningEffort, string> = {
   low: 'bg-active text-fg-muted',
   medium: 'bg-selected text-fg-secondary',
-  high: 'bg-ai-soft text-ai ring-1 ring-ai-line ring-inset',
+  high: 'bg-success-soft text-success ring-1 ring-success-line ring-inset',
   // Gradient stays within the solid range so white text keeps 4.5:1; the sheen is a soft top light.
   max: [
-    'relative overflow-hidden bg-ai-solid text-on-solid shadow-sm',
-    'bg-[linear-gradient(100deg,var(--ai-solid),color-mix(in_oklab,var(--ai-solid)_78%,var(--ai)))]',
+    'relative overflow-hidden bg-success-solid text-on-solid shadow-sm',
+    'bg-[linear-gradient(100deg,var(--success-solid),color-mix(in_oklab,var(--success-solid)_78%,var(--success)))]',
     'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-1/2',
     'before:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--on-solid)_22%,transparent),transparent)]',
   ].join(' '),

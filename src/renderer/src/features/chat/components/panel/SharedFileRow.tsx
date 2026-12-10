@@ -3,6 +3,7 @@ import { formatBytes, formatRelative } from '@/shared/lib/format';
 import { middleTruncate } from '../blocks/simple/file-kind';
 import { FileMark } from '../blocks/simple/FileMark';
 import type { SharedFile } from './shared-files';
+import { clockNow } from '@/shared/live';
 
 export interface SharedFileRowProps {
   file: SharedFile;
@@ -17,7 +18,7 @@ export function SharedFileRow({ file, onOpen, hint }: SharedFileRowProps) {
   const meta = [
     file.detail,
     file.sizeBytes ? formatBytes(file.sizeBytes, i18n.language) : null,
-    formatRelative(file.at, new Date(), i18n.language),
+    formatRelative(file.at, new Date(clockNow()), i18n.language),
   ]
     .filter(Boolean)
     .join(' · ');

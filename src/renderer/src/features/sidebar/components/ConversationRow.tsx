@@ -12,6 +12,7 @@ import { PreviewText } from './PreviewText';
 import { RowMenu } from './RowMenu';
 import { SidebarRow } from './SidebarRow';
 import { UnreadBadge } from './UnreadBadge';
+import { clockNow } from '@/shared/live';
 
 export interface ConversationRowProps {
   conversation: Conversation;
@@ -66,7 +67,7 @@ export function ConversationRow({
             <UnreadBadge count={unread} muted={muted} label={t('row.unread', { count: unread })} />
           ) : (
             <span className="text-2xs text-fg-muted tabular">
-              {formatRelative(conversation.updatedAt, new Date(), i18n.language)}
+              {formatRelative(conversation.updatedAt, new Date(clockNow()), i18n.language)}
             </span>
           )}
         </>

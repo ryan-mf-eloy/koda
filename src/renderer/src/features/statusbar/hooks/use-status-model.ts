@@ -6,9 +6,10 @@ import { busySince } from '../lib/busy-since';
 import { usageProviders } from '../lib/usage';
 import { useLiveStatus } from './use-live-status';
 import { useStatusData } from './use-status-data';
+import { appStartedAt } from '@/shared/live';
 
 /** When the bar first loaded; anchors made-up start times for agents without a session. */
-const loadedAt = Date.now();
+const loadedAt = appStartedAt();
 
 /** Status bar data shaped for its items: live usage, running agents, pending decisions. */
 export function useStatusModel() {

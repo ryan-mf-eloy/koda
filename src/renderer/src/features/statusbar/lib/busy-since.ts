@@ -1,5 +1,6 @@
 import type { ID } from '@/domain';
 import { isBusyMood, useAgentLiveStore } from '@/shared/agents';
+import { clockNow } from '@/shared/live';
 
 /** When each agent's live state last turned busy, so "running for" restarts with each run. */
 const since = new Map<ID, number>();
@@ -11,7 +12,7 @@ useAgentLiveStore.subscribe((state, previous) => {
     const before = previous.live[id];
     const busy = now !== undefined && isBusyMood(now.mood);
     const wasBusy = before !== undefined && isBusyMood(before.mood);
-    if (busy && !wasBusy) since.set(id, Date.now());
+    if (busy && !wasBusy) since.set(id, clockNow());
     else if (!busy) since.delete(id);
   }
 });

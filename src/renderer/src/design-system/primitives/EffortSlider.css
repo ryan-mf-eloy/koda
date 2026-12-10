@@ -27,29 +27,29 @@
 }
 
 .effort-slider[data-level='medium'] {
-  --effort-tone: color-mix(in oklab, var(--ai) 50%, var(--fg-muted));
+  --effort-tone: color-mix(in oklab, var(--success) 50%, var(--fg-muted));
   --effort-base: color-mix(in oklab, var(--effort-tone) 20%, transparent);
   --effort-dot: color-mix(in oklab, var(--effort-tone) 80%, transparent);
   --effort-dense: 0.35;
 }
 
 .effort-slider[data-level='high'] {
-  --effort-tone: var(--ai);
-  --effort-base: color-mix(in oklab, var(--ai) 28%, transparent);
-  --effort-dot: var(--ai);
+  --effort-tone: var(--success);
+  --effort-base: color-mix(in oklab, var(--success) 28%, transparent);
+  --effort-dot: var(--success);
   --effort-dense: 0.75;
   --effort-step-on: var(--on-solid);
 }
 
 .effort-slider[data-level='max'] {
-  --effort-tone: var(--ai);
+  --effort-tone: var(--success);
   --effort-base: linear-gradient(
     90deg,
-    color-mix(in oklab, var(--ai) 30%, transparent),
-    color-mix(in oklab, var(--ai-solid) 85%, transparent) 70%,
-    var(--ai-solid)
+    color-mix(in oklab, var(--success) 30%, transparent),
+    color-mix(in oklab, var(--success-solid) 85%, transparent) 70%,
+    var(--success-solid)
   );
-  --effort-dot: color-mix(in oklab, var(--on-solid) 55%, var(--ai));
+  --effort-dot: color-mix(in oklab, var(--on-solid) 55%, var(--success));
   --effort-dense: 1;
   --effort-step-on: var(--on-solid);
 }
@@ -178,8 +178,8 @@
 .effort-slider[data-level='max'] .effort-thumb {
   box-shadow:
     var(--effort-thumb-shadow),
-    0 0 0 3px color-mix(in oklab, var(--ai) 30%, transparent),
-    0 0 14px 2px color-mix(in oklab, var(--ai) 60%, transparent);
+    0 0 0 3px color-mix(in oklab, var(--success) 30%, transparent),
+    0 0 14px 2px color-mix(in oklab, var(--success) 60%, transparent);
   animation: effort-glow 2.4s var(--ease-in-out) infinite;
 }
 
@@ -212,7 +212,7 @@
 }
 
 .effort-slider[data-level='max'] .effort-mark[data-current] {
-  color: var(--ai);
+  color: var(--success);
   font-weight: 600;
 }
 
@@ -255,7 +255,7 @@
   50% {
     box-shadow:
       var(--effort-thumb-shadow),
-      0 0 0 4px color-mix(in oklab, var(--ai) 22%, transparent),
-      0 0 20px 4px color-mix(in oklab, var(--ai) 45%, transparent);
+      0 0 0 4px color-mix(in oklab, var(--success) 22%, transparent),
+      0 0 20px 4px color-mix(in oklab, var(--success) 45%, transparent);
   }
 }
