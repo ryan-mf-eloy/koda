@@ -9,11 +9,15 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      # Fetch by branch name: this repository uses SHA-256 object ids, and checkout's default
-      # fetch-by-commit only recognises 40-character ids.
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
+      # A plain clone instead of actions/checkout: this repository uses SHA-256 object ids, and
+      # checkout@v4 initialises a SHA-1 repository before fetching, which the server rejects.
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
