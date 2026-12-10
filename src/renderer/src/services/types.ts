@@ -1,0 +1,93 @@
+import type {
+  Agent,
+  AgentTemplate,
+  Automation,
+  Conversation,
+  Host,
+  ID,
+  InboxItem,
+  Integration,
+  Issue,
+  McpServer,
+  Message,
+  Model,
+  ModelDefaults,
+  Pipeline,
+  Provider,
+  PullRequest,
+  Repo,
+  ReportRange,
+  Shortcut,
+  SidebarSection,
+  SlashCommand,
+  SourceControlState,
+  StatusSnapshot,
+  Task,
+  TerminalSession,
+  UsageReport,
+  User,
+} from '@/domain';
+
+/**
+ * The only door between UI and data.
+ *
+ * In this phase every method is served by in-memory mocks (see ./mock.ts).
+ * The logic phase swaps the implementation without touching features.
+ */
+export interface KodaServices {
+  session: {
+    user(): Promise<User>;
+    status(): Promise<StatusSnapshot>;
+    shortcuts(): Promise<Shortcut[]>;
+  };
+  agents: {
+    list(): Promise<Agent[]>;
+    get(id: ID): Promise<Agent | undefined>;
+    templates(): Promise<AgentTemplate[]>;
+  };
+  chat: {
+    conversations(): Promise<Conversation[]>;
+    conversation(id: ID): Promise<Conversation | undefined>;
+    messages(conversationId: ID): Promise<Message[]>;
+    slashCommands(): Promise<SlashCommand[]>;
+  };
+  sidebar: {
+    sections(): Promise<SidebarSection[]>;
+  };
+  tasks: {
+    list(): Promise<Task[]>;
+    get(id: ID): Promise<Task | undefined>;
+  };
+  automations: {
+    list(): Promise<Automation[]>;
+    get(id: ID): Promise<Automation | undefined>;
+  };
+  inbox: {
+    list(): Promise<InboxItem[]>;
+  };
+  integrations: {
+    list(): Promise<Integration[]>;
+    mcpServers(): Promise<McpServer[]>;
+  };
+  providers: {
+    list(): Promise<Provider[]>;
+    models(): Promise<Model[]>;
+    defaults(): Promise<ModelDefaults>;
+  };
+  code: {
+    hosts(): Promise<Host[]>;
+    repos(): Promise<Repo[]>;
+    repo(id: ID): Promise<Repo | undefined>;
+    sourceControl(worktreeId: ID): Promise<SourceControlState | undefined>;
+    pullRequests(repoId: ID): Promise<PullRequest[]>;
+    pullRequest(repoId: ID, number: number): Promise<PullRequest | undefined>;
+    issues(repoId: ID): Promise<Issue[]>;
+    issue(repoId: ID, number: number): Promise<Issue | undefined>;
+    pipelines(repoId: ID): Promise<Pipeline[]>;
+    pipeline(repoId: ID, id: ID): Promise<Pipeline | undefined>;
+    terminals(worktreeId: ID): Promise<TerminalSession[]>;
+  };
+  reports: {
+    usage(range: ReportRange): Promise<UsageReport>;
+  };
+}

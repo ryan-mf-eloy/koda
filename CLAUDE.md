@@ -1,0 +1,55 @@
+# Koda
+
+Open source desktop app (Electron, macOS + Windows) for working with a team of AI agents.
+**Current phase: UI only.** Every screen runs on mock data; there is no real AI, git or network code yet.
+
+## Commands
+
+```bash
+pnpm dev:web       # renderer in the browser at http://localhost:5173 (fastest loop)
+pnpm dev           # full Electron app
+pnpm check         # typecheck + lint + unit tests — run before saying work is done
+pnpm e2e           # Playwright smoke tests against the web build
+pnpm screenshots   # writes PNGs of every route to e2e/__screenshots__/ for visual review
+pnpm format        # Prettier
+```
+
+Useful URLs: `/#/_ds` is the design system gallery. Startup overrides for testing:
+`/?theme=light&lang=pt-BR&platform=win#/tasks`.
+
+## Where things live (`src/renderer/src`)
+
+| Folder             | Holds                                                              | May import                                       |
+| ------------------ | ------------------------------------------------------------------ | ------------------------------------------------ |
+| `app/`             | shell, router, feature registry                                    | everything below                                 |
+| `features/<name>/` | one product area: `components/`, `i18n/`, `routes.tsx`, `index.ts` | other features' `index.ts`, and everything below |
+| `design-system/`   | tokens, primitives, mascots, charts, motion                        | `shared`, `domain`                               |
+| `services/`        | the data API (`services.*`, `useResource`)                         | `mocks`, `domain`                                |
+| `mocks/`           | typed fixtures                                                     | `domain`                                         |
+| `shared/`          | i18n, layout stores, preferences, hooks, `cn`, formatters          | `domain`                                         |
+| `domain/`          | pure TypeScript types                                              | nothing                                          |
+
+ESLint enforces this table. `src/main` and `src/preload` are the Electron side and stay tiny.
+
+## Rules
+
+1. **Tokens only.** No hex colors, no `px` font sizes, no Tailwind palette colors (`bg-zinc-900` does not exist here). Use `bg-surface`, `text-fg-muted`, `border-line`, `rounded-lg`, `text-sm`… See `docs/design-system.md`.
+2. **No hard-coded UI text.** Every string goes in the feature's `i18n/en.json` **and** `i18n/pt-BR.json` (same keys — a test checks). Read with `useTranslation('<feature id>')`; shared words live in the `common` namespace (`t('common:actions.save')`).
+3. **Data comes from `@/services`.** Features never import `@/mocks`. Load with `useResource(() => services.x.y(), [deps])` and render a skeleton while `status !== 'ready'`.
+4. **Reuse primitives.** Before writing a button, menu, dialog, badge or input, look in `design-system/primitives`. If something is missing and generic, add it there (with a gallery entry); don't build a one-off in a feature.
+5. **Every routed page calls `usePageTab({ title, icon })`** and gives contextual side content through `<RightPanelContent>`.
+6. **Motion** uses the presets in `design-system/motion` and durations from tokens. Nothing over 300ms except ambient loops. Honour `useReducedMotion()`.
+7. **Accessibility.** Real `<button>`s, labels on icon buttons (`aria-label`), visible focus, keyboard reachable, WCAG AA contrast in both themes.
+8. Format numbers, dates, tokens and money with `shared/lib/format.ts`.
+9. Components: one per file, PascalCase file name, named export, props interface above it, under ~200 lines — split when larger. No default exports. No `any`.
+10. Tests sit next to the code as `*.test.ts(x)`. Test behaviour that can break (state, formatting, generators), not markup.
+
+## Adding things
+
+- **Feature:** create `features/<name>/` with `index.ts` exporting a `FeatureManifest`, then add it to `app/registry.ts`. Routes, translations and ⌘K commands all flow from the manifest.
+- **Primitive:** add to `design-system/primitives/<Name>.tsx`, export from `primitives/index.ts`, add a section in `features/gallery/sections/`.
+- **Data:** add the type to `domain/`, the method to `services/types.ts` + `services/mock.ts`, and fixtures to `mocks/`.
+
+## Docs
+
+`docs/spec/` (what each screen is and does) · `docs/design-system.md` · `docs/architecture.md` · `docs/adr/`.

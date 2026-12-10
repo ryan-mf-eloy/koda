@@ -1,0 +1,461 @@
+import type { Agent, AgentTemplate, MascotSpec } from '@/domain';
+import { ago, fromNow, DAY, HOUR } from './time';
+
+const mascot = (
+  seed: string,
+  shape: MascotSpec['shape'],
+  hue: number,
+  eyes: MascotSpec['eyes'],
+): MascotSpec => ({
+  seed,
+  shape,
+  hue,
+  eyes,
+});
+
+type AgentSeed = Pick<
+  Agent,
+  | 'id'
+  | 'name'
+  | 'role'
+  | 'description'
+  | 'mascot'
+  | 'mood'
+  | 'modelId'
+  | 'providerId'
+  | 'instructions'
+> &
+  Partial<Agent>;
+
+/** Fills the long tail of agent config so each fixture only states what makes it distinct. */
+function agent(seed: AgentSeed): Agent {
+  return {
+    effort: 'medium',
+    memoryEnabled: true,
+    memory: [
+      {
+        id: `${seed.id}-m1`,
+        title: 'Launch is Friday at 10:00',
+        content:
+          'The public launch is scheduled for Friday 10:00 BRT. Freeze merges Thursday 18:00.',
+        kind: 'project',
+        source: 'agent',
+        updatedAt: ago(3 * HOUR),
+        pinned: true,
+      },
+      {
+        id: `${seed.id}-m2`,
+        title: 'Prefers short answers',
+        content:
+          'Maya wants the conclusion first, then at most three bullets of supporting detail.',
+        kind: 'preference',
+        source: 'user',
+        updatedAt: ago(2 * DAY),
+      },
+      {
+        id: `${seed.id}-m3`,
+        title: 'Never push to main',
+        content:
+          'Always open a pull request. Direct pushes to main are blocked by branch protection.',
+        kind: 'feedback',
+        source: 'user',
+        updatedAt: ago(6 * DAY),
+      },
+      {
+        id: `${seed.id}-m4`,
+        title: 'Staging URL',
+        content: 'Staging lives at staging.acme.dev and deploys from the release branch.',
+        kind: 'fact',
+        source: 'agent',
+        updatedAt: ago(9 * DAY),
+      },
+    ],
+    knowledge: [
+      {
+        id: `${seed.id}-k1`,
+        kind: 'file',
+        name: 'brand-guidelines.pdf',
+        location: '~/Koda/knowledge/brand-guidelines.pdf',
+        sizeBytes: 4_200_000,
+        status: 'indexed',
+        addedAt: ago(4 * DAY),
+      },
+      {
+        id: `${seed.id}-k2`,
+        kind: 'link',
+        name: 'Acme API reference',
+        location: 'https://docs.acme.dev/api',
+        status: 'indexed',
+        addedAt: ago(8 * DAY),
+      },
+      {
+        id: `${seed.id}-k3`,
+        kind: 'repo',
+        name: 'acme/web',
+        location: 'github.com/acme/web',
+        status: 'indexing',
+        progress: 0.62,
+        addedAt: ago(12),
+      },
+      {
+        id: `${seed.id}-k4`,
+        kind: 'file',
+        name: 'q4-roadmap.xlsx',
+        location: '~/Koda/knowledge/q4-roadmap.xlsx',
+        sizeBytes: 380_000,
+        status: 'failed',
+        addedAt: ago(1 * DAY),
+      },
+    ],
+    tools: [
+      { integrationId: 'github', access: 'write', requiresApproval: true },
+      { integrationId: 'slack', access: 'read', requiresApproval: false },
+      { integrationId: 'linear', access: 'write', requiresApproval: false },
+      { integrationId: 'gmail', access: 'off', requiresApproval: true },
+    ],
+    skills: [
+      {
+        id: `${seed.id}-s1`,
+        name: 'code-review',
+        description: 'Reviews a diff for correctness bugs and risky changes.',
+        enabled: true,
+        source: 'built-in',
+      },
+      {
+        id: `${seed.id}-s2`,
+        name: 'release-notes',
+        description: 'Drafts release notes from merged pull requests.',
+        enabled: true,
+        source: 'library',
+      },
+      {
+        id: `${seed.id}-s3`,
+        name: 'web-research',
+        description: 'Searches the web and cites every claim.',
+        enabled: false,
+        source: 'built-in',
+      },
+      {
+        id: `${seed.id}-s4`,
+        name: 'acme-deploy',
+        description: 'Runs the Acme staging deploy checklist.',
+        enabled: true,
+        source: 'agent',
+      },
+    ],
+    routines: [
+      {
+        id: `${seed.id}-r1`,
+        name: 'Morning digest',
+        instruction: 'Summarize what changed overnight and list anything that needs me.',
+        trigger: { kind: 'schedule', cron: '0 9 * * 1-5', label: 'Weekdays 9:00 AM' },
+        enabled: true,
+        lastRunAt: ago(5 * HOUR),
+        nextRunAt: fromNow(19 * HOUR),
+      },
+      {
+        id: `${seed.id}-r2`,
+        name: 'Triage new issues',
+        instruction: 'Label the issue, estimate size and assign it to the right agent.',
+        trigger: {
+          kind: 'event',
+          integrationId: 'github',
+          event: 'issue.opened',
+          label: 'New GitHub issue',
+        },
+        enabled: true,
+        lastRunAt: ago(40),
+      },
+      {
+        id: `${seed.id}-r3`,
+        name: 'Weekly cleanup',
+        instruction: 'Close stale branches and archive finished tasks.',
+        trigger: { kind: 'schedule', cron: '0 18 * * 5', label: 'Fridays 6:00 PM' },
+        enabled: false,
+      },
+    ],
+    artifacts: [
+      {
+        id: `${seed.id}-a1`,
+        title: 'Launch plan',
+        kind: 'document',
+        summary: 'Owners, timeline and rollback plan for Friday.',
+        updatedAt: ago(50),
+        sizeBytes: 18_400,
+      },
+      {
+        id: `${seed.id}-a2`,
+        title: 'Pricing page comparison',
+        kind: 'sheet',
+        summary: 'Five competitors, twelve plan attributes.',
+        updatedAt: ago(1 * DAY),
+        sizeBytes: 9_100,
+      },
+      {
+        id: `${seed.id}-a3`,
+        title: 'Onboarding flow',
+        kind: 'page',
+        summary: 'Interactive prototype of the three-step onboarding.',
+        updatedAt: ago(3 * DAY),
+      },
+    ],
+    permissions: {
+      mode: 'auto-edit',
+      canSendMessages: false,
+      canSpendMoney: false,
+      canDeleteFiles: false,
+      canPublish: false,
+      audience: 'only-me',
+    },
+    recentActivity: [
+      { id: `${seed.id}-e1`, at: ago(4), kind: 'tool', summary: 'Ran 38 tests in tests/checkout' },
+      {
+        id: `${seed.id}-e2`,
+        at: ago(22),
+        kind: 'memory',
+        summary: 'Saved “Launch is Friday at 10:00” to memory',
+      },
+      { id: `${seed.id}-e3`, at: ago(55), kind: 'task', summary: 'Moved KODA-41 to In progress' },
+      {
+        id: `${seed.id}-e4`,
+        at: ago(3 * HOUR),
+        kind: 'routine',
+        summary: 'Morning digest finished',
+      },
+      {
+        id: `${seed.id}-e5`,
+        at: ago(1 * DAY),
+        kind: 'error',
+        summary: 'GitHub token expired while opening a pull request',
+      },
+    ],
+    contextUsage: 0.34,
+    workingCount: 0,
+    createdAt: ago(30 * DAY),
+    ...seed,
+  };
+}
+
+export const agents: Agent[] = [
+  agent({
+    id: 'nova',
+    name: 'Nova',
+    role: 'Team lead',
+    mood: 'working',
+    workingCount: 3,
+    description: 'Breaks big asks into tasks, routes them to the right agent and keeps you posted.',
+    activity: 'Splitting the launch work across the team',
+    mascot: mascot('nova', 'gem', 55, 'round'),
+    providerId: 'anthropic',
+    modelId: 'claude-opus-5-5',
+    effort: 'high',
+    contextUsage: 0.58,
+    instructions:
+      '# Role\nYou are Nova, the team lead. Turn requests into a short plan, delegate each part to the agent best suited for it, and report back with the outcome first.\n\n# How you work\n- Ask before anything that sends, spends, deletes or publishes.\n- Keep updates under five lines.\n- When two agents disagree, summarize both positions and recommend one.\n\n# Tone\nCalm, direct, no filler.',
+  }),
+  agent({
+    id: 'rune',
+    name: 'Rune',
+    role: 'Builder',
+    mood: 'thinking',
+    workingCount: 1,
+    description: 'Writes and ships code: features, fixes, tests and pull requests.',
+    activity: 'Reading src/checkout/validators.ts',
+    mascot: mascot('rune', 'cube', 155, 'oval'),
+    providerId: 'anthropic',
+    modelId: 'claude-opus-5-5',
+    effort: 'high',
+    contextUsage: 0.71,
+    permissions: {
+      mode: 'full-access',
+      canSendMessages: false,
+      canSpendMoney: false,
+      canDeleteFiles: true,
+      canPublish: false,
+      audience: 'only-me',
+    },
+    instructions:
+      '# Role\nYou are Rune, a senior engineer. Make the smallest change that fully solves the problem, cover it with tests, and open a pull request.\n\n# Rules\n- Never push to main.\n- Run the test suite before saying something is done.\n- Explain trade-offs in the PR description, not in chat.',
+  }),
+  agent({
+    id: 'echo',
+    name: 'Echo',
+    role: 'Research',
+    mood: 'idle',
+    description: 'Finds, reads and compares sources, and always cites them.',
+    mascot: mascot('echo', 'drop', 245, 'wide'),
+    providerId: 'xai',
+    modelId: 'grok-4.7',
+    instructions:
+      '# Role\nYou are Echo, a researcher. Answer with evidence. Every claim links to its source.\n\n# Output\nLead with the answer, then a short table when comparing options.',
+  }),
+  agent({
+    id: 'juno',
+    name: 'Juno',
+    role: 'Reviewer',
+    mood: 'waiting',
+    workingCount: 1,
+    description: 'Reviews pull requests, watches CI and flags risky changes.',
+    activity: 'Waiting for your call on PR #412',
+    mascot: mascot('juno', 'cloud', 300, 'round'),
+    providerId: 'openai',
+    modelId: 'gpt-6-astra',
+    contextUsage: 0.22,
+    instructions:
+      '# Role\nYou are Juno, a code reviewer. Look for correctness bugs first, then clarity. Approve only when CI is green.',
+  }),
+  agent({
+    id: 'pixel',
+    name: 'Pixel',
+    role: 'Design',
+    mood: 'success',
+    description: 'Critiques interfaces, drafts copy and produces visual assets.',
+    mascot: mascot('pixel', 'star', 350, 'dot'),
+    providerId: 'anthropic',
+    modelId: 'claude-sonnet-5-5',
+    contextUsage: 0.12,
+    instructions:
+      '# Role\nYou are Pixel, a product designer. Give specific, kind feedback and show the alternative rather than describing it.',
+  }),
+  agent({
+    id: 'sage',
+    name: 'Sage',
+    role: 'Docs',
+    mood: 'sleeping',
+    memoryEnabled: false,
+    description: 'Keeps documentation, changelogs and release notes current.',
+    mascot: mascot('sage', 'pill', 190, 'oval'),
+    providerId: 'ollama',
+    modelId: 'qwen3-coder:32b',
+    effort: 'low',
+    contextUsage: 0.05,
+    instructions:
+      '# Role\nYou are Sage, a technical writer. Write for a reader who is new to the project.',
+  }),
+  agent({
+    id: 'bolt',
+    name: 'Bolt',
+    role: 'CI watch',
+    mood: 'error',
+    description: 'Watches pipelines, retries flaky jobs and explains failures.',
+    activity: 'e2e/cart.spec failed twice on main',
+    mascot: mascot('bolt', 'hex', 25, 'wide'),
+    providerId: 'openai',
+    modelId: 'gpt-6-mini',
+    effort: 'low',
+    contextUsage: 0.41,
+    instructions:
+      '# Role\nYou are Bolt. When a pipeline fails, find the first real error, say whether it is flaky, and propose the fix.',
+  }),
+];
+
+export const agentTemplates: AgentTemplate[] = [
+  {
+    id: 't-lead',
+    name: 'Team lead',
+    role: 'Coordinator',
+    category: 'operations',
+    description: 'Plans work, delegates to other agents and reports back.',
+    mascot: mascot('t-lead', 'gem', 55, 'round'),
+    skills: ['planning', 'delegation', 'status-updates'],
+  },
+  {
+    id: 't-builder',
+    name: 'Builder',
+    role: 'Engineer',
+    category: 'engineering',
+    description: 'Implements features end to end with tests and a pull request.',
+    mascot: mascot('t-builder', 'cube', 155, 'oval'),
+    skills: ['coding', 'testing', 'pull-requests'],
+  },
+  {
+    id: 't-reviewer',
+    name: 'Reviewer',
+    role: 'Code review',
+    category: 'engineering',
+    description: 'Reviews diffs for bugs and leaves actionable comments.',
+    mascot: mascot('t-reviewer', 'cloud', 300, 'round'),
+    skills: ['code-review', 'security'],
+  },
+  {
+    id: 't-ci',
+    name: 'CI watch',
+    role: 'Pipelines',
+    category: 'engineering',
+    description: 'Explains failing checks and retries flaky jobs.',
+    mascot: mascot('t-ci', 'hex', 25, 'wide'),
+    skills: ['ci', 'logs'],
+  },
+  {
+    id: 't-research',
+    name: 'Researcher',
+    role: 'Research',
+    category: 'research',
+    description: 'Reads the web and your files, and cites every claim.',
+    mascot: mascot('t-research', 'drop', 245, 'wide'),
+    skills: ['web-research', 'summaries'],
+  },
+  {
+    id: 't-analyst',
+    name: 'Analyst',
+    role: 'Data',
+    category: 'research',
+    description: 'Queries data, builds charts and explains what changed.',
+    mascot: mascot('t-analyst', 'blob', 125, 'dot'),
+    skills: ['sql', 'charts'],
+  },
+  {
+    id: 't-pm',
+    name: 'Product partner',
+    role: 'Product',
+    category: 'product',
+    description: 'Writes specs, triages feedback and tracks decisions.',
+    mascot: mascot('t-pm', 'pill', 275, 'round'),
+    skills: ['specs', 'triage'],
+  },
+  {
+    id: 't-design',
+    name: 'Design critic',
+    role: 'Design',
+    category: 'design',
+    description: 'Reviews screens for hierarchy, consistency and accessibility.',
+    mascot: mascot('t-design', 'star', 350, 'dot'),
+    skills: ['design-critique', 'ux-copy'],
+  },
+  {
+    id: 't-docs',
+    name: 'Docs writer',
+    role: 'Docs',
+    category: 'product',
+    description: 'Keeps docs and release notes in sync with the code.',
+    mascot: mascot('t-docs', 'pill', 190, 'oval'),
+    skills: ['docs', 'release-notes'],
+  },
+  {
+    id: 't-standup',
+    name: 'Standup',
+    role: 'Daily update',
+    category: 'operations',
+    description: 'Posts a daily summary of what moved and what is blocked.',
+    mascot: mascot('t-standup', 'ghost', 85, 'round'),
+    skills: ['summaries'],
+  },
+  {
+    id: 't-inbox',
+    name: 'Inbox helper',
+    role: 'Assistant',
+    category: 'personal',
+    description: 'Sorts your mail, drafts replies and asks before sending.',
+    mascot: mascot('t-inbox', 'blob', 215, 'oval'),
+    skills: ['email', 'calendar'],
+  },
+  {
+    id: 't-blank',
+    name: 'Blank agent',
+    role: 'Custom',
+    category: 'personal',
+    description: 'Start from scratch with your own instructions.',
+    mascot: mascot('t-blank', 'blob', 0, 'round'),
+    skills: [],
+  },
+];
