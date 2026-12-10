@@ -1,11 +1,5 @@
-import type {
-  Agent,
-  AgentTemplate,
-  AgentToolGrant,
-  MascotSpec,
-  ReasoningEffort,
-  Skill,
-} from '@/domain';
+import type { Agent, AgentTemplate, AgentToolGrant, MascotSpec, ReasoningEffort } from '@/domain';
+import { seedSkills, type NewAgentSkill } from './skills';
 import { defaultStorage } from './storage';
 
 export const creationSteps = ['start', 'identity', 'brain', 'abilities', 'review'] as const;
@@ -23,7 +17,9 @@ export interface CreationForm {
   effort: ReasoningEffort;
   instructions: string;
   tools: AgentToolGrant[];
-  skills: Skill[];
+  /** Skills the new agent will own; library skills are on unless listed in `disabledSkills`. */
+  skills: NewAgentSkill[];
+  disabledSkills: string[];
   links: string[];
   files: { name: string; sizeBytes: number }[];
 }
@@ -82,14 +78,11 @@ export function firstInvalidStep(
   return creationSteps.slice(0, -1).find((step) => !isStepValid(step, form, takenNames)) ?? null;
 }
 
-export const defaultSkillCatalog = (): Skill[] => [
-  { id: 'new-s1', name: 'web-research', description: '', enabled: false, source: 'built-in' },
-  { id: 'new-s2', name: 'write-tests', description: '', enabled: false, source: 'built-in' },
-  { id: 'new-s3', name: 'code-review', description: '', enabled: false, source: 'built-in' },
-  { id: 'new-s4', name: 'status-update', description: '', enabled: false, source: 'library' },
-  { id: 'new-s5', name: 'release-notes', description: '', enabled: false, source: 'library' },
-  { id: 'new-s6', name: 'ux-copy', description: '', enabled: false, source: 'library' },
-];
+/** Turns template skill names into the new agent's own skills. */
+export type SkillSeeder = (names: string[]) => NewAgentSkill[];
+
+/** Without a library every name becomes a blank own skill. */
+const blankSeeder: SkillSeeder = (names) => seedSkills(names, [], () => '');
 
 export function emptyForm(mascot: MascotSpec): CreationForm {
   return {
@@ -109,24 +102,22 @@ export function emptyForm(mascot: MascotSpec): CreationForm {
       { integrationId: 'linear', access: 'off', requiresApproval: true },
       { integrationId: 'notion', access: 'off', requiresApproval: true },
     ],
-    skills: defaultSkillCatalog(),
+    skills: [],
+    disabledSkills: [],
     links: [],
     files: [],
   };
 }
 
-/** Applies a template: identity, a starter instruction and the template's skills switched on. */
-export function applyTemplate(form: CreationForm, template: AgentTemplate): CreationForm {
-  const known = form.skills.map((skill) => skill.name);
-  const extra = template.skills
-    .filter((name) => !known.includes(name))
-    .map<Skill>((name, i) => ({
-      id: `tpl-s${i}`,
-      name,
-      description: '',
-      enabled: true,
-      source: 'library',
-    }));
+/**
+ * Applies a template: identity, a starter instruction and its skills. Library skills it names are
+ * simply left on; the rest become the new agent's own skills (via `seed`).
+ */
+export function applyTemplate(
+  form: CreationForm,
+  template: AgentTemplate,
+  seed: SkillSeeder = blankSeeder,
+): CreationForm {
   return {
     ...form,
     templateId: template.id,
@@ -135,10 +126,8 @@ export function applyTemplate(form: CreationForm, template: AgentTemplate): Crea
     description: template.description,
     mascot: { ...template.mascot, seed: `${template.mascot.seed}-${Date.now().toString(36)}` },
     instructions: `# Role\n${template.description}\n\n# How you work\n- Ask before anything that sends, spends, deletes or publishes.\n- Lead with the outcome, then the details.`,
-    skills: [
-      ...form.skills.map((skill) => ({ ...skill, enabled: template.skills.includes(skill.name) })),
-      ...extra,
-    ],
+    skills: seed(template.skills),
+    disabledSkills: [],
   };
 }
 
@@ -179,7 +168,15 @@ export function formToAgent(form: CreationForm, id: string, now: string): Agent 
       })),
     ],
     tools: form.tools,
-    skills: form.skills.map((skill, i) => ({ ...skill, id: `${id}-s${i + 1}` })),
+    skills: form.skills.map((skill, i) => ({
+      ...skill,
+      id: `${id}-s${i + 1}`,
+      scope: 'agent' as const,
+      agentId: id,
+      source: 'custom' as const,
+      updatedAt: now,
+    })),
+    disabledSkills: form.disabledSkills,
     routines: [],
     artifacts: [],
     storage: defaultStorage(form.name.trim() || id),
@@ -199,7 +196,10 @@ export function formToAgent(form: CreationForm, id: string, now: string): Agent 
 }
 
 /** Simulated "Generate": derives a name, role and instructions from the description. */
-export function generateFromPrompt(form: CreationForm): CreationForm {
+export function generateFromPrompt(
+  form: CreationForm,
+  seed: SkillSeeder = blankSeeder,
+): CreationForm {
   const prompt = form.prompt.trim();
   const lower = prompt.toLowerCase();
   const guess = [
@@ -209,7 +209,7 @@ export function generateFromPrompt(form: CreationForm): CreationForm {
       role: 'Reviewer',
       shape: 'cloud',
       hue: 'orchid' as const,
-      skills: ['code-review'],
+      skills: ['code-review-checklist', 'security-review'],
     },
     {
       match: /(test|bug|code|build|ship)/,
@@ -217,7 +217,7 @@ export function generateFromPrompt(form: CreationForm): CreationForm {
       role: 'Builder',
       shape: 'square',
       hue: 'moss' as const,
-      skills: ['write-tests', 'code-review'],
+      skills: ['pr-description', 'refactor-safely'],
     },
     {
       match: /(research|compare|sources|market)/,
@@ -225,7 +225,7 @@ export function generateFromPrompt(form: CreationForm): CreationForm {
       role: 'Research',
       shape: 'drop',
       hue: 'sky' as const,
-      skills: ['web-research'],
+      skills: ['web-research', 'compare-table'],
     },
     {
       match: /(design|copy|ui|screen)/,
@@ -233,7 +233,7 @@ export function generateFromPrompt(form: CreationForm): CreationForm {
       role: 'Design',
       shape: 'star',
       hue: 'coral' as const,
-      skills: ['ux-copy'],
+      skills: ['design-critique', 'ux-copy'],
     },
     {
       match: /(mail|inbox|calendar|meeting)/,
@@ -241,7 +241,7 @@ export function generateFromPrompt(form: CreationForm): CreationForm {
       role: 'Assistant',
       shape: 'circle',
       hue: 'lagoon' as const,
-      skills: ['status-update'],
+      skills: ['weekly-summary'],
     },
   ].find((entry) => entry.match.test(lower)) ?? {
     name: 'Orbit',
@@ -256,9 +256,7 @@ export function generateFromPrompt(form: CreationForm): CreationForm {
     name: form.name || guess.name,
     role: form.role || guess.role,
     description: form.description || firstSentence,
-    skills: form.skills.map((skill) =>
-      guess.skills.includes(skill.name) ? { ...skill, enabled: true } : skill,
-    ),
+    skills: seed(guess.skills),
     mascot: {
       ...form.mascot,
       shape: guess.shape as MascotSpec['shape'],

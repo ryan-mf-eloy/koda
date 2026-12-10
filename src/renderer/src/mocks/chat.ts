@@ -1,5 +1,5 @@
 import type { ID, Message, MessageBlock, Reaction, SlashCommand, ToolCall } from '@/domain';
-import { cardCover, favicon, ogImage } from './chat-media';
+import { cardCover, favicon, ogImage, screenshot } from './chat-media';
 import { showcaseMessages } from './chat-showcase';
 import { ago, DAY, HOUR } from './time';
 
@@ -220,6 +220,45 @@ const launch: Message[] = [
       author: 'Sage',
     },
   ]),
+  user(
+    'launch',
+    32,
+    'The annual toggle wraps on my phone. @rune can you take a look? Price sheet and the brief are attached for reference.',
+    {
+      id: 'launch-mobile',
+      attachments: [
+        {
+          name: 'pricing-mobile.png',
+          sizeBytes: 412_800,
+          mime: 'image/png',
+          url: screenshot({ hue: 265, device: 'phone', content: 'pricing' }),
+          width: 390,
+          height: 844,
+        },
+        {
+          name: 'pricing-desktop.png',
+          sizeBytes: 1_284_000,
+          mime: 'image/png',
+          url: screenshot({ hue: 265, device: 'desktop', content: 'pricing' }),
+          width: 1440,
+          height: 900,
+        },
+        {
+          name: 'eu-price-points.xlsx',
+          sizeBytes: 38_400,
+          mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        },
+        { name: 'checkout-v2-launch-brief.pdf', sizeBytes: 2_310_000, mime: 'application/pdf' },
+      ],
+    },
+  ),
+  agent(
+    'launch',
+    'rune',
+    30,
+    'On it. The label wraps below 400px, so I will shorten it to “Yearly” and ask @juno to review the change with the fallback.',
+    { replyToId: 'launch-mobile' },
+  ),
   agent(
     'launch',
     'juno',
@@ -294,6 +333,34 @@ const dmNova: Message[] = [
   ]),
   agent('dm-nova', 'nova', 38, [text('Two things need your call before noon.'), novaDecisionEmail]),
   agent('dm-nova', 'nova', 37, [novaDecisionRollout]),
+  user(
+    'dm-nova',
+    24,
+    'This is how the launch email lands in my inbox. Final copy attached, can you check it against the brief?',
+    {
+      attachments: [
+        {
+          name: 'inbox-preview.png',
+          sizeBytes: 864_000,
+          mime: 'image/png',
+          url: screenshot({ hue: 265, device: 'desktop', content: 'email' }),
+          width: 1440,
+          height: 900,
+        },
+        {
+          name: 'launch-email-final.docx',
+          sizeBytes: 52_400,
+          mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        },
+      ],
+    },
+  ),
+  agent(
+    'dm-nova',
+    'nova',
+    23,
+    'Matches the brief. One note: the footer still says 9:00. I asked @sage to fix it in the source before it goes out.',
+  ),
   user(
     'dm-nova',
     20,

@@ -1,33 +1,11 @@
-import {
-  Download,
-  File,
-  FileArchive,
-  FileAudio,
-  FileCode2,
-  FileImage,
-  FileSpreadsheet,
-  FileText,
-  FileVideo,
-  type LucideIcon,
-} from 'lucide-react';
+import { Download } from 'lucide-react';
 import { Button, toast } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import { BlockCard } from '../BlockCard';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
-import { fileKind, middleTruncate, type FileKind } from './file-kind';
-
-const icons: Record<FileKind, LucideIcon> = {
-  pdf: FileText,
-  doc: FileText,
-  image: FileImage,
-  audio: FileAudio,
-  video: FileVideo,
-  archive: FileArchive,
-  sheet: FileSpreadsheet,
-  code: FileCode2,
-  other: File,
-};
+import { fileKind, middleTruncate } from './file-kind';
+import { FileMark } from './FileMark';
 
 export interface FileBlockProps {
   block: BlockOf<'file'>;
@@ -37,7 +15,6 @@ export interface FileBlockProps {
 export function FileBlock({ block }: FileBlockProps) {
   const { t } = useBlocksT();
   const kind = fileKind(block.mime, block.name);
-  const Icon = icons[kind];
 
   const simulate = (action: 'open' | 'download') =>
     toast({
@@ -47,9 +24,7 @@ export function FileBlock({ block }: FileBlockProps) {
 
   return (
     <BlockCard narrow className="flex items-center gap-3 p-3 pr-3.5">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-inset text-fg-secondary">
-        <Icon strokeWidth={1.75} className="size-4.5" aria-hidden />
-      </span>
+      <FileMark name={block.name} mime={block.mime} size="lg" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium text-fg" title={block.name}>
           {middleTruncate(block.name, 40)}

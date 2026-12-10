@@ -10,6 +10,7 @@ export const routes: { name: string; path: string }[] = [
   { name: 'agent-editor', path: '/agents/nova' },
   { name: 'tasks', path: '/tasks' },
   { name: 'task-detail', path: '/tasks/task-1' },
+  { name: 'tasks-workflow', path: '/tasks/workflow' },
   { name: 'automations', path: '/automations' },
   { name: 'automation-detail', path: '/automations/auto-1' },
   { name: 'integrations', path: '/integrations' },

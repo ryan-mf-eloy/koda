@@ -8,8 +8,11 @@ import { groupTasks, UNASSIGNED, type GroupBy } from '../lib/filters';
 import { useTasksView } from '../store/view-store';
 import { AssigneeAvatar } from './AssigneeAvatar';
 import { asOption } from './assignee-option';
+import { statesOrBuiltin } from '../lib/meta';
+import { useStateName } from '../lib/use-state-name';
+import { useWorkflowStore } from '../store/workflow-store';
 import { PriorityIcon } from './PriorityIcon';
-import { TaskStatusGlyph } from './TaskStatusGlyph';
+import { StateGlyph } from './StateGlyph';
 import { listGrid, TaskListRow } from './TaskListRow';
 
 export interface TaskListProps {
@@ -27,7 +30,8 @@ export function TaskList({ tasks, agents, agentOrder, selectedId, onOpen }: Task
   const collapsed = useTasksView((state) => state.collapsedGroups);
   const toggleGroup = useTasksView((state) => state.toggleGroup);
   const variants = useVariants(collapse);
-  const groups = groupTasks(tasks, groupBy, agentOrder);
+  const states = statesOrBuiltin(useWorkflowStore((state) => state.states));
+  const groups = groupTasks(tasks, groupBy, agentOrder, states);
 
   return (
     <div className="@container px-4 pt-2 pb-6" role="list" aria-label={t('view.list')}>
@@ -106,14 +110,15 @@ interface GroupLabelProps {
 
 function GroupLabel({ groupBy, id, agents }: GroupLabelProps) {
   const { t } = useTranslation('tasks');
+  const nameOf = useStateName();
+  const states = statesOrBuiltin(useWorkflowStore((store) => store.states));
   if (groupBy === 'status') {
-    const status = id as Task['status'];
+    const state = states.find((candidate) => candidate.id === id);
+    if (!state) return <span>{id}</span>;
     return (
       <span className="flex items-center gap-2">
-        <TaskStatusGlyph status={status} />
-        <span className={status === 'needs-you' ? 'text-warning' : undefined}>
-          {t(`status.${status}`)}
-        </span>
+        <StateGlyph state={state} />
+        <span>{nameOf(state)}</span>
       </span>
     );
   }

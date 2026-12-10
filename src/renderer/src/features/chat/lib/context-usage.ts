@@ -173,6 +173,19 @@ export interface ContextAdjustments {
   baseCount: number;
 }
 
+/**
+ * A starting point when a conversation has no snapshot yet: the system prompt and the default
+ * reserve, so every conversation can still show (and grow) its breakdown.
+ */
+export function baselineContext(limitTokens = 200_000): ContextUsage {
+  return {
+    limitTokens,
+    autoCompactAt: 'auto',
+    bufferTokens: Math.round(limitTokens * 0.045),
+    categories: [{ id: 'system', tokens: 7_600 }],
+  };
+}
+
 /** Applies live chat state to a snapshot: new messages, compactions, the chosen setting and window. */
 export function liveContext(
   usage: ContextUsage,

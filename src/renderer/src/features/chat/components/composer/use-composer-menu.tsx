@@ -50,7 +50,9 @@ export function useComposerMenu(text: string, caret: number) {
       });
     }
     const memberIds = new Set(members.map((agent) => agent.id));
-    const ordered = [...members, ...agents.filter((agent) => !memberIds.has(agent.id))];
+    // In a direct chat the agent you are talking to needs no mention.
+    const inChat = conversation.kind === 'dm' ? members.slice(1) : members;
+    const ordered = [...inChat, ...agents.filter((agent) => !memberIds.has(agent.id))];
     const entries: ComposerMenuEntry[] = [];
     if (conversation.kind === 'channel') {
       entries.push({
@@ -63,7 +65,7 @@ export function useComposerMenu(text: string, caret: number) {
       });
     }
     for (const agent of ordered) {
-      const member = memberIds.has(agent.id) || conversation.kind !== 'channel';
+      const member = memberIds.has(agent.id);
       entries.push({
         id: `agent-${agent.id}`,
         value: agent.name.toLowerCase(),
@@ -73,7 +75,7 @@ export function useComposerMenu(text: string, caret: number) {
         icon: (
           <AgentAvatar agent={agent} size="sm" showStatus={false} animated={false} label={null} />
         ),
-        group: member ? t('menu.agents') : t('menu.otherAgents'),
+        group: member ? t('menu.agents') : t('menu.bringIn'),
       });
     }
     for (const path of files) {

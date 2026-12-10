@@ -6,6 +6,7 @@ import type { FileChange } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useChat } from '../chat-context';
 import { ConversationContextPanel } from '../context/ConversationContextPanel';
+import { SharedFiles } from './SharedFiles';
 
 const statusLetter: Record<FileChange['status'], string> = {
   modified: 'M',
@@ -87,6 +88,7 @@ export function SessionPanel() {
           })
         )}
       </section>
+      <SharedFiles hideWhenEmpty />
       <section className="flex flex-col gap-1">
         <SectionHeader title={t('context.title')} />
         <ConversationContextPanel heading={false} variant="summary" className="px-2" />

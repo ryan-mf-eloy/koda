@@ -1,0 +1,70 @@
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link as RouterLink } from 'react-router';
+import { BrandIcon } from '@/design-system/brands';
+import { Mascot, kodaMascot } from '@/design-system/mascots';
+import { Link, type SelectOption } from '@/design-system/primitives';
+import { StateGlyph } from '../../components/StateGlyph';
+import { useStateName } from '../../lib/use-state-name';
+import { orderedStates, triggerGroups } from '../../lib/workflow';
+import { useWorkflowStore } from '../../store/workflow-store';
+import { FlowPreview } from './FlowPreview';
+import { NOTHING } from './RuleRow';
+import { TriggerSection } from './TriggerSection';
+
+/** The Automations tab: what moves a task by itself, from agents and from Git. */
+export function AutomationsTab() {
+  const { t } = useTranslation('tasks');
+  const stateName = useStateName();
+  const states = useWorkflowStore((store) => store.states);
+  const options = useMemo<SelectOption[]>(
+    () => [
+      {
+        value: NOTHING,
+        label: t('workflow.automations.nothing'),
+        icon: <span aria-hidden className="size-3.5" />,
+      },
+      ...orderedStates(states).map((state) => ({
+        value: state.id,
+        label: stateName(state),
+        icon: <StateGlyph state={state} />,
+      })),
+    ],
+    [states, stateName, t],
+  );
+
+  return (
+    <div className="flex flex-col gap-7">
+      <p className="px-1 text-sm text-fg-secondary">{t('workflow.automations.intro')}</p>
+      <FlowPreview />
+      {triggerGroups.map((group) =>
+        group.source === 'agent' ? (
+          <TriggerSection
+            key={group.source}
+            id={group.source}
+            title={t('workflow.automations.agent.title')}
+            hint={t('workflow.automations.agent.hint')}
+            icon={<Mascot spec={kodaMascot} size={18} animated={false} />}
+            triggers={group.triggers}
+            options={options}
+          />
+        ) : (
+          <TriggerSection
+            key={group.source}
+            id={group.source}
+            title={t('workflow.automations.git.title')}
+            hint={t('workflow.automations.git.hint')}
+            icon={<BrandIcon brand="github" size={14} label={null} />}
+            actions={
+              <Link asChild variant="muted" className="text-xs">
+                <RouterLink to="/integrations">{t('workflow.automations.git.manage')}</RouterLink>
+              </Link>
+            }
+            triggers={group.triggers}
+            options={options}
+          />
+        ),
+      )}
+    </div>
+  );
+}

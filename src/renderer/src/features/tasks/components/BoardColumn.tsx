@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { FoldHorizontal, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
 import type {
   KeyboardEvent as ReactKeyboardEvent,
@@ -6,32 +6,38 @@ import type {
   ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Agent, Task, TaskStatus } from '@/domain';
+import type { Agent, Task, WorkflowState } from '@/domain';
 import { IconButton } from '@/design-system/primitives';
 import { duration, ease } from '@/design-system/tokens';
 import { cn } from '@/shared/lib/cn';
-import { TaskStatusGlyph } from './TaskStatusGlyph';
+import { useStateName } from '../lib/use-state-name';
+import { StateGlyph } from './StateGlyph';
 import { TaskCard } from './TaskCard';
 import type { DragState } from './use-board-drag';
 
 export interface BoardColumnProps {
-  status: TaskStatus;
+  state: WorkflowState;
+  /** Collapsed: a slim strip with the name and count that still takes drops. */
+  slim?: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
   tasks: Task[];
   agents: Map<string, Agent>;
   drag: DragState | null;
   reduced: boolean;
   bodyRef: (element: HTMLElement | null) => void;
   onOpen: (task: Task) => void;
-  onAdd: (status: TaskStatus) => void;
+  onAdd: (stateId: string) => void;
   onCardPointerDown: (task: Task) => (event: ReactPointerEvent<HTMLElement>) => void;
   onCardKeyDown: (task: Task) => (event: ReactKeyboardEvent<HTMLElement>) => void;
   /** Describes the keyboard moves on each card. */
   keyboardHintId: string;
 }
 
-/** One status column: header with glyph, name, count and `+`; a body that scrolls on its own. */
+/** One state column: header with glyph, name, count and `+`; a body that scrolls on its own. */
 export function BoardColumn({
-  status,
+  state,
+  slim,
+  onCollapsedChange,
   tasks,
   agents,
   drag,
@@ -44,8 +50,9 @@ export function BoardColumn({
   keyboardHintId,
 }: BoardColumnProps) {
   const { t } = useTranslation('tasks');
+  const name = useStateName()(state);
   const visible = drag ? tasks.filter((task) => task.id !== drag.taskId) : tasks;
-  const over = drag?.overStatus === status;
+  const over = drag?.overStatus === state.id;
   const placeholderBefore = over ? drag.beforeId : undefined;
   const count = visible.length + (over ? 1 : 0);
   const layout = reduced ? { duration: 0 } : { duration: duration.slow, ease: ease.out };
@@ -81,24 +88,60 @@ export function BoardColumn({
   }
   if (over && placeholderBefore === null) items.push(placeholder);
 
+  if (slim && !(over && drag)) {
+    return (
+      <section
+        ref={bodyRef}
+        aria-label={name}
+        data-slim
+        className={cn(
+          'flex h-full w-10 shrink-0 flex-col items-center gap-1 rounded-xl py-1.5 transition-colors duration-(--duration-fast)',
+          over ? 'bg-hover ring-1 ring-line-strong' : 'hover:bg-hover',
+        )}
+      >
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => onCollapsedChange(false)}
+          className="flex w-8 flex-col items-center gap-2.5 rounded-lg py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <StateGlyph state={state} />
+          <span className="text-sm font-medium whitespace-nowrap text-fg-secondary [writing-mode:vertical-rl]">
+            {name}
+          </span>
+          <span className="text-xs text-fg-muted tabular">{tasks.length}</span>
+          <span className="sr-only">{t('column.expand')}</span>
+        </button>
+      </section>
+    );
+  }
+
   return (
     <section
-      aria-label={t(`status.${status}`)}
+      aria-label={name}
       className={cn(
         'flex h-full w-[280px] shrink-0 flex-col rounded-xl transition-colors duration-(--duration-fast)',
         over ? 'bg-hover ring-1 ring-line-strong' : 'bg-transparent',
       )}
     >
       <header className="group flex h-9 shrink-0 items-center gap-2 px-2.5">
-        <TaskStatusGlyph status={status} />
-        <h2 className="text-sm font-medium text-fg">{t(`status.${status}`)}</h2>
+        <StateGlyph state={state} />
+        <h2 className="truncate text-sm font-medium text-fg">{name}</h2>
         <span className="text-xs text-fg-muted tabular">{count}</span>
         <span className="flex-1" />
         <IconButton
-          label={t('column.add', { status: t(`status.${status}`) })}
+          label={t('column.collapse', { status: name })}
           size="sm"
           className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-          onClick={() => onAdd(status)}
+          onClick={() => onCollapsedChange(true)}
+        >
+          <FoldHorizontal strokeWidth={1.75} />
+        </IconButton>
+        <IconButton
+          label={t('column.add', { status: name })}
+          size="sm"
+          className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+          onClick={() => onAdd(state.id)}
         >
           <Plus strokeWidth={1.75} />
         </IconButton>

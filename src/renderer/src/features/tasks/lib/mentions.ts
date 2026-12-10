@@ -62,8 +62,7 @@ export function insertMention(
 }
 
 export type MentionSegment =
-  | { kind: 'text'; text: string }
-  | { kind: 'mention'; text: string; id: string };
+  { kind: 'text'; text: string } | { kind: 'mention'; text: string; id: string };
 
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -77,7 +76,10 @@ export function splitMentions(text: string, people: Mentionable[]): MentionSegme
   const names = [...people]
     .sort((a, b) => b.name.length - a.name.length)
     .map((person) => escape(person.name));
-  const pattern = new RegExp(`(^|[^\\p{L}\\p{N}_@])@(${names.join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+  const pattern = new RegExp(
+    `(^|[^\\p{L}\\p{N}_@])@(${names.join('|')})(?![\\p{L}\\p{N}_])`,
+    'giu',
+  );
   const segments: MentionSegment[] = [];
   let last = 0;
   for (const match of text.matchAll(pattern)) {

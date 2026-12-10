@@ -1,6 +1,7 @@
 import { Bot, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
+import { conceptIcons } from '@/design-system/icons';
 import { Button, Page, PageBody, PageHeader, Tabs } from '@/design-system/primitives';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useAgentList } from '../store/use-agents';
@@ -9,6 +10,8 @@ import { TeamPanel } from './TeamPanel';
 import { TemplateGallery } from './TemplateGallery';
 
 type AgentsTab = 'agents' | 'templates';
+
+const SkillIcon = conceptIcons.skill;
 
 export function AgentsPage() {
   const { t } = useTranslation('agents');
@@ -23,9 +26,14 @@ export function AgentsPage() {
         title={t('title')}
         icon={<Bot strokeWidth={1.75} />}
         actions={
-          <Button asChild variant="primary" size="sm" icon={<Plus strokeWidth={1.75} />}>
-            <Link to="/agents/new">{t('actions.new')}</Link>
-          </Button>
+          <>
+            <Button asChild variant="ghost" size="sm" icon={<SkillIcon strokeWidth={1.75} />}>
+              <Link to="/agents/skills">{t('skills.title')}</Link>
+            </Button>
+            <Button asChild variant="primary" size="sm" icon={<Plus strokeWidth={1.75} />}>
+              <Link to="/agents/new">{t('actions.new')}</Link>
+            </Button>
+          </>
         }
         tabs={
           <Tabs

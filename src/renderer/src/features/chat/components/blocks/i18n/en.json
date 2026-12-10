@@ -49,6 +49,7 @@
       "video": "Video",
       "archive": "Archive",
       "sheet": "Spreadsheet",
+      "slides": "Presentation",
       "code": "Code",
       "doc": "Document",
       "other": "File"

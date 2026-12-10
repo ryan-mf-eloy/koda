@@ -5,6 +5,7 @@ import type { Agent, AgentMood, Message } from '@/domain';
 import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { AgentBlocks } from './AgentBlocks';
+import { AgentLink } from './AgentLink';
 import { MessageToolbar } from './MessageToolbar';
 import { ReactionBar } from './ReactionBar';
 import { ReplyReference } from './ReplyReference';
@@ -57,14 +58,15 @@ export const AgentMessage = memo(function AgentMessage({
       <div className="flex">
         <div className="flex w-14 shrink-0 justify-start">
           {showHeader && agent ? (
-            <AgentAvatar
-              agent={{ ...agent, mood }}
-              size="lg"
-              showStatus={animated}
-              animated={animated}
-              label={null}
-              className="-mt-0.5"
-            />
+            <AgentLink agentId={agent.id} name={agent.name} variant="avatar" className="-mt-0.5">
+              <AgentAvatar
+                agent={{ ...agent, mood }}
+                size="lg"
+                showStatus={animated}
+                animated={animated}
+                label={null}
+              />
+            </AgentLink>
           ) : (
             <time
               dateTime={message.createdAt}
@@ -77,7 +79,17 @@ export const AgentMessage = memo(function AgentMessage({
         <div className="min-w-0 flex-1">
           {showHeader ? (
             <div className="flex h-5 items-baseline gap-2">
-              <span className="shrink-0 text-sm font-medium text-fg">{name}</span>
+              {agent ? (
+                <AgentLink
+                  agentId={agent.id}
+                  name={agent.name}
+                  className="shrink-0 text-sm font-medium text-fg"
+                >
+                  {name}
+                </AgentLink>
+              ) : (
+                <span className="shrink-0 text-sm font-medium text-fg">{name}</span>
+              )}
               <span className="min-w-0 truncate text-xs text-fg-muted">
                 {agent?.role ? `${roleLabel(agent.role)} · ` : null}
                 <time dateTime={message.createdAt} className="tabular">

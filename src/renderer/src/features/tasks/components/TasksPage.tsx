@@ -1,13 +1,22 @@
-import { Columns3, List, ListChecks, Plus } from 'lucide-react';
+import { Columns3, List, ListChecks, Plus, Workflow } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
-import type { Task, TaskStatus } from '@/domain';
-import { Button, Page, PageHeader, SegmentedControl } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import type { Task } from '@/domain';
+import {
+  Button,
+  IconButton,
+  Page,
+  PageHeader,
+  SegmentedControl,
+  Tooltip,
+} from '@/design-system/primitives';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { activeFilterCount, filterTasks } from '../lib/filters';
+import { closedStatuses, statesOrBuiltin } from '../lib/meta';
 import { useTasksStore } from '../store/tasks-store';
+import { useTaskData } from '../store/use-task-data';
+import { useWorkflowStore } from '../store/workflow-store';
 import { useTasksView, type TasksView } from '../store/view-store';
 import { TaskBoard } from './TaskBoard';
 import { TaskDrawer } from './TaskDrawer';
@@ -25,26 +34,29 @@ export function TasksPage() {
   const navigate = useNavigate();
   const { taskId } = useParams<{ taskId: string }>();
 
-  const load = useResource(async () => {
-    const [tasks, agents] = await Promise.all([services.tasks.list(), services.agents.list()]);
-    useTasksStore.getState().seed(tasks, agents);
-    return true;
-  }, []);
+  const load = useTaskData();
   const ready = load.status === 'ready';
 
   const tasks = useTasksStore((state) => state.tasks);
   const agents = useTasksStore((state) => state.agents);
   const view = useTasksView();
+  const workflowStates = useWorkflowStore((state) => state.states);
+  const states = useMemo(() => statesOrBuiltin(workflowStates), [workflowStates]);
   const openNew = useCallback((open: boolean) => useTasksView.getState().setNewTaskOpen(open), []);
   useNewParam(view.newTaskOpen, openNew);
   const agentMap = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const visible = useMemo(
     () =>
-      filterTasks(tasks, { filters: view.filters, query: view.query, showClosed: view.showClosed }),
-    [tasks, view.filters, view.query, view.showClosed],
+      filterTasks(tasks, {
+        filters: view.filters,
+        query: view.query,
+        showClosed: view.showClosed,
+        states,
+      }),
+    [tasks, view.filters, view.query, view.showClosed, states],
   );
   const selected = taskId ? tasks.find((task) => task.id === taskId) : undefined;
-  const openCount = tasks.filter((task) => task.status !== 'done' && task.status !== 'cancelled');
+  const openCount = tasks.filter((task) => !closedStatuses.has(task.status));
 
   usePageTab({
     title: selected ? `${selected.key} · ${t('title')}` : t('title'),
@@ -53,7 +65,7 @@ export function TasksPage() {
 
   const openTask = useCallback((task: Task) => navigate(`/tasks/${task.id}`), [navigate]);
   const addIn = useCallback(
-    (status: TaskStatus) => view.setNewTaskOpen(true, status),
+    (stateId: string) => view.setNewTaskOpen(true, stateId),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- store actions are stable
     [],
   );
@@ -111,6 +123,16 @@ export function TasksPage() {
         count={ready ? openCount.length : undefined}
         actions={
           <>
+            <Tooltip content={t('workflowLink')}>
+              <IconButton
+                size="sm"
+                label={t('workflowLink')}
+                onClick={() => navigate('/tasks/workflow')}
+                className="mr-1"
+              >
+                <Workflow strokeWidth={1.75} />
+              </IconButton>
+            </Tooltip>
             <SegmentedControl<TasksView>
               size="sm"
               aria-label={t('view.label')}

@@ -135,6 +135,8 @@ export function eventState(id: string, states: WorkflowState[]): WorkflowState |
   const list = statesOrBuiltin(states);
   return (
     list.find((state) => state.id === id) ??
-    (categories.includes(id as TaskStatus) ? stateOf({ status: id as TaskStatus }, list) : undefined)
+    (categories.includes(id as TaskStatus)
+      ? stateOf({ status: id as TaskStatus }, list)
+      : undefined)
   );
 }

@@ -8,6 +8,7 @@ import { AssigneeAvatar } from './AssigneeAvatar';
 import { DueDate } from './DueDate';
 import { LabelTags } from './LabelTags';
 import { PriorityIcon } from './PriorityIcon';
+import { PullGlyph } from './PullGlyph';
 import { TaskCardMenu } from './TaskCardMenu';
 
 export interface TaskCardProps {
@@ -41,7 +42,8 @@ export function TaskCard({
 }: TaskCardProps) {
   const { t } = useTranslation('tasks');
   const progress = subtaskProgress(task);
-  const hasPull = task.links.some((link) => link.kind === 'pull-request');
+  const pull = task.development?.pull;
+  const hasPullLink = !pull && task.links.some((link) => link.kind === 'pull-request');
 
   return (
     <article
@@ -83,7 +85,7 @@ export function TaskCard({
         </button>
       </h3>
 
-      <LabelTags labels={task.labels} />
+      <LabelTags labels={task.labels} max={2} />
 
       {task.status === 'needs-you' && task.waitingReason ? (
         <p className="rounded-md bg-inset px-2 py-1.5 text-xs leading-4.5 text-fg-secondary">
@@ -105,7 +107,17 @@ export function TaskCard({
             {progress.done}/{progress.total}
           </span>
         ) : null}
-        {hasPull ? (
+        {pull ? (
+          <PullGlyph
+            pull={pull}
+            label={
+              pull.checks === 'failing'
+                ? `${t(`pull.stage.${pull.stage}`)} · ${t('pull.checks.failing')}`
+                : t(`pull.stage.${pull.stage}`)
+            }
+          />
+        ) : null}
+        {hasPullLink ? (
           <GitPullRequest
             strokeWidth={1.75}
             className="size-3.5"

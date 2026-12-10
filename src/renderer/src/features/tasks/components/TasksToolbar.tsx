@@ -22,7 +22,7 @@ export interface TasksToolbarProps {
   agents: Agent[];
 }
 
-const filterKeys: FilterKey[] = ['assignees', 'priorities', 'labels', 'sources'];
+const filterKeys: FilterKey[] = ['states', 'assignees', 'priorities', 'labels', 'sources'];
 const groupings: GroupBy[] = ['status', 'assignee', 'priority'];
 
 /** Search, filter chips, group-by (list only) and the "show closed" toggle. */

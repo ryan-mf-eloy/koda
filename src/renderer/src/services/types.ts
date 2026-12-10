@@ -22,6 +22,7 @@ import type {
   ReportRange,
   Shortcut,
   SidebarSection,
+  Skill,
   SlashCommand,
   SourceControlState,
   StatusSnapshot,
@@ -50,6 +51,10 @@ export interface KodaServices {
     templates(): Promise<AgentTemplate[]>;
     /** Preview content for an artifact; `undefined` when it cannot be previewed. */
     artifactContent(artifact: Artifact): Promise<ArtifactContent | undefined>;
+  };
+  skills: {
+    /** The skill library: built-in, global and every agent's own skills. */
+    list(): Promise<Skill[]>;
   };
   chat: {
     conversations(): Promise<Conversation[]>;

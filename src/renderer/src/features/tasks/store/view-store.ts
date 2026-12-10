@@ -16,6 +16,8 @@ interface TasksViewState {
   groupBy: GroupBy;
   showClosed: boolean;
   collapsedGroups: string[];
+  /** Board columns the user collapsed (`true`) or expanded (`false`), by state id. */
+  collapsedColumns: Record<string, boolean>;
   newTaskOpen: boolean;
   /** State (column) the new task starts in, set by a column's `+`. */
   newTaskStateId: string;
@@ -26,6 +28,7 @@ interface TasksViewState {
   setGroupBy: (groupBy: GroupBy) => void;
   setShowClosed: (show: boolean) => void;
   toggleGroup: (id: string) => void;
+  setColumnCollapsed: (stateId: string, collapsed: boolean) => void;
   setNewTaskOpen: (open: boolean, stateId?: string) => void;
 }
 
@@ -37,6 +40,7 @@ export const useTasksView = create<TasksViewState>()((set) => ({
   groupBy: 'status',
   showClosed: false,
   collapsedGroups: [],
+  collapsedColumns: {},
   newTaskOpen: false,
   newTaskStateId: 'planned',
   setView: (view) => set({ view }),
@@ -51,6 +55,8 @@ export const useTasksView = create<TasksViewState>()((set) => ({
         ? state.collapsedGroups.filter((group) => group !== id)
         : [...state.collapsedGroups, id],
     })),
+  setColumnCollapsed: (stateId, collapsed) =>
+    set((state) => ({ collapsedColumns: { ...state.collapsedColumns, [stateId]: collapsed } })),
   setNewTaskOpen: (newTaskOpen, stateId) =>
     set((state) => ({
       newTaskOpen,

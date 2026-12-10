@@ -5,6 +5,7 @@ import { toast } from '@/design-system/primitives';
 import { useTranslation } from 'react-i18next';
 import { formToAgent, type CreationForm } from '../lib/creation';
 import { agentIdFor, useAgentsStore } from '../store/agents-store';
+import { useSkillsStore } from '../store/skills-store';
 
 const CELEBRATE_MS = 1600;
 
@@ -13,6 +14,7 @@ export function useCreateAgent() {
   const { t } = useTranslation('agents');
   const navigate = useNavigate();
   const add = useAgentsStore((state) => state.create);
+  const addSkills = useSkillsStore((state) => state.add);
   const [created, setCreated] = useState<Agent | null>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -21,6 +23,7 @@ export function useCreateAgent() {
     const id = agentIdFor(form.name, takenIds);
     const agent = formToAgent(form, id, new Date().toISOString());
     add(agent);
+    addSkills(agent.skills);
     setCreated(agent);
     toast({
       tone: 'success',

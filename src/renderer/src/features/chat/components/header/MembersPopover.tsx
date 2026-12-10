@@ -9,7 +9,7 @@ import { roleLabel } from '@/shared/lib/role-label';
 /** Channel members with their role and what they're doing. */
 export function MembersPopover() {
   const { t } = useTranslation('chat');
-  const { members, conversation } = useChat();
+  const { members, conversation, agentHref } = useChat();
   return (
     <Popover
       align="end"
@@ -31,7 +31,8 @@ export function MembersPopover() {
       {members.map((agent) => (
         <Link
           key={agent.id}
-          to={`/agents/${agent.id}`}
+          to={agentHref(agent.id) ?? `/agents/${agent.id}`}
+          aria-label={t('agent.openChat', { name: agent.name })}
           className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-hover"
         >
           <AgentAvatar agent={agent} size="md" ringClassName="ring-overlay" />

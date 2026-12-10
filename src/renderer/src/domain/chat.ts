@@ -345,9 +345,26 @@ export interface Message {
   streaming?: boolean;
   reactions?: Reaction[];
   replyToId?: ID;
-  /** File chips attached by the user. */
-  attachments?: { name: string; sizeBytes: number; mime: string }[];
+  /** Files and images attached by the user, shown above the text. */
+  attachments?: MessageAttachment[];
+  /** Set on system messages that record a change to the conversation (shown translated). */
+  notice?: ConversationNotice;
 }
+
+/** A file or image attached to a message. */
+export interface MessageAttachment {
+  name: string;
+  sizeBytes: number;
+  mime: string;
+  /** Previewable source for images: an object URL (pasted, dropped) or a data URI (mocks). */
+  url?: string;
+  /** Natural size of an image, when known (lays the thumbnail out before it loads). */
+  width?: number;
+  height?: number;
+}
+
+/** A change to a conversation recorded in the transcript as a quiet system line. */
+export type ConversationNotice = { kind: 'agent-joined'; agentId: ID };
 
 export interface SlashCommand {
   id: ID;

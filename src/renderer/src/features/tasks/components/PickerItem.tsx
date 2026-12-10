@@ -38,7 +38,9 @@ export function PickerItem({
         checked && 'font-medium',
       )}
     >
-      {icon ? <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span> : null}
+      {icon ? (
+        <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>
+      ) : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {hint ? <span className="text-xs font-normal text-fg-muted tabular">{hint}</span> : null}
       <Check

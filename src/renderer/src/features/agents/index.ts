@@ -1,8 +1,10 @@
 import { Bot, Plus, Settings2 } from 'lucide-react';
+import { conceptIcons } from '@/design-system/icons';
 import type { Command, FeatureManifest } from '@/shared/feature';
 import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
+import { useSkillsStore } from './store/skills-store';
 
 export { AgentHomePanel, type AgentHomePanelProps } from './home/AgentHomePanel';
 export { ArtifactViewer, type ArtifactViewerProps } from './artifacts/viewer/ArtifactViewer';
@@ -59,6 +61,25 @@ export const agentsFeature: FeatureManifest = {
       icon: Bot,
       keywords: ['templates', 'gallery'],
       run: ({ navigate }) => navigate('/agents?tab=templates'),
+    },
+    {
+      id: 'agents.skills',
+      titleKey: 'commands.skills',
+      group: 'navigation',
+      icon: conceptIcons.skill,
+      keywords: ['skills', 'library', 'abilities', 'playbook'],
+      run: ({ navigate }) => navigate('/agents/skills'),
+    },
+    {
+      id: 'agents.newSkill',
+      titleKey: 'commands.newSkill',
+      group: 'create',
+      icon: conceptIcons.skill,
+      keywords: ['skill', 'create', 'library'],
+      run: ({ navigate }) => {
+        navigate('/agents/skills');
+        useSkillsStore.getState().openNew({ scope: 'global' });
+      },
     },
     ...teamCommands,
   ],

@@ -5,6 +5,7 @@ import { Button, Field, Skeleton, Textarea } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
 import { Shimmer } from '@/design-system/motion';
 import { useTemplates } from '../store/use-templates';
+import { useSkillSeeder } from './use-skill-seeder';
 import { cn } from '@/shared/lib/cn';
 import {
   applyTemplate,
@@ -38,6 +39,7 @@ export function StepStart({
 }: StepStartProps) {
   const { t } = useTranslation('agents');
   const templates = useTemplates();
+  const seed = useSkillSeeder();
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -45,7 +47,7 @@ export function StepStart({
     if (form.prompt.trim().length < 12) return;
     setGenerating(true);
     timer.current = window.setTimeout(() => {
-      onReplace(generateFromPrompt({ ...form, templateId: null }));
+      onReplace(generateFromPrompt({ ...form, templateId: null }, seed));
       setGenerating(false);
       onGenerated();
     }, GENERATE_MS);
@@ -116,7 +118,7 @@ export function StepStart({
                 type="button"
                 aria-pressed={form.templateId === template.id}
                 disabled={generating}
-                onClick={() => onReplace(applyTemplate(form, template))}
+                onClick={() => onReplace(applyTemplate(form, template, seed))}
                 className={cn(
                   'flex items-center gap-2.5 rounded-lg border p-2.5 text-left transition-colors duration-(--duration-fast)',
                   form.templateId === template.id

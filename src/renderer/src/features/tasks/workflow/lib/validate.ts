@@ -2,7 +2,8 @@ import type { TaskLabel, WorkflowState } from '@/domain';
 import { normalizeLabel, validStateName } from '../../lib/workflow';
 
 export type NameError = 'empty' | 'taken';
-export type NameCheck = { name: string; error?: undefined } | { name?: undefined; error: NameError };
+export type NameCheck =
+  { name: string; error?: undefined } | { name?: undefined; error: NameError };
 
 /** A state name ready to save, or why it cannot be saved. */
 export function checkStateName(

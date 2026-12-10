@@ -31,6 +31,8 @@ export interface ChatContextValue {
   files: string[];
   /** The canned reply the simulated agent gives to a message. */
   replyTo: (text: string) => ReplyScript;
+  /** Where an agent's avatar or name leads (its direct chat); undefined in its own chat. */
+  agentHref: (agentId: string) => string | undefined;
 }
 
 export const ChatContext = createContext<ChatContextValue | null>(null);

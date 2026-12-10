@@ -3,8 +3,11 @@ import { Link, useNavigate } from 'react-router';
 import type { Agent, Task } from '@/domain';
 import { ListRow, SectionHeader } from '@/design-system/primitives';
 import { AgentAvatar, mascotHueColor } from '@/design-system/mascots';
-import { allStatuses, closedStatuses } from '../lib/meta';
-import { TaskStatusGlyph } from './TaskStatusGlyph';
+import { closedStatuses, stateIdOf, statesOrBuiltin } from '../lib/meta';
+import { useStateName } from '../lib/use-state-name';
+import { orderedStates } from '../lib/workflow';
+import { useWorkflowStore } from '../store/workflow-store';
+import { StateGlyph } from './StateGlyph';
 
 export interface TasksSidePanelProps {
   tasks: Task[];
@@ -15,6 +18,9 @@ export interface TasksSidePanelProps {
 export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
   const { t } = useTranslation('tasks');
   const navigate = useNavigate();
+  const nameOf = useStateName();
+  const states = orderedStates(statesOrBuiltin(useWorkflowStore((store) => store.states)));
+  const needsYou = states.find((state) => state.category === 'needs-you');
   const waiting = tasks.filter((task) => task.status === 'needs-you');
   const open = tasks.filter((task) => !closedStatuses.has(task.status));
   const load = agents
@@ -31,14 +37,12 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
       <section>
         <SectionHeader title={t('panel.overview')} />
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 px-2">
-          {allStatuses.map((status) => (
-            <div key={status} className="flex h-7 items-center gap-2">
-              <TaskStatusGlyph status={status} />
-              <dt className="min-w-0 flex-1 truncate text-xs text-fg-secondary">
-                {t(`status.${status}`)}
-              </dt>
+          {states.map((state) => (
+            <div key={state.id} className="flex h-7 items-center gap-2">
+              <StateGlyph state={state} />
+              <dt className="min-w-0 flex-1 truncate text-xs text-fg-secondary">{nameOf(state)}</dt>
               <dd className="text-sm text-fg tabular">
-                {tasks.filter((task) => task.status === status).length}
+                {tasks.filter((task) => stateIdOf(task, states) === state.id).length}
               </dd>
             </div>
           ))}
@@ -54,7 +58,7 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
             <ListRow
               key={task.id}
               size="sm"
-              leading={<TaskStatusGlyph status="needs-you" />}
+              leading={needsYou ? <StateGlyph state={needsYou} /> : null}
               title={task.title}
               meta={<span className="font-mono">{task.key}</span>}
               onClick={() => navigate(`/tasks/${task.id}`)}

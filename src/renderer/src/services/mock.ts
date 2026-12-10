@@ -13,6 +13,7 @@ import { integrations, mcpServers } from '@/mocks/integrations';
 import { modelDefaults, models, providers } from '@/mocks/providers';
 import { buildUsageReport } from '@/mocks/reports';
 import { shortcuts } from '@/mocks/settings';
+import { skills } from '@/mocks/skills';
 import { currentUser } from '@/mocks/user';
 import { automations } from '@/mocks/automations';
 import { inboxItems } from '@/mocks/inbox';
@@ -35,6 +36,9 @@ export const mockServices: KodaServices = {
     get: (id) => ok(agents.find((agent) => agent.id === id)),
     templates: () => ok(agentTemplates),
     artifactContent: (artifact) => ok(artifactContent(artifact)),
+  },
+  skills: {
+    list: () => ok(skills),
   },
   chat: {
     conversations: () => ok(conversations),

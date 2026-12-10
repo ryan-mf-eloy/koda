@@ -27,6 +27,7 @@ import { CreatePreview } from './CreatePreview';
 import { CreateStepBody } from './CreateStepBody';
 import { CreateSuccess } from './CreateSuccess';
 import { useCreateAgent } from './use-create-agent';
+import { useSkillSeeder } from './use-skill-seeder';
 
 export function CreateAgentPage() {
   const { t } = useTranslation('agents');
@@ -46,6 +47,7 @@ export function CreateAgentPage() {
   const viewport = useRef<HTMLDivElement>(null);
   const [generating, setGenerating] = useState(false);
   const { create, created } = useCreateAgent();
+  const seed = useSkillSeeder();
 
   // Pre-fill from ?template= once the templates arrive (adjusting state during render).
   const templateParam = params.get('template');
@@ -53,7 +55,7 @@ export function CreateAgentPage() {
     const template = templates.data.find((item) => item.id === templateParam);
     setAppliedTemplate(templateParam);
     if (template) {
-      setForm((current) => applyTemplate(current, template));
+      setForm((current) => applyTemplate(current, template, seed));
       setStep('identity');
       setVisited(new Set(['start', 'identity']));
     }

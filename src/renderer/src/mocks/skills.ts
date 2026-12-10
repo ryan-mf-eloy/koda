@@ -387,7 +387,8 @@ Report each finding with the file, the line, the risk and a suggested fix.`,
     id: 'sk-juno-explain-diff',
     name: 'explain-diff',
     title: 'Explain a diff',
-    description: 'Use when a large diff needs a walkthrough. Explains it file by file in plain words.',
+    description:
+      'Use when a large diff needs a walkthrough. Explains it file by file in plain words.',
     tools: ['github'],
     instructions: `# Explain a diff
 

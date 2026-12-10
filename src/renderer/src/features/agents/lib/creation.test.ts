@@ -65,9 +65,10 @@ describe('templates and generation', () => {
     expect(form.templateId).toBe('t-reviewer');
     expect(form.name).toBe('Reviewer');
     expect(form.mascot.hue).toBe('orchid');
-    expect(form.skills.find((s) => s.name === 'code-review')?.enabled).toBe(true);
-    expect(form.skills.find((s) => s.name === 'security')?.enabled).toBe(true);
-    expect(form.skills.find((s) => s.name === 'web-research')?.enabled).toBe(false);
+    // Without a library every template skill becomes one of the agent's own.
+    expect(form.skills.map((s) => s.name)).toEqual(['code-review', 'security']);
+    expect(form.skills[1]?.title).toBe('Security');
+    expect(form.disabledSkills).toEqual([]);
     expect(isStepValid('brain', form)).toBe(true);
   });
   it('generates a valid identity and brain from the prompt', () => {
@@ -81,12 +82,29 @@ describe('templates and generation', () => {
   });
   it('builds an agent with ids derived from its own id', () => {
     const agent = formToAgent(
-      { ...filled(), links: ['https://docs.acme.dev'] },
+      {
+        ...filled(),
+        links: ['https://docs.acme.dev'],
+        skills: [
+          {
+            name: 'triage',
+            title: 'Triage',
+            description: '',
+            instructions: '',
+            files: [],
+            tools: [],
+          },
+        ],
+      },
       'iris',
       '2026-12-10T00:00:00Z',
     );
     expect(agent.id).toBe('iris');
     expect(agent.knowledge[0]).toMatchObject({ kind: 'link', status: 'indexing' });
+    expect(agent.skills).toHaveLength(1);
     expect(agent.skills.every((skill) => skill.id.startsWith('iris-'))).toBe(true);
+    expect(agent.skills.every((skill) => skill.scope === 'agent' && skill.agentId === 'iris')).toBe(
+      true,
+    );
   });
 });

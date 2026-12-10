@@ -4,8 +4,13 @@ import { formatRelative } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { AssigneeAvatar } from './AssigneeAvatar';
 import { LabelTags } from './LabelTags';
+import { statesOrBuiltin } from '../lib/meta';
+import { useStateName } from '../lib/use-state-name';
+import { stateOf } from '../lib/workflow';
+import { useWorkflowStore } from '../store/workflow-store';
 import { PriorityIcon } from './PriorityIcon';
-import { TaskStatusGlyph } from './TaskStatusGlyph';
+import { PullGlyph } from './PullGlyph';
+import { StateGlyph } from './StateGlyph';
 
 export interface TaskListRowProps {
   task: Task;
@@ -29,6 +34,10 @@ export function TaskListRow({
   statusBadge = true,
 }: TaskListRowProps) {
   const { t, i18n } = useTranslation('tasks');
+  const nameOf = useStateName();
+  const state = stateOf(task, statesOrBuiltin(useWorkflowStore((store) => store.states)));
+  const closed = state.category === 'cancelled';
+  const pull = task.development?.pull;
   return (
     <button
       type="button"
@@ -41,20 +50,16 @@ export function TaskListRow({
         'transition-colors duration-(--duration-fast) hover:bg-hover focus-visible:bg-hover',
         'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
         selected && 'bg-selected',
-        task.status === 'cancelled' && 'text-fg-muted',
+        closed && 'text-fg-muted',
       )}
     >
-      <TaskStatusGlyph status={task.status} label={t(`status.${task.status}`)} />
+      <StateGlyph state={state} label={nameOf(state)} />
       <span className="truncate font-mono text-xs text-fg-muted">{task.key}</span>
       <span className="flex min-w-0 items-center gap-2">
-        <span
-          className={cn(
-            'truncate',
-            task.status === 'cancelled' ? 'line-through decoration-fg-faint' : 'text-fg',
-          )}
-        >
+        <span className={cn('truncate', closed ? 'line-through decoration-fg-faint' : 'text-fg')}>
           {task.title}
         </span>
+        {pull ? <PullGlyph pull={pull} label={t(`pull.stage.${pull.stage}`)} /> : null}
         {task.status === 'needs-you' && statusBadge ? (
           <span className="shrink-0 rounded-sm bg-warning-soft px-1.5 text-2xs font-medium text-warning">
             {t('status.needs-you')}

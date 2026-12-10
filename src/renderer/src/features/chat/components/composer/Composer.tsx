@@ -1,16 +1,29 @@
 import { Upload } from 'lucide-react';
-import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Presence } from '@/design-system/motion';
 import { Textarea } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { platform } from '@/shared/lib/platform';
 import { usePreferences } from '@/shared/preferences';
-import { voiceTranscript } from '../model';
-import { useChatStore, type Attachment } from '../model';
+import {
+  mentionedAgents,
+  pastedFiles,
+  revokeAttachmentUrls,
+  useChatStore,
+  voiceTranscript,
+  type Attachment,
+} from '../model';
 import { useChat } from '../chat-context';
-import { filesToAttachments } from './AddMenu';
-import { AttachmentChip } from './AttachmentChip';
+import { attachFiles } from './AddMenu';
+import { ComposerAttachments } from './ComposerAttachments';
 import { ComposerMenu } from './ComposerMenu';
 import { ComposerToolbar } from './ComposerToolbar';
 import { RecordingBar } from './RecordingBar';
@@ -27,7 +40,7 @@ export interface ComposerProps {
 /** The message box: text, attachments, @ and / menus, voice, model and send. */
 export function Composer({ onFocusPending }: ComposerProps) {
   const { t } = useTranslation('chat');
-  const { conversation, lead, replyTo } = useChat();
+  const { conversation, lead, replyTo, agents, members } = useChat();
   const id = conversation.id;
   const draft = useChatStore((state) => state.chats[id]?.draft ?? '');
   const busy = useChatStore((state) => (state.chats[id]?.phase ?? 'idle') !== 'idle');
@@ -48,11 +61,27 @@ export function Composer({ onFocusPending }: ComposerProps) {
     requestAnimationFrame(() => input.current?.setSelectionRange(nextCaret, nextCaret));
   };
   const attach = (more: Attachment[]) => setAttachments((current) => [...current, ...more]);
+  const remove = (index: number) =>
+    setAttachments((current) => {
+      revokeAttachmentUrls(current.slice(index, index + 1), URL.revokeObjectURL);
+      return current.filter((_, i) => i !== index);
+    });
   const canSend = draft.trim() !== '' || attachments.length > 0;
+
+  // Unsent previews are released with the composer; sent ones now belong to their message.
+  const unsent = useRef(attachments);
+  useEffect(() => {
+    unsent.current = attachments;
+  }, [attachments]);
+  useEffect(() => () => revokeAttachmentUrls(unsent.current, URL.revokeObjectURL), []);
 
   const submit = () => {
     if (!canSend) return;
-    store().send(id, { text: draft, attachments, replyToId }, replyTo(draft));
+    const memberIds = new Set(members.map((agent) => agent.id));
+    const bringIn = mentionedAgents(draft, agents)
+      .filter((agent) => !memberIds.has(agent.id))
+      .map((agent) => agent.id);
+    store().send(id, { text: draft, attachments, replyToId, bringIn }, replyTo(draft));
     setText('', 0);
     setAttachments([]);
     store().setReplyTo(id, undefined);
@@ -74,14 +103,15 @@ export function Composer({ onFocusPending }: ComposerProps) {
   };
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (event.clipboardData.files.length === 0) return;
+    const files = pastedFiles(event.clipboardData);
+    if (files.length === 0) return;
     event.preventDefault();
-    attach(filesToAttachments(event.clipboardData.files));
+    attach(attachFiles(files));
   };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragging(false);
-    if (event.dataTransfer.files.length) attach(filesToAttachments(event.dataTransfer.files));
+    if (event.dataTransfer.files.length) attach(attachFiles(event.dataTransfer.files));
   };
 
   const toggleRecording = () => {
@@ -137,15 +167,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
       </Presence>
       <ReplyingTo />
       {attachments.length ? (
-        <div className="flex flex-wrap gap-1.5 px-3 pt-3">
-          {attachments.map((attachment, index) => (
-            <AttachmentChip
-              key={`${attachment.name}-${index}`}
-              attachment={attachment}
-              onRemove={() => setAttachments((current) => current.filter((_, i) => i !== index))}
-            />
-          ))}
-        </div>
+        <ComposerAttachments attachments={attachments} onRemove={remove} />
       ) : null}
       <div className="px-3.5 pt-3 pb-1">
         {recording ? (

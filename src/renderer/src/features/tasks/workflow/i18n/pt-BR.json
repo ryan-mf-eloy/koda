@@ -146,7 +146,7 @@
     },
     "git": {
       "title": "GitHub",
-      "hint": "Branches e pull requests ligados a uma tarefa. Vale também para o GitLab quando estiver conectado.",
+      "hint": "Branches e pull requests da tarefa. Vale também para o GitLab, se conectado.",
       "manage": "Gerenciar em Integrações"
     }
   },

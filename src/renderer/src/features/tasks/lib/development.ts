@@ -121,3 +121,14 @@ export function simulateDevelopment(
       return development;
   }
 }
+
+/** Colour role of each pull request stage (token text classes). */
+export const stageTone: Record<PullStage, string> = {
+  draft: 'text-fg-muted',
+  open: 'text-success',
+  'review-requested': 'text-success',
+  'changes-requested': 'text-warning',
+  approved: 'text-success',
+  merged: 'text-ai',
+  closed: 'text-danger',
+};

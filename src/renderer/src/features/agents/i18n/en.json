@@ -17,7 +17,9 @@
       "pixel": "Configure Pixel",
       "sage": "Configure Sage",
       "bolt": "Configure Bolt"
-    }
+    },
+    "skills": "Open skills",
+    "newSkill": "New skill"
   },
   "list": {
     "tabsLabel": "Agents views",
@@ -133,7 +135,9 @@
       "noSkills": "No skills",
       "knowledge_one": "{{count}} knowledge source",
       "knowledge_other": "{{count}} knowledge sources",
-      "knowledge_zero": "{{count}} knowledge sources"
+      "knowledge_zero": "{{count}} knowledge sources",
+      "skills_one": "{{count}} skill: {{list}}",
+      "skills_other": "{{count}} skills: {{list}}"
     },
     "errors": {
       "promptShort": "Describe the job in at least a short sentence, or pick a template.",
@@ -188,7 +192,7 @@
     "memory": "Things the agent remembers between conversations.",
     "knowledge": "Files, links and repositories the agent can search.",
     "tools": "Apps the agent can read from or act in.",
-    "skills": "Reusable abilities the agent can call on.",
+    "skills": "Library skills it may use, and the ones only it has.",
     "routines": "Instructions the agent runs on a schedule or when something happens.",
     "artifacts": "Documents, code and assets the agent has produced.",
     "storage": "Disk space the agent uses and the folders it may write to.",
@@ -432,20 +436,166 @@
     "accounts_other": "{{count}} accounts"
   },
   "skills": {
-    "browse": "Browse library",
-    "new": "New skill",
-    "newDescription": "Describe when the agent should use this skill.",
-    "libraryToast": "The skill library opens in a later version",
-    "enabledCount_one": "{{count}} of {{total}} enabled",
-    "enabledCount_other": "{{count}} of {{total}} enabled",
-    "enabledCount_zero": "{{count}} of {{total}} enabled",
-    "source": {
-      "built-in": "Built-in",
-      "library": "Library",
-      "agent": "Agent-made"
+    "title": "Skills",
+    "description": "Reusable abilities agents load when they need them",
+    "loading": "Opening the skill library…",
+    "hero": {
+      "title": "Teach your agents once",
+      "description": "Global skills work for every agent. Agent skills belong to one."
     },
-    "emptyTitle": "No skills yet",
-    "emptyHint": "Add skills to teach {{name}} repeatable ways of working."
+    "search": "Search skills",
+    "searchAgent": "Search this agent's skills",
+    "new": "New skill",
+    "open": "Open",
+    "openLibrary": "Skill library",
+    "filters": {
+      "label": "Filter skills",
+      "all": "All",
+      "global": "Global",
+      "agents": "By agent",
+      "built-in": "Built-in"
+    },
+    "sections": {
+      "global": "Global",
+      "built-in": "Built-in"
+    },
+    "scope": {
+      "global": "Every agent",
+      "agent": "One agent"
+    },
+    "meta": {
+      "global": "Global",
+      "builtIn": "Built-in",
+      "everyone": "used by every agent",
+      "usedBy_one": "used by {{count}} agent",
+      "usedBy_other": "used by {{count}} agents",
+      "usedBy_zero": "switched off everywhere",
+      "only": "Only {{name}}"
+    },
+    "noResults": {
+      "title": "No skill matches “{{query}}”",
+      "description": "Write it once and every agent can use it."
+    },
+    "emptyFilter": {
+      "title": "Nothing here yet",
+      "description": "Skills you create show up in this list."
+    },
+    "panel": {
+      "library": "Library",
+      "builtIn_one": "{{count}} built-in",
+      "builtIn_other": "{{count}} built-in",
+      "builtIn_zero": "none built-in",
+      "agentSkills": "Agent skills",
+      "acrossAgents_one": "across {{count}} agent",
+      "acrossAgents_other": "across {{count}} agents",
+      "acrossAgents_zero": "none yet",
+      "howTitle": "How agents use skills",
+      "how": {
+        "read": "Every agent reads the “When to use” line of each skill it has.",
+        "load": "When the work matches, it loads that skill's instructions and files.",
+        "follow": "It follows them and uses the tools the skill needs, with your permissions."
+      },
+      "recent": "Recently edited"
+    },
+    "groups": {
+      "own": "{{name}}'s own skills",
+      "library": "From the library"
+    },
+    "enabledCount_one": "{{count}} of {{total}} on",
+    "enabledCount_other": "{{count}} of {{total}} on",
+    "enabledCount_zero": "{{count}} of {{total}} on",
+    "toggleLabel": "Use {{title}} for {{name}}",
+    "emptyTitle": "{{name}} has no skills of its own",
+    "emptyHint": "Write one for a job only this agent does. Library skills below work too.",
+    "createHint": "Library skills are on for every new agent. Switch off the ones it will never need.",
+    "removeOwn": "Remove {{title}}",
+    "templateDescription": "Use when the work calls for {{title}}. Describe the situations in your own words.",
+    "copyTitle": "{{title}} (copy)",
+    "customTitle": "{{title}} (custom)",
+    "editor": {
+      "newTitle": "New skill",
+      "newHint": "A reusable way of working, loaded when it fits",
+      "more": "More actions",
+      "create": "Create skill",
+      "customise": "Duplicate to customise",
+      "readOnly": "Built-in skills ship with Koda and can't be edited. Duplicate it to make your own version.",
+      "title": "Title",
+      "titlePlaceholder": "Release notes",
+      "name": "Name",
+      "nameHint": "Lowercase letters, numbers and dashes. Agents refer to the skill by this name.",
+      "description": "When to use",
+      "descriptionPlaceholder": "Use when a version is tagged or someone asks what shipped…",
+      "descriptionHint": "Agents read this line to decide whether to load the skill. Start with “Use when…”, name the situations and the result.",
+      "instructions": "Instructions",
+      "instructionsPlaceholder": "# Release notes\n\n1. Collect the pull requests merged since the last tag.\n2. …",
+      "instructionsHint": "Markdown. Loaded only when the skill is used · about {{value}} tokens",
+      "previewEmpty": "Nothing to preview yet.",
+      "scope": "Available to",
+      "scopeGlobalHint": "In the library: every agent can use it, and each agent can switch it off.",
+      "scopeAgentHint": "Only {{name}} can use it.",
+      "agent": "Agent",
+      "pickAgent": "Choose an agent",
+      "searchAgents": "Search agents",
+      "noAgents": "No agents found",
+      "tools": "Tools it needs",
+      "toolsHint": "The agent still needs access to these in its Tools section.",
+      "addTool": "Add tool",
+      "connected": "Connected",
+      "otherApps": "Other apps",
+      "removeTool": "Remove {{name}}",
+      "files": "Files",
+      "optional": "Optional",
+      "dropTitle": "Add reference files or scripts",
+      "dropHint": "Templates, examples, checklists — the agent reads them with the instructions",
+      "removeFile": "Remove {{name}}",
+      "instructionsHintEmpty": "Markdown. Loaded only when the skill is used."
+    },
+    "menu": {
+      "duplicate": "Duplicate",
+      "copyTo": "Copy to an agent",
+      "moveGlobal": "Move to the library",
+      "makeSpecific": "Make specific to",
+      "moveTo": "Move to another agent",
+      "delete": "Delete skill"
+    },
+    "errors": {
+      "titleRequired": "Give the skill a title.",
+      "descriptionShort": "Say when an agent should use it, in a sentence.",
+      "agentRequired": "Choose the agent this skill belongs to.",
+      "name": {
+        "required": "Give the skill a name.",
+        "format": "Use lowercase letters, numbers and single dashes, like release-notes.",
+        "long": "Keep the name under 48 characters.",
+        "taken": "An agent that would see this skill already has one with this name."
+      }
+    },
+    "delete": {
+      "title": "Delete “{{title}}”?",
+      "description_one": "{{list}} loses it. This can't be undone after you leave this page.",
+      "description_other": "{{list}} lose it. This can't be undone after you leave this page.",
+      "description_zero": "No agent uses it right now.",
+      "nobody": "No agent uses it right now.",
+      "more_one": "{{count}} more",
+      "more_other": "{{count}} more",
+      "confirm": "Delete skill"
+    },
+    "discard": {
+      "title": "Discard your changes?",
+      "description": "The edits to this skill haven't been saved.",
+      "keep": "Keep editing"
+    },
+    "toast": {
+      "created": "{{title}} created",
+      "saved": "{{title}} saved",
+      "duplicated": "{{title}} created",
+      "copied": "Copied to {{name}}",
+      "copiedHint": "{{name}} now uses its own copy instead of {{title}}.",
+      "moveTaken": "Another skill is already called {{name}} there",
+      "moveTakenHint": "Rename one of them first.",
+      "movedGlobal": "{{title}} is now in the library",
+      "movedAgent": "{{title}} now belongs to {{name}}",
+      "deleted": "{{title}} deleted"
+    }
   },
   "routines": {
     "new": "New routine",

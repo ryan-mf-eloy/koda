@@ -3,6 +3,7 @@ import type {
   AutoCompactSetting,
   ComposerSettings,
   Message,
+  MessageAttachment,
   MessageBlock,
   ToolCall,
 } from '@/domain';
@@ -13,7 +14,7 @@ export const THINK_MS = 900;
 export const TOOL_STEP_MS = 700;
 export const TOKEN_MS = 38;
 
-export type Attachment = NonNullable<Message['attachments']>[number];
+export type Attachment = MessageAttachment;
 
 /** What the simulated agent will do in reply. */
 export interface ReplyScript {
@@ -29,6 +30,8 @@ export interface OutgoingMessage {
   text: string;
   attachments?: Attachment[];
   replyToId?: string;
+  /** Agents mentioned from outside the conversation: each joins with a quiet system line. */
+  bringIn?: string[];
 }
 
 export interface QueuedMessage {
@@ -51,6 +54,8 @@ export interface ConversationChat {
   composer: ComposerSettings;
   /** Live changes to the loaded context snapshot (new messages, compactions, setting). */
   context: ContextAdjustments;
+  /** Agents brought in by an @mention after the conversation loaded. */
+  joined: string[];
 }
 
 interface ChatState {
@@ -219,7 +224,21 @@ export const useChatStore = create<ChatState>()((set, get) => {
       attachments: outgoing.attachments?.length ? outgoing.attachments : undefined,
       replyToId: outgoing.replyToId,
     };
-    patchChat(id, (chat) => ({ messages: [...chat.messages, message] }));
+    const notices: Message[] = (outgoing.bringIn ?? []).map((agentId) => ({
+      id: uid('notice'),
+      conversationId: id,
+      author: { kind: 'system' },
+      createdAt: message.createdAt,
+      blocks: [],
+      notice: { kind: 'agent-joined', agentId },
+    }));
+    patchChat(id, (chat) => ({
+      messages: [...chat.messages, message, ...notices],
+      joined: [
+        ...chat.joined,
+        ...(outgoing.bringIn ?? []).filter((agentId) => !chat.joined.includes(agentId)),
+      ],
+    }));
     startReply(id, script);
   };
 
@@ -240,6 +259,7 @@ export const useChatStore = create<ChatState>()((set, get) => {
                   draft: '',
                   composer,
                   context: { baseCount: messages.length },
+                  joined: [],
                 },
               },
             },

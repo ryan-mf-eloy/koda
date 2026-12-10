@@ -335,7 +335,6 @@ const nova = agent({
     { integrationId: 'notion', access: 'read', requiresApproval: false },
     { integrationId: 'gmail', access: 'off', requiresApproval: true },
   ],
-  disabledSkills: [],
   routines: [
     digestRoutine('nova'),
     {
@@ -1032,7 +1031,12 @@ const pixel = agent({
     { integrationId: 'notion', access: 'read', requiresApproval: false },
     { integrationId: 'slack', access: 'read', requiresApproval: false },
   ],
-  disabledSkills: ['sk-code-review-checklist', 'sk-pr-description', 'sk-incident-update', 'sk-bug-triage'],
+  disabledSkills: [
+    'sk-code-review-checklist',
+    'sk-pr-description',
+    'sk-incident-update',
+    'sk-bug-triage',
+  ],
   routines: [],
   artifacts: [
     artifact('pixel', 1, {
@@ -1250,7 +1254,12 @@ const bolt = agent({
     { integrationId: 'sentry', access: 'read', requiresApproval: false },
     { integrationId: 'slack', access: 'write', requiresApproval: false },
   ],
-  disabledSkills: ['sk-competitor-brief', 'sk-design-critique', 'sk-weekly-summary', 'sk-summarize-document'],
+  disabledSkills: [
+    'sk-competitor-brief',
+    'sk-design-critique',
+    'sk-weekly-summary',
+    'sk-summarize-document',
+  ],
   routines: [
     {
       id: 'bolt-r1',
@@ -1326,7 +1335,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'operations',
     description: 'Plans work, delegates to other agents and reports back.',
     mascot: mascot('t-lead', 'diamond', 'tangerine', 'crown'),
-    skills: ['planning', 'delegation', 'status-updates'],
+    skills: ['plan-and-delegate', 'weekly-summary'],
   },
   {
     id: 't-builder',
@@ -1335,7 +1344,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'engineering',
     description: 'Implements features end to end with tests and a pull request.',
     mascot: mascot('t-builder', 'square', 'moss', 'beanie'),
-    skills: ['coding', 'testing', 'pull-requests'],
+    skills: ['pr-description', 'refactor-safely'],
   },
   {
     id: 't-reviewer',
@@ -1344,7 +1353,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'engineering',
     description: 'Reviews diffs for bugs and leaves actionable comments.',
     mascot: mascot('t-reviewer', 'cloud', 'iris', 'monocle'),
-    skills: ['code-review', 'security'],
+    skills: ['code-review-checklist', 'security-review'],
   },
   {
     id: 't-ci',
@@ -1353,7 +1362,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'engineering',
     description: 'Explains failing checks and retries flaky jobs.',
     mascot: mascot('t-ci', 'bean', 'coral', 'headphones'),
-    skills: ['ci', 'logs'],
+    skills: ['read-logs', 'retry-flaky'],
   },
   {
     id: 't-research',
@@ -1362,7 +1371,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'research',
     description: 'Reads the web and your files, and cites every claim.',
     mascot: mascot('t-research', 'drop', 'sky', 'glasses'),
-    skills: ['web-research', 'summaries'],
+    skills: ['web-research', 'compare-table'],
   },
   {
     id: 't-analyst',
@@ -1371,7 +1380,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'research',
     description: 'Queries data, builds charts and explains what changed.',
     mascot: mascot('t-analyst', 'circle', 'honey', 'sunglasses'),
-    skills: ['sql', 'charts'],
+    skills: ['sql-report'],
   },
   {
     id: 't-pm',
@@ -1380,7 +1389,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'product',
     description: 'Writes specs, triages feedback and tracks decisions.',
     mascot: mascot('t-pm', 'capsule', 'iris', 'bowtie'),
-    skills: ['specs', 'triage'],
+    skills: ['bug-triage', 'write-spec'],
   },
   {
     id: 't-design',
@@ -1398,7 +1407,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'product',
     description: 'Keeps docs and release notes in sync with the code.',
     mascot: mascot('t-docs', 'capsule', 'lagoon', 'scarf'),
-    skills: ['docs', 'release-notes'],
+    skills: ['docs-lint', 'release-notes'],
   },
   {
     id: 't-standup',
@@ -1407,7 +1416,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'operations',
     description: 'Posts a daily summary of what moved and what is blocked.',
     mascot: mascot('t-standup', 'circle', 'honey', 'cap'),
-    skills: ['summaries'],
+    skills: ['weekly-summary'],
   },
   {
     id: 't-inbox',
@@ -1416,7 +1425,7 @@ export const agentTemplates: AgentTemplate[] = [
     category: 'personal',
     description: 'Sorts your mail, drafts replies and asks before sending.',
     mascot: mascot('t-inbox', 'square', 'sky'),
-    skills: ['email', 'calendar'],
+    skills: ['inbox-zero'],
   },
   {
     id: 't-blank',

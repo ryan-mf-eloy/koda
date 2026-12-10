@@ -14,10 +14,13 @@ import {
   toast,
 } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import { boardStatuses, priorities } from '../lib/meta';
+import { priorities, statesOrBuiltin } from '../lib/meta';
+import { useStateName } from '../lib/use-state-name';
+import { categories, defaultState, orderedStates, stateOf, statesIn } from '../lib/workflow';
 import { useTasksStore } from '../store/tasks-store';
+import { useWorkflowStore } from '../store/workflow-store';
 import { PriorityIcon } from './PriorityIcon';
-import { TaskStatusGlyph } from './TaskStatusGlyph';
+import { StateGlyph } from './StateGlyph';
 
 export interface TaskCardMenuProps {
   task: Task;
@@ -33,6 +36,9 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
   const { t } = useTranslation('tasks');
   const move = useTasksStore((state) => state.move);
   const update = useTasksStore((state) => state.update);
+  const nameOf = useStateName();
+  const states = orderedStates(statesOrBuiltin(useWorkflowStore((store) => store.states)));
+  const current = stateOf(task, states);
 
   const copyLink = () => {
     void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/tasks/${task.id}`);
@@ -60,17 +66,26 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
       ) : null}
       <MenuSub label={t('card.moveTo')} icon={<ArrowRightLeft {...icon} />}>
         <MenuRadioGroup
-          value={task.status}
-          onValueChange={(status) => move(task.id, status as Task['status'], null)}
+          value={current.id}
+          onValueChange={(stateId) => move(task.id, stateId, null)}
         >
-          {boardStatuses.map((status) => (
-            <MenuRadioItem key={status} value={status}>
-              <span className="flex items-center gap-2">
-                <TaskStatusGlyph status={status} />
-                {t(`status.${status}`)}
-              </span>
-            </MenuRadioItem>
-          ))}
+          {categories.map((category) => {
+            const group = statesIn(states, category);
+            if (group.length === 0) return null;
+            return (
+              <div key={category} role="presentation">
+                <MenuLabel className="pt-1.5 pb-0.5">{t(`kind.${category}`)}</MenuLabel>
+                {group.map((state) => (
+                  <MenuRadioItem key={state.id} value={state.id}>
+                    <span className="flex items-center gap-2">
+                      <StateGlyph state={state} />
+                      {nameOf(state)}
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </div>
+            );
+          })}
         </MenuRadioGroup>
         {onOpen ? (
           <>
@@ -101,13 +116,13 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
       <MenuItem icon={<Copy {...icon} />} onSelect={copyLink}>
         {t('actions.copyLink')}
       </MenuItem>
-      {task.status !== 'cancelled' ? (
+      {current.category !== 'cancelled' ? (
         <>
           <MenuSeparator />
           <MenuItem
             tone="danger"
             icon={<CircleX {...icon} />}
-            onSelect={() => move(task.id, 'cancelled', null)}
+            onSelect={() => move(task.id, defaultState(states, 'cancelled').id, null)}
           >
             {t('actions.cancelTask')}
           </MenuItem>

@@ -1,6 +1,7 @@
 import { Eraser, ListCollapse } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button, Select, type SelectOption } from '@/design-system/primitives';
+import { useId, useState } from 'react';
+import { Button, Select, Switch, type SelectOption } from '@/design-system/primitives';
 import type { AutoCompactSetting, ContextUsage } from '@/domain';
 import { autoCompactChoices, compactThreshold, formatTokenCount } from '../../lib/context-usage';
 
@@ -26,10 +27,14 @@ export function ContextControls({
   canCompact = true,
 }: ContextControlsProps) {
   const { t, i18n } = useTranslation('chat');
+  const switchId = useId();
   const current = usage.autoCompactAt;
-  const choices = autoCompactChoices.some((choice) => choice === current)
-    ? autoCompactChoices
-    : [...autoCompactChoices.slice(0, -1), current, 'off' as const];
+  const on = current !== 'off';
+  // The threshold to return to when the switch goes back on.
+  const [last, setLast] = useState<AutoCompactSetting>(on ? current : 'auto');
+  const thresholds = autoCompactChoices.filter((choice) => choice !== 'off');
+  const choices =
+    !on || thresholds.some((choice) => choice === current) ? thresholds : [...thresholds, current];
 
   const optionLabel = (setting: AutoCompactSetting) => {
     if (setting === 'off') return t('context.autoCompact.off');
@@ -55,19 +60,36 @@ export function ContextControls({
     <div className="flex flex-col gap-3">
       {onAutoCompactChange ? (
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <span aria-hidden className="text-sm text-fg-secondary">
-              {t('context.autoCompact.label')}
-            </span>
-            <Select
+          <div className="flex h-control-sm items-center justify-between gap-3">
+            <label htmlFor={switchId} className="text-sm text-fg-secondary">
+              {t('context.autoCompact.switch')}
+            </label>
+            <Switch
+              id={switchId}
               size="sm"
-              value={toValue(current)}
-              onValueChange={(value) => onAutoCompactChange(fromValue(value))}
-              options={options}
-              aria-label={t('context.autoCompact.label')}
-              className="w-auto min-w-32"
+              checked={on}
+              onCheckedChange={(checked) => onAutoCompactChange(checked ? last : 'off')}
             />
           </div>
+          {on ? (
+            <div className="flex items-center justify-between gap-3">
+              <span aria-hidden className="text-sm text-fg-secondary">
+                {t('context.autoCompact.label')}
+              </span>
+              <Select
+                size="sm"
+                value={toValue(current)}
+                onValueChange={(value) => {
+                  const next = fromValue(value);
+                  setLast(next);
+                  onAutoCompactChange(next);
+                }}
+                options={options}
+                aria-label={t('context.autoCompact.label')}
+                className="w-auto min-w-32"
+              />
+            </div>
+          ) : null}
           <p className="text-xs text-fg-muted">{hint}</p>
         </div>
       ) : null}
