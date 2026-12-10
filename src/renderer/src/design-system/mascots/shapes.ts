@@ -14,9 +14,8 @@ export interface MascotShapeDef {
   cy: number;
   /** Distance from the centre to the silhouette along angle `theta` (radians, y down). */
   radius: (theta: number) => number;
-  /** Eye line and the distance between eye centres. */
+  /** Centre of the face (the eye line). */
   eyeY: number;
-  eyeGap: number;
   /** Fine-tuning for hats: how far below the top the brim sits, and how wide the head reads. */
   hatSink: number;
   hatWidth: number;
@@ -56,7 +55,6 @@ const defs: MascotShapeDef[] = [
     cy: 57,
     radius: superellipse(35, 33.5, 2),
     eyeY: 50,
-    eyeGap: 13,
     hatSink: 7,
     hatWidth: 44,
   },
@@ -66,7 +64,6 @@ const defs: MascotShapeDef[] = [
     cy: 58.5,
     radius: superellipse(33, 32, 4.2),
     eyeY: 51,
-    eyeGap: 13.5,
     hatSink: 3,
     hatWidth: 46,
   },
@@ -76,7 +73,6 @@ const defs: MascotShapeDef[] = [
     cy: 56,
     radius: (theta) => superellipse(31, 31, 3.4)(theta - Math.PI / 4),
     eyeY: 51,
-    eyeGap: 13,
     hatSink: 13,
     hatWidth: 38,
   },
@@ -92,7 +88,6 @@ const defs: MascotShapeDef[] = [
       return r;
     },
     eyeY: 59,
-    eyeGap: 13,
     hatSink: 6,
     hatWidth: 38,
   },
@@ -102,7 +97,6 @@ const defs: MascotShapeDef[] = [
     cy: 61.5,
     radius: (theta) => 29 * (1 + 0.5 * Math.max(0, -Math.sin(theta)) ** 9),
     eyeY: 60,
-    eyeGap: 12.5,
     hatSink: 14,
     hatWidth: 34,
   },
@@ -112,7 +106,6 @@ const defs: MascotShapeDef[] = [
     cy: 55.5,
     radius: superellipse(26, 35, 2.7),
     eyeY: 45,
-    eyeGap: 12,
     hatSink: 4,
     hatWidth: 40,
   },
@@ -125,7 +118,6 @@ const defs: MascotShapeDef[] = [
       return 36 * (0.7 + 0.3 * ((1 + Math.cos(5 * phi)) / 2) ** 1.4);
     },
     eyeY: 56,
-    eyeGap: 11.5,
     hatSink: 10,
     hatWidth: 30,
   },
@@ -134,13 +126,13 @@ const defs: MascotShapeDef[] = [
     cx: 50,
     cy: 57,
     radius: (theta) => {
-      const t = theta + 0.16;
-      const base = superellipse(30, 34, 2.2)(t);
+      // A kidney bean standing on end, leaning a little, with a soft dent on one side.
+      const t = theta + 0.3;
+      const base = superellipse(28, 35, 2.3)(t);
       const away = Math.atan2(Math.sin(t - Math.PI), Math.cos(t - Math.PI));
-      return base * (1 - 0.13 * Math.exp(-(away * away) / 0.22));
+      return base * (1 - 0.2 * Math.exp(-(away * away) / 0.3));
     },
     eyeY: 50,
-    eyeGap: 12.5,
     hatSink: 6,
     hatWidth: 40,
   },

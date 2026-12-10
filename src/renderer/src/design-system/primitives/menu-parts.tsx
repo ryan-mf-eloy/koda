@@ -20,7 +20,7 @@ function useParts(): typeof RDropdownMenu {
 }
 
 const itemBase = cn(
-  'relative flex min-h-control-md cursor-default items-center gap-2 rounded-sm px-2 text-sm text-fg outline-none select-none',
+  'relative flex min-h-control-sm cursor-default items-center gap-2 rounded-sm px-2 text-sm text-fg outline-none select-none',
   'data-[disabled]:pointer-events-none data-[disabled]:text-fg-faint data-[highlighted]:bg-hover',
   "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 );

@@ -8,7 +8,7 @@ export interface SkeletonProps extends HTMLAttributes<HTMLDivElement> {
 
 /** A low-contrast block with a slow, faint sheen: present, never busy. */
 const block =
-  'animate-shimmer-soft rounded-md bg-[linear-gradient(90deg,var(--bg-hover)_30%,var(--bg-active)_50%,var(--bg-hover)_70%)] bg-[length:300%_100%]';
+  'animate-shimmer-soft rounded-md bg-[linear-gradient(90deg,var(--bg-active)_30%,var(--bg-hover)_50%,var(--bg-active)_70%)] bg-[length:300%_100%]';
 
 /** Calm placeholder. Size it with `className` to match the final layout. */
 export function Skeleton({ lines, className, ...props }: SkeletonProps) {

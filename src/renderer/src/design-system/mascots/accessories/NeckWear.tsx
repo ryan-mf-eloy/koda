@@ -7,7 +7,7 @@ export function BowTie({ anchors, fabric, id, simple }: AccessoryProps) {
   const tone = fabricTones(fabric);
   const g = `${id}-bow`;
   return (
-    <g transform={place(50, anchors.neck.y - 2, 0.95)}>
+    <g transform={place(50, anchors.neck.y - 2, 1.35)}>
       <defs>
         <linearGradient id={g} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={tone.light} />

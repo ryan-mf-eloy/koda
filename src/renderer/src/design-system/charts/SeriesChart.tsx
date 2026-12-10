@@ -75,16 +75,8 @@ export function SeriesChart({
             })
           : undefined
       }
-      renderHover={(layout, i) => (
-        <line
-          x1={layout.x(i)}
-          x2={layout.x(i)}
-          y1={layout.plot.top}
-          y2={layout.plot.bottom}
-          stroke="var(--line-strong)"
-          shapeRendering="crispEdges"
-        />
-      )}
+      // The crosshair is drawn above the (opaque) bands, inside the body below.
+      renderHover={() => null}
     >
       {(layout, hovered) => (
         <>
@@ -124,19 +116,35 @@ export function SeriesChart({
                   pathLength={1}
                   className={reduced ? undefined : 'kc-draw'}
                 />
-                {hovered !== null && tops[k]![hovered] !== undefined ? (
-                  <circle
-                    cx={layout.x(hovered)}
-                    cy={layout.y(tops[k]![hovered]!)}
-                    r={3.5}
-                    fill={colors[k]}
-                    stroke="var(--bg-surface)"
-                    strokeWidth={2}
-                  />
-                ) : null}
               </g>
             );
           })}
+          {hovered !== null ? (
+            <g>
+              <line
+                x1={layout.x(hovered)}
+                x2={layout.x(hovered)}
+                y1={layout.plot.top}
+                y2={layout.plot.bottom}
+                stroke="var(--fg-muted)"
+                strokeOpacity={0.5}
+                shapeRendering="crispEdges"
+              />
+              {series.map((s, k) =>
+                tops[k]![hovered] !== undefined ? (
+                  <circle
+                    key={s.name}
+                    cx={layout.x(hovered)}
+                    cy={layout.y(tops[k]![hovered]!)}
+                    r={4}
+                    fill={colors[k]}
+                    stroke="var(--bg-surface)"
+                    strokeWidth={1.5}
+                  />
+                ) : null,
+              )}
+            </g>
+          ) : null}
         </>
       )}
     </CartesianFrame>

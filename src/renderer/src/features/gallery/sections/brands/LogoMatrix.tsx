@@ -20,6 +20,9 @@ export function LogoMatrix({ theme, rows }: LogoMatrixProps) {
   return (
     <div
       data-theme={theme}
+      role="region"
+      aria-label={theme}
+      tabIndex={0}
       className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-line bg-surface p-3 text-fg"
     >
       <table className="w-full border-separate border-spacing-x-2 border-spacing-y-1 text-left">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { shiftEyes, type Eye, type EyePair } from './expressions';
+import { expressions, shiftEyes, type Eye, type EyePair } from './expressions';
 import { performances, type EyeSpring, type EyeStep, type MascotMood } from './performances';
 import { subscribePointer } from './pointer-store';
 import { seededRandom } from './seed';
@@ -145,8 +145,13 @@ class EyeDriver {
   private setPaused(paused: boolean): void {
     if (paused === this.paused) return;
     this.paused = paused;
-    if (paused) clearTimeout(this.timer);
-    else this.schedule(400);
+    if (paused) {
+      // Never freeze mid-blink: settle on the mood's resting pose.
+      clearTimeout(this.timer);
+      this.queue = [];
+      this.current = { eyes: expressions[performances[this.mood].rest], hold: 0 };
+      this.retarget();
+    } else this.schedule(400);
   }
 
   stop(): void {

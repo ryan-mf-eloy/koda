@@ -41,9 +41,9 @@ export function MascotFur({ shape, seed, palette, id, smooth, grain }: MascotFur
       {smooth ? null : (
         <>
           <radialGradient id={shine} gradientUnits="userSpaceOnUse" cx={38} cy={30} r={58}>
-            <stop offset="0" stopColor={palette.sheen} stopOpacity="0.85" />
-            <stop offset="0.55" stopColor={palette.sheen} stopOpacity="0.28" />
-            <stop offset="1" stopColor={palette.sheen} stopOpacity="0.04" />
+            <stop offset="0" stopColor={palette.sheen} stopOpacity="0.62" />
+            <stop offset="0.55" stopColor={palette.sheen} stopOpacity="0.2" />
+            <stop offset="1" stopColor={palette.sheen} stopOpacity="0.03" />
           </radialGradient>
           <linearGradient id={shadow} gradientUnits="userSpaceOnUse" x1={0} y1={20} x2={0} y2={92}>
             <stop offset="0" stopColor={palette.deep} stopOpacity="0.22" />
@@ -96,14 +96,14 @@ export function MascotFur({ shape, seed, palette, id, smooth, grain }: MascotFur
         d={fur.dark}
         fill="none"
         stroke={`url(#${shadow})`}
-        strokeWidth={0.7}
+        strokeWidth={0.55}
         strokeLinecap="round"
       />
       <path
         d={fur.light}
         fill="none"
         stroke={`url(#${shine})`}
-        strokeWidth={0.55}
+        strokeWidth={0.42}
         strokeLinecap="round"
       />
       <path d={body} fill={`url(#${occlusion})`} />

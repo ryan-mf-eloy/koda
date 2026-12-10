@@ -1,5 +1,6 @@
 import type { MascotShape } from '@/domain';
 import { seededRandom } from './seed';
+import { EYE_GAP } from './expressions';
 import { GROUND, shapeDefs, type MascotShapeDef } from './shapes';
 
 type Point = [number, number];
@@ -124,8 +125,8 @@ function strandPath(def: MascotShapeDef, random: () => number, count: number): s
     const y = def.cy + Math.sin(theta) * r;
     // Combed outward near the edge, mostly downward in the middle.
     const out = 0.25 + f * 0.75;
-    let dx = Math.cos(theta) * out + (random() - 0.5) * 0.9;
-    let dy = Math.sin(theta) * out + 0.55 + (random() - 0.5) * 0.9;
+    let dx = Math.cos(theta) * out + (random() - 0.5) * 0.5;
+    let dy = Math.sin(theta) * out + 0.55 + (random() - 0.5) * 0.5;
     const d = Math.hypot(dx, dy) || 1;
     const len = 1.4 + random() * 1.8;
     dx = (dx / d) * len;
@@ -186,7 +187,7 @@ export function shapeGeometry(shape: MascotShape): ShapeGeometry {
   const sideY = def.eyeY - 1;
   const [sl, sr] = edgesAt(raw, sideY);
   const earY = def.eyeY + 7;
-  const neckY = Math.min(def.eyeY + 19, GROUND - 13);
+  const neckY = Math.min(def.eyeY + 21, GROUND - 12);
   const [nl, nr] = edgesAt(raw, neckY);
   const geometry: ShapeGeometry = {
     def,
@@ -194,8 +195,8 @@ export function shapeGeometry(shape: MascotShape): ShapeGeometry {
     anchors: {
       top,
       head: { y: headY, width: def.hatWidth },
-      eyes: { y: def.eyeY, gap: def.eyeGap },
-      mouth: { y: def.eyeY + 8.5 },
+      eyes: { y: def.eyeY, gap: EYE_GAP },
+      mouth: { y: def.eyeY + 11 },
       sides: { y: sideY, left: sl, right: sr },
       ear: { x: edgesAt(raw, earY)[1] - 1.5, y: earY },
       neck: { y: neckY, width: nr - nl, left: nl, right: nr },
@@ -229,8 +230,8 @@ export function furGeometry(shape: MascotShape, seed: string): FurGeometry {
   const fur: FurGeometry = {
     back: fringePath(coarse, random, { length: [1.8, 3.4], inset: 2, offset: 0.4 }),
     front: fringePath(fine, random, { length: [1, 2.3], inset: 2.2, offset: -0.3 }),
-    dark: strandPath(def, random, 650),
-    light: strandPath(def, random, 560),
+    dark: strandPath(def, random, 900),
+    light: strandPath(def, random, 760),
   };
   if (furCache.size > 200) furCache.clear();
   furCache.set(key, fur);

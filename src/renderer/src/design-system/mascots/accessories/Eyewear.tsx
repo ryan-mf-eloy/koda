@@ -10,13 +10,13 @@ import {
   type AccessoryProps,
 } from './materials';
 
-const LENS_R = 8.2;
+const LENS_R = 11;
 
 /** Round wire frames around the eyes; the felt eyes stay visible through clear lenses. */
 export function Glasses({ anchors, boost, simple }: AccessoryProps) {
   const { y, gap } = anchors.eyes;
-  const lx = 50 - gap / 2 - 0.6;
-  const rx = 50 + gap / 2 + 0.6;
+  const lx = 50 - gap / 2;
+  const rx = 50 + gap / 2;
   const temple = (side: -1 | 1) => {
     const edge = side < 0 ? anchors.sides.left + 1.5 : anchors.sides.right - 1.5;
     const start = side < 0 ? lx - LENS_R : rx + LENS_R;
@@ -32,7 +32,7 @@ export function Glasses({ anchors, boost, simple }: AccessoryProps) {
           <circle cx={x} cy={y} r={LENS_R} stroke={ink} strokeWidth={simple ? 2 : 1.5} />
           {simple ? null : (
             <path
-              d={`M${x - 5} ${y - 3.6}A6 6 0 0 1 ${x - 1.2} ${y - 6.1}`}
+              d={`M${x - 6.4} ${y - 4.6}A7.6 7.6 0 0 1 ${x - 1.6} ${y - 7.6}`}
               stroke={glint}
               strokeOpacity={0.75}
               strokeWidth={1}
@@ -54,10 +54,10 @@ export function Glasses({ anchors, boost, simple }: AccessoryProps) {
 export function Sunglasses({ anchors, boost, id, simple }: AccessoryProps) {
   const { y, gap } = anchors.eyes;
   const g = `${id}-shades`;
-  const w = 16.5;
-  const h = 12;
-  const lx = 50 - gap / 2 - 1.2;
-  const rx = 50 + gap / 2 + 1.2;
+  const w = 21;
+  const h = 17;
+  const lx = 50 - gap / 2 - 0.6;
+  const rx = 50 + gap / 2 + 0.6;
   const lens = (cx: number) =>
     `M${cx - w / 2} ${y - h / 2 + 1}Q${cx - w / 2} ${y - h / 2} ${cx - w / 2 + 2} ${y - h / 2}L${cx + w / 2 - 2} ${y - h / 2}Q${cx + w / 2} ${y - h / 2} ${cx + w / 2} ${y - h / 2 + 2}Q${cx + w / 2 - 1} ${y + h / 2} ${cx} ${y + h / 2}Q${cx - w / 2 + 0.6} ${y + h / 2} ${cx - w / 2} ${y - h / 2 + 1}Z`;
   return (
@@ -102,8 +102,8 @@ export function Sunglasses({ anchors, boost, id, simple }: AccessoryProps) {
 /** A gold monocle on the right eye with its chain falling to the side. */
 export function Monocle({ anchors, boost, simple }: AccessoryProps) {
   const { y, gap } = anchors.eyes;
-  const x = 50 + gap / 2 + 0.6;
-  const r = 8.6;
+  const x = 50 + gap / 2;
+  const r = 11.2;
   return (
     <g transform={faceScale(boost, y)} fill="none">
       <path
@@ -136,12 +136,12 @@ export function Headphones({ anchors, fabric, id, simple }: AccessoryProps) {
   const top = anchors.top - 3.5;
   const cup = (x: number, side: -1 | 1) => (
     <g key={side}>
-      <rect x={x - 4.5} y={y - 8.5} width={9} height={17} rx={4.5} fill={`url(#${g})`} />
+      <rect x={x - 5.5} y={y - 10} width={11} height={20} rx={5.5} fill={`url(#${g})`} />
       <rect
-        x={x - 4.5 + (side < 0 ? 5.6 : 0)}
-        y={y - 7}
-        width={3.4}
-        height={14}
+        x={x - 5.5 + (side < 0 ? 7.2 : 0)}
+        y={y - 8}
+        width={3.8}
+        height={16}
         rx={1.7}
         fill={tone.mid}
       />
@@ -162,7 +162,7 @@ export function Headphones({ anchors, fabric, id, simple }: AccessoryProps) {
         d={`M${left + 1} ${y - 6}C${left - 2} ${top + 8} ${36} ${top} 50 ${top}C${64} ${top} ${right + 2} ${top + 8} ${right - 1} ${y - 6}`}
         fill="none"
         stroke={ink}
-        strokeWidth={3.4}
+        strokeWidth={4.2}
         strokeLinecap="round"
       />
       {simple ? null : (

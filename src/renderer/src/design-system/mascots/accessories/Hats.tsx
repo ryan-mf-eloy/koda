@@ -48,7 +48,7 @@ export function Beanie(props: AccessoryProps) {
   const g = `${id}-beanie`;
   const ribs = Array.from({ length: 11 }, (_, i) => -18 + i * 3.6);
   return (
-    <g transform={place(50, anchors.head.y + 1, headScale(props))}>
+    <g transform={place(50, anchors.head.y + 4, headScale(props))}>
       <defs>
         <radialGradient id={g} cx="0.35" cy="0.2" r="0.9">
           <stop offset="0" stopColor={tone.light} />
@@ -119,7 +119,7 @@ export function Crown(props: AccessoryProps) {
   const tone = fabricTones(fabric);
   const g = `${id}-crown`;
   return (
-    <g transform={place(50, anchors.head.y + 1, headScale(props) * 0.82, -6)}>
+    <g transform={place(50, anchors.head.y + 2.5, headScale(props) * 0.8, -6)}>
       <defs>
         <linearGradient id={g} x1="0" y1="0" x2="0.3" y2="1">
           <stop offset="0" stopColor={goldLight} />
@@ -150,23 +150,31 @@ export function Crown(props: AccessoryProps) {
   );
 }
 
-/** A few long, curled strands of fur standing up from the top of the head. */
+const BLADES = [
+  'M-3 4C-5 -3 -9 -7 -7 -15C-4 -9 1 -6 3 2Z',
+  'M0 4C1 -4 5 -9 11 -11C8 -6 6 -1 5 4Z',
+  'M-4 4C-8 1 -13 0 -15 -5C-10 -4 -5 -2 -1 2Z',
+];
+
+/** A quiff of longer fur standing up from the top of the head. */
 export function Tuft({ anchors, palette, simple }: AccessoryProps) {
-  const strands = [
-    { d: 'M0 3C-1 -5 -6 -8 -4.5 -14', w: 3.4 },
-    { d: 'M1.5 3C3.5 -4 7.5 -5 8.5 -10.5', w: 2.8 },
-    { d: 'M-2 3C-5 -1.5 -9.5 -2 -11.5 -6.5', w: 2.3 },
-  ];
   return (
-    <g transform={place(50, anchors.top + 3.5)} strokeLinecap="round" fill="none">
-      {strands.map(({ d, w }) => (
-        <path key={d} d={d} stroke={palette.dark} strokeWidth={w} />
+    <g transform={place(50, anchors.top + 5, 1.1)}>
+      {BLADES.map((d) => (
+        <path key={d} d={d} fill={palette.dark} />
       ))}
-      {strands.map(({ d, w }) => (
-        <path key={d} d={d} stroke={palette.base} strokeWidth={w * 0.55} transform="translate(-0.4 -0.3)" />
+      {BLADES.map((d) => (
+        <path key={d} d={d} fill={palette.base} transform="translate(-0.3 0.6) scale(0.86)" />
       ))}
       {simple ? null : (
-        <path d="M-1.4 -1C-2.2 -6 -5 -8.5 -4.4 -12.5" stroke={palette.sheen} strokeOpacity={0.5} strokeWidth={0.7} />
+        <path
+          d="M-4.6 0C-6 -4 -7.4 -7 -6.6 -12.4M1.6 0C3 -4 6 -7.4 9 -9.4"
+          stroke={palette.sheen}
+          strokeOpacity={0.55}
+          strokeWidth={0.6}
+          strokeLinecap="round"
+          fill="none"
+        />
       )}
     </g>
   );

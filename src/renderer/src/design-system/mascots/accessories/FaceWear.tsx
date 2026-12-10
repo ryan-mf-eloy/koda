@@ -19,7 +19,7 @@ const MOUSTACHE_HALF =
 export function Moustache({ anchors, boost, simple }: AccessoryProps) {
   const y = anchors.eyes.y + (anchors.mouth.y - anchors.eyes.y) * boost;
   return (
-    <g transform={place(50, y, Math.min(1.25, 0.82 * boost))}>
+    <g transform={place(50, y, Math.min(1.5, 1.05 * boost))}>
       <path d={MOUSTACHE_HALF} fill={hair} />
       <path d={MOUSTACHE_HALF} fill={hair} transform="scale(-1 1)" />
       {simple ? null : (
@@ -39,7 +39,7 @@ export function Moustache({ anchors, boost, simple }: AccessoryProps) {
 export function Cigar({ anchors, boost, simple }: AccessoryProps) {
   const y = anchors.eyes.y + (anchors.mouth.y - anchors.eyes.y + 0.5) * boost;
   return (
-    <g transform={place(55, y, Math.min(1.2, 0.9 * boost), 12)}>
+    <g transform={place(57, y, Math.min(1.6, 1.2 * boost), 14)}>
       <rect x={0} y={-2.1} width={21} height={4.2} rx={2.1} fill={leaf} />
       <rect x={0} y={0.4} width={21} height={1.7} rx={0.85} fill={leafDark} opacity={0.6} />
       <rect x={3} y={-2.1} width={3.2} height={4.2} fill={gold} />
@@ -66,7 +66,8 @@ export function Earring({ anchors, fabric, simple }: AccessoryProps) {
   const tone = fabricTones(fabric);
   const { x, y } = anchors.ear;
   return (
-    <g transform={place(x, y)} className="km-earring">
+    <g transform={place(x, y, 1.3)}>
+      <g className="km-earring">
       <circle cx={0} cy={0} r={1.4} fill={goldDark} />
       <circle cx={0} cy={4.6} r={4} fill="none" stroke={goldDark} strokeWidth={1.8} />
       <circle cx={0} cy={4.6} r={4} fill="none" stroke={gold} strokeWidth={1.1} />
@@ -77,6 +78,7 @@ export function Earring({ anchors, fabric, simple }: AccessoryProps) {
           <circle cx={-0.6} cy={8.2} r={0.6} fill={glint} opacity={0.8} />
         </>
       )}
+      </g>
     </g>
   );
 }
