@@ -51,7 +51,7 @@ export function IssueRow({ issue, assigneeId, selected, onOpen }: IssueRowProps)
       </span>
       <span className="flex-1" />
       <span className="flex shrink-0 items-center gap-3 text-xs text-fg-muted">
-        <span className="flex w-6 justify-center">
+        <span className="flex size-6 items-center justify-center">
           {assignee ? (
             <AgentAvatar
               agent={assignee}

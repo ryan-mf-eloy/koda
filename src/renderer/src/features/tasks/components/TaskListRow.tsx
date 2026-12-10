@@ -68,11 +68,15 @@ export function TaskListRow({
       />
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-secondary">
         <AssigneeAvatar agent={agent} size="sm" tooltip={false} ringClassName="ring-canvas" />
-        <span className="sr-only truncate @2xl:not-sr-only">{agent?.name ?? t('unassigned')}</span>
+        <span className="sr-only truncate @2xl:not-sr-only @2xl:whitespace-nowrap">
+          {agent?.name ?? t('unassigned')}
+        </span>
       </span>
       <span className="flex items-center gap-1.5 text-xs text-fg-secondary">
         <PriorityIcon priority={task.priority} />
-        <span className="sr-only truncate @2xl:not-sr-only">{t(`priority.${task.priority}`)}</span>
+        <span className="sr-only truncate @2xl:not-sr-only @2xl:whitespace-nowrap">
+          {t(`priority.${task.priority}`)}
+        </span>
       </span>
       <span className="text-right text-xs text-fg-muted tabular">
         {formatRelative(task.updatedAt, new Date(), i18n.language)}

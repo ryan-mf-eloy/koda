@@ -49,9 +49,7 @@ export function AssigneeAvatar({
       className={cn('flex shrink-0 items-center justify-center', className)}
       style={{ width: px, height: px }}
     >
-      <span
-        className="flex size-[72%] items-center justify-center rounded-full border border-dashed border-line-strong text-fg-faint"
-      >
+      <span className="flex size-[72%] items-center justify-center rounded-full border border-dashed border-line-strong text-fg-faint">
         <UserRound strokeWidth={1.75} className="size-[55%]!" />
       </span>
     </span>

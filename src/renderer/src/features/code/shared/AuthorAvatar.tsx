@@ -9,7 +9,8 @@ export interface AuthorAvatarProps {
   className?: string;
 }
 
-const humanSize = { xs: 'xs', sm: 'sm', md: 'md' } as const;
+// Person avatars one step up, so they match a mascot of the same named size (24 · 32 next to 24 · 34).
+const humanSize = { xs: 'xs', sm: 'md', md: 'lg' } as const;
 
 /** An agent's mascot or a person's initials, sized for rows and comments. */
 export function AuthorAvatar({ author, size = 'sm', className }: AuthorAvatarProps) {

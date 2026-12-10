@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import type { MascotSpec } from '@/domain';
 import { usePreferences } from '@/shared/preferences';
-import { AgentAvatar } from './AgentAvatar';
+import { AgentAvatar, statusMetrics } from './AgentAvatar';
 import { AgentStack } from './AgentStack';
 import { mascotAccessories } from './catalog';
 import { Mascot } from './Mascot';
@@ -80,6 +80,38 @@ describe('AgentAvatar, AgentStack and MascotLoader', () => {
   it('labels the avatar with the agent name', () => {
     render(<AgentAvatar agent={{ ...agent, mood: 'waiting' }} />);
     expect(screen.getByRole('img', { name: 'Nova' })).toBeInTheDocument();
+  });
+
+  it('keeps the status mark inside the avatar box at every named size', () => {
+    for (const px of [24, 34, 48, 72, 112]) {
+      const { dot, flag, gap, inset, pill } = statusMetrics(px);
+      const pad = pill ? Math.round(dot * 0.7) : 1;
+      const width = pill ? 3 * dot + 2 * gap + 2 * pad : flag;
+      // Mark plus its surface ring fits in the corner and stays below the eye line (~50%).
+      expect(inset + width + 2).toBeLessThanOrEqual(px);
+      expect(Math.max(flag, pill ? dot * 2.1 : flag) + inset * 2).toBeLessThanOrEqual(px * 0.5);
+    }
+  });
+
+  it('shows no status mark when off, dimmed or too small for one', () => {
+    const busy = { ...agent, mood: 'working' as const };
+    const cases = [
+      <AgentAvatar key="off" agent={busy} showStatus={false} />,
+      <AgentAvatar key="dim" agent={busy} dimmed />,
+      <AgentAvatar key="xs" agent={busy} size="xs" />,
+    ];
+    for (const node of cases) {
+      const { container, unmount } = render(node);
+      expect(container.querySelector('[aria-hidden].absolute')).toBeNull();
+      unmount();
+    }
+    const { container } = render(<AgentAvatar agent={busy} size="md" />);
+    expect(container.querySelector('[aria-hidden].absolute')).not.toBeNull();
+  });
+
+  it('pins the drawn size so containers that size svgs cannot shrink a mascot', () => {
+    const { container } = render(<Mascot spec={spec} size="md" />);
+    expect(container.querySelector('svg')!.style.getPropertyValue('--km-size')).toBe('34px');
   });
 
   it('collapses extra agents into +N in a row and in the grid', () => {

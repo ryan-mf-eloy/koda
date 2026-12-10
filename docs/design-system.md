@@ -135,7 +135,7 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 - `Input` — native input props plus `size` (`sm | md | lg`, 28/32/36), `leading`, `trailing`, `invalid`, `containerClassName`. Give it a label (`Field`) or `aria-label`. Number fields are `type="number"` with the unit in `trailing`. `controlFrame` / `controlSize` give the same metrics to custom fields.
 - `Textarea` (`autoGrow` default **on**, `minRows` 3, `maxRows` 12, `invalid`), `SearchInput` (`value`, `onValueChange`, `clearLabel`, `kbd`; Esc clears).
-- `Select` and `Combobox` — `options: { value, label, … }[]`, `placeholder`, `size`, `invalid`; Combobox adds `searchPlaceholder`, `emptyText`.
+- `Select` and `Combobox` — `options: { value, label, description?, icon?, triggerIcon?, disabled? }[]`, `placeholder`, `size`, `invalid`; Combobox adds `searchPlaceholder`, `emptyText`. Option icons sit centred against the label and description. `triggerIcon` is what the closed control shows instead of `icon` when the list's visual would not fit the control height (agent pickers: `md` avatar in the list, `sm` in the trigger).
 - `Checkbox` and `Switch` — Radix props (`checked`, `onCheckedChange`) plus `label`, `description` (Checkbox) / `size` `sm | md` (Switch). Switch on = green track (`success-solid`), off = grey `track`, white thumb, focus ring; Checkbox checked = neutral accent.
 - `RadioGroup` (`options`, `variant` `default | card`, `orientation`), `SegmentedControl` (`options`, `size` `sm | md | lg`, `fullWidth`), `Slider` (`min`, `max`, `step`, `marks`, `getValueText`, `onValueCommit`).
 - `Field` — `label`, `hint`, `error`, `optional` + `optionalLabel`, `htmlFor`; wraps one control and wires ids (`useField` inside custom controls).
@@ -170,7 +170,7 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 ### Identity (`@/design-system/mascots`)
 
 - `Mascot` — `spec: MascotSpec`, `mood` (`AgentMood` or `connecting`), `size` (named or px), `animated`, `extras`, `expression` (freeze one expression), `label`.
-- `AgentAvatar` — `agent: { name, mascot, mood? }`, `size`, `showStatus`, `animated`, `ringClassName` / `surfaceClassName` (match the surface behind), `label` (`null` = decorative).
+- `AgentAvatar` — `agent: { name, mascot, mood? }`, `size`, `showStatus`, `animated`, `dimmed` (paused or unavailable: the mascot fades, no status), `ringClassName` / `surfaceClassName` (match the surface behind), `label` (`null` = decorative). See [Agent avatars in context](#agent-avatars-in-context).
 - `AgentStack` — `agents`, `max` (+N), `size`, `layout` `row | grid` (`cluster` is the old name of `grid`), `ringClassName`, `surfaceClassName`, `label`.
 - `MascotLoader` — `variant` `page | inline | typing`, `spec` (default `kodaMascot`), `label`, `size`. Use it instead of spinners wherever an agent or Koda is the one working.
 - `MascotPicker` — `value`, `onChange`, `preview` (default on), optional `labels` overrides; titles and option names come from `common:mascot.*`.
@@ -259,12 +259,39 @@ sunglasses monocle moustache cigar earring bowtie scarf`. Each is drawn with its
   side never move in sync.
 
 `AgentAvatar` adds a quiet corner mark: a small pill with three dots in the agent's colour while
-`thinking` / `working` / `speaking` (each with its own rhythm), a single dot for `waiting`
-(warning), `error` (danger) and `success` (fades after 3s), nothing for `idle`, and reduced opacity
-for `sleeping`. `AgentStack layout="grid"` packs up to four mascots 2×2 as a channel avatar.
+`thinking` / `working` / `speaking` (each with its own rhythm; one pulsing dot below 30px), a single
+dot for `waiting` (warning), `error` (danger) and `success` (fades after 3s), nothing for `idle`, and
+reduced opacity for `sleeping`. The mark and its surface ring sit inside the avatar's box in the
+bottom-right corner, below the eye line, at every size; below 24px there is no mark. Never wrap a
+ring, spinner or progress arc around a mascot. `AgentStack layout="grid"` packs up to four mascots
+2×2 as a channel avatar.
+
+The drawn size comes only from `size`: the mascot pins its width and height (`--km-size`), so
+containers that size every svg inside them (`[&_svg]:size-4` in menus, tiles, options) cannot shrink
+it, and the box is reserved before the art paints (no layout shift).
+
+### Agent avatars in context
+
+| Context                                                    | Size                                | Status               | Motion     |
+| ---------------------------------------------------------- | ----------------------------------- | -------------------- | ---------- |
+| Inline with one line of text (meta lines, headers, chips)  | `sm` 24                             | live views only      | off        |
+| Single-line menu items, filters, mention menu, table cells | `sm` 24                             | off                  | off        |
+| Two-line rows and selector options (name + role)           | `md` 34, centred against both lines | off in pickers       | off        |
+| Selector trigger (32px control)                            | `sm` 24 via `triggerIcon`           | off                  | off        |
+| Live lists: sidebar, task board, inbox, automations, chat  | `md` (`sm` on small cards)          | standard corner mark | lists: off |
+| Timelines of future runs                                   | `md`, the mascot is the node        | off                  | off        |
+| Cards, headers, drawers                                    | `lg`+                               | as the screen needs  | on         |
+| Dense meta where only 16–18px fit                          | `xs` 18, deliberately               | off                  | off        |
+
+- An option in a picker is an identity, not a live view: `showStatus={false}`, `animated={false}`
+  (or the `idle` mood when the selected option animates).
+- Paused or unavailable agents: `dimmed` on the avatar; the row's text turns `text-fg-muted` /
+  `text-fg-secondary` and is never faded with opacity (contrast must stay at 4.5:1). No extra red
+  dot unless the agent failed and the list is live.
+- Placeholders (unassigned, loading) take the same box as the avatar they stand for.
 
 `MascotLoader` tells a wait with eyes, not spinners: `page` (64px, eyes scanning up),
-`inline` (16px, eyes pulsing in turn; fits buttons and rows), `typing` (28px, eyes reading along,
+`inline` (16px, eyes pulsing in turn; fits buttons and rows, centred on the text's middle line), `typing` (28px, eyes reading along,
 for "is replying" rows).
 
 ## Icons

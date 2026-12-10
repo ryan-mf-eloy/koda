@@ -155,7 +155,9 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
                   ) : (
                     <Sparkles strokeWidth={1.75} className="size-4 text-ai" />
                   ),
-                  triggerIcon: nova ? <AssigneeAvatar {...asOption} agent={nova} size="sm" /> : undefined,
+                  triggerIcon: nova ? (
+                    <AssigneeAvatar {...asOption} agent={nova} size="sm" />
+                  ) : undefined,
                 },
                 ...agents.map((agent) => ({
                   value: agent.id,
