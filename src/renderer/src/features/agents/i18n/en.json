@@ -24,14 +24,13 @@
     "yours": "Your agents",
     "templates": "Templates",
     "paused": "Paused",
-    "context": "Context window {{value}} full",
-    "contextLabel": "Context usage",
     "working_one": "{{count}} task running",
     "working_other": "{{count}} tasks running",
     "working_zero": "{{count}} tasks running",
     "emptyTitle": "No agents yet",
     "emptyHint": "Agents are teammates with their own skills, tools and memory.",
-    "emptyAction": "Create your first agent"
+    "emptyAction": "Create your first agent",
+    "chatWith": "Chat with {{name}}"
   },
   "team": {
     "title": "Team at a glance",
@@ -55,7 +54,9 @@
       "personal": "Personal"
     },
     "addNamed": "Add {{name}}",
-    "noSkills": "No skills — you choose everything."
+    "noSkills": "No skills — you choose everything.",
+    "skills_one": "Skill: {{list}}",
+    "skills_other": "{{count}} skills: {{list}}"
   },
   "create": {
     "title": "New agent",
@@ -175,6 +176,7 @@
     "skills": "Skills",
     "routines": "Routines",
     "artifacts": "Artifacts",
+    "storage": "Storage",
     "permissions": "Permissions",
     "danger": "Danger zone"
   },
@@ -189,6 +191,7 @@
     "skills": "Reusable abilities the agent can call on.",
     "routines": "Instructions the agent runs on a schedule or when something happens.",
     "artifacts": "Documents, code and assets the agent has produced.",
+    "storage": "Disk space the agent uses and the folders it may write to.",
     "permissions": "What the agent may do without asking you first.",
     "danger": "Irreversible actions. Take a breath first."
   },
@@ -255,12 +258,9 @@
     "descriptionPlaceholder": "Breaks big asks into tasks and keeps you posted.",
     "descriptionHint": "One sentence. Shown on cards and when someone mentions the agent.",
     "look": "Look",
-    "shape": "Shape",
-    "color": "Color",
-    "eyes": "Eyes",
-    "shuffle": "Shuffle",
     "moodPreview": "Preview a mood",
-    "moodPreviewHint": "Preview only. The real mood follows what the agent is doing."
+    "moodPreviewHint": "Preview only. The real mood follows what the agent is doing.",
+    "surprise": "Surprise me"
   },
   "instructions": {
     "title": "Instructions",
@@ -426,7 +426,9 @@
     },
     "toolCount_one": "{{count}} tool",
     "toolCount_other": "{{count}} tools",
-    "toolCount_zero": "{{count}} tools"
+    "toolCount_zero": "{{count}} tools",
+    "accounts_one": "{{count}} account",
+    "accounts_other": "{{count}} accounts"
   },
   "skills": {
     "browse": "Browse library",
@@ -529,21 +531,59 @@
     "view": "View",
     "grid": "Grid",
     "list": "List",
-    "kind": "Kind",
-    "kinds": {
-      "document": "Document",
-      "page": "Page",
-      "code": "Code",
-      "image": "Image",
-      "sheet": "Spreadsheet",
-      "slides": "Slides"
-    },
-    "updated": "Updated",
-    "size": "Size",
     "downloaded": "Downloading {{name}}",
-    "previewHint": "Preview opens in the full viewer",
     "emptyTitle": "No artifacts yet",
-    "emptyHint": "Documents, code and assets {{name}} makes will collect here."
+    "emptyHint": "Documents, code and assets {{name}} makes will collect here.",
+    "allTypes": "All types",
+    "filterType": "Filter by type",
+    "search": "Search artifacts",
+    "noMatch": "No artifacts match. Try another type or search.",
+    "bulkLabel": "Selected artifacts",
+    "select": "Select {{name}}",
+    "selectAll": "Select all",
+    "clearSelection": "Clear selection",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "moreFor": "More actions for {{name}}",
+    "reveal": "Reveal in folder",
+    "revealed": "Shown in the folder",
+    "deleteOne": "Delete “{{name}}”?",
+    "deleteMany_one": "Delete {{count}} artifact?",
+    "deleteMany_other": "Delete {{count}} artifacts?",
+    "deleteHint": "The file is removed from the agent's output folder and frees {{size}}. You can undo right after.",
+    "deleted": "Deleted {{name}}",
+    "deletedMany_one": "Deleted {{count}} artifact",
+    "deletedMany_other": "Deleted {{count}} artifacts",
+    "freed": "{{size}} freed",
+    "types": {
+      "document": "Documents",
+      "sheet": "Spreadsheets",
+      "slides": "Presentations",
+      "pdf": "PDFs",
+      "image": "Images",
+      "chart": "Charts",
+      "markdown": "Markdown",
+      "code": "Code",
+      "page": "Web pages"
+    },
+    "sort": {
+      "updated": "Recently updated",
+      "name": "Name",
+      "size": "Size",
+      "type": "Type"
+    },
+    "formats": {
+      "google": {
+        "sheet": "Google Sheets",
+        "document": "Google Docs",
+        "slides": "Google Slides"
+      },
+      "microsoft": {
+        "sheet": "Excel",
+        "document": "Word",
+        "slides": "PowerPoint"
+      }
+    }
   },
   "permissions": {
     "mode": "Mode",
@@ -693,5 +733,93 @@
       "role": "Custom",
       "description": "Start from scratch with your own instructions."
     }
+  },
+  "viewer": {
+    "previous": "Previous artifact",
+    "next": "Next artifact",
+    "position": "{{n}} of {{total}}",
+    "updated": "updated {{date}}",
+    "by": "by {{name}}",
+    "loading": "Opening {{name}}…",
+    "unsupportedTitle": "No preview for this file",
+    "unsupportedHint": "Koda can't show {{format}} files yet. Download it to open it in another app.",
+    "openConversation": "Open conversation",
+    "openTask": "Open {{label}}",
+    "newName": "New name",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit",
+    "pages": "Pages",
+    "pageN": "Page {{n}}",
+    "pageOf": "Page {{n}} of {{total}}",
+    "prevPage": "Previous page",
+    "nextPage": "Next page",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
+    "sheets": "Sheets",
+    "sheetGrid": "Sheet {{name}}",
+    "slides": "Slides",
+    "slideN": "Slide {{n}}: {{title}}",
+    "dimensions": "{{width}} × {{height}} px",
+    "transparent": "transparent background",
+    "lines_one": "{{count}} line",
+    "lines_other": "{{count}} lines"
+  },
+  "storage": {
+    "usedOf": "{{used}} of {{limit}}",
+    "usedUnlimited": "{{used}} used · no limit",
+    "manage": "Manage",
+    "ofLimit": "of {{limit}} used ({{percent}})",
+    "noLimitUsed": "used · no limit",
+    "unlimited": "no limit",
+    "barLabel": "{{used}} used of {{limit}}",
+    "status": {
+      "near": "Almost full",
+      "full": "Full"
+    },
+    "nearHint": "{{name}} is close to its limit. Clear the cache, delete old artifacts or raise the limit.",
+    "fullHint": "Storage is full. {{name}} has paused writing outputs and will ask you before saving anything until you free space or raise the limit.",
+    "categories": {
+      "artifacts": "Artifacts",
+      "knowledge": "Knowledge files",
+      "memory": "Memory",
+      "cache": "Cache and logs"
+    },
+    "categoryHints": {
+      "artifacts": "Documents, sheets and media it made",
+      "knowledge": "Indexed files and repositories",
+      "memory": "What it remembers between chats",
+      "cache": "Safe to clear any time"
+    },
+    "lastCleaned": "Cache last cleared {{when}}",
+    "neverCleaned": "Cache never cleared",
+    "clearCache": "Clear cache",
+    "cacheCleared": "Cache cleared, {{size}} freed",
+    "manageArtifacts": "Manage artifacts",
+    "limitTitle": "Limit",
+    "limit": "Limit storage",
+    "limitHint": "When the limit is reached, the agent stops writing outputs and asks you.",
+    "limitSize": "Storage limit",
+    "custom": "Custom",
+    "customValue": "Custom limit",
+    "unit": "Unit",
+    "freeAfter": "{{free}} free with this limit",
+    "overBy": "Already {{over}} over this limit — the agent would stop writing outputs.",
+    "outputDir": "Output folder",
+    "choose": "Choose folder",
+    "recentFolders": "Recent folders",
+    "reveal": "Reveal in folder",
+    "resetDir": "Reset to {{path}}",
+    "restrict": "Only write inside this folder",
+    "restrictHint": "Writing anywhere else needs one of the folders below, or your approval.",
+    "noExtraDirs": "No other folders. Add one to let the agent read or write there.",
+    "extraDirsHint": "Other folders the agent may use.",
+    "addDir": "Add folder",
+    "accessFor": "Access to {{path}}",
+    "access": {
+      "read": "Read only",
+      "write": "Read & write"
+    },
+    "removeDir": "Remove {{path}}"
   }
 }

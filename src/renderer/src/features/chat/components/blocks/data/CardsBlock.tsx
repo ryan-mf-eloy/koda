@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef } from 'react';
 import { IconButton } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import { useReducedMotion } from '@/shared/preferences';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
 import { CardTile } from './CardTile';
@@ -14,13 +15,14 @@ export interface CardsBlockProps {
 export function CardsBlock({ block }: CardsBlockProps) {
   const { t } = useBlocksT();
   const track = useRef<HTMLUListElement>(null);
+  const reduced = useReducedMotion();
   const carousel = block.layout === 'carousel';
   const columns = block.cards.length % 3 === 0 || block.cards.length > 4 ? 3 : 2;
 
   const scroll = (direction: 1 | -1) => {
     const element = track.current;
     if (!element) return;
-    element.scrollBy({ left: direction * element.clientWidth * 0.8, behavior: 'smooth' });
+    element.scrollBy({ left: direction * element.clientWidth * 0.8, behavior: reduced ? 'auto' : 'smooth' });
   };
 
   return (
@@ -49,7 +51,7 @@ export function CardsBlock({ block }: CardsBlockProps) {
         ref={track}
         className={cn(
           carousel
-            ? '-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-1 pb-1 [scrollbar-width:none]'
+            ? '-mx-1 flex snap-x snap-mandatory gap-3 scroll-px-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]'
             : cn('grid gap-3', columns === 3 ? 'grid-cols-3' : 'grid-cols-2'),
         )}
       >

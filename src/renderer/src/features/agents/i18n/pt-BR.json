@@ -24,14 +24,13 @@
     "yours": "Seus agentes",
     "templates": "Modelos",
     "paused": "Pausado",
-    "context": "Janela de contexto {{value}} cheia",
-    "contextLabel": "Uso de contexto",
     "working_one": "{{count}} tarefa em andamento",
     "working_other": "{{count}} tarefas em andamento",
     "working_zero": "{{count}} tarefas em andamento",
     "emptyTitle": "Nenhum agente ainda",
     "emptyHint": "Agentes são colegas de equipe com habilidades, ferramentas e memória próprias.",
-    "emptyAction": "Crie seu primeiro agente"
+    "emptyAction": "Crie seu primeiro agente",
+    "chatWith": "Conversar com {{name}}"
   },
   "team": {
     "title": "Visão geral da equipe",
@@ -55,7 +54,9 @@
       "personal": "Pessoal"
     },
     "addNamed": "Adicionar {{name}}",
-    "noSkills": "Sem habilidades — você escolhe tudo."
+    "noSkills": "Sem habilidades — você escolhe tudo.",
+    "skills_one": "Habilidade: {{list}}",
+    "skills_other": "{{count}} habilidades: {{list}}"
   },
   "create": {
     "title": "Novo agente",
@@ -175,6 +176,7 @@
     "skills": "Habilidades",
     "routines": "Rotinas",
     "artifacts": "Artefatos",
+    "storage": "Armazenamento",
     "permissions": "Permissões",
     "danger": "Zona de perigo"
   },
@@ -189,6 +191,7 @@
     "skills": "Habilidades reutilizáveis que o agente pode acionar.",
     "routines": "Instruções que o agente executa num horário ou quando algo acontece.",
     "artifacts": "Documentos, código e materiais que o agente produziu.",
+    "storage": "Espaço em disco que o agente usa e as pastas onde ele pode gravar.",
     "permissions": "O que o agente pode fazer sem perguntar antes.",
     "danger": "Ações sem volta. Respire fundo antes."
   },
@@ -255,12 +258,9 @@
     "descriptionPlaceholder": "Quebra pedidos grandes em tarefas e mantém você informado.",
     "descriptionHint": "Uma frase. Aparece nos cards e quando alguém menciona o agente.",
     "look": "Visual",
-    "shape": "Forma",
-    "color": "Cor",
-    "eyes": "Olhos",
-    "shuffle": "Sortear",
     "moodPreview": "Ver um humor",
-    "moodPreviewHint": "Só uma prévia. O humor real acompanha o que o agente está fazendo."
+    "moodPreviewHint": "Só uma prévia. O humor real acompanha o que o agente está fazendo.",
+    "surprise": "Me surpreenda"
   },
   "instructions": {
     "title": "Instruções",
@@ -426,7 +426,9 @@
     },
     "toolCount_one": "{{count}} ferramenta",
     "toolCount_other": "{{count}} ferramentas",
-    "toolCount_zero": "{{count}} ferramentas"
+    "toolCount_zero": "{{count}} ferramentas",
+    "accounts_one": "{{count}} conta",
+    "accounts_other": "{{count}} contas"
   },
   "skills": {
     "browse": "Ver biblioteca",
@@ -529,21 +531,59 @@
     "view": "Visualização",
     "grid": "Grade",
     "list": "Lista",
-    "kind": "Tipo",
-    "kinds": {
-      "document": "Documento",
-      "page": "Página",
-      "code": "Código",
-      "image": "Imagem",
-      "sheet": "Planilha",
-      "slides": "Apresentação"
-    },
-    "updated": "Atualizado",
-    "size": "Tamanho",
     "downloaded": "Baixando {{name}}",
-    "previewHint": "A prévia abre no visualizador completo",
     "emptyTitle": "Nenhum artefato ainda",
-    "emptyHint": "Documentos, código e materiais que {{name}} produzir ficam aqui."
+    "emptyHint": "Documentos, código e materiais que {{name}} produzir ficam aqui.",
+    "allTypes": "Todos os tipos",
+    "filterType": "Filtrar por tipo",
+    "search": "Buscar artefatos",
+    "noMatch": "Nenhum artefato encontrado. Tente outro tipo ou busca.",
+    "bulkLabel": "Artefatos selecionados",
+    "select": "Selecionar {{name}}",
+    "selectAll": "Selecionar todos",
+    "clearSelection": "Limpar seleção",
+    "selected_one": "{{count}} selecionado",
+    "selected_other": "{{count}} selecionados",
+    "moreFor": "Mais ações para {{name}}",
+    "reveal": "Mostrar na pasta",
+    "revealed": "Mostrado na pasta",
+    "deleteOne": "Excluir “{{name}}”?",
+    "deleteMany_one": "Excluir {{count}} artefato?",
+    "deleteMany_other": "Excluir {{count}} artefatos?",
+    "deleteHint": "O arquivo sai da pasta de saída do agente e libera {{size}}. Dá para desfazer logo em seguida.",
+    "deleted": "{{name}} excluído",
+    "deletedMany_one": "{{count}} artefato excluído",
+    "deletedMany_other": "{{count}} artefatos excluídos",
+    "freed": "{{size}} liberados",
+    "types": {
+      "document": "Documentos",
+      "sheet": "Planilhas",
+      "slides": "Apresentações",
+      "pdf": "PDFs",
+      "image": "Imagens",
+      "chart": "Gráficos",
+      "markdown": "Markdown",
+      "code": "Código",
+      "page": "Páginas web"
+    },
+    "sort": {
+      "updated": "Atualizados recentemente",
+      "name": "Nome",
+      "size": "Tamanho",
+      "type": "Tipo"
+    },
+    "formats": {
+      "google": {
+        "sheet": "Planilhas Google",
+        "document": "Documentos Google",
+        "slides": "Apresentações Google"
+      },
+      "microsoft": {
+        "sheet": "Excel",
+        "document": "Word",
+        "slides": "PowerPoint"
+      }
+    }
   },
   "permissions": {
     "mode": "Modo",
@@ -693,5 +733,93 @@
       "role": "Personalizado",
       "description": "Comece do zero com suas próprias instruções."
     }
+  },
+  "viewer": {
+    "previous": "Artefato anterior",
+    "next": "Próximo artefato",
+    "position": "{{n}} de {{total}}",
+    "updated": "atualizado {{date}}",
+    "by": "por {{name}}",
+    "loading": "Abrindo {{name}}…",
+    "unsupportedTitle": "Sem prévia para este arquivo",
+    "unsupportedHint": "O Koda ainda não mostra arquivos {{format}}. Baixe para abrir em outro app.",
+    "openConversation": "Abrir conversa",
+    "openTask": "Abrir {{label}}",
+    "newName": "Novo nome",
+    "zoomIn": "Aumentar zoom",
+    "zoomOut": "Diminuir zoom",
+    "fit": "Ajustar",
+    "pages": "Páginas",
+    "pageN": "Página {{n}}",
+    "pageOf": "Página {{n}} de {{total}}",
+    "prevPage": "Página anterior",
+    "nextPage": "Próxima página",
+    "pageCount_one": "{{count}} página",
+    "pageCount_other": "{{count}} páginas",
+    "sheets": "Abas",
+    "sheetGrid": "Aba {{name}}",
+    "slides": "Slides",
+    "slideN": "Slide {{n}}: {{title}}",
+    "dimensions": "{{width}} × {{height}} px",
+    "transparent": "fundo transparente",
+    "lines_one": "{{count}} linha",
+    "lines_other": "{{count}} linhas"
+  },
+  "storage": {
+    "usedOf": "{{used}} de {{limit}}",
+    "usedUnlimited": "{{used}} usados · sem limite",
+    "manage": "Gerenciar",
+    "ofLimit": "de {{limit}} usados ({{percent}})",
+    "noLimitUsed": "usados · sem limite",
+    "unlimited": "sem limite",
+    "barLabel": "{{used}} usados de {{limit}}",
+    "status": {
+      "near": "Quase cheio",
+      "full": "Cheio"
+    },
+    "nearHint": "{{name}} está perto do limite. Limpe o cache, exclua artefatos antigos ou aumente o limite.",
+    "fullHint": "O armazenamento está cheio. {{name}} pausou a gravação de saídas e vai pedir sua aprovação antes de salvar algo até você liberar espaço ou aumentar o limite.",
+    "categories": {
+      "artifacts": "Artefatos",
+      "knowledge": "Arquivos de conhecimento",
+      "memory": "Memória",
+      "cache": "Cache e logs"
+    },
+    "categoryHints": {
+      "artifacts": "Documentos, planilhas e mídia que ele criou",
+      "knowledge": "Arquivos e repositórios indexados",
+      "memory": "O que ele lembra entre conversas",
+      "cache": "Pode limpar a qualquer momento"
+    },
+    "lastCleaned": "Cache limpo {{when}}",
+    "neverCleaned": "Cache nunca foi limpo",
+    "clearCache": "Limpar cache",
+    "cacheCleared": "Cache limpo, {{size}} liberados",
+    "manageArtifacts": "Gerenciar artefatos",
+    "limitTitle": "Limite",
+    "limit": "Limitar armazenamento",
+    "limitHint": "Ao atingir o limite, o agente para de gravar saídas e pergunta a você.",
+    "limitSize": "Limite de armazenamento",
+    "custom": "Personalizado",
+    "customValue": "Limite personalizado",
+    "unit": "Unidade",
+    "freeAfter": "{{free}} livres com este limite",
+    "overBy": "Já está {{over}} acima deste limite — o agente pararia de gravar saídas.",
+    "outputDir": "Pasta de saída",
+    "choose": "Escolher pasta",
+    "recentFolders": "Pastas recentes",
+    "reveal": "Mostrar na pasta",
+    "resetDir": "Voltar para {{path}}",
+    "restrict": "Gravar só nesta pasta",
+    "restrictHint": "Gravar em outro lugar exige uma das pastas abaixo ou a sua aprovação.",
+    "noExtraDirs": "Nenhuma outra pasta. Adicione uma para o agente ler ou gravar nela.",
+    "extraDirsHint": "Outras pastas que o agente pode usar.",
+    "addDir": "Adicionar pasta",
+    "accessFor": "Acesso a {{path}}",
+    "access": {
+      "read": "Só leitura",
+      "write": "Leitura e escrita"
+    },
+    "removeDir": "Remover {{path}}"
   }
 }
