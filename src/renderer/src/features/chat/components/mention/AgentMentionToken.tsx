@@ -7,25 +7,25 @@ export interface AgentMentionTokenProps {
 }
 
 /**
- * A mentioned agent inline with text: its tiny static mascot (1em, centred on the line) and its
- * name in the accent colour. Read-only; wrap it in a link or button to make it open the agent.
+ * A mentioned agent inline with text: its tiny static mascot (14px, centred on the line) and its
+ * name in the info (link) colour. Read-only; wrap it in a link or button to make it open the agent.
  */
 export function AgentMentionToken({ agent, className }: AgentMentionTokenProps) {
   return (
     <span
       className={cn(
-        'inline-flex items-baseline gap-1 align-baseline font-medium text-accent',
+        'inline-flex items-baseline gap-1 align-baseline font-medium text-info',
         className,
       )}
     >
       <AgentAvatar
         agent={agent}
-        size={16}
+        size={14}
         mood="idle"
         animated={false}
         showStatus={false}
         label={null}
-        className="size-[1em]! self-center [&_svg]:size-full"
+        className="self-center"
       />
       <span>{agent.name}</span>
     </span>

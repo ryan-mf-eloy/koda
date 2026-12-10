@@ -104,21 +104,19 @@ test.describe('agents', () => {
     const preview = main(page).getByRole('complementary', { name: 'Live preview' });
     const next = main(page).getByRole('button', { name: 'Next', exact: true });
 
-    await main(page).getByRole('button', { name: 'PR reviewer', exact: true }).click();
-    await main(page).getByRole('textbox', { name: 'Commit message' }).fill('Summarize handoff');
+    await main(page)
+      .getByRole('button', { name: /PR reviewer/ })
+      .click();
     await expect(
       main(page).getByRole('heading', { level: 2, name: 'Give it an identity' }),
     ).toBeVisible();
-    await expect(preview.getByRole('heading', { name: 'Iris' })).toBeVisible();
+    await expect(preview.getByRole('heading', { name: 'PR reviewer' })).toBeVisible();
 
     await next.click();
-    await main(page).getByRole('tab', { name: 'OpenAI' }).click();
-    const chosen = main(page)
-      .getByRole('radiogroup', { name: 'Model' })
-      .getByRole('radio', { checked: true });
-    const model = (await chosen.locator('span.font-medium').innerText()).trim();
+    await main(page).getByRole('combobox', { name: 'Model' }).click();
+    await page.getByRole('option', { name: /GPT-6 mini/ }).click();
     // The model line shows the chosen model with its family / provider mark.
-    await expect(preview.getByText(model, { exact: true })).toBeVisible();
+    await expect(preview.getByText('GPT-6 mini', { exact: true })).toBeVisible();
     await expect(preview.locator('[data-model] svg')).toBeVisible();
 
     await next.click();

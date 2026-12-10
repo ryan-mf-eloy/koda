@@ -12,7 +12,7 @@ export interface MentionMirrorProps {
 
 /**
  * Paints the composer's text behind a transparent textarea, drawing each `@Agent` as a mention:
- * the `@` gives its room to the agent's tiny mascot and the name takes the accent colour. The text
+ * the `@` gives its room to the agent's tiny mascot and the name takes the info colour (same weight, so nothing drifts). The text
  * is character-for-character the textarea's, so the caret, selection and wrapping line up; the
  * textarea stays the real (and only accessible) input.
  */
@@ -50,17 +50,17 @@ export function MentionMirror({ segments, input, className }: MentionMirrorProps
     >
       {segments.map((segment, index) =>
         segment.kind === 'mention' ? (
-          <span key={index} className="text-accent [-webkit-text-stroke:0.25px_currentColor]">
+          <span key={index} className="text-info">
             <span className="relative">
               <span className="invisible">@</span>
               <AgentAvatar
                 agent={segment.target}
-                size={16}
+                size={14}
                 mood="idle"
                 animated={false}
                 showStatus={false}
                 label={null}
-                className="absolute top-1/2 left-1/2 size-[1em]! -translate-1/2 [&_svg]:size-full"
+                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
               />
             </span>
             {segment.text.slice(1)}

@@ -38,8 +38,15 @@ text-fg-muted`: role · time), **body** (`text-base`). One accent per row; no bo
   one opens `/agents/<id>`). The name is the link ("Open chat with Nova", underline on hover); the
   avatar repeats it for the pointer only (lifts 2px on hover, out of the tab order). Inside the
   agent's own chat they are plain text. Worker cards keep linking to the worker's session.
-- **Mentions**: `@Name` of any agent in sent and agent text (not in code) renders as a quiet
-  `bg-info-soft text-info` highlight that opens the agent's chat.
+- **Mentions**: `@Name` of any agent in sent and agent text (not in code) renders as an inline
+  agent token (`components/mention/AgentMentionToken.tsx`): the agent's static 14px mascot, then
+  its name (no `@`) in `text-info`, medium weight; hover shows "Open chat with Nova", click opens the
+  agent's chat (or its page). Reply quotes, "Replying to" and queued messages use the same token
+  (read-only). In the composer a recognised `@Name` (picked from the menu or typed; casing follows
+  the agent) shows the same way through a mirror behind the transparent textarea: the mascot covers
+  the `@` and the name is coloured without changing weight, so caret, selection and wrapping stay
+  put; Backspace right after (Delete right before) removes the whole mention; screen readers read
+  the plain text.
 - **Agent messages**: left-aligned, open text in every conversation kind (no channel bubbles).
   Mascot avatar (`lg`, 48px) in a 56px gutter, then name + "Role · time", then the blocks.
   Consecutive messages from the same author within 5 minutes collapse the header; their time shows
@@ -211,7 +218,8 @@ System messages may carry `notice: { kind: 'agent-joined', agentId }`, rendered 
 `#launch` has a message with two screenshots, an xlsx and a PDF (and Rune's reply mentioning
 @juno); `dm-nova` has an inbox screenshot and a docx. Pure helpers: `lib/attachments.ts`
 (`splitAttachments`, `imageGrid`, `filesToAttachments`, `revokeAttachmentUrls`, `pastedFiles`),
-`lib/mentions.ts` (`mentionedAgents`, `linkMentions`), `lib/agent-links.ts` (`agentHref`).
+`lib/mentions.ts` (`mentionedAgents`, `linkMentions`, `mentionRanges`, `splitMentions`,
+`deleteMention`, `canonicalMentions`), `lib/agent-links.ts` (`agentHref`).
 
 ## Empty conversation
 

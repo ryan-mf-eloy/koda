@@ -16,7 +16,7 @@ export function Mention({ agentId, children }: MentionProps) {
   const { t } = useTranslation('chat');
   const { agentById, agentHref } = useChat();
   const agent = agentById(agentId);
-  if (!agent) return <span className="font-medium text-accent">{children}</span>;
+  if (!agent) return <span className="font-medium text-info">{children}</span>;
   const href = agentHref(agentId);
   if (!href) return <AgentMentionToken agent={agent} />;
   const label = t(href.startsWith('/chat/') ? 'agent.openChat' : 'agent.openPage', {
