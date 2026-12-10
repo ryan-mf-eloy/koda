@@ -12,6 +12,7 @@ export interface HomeTaskRowProps {
 }
 
 const glyph: Record<Task['status'], AgentStatus> = {
+  backlog: 'idle',
   'needs-you': 'needs-you',
   'in-progress': 'working',
   'in-review': 'working',

@@ -17,6 +17,7 @@ import { currentUser } from '@/mocks/user';
 import { automations } from '@/mocks/automations';
 import { inboxItems } from '@/mocks/inbox';
 import { tasks } from '@/mocks/tasks';
+import { taskWorkflow } from '@/mocks/workflow';
 import { conversations, hosts, repos, sidebarSections, statusSnapshot } from '@/mocks/workspace';
 import type { KodaServices } from './types';
 
@@ -48,6 +49,7 @@ export const mockServices: KodaServices = {
   tasks: {
     list: () => ok(tasks),
     get: (id) => ok(tasks.find((task) => task.id === id)),
+    workflow: () => ok(taskWorkflow),
   },
   automations: {
     list: () => ok(automations),

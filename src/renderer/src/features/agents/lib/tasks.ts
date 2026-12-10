@@ -4,6 +4,7 @@ export type TaskGroupId = 'needs-you' | 'in-progress' | 'planned' | 'closed';
 export const taskGroups: TaskGroupId[] = ['needs-you', 'in-progress', 'planned', 'closed'];
 
 const groupOf: Record<TaskStatus, TaskGroupId> = {
+  backlog: 'planned',
   'needs-you': 'needs-you',
   'in-progress': 'in-progress',
   'in-review': 'in-progress',

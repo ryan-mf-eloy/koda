@@ -29,6 +29,7 @@ export interface SearchData {
 }
 
 const taskStatus: Record<TaskStatus, AgentStatus> = {
+  backlog: 'idle',
   'needs-you': 'needs-you',
   planned: 'queued',
   'in-progress': 'working',

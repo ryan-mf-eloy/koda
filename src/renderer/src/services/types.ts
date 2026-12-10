@@ -26,6 +26,7 @@ import type {
   SourceControlState,
   StatusSnapshot,
   Task,
+  TaskWorkflow,
   TerminalSession,
   UsageReport,
   User,
@@ -64,6 +65,8 @@ export interface KodaServices {
   tasks: {
     list(): Promise<Task[]>;
     get(id: ID): Promise<Task | undefined>;
+    /** States, labels and automation rules of the team's workflow. */
+    workflow(): Promise<TaskWorkflow>;
   };
   automations: {
     list(): Promise<Automation[]>;
