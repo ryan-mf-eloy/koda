@@ -7,6 +7,7 @@ import { EmptyState } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useAgents } from '../hooks/use-agents';
+import { usePullRequests } from '../hooks/use-pull-requests';
 import { useRepo } from '../hooks/use-repo';
 import { useWorktreeChanges } from '../hooks/use-worktree-changes';
 import { worktreePull } from '../lib/worktree-pull';
@@ -35,7 +36,7 @@ export function ChangesPage() {
   });
 
   const source = useResource(() => services.code.sourceControl(worktreeId), [worktreeId]);
-  const pulls = useResource(() => services.code.pullRequests(repoId), [repoId]);
+  const pulls = usePullRequests(repoId);
   const user = useResource(() => services.session.user(), []);
   const conversations = useResource(() => services.chat.conversations(), []);
   const { byId } = useAgents();

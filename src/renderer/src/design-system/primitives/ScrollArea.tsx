@@ -1,5 +1,7 @@
 import { ScrollArea as RScrollArea } from 'radix-ui';
-import type { ReactNode, Ref, UIEventHandler } from 'react';
+import { useMemo, type ReactNode, type Ref, type UIEventHandler } from 'react';
+import { useScrollFocusable } from '@/shared/hooks/use-scroll-focusable';
+import { mergeRefs } from '@/shared/lib/merge-refs';
 import { cn } from '@/shared/lib/cn';
 
 export interface ScrollAreaProps {
@@ -45,6 +47,9 @@ export function ScrollArea({
   onScroll,
   ref,
 }: ScrollAreaProps) {
+  // Keyboard users need a tab stop to scroll a region with nothing focusable inside.
+  const [focusRef, tabIndex] = useScrollFocusable<HTMLDivElement>();
+  const mergedRef = useMemo(() => mergeRefs(focusRef, viewportRef), [focusRef, viewportRef]);
   return (
     <RScrollArea.Root
       ref={ref}
@@ -53,10 +58,11 @@ export function ScrollArea({
       className={cn('relative overflow-hidden', className)}
     >
       <RScrollArea.Viewport
-        ref={viewportRef}
+        ref={mergedRef}
+        tabIndex={tabIndex}
         onScroll={onScroll}
         className={cn(
-          'size-full rounded-[inherit]',
+          'size-full rounded-[inherit] focus-visible:-outline-offset-2',
           // Radix wraps content in `display: table`, which defeats truncation; vertical-only lists don't need it.
           orientation === 'vertical' && '[&>div]:block!',
           viewportClassName,

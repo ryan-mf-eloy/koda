@@ -82,8 +82,8 @@ export function formatPrice(perMTok: number, locale = 'en'): string | null {
 }
 
 /** "1M", "200k", "2M". */
-export function formatContext(tokens: number): string {
-  return formatTokens(tokens);
+export function formatContext(tokens: number, locale = 'en'): string {
+  return formatTokens(tokens, locale);
 }
 
 /**

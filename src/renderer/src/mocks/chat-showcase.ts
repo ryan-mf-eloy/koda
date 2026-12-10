@@ -270,15 +270,21 @@ const decisionPending: MessageBlock = {
   id: 'dec-merge-412',
   title: 'Merge #412 into main?',
   description:
-    'Rune addressed Juno’s blocking comment and the failing check is re-running. Merging deploys the new pricing page to staging right away.',
+    'Juno still has changes requested and e2e is red on the pricing config fix. Merging deploys the new pricing page to staging right away.',
   details: [
-    { label: 'Branch', value: 'rune/pricing-config → main' },
-    { label: 'Checks', value: '11 passed · 1 skipped (visual)' },
+    { label: 'Branch', value: 'feature/checkout-flow-v2 → main' },
+    { label: 'Checks', value: '2 passed · 1 failed (e2e) · 1 running (preview deploy)' },
+    { label: 'Review', value: 'Juno: changes requested · Maya Costa: pending' },
     { label: 'Deploys to', value: 'staging.acme.com — production stays on Friday 10:00' },
   ],
   options: [
-    { id: 'merge', label: 'Merge now', recommended: true },
-    { id: 'queue', label: 'Merge when checks finish', description: 'Waits for the visual run' },
+    {
+      id: 'queue',
+      label: 'Merge when ready',
+      description: 'Waits for Juno’s approval and a green e2e run',
+      recommended: true,
+    },
+    { id: 'merge', label: 'Merge now', description: 'Overrides the failing e2e check' },
     { id: 'hold', label: 'Hold until Friday', tone: 'neutral' },
   ],
 };
@@ -475,7 +481,8 @@ export const showcaseMessages: Message[] = [
 - Regional multipliers for EU and Brazil, ready for the [EU promo](https://acme.com/eu-promo)
 
 ### Still open
-- [x] Address Juno's review
+- [x] Move prices out of \`plans.ts\`
+- [ ] Address Juno's blocking comment (load the config at build time)
 - [x] Keep \`findPlan()\` backwards compatible
 - [ ] Visual check on Safari (blocked by KODA-41)
 - [ ] Copy for the launch post
@@ -518,7 +525,7 @@ export const showcaseMessages: Message[] = [
       {
         type: 'text',
         markdown:
-          'Not the pricing change — the `e2e` job fails on the checkout flow in WebKit. Same root cause as the Safari pay button bug.',
+          'Partly. On #412 the `e2e` job fails on `pricing.spec.ts`: `config/pricing.yaml` is not in the preview container, the same cause as Juno’s blocking comment. The WebKit checkout failure on main is separate — same root cause as the Safari pay button bug.',
       },
       { type: 'ci', repoId: 'acme-web', pipelineId: 'pipe-1' },
       {

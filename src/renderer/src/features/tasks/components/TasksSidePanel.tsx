@@ -70,10 +70,9 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
             <li key={agent.id}>
               <Link
                 to={`/agents/${agent.id}`}
-                aria-label={t('panel.agentLoad', { name: agent.name, count })}
                 className="-mx-1 flex items-center gap-2 rounded-sm px-1 py-0.5 text-xs transition-colors duration-(--duration-fast) outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
               >
-                <AgentAvatar agent={agent} size="xs" />
+                <AgentAvatar agent={agent} size="xs" label={null} />
                 <span className="w-12 truncate text-fg-secondary">{agent.name}</span>
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
                   <span
@@ -82,6 +81,7 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
                   />
                 </span>
                 <span className="w-4 text-right text-fg-muted tabular">{count}</span>
+                <span className="sr-only">{t('panel.openTasks', { count })}</span>
               </Link>
             </li>
           ))}

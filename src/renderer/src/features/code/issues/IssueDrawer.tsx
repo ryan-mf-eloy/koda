@@ -11,6 +11,7 @@ import { useReviewStore } from '../store/review-store';
 import { LabelTag } from '../shared/LabelTag';
 import { Markdown } from '../shared/Markdown';
 import { AssignMenu } from './AssignMenu';
+import { IssueComments } from './IssueComments';
 
 export interface IssueDrawerProps {
   issue: Issue | undefined;
@@ -85,7 +86,6 @@ export function IssueDrawer({ issue, open, onClose }: IssueDrawerProps) {
             divided
             items={[
               { label: t('issues.state'), value: t(`issues.stateSingular.${issue.state}`) },
-              { label: t('issues.comments'), value: issue.comments },
               {
                 label: t('issues.assignee'),
                 value: assignee ? (
@@ -114,6 +114,7 @@ export function IssueDrawer({ issue, open, onClose }: IssueDrawerProps) {
               </Link>
             </div>
           ) : null}
+          <IssueComments comments={issue.comments} />
         </div>
       ) : null}
     </Drawer>

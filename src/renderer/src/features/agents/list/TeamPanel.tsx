@@ -41,7 +41,7 @@ export function TeamPanel() {
         <Stat
           className="rounded-lg border border-line bg-surface p-3"
           label={t('team.tokens')}
-          value={formatTokens(tokens)}
+          value={formatTokens(tokens, i18n.language)}
         />
         <Stat
           className="rounded-lg border border-line bg-surface p-3"

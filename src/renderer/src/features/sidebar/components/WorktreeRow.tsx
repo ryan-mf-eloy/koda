@@ -29,7 +29,6 @@ export function WorktreeRow({ worktree }: WorktreeRowProps) {
       active={active}
       aria-expanded={sessions.length ? expanded : undefined}
       className="h-11 gap-2 pl-6"
-      label={`${worktree.name} — ${t(`status.${worktree.status}`)}`}
       onActivate={(event) => {
         if (sessions.length && (active || !expanded)) toggleExpanded(key);
         if (!active) go(href, event);

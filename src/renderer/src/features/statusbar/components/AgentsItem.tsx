@@ -96,9 +96,8 @@ export function AgentsItem({ running, measure }: AgentsItemProps) {
       {measure ? (
         <span>{t('agents.label', { count })}</span>
       ) : (
-        <span className="flex items-center gap-1">
-          <AnimatedNumber value={count} />
-          <span>{t('agents.running')}</span>
+        <span>
+          <AnimatedNumber value={count} /> {t('agents.running')}
         </span>
       )}
     </StatusItem>

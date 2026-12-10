@@ -129,7 +129,7 @@ const launch: Message[] = [
   user('launch', 3 * HOUR, '@nova where are we? Anything blocking?'),
   agent('launch', 'nova', 3 * HOUR - 1, [
     text(
-      'Mostly on track. One blocking review comment on #412 about the fallback plan when the config is missing. Rune is on it, ETA this afternoon.',
+      'Mostly on track. One blocking review comment on #412: the pricing config is read at runtime, so the preview renders no plans. Rune is on it, ETA this afternoon.',
     ),
     { type: 'pull-request', repoId: 'acme-web', number: 412 },
   ]),
@@ -438,13 +438,13 @@ const dmJuno: Message[] = [
   user('dm-juno', 3 * HOUR, 'Can you take a look at #412 before lunch?'),
   agent('dm-juno', 'juno', 2 * HOUR + 10, [
     text(
-      'Reviewed. Nice work overall: the config loader is clean and well tested. One blocking comment: if `plans.json` is missing the pricing grid renders empty. Two nits about naming.',
+      'Reviewed. Nice work overall: the config loader is clean and well tested. One blocking comment: `loadPlans()` reads `config/pricing.yaml` with `readFileSync`, which is not in the browser bundle, so the pricing grid renders empty. One nit about re-parsing on every render.',
     ),
     { type: 'pull-request', repoId: 'acme-web', number: 412 },
   ]),
   agent('dm-juno', 'juno', 2 * HOUR, [
     text(
-      'One blocking comment on #412. Want me to fix it? Tell me how you want the fallback to behave.',
+      'One blocking comment on #412. Want me to fix it? Tell me how the page should behave if the pricing config cannot be loaded.',
     ),
     {
       type: 'form',

@@ -1,8 +1,8 @@
-import { Check } from 'lucide-react';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import type { Components } from 'react-markdown';
 import { cn } from '@/shared/lib/cn';
 import { CodeBlock } from '../code/CodeBlock';
+import { TaskCheck } from './TaskCheck';
 
 function textOf(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node);
@@ -75,17 +75,7 @@ export const markdownComponents: Components = {
       {children}
     </li>
   ),
-  input: ({ checked }) => (
-    <span
-      className={cn(
-        'absolute top-[0.3rem] left-0.5 flex size-3.5 items-center justify-center rounded-xs border',
-        checked ? 'border-success bg-success text-canvas' : 'border-line-strong',
-      )}
-    >
-      <input type="checkbox" checked={Boolean(checked)} readOnly disabled className="sr-only" />
-      {checked ? <Check strokeWidth={3} className="size-2.5" aria-hidden /> : null}
-    </span>
-  ),
+  input: ({ checked }) => <TaskCheck checked={Boolean(checked)} />,
   blockquote: ({ children }) => (
     <blockquote className="my-3 border-l-2 border-line-strong pl-3 text-fg-secondary [&>p]:my-1">
       {children}

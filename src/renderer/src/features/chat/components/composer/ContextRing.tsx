@@ -10,11 +10,11 @@ export interface ContextRingProps {
 
 /** Share of the context window in use; amber from 80%. */
 export function ContextRing({ usage, contextWindow }: ContextRingProps) {
-  const { t } = useTranslation('chat');
+  const { t, i18n } = useTranslation('chat');
   const label = t('composer.context', {
     percent: formatPercent(usage),
-    used: formatTokens(Math.round(usage * contextWindow)),
-    total: formatTokens(contextWindow),
+    used: formatTokens(Math.round(usage * contextWindow), i18n.language),
+    total: formatTokens(contextWindow, i18n.language),
   });
   return (
     <Tooltip content={label}>

@@ -16,6 +16,7 @@ export interface RingProgressProps {
   strokeWidth?: number;
   warnAt?: number;
   criticalAt?: number;
+  /** Accessible name. Without one the bar is decorative (aria-hidden): the surrounding text must state the value. */
   'aria-label'?: string;
   valueText?: string;
   /** Rendered in the middle (only legible from ~32px). */
@@ -42,12 +43,16 @@ export function RingProgress({
 
   return (
     <span
-      role="meter"
-      aria-label={ariaLabel}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(ratio * 100)}
-      aria-valuetext={valueText}
+      {...(ariaLabel
+        ? {
+            role: 'meter',
+            'aria-label': ariaLabel,
+            'aria-valuemin': 0,
+            'aria-valuemax': 100,
+            'aria-valuenow': Math.round(ratio * 100),
+            'aria-valuetext': valueText,
+          }
+        : { 'aria-hidden': true })}
       data-tone={tone}
       className={cn('relative inline-flex shrink-0 items-center justify-center', className)}
       style={{ width: size, height: size }}

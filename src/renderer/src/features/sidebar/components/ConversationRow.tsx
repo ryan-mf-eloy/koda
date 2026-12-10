@@ -50,7 +50,6 @@ export function ConversationRow({
       dragKey={rowKey}
       active={pathname === href}
       className="h-11 gap-2.5"
-      label={name}
       onActivate={(event) => go(href, event)}
       lineBefore={drop.lineBefore}
       lineAfter={isLast && drop.lineAfter}
@@ -82,7 +81,7 @@ export function ConversationRow({
     >
       <span className="flex size-7 shrink-0 items-center justify-center">
         {isChannel ? (
-          <AgentStack agents={members} layout="cluster" size="md" />
+          <AgentStack agents={members} layout="cluster" size="md" label={null} />
         ) : members[0] ? (
           <AgentAvatar agent={members[0]} size="md" ringClassName="ring-frame" label={null} />
         ) : null}

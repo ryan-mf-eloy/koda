@@ -17,10 +17,10 @@ export function useFormatters() {
       cost: (usd: number) => formatCost(usd, locale),
       /** Whole-dollar amounts such as budget limits and presets ("$1,000"). */
       wholeCost: (usd: number) => formatCost(Math.round(usd), locale).replace(/[.,]00(?=\D*$)/, ''),
-      tokens: (value: number) => formatTokens(value),
+      tokens: (value: number) => formatTokens(value, locale),
       percent: (ratio: number) => formatPercent(ratio),
       /** Requests and other counts: compact like tokens ("18.2k"). */
-      count: (value: number) => formatTokens(value),
+      count: (value: number) => formatTokens(value, locale),
     }),
     [locale],
   );

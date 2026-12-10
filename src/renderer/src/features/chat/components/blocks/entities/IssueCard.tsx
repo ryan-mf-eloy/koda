@@ -52,10 +52,10 @@ export function IssueCard({ repoId, number }: IssueCardProps) {
               {label.name}
             </Tag>
           ))}
-          {issue.comments > 0 ? (
+          {issue.comments.length > 0 ? (
             <span className="ml-auto flex items-center gap-1 tabular">
               <MessageSquare strokeWidth={1.75} className="size-3" aria-hidden />
-              {issue.comments}
+              {issue.comments.length}
             </span>
           ) : null}
         </div>

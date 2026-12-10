@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Tabs } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
+import { usePullRequests } from '../hooks/use-pull-requests';
+import { prKey, useReviewStore } from '../store/review-store';
 import { CheckGlyph } from './CheckGlyph';
 
 export type CodeTab = 'changes' | 'pulls' | 'issues' | 'pipelines' | 'terminal';
@@ -17,11 +19,14 @@ export interface CodeTabsProps {
 export function CodeTabs({ repoId, worktreeId, value }: CodeTabsProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const pulls = useResource(() => services.code.pullRequests(repoId), [repoId]);
+  const pulls = usePullRequests(repoId);
+  const merged = useReviewStore((s) => s.merged);
   const issues = useResource(() => services.code.issues(repoId), [repoId]);
   const pipelines = useResource(() => services.code.pipelines(repoId), [repoId]);
 
-  const openPulls = pulls.data?.filter((pr) => pr.state === 'open' || pr.state === 'draft').length;
+  const openPulls = pulls.data?.filter(
+    (pr) => !merged[prKey(pr.repoId, pr.number)] && (pr.state === 'open' || pr.state === 'draft'),
+  ).length;
   const openIssues = issues.data?.filter((issue) => issue.state === 'open').length;
   const latest = pipelines.data?.[0];
 

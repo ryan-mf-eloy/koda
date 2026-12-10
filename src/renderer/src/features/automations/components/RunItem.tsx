@@ -44,7 +44,9 @@ export function RunItem({ run, automation, conversationId, expanded, onToggle }:
             formatDuration(run.durationSeconds)
           )}
         </span>
-        <span className="text-fg-muted tabular">{running ? '—' : formatTokens(run.tokens)}</span>
+        <span className="text-fg-muted tabular">
+          {running ? '—' : formatTokens(run.tokens, i18n.language)}
+        </span>
         <span className="text-fg-muted tabular">
           {running ? '—' : formatCost(run.costUsd, i18n.language)}
         </span>

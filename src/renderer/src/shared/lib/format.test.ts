@@ -5,6 +5,15 @@ describe('format', () => {
     expect(formatTokens(950)).toBe('950');
     expect(formatTokens(1799)).toBe('1.8k');
     expect(formatTokens(2_400_000)).toBe('2.4M');
+    expect(formatTokens(200_000)).toBe('200k');
+    expect(formatTokens(1_000_000)).toBe('1M');
+  });
+
+  it('uses the locale decimal separator for token counts', () => {
+    expect(formatTokens(15_600, 'pt-BR')).toBe('15,6k');
+    expect(formatTokens(2_400_000, 'pt-BR')).toBe('2,4M');
+    expect(formatTokens(128_000, 'pt-BR')).toBe('128k');
+    expect(formatTokens(1_240_000, 'en')).toBe('1.2M');
   });
 
   it('formats durations with at most two units', () => {

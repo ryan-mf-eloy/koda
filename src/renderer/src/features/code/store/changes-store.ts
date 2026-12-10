@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ReviewComment } from '@/domain';
+import type { PullRequest, ReviewComment } from '@/domain';
 import { reduceCommitFlow, type CommitFlowState } from '../lib/commit-flow';
 
 export type DiffMode = 'unified' | 'split';
@@ -44,7 +44,9 @@ interface ChangesState {
   setMessage: (worktreeId: string, message: string) => void;
   commit: (worktreeId: string, paths: string[], initial: CommitFlowState, author: string) => void;
   push: (worktreeId: string, initial: CommitFlowState) => void;
-  createPr: (worktreeId: string, initial: CommitFlowState, number: number) => void;
+  /** Pull requests opened from the Changes flow this session, per repo. */
+  openedPulls: Record<string, PullRequest[]>;
+  createPr: (worktreeId: string, initial: CommitFlowState, pull: PullRequest) => void;
 
   /** Notes per scope: a worktree id, or `pr:<repo>#<number>`. */
   notes: Record<string, DiffNote[]>;
@@ -125,14 +127,19 @@ export const useChangesStore = create<ChangesState>((set) => ({
         [worktreeId]: reduceCommitFlow(state.flow[worktreeId] ?? initial, { type: 'push' }),
       },
     })),
-  createPr: (worktreeId, initial, number) =>
+  openedPulls: {},
+  createPr: (worktreeId, initial, pull) =>
     set((state) => ({
       flow: {
         ...state.flow,
         [worktreeId]: reduceCommitFlow(state.flow[worktreeId] ?? initial, {
           type: 'create-pr',
-          number,
+          number: pull.number,
         }),
+      },
+      openedPulls: {
+        ...state.openedPulls,
+        [pull.repoId]: [...(state.openedPulls[pull.repoId] ?? []), pull],
       },
     })),
 

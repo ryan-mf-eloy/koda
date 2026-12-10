@@ -60,7 +60,7 @@
       "full-access": "Edita, executa e publica sem perguntar",
       "plan": "Só lê e propõe um plano"
     },
-    "model": "Modelo: {{model}}",
+    "model": "Modelo",
     "modelTitle": "Escolha um modelo",
     "searchModels": "Buscar modelos…",
     "tier": {

@@ -190,7 +190,7 @@ export const repos: Repo[] = [
         sessionIds: ['s-address'],
         status: 'working',
         pullRequestNumber: 412,
-        checks: 'pending',
+        checks: 'failing',
       },
       {
         id: 'wt-checks',
@@ -292,7 +292,7 @@ export const statusSnapshot: StatusSnapshot = {
   todayTokens: 1_799_000,
   todayCostUsd: 14.62,
   branch: 'feature/checkout-flow-v2',
-  ci: 'pending',
+  ci: 'failing',
   terminals: 4,
   ports: [
     { port: 3000, label: 'web' },

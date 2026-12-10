@@ -44,13 +44,13 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
         <Button
           variant="ghost"
           size="sm"
-          aria-label={t('composer.model', { model: model?.name ?? modelId })}
           className="h-control-md max-w-56 gap-1.5 px-2"
           icon={
             provider ? <ProviderIcon brand={provider.brand} size={14} label={null} /> : undefined
           }
           iconRight={<ChevronDown strokeWidth={1.75} className="size-3 opacity-60" />}
         >
+          <span className="sr-only">{t('composer.model')}</span>
           <span className="truncate">{model?.name ?? modelId}</span>
           <span className="text-fg-muted">{t(`common:effort.${effort}`)}</span>
         </Button>

@@ -22,6 +22,7 @@ export function JobStrip({ jobs }: { jobs: PipelineJob[] }) {
         <li key={job.id} className="flex-1">
           <Tooltip content={`${job.name} · ${t(`ci.status.${job.status}`)}`}>
             <span
+              role="img"
               tabIndex={-1}
               className={cn('block h-1.5 rounded-full', tone[job.status])}
               aria-label={`${job.name}: ${t(`ci.status.${job.status}`)}`}

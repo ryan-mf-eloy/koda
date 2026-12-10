@@ -111,6 +111,7 @@ describe('price formatting', () => {
   it('formats context windows compactly', () => {
     expect(formatContext(1_000_000)).toBe('1M');
     expect(formatContext(200_000)).toBe('200k');
+    expect(formatContext(1_500_000, 'pt-BR')).toBe('1,5M');
   });
 
   it('blends input and output 3:1', () => {

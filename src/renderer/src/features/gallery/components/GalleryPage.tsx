@@ -29,7 +29,9 @@ export function GalleryPage() {
             href={`#/_ds?s=${section.id}`}
             onClick={(event) => {
               event.preventDefault();
-              document.getElementById(section.id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+              document
+                .getElementById(section.id)
+                ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
             }}
             className="flex h-row items-center rounded-md px-2 text-sm text-fg-secondary hover:bg-hover hover:text-fg"
           >

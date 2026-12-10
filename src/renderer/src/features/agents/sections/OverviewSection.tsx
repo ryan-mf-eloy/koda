@@ -30,7 +30,10 @@ export function OverviewSection({ onSelectSection }: OverviewSectionProps) {
         <Stat className={card} label={t('overview.messages')} value={stats.messages} />
         <Stat className={card} label={t('overview.tasksDone')} value={stats.tasksDone} />
         <div className={`${card} flex items-end justify-between gap-2`}>
-          <Stat label={t('overview.tokens')} value={formatTokens(stats.tokensThisWeek)} />
+          <Stat
+            label={t('overview.tokens')}
+            value={formatTokens(stats.tokensThisWeek, i18n.language)}
+          />
           <Sparkline
             values={stats.tokensByDay}
             width={56}

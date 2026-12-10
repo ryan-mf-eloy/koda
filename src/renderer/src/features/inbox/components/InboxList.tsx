@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollArea } from '@/design-system/primitives';
 import type { Agent, InboxItem } from '@/domain';
@@ -25,32 +25,39 @@ export function InboxList({
   onOpen,
 }: InboxListProps) {
   const { t } = useTranslation('inbox');
-  const firstRead = items.findIndex((item) => item.read);
+  const earlierId = useId();
+  const split = items.findIndex((item) => item.read);
+  // Unread rows first, then an "Earlier" group for the read ones.
+  const groups = split > 0 ? [items.slice(0, split), items.slice(split)] : [items];
+  const row = (item: InboxItem) => (
+    <InboxRow
+      key={item.id}
+      item={item}
+      agent={item.agentId ? agents.get(item.agentId) : undefined}
+      selected={item.id === selectedId}
+      onSelect={() => onSelect(item)}
+      onToggleRead={() => onToggleRead(item)}
+      onSnooze={() => onSnooze(item)}
+      onOpen={() => onOpen(item)}
+    />
+  );
   return (
     <ScrollArea className="min-h-0 flex-1">
-      <ul aria-label={t('title')} className="flex flex-col p-2">
-        {items.map((item, index) => (
-          <Fragment key={item.id}>
-            {index === firstRead && index > 0 ? (
-              <li
-                role="presentation"
-                className="px-4 pt-4 pb-1.5 text-2xs font-medium text-fg-muted"
-              >
-                {t('earlier')}
-              </li>
-            ) : null}
-            <InboxRow
-              item={item}
-              agent={item.agentId ? agents.get(item.agentId) : undefined}
-              selected={item.id === selectedId}
-              onSelect={() => onSelect(item)}
-              onToggleRead={() => onToggleRead(item)}
-              onSnooze={() => onSnooze(item)}
-              onOpen={() => onOpen(item)}
-            />
-          </Fragment>
-        ))}
-      </ul>
+      <div className="flex flex-col p-2">
+        <ul aria-label={t('title')} className="flex flex-col">
+          {groups[0]?.map(row)}
+        </ul>
+        {groups[1] ? (
+          <>
+            <h2 id={earlierId} className="px-4 pt-4 pb-1.5 text-2xs font-medium text-fg-muted">
+              {t('earlier')}
+            </h2>
+            <ul aria-labelledby={earlierId} className="flex flex-col">
+              {groups[1].map(row)}
+            </ul>
+          </>
+        ) : null}
+      </div>
     </ScrollArea>
   );
 }

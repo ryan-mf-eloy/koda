@@ -32,7 +32,7 @@ export function StatusBarPreview() {
       ) : null}
       <span className="ml-auto flex items-center gap-1.5 tabular">
         <Wallet strokeWidth={1.75} className="size-3" />
-        {formatTokens(1_240_000)}
+        {formatTokens(1_240_000, i18n.language)}
         {detail === 'detailed' ? <span>· {formatCost(14.2, i18n.language)}</span> : null}
       </span>
       <span className="flex items-center gap-1.5 tabular">

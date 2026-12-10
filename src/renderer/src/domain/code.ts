@@ -109,6 +109,14 @@ export interface PullRequest {
   updatedAt: ISODate;
 }
 
+/** A comment on an issue, as synced from its tracker. */
+export interface IssueComment {
+  id: ID;
+  author: string;
+  at: ISODate;
+  body: string;
+}
+
 export interface Issue {
   repoId: ID;
   number: number;
@@ -118,7 +126,7 @@ export interface Issue {
   author: string;
   labels: { name: string; hue: number }[];
   assigneeAgentId?: ID;
-  comments: number;
+  comments: IssueComment[];
   source: 'github' | 'gitlab' | 'linear' | 'jira';
   createdAt: ISODate;
 }

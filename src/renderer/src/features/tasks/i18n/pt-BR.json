@@ -151,7 +151,7 @@
     "waiting": "Aguardando você",
     "nothingWaiting": "Nada está travado em você.",
     "workload": "Tarefas abertas por agente",
-    "agentLoad": "{{name}}: {{count}} tarefas abertas"
+    "openTasks": "tarefas abertas"
   },
   "commands": {
     "go": "Ir para Tarefas",

@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
  * visual polish. Each test starts from a fresh browser context (clean localStorage).
  */
 
-/** The page landmark (pages may nest their own `main` inside it). */
+/** The page landmark. */
 const main = (page: Page) => page.getByRole('main').first();
 
 test.describe('shell', () => {
@@ -25,12 +25,12 @@ test.describe('shell', () => {
     const launch = sidebar.getByRole('region', { name: 'Launch' });
     const section = launch.getByRole('button', { name: 'Toggle Launch' });
     await expect(section).toHaveAttribute('aria-expanded', 'true');
-    await expect(launch.getByRole('button', { name: 'Nova' })).toBeVisible();
+    await expect(launch.getByRole('button', { name: /^Nova / })).toBeVisible();
     await section.click();
     await expect(section).toHaveAttribute('aria-expanded', 'false');
-    await expect(launch.getByRole('button', { name: 'Nova' })).toHaveCount(0);
+    await expect(launch.getByRole('button', { name: /^Nova / })).toHaveCount(0);
     await section.click();
-    await expect(launch.getByRole('button', { name: 'Nova' })).toBeVisible();
+    await expect(launch.getByRole('button', { name: /^Nova / })).toBeVisible();
   });
 
   test('opens quick search with the keyboard and goes to a result', async ({ page }) => {
@@ -142,6 +142,28 @@ test.describe('code', () => {
 
     await layout.getByRole('radio', { name: 'Unified' }).click();
     await expect(diff).toHaveAttribute('data-diff-mode', 'unified');
+  });
+
+  test('counts a pull request opened from Changes in the Pull requests tab', async ({ page }) => {
+    await page.goto('/#/code/acme-internal/changes/wt-handoff');
+    const pulls = main(page)
+      .getByRole('tablist', { name: 'Project sections' })
+      .getByRole('tab', { name: /Pull requests/ });
+    await expect(pulls).toBeVisible();
+    const before = Number((await pulls.textContent())?.match(/\d+/)?.[0] ?? 0);
+
+    const stageAll = main(page).getByRole('button', { name: 'Stage all files' });
+    if (await stageAll.isVisible()) await stageAll.click();
+    await main(page).getByRole('button', { name: 'Generate' }).click();
+    await main(page)
+      .getByRole('button', { name: /^Commit \d/ })
+      .click();
+    await main(page)
+      .getByRole('button', { name: /^Push \d/ })
+      .click();
+    await main(page).getByRole('button', { name: 'Create pull request' }).click();
+    await expect(main(page).getByRole('button', { name: /^View pull request/ })).toBeVisible();
+    await expect(pulls).toContainText(String(before + 1));
   });
 });
 

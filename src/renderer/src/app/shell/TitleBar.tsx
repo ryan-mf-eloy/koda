@@ -37,6 +37,7 @@ export function TitleBar() {
             <IconButton
               label={t('shell.toggleSidebar')}
               active={!collapsed}
+              aria-expanded={!collapsed}
               onClick={toggleSidebar}
             >
               <PanelLeft strokeWidth={1.75} />
@@ -61,6 +62,7 @@ export function TitleBar() {
             <IconButton
               label={t('shell.toggleRightPanel')}
               active={rightPanelOpen}
+              aria-expanded={rightPanelOpen}
               className="no-drag"
               onClick={toggleRightPanel}
             >

@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Provider } from '@/domain';
+import type { Provider, UsageWindow } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
 import { AnimatedNumber, Meter } from '@/design-system/primitives';
 import { formatDuration, formatPercent } from '@/shared/lib/format';
@@ -18,6 +18,8 @@ export interface UsageChipProps {
 }
 
 const percent = (value: number) => `${Math.round(value)}%`;
+const resetIn = (window: UsageWindow) =>
+  formatDuration(window.resetsInSeconds - (window.resetsInSeconds % 60));
 
 /** `[glyph] [mini bar] 42% 2h 48m · 59% 4d 6h` for one provider. */
 export function UsageChip({ provider, level, measure }: UsageChipProps) {
@@ -35,8 +37,15 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
       measure={measure}
       tone={tone}
       label={`${t('usage.chip', { provider: provider.name })}: ${windows
+        .map((w) =>
+          [formatPercent(displayRatio(w.used, mode)), level !== 'no-label' && resetIn(w)]
+            .filter(Boolean)
+            .join(' '),
+        )
+        .join(' · ')}`}
+      description={provider.usage
         .map((w) => `${usageLabel(w)} ${formatPercent(displayRatio(w.used, mode))}`)
-        .join(', ')}`}
+        .join(', ')}
       popover={<UsagePopover provider={provider} />}
     >
       <ProviderIcon brand={provider.brand} size={14} label={null} />
@@ -58,11 +67,7 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
               ) : (
                 <AnimatedNumber value={displayRatio(window.used, mode) * 100} format={percent} />
               )}
-              {level !== 'no-label' ? (
-                <span>
-                  {formatDuration(window.resetsInSeconds - (window.resetsInSeconds % 60))}
-                </span>
-              ) : null}
+              {level !== 'no-label' ? <span>{resetIn(window)}</span> : null}
             </span>
           </Fragment>
         ))}

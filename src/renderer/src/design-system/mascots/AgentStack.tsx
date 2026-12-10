@@ -1,3 +1,4 @@
+import type { HTMLAttributes } from 'react';
 import { cn } from '@/shared/lib/cn';
 import type { AvatarAgent } from './AgentAvatar';
 import { mascotPalette } from './color';
@@ -16,6 +17,8 @@ export interface AgentStackProps {
   ringClassName?: string;
   /** Background of each avatar disc in `row`, matching the surface behind. */
   surfaceClassName?: string;
+  /** Spoken name; defaults to the agents' names. `null` hides the stack from assistive tech. */
+  label?: string | null;
   className?: string;
 }
 
@@ -27,20 +30,24 @@ export function AgentStack({
   layout = 'row',
   ringClassName = 'ring-canvas',
   surfaceClassName = 'bg-canvas',
+  label: labelProp,
   className,
 }: AgentStackProps) {
   const px = mascotPixels(size);
-  const label = agents.map((agent) => agent.name).join(', ');
+  const label =
+    labelProp === null ? null : (labelProp ?? agents.map((agent) => agent.name).join(', '));
+  const a11y: HTMLAttributes<HTMLSpanElement> =
+    label === null ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label };
 
   if (layout === 'cluster') {
-    return <AgentCluster agents={agents} px={px} label={label} className={className} />;
+    return <AgentCluster agents={agents} px={px} a11y={a11y} className={className} />;
   }
 
   const visible = agents.length > max ? agents.slice(0, max - 1) : agents;
   const rest = agents.length - visible.length;
 
   return (
-    <span role="img" aria-label={label} className={cn('inline-flex items-center', className)}>
+    <span {...a11y} className={cn('inline-flex items-center', className)}>
       {visible.map((agent, index) => (
         <span
           key={agent.id ?? agent.name}
@@ -106,12 +113,12 @@ const cells: Record<number, [number, number, number][]> = {
 function AgentCluster({
   agents,
   px,
-  label,
+  a11y,
   className,
 }: {
   agents: AgentStackProps['agents'];
   px: number;
-  label: string;
+  a11y: HTMLAttributes<HTMLSpanElement>;
   className?: string;
 }) {
   const overflow = agents.length > 4;
@@ -120,8 +127,7 @@ function AgentCluster({
 
   return (
     <span
-      role="img"
-      aria-label={label}
+      {...a11y}
       className={cn('relative inline-block shrink-0', className)}
       style={{ width: px, height: px }}
     >

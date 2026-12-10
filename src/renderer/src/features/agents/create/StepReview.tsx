@@ -46,7 +46,7 @@ function Block({
 }
 
 export function StepReview({ form, errors, onEditStep }: StepReviewProps) {
-  const { t } = useTranslation('agents');
+  const { t, i18n } = useTranslation('agents');
   const models = useResource(() => services.providers.models(), []);
   const model = models.data?.find((item) => item.id === form.modelId);
   const tools = form.tools.filter((tool) => tool.access !== 'off');
@@ -79,7 +79,7 @@ export function StepReview({ form, errors, onEditStep }: StepReviewProps) {
               {
                 label: t('instructions.title'),
                 value: t('instructions.tokens', {
-                  value: formatTokens(estimateTokens(form.instructions)),
+                  value: formatTokens(estimateTokens(form.instructions), i18n.language),
                 }),
               },
             ]}

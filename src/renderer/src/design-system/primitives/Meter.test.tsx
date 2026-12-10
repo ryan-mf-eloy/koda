@@ -33,4 +33,10 @@ describe('Meter', () => {
     render(<RingProgress value={0.85} aria-label="Ring" />);
     expect(screen.getByRole('meter', { name: 'Ring' })).toHaveAttribute('data-tone', 'warning');
   });
+
+  it('is decorative without an accessible name', () => {
+    const { container } = render(<Meter value={0.5} />);
+    expect(screen.queryByRole('meter')).toBeNull();
+    expect(container.firstChild).toHaveAttribute('aria-hidden', 'true');
+  });
 });

@@ -28,7 +28,6 @@ export function AgentRow({ agent, section, index, isLast }: AgentRowProps) {
       dragKey={rowKey}
       active={isUnder(pathname, href)}
       className="h-row gap-2"
-      label={agent.name}
       onActivate={(event) => go(href, event)}
       lineBefore={drop.lineBefore}
       lineAfter={isLast && drop.lineAfter}

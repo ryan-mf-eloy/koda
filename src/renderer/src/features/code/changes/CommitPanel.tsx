@@ -6,6 +6,7 @@ import type { Repo, SourceControlState } from '@/domain';
 import { Button, controlFrame, Textarea, toast } from '@/design-system/primitives';
 import { useReducedMotion } from '@/shared/preferences';
 import type { WorktreeChanges } from '../hooks/use-worktree-changes';
+import { openedPullRequest } from '../lib/opened-pull';
 import { useChangesStore } from '../store/changes-store';
 import { CommitButton, type CommitAlternative } from './CommitButton';
 import { RecentCommits } from './RecentCommits';
@@ -94,7 +95,23 @@ export function CommitPanel({
         return push();
       case 'create-pr':
         return later(DELAY.pr, () => {
-          store.createPr(id, initial, nextPrNumber);
+          const worktree = repo.worktrees.find((w) => w.id === id);
+          store.createPr(
+            id,
+            initial,
+            openedPullRequest({
+              repoId: repo.id,
+              number: nextPrNumber,
+              branch: state.branch,
+              baseBranch: state.baseBranch,
+              commitMessages: changes.commits.map((c) => c.message),
+              author: userName,
+              added: worktree?.added ?? 0,
+              removed: worktree?.removed ?? 0,
+              filesChanged: state.diffs.length,
+              at: new Date().toISOString(),
+            }),
+          );
           toast({ title: t('commit.prCreated', { number: nextPrNumber }), tone: 'success' });
         });
       case 'view-pr':

@@ -60,7 +60,7 @@
       "full-access": "Edits, runs and publishes without asking",
       "plan": "Only reads and proposes a plan"
     },
-    "model": "Model: {{model}}",
+    "model": "Model",
     "modelTitle": "Choose a model",
     "searchModels": "Search models…",
     "tier": {

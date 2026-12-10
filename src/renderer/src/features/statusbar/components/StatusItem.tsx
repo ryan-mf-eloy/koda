@@ -1,12 +1,14 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Popover } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 
 export type StatusTone = 'neutral' | 'warning' | 'danger';
 
 export interface StatusItemProps {
-  /** Accessible name of the button. */
+  /** Accessible name of the button. Must contain the visible text (WCAG 2.5.3 Label in Name). */
   label: string;
+  /** Extra spoken detail, exposed through aria-describedby. */
+  description?: string;
   /** Contents of the popover opened above the item. */
   popover?: ReactNode;
   tone?: StatusTone;
@@ -35,6 +37,7 @@ const tones: Record<StatusTone, string> = {
 /** One status bar entry: a quiet button that opens a popover above it. */
 export function StatusItem({
   label,
+  description,
   popover,
   tone = 'neutral',
   measure,
@@ -43,12 +46,14 @@ export function StatusItem({
   className,
   children,
 }: StatusItemProps) {
+  const descriptionId = useId();
   if (measure) return <span className={cn(base, className)}>{children}</span>;
 
   const button = (
     <button
       type="button"
       aria-label={label}
+      aria-describedby={description ? descriptionId : undefined}
       className={cn(
         base,
         'transition-[background-color,color,box-shadow] duration-(--duration-fast) ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -57,6 +62,11 @@ export function StatusItem({
       )}
     >
       {children}
+      {description ? (
+        <span id={descriptionId} hidden>
+          {description}
+        </span>
+      ) : null}
     </button>
   );
 

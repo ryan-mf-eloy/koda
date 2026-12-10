@@ -1,8 +1,9 @@
 /** Locale-aware formatters. Keep every number/date shown in the UI going through here. */
 
-export function formatTokens(value: number): string {
-  if (value >= 1_000_000) return `${trim(value / 1_000_000)}M`;
-  if (value >= 1_000) return `${trim(value / 1_000)}k`;
+/** 950 → "950", 1799 → "1.8k" ("1,8k" in pt-BR), 2_400_000 → "2.4M". */
+export function formatTokens(value: number, locale = 'en'): string {
+  if (value >= 1_000_000) return `${compact(value / 1_000_000, locale)}M`;
+  if (value >= 1_000) return `${compact(value / 1_000, locale)}k`;
   return String(Math.round(value));
 }
 
@@ -52,6 +53,14 @@ export function formatBytes(bytes: number): string {
   if (bytes >= 1024 ** 2) return `${trim(bytes / 1024 ** 2)} MB`;
   if (bytes >= 1024) return `${trim(bytes / 1024)} KB`;
   return `${bytes} B`;
+}
+
+/** One decimal below 100 (dropped when zero), whole numbers above, in the locale's notation. */
+function compact(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    maximumFractionDigits: value >= 100 ? 0 : 1,
+    useGrouping: false,
+  }).format(value);
 }
 
 function trim(value: number): string {

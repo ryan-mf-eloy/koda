@@ -36,7 +36,7 @@
   --fg: #f2f2f3;
   --fg-secondary: #b6b6bb;
   --fg-muted: #96969d;
-  --fg-faint: #7d7d85;
+  --fg-faint: #828289;
 
   /* Lines */
   --line: rgb(255 255 255 / 0.07);
@@ -98,11 +98,11 @@
   --accent-hover: #2a2a2e;
   --accent-fg: #ffffff;
 
-  --success: #117a37;
-  --warning: #8f5f00;
+  --success: #0f7032;
+  --warning: #855800;
   --danger: #c0262a;
   --info: #1a5fd0;
-  --ai: #7c4ddb;
+  --ai: #6c3fcf;
 
   --diff-add-bg: rgb(22 163 74 / 0.1);
   --diff-add-strong: rgb(22 163 74 / 0.22);

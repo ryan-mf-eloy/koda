@@ -63,10 +63,10 @@ export function IssueRow({ issue, assigneeId, selected, onOpen }: IssueRowProps)
           ) : null}
         </span>
         <span className="inline-flex w-8 items-center gap-1 tabular">
-          {issue.comments > 0 ? (
+          {issue.comments.length > 0 ? (
             <>
               <MessageSquare strokeWidth={1.75} className="size-3.5" />
-              {issue.comments}
+              {issue.comments.length}
             </>
           ) : null}
         </span>

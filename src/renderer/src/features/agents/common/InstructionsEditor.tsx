@@ -30,7 +30,7 @@ export function InstructionsEditor({
   invalid = false,
   id,
 }: InstructionsEditorProps) {
-  const { t } = useTranslation('agents');
+  const { t, i18n } = useTranslation('agents');
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [improving, setImproving] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -70,7 +70,7 @@ export function InstructionsEditor({
           ]}
         />
         <span className="text-xs text-fg-muted tabular">
-          {t('instructions.tokens', { value: formatTokens(estimateTokens(value)) })}
+          {t('instructions.tokens', { value: formatTokens(estimateTokens(value), i18n.language) })}
         </span>
         <span className="flex-1" />
         {toolbarExtra}

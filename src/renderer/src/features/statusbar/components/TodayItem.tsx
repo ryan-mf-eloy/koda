@@ -20,12 +20,16 @@ export function TodayItem({ tokens, costUsd, measure }: TodayItemProps) {
     <StatusItem
       measure={measure}
       align="end"
-      label={`${t('today.label')}: ${formatTokens(tokens)} ${t('today.tokens')}, ${cost(costUsd)}`}
+      label={`${t('today.label')}: ${formatTokens(tokens, i18n.language)} ${t('today.tokens')}, ${cost(costUsd)}`}
       popover={<TodayPopover tokens={tokens} costUsd={costUsd} />}
     >
       <Coins strokeWidth={1.75} />
       <span className="tabular">
-        {measure ? formatTokens(tokens) : <AnimatedNumber value={tokens} format={formatTokens} />}{' '}
+        {measure ? (
+          formatTokens(tokens, i18n.language)
+        ) : (
+          <AnimatedNumber value={tokens} format={(value) => formatTokens(value, i18n.language)} />
+        )}{' '}
         {t('today.tokens')}
       </span>
       <span className="opacity-50">·</span>

@@ -12,7 +12,7 @@ import { SettingRow } from './SettingRow';
 const NONE = 'none';
 
 export function ModelSection() {
-  const { t } = useTranslation('agents');
+  const { t, i18n } = useTranslation('agents');
   const draft = useDraft((state) => state.draft);
   const set = useDraft((state) => state.set);
   const update = useDraft((state) => state.update);
@@ -69,8 +69,8 @@ export function ModelSection() {
               <span className="text-xs text-fg-muted tabular">
                 {model
                   ? t('model.contextOf', {
-                      used: formatTokens(used),
-                      total: formatTokens(model.contextWindow),
+                      used: formatTokens(used, i18n.language),
+                      total: formatTokens(model.contextWindow, i18n.language),
                     })
                   : formatPercent(draft.contextUsage)}
               </span>
@@ -138,7 +138,7 @@ export function ModelSection() {
                 onValueChange={(value) => set('maxOutputTokens', Number(value))}
                 options={[4_000, 8_000, 16_000, 32_000, 64_000].map((value) => ({
                   value: String(value),
-                  label: formatTokens(value),
+                  label: formatTokens(value, i18n.language),
                 }))}
               />
             }

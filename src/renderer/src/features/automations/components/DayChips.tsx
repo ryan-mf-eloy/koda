@@ -28,7 +28,7 @@ export function DayChips({ value, onChange, single, disabled, id }: DayChipsProp
             key={day}
             type="button"
             aria-pressed={on}
-            aria-label={weekdayName(day, i18n.language)}
+            title={weekdayName(day, i18n.language)}
             disabled={disabled}
             onClick={() => toggle(day)}
             className={cn(

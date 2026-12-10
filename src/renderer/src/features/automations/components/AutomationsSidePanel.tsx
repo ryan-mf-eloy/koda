@@ -36,7 +36,10 @@ export function AutomationsSidePanel({ automations }: AutomationsSidePanelProps)
             { label: t('stats.runsWeek'), value: week.length },
             {
               label: t('panel.tokens'),
-              value: formatTokens(week.reduce((sum, { run }) => sum + run.tokens, 0)),
+              value: formatTokens(
+                week.reduce((sum, { run }) => sum + run.tokens, 0),
+                i18n.language,
+              ),
             },
             {
               label: t('panel.cost'),

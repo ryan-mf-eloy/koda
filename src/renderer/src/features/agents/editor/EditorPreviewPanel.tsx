@@ -10,7 +10,7 @@ import { MoodStrip } from '../common/MoodStrip';
 
 /** Right panel on the editor: the draft agent, live, in any mood. */
 export function EditorPreviewPanel() {
-  const { t } = useTranslation('agents');
+  const { t, i18n } = useTranslation('agents');
   const draft = useDraft((state) => state.draft);
   const [mood, setMood] = useState<AgentMood | null>(null);
   const models = useResource(() => services.providers.models(), []);
@@ -53,7 +53,9 @@ export function EditorPreviewPanel() {
           <span>{t('model.contextUsage')}</span>
           <span className="tabular">
             {formatPercent(draft.contextUsage)}
-            {model ? ` · ${formatTokens(model.contextWindow * draft.contextUsage)}` : ''}
+            {model
+              ? ` · ${formatTokens(model.contextWindow * draft.contextUsage, i18n.language)}`
+              : ''}
           </span>
         </div>
         <Meter

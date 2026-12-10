@@ -33,9 +33,9 @@ export function SidebarFooter() {
         trigger={
           <button
             type="button"
-            aria-label={t('footer.account')}
             className="flex h-10 w-full items-center gap-2.5 rounded-md px-2 text-left transition-colors duration-(--duration-fast) outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-hover"
           >
+            <span className="sr-only">{t('footer.account')}</span>
             <Avatar name={user.data?.name ?? ' '} size="lg" hue={300} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm font-medium text-fg">{user.data?.name}</span>

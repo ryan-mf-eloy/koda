@@ -151,7 +151,7 @@
     "waiting": "Waiting on you",
     "nothingWaiting": "Nothing is blocked on you.",
     "workload": "Open tasks by agent",
-    "agentLoad": "{{name}}: {{count}} open tasks"
+    "openTasks": "open tasks"
   },
   "commands": {
     "go": "Go to Tasks",

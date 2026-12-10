@@ -15,8 +15,6 @@ export interface SidebarRowProps {
   /** Row height and left padding. */
   className?: string;
   onActivate: (event: MouseEvent<HTMLButtonElement>) => void;
-  /** Accessible name for the main button. */
-  label: string;
   /** Items for the ⋯ menu and the context menu. */
   menu?: ReactNode;
   /** Meta shown at the end; hidden while hovering so the ⋯ button fits. */
@@ -32,14 +30,16 @@ export interface SidebarRowProps {
   onDrop?: (event: DragEvent<HTMLElement>) => void;
 }
 
-/** One sidebar row: selection, hover ⋯ menu, context menu, drag source and drop target. */
+/**
+ * One sidebar row: selection, hover ⋯ menu, context menu, drag source and drop target.
+ * The button is named by its visible content, so icons inside must carry their own labels.
+ */
 export function SidebarRow({
   dragKey,
   active,
   'aria-expanded': ariaExpanded,
   className,
   onActivate,
-  label,
   menu,
   trailing,
   trailingAlign = 'center',
@@ -78,7 +78,6 @@ export function SidebarRow({
     >
       <button
         type="button"
-        aria-label={label}
         aria-current={active ? 'page' : undefined}
         aria-expanded={ariaExpanded}
         onClick={onActivate}

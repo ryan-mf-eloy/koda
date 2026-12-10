@@ -5,8 +5,8 @@ import { useParams } from 'react-router';
 import type { PullRequest } from '@/domain';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, PageBody, PageToolbar, SearchInput, Tabs } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
+import { usePullRequests } from '../hooks/use-pull-requests';
 import { useRepo } from '../hooks/use-repo';
 import { prKey, useReviewStore } from '../store/review-store';
 import { CodeFrame } from '../shared/CodeFrame';
@@ -23,7 +23,7 @@ export function PullsPage() {
   const { t } = useTranslation('code');
   usePageTab({ title: t('tabs.pulls'), icon: <GitPullRequest strokeWidth={1.75} /> });
   const { repo } = useRepo(repoId);
-  const pulls = useResource(() => services.code.pullRequests(repoId), [repoId]);
+  const pulls = usePullRequests(repoId);
   const merged = useReviewStore((s) => s.merged);
   const [filter, setFilter] = useState<Filter>('open');
   const [query, setQuery] = useState('');

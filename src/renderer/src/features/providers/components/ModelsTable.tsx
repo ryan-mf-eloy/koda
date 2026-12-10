@@ -31,7 +31,7 @@ export function ModelsTable({
   disabled = false,
   empty,
 }: ModelsTableProps) {
-  const { t } = useTranslation('providers');
+  const { t, i18n } = useTranslation('providers');
   const toggleModel = useProviders((state) => state.toggleModel);
   const openModel = useProviders((state) => state.openModel);
   const defaults = useProviders((state) => state.defaults);
@@ -138,7 +138,7 @@ export function ModelsTable({
             id: 'context',
             header: t('models.columns.context'),
             numeric: true,
-            cell: (model: Model) => formatContext(model.contextWindow),
+            cell: (model: Model) => formatContext(model.contextWindow, i18n.language),
           },
         ]),
     {

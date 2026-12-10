@@ -37,7 +37,6 @@ export function ProjectRow({ repo, section, index, isLast }: ProjectRowProps) {
       dragKey={rowKey}
       active={active}
       className="h-row gap-1.5 pl-1.5"
-      label={name}
       aria-expanded={expanded}
       onActivate={(event) => {
         if (active || !expanded) toggleExpanded(rowKey);

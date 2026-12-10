@@ -83,7 +83,7 @@
     }
   },
   "hosts": {
-    "label": "{{online}} de {{total}} hosts online",
+    "label": "{{online}} hosts online, {{total}} no total",
     "short": "{{count}} hosts",
     "title": "Hosts",
     "kind": {

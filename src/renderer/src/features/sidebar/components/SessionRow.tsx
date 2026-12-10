@@ -36,7 +36,6 @@ export function SessionRow({ session }: SessionRowProps) {
     <SidebarRow
       active={pathname === href}
       className="h-7 gap-2 pl-11 text-xs"
-      label={session.title}
       onActivate={(event) => go(href, event)}
       trailing={
         <span className="text-2xs text-fg-muted tabular">

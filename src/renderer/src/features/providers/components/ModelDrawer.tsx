@@ -75,7 +75,9 @@ export function ModelDrawer() {
             items={[
               {
                 label: t('drawer.context'),
-                value: t('drawer.tokens', { value: formatContext(model.contextWindow) }),
+                value: t('drawer.tokens', {
+                  value: formatContext(model.contextWindow, i18n.language),
+                }),
               },
               { label: t('drawer.input'), value: perMTok(model.inputPricePerMTok) },
               { label: t('drawer.output'), value: perMTok(model.outputPricePerMTok) },

@@ -84,6 +84,7 @@ export function SectionNav({ value, onChange }: SectionNavProps) {
                 </span>
                 {dirty.has(section) ? (
                   <span
+                    role="img"
                     className="absolute top-1 right-1 size-1.5 rounded-full bg-warning @3xl:static"
                     aria-label={t('editor.unsaved')}
                   />

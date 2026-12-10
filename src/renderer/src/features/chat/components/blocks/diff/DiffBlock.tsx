@@ -1,6 +1,7 @@
 import { FileDiff } from 'lucide-react';
 import { Link as RouterLink } from 'react-router';
 import { Badge, Link } from '@/design-system/primitives';
+import { useScrollFocusable } from '@/shared/hooks/use-scroll-focusable';
 import { BlockCard, BlockCardHeader } from '../BlockCard';
 import type { BlockContext, BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
@@ -22,6 +23,7 @@ export interface DiffBlockProps {
 /** A file's unified diff: header with path, status and counts, then hunks. */
 export function DiffBlock({ block, context }: DiffBlockProps) {
   const { t } = useBlocksT();
+  const [scrollRef, scrollTabIndex] = useScrollFocusable<HTMLDivElement>();
   const { file } = block;
   const changesHref = useChangesHref(context?.conversationId);
 
@@ -53,7 +55,9 @@ export function DiffBlock({ block, context }: DiffBlockProps) {
         }
       />
       <div
-        className="overflow-x-auto py-1 font-mono [font-feature-settings:normal] text-xs leading-5 [font-variant-ligatures:none]"
+        ref={scrollRef}
+        tabIndex={scrollTabIndex}
+        className="overflow-x-auto py-1 font-mono [font-feature-settings:normal] text-xs leading-5 [font-variant-ligatures:none] focus-visible:-outline-offset-2"
         role="region"
         aria-label={t('diff.label', { path: file.path })}
       >

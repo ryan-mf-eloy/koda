@@ -325,6 +325,7 @@
     "openedBy": "Opened by {{name}}",
     "state": "State",
     "comments": "Comments",
+    "noComments": "No comments yet.",
     "assignee": "Assignee",
     "unassigned": "Unassigned",
     "assign": "Assign to agent",

@@ -21,6 +21,7 @@ export interface MeterProps {
   warnAt?: number;
   criticalAt?: number;
   size?: 'sm' | 'md';
+  /** Accessible name. Without one the bar is decorative (aria-hidden): the surrounding text must state the value. */
   'aria-label'?: string;
   /** Spoken value, e.g. "82k of 200k tokens". */
   valueText?: string;
@@ -42,12 +43,16 @@ export function Meter({
 
   return (
     <div
-      role="meter"
-      aria-label={ariaLabel}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(ratio * 100)}
-      aria-valuetext={valueText}
+      {...(ariaLabel
+        ? {
+            role: 'meter',
+            'aria-label': ariaLabel,
+            'aria-valuemin': 0,
+            'aria-valuemax': 100,
+            'aria-valuenow': Math.round(ratio * 100),
+            'aria-valuetext': valueText,
+          }
+        : { 'aria-hidden': true })}
       data-tone={tone}
       className={cn(
         'w-full overflow-hidden rounded-full bg-active',

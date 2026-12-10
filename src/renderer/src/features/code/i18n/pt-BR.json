@@ -325,6 +325,7 @@
     "openedBy": "Aberta por {{name}}",
     "state": "Estado",
     "comments": "Comentários",
+    "noComments": "Nenhum comentário ainda.",
     "assignee": "Responsável",
     "unassigned": "Sem responsável",
     "assign": "Atribuir a um agente",

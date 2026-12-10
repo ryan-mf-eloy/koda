@@ -10,6 +10,7 @@ import { useEffectivePull } from '../hooks/use-effective-pull';
 import { pullWorktree } from '../lib/worktree-pull';
 import { CodeFrame } from '../shared/CodeFrame';
 import { ListSkeleton } from '../shared/ListSkeleton';
+import { useChangesStore } from '../store/changes-store';
 import { PullDetail } from './PullDetail';
 import { PullSidebar } from './PullSidebar';
 
@@ -17,7 +18,15 @@ import { PullSidebar } from './PullSidebar';
 export function PullDetailPage() {
   const { repoId = '', number = '' } = useParams();
   const { t } = useTranslation('code');
-  const pr = useResource(() => services.code.pullRequest(repoId, Number(number)), [repoId, number]);
+  const fixture = useResource(
+    () => services.code.pullRequest(repoId, Number(number)),
+    [repoId, number],
+  );
+  // Pull requests opened from the Changes flow this session only live in the store.
+  const opened = useChangesStore((s) =>
+    s.openedPulls[repoId]?.find((item) => item.number === Number(number)),
+  );
+  const pr = { status: fixture.status, data: fixture.data ?? opened };
   const repo = useResource(() => services.code.repo(repoId), [repoId]);
   // Show the PR's own worktree in the switcher when one is checked out locally.
   const prWorktree = pullWorktree(repo.data?.worktrees, pr.data);
