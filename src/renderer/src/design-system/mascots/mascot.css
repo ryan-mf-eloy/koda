@@ -5,6 +5,13 @@
  */
 .km {
   overflow: visible;
+  /*
+   * The size comes from the `size` prop only. Containers that size every svg inside them
+   * (`[&_svg]:size-4` on menu items, tiles, badges) must not shrink a mascot, so the drawn size
+   * is pinned here; this unlayered rule wins over Tailwind's layered utilities.
+   */
+  width: var(--km-size);
+  height: var(--km-size);
 }
 
 .km .km-body,

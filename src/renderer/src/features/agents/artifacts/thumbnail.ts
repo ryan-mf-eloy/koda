@@ -91,9 +91,7 @@ export function trimForThumbnail(content: ArtifactContent): ThumbnailContent {
 
 /** Age of a file for the meta line: "just now", "12 min ago", "2h ago", "3d ago", then a date. */
 export type ArtifactAge =
-  | { unit: 'now' }
-  | { unit: 'minutes' | 'hours' | 'days'; count: number }
-  | { unit: 'date' };
+  { unit: 'now' } | { unit: 'minutes' | 'hours' | 'days'; count: number } | { unit: 'date' };
 
 export function artifactAge(iso: string, now: Date = new Date()): ArtifactAge {
   const seconds = (now.getTime() - new Date(iso).getTime()) / 1000;

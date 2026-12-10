@@ -4,6 +4,7 @@ import { collectLabels, UNASSIGNED, type FilterKey } from '../lib/filters';
 import { priorities, sources } from '../lib/meta';
 import { LabelDot } from './LabelDot';
 import { AssigneeAvatar } from './AssigneeAvatar';
+import { asOption } from './assignee-option';
 import { PriorityIcon } from './PriorityIcon';
 import { SourceGlyph } from './SourceGlyph';
 import type { FilterOption } from './FilterMenu';

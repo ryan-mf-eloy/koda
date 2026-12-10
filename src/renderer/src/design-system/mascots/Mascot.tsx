@@ -87,7 +87,7 @@ export function Mascot({
       data-mood={mood}
       data-animate={live ? 'true' : 'false'}
       data-small={smooth ? 'true' : 'false'}
-      style={style}
+      style={{ '--km-size': `${px}px`, ...style } as CSSProperties}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

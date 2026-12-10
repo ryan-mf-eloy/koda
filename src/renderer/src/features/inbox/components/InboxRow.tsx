@@ -55,7 +55,6 @@ export function InboxRow({
             agent={agent}
             size="md"
             animated={false}
-            showStatus={false}
             ringClassName={selected ? 'ring-transparent' : 'ring-canvas'}
           />
         ) : (

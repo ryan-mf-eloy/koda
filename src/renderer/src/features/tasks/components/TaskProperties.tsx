@@ -9,6 +9,7 @@ import { UNASSIGNED } from '../lib/filters';
 import { allStatuses, priorities } from '../lib/meta';
 import { useTasksStore } from '../store/tasks-store';
 import { AssigneeAvatar } from './AssigneeAvatar';
+import { asOption } from './assignee-option';
 import { PriorityIcon } from './PriorityIcon';
 import { TaskStatusGlyph } from './TaskStatusGlyph';
 

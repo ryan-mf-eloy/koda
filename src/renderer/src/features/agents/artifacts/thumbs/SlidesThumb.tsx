@@ -17,10 +17,10 @@ export function SlidesThumb({ slide }: SlidesThumbProps) {
         className="h-1.5 w-12 rounded-full"
         style={{ background: hueColor(artifactTypeHues.slides, { l: 0.66, c: 0.16 }) }}
       />
-      <span className="line-clamp-2 text-2xl leading-tight font-semibold tracking-tight text-fg">
+      <span className="line-clamp-2 text-3xl leading-tight font-semibold tracking-tight text-fg">
         {slide?.title}
       </span>
-      <span className="flex flex-col gap-1.5 text-base text-fg-secondary">
+      <span className="flex flex-col gap-1.5 text-lg text-fg-secondary">
         {slide?.bullets.slice(0, 3).map((bullet) => (
           <span key={bullet} className="truncate">
             {bullet}

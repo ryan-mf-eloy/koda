@@ -31,7 +31,7 @@ export function ArtifactDrawer({ artifact, agent, open, onOpenChange }: Artifact
     >
       <div className="flex flex-col gap-5">
         <div className="flex items-center gap-2 text-xs text-fg-muted">
-          <AgentAvatar agent={agent} size="sm" label={null} />
+          <AgentAvatar agent={agent} size="sm" showStatus={false} animated={false} label={null} />
           <span className="text-fg-secondary">{agent.name}</span>
           <span>· {formatRelative(artifact.updatedAt, new Date(), i18n.language)}</span>
           {artifact.sizeBytes ? <span>· {formatBytes(artifact.sizeBytes)}</span> : null}

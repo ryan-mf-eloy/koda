@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { Agent } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
+import { cn } from '@/shared/lib/cn';
 import { formatClock, weekdayName } from '../lib/schedule';
 import { formatNextRun } from '../lib/stats';
 import type { UpcomingRun } from '../lib/upcoming';
@@ -31,7 +32,7 @@ export function UpcomingStrip({ runs, agents }: UpcomingStripProps) {
           variants={parent}
           initial="hidden"
           animate="visible"
-          className="relative grid grid-cols-5 gap-2 before:absolute before:top-[17px] before:right-6 before:left-6 before:h-px before:bg-line"
+          className="grid grid-cols-5"
         >
           {runs.map(({ automation, at }) => {
             const agent = agents.get(automation.agentId);
@@ -39,15 +40,22 @@ export function UpcomingStrip({ runs, agents }: UpcomingStripProps) {
               <motion.li
                 key={`${automation.id}-${at.getTime()}`}
                 variants={item}
-                className="min-w-0"
+                className={cn(
+                  // The line runs between the mascots, never behind them: no disc to mask it.
+                  'relative min-w-0 px-1',
+                  'before:absolute before:top-[17px] before:right-[calc(50%+22px)] before:left-0 before:h-px before:bg-line first:before:hidden',
+                  'after:absolute after:top-[17px] after:right-0 after:left-[calc(50%+22px)] after:h-px after:bg-line last:after:hidden',
+                )}
               >
                 <Link
                   to={`/automations/${automation.id}`}
                   className="group flex min-w-0 flex-col items-center gap-1.5 rounded-lg px-2 pb-2 text-center outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <span className="relative z-10 flex size-9 items-center justify-center rounded-full bg-canvas">
-                    {agent ? <AgentAvatar agent={agent} size="md" showStatus={false} /> : null}
-                  </span>
+                  {agent ? (
+                    <AgentAvatar agent={agent} size="md" showStatus={false} animated={false} />
+                  ) : (
+                    <span aria-hidden className="size-[34px]" />
+                  )}
                   <span className="text-sm font-medium text-fg tabular">
                     {formatNextRun(at.toISOString(), t)}
                   </span>

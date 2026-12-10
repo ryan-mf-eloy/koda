@@ -84,7 +84,9 @@ export function AutomationDetailPage() {
         title={automation.name}
         description={
           <span className="inline-flex items-center gap-1.5">
-            {agent ? <AgentAvatar agent={agent} size="xs" /> : null}
+            {agent ? (
+              <AgentAvatar agent={agent} size="sm" showStatus={false} animated={false} label={null} />
+            ) : null}
             {agent?.name} · {triggerLabel(automation)}
           </span>
         }

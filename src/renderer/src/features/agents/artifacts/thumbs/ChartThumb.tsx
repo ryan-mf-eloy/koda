@@ -19,10 +19,7 @@ export function ChartThumb({ title, labels, series }: ChartThumbProps) {
       <span className="flex gap-4 text-sm text-fg-muted">
         {series.map((item, i) => (
           <span key={item.name} className="flex items-center gap-1.5">
-            <span
-              className="size-2.5 rounded-full"
-              style={{ background: seriesColor(item, i) }}
-            />
+            <span className="size-2.5 rounded-full" style={{ background: seriesColor(item, i) }} />
             {item.name}
           </span>
         ))}

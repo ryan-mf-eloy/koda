@@ -54,7 +54,7 @@ export function TaskCard({ taskId }: TaskCardProps) {
           </span>
           {agent ? (
             <span className="flex min-w-0 items-center gap-1.5">
-              <AgentAvatar agent={agent} size="xs" label={null} />
+              <AgentAvatar agent={agent} size="xs" showStatus={false} animated={false} label={null} />
               <span className="truncate">{agent.name}</span>
             </span>
           ) : null}

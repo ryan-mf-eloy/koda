@@ -25,7 +25,8 @@ const itemBase = cn(
   "[&_svg]:shrink-0 [&_svg:not([class*='size-']):not(.km)]:size-4",
 );
 
-const iconSlot = 'flex size-4 shrink-0 items-center justify-center text-fg-muted';
+// At least an icon wide; an avatar (`sm`, 24px) keeps its own size and the row grows to fit.
+const iconSlot = 'flex min-h-4 min-w-4 shrink-0 items-center justify-center text-fg-muted';
 
 export interface MenuItemProps {
   children: ReactNode;

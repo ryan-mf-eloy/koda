@@ -114,6 +114,121 @@ const launchPlan: ArtifactDocBlock[][] = [
   ],
 ];
 
+const testPlan: ArtifactDocBlock[][] = [
+  [
+    { kind: 'h1', text: 'Checkout test plan' },
+    {
+      kind: 'p',
+      text: '22 cases across cards, wallets and promo codes. Each runs on Chrome, Safari and Firefox before the flag goes to 100%.',
+    },
+    {
+      kind: 'table',
+      rows: [
+        ['Case', 'Area', 'Status'],
+        ['Visa, 3-D Secure', 'Cards', 'Pass'],
+        ['Apple Pay on Safari', 'Wallets', 'Fixed'],
+        ['Expired promo code', 'Promo', 'Pass'],
+        ['EU price with VAT', 'Pricing', 'Pending'],
+        ['Retry after decline', 'Cards', 'Pass'],
+      ],
+    },
+    { kind: 'h2', text: 'Out of scope' },
+    { kind: 'p', text: 'Gift cards and invoices stay on the old flow until next quarter.' },
+  ],
+  [
+    { kind: 'h2', text: 'Environments' },
+    { kind: 'p', text: 'Staging mirrors production pricing.' },
+  ],
+];
+
+const riskyChanges: ArtifactDocBlock[][] = [
+  [
+    { kind: 'h1', text: 'Risky changes this week' },
+    {
+      kind: 'p',
+      text: 'Three pull requests touch payments. Ranked by blast radius, highest first.',
+    },
+    { kind: 'h2', text: '1. PR #412 — pricing config reload' },
+    {
+      kind: 'p',
+      text: 'Reads plans at runtime. A bad file would break checkout for everyone, so it needs a schema check and a fallback.',
+    },
+    { kind: 'h2', text: '2. PR #409 — Safari tap fix' },
+    { kind: 'p', text: 'Small change, but on the pay button. Covered by the new e2e case.' },
+    { kind: 'h2', text: '3. PR #401 — currency rounding' },
+    { kind: 'p', text: 'Affects BRL only. Low risk after the unit tests Juno asked for.' },
+  ],
+];
+
+const copyReview: ArtifactDocBlock[][] = [
+  [
+    { kind: 'h1', text: 'Checkout copy review' },
+    { kind: 'p', text: '14 suggestions, 9 accepted. Shorter labels, one idea per line.' },
+    {
+      kind: 'table',
+      rows: [
+        ['Before', 'After'],
+        ['Proceed to payment', 'Pay now'],
+        ['Apply your discount code here', 'Promo code'],
+        ['Your order has been placed', 'Order confirmed'],
+        ['Shipping information', 'Delivery'],
+      ],
+    },
+    { kind: 'h2', text: 'Tone' },
+    { kind: 'p', text: 'Plain verbs, no exclamation marks, numbers as digits.' },
+  ],
+];
+
+const timelinePdf: ArtifactDocBlock[][] = [
+  [
+    { kind: 'h1', text: 'Launch timeline' },
+    { kind: 'p', text: 'Friday, 10:00 BRT. Owners and checkpoints, printable.' },
+    {
+      kind: 'table',
+      rows: [
+        ['When', 'What', 'Owner'],
+        ['Thu 18:00', 'Merge freeze', 'Rune'],
+        ['Fri 09:30', 'Go / no-go', 'Nova'],
+        ['Fri 10:00', 'Flag on for 10%', 'Bolt'],
+        ['Fri 14:00', 'Flag on for 100%', 'Nova'],
+        ['Fri 16:00', 'Status page update', 'Sage'],
+      ],
+    },
+    { kind: 'h2', text: 'Checkpoints' },
+    {
+      kind: 'list',
+      items: ['Checkout errors under 1%', 'Support on call', 'Rollback rehearsed'],
+    },
+  ],
+  [
+    { kind: 'h2', text: 'Contacts' },
+    { kind: 'p', text: 'Escalate in #launch.' },
+  ],
+  [
+    { kind: 'h2', text: 'Rollback' },
+    { kind: 'p', text: 'Flag off restores the old page.' },
+  ],
+  [
+    { kind: 'h2', text: 'Appendix' },
+    { kind: 'p', text: 'Dashboards and runbooks.' },
+  ],
+];
+
+const comparison: ArtifactSheet[] = [
+  {
+    name: 'Plans',
+    formats: { 1: 'currency', 2: 'currency', 3: 'integer' },
+    rows: [
+      ['Competitor', 'Starter', 'Pro', 'Seats', 'VAT shown'],
+      ['Acme', 12, 29, 5, 'Yes'],
+      ['Northwind', 10, 24, 3, 'No'],
+      ['Globex', 15, 35, 10, 'Yes'],
+      ['Initech', 9, 19, 1, 'Checkout'],
+      ['Umbrella', 14, 32, 5, 'Yes'],
+    ],
+  },
+];
+
 const genericDoc = (title: string, summary: string, pages: number): ArtifactDocBlock[][] =>
   Array.from({ length: pages }, (_, page) => [
     ...(page === 0
@@ -150,13 +265,21 @@ const genericDoc = (title: string, summary: string, pages: number): ArtifactDocB
     },
   ]);
 
-const slides = (title: string) => [
+const launchDeck = (title: string) => [
   { title, bullets: ['Go/no-go Thursday', 'Owners confirmed', 'Rollback in one minute'] },
   { title: 'Where we are', bullets: ['Banner done', 'VAT wording in review', 'Copy signed off'] },
   { title: 'Risks', bullets: ['Pricing reload needs a deploy', 'Safari tap fix not on main yet'] },
   { title: 'Timeline', bullets: ['Freeze 18:00', 'Flag 10% at 10:00', '100% at 14:00'] },
   { title: 'Asks', bullets: ['Approve the EU copy', 'Confirm support coverage Friday'] },
   { title: 'Decision', bullets: ['Go if checkout error rate stays under 1%'] },
+];
+
+const designDeck = [
+  { title: 'Three directions for the hero', bullets: ['Calm', 'Bold', 'Playful'] },
+  { title: 'Calm', bullets: ['Large product shot', 'One line of copy', 'Muted background'] },
+  { title: 'Bold', bullets: ['Price first', 'High contrast', 'Works on small screens'] },
+  { title: 'Playful', bullets: ['Stickers from the launch set', 'Hand-drawn arrows'] },
+  { title: 'Recommendation', bullets: ['Bold for the EU launch, Calm after'] },
 ];
 
 const code = `import { z } from 'zod';
@@ -181,28 +304,98 @@ export function planById(id: string): Plan | undefined {
 }
 `;
 
-const markdown = (title: string, summary: string) => `# ${title}
+const checklist = (title: string, summary: string) => `# ${title}
 
 ${summary}
 
-## Summary
+## Before the flag
 
-- Owners confirmed for every workstream
-- Rollback plan reviewed by **Juno**
-- Open question: pricing config reload without deploy
+- [x] Owners confirmed for every workstream
+- [x] Rollback plan reviewed by **Juno**
+- [ ] Pricing config reload without deploy
+- [ ] VAT wording approved for DE, FR, NL
 
-## Checks
+## During
 
 1. Error rate under 1% for 30 minutes
-2. VAT wording approved for DE, FR, NL
-3. Support on call until 18:00
+2. Support on call until 18:00
 
 > Ask before anything that sends, spends, deletes or publishes.
-
-\`\`\`bash
-pnpm test --filter checkout
-\`\`\`
 `;
+
+const markdownById: Record<string, (title: string, summary: string) => string> = {
+  'rune-a2': (title) => `# ${title}
+
+**Symptom:** the pay button needs two taps on Safari 17.
+
+## Repro
+
+1. Open checkout on an iPhone
+2. Tap *Pay now* once
+3. Nothing happens; the second tap submits
+
+## Root cause
+
+A \`:hover\` style moves the button 1px, so the first tap only triggers hover.
+
+\`\`\`css
+.pay:hover { transform: none; }
+\`\`\`
+`,
+  'juno-a1': (title) => `# ${title}
+
+**Verdict:** one change requested.
+
+## Requested
+
+- Reloading \`config/pricing.json\` must not drop the old plans when the new file is invalid.
+
+## Looks good
+
+- Schema check with zod
+- Tests for every currency
+- Clear commit history
+`,
+  'sage-a1': (title) => `# ${title}
+
+_Draft — waiting for the final PR list._
+
+## New
+
+- EU prices now include VAT on the pricing page
+- Promo banner for the launch week
+
+## Fixed
+
+- Pay button needed two taps on Safari
+- Rounding of BRL totals
+
+## Changed
+
+- Shorter checkout labels
+`,
+  'bolt-a1': (title) => `# ${title}
+
+Two failures on \`main\`, both WebKit, same race.
+
+| Run | Test | Result |
+| --- | --- | --- |
+| #2381 | adds item to cart | failed |
+| #2384 | applies promo code | failed |
+| #2385 | adds item to cart | passed |
+
+## Cause
+
+The cart badge updates before the request settles. Wait for the response, not the badge.
+`,
+};
+
+const documents: Record<string, ArtifactDocBlock[][]> = {
+  'nova-a1': launchPlan,
+  'rune-a3': testPlan,
+  'juno-a2': riskyChanges,
+  'pixel-a3': copyReview,
+};
 
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -213,23 +406,30 @@ export function artifactContent(artifact: Artifact): ArtifactContent | undefined
     case 'sheet':
       return {
         type: 'sheet',
-        sheets: id === 'nova-a2' ? capacity : id === 'nova-a6' ? budget : genericSheet(title),
+        sheets:
+          id === 'nova-a2'
+            ? capacity
+            : id === 'nova-a6'
+              ? budget
+              : id === 'echo-a2'
+                ? comparison
+                : genericSheet(title),
       };
     case 'document':
       return {
         type: 'document',
-        pages: id === 'nova-a1' ? launchPlan : genericDoc(title, summary, 2),
+        pages: documents[id] ?? genericDoc(title, summary, 2),
       };
     case 'pdf':
-      return { type: 'pdf', pages: genericDoc(title, summary, id === 'nova-a4' ? 4 : 6) };
+      return { type: 'pdf', pages: id === 'nova-a4' ? timelinePdf : genericDoc(title, summary, 6) };
     case 'markdown':
-      return { type: 'markdown', markdown: markdown(title, summary) };
+      return { type: 'markdown', markdown: (markdownById[id] ?? checklist)(title, summary) };
     case 'image':
       return artifact.transparent
         ? { type: 'image', width: 1024, height: 1024, transparent: true, hue: 320 }
         : { type: 'image', width: 1200, height: 300, transparent: false, hue: 28 };
     case 'slides':
-      return { type: 'slides', slides: slides(title) };
+      return { type: 'slides', slides: id === 'pixel-a5' ? designDeck : launchDeck(title) };
     case 'code':
       return { type: 'code', language: artifact.extension, code };
     case 'page':

@@ -77,7 +77,8 @@ export function MascotLoader({
       aria-live="polite"
       aria-label={name}
       className={cn(
-        'inline-flex items-center',
+        // Sits on the text's middle line when used inline in a sentence or a row.
+        'inline-flex items-center align-middle',
         variant === 'typing' ? 'gap-2 text-sm text-fg-muted' : 'gap-1.5 text-xs text-fg-muted',
         className,
       )}

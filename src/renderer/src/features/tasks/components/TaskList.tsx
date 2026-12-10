@@ -7,6 +7,7 @@ import { cn } from '@/shared/lib/cn';
 import { groupTasks, UNASSIGNED, type GroupBy } from '../lib/filters';
 import { useTasksView } from '../store/view-store';
 import { AssigneeAvatar } from './AssigneeAvatar';
+import { asOption } from './assignee-option';
 import { PriorityIcon } from './PriorityIcon';
 import { TaskStatusGlyph } from './TaskStatusGlyph';
 import { listGrid, TaskListRow } from './TaskListRow';

@@ -16,9 +16,9 @@ export function ResultLeading({ leading }: ResultLeadingProps) {
         <AgentAvatar
           agent={leading.agent}
           size="sm"
+          showStatus={false}
           animated={false}
           label={null}
-          ringClassName="ring-overlay"
         />
       ) : leading.kind === 'channel' ? (
         <Hash strokeWidth={1.75} className="size-4" />

@@ -51,11 +51,7 @@ export function SheetThumb({ sheet }: SheetThumbProps) {
                 )}
                 style={{ width: col === 0 ? 140 : 96 }}
               >
-                {formatCell(
-                  value,
-                  row === 0 ? undefined : sheet?.formats?.[col],
-                  i18n.language,
-                )}
+                {formatCell(value, row === 0 ? undefined : sheet?.formats?.[col], i18n.language)}
               </span>
             );
           })}

@@ -1,5 +1,5 @@
 import { memo, useCallback, useState, type ReactNode } from 'react';
-import type { Artifact } from '@/domain';
+import type { Artifact, ArtifactContent } from '@/domain';
 import { useElementSize } from '@/design-system/charts';
 import { useResource } from '@/services';
 import { cn } from '@/shared/lib/cn';
@@ -89,13 +89,29 @@ function Loaded({ artifact, width, size }: LoadedProps) {
           {miniature(artifact, data)}
         </div>
       </div>
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3"
-        style={{ background: `linear-gradient(to bottom, transparent, ${artifactTint(artifact.type)})` }}
-      />
+      {cropped.has(data.content.type) ? (
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5"
+          style={{ background: fade(artifactTint(artifact.type)) }}
+        />
+      ) : null}
     </>
   );
 }
+
+/** Types whose miniature runs past the bottom edge and fades out there. */
+const cropped = new Set<ArtifactContent['type']>([
+  'document',
+  'pdf',
+  'markdown',
+  'sheet',
+  'code',
+  'page',
+]);
+
+/** Eased fade to the tile colour so the crop never shows a hard edge. */
+const fade = (tint: string) =>
+  `linear-gradient(to bottom, color-mix(in oklab, ${tint} 0%, transparent), color-mix(in oklab, ${tint} 35%, transparent) 45%, color-mix(in oklab, ${tint} 80%, transparent) 75%, ${tint})`;
 
 function Glyph({ artifact, small = false }: { artifact: Artifact; small?: boolean }) {
   return (

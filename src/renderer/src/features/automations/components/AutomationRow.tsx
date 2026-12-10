@@ -41,19 +41,24 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
         'transition-colors duration-(--duration-fast) hover:bg-hover',
       )}
     >
-      <div
-        className={cn(
-          'flex min-w-0 flex-1 items-center gap-3 transition-opacity duration-(--duration-base) @lg:gap-4',
-          paused && 'opacity-55',
-        )}
-      >
+      {/* Paused: the mascot and sparkline fade; text turns muted but is never dimmed with opacity. */}
+      <div className="flex min-w-0 flex-1 items-center gap-3 @lg:gap-4">
         {agent ? (
-          <AgentAvatar agent={agent} size="md" ringClassName="ring-surface" label={agent.name} />
+          <AgentAvatar
+            agent={agent}
+            size="md"
+            dimmed={paused}
+            ringClassName="ring-surface"
+            label={agent.name}
+          />
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
           <Link
             to={`/automations/${automation.id}`}
-            className="truncate text-sm font-medium text-fg outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-ring"
+            className={cn(
+              'truncate text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-ring',
+              paused ? 'text-fg-secondary' : 'text-fg',
+            )}
           >
             {automation.name}
           </Link>
@@ -71,11 +76,19 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
             t('run.never')
           )}
         </span>
-        <span className="w-20 shrink-0 truncate text-xs text-fg-secondary tabular">
+        <span
+          className={cn(
+            'w-20 shrink-0 truncate text-xs tabular',
+            paused ? 'text-fg-muted' : 'text-fg-secondary',
+          )}
+        >
           <span className="sr-only">{t('row.nextRun')}: </span>
           {next}
         </span>
-        <RunSparkline runs={automation.runs} className="hidden shrink-0 @xl:flex" />
+        <RunSparkline
+          runs={automation.runs}
+          className={cn('hidden shrink-0 @xl:flex', paused && 'opacity-50')}
+        />
       </div>
       <div className="relative z-10 flex shrink-0 items-center gap-1.5">
         <AutomationSwitch automation={automation} />

@@ -19,6 +19,7 @@ import { pickAssignee, priorities } from '../lib/meta';
 import { useTasksStore } from '../store/tasks-store';
 import { useTasksView } from '../store/view-store';
 import { AssigneeAvatar } from './AssigneeAvatar';
+import { asOption } from './assignee-option';
 import { PriorityIcon } from './PriorityIcon';
 
 export interface NewTaskDialogProps {
@@ -150,24 +151,24 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
                   label: t('newTask.letNova'),
                   description: t('newTask.letNovaHint'),
                   icon: nova ? (
-                    <AssigneeAvatar {...option} agent={nova} size="md" />
+                    <AssigneeAvatar {...asOption} agent={nova} size="md" />
                   ) : (
                     <Sparkles strokeWidth={1.75} className="size-4 text-ai" />
                   ),
-                  triggerIcon: nova ? <AssigneeAvatar {...option} agent={nova} size="sm" /> : undefined,
+                  triggerIcon: nova ? <AssigneeAvatar {...asOption} agent={nova} size="sm" /> : undefined,
                 },
                 ...agents.map((agent) => ({
                   value: agent.id,
                   label: agent.name,
                   description: agent.role,
-                  icon: <AssigneeAvatar {...option} agent={agent} size="md" />,
-                  triggerIcon: <AssigneeAvatar {...option} agent={agent} size="sm" />,
+                  icon: <AssigneeAvatar {...asOption} agent={agent} size="md" />,
+                  triggerIcon: <AssigneeAvatar {...asOption} agent={agent} size="sm" />,
                 })),
                 {
                   value: UNASSIGNED,
                   label: t('unassigned'),
-                  icon: <AssigneeAvatar {...option} agent={undefined} size="md" />,
-                  triggerIcon: <AssigneeAvatar {...option} agent={undefined} size="sm" />,
+                  icon: <AssigneeAvatar {...asOption} agent={undefined} size="md" />,
+                  triggerIcon: <AssigneeAvatar {...asOption} agent={undefined} size="sm" />,
                 },
               ]}
             />
