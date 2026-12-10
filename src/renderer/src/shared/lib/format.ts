@@ -1,4 +1,5 @@
 /** Locale-aware formatters. Keep every number/date shown in the UI going through here. */
+import { i18n } from '@/shared/i18n';
 
 /** 950 → "950", 1799 → "1.8k" ("1,8k" in pt-BR), 2_400_000 → "2.4M". */
 export function formatTokens(value: number, locale = 'en'): string {
@@ -48,10 +49,10 @@ export function formatTime(iso: string, locale = 'en'): string {
   );
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${trim(bytes / 1024 ** 3)} GB`;
-  if (bytes >= 1024 ** 2) return `${trim(bytes / 1024 ** 2)} MB`;
-  if (bytes >= 1024) return `${trim(bytes / 1024)} KB`;
+export function formatBytes(bytes: number, locale: string = i18n.language ?? 'en'): string {
+  if (bytes >= 1024 ** 3) return `${compact(bytes / 1024 ** 3, locale)} GB`;
+  if (bytes >= 1024 ** 2) return `${compact(bytes / 1024 ** 2, locale)} MB`;
+  if (bytes >= 1024) return `${compact(bytes / 1024, locale)} KB`;
   return `${bytes} B`;
 }
 
@@ -61,8 +62,4 @@ function compact(value: number, locale: string): string {
     maximumFractionDigits: value >= 100 ? 0 : 1,
     useGrouping: false,
   }).format(value);
-}
-
-function trim(value: number): string {
-  return value >= 100 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/, '');
 }

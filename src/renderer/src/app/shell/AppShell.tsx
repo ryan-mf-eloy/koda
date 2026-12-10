@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { ArtifactViewerHost } from '@/features/agents';
 import { QuickSearch } from '@/features/search';
 import { StatusBar } from '@/features/statusbar';
 import { RightPanelProvider } from '@/shared/layout';
@@ -42,6 +43,7 @@ function ShellFrame() {
         <RightPanel overlay={overlay} />
       </div>
       <StatusBar />
+      <ArtifactViewerHost />
     </div>
   );
 }
