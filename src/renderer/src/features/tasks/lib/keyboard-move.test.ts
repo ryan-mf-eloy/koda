@@ -17,8 +17,8 @@ const ids = (tasks: Task[], status: TaskStatus) =>
 describe('keyboardMove', () => {
   it('sends a card to the end of the next column', () => {
     const move = keyboardMove(board, columns, 'a', 'ArrowRight')!;
-    expect(move).toEqual({ status: 'in-progress', beforeId: null, position: 2, total: 2 });
-    expect(ids(moveTask(board, 'a', move.status, move.beforeId), 'in-progress')).toEqual([
+    expect(move).toEqual({ stateId: 'in-progress', beforeId: null, position: 2, total: 2 });
+    expect(ids(moveTask(board, 'a', move.stateId, move.beforeId), 'in-progress')).toEqual([
       'd',
       'a',
     ]);
@@ -31,7 +31,7 @@ describe('keyboardMove', () => {
 
   it('reorders within a column', () => {
     const down = keyboardMove(board, columns, 'a', 'ArrowDown')!;
-    expect(ids(moveTask(board, 'a', down.status, down.beforeId), 'planned')).toEqual([
+    expect(ids(moveTask(board, 'a', down.stateId, down.beforeId), 'planned')).toEqual([
       'b',
       'a',
       'c',
@@ -39,14 +39,14 @@ describe('keyboardMove', () => {
     expect(down.position).toBe(2);
 
     const toEnd = keyboardMove(board, columns, 'b', 'ArrowDown')!;
-    expect(ids(moveTask(board, 'b', toEnd.status, toEnd.beforeId), 'planned')).toEqual([
+    expect(ids(moveTask(board, 'b', toEnd.stateId, toEnd.beforeId), 'planned')).toEqual([
       'a',
       'c',
       'b',
     ]);
 
     const up = keyboardMove(board, columns, 'c', 'ArrowUp')!;
-    expect(ids(moveTask(board, 'c', up.status, up.beforeId), 'planned')).toEqual(['a', 'c', 'b']);
+    expect(ids(moveTask(board, 'c', up.stateId, up.beforeId), 'planned')).toEqual(['a', 'c', 'b']);
     expect(up.position).toBe(2);
   });
 

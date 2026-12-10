@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import type { TaskStatus } from '@/domain';
 import {
   emptyFilters,
   toggleFilter,
@@ -18,8 +17,8 @@ interface TasksViewState {
   showClosed: boolean;
   collapsedGroups: string[];
   newTaskOpen: boolean;
-  /** Column the new task starts in (set by a column's `+`). */
-  newTaskStatus: TaskStatus;
+  /** State (column) the new task starts in, set by a column's `+`. */
+  newTaskStateId: string;
   setView: (view: TasksView) => void;
   setQuery: (query: string) => void;
   toggle: <K extends FilterKey>(key: K, value: TaskFilters[K][number]) => void;
@@ -27,7 +26,7 @@ interface TasksViewState {
   setGroupBy: (groupBy: GroupBy) => void;
   setShowClosed: (show: boolean) => void;
   toggleGroup: (id: string) => void;
-  setNewTaskOpen: (open: boolean, status?: TaskStatus) => void;
+  setNewTaskOpen: (open: boolean, stateId?: string) => void;
 }
 
 /** How the user is looking at the tasks (not the tasks themselves). */
@@ -39,7 +38,7 @@ export const useTasksView = create<TasksViewState>()((set) => ({
   showClosed: false,
   collapsedGroups: [],
   newTaskOpen: false,
-  newTaskStatus: 'planned',
+  newTaskStateId: 'planned',
   setView: (view) => set({ view }),
   setQuery: (query) => set({ query }),
   toggle: (key, value) => set((state) => ({ filters: toggleFilter(state.filters, key, value) })),
@@ -52,9 +51,9 @@ export const useTasksView = create<TasksViewState>()((set) => ({
         ? state.collapsedGroups.filter((group) => group !== id)
         : [...state.collapsedGroups, id],
     })),
-  setNewTaskOpen: (newTaskOpen, status) =>
+  setNewTaskOpen: (newTaskOpen, stateId) =>
     set((state) => ({
       newTaskOpen,
-      newTaskStatus: status ?? (newTaskOpen ? 'planned' : state.newTaskStatus),
+      newTaskStateId: stateId ?? (newTaskOpen ? 'planned' : state.newTaskStateId),
     })),
 }));

@@ -82,12 +82,39 @@ export interface KnowledgeItem {
   addedAt: ISODate;
 }
 
+/** Reference material or a script that ships with a skill. */
+export interface SkillFile {
+  name: string;
+  sizeBytes: number;
+}
+
+/** `global`: in the workspace library, available to every agent. `agent`: one agent only. */
+export type SkillScope = 'global' | 'agent';
+
+/** `built-in` skills ship with Koda and are read-only; `custom` ones are written by the team. */
+export type SkillSource = 'built-in' | 'custom';
+
+/**
+ * A reusable capability an agent loads when its description matches the work at hand:
+ * a trigger description, markdown instructions and optional files and tools.
+ */
 export interface Skill {
   id: ID;
+  /** Slug, unique among the skills one agent can see (e.g. `release-notes`). */
   name: string;
+  title: string;
+  /** When to use it, in one or two sentences. The agent reads this to decide. */
   description: string;
-  enabled: boolean;
-  source: 'built-in' | 'library' | 'agent';
+  /** Markdown body the agent follows once the skill is loaded. */
+  instructions: string;
+  files: SkillFile[];
+  /** Integration ids the skill needs (`github`, `slack`…). */
+  tools: ID[];
+  scope: SkillScope;
+  /** Owner when `scope` is `agent`. */
+  agentId?: ID;
+  source: SkillSource;
+  updatedAt: ISODate;
 }
 
 export type RoutineTrigger =
@@ -251,7 +278,10 @@ export interface Agent {
   memory: MemoryEntry[];
   knowledge: KnowledgeItem[];
   tools: AgentToolGrant[];
+  /** This agent's own skills (`scope: 'agent'`). Library skills come from `services.skills`. */
   skills: Skill[];
+  /** Library skills (global or built-in) this agent has switched off. */
+  disabledSkills: ID[];
   routines: Routine[];
   artifacts: Artifact[];
   storage: AgentStorage;
@@ -282,5 +312,6 @@ export interface AgentTemplate {
   description: string;
   category: 'engineering' | 'research' | 'product' | 'design' | 'operations' | 'personal';
   mascot: MascotSpec;
+  /** Skill names: library skills stay on; unknown names become the new agent's own skills. */
   skills: string[];
 }

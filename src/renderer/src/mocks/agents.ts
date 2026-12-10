@@ -10,9 +10,9 @@ import type {
   MascotSpec,
   MemoryEntry,
   Routine,
-  Skill,
   StorageBreakdown,
 } from '@/domain';
+import { skillsOf } from './skills';
 import { ago, fromNow, DAY, HOUR } from './time';
 
 const mascot = (
@@ -77,15 +77,6 @@ const memory = (
   updatedAt: ago(minutesAgo),
   pinned,
 });
-
-const skill = (
-  id: string,
-  n: number,
-  name: string,
-  description: string,
-  source: Skill['source'],
-  enabled = true,
-): Skill => ({ id: `${id}-s${n}`, name, description, source, enabled });
 
 const coarseKind: Record<ArtifactType, Artifact['kind']> = {
   sheet: 'sheet',
@@ -197,7 +188,8 @@ function agent(seed: AgentSeed): Agent {
       { integrationId: 'github', access: 'read', requiresApproval: true },
       { integrationId: 'slack', access: 'read', requiresApproval: false },
     ],
-    skills: [],
+    skills: skillsOf(id),
+    disabledSkills: [],
     routines: [],
     artifacts: [],
     storage: storage(id, 5, { artifacts: 0, memory: 2_000_000, knowledge: 0, cache: 0 }),
@@ -343,37 +335,7 @@ const nova = agent({
     { integrationId: 'notion', access: 'read', requiresApproval: false },
     { integrationId: 'gmail', access: 'off', requiresApproval: true },
   ],
-  skills: [
-    skill(
-      'nova',
-      1,
-      'plan-and-delegate',
-      'Splits a request into tasks and assigns each to the best agent.',
-      'built-in',
-    ),
-    skill(
-      'nova',
-      2,
-      'status-update',
-      'Writes a five-line update: done, doing, blocked, next.',
-      'library',
-    ),
-    skill(
-      'nova',
-      3,
-      'release-notes',
-      'Drafts release notes from merged pull requests.',
-      'library',
-      false,
-    ),
-    skill(
-      'nova',
-      4,
-      'launch-checklist',
-      'Walks the Acme launch checklist and flags missing owners.',
-      'agent',
-    ),
-  ],
+  disabledSkills: [],
   routines: [
     digestRoutine('nova'),
     {
@@ -636,32 +598,7 @@ const rune = agent({
     { integrationId: 'vercel', access: 'read', requiresApproval: true },
     { integrationId: 'slack', access: 'off', requiresApproval: true },
   ],
-  skills: [
-    skill('rune', 1, 'write-tests', 'Adds focused tests next to the code it changes.', 'built-in'),
-    skill(
-      'rune',
-      2,
-      'open-pull-request',
-      'Opens a PR with a summary, risks and a test plan.',
-      'built-in',
-    ),
-    skill(
-      'rune',
-      3,
-      'refactor-safely',
-      'Refactors behind passing tests, one step at a time.',
-      'library',
-    ),
-    skill('rune', 4, 'acme-deploy', 'Runs the Acme staging deploy checklist.', 'agent'),
-    skill(
-      'rune',
-      5,
-      'perf-profile',
-      'Profiles a page and lists the three slowest things.',
-      'library',
-      false,
-    ),
-  ],
+  disabledSkills: ['sk-competitor-brief', 'sk-design-critique'],
   routines: [
     {
       id: 'rune-r1',
@@ -825,23 +762,7 @@ const echo = agent({
     { integrationId: 'slack', access: 'read', requiresApproval: false },
     { integrationId: 'github', access: 'off', requiresApproval: true },
   ],
-  skills: [
-    skill('echo', 1, 'web-research', 'Searches the web and cites every claim.', 'built-in'),
-    skill(
-      'echo',
-      2,
-      'compare-table',
-      'Builds a comparison table with sources per cell.',
-      'library',
-    ),
-    skill(
-      'echo',
-      3,
-      'summarize-pdf',
-      'Reads a long PDF and returns the five things that matter.',
-      'built-in',
-    ),
-  ],
+  disabledSkills: ['sk-code-review-checklist', 'sk-pr-description', 'sk-incident-update'],
   routines: [
     {
       id: 'echo-r1',
@@ -970,30 +891,7 @@ const juno = agent({
     { integrationId: 'github', access: 'write', requiresApproval: true },
     { integrationId: 'slack', access: 'read', requiresApproval: false },
   ],
-  skills: [
-    skill(
-      'juno',
-      1,
-      'code-review',
-      'Reviews a diff for correctness bugs and risky changes.',
-      'built-in',
-    ),
-    skill(
-      'juno',
-      2,
-      'security-review',
-      'Looks for injection, secrets and auth mistakes.',
-      'library',
-    ),
-    skill(
-      'juno',
-      3,
-      'explain-diff',
-      'Explains a large diff file by file in plain words.',
-      'agent',
-      false,
-    ),
-  ],
+  disabledSkills: ['sk-competitor-brief', 'sk-design-critique', 'sk-weekly-summary'],
   routines: [
     {
       id: 'juno-r1',
@@ -1134,29 +1032,7 @@ const pixel = agent({
     { integrationId: 'notion', access: 'read', requiresApproval: false },
     { integrationId: 'slack', access: 'read', requiresApproval: false },
   ],
-  skills: [
-    skill(
-      'pixel',
-      1,
-      'design-critique',
-      'Reviews a screen for hierarchy, spacing and contrast.',
-      'built-in',
-    ),
-    skill(
-      'pixel',
-      2,
-      'ux-copy',
-      'Rewrites UI text to be short, clear and in sentence case.',
-      'library',
-    ),
-    skill(
-      'pixel',
-      3,
-      'make-mockup',
-      'Produces a quick mockup of an alternative layout.',
-      'built-in',
-    ),
-  ],
+  disabledSkills: ['sk-code-review-checklist', 'sk-pr-description', 'sk-incident-update', 'sk-bug-triage'],
   routines: [],
   artifacts: [
     artifact('pixel', 1, {
@@ -1257,10 +1133,7 @@ const sage = agent({
     ),
   ],
   tools: [{ integrationId: 'github', access: 'read', requiresApproval: true }],
-  skills: [
-    skill('sage', 1, 'release-notes', 'Drafts release notes from merged pull requests.', 'library'),
-    skill('sage', 2, 'docs-lint', 'Finds broken links and outdated commands in docs.', 'agent'),
-  ],
+  disabledSkills: ['sk-design-critique', 'sk-incident-update'],
   routines: [
     {
       id: 'sage-r1',
@@ -1377,16 +1250,7 @@ const bolt = agent({
     { integrationId: 'sentry', access: 'read', requiresApproval: false },
     { integrationId: 'slack', access: 'write', requiresApproval: false },
   ],
-  skills: [
-    skill('bolt', 1, 'read-logs', 'Finds the first real error in a long CI log.', 'built-in'),
-    skill(
-      'bolt',
-      2,
-      'retry-flaky',
-      'Retries a job once when the failure matches a known flake.',
-      'agent',
-    ),
-  ],
+  disabledSkills: ['sk-competitor-brief', 'sk-design-critique', 'sk-weekly-summary', 'sk-summarize-document'],
   routines: [
     {
       id: 'bolt-r1',
