@@ -113,14 +113,14 @@ export function ChatView({
   return (
     <ChatContext value={value}>
       <MentionsContext value={mentions}>
-      <div className="flex h-full min-h-0 flex-col bg-canvas">
-        <ChatHeader />
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          {empty ? <EmptyConversation /> : <Transcript />}
+        <div className="flex h-full min-h-0 flex-col bg-canvas">
+          <ChatHeader />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {empty ? <EmptyConversation /> : <Transcript />}
+          </div>
+          <ComposerDock />
+          <ChatRightPanel />
         </div>
-        <ComposerDock />
-        <ChatRightPanel />
-      </div>
       </MentionsContext>
     </ChatContext>
   );

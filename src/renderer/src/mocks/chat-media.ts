@@ -155,7 +155,9 @@ export function screenshot({ hue, device, content }: ScreenshotOptions): string 
       const x = phone ? pad : pad + i * (cardW + gap);
       const y = phone ? top + i * (cardH + gap) : top;
       const featured = i === 1;
-      body += `<rect x="${x}" y="${y}" width="${cardW}" height="${cardH}" rx="16" fill="white" stroke="${featured ? p.mid : line}" stroke-width="${featured ? 3 : 1.5}"/><rect x="${x + 24}" y="${y + 28}" width="${cardW * 0.35}" height="14" rx="7" fill="${muted}"/><rect x="${x + 24}" y="${y + 60}" width="${cardW * 0.4}" height="${phone ? 30 : 44}" rx="8" fill="${ink}"/>${[0, 1, 2]
+      body += `<rect x="${x}" y="${y}" width="${cardW}" height="${cardH}" rx="16" fill="white" stroke="${featured ? p.mid : line}" stroke-width="${featured ? 3 : 1.5}"/><rect x="${x + 24}" y="${y + 28}" width="${cardW * 0.35}" height="14" rx="7" fill="${muted}"/><rect x="${x + 24}" y="${y + 60}" width="${cardW * 0.4}" height="${phone ? 30 : 44}" rx="8" fill="${ink}"/>${[
+        0, 1, 2,
+      ]
         .map(
           (r) =>
             `<rect x="${x + 24}" y="${y + (phone ? 108 : 140) + r * 26}" width="${cardW * (0.7 - r * 0.12)}" height="10" rx="5" fill="${line}"/>`,

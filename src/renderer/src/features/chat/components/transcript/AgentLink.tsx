@@ -20,7 +20,13 @@ export interface AgentLinkProps {
  * An agent's name or avatar that opens the agent's direct chat (or its page when it has none).
  * Plain content inside the agent's own chat.
  */
-export function AgentLink({ agentId, name, children, variant = 'name', className }: AgentLinkProps) {
+export function AgentLink({
+  agentId,
+  name,
+  children,
+  variant = 'name',
+  className,
+}: AgentLinkProps) {
   const { t } = useTranslation('chat');
   const { agentHref } = useChat();
   const href = agentHref(agentId);
@@ -45,10 +51,7 @@ export function AgentLink({ agentId, name, children, variant = 'name', className
     <Link
       to={href}
       aria-label={t(href.startsWith('/chat/') ? 'agent.openChat' : 'agent.openPage', { name })}
-      className={cn(
-        'rounded-xs decoration-fg-muted underline-offset-2 hover:underline',
-        className,
-      )}
+      className={cn('rounded-xs decoration-fg-muted underline-offset-2 hover:underline', className)}
     >
       {children}
     </Link>

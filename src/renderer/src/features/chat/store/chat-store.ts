@@ -225,7 +225,9 @@ export const useChatStore = create<ChatState>()((set, get) => {
       replyToId: outgoing.replyToId,
     };
     const joined = get().chats[id]?.joined ?? [];
-    const fresh = [...new Set(outgoing.bringIn ?? [])].filter((agentId) => !joined.includes(agentId));
+    const fresh = [...new Set(outgoing.bringIn ?? [])].filter(
+      (agentId) => !joined.includes(agentId),
+    );
     const notices: Message[] = fresh.map((agentId) => ({
       id: uid('notice'),
       conversationId: id,

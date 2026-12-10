@@ -90,11 +90,7 @@ export function MessageAttachments({ message }: MessageAttachmentsProps) {
       {files.length ? (
         <div className="flex flex-wrap justify-end gap-1.5">
           {files.map((file) => (
-            <AttachmentChip
-              key={file.id}
-              attachment={file.attachment}
-              onOpen={openFile(file)}
-            />
+            <AttachmentChip key={file.id} attachment={file.attachment} onOpen={openFile(file)} />
           ))}
         </div>
       ) : null}

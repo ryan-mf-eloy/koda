@@ -4,6 +4,7 @@ import { useChat } from '../chat-context';
 import { ConversationContextPanel } from '../context/ConversationContextPanel';
 import { ChannelPanel } from './ChannelPanel';
 import { SessionPanel } from './SessionPanel';
+import { SharedFiles } from './SharedFiles';
 
 /** Contextual side panel: the agent's Home for a dm, members + files for a channel, changes for a session. */
 export function ChatRightPanel() {
@@ -16,6 +17,7 @@ export function ChatRightPanel() {
           contextUsage={
             <ConversationContextPanel heading={false} variant="summary" className="px-2" />
           }
+          sharedFiles={<SharedFiles hideWhenEmpty />}
         />
       ) : null}
       {conversation.kind === 'channel' ? <ChannelPanel /> : null}

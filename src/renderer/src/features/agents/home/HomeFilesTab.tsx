@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Agent } from '@/domain';
 import { Timestamp, toast } from '@/design-system/primitives';
@@ -16,9 +16,11 @@ import { PanelSection } from './PanelSection';
 
 export interface HomeFilesTabProps {
   agent: Agent;
+  /** Rendered above the agent's own files (e.g. what was shared in the open conversation). */
+  sharedFiles?: ReactNode;
 }
 
-export function HomeFilesTab({ agent }: HomeFilesTabProps) {
+export function HomeFilesTab({ agent, sharedFiles }: HomeFilesTabProps) {
   const { t } = useTranslation('agents');
   const format = useFormatLabel();
   const save = useAgentsStore((state) => state.save);
@@ -31,6 +33,7 @@ export function HomeFilesTab({ agent }: HomeFilesTabProps) {
   });
   return (
     <div className="flex flex-col gap-5">
+      {sharedFiles}
       <PanelSection
         title={t('home.artifacts')}
         count={agent.artifacts.length}

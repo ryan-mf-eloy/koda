@@ -1,25 +1,11 @@
 import { hues } from '@/design-system/tokens';
 
 export type FileKind =
-  | 'pdf'
-  | 'image'
-  | 'audio'
-  | 'video'
-  | 'archive'
-  | 'sheet'
-  | 'slides'
-  | 'code'
-  | 'doc'
-  | 'other';
+  'pdf' | 'image' | 'audio' | 'video' | 'archive' | 'sheet' | 'slides' | 'code' | 'doc' | 'other';
 
 /** Office and Workspace formats drawn with their product logo. */
 export type FileBrand =
-  | 'excel'
-  | 'word'
-  | 'powerpoint'
-  | 'google-sheets'
-  | 'google-docs'
-  | 'google-slides';
+  'excel' | 'word' | 'powerpoint' | 'google-sheets' | 'google-docs' | 'google-slides';
 
 const extensionOf = (name: string) => {
   const dot = name.lastIndexOf('.');

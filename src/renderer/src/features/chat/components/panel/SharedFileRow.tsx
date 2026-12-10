@@ -41,7 +41,9 @@ export function SharedFileRow({ file, onOpen, hint }: SharedFileRowProps) {
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm text-fg">
-          <span aria-hidden>{file.kind === 'link' ? file.name : middleTruncate(file.name, 34)}</span>
+          <span aria-hidden>
+            {file.kind === 'link' ? file.name : middleTruncate(file.name, 34)}
+          </span>
           <span className="sr-only">{file.name}</span>
         </span>
         <span className="truncate text-xs text-fg-muted tabular">
