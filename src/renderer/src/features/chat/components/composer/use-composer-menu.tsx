@@ -68,7 +68,7 @@ export function useComposerMenu(text: string, caret: number) {
       const member = memberIds.has(agent.id);
       entries.push({
         id: `agent-${agent.id}`,
-        value: agent.name.toLowerCase(),
+        value: agent.name,
         label: agent.name,
         description: roleLabel(agent.role),
         keywords: `${agent.role} ${agent.description}`,

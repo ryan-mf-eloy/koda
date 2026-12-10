@@ -59,7 +59,7 @@ that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkfl
   review requested · changes requested · PR approved (ready to merge) · checks fail · PR merged ·
   PR closed without merging.
 - Each row: trigger name + one-line explanation; on the right a Select of states with glyphs,
-  first option "Do nothing".
+  first option "Do nothing" with a neutral dash glyph, so every row starts at the same left edge.
 
 ## Acceptance
 

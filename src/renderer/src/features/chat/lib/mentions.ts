@@ -123,3 +123,12 @@ export function deleteMention(
   if (!range) return null;
   return { text: text.slice(0, range.start) + text.slice(range.end), caret: range.start };
 }
+
+/** Rewrites recognised mentions with the agent's own casing (`@nova` → `@Nova`); same length. */
+export function canonicalMentions(text: string, targets: MentionTarget[]): string {
+  let out = text;
+  for (const range of mentionRanges(text, targets)) {
+    out = out.slice(0, range.start + 1) + range.target.name + out.slice(range.end);
+  }
+  return out;
+}

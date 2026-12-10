@@ -1,4 +1,5 @@
 import {
+  canonicalMentions,
   deleteMention,
   linkMentions,
   mentionedAgents,
@@ -62,5 +63,11 @@ describe('mentions', () => {
     expect(deleteMention('hi @nova ok', 3, 'Delete', agents)).toEqual({ text: 'hi  ok', caret: 3 });
     expect(deleteMention('hi @nova ok', 7, 'Backspace', agents)).toBeNull();
     expect(deleteMention('hi @novx', 8, 'Backspace', agents)).toBeNull();
+  });
+
+  it('gives mentions the agent casing', () => {
+    expect(canonicalMentions('hey @nova and @RUNE, me@nova.dev', agents)).toBe(
+      'hey @Nova and @Rune, me@nova.dev',
+    );
   });
 });

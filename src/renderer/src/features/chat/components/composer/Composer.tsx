@@ -14,6 +14,7 @@ import { cn } from '@/shared/lib/cn';
 import { platform } from '@/shared/lib/platform';
 import { usePreferences } from '@/shared/preferences';
 import {
+  canonicalMentions,
   deleteMention,
   mentionedAgents,
   splitMentions,
@@ -212,7 +213,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
               aria-activedescendant={menu.open ? `${menuId}-${menu.activeIndex}` : undefined}
               aria-autocomplete="list"
               onChange={(event) => {
-                store().setDraft(id, event.target.value);
+                store().setDraft(id, canonicalMentions(event.target.value, agents));
                 setCaret(event.target.selectionStart);
               }}
               onSelect={(event) => setCaret(event.currentTarget.selectionStart)}

@@ -112,7 +112,7 @@ comment that mentions agents shows a toast ("Nova was notified").
 
 ## New task dialog
 
-Title, description (with mentions), assignee (with "Let Nova decide"), priority, status (state
+Title, description (with mentions), assignee (with "Let Nova decide", shown with Nova's avatar — no sparkle/AI mark), priority, status (state
 picker; starts in the column whose `+` opened it, closed states fall back to Planned) and labels
 (label picker); "Create" and "Create and start" (starts in progress).
 

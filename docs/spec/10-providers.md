@@ -40,12 +40,13 @@ pricing, context, capabilities, "Used by" agents, "Set as default for…".
 ### Defaults
 
 Settings-group card with one row per role: **Chat**, **Coding**, **Fast tasks**, **Titles &
-summaries** — label, one-line explanation, and a model combobox showing `ModelIcon`. Below:
-"Behaviour" group with the fallback model (picker + switch) and default reasoning effort
-(segmented).
+summaries** — label, one-line explanation, and a `ModelSelect` (models grouped by provider with
+logos; each option shows model icon, name, tier, context window and price). Below: "Behaviour"
+group with the fallback model (`ModelSelect` + switch) and the default reasoning effort
+(`EffortSlider`, Faster ↔ Smarter).
 
-Model selectors everywhere list every model; unavailable ones are disabled and say why in the
-secondary text ("Turned off", "Provider not connected", "Provider has an error").
+Model selectors offer connected providers' enabled models; the current model stays visible even
+when its provider is offline.
 
 ## Add provider dialog
 

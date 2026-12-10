@@ -140,8 +140,8 @@
     "modelEmpty": "Nenhum modelo encontrado",
     "modelInheritHint": "Usa o modelo definido no agente",
     "modelPick": "Escolha um modelo",
-    "modelContext": "Contexto de {{tokens}}",
-    "modelPrice": "{{input}} / {{output}} por 1M",
+    "modelContext": "Contexto {{tokens}}",
+    "modelPrice": "{{input}}/{{output}} por 1M",
     "modelOffline": "Não conectado",
     "modelInheritNamed": "{{agent}} usa {{model}}",
     "tier": {

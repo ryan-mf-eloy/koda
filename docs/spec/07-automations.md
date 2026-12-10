@@ -25,9 +25,23 @@ Two columns.
    - Event: integration select + event select + optional filter.
    - Webhook: generated URL with copy, secret reveal.
 2. **Who** — agent picker (cards with avatar).
-3. **What** — prompt textarea with variables menu (`{{date}}`, `{{event.title}}`…).
+3. **What** — instructions with tokens. Plain-text syntax: `@Nova` mentions an agent (by name),
+   `@skill:release-notes` asks the agent to load a skill (by slug), `{{date}}` is a variable
+   (parsing in `lib/prompt-tokens.ts`). Typing `@` opens a list with two groups — **Agents**
+   (avatar, name, role) and **Skills** (icon, slug, title; the library skills the chosen agent has
+   on plus its own) — filtered as you type; after `@skill:` only skills. ↑/↓ move, Enter or Tab
+   insert, Esc closes (the dialog stays open). Under the text three quiet buttons: **Insert
+   variable** (menu), **Mention agent** and **Add skill** (insert `@` / `@skill:` and open the
+   list). Tokens are drawn in place: a mention shows the agent's tiny mascot over the `@` and the
+   name in the link colour, a skill its icon, a variable a quiet chip. The field stays a native
+   textarea (caret, selection, undo, label) with the highlight drawn behind its transparent text.
 4. **Where** — destination: a conversation, the Inbox, or nowhere (silent).
-5. Advanced (collapsed): model override, max run time, "Skip if nothing changed".
+5. Advanced (collapsed): model override (the rich `ModelSelect`; first option **Agent's model**,
+   which names the agent's current model), max run time, "Skip if nothing changed".
+
+**Right panel** (detail page): the saved **Instructions** with the same tokens in read-only form
+(mascot + name, skill icon + slug), then **Runs with**: the model (override or the agent's) and
+the agent's effort as an `EffortPill`; then this week's totals and recent failures.
 
 **Right — runs**: summary chips (success rate, avg duration, avg cost), then the run history list:
 status glyph, started (relative), duration, tokens, cost, one-line summary; expanding a run shows
