@@ -18,7 +18,7 @@ for (const theme of themes) {
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(350);
       await page.screenshot({
-        path: `e2e/__screenshots__/${theme}/${route.name}.png`,
+        path: `e2e/__screenshots__/${lang === 'en' ? theme : `${theme}-${lang}`}/${route.name}.png`,
         fullPage: route.name === 'design-system',
       });
     });
