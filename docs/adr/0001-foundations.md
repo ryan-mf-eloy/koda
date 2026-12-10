@@ -10,7 +10,7 @@ Date: 2026-12-10 · Status: accepted
    e2e and screenshots need no desktop runtime.
 3. **CSS-variable tokens exposed through Tailwind v4 `@theme`.** Tailwind's default palette, type
    scale and radii are reset, so off-system values fail to compile into a class instead of slipping in.
-4. **Feature slices with lint-enforced boundaries.** Parallel contributors (human or AI) work in
+4. **Feature slices with lint-enforced boundaries.** Parallel contributors work in
    disjoint folders; cross-feature use goes through a public `index.ts`.
 5. **`services/` as the seam.** UI is built against an async interface served by mocks, so the logic
    phase replaces one module instead of rewriting screens.
