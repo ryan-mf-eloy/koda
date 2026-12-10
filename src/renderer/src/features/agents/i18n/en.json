@@ -392,7 +392,8 @@
     "addLink": "Add link",
     "status": {
       "indexed": "Ready",
-      "failed": "Failed"
+      "failed": "Failed",
+      "indexingNamed": "Indexing {{name}}"
     },
     "removeNamed": "Remove {{name}}",
     "emptyTitle": "No knowledge yet",
