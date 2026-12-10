@@ -11,7 +11,7 @@ import {
   Stepper,
 } from '@/design-system/primitives';
 import { randomMascot } from '@/design-system/mascots';
-import { services, useResource } from '@/services';
+import { useTemplates } from '../store/use-templates';
 import { usePageTab } from '@/shared/layout';
 import {
   applyTemplate,
@@ -32,7 +32,7 @@ export function CreateAgentPage() {
   const { t } = useTranslation('agents');
   usePageTab({ title: t('create.title'), icon: <Sparkles strokeWidth={1.75} /> });
   const [params] = useSearchParams();
-  const templates = useResource(() => services.agents.templates(), []);
+  const templates = useTemplates();
   const agents = useAgentList();
   const navigate = useNavigate();
 

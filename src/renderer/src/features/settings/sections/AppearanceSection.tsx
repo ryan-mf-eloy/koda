@@ -1,23 +1,19 @@
 import { useTranslation } from 'react-i18next';
 import type { Density } from '@/domain';
 import { SegmentedControl, Slider } from '@/design-system/primitives';
-import { usePreferences } from '@/shared/preferences';
+import { fontSizeRange, usePreferences, type ChatWidth } from '@/shared/preferences';
 import { StatusBarPreview } from '../appearance/StatusBarPreview';
 import { ThemeCards } from '../appearance/ThemeCards';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
-import { useSettingsStore, type SettingsValues } from '../lib/settings-store';
 import { useSave } from '../lib/use-save';
-
-type ChatWidth = SettingsValues['chatWidth'];
 
 export function AppearanceSection() {
   const { t } = useTranslation('settings');
   const save = useSave();
   const prefs = usePreferences();
-  const fontSize = useSettingsStore((s) => s.fontSize);
-  const chatWidth = useSettingsStore((s) => s.chatWidth);
+  const { fontSize, chatWidth } = prefs;
 
   return (
     <>
@@ -41,11 +37,11 @@ export function AppearanceSection() {
           <div className="flex w-52 items-center gap-3">
             <span className="text-2xs text-fg-muted">A</span>
             <Slider
-              min={12}
-              max={15}
+              min={fontSizeRange.min}
+              max={fontSizeRange.max}
               step={1}
               value={fontSize}
-              onValueChange={(value) => save.settings('fontSize', { fontSize: value })}
+              onValueChange={(value) => save.preferences('fontSize', { fontSize: value })}
               aria-label={t('rows.fontSize.label')}
               getValueText={(value) => t('options.px', { value })}
               className="flex-1"
@@ -59,7 +55,7 @@ export function AppearanceSection() {
         <SettingRow id="chatWidth">
           <SegmentedControl<ChatWidth>
             value={chatWidth}
-            onValueChange={(value) => save.settings('chatWidth', { chatWidth: value })}
+            onValueChange={(value) => save.preferences('chatWidth', { chatWidth: value })}
             options={(['narrow', 'comfortable', 'wide'] as const).map((value) => ({
               value,
               label: t(`options.chatWidth.${value}`),

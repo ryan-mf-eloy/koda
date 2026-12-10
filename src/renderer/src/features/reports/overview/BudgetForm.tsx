@@ -45,7 +45,7 @@ export function BudgetForm({ current, projected, onDone }: BudgetFormProps) {
           inputMode="decimal"
           value={value}
           onChange={(event) => setValue(event.target.value.replace(/[^\d.]/g, ''))}
-          leading={<span className="text-fg-muted">$</span>}
+          leading={<span className="text-fg-muted">{f.currency}</span>}
           trailing={<span className="text-xs text-fg-muted">{t('budget.dialog.perMonth')}</span>}
           autoFocus
         />

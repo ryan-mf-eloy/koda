@@ -35,11 +35,12 @@ export function ProvidersPage() {
       <PageHeader
         title={t('title')}
         icon={<Cpu strokeWidth={1.75} />}
-        description={t('description')}
+        // Long enough to squeeze the title in a narrow window; only shown when there is room.
+        description={<span className="hidden xl:inline">{t('description')}</span>}
         actions={
           <Button
             size="sm"
-            variant="secondary"
+            variant="primary"
             icon={<Plus strokeWidth={1.75} />}
             onClick={() => setAddOpen(true)}
           >

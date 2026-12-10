@@ -31,12 +31,16 @@
   },
   "connectedStrip_one": "Connected · {{count}}",
   "connectedStrip_other": "Connected · {{count}}",
+  "connectedStrip_zero": "Connected · {{count}}",
   "catalogHeading_one": "Catalog · {{count}}",
   "catalogHeading_other": "Catalog · {{count}}",
+  "catalogHeading_zero": "Catalog · {{count}}",
   "connectedHeading_one": "{{count}} set up",
   "connectedHeading_other": "{{count}} set up",
+  "connectedHeading_zero": "{{count}} set up",
   "categoryHeading_one": "{{category}} · {{count}}",
   "categoryHeading_other": "{{category}} · {{count}}",
+  "categoryHeading_zero": "{{category}} · {{count}}",
   "noResults": {
     "title": "No integration called “{{query}}”",
     "description": "Ask us to add it, or plug it in yourself through an MCP server.",
@@ -69,6 +73,7 @@
     "agents": "Agents",
     "agentsCount_one": "{{count}} with access",
     "agentsCount_other": "{{count}} with access",
+    "agentsCount_zero": "{{count}} with access",
     "accessFor": "Access for {{name}}",
     "askFirst": "Ask before acting",
     "activity": "Recent activity",
@@ -101,7 +106,8 @@
     "connectedHint": "The key works.",
     "chooseAgents": "Choose which agents can use it",
     "selected_one": "{{count}} selected",
-    "selected_other": "{{count}} selected"
+    "selected_other": "{{count}} selected",
+    "selected_zero": "{{count}} selected"
   },
   "mcp": {
     "summary": "{{running}} of {{total}} servers running",
@@ -155,6 +161,7 @@
     "testing": "Testing…",
     "testOk_one": "Connected · {{ms}} ms · {{count}} tool",
     "testOk_other": "Connected · {{ms}} ms · {{count}} tools",
+    "testOk_zero": "Connected · {{ms}} ms · {{count}} tools",
     "testFailed": "Couldn't connect",
     "add": "Add server"
   },
@@ -164,6 +171,7 @@
     "mcpServers": "MCP servers",
     "running_one": "{{count}} running",
     "running_other": "{{count}} running",
+    "running_zero": "{{count}} running",
     "attention": "Needs attention",
     "tokenExpired": "{{name}} token expired",
     "serverError": "{{name}} can't connect",
@@ -184,5 +192,264 @@
   },
   "railLabels": {
     "project": "Projects"
+  },
+  "catalog": {
+    "github": {
+      "description": "Repositories, pull requests, issues and Actions for acme/web and acme/internal.",
+      "scopes": {
+        "repo_read": {
+          "label": "Read repositories",
+          "description": "Clone, browse files and read commit history."
+        },
+        "pr_write": {
+          "label": "Open pull requests",
+          "description": "Push branches and open or update pull requests."
+        },
+        "issues_write": {
+          "label": "Comment on issues",
+          "description": "Reply to issues and add labels."
+        },
+        "pr_merge": {
+          "label": "Merge pull requests",
+          "description": "Merge into protected branches once checks pass."
+        },
+        "actions_write": {
+          "label": "Re-run workflows",
+          "description": "Retry failed GitHub Actions jobs."
+        }
+      }
+    },
+    "gitlab": {
+      "description": "Merge requests, pipelines and issues on GitLab.com or self-managed.",
+      "scopes": {
+        "read_repository": {
+          "label": "Read repositories",
+          "description": "Browse files and history."
+        },
+        "write_repository": {
+          "label": "Push branches",
+          "description": "Push commits to non-protected branches."
+        },
+        "api": {
+          "label": "Full API access",
+          "description": "Merge requests, pipelines and settings."
+        }
+      }
+    },
+    "linear": {
+      "description": "Create, triage and update issues and cycles in the Acme workspace.",
+      "scopes": {
+        "read": {
+          "label": "Read issues",
+          "description": "Issues, projects, cycles and comments."
+        },
+        "write": {
+          "label": "Create and update issues",
+          "description": "Change status, assignee and labels."
+        },
+        "comments": {
+          "label": "Comment",
+          "description": "Post comments as Koda."
+        },
+        "admin": {
+          "label": "Manage workflows",
+          "description": "Edit teams, states and templates."
+        }
+      }
+    },
+    "jira": {
+      "description": "Sync issues, sprints and transitions from Jira Cloud.",
+      "scopes": {
+        "read_jira-work": {
+          "label": "Read issues",
+          "description": "Issues, sprints and boards."
+        },
+        "write_jira-work": {
+          "label": "Update issues",
+          "description": "Transition issues and add comments."
+        }
+      }
+    },
+    "slack": {
+      "description": "Read channels, post updates and answer mentions in #launch and #eng.",
+      "scopes": {
+        "channels_read": {
+          "label": "Read channels",
+          "description": "Public channels the app is added to."
+        },
+        "chat_write": {
+          "label": "Post messages",
+          "description": "Send messages as Koda."
+        },
+        "reactions_write": {
+          "label": "Add reactions",
+          "description": "React to messages to acknowledge them."
+        },
+        "im_read": {
+          "label": "Read direct messages",
+          "description": "DMs sent to Koda."
+        }
+      }
+    },
+    "discord": {
+      "description": "Answer questions in your community server and route bugs to tasks.",
+      "scopes": {
+        "messages_read": {
+          "label": "Read messages",
+          "description": "Channels the bot can see."
+        },
+        "messages_write": {
+          "label": "Send messages",
+          "description": "Reply in threads and channels."
+        }
+      }
+    },
+    "gmail": {
+      "description": "Triage the inbox, draft replies and send follow-ups after approval.",
+      "scopes": {
+        "gmail_readonly": {
+          "label": "Read email",
+          "description": "Messages and threads in your inbox."
+        },
+        "gmail_compose": {
+          "label": "Draft replies",
+          "description": "Create drafts without sending."
+        },
+        "gmail_send": {
+          "label": "Send email",
+          "description": "Send messages on your behalf."
+        }
+      }
+    },
+    "google-calendar": {
+      "description": "Check availability, schedule meetings and prepare agendas.",
+      "scopes": {
+        "calendar_readonly": {
+          "label": "Read events",
+          "description": "Events and free/busy times."
+        },
+        "calendar_events": {
+          "label": "Create events",
+          "description": "Add and update meetings."
+        }
+      }
+    },
+    "google-drive": {
+      "description": "Search docs and sheets and use them as agent knowledge.",
+      "scopes": {
+        "drive_readonly": {
+          "label": "Read files",
+          "description": "Docs, Sheets and PDFs you can open."
+        },
+        "drive_file": {
+          "label": "Create files",
+          "description": "Save reports and exports to Drive."
+        }
+      }
+    },
+    "notion": {
+      "description": "Read specs and wikis, and keep pages like the launch plan up to date.",
+      "scopes": {
+        "read_content": {
+          "label": "Read pages",
+          "description": "Pages and databases shared with Koda."
+        },
+        "update_content": {
+          "label": "Edit pages",
+          "description": "Update text and database rows."
+        }
+      }
+    },
+    "figma": {
+      "description": "Read frames, comments and variables to critique and implement designs.",
+      "scopes": {
+        "file_read": {
+          "label": "Read files",
+          "description": "Frames, components and variables."
+        },
+        "comments": {
+          "label": "Post comments",
+          "description": "Leave design feedback on frames."
+        }
+      }
+    },
+    "sentry": {
+      "description": "Investigate errors and link stack traces to the code that caused them.",
+      "scopes": {
+        "event_read": {
+          "label": "Read issues and events",
+          "description": "Errors, stack traces and releases."
+        },
+        "event_write": {
+          "label": "Resolve issues",
+          "description": "Mark issues resolved or ignored."
+        }
+      }
+    },
+    "vercel": {
+      "description": "Preview deployments, build logs and environment variables.",
+      "scopes": {
+        "deployments_read": {
+          "label": "Read deployments",
+          "description": "Status, logs and preview URLs."
+        },
+        "deployments_write": {
+          "label": "Promote deployments",
+          "description": "Promote and roll back."
+        }
+      }
+    },
+    "postgres": {
+      "description": "Query a database with a read-only role to answer data questions.",
+      "scopes": {
+        "select": {
+          "label": "Run read queries",
+          "description": "SELECT on the schemas you allow."
+        },
+        "write": {
+          "label": "Write data",
+          "description": "INSERT, UPDATE and DELETE."
+        }
+      }
+    },
+    "stripe": {
+      "description": "Look up customers, invoices and promo codes for pricing work.",
+      "scopes": {
+        "read": {
+          "label": "Read billing data",
+          "description": "Customers, invoices, prices and coupons."
+        },
+        "coupons_write": {
+          "label": "Create promo codes",
+          "description": "Create and expire coupons."
+        }
+      }
+    },
+    "telegram": {
+      "description": "Talk to your agents from your phone through a Telegram bot.",
+      "scopes": {
+        "messages": {
+          "label": "Send and receive messages",
+          "description": "Chats with the bot."
+        },
+        "groups": {
+          "label": "Join groups",
+          "description": "Answer when mentioned in groups."
+        }
+      }
+    },
+    "webhook": {
+      "description": "Trigger automations from any service with a signed HTTPS endpoint.",
+      "scopes": {
+        "receive": {
+          "label": "Receive events",
+          "description": "Accept signed POST requests."
+        },
+        "send": {
+          "label": "Send requests",
+          "description": "Call external URLs from automations."
+        }
+      }
+    }
   }
 }

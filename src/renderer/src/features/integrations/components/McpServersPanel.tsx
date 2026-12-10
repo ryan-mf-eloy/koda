@@ -57,15 +57,8 @@ export function McpServersPanel({ query }: McpServersPanelProps) {
           </p>
           <p className="text-xs text-fg-muted">{t('mcp.intro')}</p>
         </div>
-        <Button
-          variant="secondary"
-          icon={<Plus strokeWidth={1.75} />}
-          onClick={() => setMcpDialogOpen(true)}
-        >
-          {t('addMcp')}
-        </Button>
       </div>
-      <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="@container overflow-x-auto rounded-lg border border-line bg-surface">
         <McpServersTable servers={rows} onViewLog={setLogFor} />
       </div>
       <McpLogDialog server={logFor} onClose={() => setLogFor(null)} />

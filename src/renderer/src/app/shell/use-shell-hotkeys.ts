@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router';
+import { openQuickSearch } from '@/features/search';
 import { useLayout, useTabs } from '@/shared/layout';
 import { useHotkey } from '@/shared/hooks/use-hotkey';
 import { platform } from '@/shared/lib/platform';
@@ -10,7 +11,9 @@ export function useShellHotkeys() {
   const navigate = useNavigate();
   const { back, forward } = useHistoryNav();
 
-  const openSearch = useCallback(() => useLayout.getState().setSearchOpen(true), []);
+  const openSearch = useCallback(() => openQuickSearch(), []);
+  const newChat = useCallback(() => openQuickSearch('new-chat'), []);
+  const newTab = useCallback(() => openQuickSearch('new-tab'), []);
   const toggleSidebar = useCallback(() => useLayout.getState().toggleSidebar(), []);
   const toggleRightPanel = useCallback(() => useLayout.getState().toggleRightPanel(), []);
   const openSettings = useCallback(() => navigate('/settings'), [navigate]);
@@ -35,7 +38,8 @@ export function useShellHotkeys() {
   );
 
   useHotkey('mod+k', openSearch);
-  useHotkey('mod+n', openSearch);
+  useHotkey('mod+n', newChat);
+  useHotkey('mod+t', newTab);
   useHotkey('mod+b', toggleSidebar);
   useHotkey('mod+.', toggleRightPanel);
   useHotkey('mod+,', openSettings);

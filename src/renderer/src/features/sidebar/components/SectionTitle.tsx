@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IconButton, Menu } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { commitDrop } from '../hooks/use-drop';
+import { useSectionName } from '../hooks/use-section-name';
 import { inLowerHalf, useSidebarDrag } from '../lib/drag-store';
 import { acceptsKey, type SidebarSectionState } from '../lib/sidebar-model';
 import { useSidebarStore } from '../lib/sidebar-store';
@@ -22,6 +23,7 @@ export interface SectionTitleProps {
 /** Section header: name, chevron and actions on hover, drag to reorder, drop rows at the end. */
 export function SectionTitle({ section, position, hasUnread, onAdd }: SectionTitleProps) {
   const { t } = useTranslation('sidebar');
+  const name = useSectionName(section);
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const { toggleSection, renameSection } = useSidebarStore.getState();
@@ -70,7 +72,7 @@ export function SectionTitle({ section, position, hasUnread, onAdd }: SectionTit
       {lineAt === position ? <DropLine edge="top" className="-top-1.5" /> : null}
       {renaming ? (
         <InlineNameInput
-          initial={section.name}
+          initial={name}
           label={t('section.newName')}
           onCommit={(name) => {
             renameSection(section.id, name);
@@ -82,12 +84,12 @@ export function SectionTitle({ section, position, hasUnread, onAdd }: SectionTit
         <button
           type="button"
           aria-expanded={!section.collapsed}
-          aria-label={t('section.toggle', { name: section.name })}
+          aria-label={t('section.toggle', { name })}
           onClick={() => toggleSection(section.id)}
           onDoubleClick={() => section.kind === 'custom' && setRenaming(true)}
           className="flex h-6 min-w-0 flex-1 items-center gap-1 rounded-sm text-left text-2xs font-medium text-fg-muted outline-none hover:text-fg-secondary focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="truncate">{section.name}</span>
+          <span className="truncate">{name}</span>
           <ChevronRight
             strokeWidth={2}
             aria-hidden
@@ -114,14 +116,14 @@ export function SectionTitle({ section, position, hasUnread, onAdd }: SectionTit
           renaming && 'hidden',
         )}
       >
-        <IconButton size="sm" label={t('section.add', { name: section.name })} onClick={onAdd}>
+        <IconButton size="sm" label={t('section.add', { name })} onClick={onAdd}>
           <Plus strokeWidth={1.75} />
         </IconButton>
         <Menu
           align="end"
           onOpenChange={setMenuOpen}
           trigger={
-            <IconButton size="sm" label={t('section.actions', { name: section.name })}>
+            <IconButton size="sm" label={t('section.actions', { name })}>
               <MoreHorizontal strokeWidth={1.75} />
             </IconButton>
           }

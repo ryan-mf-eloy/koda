@@ -45,7 +45,12 @@
     "new": "Nova seção",
     "newName": "Nome da seção",
     "defaultName": "Nova seção",
-    "dragHandle": "Arraste para reordenar"
+    "dragHandle": "Arraste para reordenar",
+    "builtIn": {
+      "agents": "Agentes",
+      "channels": "Canais",
+      "projects": "Projetos"
+    }
   },
   "row": {
     "actions": "Mais ações",

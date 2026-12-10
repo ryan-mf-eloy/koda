@@ -253,29 +253,39 @@ const RANGE_MINUTES: Record<ReportRange, number> = {
   '90d': 90 * 24 * 60,
 };
 
-function sessions(range: ReportRange): SessionUsageRow[] {
-  const random = rng(`sessions-${range}`);
-  const span = RANGE_MINUTES[range];
-  let minutesAgo = 6;
+/**
+ * When each session in SESSIONS started, in hours ago. One timeline for every range,
+ * so a session keeps its numbers when the range changes: 6 in 24h, 12 in 7d, 20 in 30d.
+ */
+const STARTED_HOURS_AGO = [
+  0.1, 0.9, 3, 7, 12, 20, 30, 46, 70, 100, 130, 160, 220, 300, 380, 470, 560, 640, 700, 710, 1150,
+  1400, 1650, 1850, 2000, 2100,
+];
+
+const allSessions: SessionUsageRow[] = (() => {
+  const random = rng('sessions');
   return SESSIONS.map(([title, agentId, modelId], i) => {
     const tokens = Math.round(60_000 + random() ** 2 * 2_400_000);
     const p = priceOf(modelId);
     const status: SessionUsageRow['status'] =
       i < 2 ? 'running' : i === 4 || i === 11 || i === 18 ? 'failed' : 'completed';
-    const row: SessionUsageRow = {
-      id: `session-${range}-${i + 1}`,
+    return {
+      id: `session-${i + 1}`,
       title,
       agentId,
       modelId,
-      startedAt: ago(Math.round(minutesAgo)),
+      startedAt: ago(Math.round((STARTED_HOURS_AGO[i] ?? i * 80) * 60)),
       durationSeconds: Math.round(120 + random() * 5_400 * (tokens / 1_200_000)),
       tokens,
       costUsd: costOf(tokens * SPLIT.input, tokens * SPLIT.output, tokens * SPLIT.cached, p),
       status,
     };
-    minutesAgo += (span / SESSIONS.length) * (0.4 + random() * 1.2) * 0.92;
-    return row;
   });
+})();
+
+function sessions(range: ReportRange): SessionUsageRow[] {
+  const span = RANGE_MINUTES[range];
+  return allSessions.filter((_, i) => (STARTED_HOURS_AGO[i] ?? Infinity) * 60 <= span);
 }
 
 function budget(blend: Prices): UsageReport['budget'] {

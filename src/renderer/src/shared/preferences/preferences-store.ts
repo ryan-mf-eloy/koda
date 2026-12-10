@@ -3,7 +3,21 @@ import { persist } from 'zustand/middleware';
 import type { Locale, Preferences, ThemePreference } from '@/domain';
 import { startupParam } from '@/shared/lib/platform';
 
-const defaults: Preferences = {
+export type ChatWidth = 'narrow' | 'comfortable' | 'wide';
+
+/**
+ * Domain preferences plus two presentation values owned by the shell:
+ * the interface font size (root scale) and the chat column width.
+ */
+export interface AppPreferences extends Preferences {
+  /** Interface font size in px, 12–15. 13 is the design baseline. */
+  fontSize: number;
+  chatWidth: ChatWidth;
+}
+
+export const fontSizeRange = { min: 12, max: 15, base: 13 } as const;
+
+const defaults: AppPreferences = {
   theme: 'dark',
   density: 'comfortable',
   locale: 'en',
@@ -14,15 +28,17 @@ const defaults: Preferences = {
   sendWith: 'enter',
   notifications: { needsYou: true, finished: true, failed: true, mentions: true, sounds: false },
   telemetry: false,
+  fontSize: fontSizeRange.base,
+  chatWidth: 'comfortable',
 };
 
-interface PreferencesState extends Preferences {
-  set: (patch: Partial<Preferences>) => void;
+interface PreferencesState extends AppPreferences {
+  set: (patch: Partial<AppPreferences>) => void;
   reset: () => void;
 }
 
-function startupOverrides(): Partial<Preferences> {
-  const overrides: Partial<Preferences> = {};
+function startupOverrides(): Partial<AppPreferences> {
+  const overrides: Partial<AppPreferences> = {};
   const theme = startupParam('theme');
   if (theme === 'dark' || theme === 'light' || theme === 'system') overrides.theme = theme;
   const lang = startupParam('lang');
@@ -42,7 +58,7 @@ export const usePreferences = create<PreferencesState>()(
       name: 'koda.preferences',
       merge: (persisted, current) => ({
         ...current,
-        ...(persisted as Partial<Preferences>),
+        ...(persisted as Partial<AppPreferences>),
         ...startupOverrides(),
       }),
     },

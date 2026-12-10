@@ -35,7 +35,8 @@
   "card": {
     "menu": "Actions for {{key}}",
     "moveTo": "Move to",
-    "subtasks": "{{done}} of {{total}} subtasks done"
+    "subtasks": "{{done}} of {{total}} subtasks done",
+    "moveHint": "between columns"
   },
   "links": {
     "title": "Links",
@@ -61,7 +62,8 @@
     "labels": "Labels",
     "due": "Due date",
     "searchAgents": "Search agents…",
-    "addLabel": "Add a label…"
+    "addLabel": "Add a label…",
+    "openAgent": "Open {{name}}"
   },
   "column": {
     "add": "New task in {{status}}",
@@ -148,10 +150,16 @@
     "overview": "Overview",
     "waiting": "Waiting on you",
     "nothingWaiting": "Nothing is blocked on you.",
-    "workload": "Open tasks by agent"
+    "workload": "Open tasks by agent",
+    "agentLoad": "{{name}}: {{count}} open tasks"
   },
   "commands": {
     "go": "Go to Tasks",
     "new": "New task"
+  },
+  "board": {
+    "keyboardHint": "Alt plus Left or Right arrow moves the card to another column. Alt plus Up or Down arrow reorders it.",
+    "moved": "{{key}} moved to {{status}}, position {{position}} of {{total}}.",
+    "reordered": "{{key}} moved to position {{position}} of {{total}}."
   }
 }

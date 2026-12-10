@@ -33,7 +33,8 @@
     "active": "Conectados",
     "available": "Disponíveis",
     "models_one": "{{count}} modelo",
-    "models_other": "{{count}} modelos"
+    "models_other": "{{count}} modelos",
+    "models_zero": "{{count}} modelos"
   },
   "connection": {
     "title": "Conexão",
@@ -72,6 +73,7 @@
     "search": "Buscar modelos",
     "count_one": "{{count}} modelo",
     "count_other": "{{count}} modelos",
+    "count_zero": "{{count}} modelos",
     "columns": {
       "enabled": "Ativo",
       "name": "Modelo",
@@ -108,6 +110,7 @@
   "local": {
     "detected_one": "{{count}} modelo encontrado",
     "detected_other": "{{count}} modelos encontrados",
+    "detected_zero": "{{count}} modelos encontrados",
     "baseUrlHint": "Onde o servidor local está escutando. Nada sai da sua máquina.",
     "pull": "Baixar um modelo",
     "pullAction": "Baixar",
@@ -203,5 +206,10 @@
   "commands": {
     "go": "Ir para Modelos",
     "add": "Adicionar provedor"
+  },
+  "usageWindow": {
+    "5h": "5h",
+    "week": "Semanal",
+    "opus-week": "Opus semanal"
   }
 }

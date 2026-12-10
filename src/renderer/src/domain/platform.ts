@@ -1,7 +1,16 @@
 import type { ID, ISODate } from './common';
 
 export type ProviderBrand =
-  'anthropic' | 'openai' | 'google' | 'xai' | 'openrouter' | 'ollama' | 'mistral' | 'deepseek';
+  | 'anthropic'
+  | 'openai'
+  | 'google'
+  | 'xai'
+  | 'openrouter'
+  | 'ollama'
+  | 'mistral'
+  | 'deepseek'
+  /** A hand-added endpoint (OpenAI-compatible API or a local server such as LM Studio). */
+  | 'custom';
 
 export interface UsageWindow {
   id: ID;

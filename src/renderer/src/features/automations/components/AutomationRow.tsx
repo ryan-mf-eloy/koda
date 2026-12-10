@@ -35,13 +35,13 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
   return (
     <div
       className={cn(
-        'group relative flex h-16 items-center gap-4 rounded-lg border border-line bg-surface px-4',
+        'group relative flex h-16 items-center gap-3 rounded-lg border border-line bg-surface px-4 @lg:gap-4',
         'transition-[border-color,background-color] duration-(--duration-fast) hover:border-line-strong',
       )}
     >
       <div
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-4 transition-opacity duration-(--duration-base)',
+          'flex min-w-0 flex-1 items-center gap-3 transition-opacity duration-(--duration-base) @lg:gap-4',
           paused && 'opacity-55',
         )}
       >
@@ -64,7 +64,7 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
           {agent ? <AgentAvatar agent={agent} size="xs" /> : null}
           <span className="truncate">{agent?.name}</span>
         </span>
-        <span className="flex w-16 shrink-0 items-center gap-1.5 text-xs text-fg-muted tabular">
+        <span className="hidden w-16 shrink-0 items-center gap-1.5 text-xs text-fg-muted tabular @lg:flex">
           {last ? (
             <>
               <RunStatusGlyph status={last.status} size={12} />

@@ -7,6 +7,8 @@ import { duration, ease } from '@/design-system/tokens';
 import type { MascotSpec } from '@/domain';
 import { services, useResource } from '@/services';
 import { usePageTab } from '@/shared/layout';
+import { cn } from '@/shared/lib/cn';
+import { platform } from '@/shared/lib/platform';
 import { useReducedMotion } from '@/shared/preferences';
 import { initialOnboarding, LAST_STEP, onboardingReducer } from '../lib/onboarding-reducer';
 import { DriftingBackdrop } from './DriftingBackdrop';
@@ -48,7 +50,13 @@ export function OnboardingPage() {
       onAnimationComplete={() => leaving && void navigate(FIRST_CHAT)}
     >
       <DriftingBackdrop />
-      <header className="relative z-10 flex h-10 shrink-0 items-center justify-end px-3 drag-region">
+      {/* Off macOS the native caption buttons sit top-right; keep Skip clear of them. */}
+      <header
+        className={cn(
+          'relative z-10 flex h-10 shrink-0 items-center justify-end px-3 drag-region',
+          platform !== 'mac' && 'pr-37',
+        )}
+      >
         {state.step < LAST_STEP ? (
           <Button variant="ghost" size="sm" className="no-drag" onClick={finish}>
             {t('skip')}

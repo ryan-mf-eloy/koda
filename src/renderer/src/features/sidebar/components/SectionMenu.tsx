@@ -10,6 +10,7 @@ import {
 } from '@/design-system/primitives';
 import type { SectionSort, SidebarSectionState } from '../lib/sidebar-model';
 import { useSidebarStore } from '../lib/sidebar-store';
+import { useSectionName } from '../hooks/use-section-name';
 
 export interface SectionMenuProps {
   section: SidebarSectionState;
@@ -23,12 +24,13 @@ const icon = { strokeWidth: 1.75 } as const;
 export function SectionMenu({ section, onRename }: SectionMenuProps) {
   const { t } = useTranslation('sidebar');
   const store = useSidebarStore.getState;
+  const name = useSectionName(section);
 
   const remove = () => {
     const snapshot = store().sections;
     store().deleteSection(section.id);
     toast({
-      title: t('section.deleted', { name: section.name }),
+      title: t('section.deleted', { name }),
       action: {
         label: t('common:actions.undo'),
         onClick: () => useSidebarStore.setState({ sections: snapshot }),

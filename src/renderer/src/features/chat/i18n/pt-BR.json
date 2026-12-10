@@ -36,9 +36,9 @@
     "otherAgents": "Outros agentes",
     "files": "Arquivos",
     "everyone": "Avisar todos os agentes do canal",
-    "hintNavigate": "↑↓ para navegar",
-    "hintSelect": "↵ para escolher",
-    "hintDismiss": "esc para fechar"
+    "hintNavigate": "navegar",
+    "hintSelect": "escolher",
+    "hintDismiss": "fechar"
   },
   "composer": {
     "placeholderDm": "Mensagem para {{name}}…",

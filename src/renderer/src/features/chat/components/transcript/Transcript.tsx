@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ScrollArea } from '@/design-system/primitives';
 import type { Message } from '@/domain';
+import { cn } from '@/shared/lib/cn';
+import { useChatColumn } from '../../lib/use-chat-column';
 import { groupMessages } from '../model';
 import { useChatStore } from '../model';
 import { useChat } from '../chat-context';
@@ -19,6 +21,7 @@ export function Transcript() {
   const messages = chat?.messages ?? EMPTY;
   const items = useMemo(() => groupMessages(messages), [messages]);
   const thinkingAgent = chat?.phase === 'thinking' ? agentById(chat.activeAgentId) : undefined;
+  const column = useChatColumn();
 
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -75,7 +78,7 @@ export function Transcript() {
           role="log"
           aria-live="polite"
           aria-relevant="additions"
-          className="mx-auto flex w-full max-w-190 flex-col gap-5 px-6 pt-6 pb-10"
+          className={cn('mx-auto flex w-full flex-col gap-5 px-6 pt-6 pb-10', column)}
         >
           {items.map((item) =>
             item.kind === 'day' ? (

@@ -45,6 +45,13 @@ describe('buildUsageReport', () => {
     expect(report.sessions.length).toBeGreaterThanOrEqual(20);
   });
 
+  it('keeps a session identical across ranges, showing fewer in shorter ones', () => {
+    const day = buildUsageReport('24h').sessions;
+    const month = buildUsageReport('30d').sessions;
+    expect(day.length).toBeLessThan(month.length);
+    expect(month.slice(0, day.length)).toEqual(day);
+  });
+
   it('projects the month slightly over budget', () => {
     const { budget } = buildUsageReport('30d');
     expect(budget.projectedUsd).toBeGreaterThan(budget.monthlyLimitUsd);

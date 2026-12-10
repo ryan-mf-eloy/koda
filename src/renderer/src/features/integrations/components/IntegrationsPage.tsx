@@ -39,7 +39,8 @@ export function IntegrationsPage() {
       <PageHeader
         title={t('title')}
         icon={<Blocks strokeWidth={1.75} />}
-        description={t('description')}
+        // Long enough to squeeze the title in a narrow window; only shown when there is room.
+        description={<span className="hidden xl:inline">{t('description')}</span>}
         actions={
           <>
             <SearchInput
@@ -49,7 +50,7 @@ export function IntegrationsPage() {
               aria-label={t('search')}
               clearLabel={t('common:actions.clear')}
               size="sm"
-              containerClassName="w-48"
+              containerClassName="w-36 xl:w-48"
             />
             <Button
               size="sm"

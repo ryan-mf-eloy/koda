@@ -8,6 +8,7 @@ import {
   type CategoryFilter,
   type IntegrationsTab,
 } from '../lib/filter';
+import { useCatalogText } from '../lib/use-catalog-text';
 import { useIntegrations } from '../store';
 import { CatalogGrid } from './CatalogGrid';
 import { CategoryRail } from './CategoryRail';
@@ -26,7 +27,10 @@ const sleepy = { seed: 'integrations-none', shape: 'cloud', hue: 160, eyes: 'rou
 /** Category rail + connected strip + catalog grid (All and Connected tabs). */
 export function CatalogView({ tab, category, onCategoryChange, query }: CatalogViewProps) {
   const { t } = useTranslation('integrations');
-  const integrations = useIntegrations((state) => state.integrations);
+  const text = useCatalogText();
+  const served = useIntegrations((state) => state.integrations);
+  // Search matches the description the user actually reads, in their language.
+  const integrations = served.map((item) => ({ ...item, description: text.description(item) }));
   const agents = useIntegrations((state) => state.agents);
   const filtered = filterIntegrations(integrations, { tab, category, query });
   const counts = categoryCounts(integrations, { tab, query });

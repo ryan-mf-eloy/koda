@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import type { Agent, Task } from '@/domain';
 import { ListRow, SectionHeader } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
@@ -65,18 +65,24 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
 
       <section>
         <SectionHeader title={t('panel.workload')} />
-        <ul className="flex flex-col gap-1.5 px-2">
+        <ul className="flex flex-col gap-0.5 px-2">
           {load.map(({ agent, count }) => (
-            <li key={agent.id} className="flex items-center gap-2 text-xs">
-              <AgentAvatar agent={agent} size="xs" />
-              <span className="w-12 truncate text-fg-secondary">{agent.name}</span>
-              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
-                <span
-                  className="block h-full rounded-full bg-fg-muted"
-                  style={{ width: `${(count / max) * 100}%` }}
-                />
-              </span>
-              <span className="w-4 text-right text-fg-muted tabular">{count}</span>
+            <li key={agent.id}>
+              <Link
+                to={`/agents/${agent.id}`}
+                aria-label={t('panel.agentLoad', { name: agent.name, count })}
+                className="-mx-1 flex items-center gap-2 rounded-sm px-1 py-0.5 text-xs transition-colors duration-(--duration-fast) outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <AgentAvatar agent={agent} size="xs" />
+                <span className="w-12 truncate text-fg-secondary">{agent.name}</span>
+                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
+                  <span
+                    className="block h-full rounded-full bg-fg-muted"
+                    style={{ width: `${(count / max) * 100}%` }}
+                  />
+                </span>
+                <span className="w-4 text-right text-fg-muted tabular">{count}</span>
+              </Link>
             </li>
           ))}
         </ul>

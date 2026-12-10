@@ -64,6 +64,14 @@ export const providerGlyphs: Record<ProviderBrand, ReactNode> = {
       <path d="M4.6 7.6c.8-.8 1.6-.8 2.4 0s1.6.8 2.4 0M10.5 10.5l3 3" />
     </>
   ),
+  // A plug: any endpoint you wire in yourself. Deliberately brand-neutral.
+  custom: (
+    <>
+      <path d="M6 2v3M10 2v3" />
+      <path d="M4 5h8v2.5a4 4 0 0 1-8 0V5z" />
+      <path d="M8 11.5V14" />
+    </>
+  ),
 };
 
 export const brandGlyphs: Record<IntegrationBrand, ReactNode> = {

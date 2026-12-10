@@ -36,9 +36,9 @@
     "otherAgents": "Other agents",
     "files": "Files",
     "everyone": "Notify every agent in the channel",
-    "hintNavigate": "↑↓ to navigate",
-    "hintSelect": "↵ to select",
-    "hintDismiss": "esc to dismiss"
+    "hintNavigate": "navigate",
+    "hintSelect": "select",
+    "hintDismiss": "dismiss"
   },
   "composer": {
     "placeholderDm": "Message {{name}}…",

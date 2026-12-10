@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Collapse } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
 import { useRowDrop } from '../hooks/use-drop';
+import { useSectionName } from '../hooks/use-section-name';
 import { useSectionRows, type SectionRow } from '../hooks/use-section-rows';
 import type { SidebarSectionState } from '../lib/sidebar-model';
 import { useSidebarStore } from '../lib/sidebar-store';
@@ -19,9 +20,10 @@ export interface SectionViewProps {
 /** One named section: header plus its animated, drag-sortable rows. */
 export function SectionView({ section, position, onAdd }: SectionViewProps) {
   const { rows, unread } = useSectionRows(section);
+  const name = useSectionName(section);
 
   return (
-    <section aria-label={section.name}>
+    <section aria-label={name}>
       <SectionTitle
         section={section}
         position={position}

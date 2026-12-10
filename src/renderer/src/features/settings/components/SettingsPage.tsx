@@ -16,10 +16,14 @@ import {
 } from '../lib/settings-index';
 import { useSettingsStore } from '../lib/settings-store';
 import { applyOverrides, filterShortcuts } from '../lib/shortcuts';
+import { useNarrow } from '../lib/use-narrow';
 import { SettingsNav } from './SettingsNav';
 import { SettingsRightPanel } from './SettingsRightPanel';
 import { SettingsSearchResults } from './SettingsSearchResults';
 import { SettingsSectionView } from './SettingsSectionView';
+
+/** Below this page width the section nav shows icons only. */
+const NARROW_WIDTH = 720;
 
 export function SettingsPage() {
   const { t } = useTranslation('settings');
@@ -29,7 +33,13 @@ export function SettingsPage() {
   const active: SettingsSectionId = isSectionId(params['section']) ? params['section'] : 'general';
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
-  useHotkey('mod+f', () => searchRef.current?.focus());
+  const [navOpen, setNavOpen] = useState(false);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const narrow = useNarrow(frameRef, NARROW_WIDTH);
+  useHotkey('mod+f', () => {
+    setNavOpen(true);
+    requestAnimationFrame(() => searchRef.current?.focus());
+  });
 
   const shortcuts = useResource(() => services.session.shortcuts(), []);
   const overrides = useSettingsStore((s) => s.shortcutOverrides);
@@ -51,13 +61,14 @@ export function SettingsPage() {
 
   const select = (section: SettingsSectionId) => {
     setQuery('');
+    setNavOpen(false);
     void navigate(`/settings/${section}`);
   };
 
   return (
     <Page>
       <PageHeader title={t('title')} icon={<Settings strokeWidth={1.75} />} />
-      <div className="flex min-h-0 flex-1">
+      <div ref={frameRef} className="flex min-h-0 flex-1">
         <SettingsNav
           active={active}
           onSelect={select}
@@ -65,6 +76,11 @@ export function SettingsPage() {
           onQueryChange={setQuery}
           counts={counts?.perSection ?? null}
           searchRef={searchRef}
+          compact={narrow && !navOpen && query === ''}
+          onExpand={() => {
+            setNavOpen(true);
+            requestAnimationFrame(() => searchRef.current?.focus());
+          }}
         />
         <PageBody className="max-w-[680px] pb-16">
           <SettingsSearchContext value={{ query, matches: counts?.matches ?? null }}>

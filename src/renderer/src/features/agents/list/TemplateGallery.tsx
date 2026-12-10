@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentTemplate } from '@/domain';
 import { Skeleton, Tabs } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useTemplates } from '../store/use-templates';
 import { TemplateCard } from './TemplateCard';
 
 type Category = AgentTemplate['category'] | 'all';
@@ -21,7 +21,7 @@ const grid = 'grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4';
 export function TemplateGallery() {
   const { t } = useTranslation('agents');
   const [category, setCategory] = useState<Category>('all');
-  const templates = useResource(() => services.agents.templates(), []);
+  const templates = useTemplates();
   const all = templates.data ?? [];
   const visible = all.filter((template) => category === 'all' || template.category === category);
 

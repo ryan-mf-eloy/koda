@@ -32,7 +32,7 @@ export function ExportMenu({ report }: ExportMenuProps) {
           disabled={!report}
           icon={<Download strokeWidth={1.75} className="size-4" />}
         >
-          {t('common:actions.export')}
+          <span className="sr-only @3xl/reports:not-sr-only">{t('common:actions.export')}</span>
         </Button>
       }
     >

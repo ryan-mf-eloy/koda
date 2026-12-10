@@ -64,11 +64,11 @@ export function ReportsPage() {
   };
 
   return (
-    <Page>
+    <Page className="@container/reports">
       <PageHeader
         title={t('title')}
         icon={<ChartColumn strokeWidth={1.75} />}
-        description={t('description')}
+        description={<span className="hidden @5xl/reports:inline">{t('description')}</span>}
         actions={
           <ReportsActions
             report={data}

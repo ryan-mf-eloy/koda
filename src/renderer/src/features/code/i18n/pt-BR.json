@@ -155,7 +155,8 @@
     "repository": "Repositório",
     "host": "Host",
     "defaultBranch": "Branch padrão",
-    "recentRuns": "Execuções recentes"
+    "recentRuns": "Execuções recentes",
+    "justOpened": "recém-aberto"
   },
   "pullState": {
     "open": "Aberto",
@@ -252,7 +253,9 @@
     "labels": "Etiquetas",
     "linked": "Itens vinculados",
     "noLinked": "Nada vinculado.",
-    "task": "Tarefa"
+    "task": "Tarefa",
+    "issueOpen": "Issue aberta",
+    "issueClosed": "Issue fechada"
   },
   "merge": {
     "title": {

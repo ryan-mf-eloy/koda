@@ -1,4 +1,4 @@
-import { Check, Cpu, Server } from 'lucide-react';
+import { Check, Cpu } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
@@ -47,7 +47,7 @@ export function ProviderPickerGrid({ providers, onPick }: ProviderPickerGridProp
         );
       })}
       <button type="button" onClick={() => onPick({ kind: 'compatible' })} className={tile}>
-        <Server strokeWidth={1.75} className="size-5.5" />
+        <ProviderIcon brand="custom" size={22} label={null} />
         <span className="text-center leading-4 font-medium">{t('add.compatible')}</span>
       </button>
       <button type="button" onClick={() => onPick({ kind: 'local' })} className={tile}>

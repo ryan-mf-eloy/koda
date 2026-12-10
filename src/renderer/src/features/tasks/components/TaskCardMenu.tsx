@@ -3,8 +3,10 @@ import { useTranslation } from 'react-i18next';
 import type { Task } from '@/domain';
 import {
   IconButton,
+  Kbd,
   Menu,
   MenuItem,
+  MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
@@ -70,6 +72,16 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>
+        {onOpen ? (
+          <>
+            <MenuSeparator />
+            <MenuLabel className="flex items-center gap-1.5 font-normal">
+              <Kbd keys={['alt', 'left']} />
+              <Kbd keys={['alt', 'right']} />
+              {t('card.moveHint')}
+            </MenuLabel>
+          </>
+        ) : null}
       </MenuSub>
       <MenuSub label={t('fields.priority')} icon={<Signal {...icon} />}>
         <MenuRadioGroup

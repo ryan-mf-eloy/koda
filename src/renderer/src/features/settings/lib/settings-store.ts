@@ -9,8 +9,6 @@ export interface SettingsValues {
   confirmClose: boolean;
   permissionMode: PermissionMode;
   workspaceFolder: string;
-  fontSize: number;
-  chatWidth: 'narrow' | 'comfortable' | 'wide';
   dateFormat: 'auto' | 'dmy' | 'mdy' | 'ymd';
   timeFormat: '12h' | '24h';
   timezone: string;
@@ -37,8 +35,6 @@ export const settingsDefaults: SettingsValues = {
   confirmClose: true,
   permissionMode: 'ask',
   workspaceFolder: '~/Koda',
-  fontSize: 13,
-  chatWidth: 'comfortable',
   dateFormat: 'auto',
   timeFormat: '24h',
   timezone: 'auto',

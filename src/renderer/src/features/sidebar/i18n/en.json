@@ -45,7 +45,12 @@
     "new": "New section",
     "newName": "Section name",
     "defaultName": "New section",
-    "dragHandle": "Drag to reorder"
+    "dragHandle": "Drag to reorder",
+    "builtIn": {
+      "agents": "Agents",
+      "channels": "Channels",
+      "projects": "Projects"
+    }
   },
   "row": {
     "actions": "More actions",

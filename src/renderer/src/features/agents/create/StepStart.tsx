@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Field, Skeleton, Textarea } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
 import { Shimmer } from '@/design-system/motion';
-import { services, useResource } from '@/services';
+import { useTemplates } from '../store/use-templates';
 import { cn } from '@/shared/lib/cn';
 import {
   applyTemplate,
@@ -37,7 +37,7 @@ export function StepStart({
   onGenerated,
 }: StepStartProps) {
   const { t } = useTranslation('agents');
-  const templates = useResource(() => services.agents.templates(), []);
+  const templates = useTemplates();
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 

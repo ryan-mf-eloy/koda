@@ -270,7 +270,7 @@ const decisionPending: MessageBlock = {
   id: 'dec-merge-412',
   title: 'Merge #412 into main?',
   description:
-    'All required checks pass and Juno approved the config change. Merging deploys the new pricing page to staging right away.',
+    'Rune addressed Juno's blocking comment and the failing check is re-running. Merging deploys the new pricing page to staging right away.',
   details: [
     { label: 'Branch', value: 'rune/pricing-config → main' },
     { label: 'Checks', value: '11 passed · 1 skipped (visual)' },

@@ -18,14 +18,21 @@ export interface CommitPanelProps {
   userName: string;
   /** Existing pull request for this branch. */
   prNumber?: number;
+  /** Number given to a pull request opened from the panel. */
+  nextPrNumber: number;
 }
 
 const DELAY = { commit: 650, push: 1100, pr: 900 } as const;
-/** Number given to a pull request opened from the panel. */
-const NEXT_PR = 419;
 
 /** Message box with "✦ Generate", the stateful primary button and the last commits. */
-export function CommitPanel({ repo, state, changes, userName, prNumber }: CommitPanelProps) {
+export function CommitPanel({
+  repo,
+  state,
+  changes,
+  userName,
+  prNumber,
+  nextPrNumber,
+}: CommitPanelProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
   const reduced = useReducedMotion();
@@ -87,8 +94,8 @@ export function CommitPanel({ repo, state, changes, userName, prNumber }: Commit
         return push();
       case 'create-pr':
         return later(DELAY.pr, () => {
-          store.createPr(id, initial, NEXT_PR);
-          toast({ title: t('commit.prCreated', { number: NEXT_PR }), tone: 'success' });
+          store.createPr(id, initial, nextPrNumber);
+          toast({ title: t('commit.prCreated', { number: nextPrNumber }), tone: 'success' });
         });
       case 'view-pr':
         navigate(

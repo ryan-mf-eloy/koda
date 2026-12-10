@@ -19,7 +19,7 @@ export interface SettingRowProps {
   className?: string;
 }
 
-/** Label + description on the left, control on the right, min 44px. */
+/** Label + description on the left, control on the right (stacked when narrow), min 44px. */
 export function SettingRow({
   id,
   children,
@@ -35,9 +35,10 @@ export function SettingRow({
   const text = t(`rows.${id}.description`, { defaultValue: '' });
 
   return (
-    <div className={cn('flex flex-col gap-3 py-3', className)} data-setting={id}>
-      <div className="flex min-h-control-md items-center gap-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className={cn('@container flex flex-col gap-3 py-3', className)} data-setting={id}>
+      {/* Stacks the control under the label when the column is narrow. */}
+      <div className="flex min-h-control-md flex-col items-start gap-2 @md:flex-row @md:items-center @md:gap-6">
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-center gap-2">
             {htmlFor ? (
               <label htmlFor={htmlFor} className="text-sm text-fg">
@@ -57,7 +58,9 @@ export function SettingRow({
               </p>
             ) : null)}
         </div>
-        {children ? <div className="flex shrink-0 items-center gap-2">{children}</div> : null}
+        {children ? (
+          <div className="flex max-w-full shrink-0 items-center gap-2">{children}</div>
+        ) : null}
       </div>
       {below}
     </div>

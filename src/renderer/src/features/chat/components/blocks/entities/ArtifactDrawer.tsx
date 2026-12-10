@@ -1,7 +1,8 @@
+import { EyeOff } from 'lucide-react';
 import { Link } from 'react-router';
 import type { Agent, Artifact } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
-import { Button, Drawer, Skeleton } from '@/design-system/primitives';
+import { Button, Drawer } from '@/design-system/primitives';
 import { formatBytes, formatRelative } from '@/shared/lib/format';
 import { useBlocksT } from '../use-blocks-t';
 
@@ -36,13 +37,12 @@ export function ArtifactDrawer({ artifact, agent, open, onOpenChange }: Artifact
           {artifact.sizeBytes ? <span>· {formatBytes(artifact.sizeBytes)}</span> : null}
         </div>
         <p className="text-base text-fg-secondary">{artifact.summary}</p>
-        <div className="flex flex-col gap-3 rounded-lg border border-line bg-inset p-4" aria-hidden>
-          <Skeleton className="h-4 w-2/3 animate-none" />
-          <Skeleton className="h-3 w-full animate-none" />
-          <Skeleton className="h-3 w-11/12 animate-none" />
-          <Skeleton className="h-3 w-4/5 animate-none" />
-          <Skeleton className="mt-3 h-24 w-full animate-none" />
-          <Skeleton className="h-3 w-3/4 animate-none" />
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong px-6 py-10 text-center">
+          <EyeOff strokeWidth={1.75} className="size-5 text-fg-muted" aria-hidden />
+          <p className="text-sm font-medium text-fg">{t('artifact.noPreview')}</p>
+          <p className="max-w-64 text-xs text-fg-muted">
+            {t('artifact.noPreviewHint', { name: agent.name })}
+          </p>
         </div>
       </div>
     </Drawer>

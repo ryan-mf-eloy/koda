@@ -1,7 +1,10 @@
+import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import type { Agent, Task } from '@/domain';
-import { Combobox, Input, Select, TagInput } from '@/design-system/primitives';
+import { Combobox, IconButton, Input, Select, TagInput } from '@/design-system/primitives';
+import { cn } from '@/shared/lib/cn';
 import { UNASSIGNED } from '../lib/filters';
 import { allStatuses, priorities } from '../lib/meta';
 import { useTasksStore } from '../store/tasks-store';
@@ -18,17 +21,19 @@ function Row({
   label,
   htmlFor,
   children,
+  className,
 }: {
   label: string;
   htmlFor: string;
   children: ReactNode;
+  className?: string;
 }) {
   return (
     <>
       <label htmlFor={htmlFor} className="flex h-control-md items-center text-xs text-fg-muted">
         {label}
       </label>
-      <div className="min-w-0">{children}</div>
+      <div className={cn('min-w-0', className)}>{children}</div>
     </>
   );
 }
@@ -40,6 +45,8 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
   const { t } = useTranslation('tasks');
   const update = useTasksStore((state) => state.update);
   const id = (field: string) => `task-${task.id}-${field}`;
+  const navigate = useNavigate();
+  const assignee = agents.find((agent) => agent.id === task.assigneeAgentId);
 
   return (
     <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
@@ -57,7 +64,11 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
           className="w-full max-w-60"
         />
       </Row>
-      <Row label={t('fields.assignee')} htmlFor={id('assignee')}>
+      <Row
+        label={t('fields.assignee')}
+        htmlFor={id('assignee')}
+        className="flex items-center gap-1"
+      >
         <Combobox
           id={id('assignee')}
           size="sm"
@@ -81,6 +92,15 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
           ]}
           className="w-full max-w-60"
         />
+        {assignee ? (
+          <IconButton
+            size="sm"
+            label={t('fields.openAgent', { name: assignee.name })}
+            onClick={() => navigate(`/agents/${assignee.id}`)}
+          >
+            <ArrowUpRight strokeWidth={1.75} />
+          </IconButton>
+        ) : null}
       </Row>
       <Row label={t('fields.priority')} htmlFor={id('priority')}>
         <Select

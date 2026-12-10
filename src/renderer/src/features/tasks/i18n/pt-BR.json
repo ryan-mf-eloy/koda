@@ -35,7 +35,8 @@
   "card": {
     "menu": "Ações de {{key}}",
     "moveTo": "Mover para",
-    "subtasks": "{{done}} de {{total}} subtarefas feitas"
+    "subtasks": "{{done}} de {{total}} subtarefas feitas",
+    "moveHint": "entre colunas"
   },
   "links": {
     "title": "Vínculos",
@@ -61,7 +62,8 @@
     "labels": "Etiquetas",
     "due": "Prazo",
     "searchAgents": "Buscar agentes…",
-    "addLabel": "Adicionar etiqueta…"
+    "addLabel": "Adicionar etiqueta…",
+    "openAgent": "Abrir {{name}}"
   },
   "column": {
     "add": "Nova tarefa em {{status}}",
@@ -148,10 +150,16 @@
     "overview": "Visão geral",
     "waiting": "Aguardando você",
     "nothingWaiting": "Nada está travado em você.",
-    "workload": "Tarefas abertas por agente"
+    "workload": "Tarefas abertas por agente",
+    "agentLoad": "{{name}}: {{count}} tarefas abertas"
   },
   "commands": {
     "go": "Ir para Tarefas",
     "new": "Nova tarefa"
+  },
+  "board": {
+    "keyboardHint": "Alt mais seta para a esquerda ou direita move o cartão para outra coluna. Alt mais seta para cima ou para baixo muda a ordem.",
+    "moved": "{{key}} movida para {{status}}, posição {{position}} de {{total}}.",
+    "reordered": "{{key}} movida para a posição {{position}} de {{total}}."
   }
 }

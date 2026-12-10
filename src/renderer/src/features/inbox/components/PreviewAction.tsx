@@ -22,7 +22,13 @@ export function PreviewAction({ item, agentName, onOpen }: PreviewActionProps) {
     return (
       <div className="flex flex-col gap-3">
         <DecisionBox item={item} agentName={agentName} />
-        <Button variant="ghost" size="sm" className="self-start" onClick={onOpen}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 self-start text-fg-secondary"
+          iconRight={<ArrowUpRight strokeWidth={1.75} />}
+          onClick={onOpen}
+        >
           {openLabel}
         </Button>
       </div>

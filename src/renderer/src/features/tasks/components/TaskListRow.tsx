@@ -12,14 +12,22 @@ export interface TaskListRowProps {
   agent: Agent | undefined;
   selected: boolean;
   onOpen: () => void;
+  /** "Needs you" pill after the title; redundant when rows are grouped by status. */
+  statusBadge?: boolean;
 }
 
 /** Grid used by the list header and rows, so columns line up. */
 export const listGrid =
-  'grid grid-cols-[16px_64px_minmax(0,1fr)_120px_88px_48px] items-center gap-3 @2xl:grid-cols-[16px_64px_minmax(0,1fr)_minmax(0,140px)_120px_88px_48px] @4xl:grid-cols-[16px_64px_minmax(0,1fr)_minmax(0,180px)_120px_88px_48px]';
+  'grid grid-cols-[16px_64px_minmax(0,1fr)_120px_88px_48px] items-center gap-3 @4xl:grid-cols-[16px_64px_minmax(0,1fr)_minmax(0,180px)_120px_88px_48px]';
 
 /** 36px row: status, key, title, labels, assignee, priority, updated. */
-export function TaskListRow({ task, agent, selected, onOpen }: TaskListRowProps) {
+export function TaskListRow({
+  task,
+  agent,
+  selected,
+  onOpen,
+  statusBadge = true,
+}: TaskListRowProps) {
   const { t, i18n } = useTranslation('tasks');
   return (
     <button
@@ -47,7 +55,7 @@ export function TaskListRow({ task, agent, selected, onOpen }: TaskListRowProps)
         >
           {task.title}
         </span>
-        {task.status === 'needs-you' ? (
+        {task.status === 'needs-you' && statusBadge ? (
           <span className="shrink-0 rounded-sm bg-warning-soft px-1.5 text-2xs font-medium text-warning">
             {t('status.needs-you')}
           </span>
@@ -56,7 +64,7 @@ export function TaskListRow({ task, agent, selected, onOpen }: TaskListRowProps)
       <LabelTags
         labels={task.labels}
         max={2}
-        className="hidden flex-nowrap overflow-hidden @2xl:flex"
+        className="hidden flex-nowrap overflow-hidden @4xl:flex"
       />
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-secondary">
         <AssigneeAvatar agent={agent} size="xs" tooltip={false} ringClassName="ring-canvas" />

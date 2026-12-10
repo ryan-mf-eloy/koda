@@ -23,7 +23,7 @@ export function applyJobStatuses(
     : pipeline;
 }
 
-/** Overall status of a set of jobs: running beats failure beats cancelled beats success. */
+/** Overall status of a set of jobs: running beats failure beats cancelled beats success; all skipped is skipped. */
 export function rollUp(jobs: PipelineJob[]): Check['status'] {
   const has = (status: Check['status']) => jobs.some((job) => job.status === status);
   if (has('running')) return 'running';
@@ -31,6 +31,7 @@ export function rollUp(jobs: PipelineJob[]): Check['status'] {
   if (has('cancelled')) return 'cancelled';
   if (jobs.length > 0 && jobs.every((job) => job.status === 'queued')) return 'queued';
   if (has('queued')) return 'running';
+  if (jobs.length > 0 && jobs.every((job) => job.status === 'skipped')) return 'skipped';
   return 'success';
 }
 

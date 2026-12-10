@@ -71,7 +71,7 @@ export function FilterMenu({ agents, models, report }: FilterMenuProps) {
           icon={icon(ListFilter)}
           className="max-w-44"
         >
-          <span className="truncate">{label}</span>
+          <span className="sr-only truncate @3xl/reports:not-sr-only">{label}</span>
         </Button>
       }
     >

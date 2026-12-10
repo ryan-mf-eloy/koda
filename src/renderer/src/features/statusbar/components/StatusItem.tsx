@@ -24,8 +24,10 @@ const base =
 const tones: Record<StatusTone, string> = {
   neutral:
     'text-fg-muted hover:bg-hover hover:text-fg data-[state=open]:bg-hover data-[state=open]:text-fg',
+  // Light theme: the amber token is under 4.5:1 on its tint, so text goes neutral and only the
+  // icons and meters keep the signal colour.
   warning:
-    'bg-warning-soft text-warning hover:bg-warning-soft data-[state=open]:ring-1 data-[state=open]:ring-warning-line',
+    'bg-warning-soft text-warning light:text-fg-secondary light:[&_svg]:text-warning hover:bg-warning-soft data-[state=open]:ring-1 data-[state=open]:ring-warning-line',
   danger:
     'bg-danger-soft text-danger hover:bg-danger-soft data-[state=open]:ring-1 data-[state=open]:ring-danger-line',
 };

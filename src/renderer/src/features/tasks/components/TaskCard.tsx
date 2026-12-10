@@ -1,5 +1,5 @@
 import { CircleDot, GitPullRequest, ListChecks, MessageSquare } from 'lucide-react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, Task } from '@/domain';
 import { cn } from '@/shared/lib/cn';
@@ -15,6 +15,10 @@ export interface TaskCardProps {
   agent: Agent | undefined;
   onOpen: () => void;
   onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
+  /** Alt/⌥ + arrows: keyboard alternative to dragging. */
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLButtonElement>) => void;
+  /** Id of the text describing those keys, for screen readers. */
+  keyboardHintId?: string;
   /** Rendered as the floating copy under the pointer. */
   lifted?: boolean;
   className?: string;
@@ -27,7 +31,16 @@ const linkIcons = {
 } as const;
 
 /** Board card: key + priority, title, labels, then assignee, subtasks, links and due date. */
-export function TaskCard({ task, agent, onOpen, onPointerDown, lifted, className }: TaskCardProps) {
+export function TaskCard({
+  task,
+  agent,
+  onOpen,
+  onPointerDown,
+  onKeyDown,
+  keyboardHintId,
+  lifted,
+  className,
+}: TaskCardProps) {
   const { t } = useTranslation('tasks');
   const progress = subtaskProgress(task);
   const kinds = (['pull-request', 'conversation', 'issue'] as const).filter((kind) =>
@@ -64,7 +77,10 @@ export function TaskCard({ task, agent, onOpen, onPointerDown, lifted, className
       <h3 className="line-clamp-2 text-sm leading-5 font-medium text-fg">
         <button
           type="button"
+          data-card-title
+          aria-describedby={keyboardHintId}
           onClick={onOpen}
+          onKeyDown={onKeyDown}
           className="text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-ring"
         >
           {task.title}

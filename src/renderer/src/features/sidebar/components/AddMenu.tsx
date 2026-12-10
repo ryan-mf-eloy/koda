@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { IconButton, Menu, MenuItem, MenuSeparator } from '@/design-system/primitives';
-import { useLayout } from '@/shared/layout';
+import { openQuickSearch } from '@/features/search';
 import { useCreateDialog } from '../lib/create-dialog-store';
 
 export interface AddMenuProps {
@@ -18,7 +18,6 @@ const icon = { strokeWidth: 1.75 } as const;
 export function AddMenu({ trigger, side = 'bottom' }: AddMenuProps) {
   const { t } = useTranslation('sidebar');
   const navigate = useNavigate();
-  const setSearchOpen = useLayout((state) => state.setSearchOpen);
   const openDialog = useCreateDialog((state) => state.open);
 
   return (
@@ -37,7 +36,7 @@ export function AddMenu({ trigger, side = 'bottom' }: AddMenuProps) {
       <MenuItem
         icon={<MessageSquarePlus {...icon} />}
         kbd={['mod', 'N']}
-        onSelect={() => setSearchOpen(true)}
+        onSelect={() => openQuickSearch('new-chat')}
       >
         {t('new.chat')}
       </MenuItem>

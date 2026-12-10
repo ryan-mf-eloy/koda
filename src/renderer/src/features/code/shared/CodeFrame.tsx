@@ -49,7 +49,7 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
   }
 
   return (
-    <Page>
+    <Page className="@container/code">
       <PageHeader
         icon={<FolderGit2 strokeWidth={1.75} />}
         title={
@@ -66,7 +66,12 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
           repo && worktree ? (
             <>
               {actions}
-              <HostChip host={repo.host} machine={hosts.data?.find((h) => h.id === repo.hostId)} />
+              <span className="hidden @3xl/code:flex">
+                <HostChip
+                  host={repo.host}
+                  machine={hosts.data?.find((h) => h.id === repo.hostId)}
+                />
+              </span>
               <WorktreeSwitcher repo={repo} current={worktree} />
             </>
           ) : null

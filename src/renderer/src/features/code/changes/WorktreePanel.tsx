@@ -7,6 +7,7 @@ import { KeyValue, StatusGlyph } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { useAgents } from '../hooks/use-agents';
 import { overallChecks } from '../lib/merge-state';
+import { worktreePull } from '../lib/worktree-pull';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { PanelSection } from '../shared/PanelSection';
 import { PullStateIcon } from '../pulls/PullStateIcon';
@@ -14,12 +15,17 @@ import { PullStateIcon } from '../pulls/PullStateIcon';
 export interface WorktreePanelProps {
   repo: Repo;
   worktree: Worktree;
+  /** Defaults to the PR linked to the worktree. */
   pullRequest?: PullRequest;
+  /** A pull request opened from the commit panel in this session (not in the fixtures). */
+  openedPr?: { number: number; title: string };
 }
 
 /** Right panel of the Changes view: who is working here, the branch's PR and its checks. */
-export function WorktreePanel({ repo, worktree, pullRequest }: WorktreePanelProps) {
+export function WorktreePanel({ repo, worktree, openedPr, ...props }: WorktreePanelProps) {
   const { t } = useTranslation('code');
+  const pulls = useResource(() => services.code.pullRequests(repo.id), [repo.id]);
+  const pullRequest = props.pullRequest ?? worktreePull(pulls.data, worktree);
   const { byId } = useAgents();
   const conversations = useResource(() => services.chat.conversations(), []);
   const sessions = (conversations.data ?? []).filter((c) => worktree.sessionIds.includes(c.id));
@@ -99,6 +105,19 @@ export function WorktreePanel({ repo, worktree, pullRequest }: WorktreePanelProp
                 #{pullRequest.number}
                 {checks !== 'none' ? <CheckGlyph status={checks} size={12} /> : null}
                 {checks !== 'none' ? t(`checksSummary.${checks}`) : null}
+              </span>
+            </span>
+          </Link>
+        ) : openedPr ? (
+          <Link
+            to={`/code/${repo.id}/pulls`}
+            className="flex items-start gap-2 rounded-md border border-line bg-surface p-2.5 hover:bg-hover"
+          >
+            <PullStateIcon state="open" />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm text-fg">{openedPr.title}</span>
+              <span className="text-xs text-fg-muted">
+                #{openedPr.number} · {t('panel.justOpened')}
               </span>
             </span>
           </Link>

@@ -25,7 +25,7 @@ import {
 import type { ComponentType } from 'react';
 import { useLayout } from '@/shared/layout';
 import { resolveTheme, usePreferences } from '@/shared/preferences';
-import type { RegisteredCommand } from '../store';
+import { openQuickSearch, type RegisteredCommand } from '../store';
 
 /** Settings sections (route slug → icon). Titles live under `settings.<slug>` in this namespace. */
 export const SETTINGS_SECTIONS: { slug: string; icon: ComponentType<{ className?: string }> }[] = [
@@ -56,7 +56,7 @@ export const builtInCommands: RegisteredCommand[] = [
     icon: MessageSquarePlus,
     keywords: ['conversation', 'message', 'talk'],
     shortcut: ['mod', 'N'],
-    run: ({ navigate }) => navigate('/chat/dm-nova'),
+    run: () => openQuickSearch('new-chat'),
   },
   {
     id: 'search.new-agent',

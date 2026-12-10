@@ -1,7 +1,10 @@
 import { Skeleton } from '@/design-system/primitives';
+import { cn } from '@/shared/lib/cn';
+import { useChatColumn } from '../lib/use-chat-column';
 
 /** Loading layout matching the header, a few messages and the composer. */
 export function ChatSkeleton() {
+  const column = useChatColumn();
   return (
     <div className="flex h-full flex-col" aria-busy>
       <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-6">
@@ -9,7 +12,9 @@ export function ChatSkeleton() {
         <Skeleton className="h-4 w-32" />
         <Skeleton className="h-4 w-16" />
       </div>
-      <div className="mx-auto flex w-full max-w-190 flex-1 flex-col justify-end gap-8 px-6 pb-6">
+      <div
+        className={cn('mx-auto flex w-full flex-1 flex-col justify-end gap-8 px-6 pb-6', column)}
+      >
         <div className="flex gap-3">
           <Skeleton className="size-7 shrink-0 rounded-full" />
           <div className="flex flex-1 flex-col gap-2">

@@ -149,7 +149,7 @@ export function formToAgent(form: CreationForm, id: string, now: string): Agent 
     role: form.role.trim(),
     description: form.description.trim(),
     mascot: form.mascot,
-    mood: 'success',
+    mood: 'idle',
     providerId: form.providerId,
     modelId: form.modelId,
     effort: form.effort,

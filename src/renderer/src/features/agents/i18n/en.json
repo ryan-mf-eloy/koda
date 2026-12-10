@@ -28,6 +28,7 @@
     "contextLabel": "Context usage",
     "working_one": "{{count}} task running",
     "working_other": "{{count}} tasks running",
+    "working_zero": "{{count}} tasks running",
     "emptyTitle": "No agents yet",
     "emptyHint": "Agents are teammates with their own skills, tools and memory.",
     "emptyAction": "Create your first agent"
@@ -130,7 +131,8 @@
       "noTools": "No tools",
       "noSkills": "No skills",
       "knowledge_one": "{{count}} knowledge source",
-      "knowledge_other": "{{count}} knowledge sources"
+      "knowledge_other": "{{count}} knowledge sources",
+      "knowledge_zero": "{{count}} knowledge sources"
     },
     "errors": {
       "promptShort": "Describe the job in at least a short sentence, or pick a template.",
@@ -150,6 +152,7 @@
     "unsaved": "Unsaved changes",
     "unsavedCount_one": "{{count}} unsaved change",
     "unsavedCount_other": "{{count}} unsaved changes",
+    "unsavedCount_zero": "{{count}} unsaved changes",
     "saved": "{{name}} saved",
     "rename": "Click to rename",
     "editLook": "Edit look",
@@ -207,6 +210,7 @@
     },
     "showMore_one": "Show {{count}} more",
     "showMore_other": "Show {{count}} more",
+    "showMore_zero": "Show {{count}} more",
     "noTasks": "No tasks yet",
     "noTasksHint": "Ask {{name}} for something in the chat and it shows up here.",
     "noTasksFilter": "Nothing here",
@@ -238,6 +242,7 @@
     "open": "Open chat",
     "routines_one": "{{count}} active routine",
     "routines_other": "{{count}} active routines",
+    "routines_zero": "{{count}} active routines",
     "recent": "Recent activity",
     "noActivity": "No activity yet"
   },
@@ -254,7 +259,8 @@
     "color": "Color",
     "eyes": "Eyes",
     "shuffle": "Shuffle",
-    "moodPreview": "Preview a mood"
+    "moodPreview": "Preview a mood",
+    "moodPreviewHint": "Preview only. The real mood follows what the agent is doing."
   },
   "instructions": {
     "title": "Instructions",
@@ -264,6 +270,7 @@
     "tokens": "≈ {{value}} tokens",
     "tokensShort_one": "≈ {{count}} token",
     "tokensShort_other": "≈ {{count}} tokens",
+    "tokensShort_zero": "≈ {{count}} tokens",
     "improve": "Improve with AI",
     "improving": "Rewriting for clarity…",
     "improved": "Instructions improved",
@@ -347,6 +354,7 @@
     "enabledHint": "{{name}} saves useful facts and preferences and uses them later.",
     "count_one": "{{count}} memory",
     "count_other": "{{count}} memories",
+    "count_zero": "{{count}} memories",
     "add": "Add memory",
     "addTitle": "Add memory",
     "editTitle": "Edit memory",
@@ -406,6 +414,7 @@
     "needsAttention": "Needs reconnecting",
     "moreAvailable_one": "{{count}} more integration available",
     "moreAvailable_other": "{{count}} more integrations available",
+    "moreAvailable_zero": "{{count}} more integrations available",
     "connectMore": "Connect more apps in Integrations.",
     "openIntegrations": "Integrations",
     "mcp": "MCP servers",
@@ -416,7 +425,8 @@
       "error": "Error"
     },
     "toolCount_one": "{{count}} tool",
-    "toolCount_other": "{{count}} tools"
+    "toolCount_other": "{{count}} tools",
+    "toolCount_zero": "{{count}} tools"
   },
   "skills": {
     "browse": "Browse library",
@@ -425,6 +435,7 @@
     "libraryToast": "The skill library opens in a later version",
     "enabledCount_one": "{{count}} of {{total}} enabled",
     "enabledCount_other": "{{count}} of {{total}} enabled",
+    "enabledCount_zero": "{{count}} of {{total}} enabled",
     "source": {
       "built-in": "Built-in",
       "library": "Library",
@@ -498,10 +509,12 @@
     "everyMinute": "Every minute",
     "everyNMinutes_one": "Every minute",
     "everyNMinutes_other": "Every {{count}} minutes",
+    "everyNMinutes_zero": "Every {{count}} minutes",
     "hourly": "Every hour",
     "hourlyAt": "Every hour at :{{minute}}",
     "everyNHours_one": "Every hour",
     "everyNHours_other": "Every {{count}} hours",
+    "everyNHours_zero": "Every {{count}} hours",
     "daily": "Every day at {{time}}",
     "weekdays": "Weekdays at {{time}}",
     "weekends": "Weekends at {{time}}",
@@ -597,10 +610,12 @@
     "reset": "Reset memory",
     "resetHint_one": "Forget {{count}} memory. Instructions and knowledge stay.",
     "resetHint_other": "Forget all {{count}} memories. Instructions and knowledge stay.",
+    "resetHint_zero": "Forget all {{count}} memories. Instructions and knowledge stay.",
     "resetAction": "Reset memory",
     "resetConfirm": "Reset {{name}}'s memory?",
     "resetConfirmHint_one": "{{count}} memory will be forgotten.",
     "resetConfirmHint_other": "{{count}} memories will be forgotten.",
+    "resetConfirmHint_zero": "{{count}} memories will be forgotten.",
     "resetDone": "Memory cleared",
     "saveToApply": "Save to apply the change.",
     "archive": "Archive agent",
@@ -616,5 +631,67 @@
     "deleteConfirmHint": "This permanently deletes {{name}} with its memory, knowledge and routines. Conversations stay in your history.",
     "typeName": "Type {{name}} to confirm",
     "deleted": "{{name}} deleted"
+  },
+  "catalog": {
+    "t-lead": {
+      "name": "Team lead",
+      "role": "Coordinator",
+      "description": "Plans work, delegates to other agents and reports back."
+    },
+    "t-builder": {
+      "name": "Builder",
+      "role": "Engineer",
+      "description": "Implements features end to end with tests and a pull request."
+    },
+    "t-reviewer": {
+      "name": "Reviewer",
+      "role": "Code review",
+      "description": "Reviews diffs for bugs and leaves actionable comments."
+    },
+    "t-ci": {
+      "name": "CI watch",
+      "role": "Pipelines",
+      "description": "Explains failing checks and retries flaky jobs."
+    },
+    "t-research": {
+      "name": "Researcher",
+      "role": "Research",
+      "description": "Reads the web and your files, and cites every claim."
+    },
+    "t-analyst": {
+      "name": "Analyst",
+      "role": "Data",
+      "description": "Queries data, builds charts and explains what changed."
+    },
+    "t-pm": {
+      "name": "Product partner",
+      "role": "Product",
+      "description": "Writes specs, triages feedback and tracks decisions."
+    },
+    "t-design": {
+      "name": "Design critic",
+      "role": "Design",
+      "description": "Reviews screens for hierarchy, consistency and accessibility."
+    },
+    "t-docs": {
+      "name": "Docs writer",
+      "role": "Docs",
+      "description": "Keeps docs and release notes in sync with the code."
+    },
+    "t-standup": {
+      "name": "Standup",
+      "role": "Daily update",
+      "description": "Posts a daily summary of what moved and what is blocked."
+    },
+    "t-inbox": {
+      "name": "Inbox helper",
+      "role": "Assistant",
+      "description": "Sorts your mail, drafts replies and asks before sending."
+    },
+    "t-blank": {
+      "name": "Blank agent",
+      "role": "Custom",
+      "description": "Start from scratch with your own instructions."
+    }
   }
 }

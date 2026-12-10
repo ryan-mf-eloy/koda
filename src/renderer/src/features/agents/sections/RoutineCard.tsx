@@ -1,5 +1,5 @@
 import { Clock, MoreHorizontal, Play, Webhook, Zap, type LucideIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Routine } from '@/domain';
 import { Button, IconButton, Menu, MenuItem, Switch, toast } from '@/design-system/primitives';
@@ -24,13 +24,16 @@ export function RoutineCard({ routine, onChange, onEdit, onDelete }: RoutineCard
   const { t, i18n } = useTranslation('agents');
   const describe = useDescribeCron();
   const [running, setRunning] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const Icon = triggerIcon[routine.trigger.kind];
   const label =
     routine.trigger.kind === 'schedule' ? describe(routine.trigger.cron) : routine.trigger.label;
 
   const runNow = () => {
     setRunning(true);
-    window.setTimeout(() => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
       setRunning(false);
       onChange({ ...routine, lastRunAt: new Date().toISOString() });
       toast({ tone: 'success', title: t('routines.ranToast', { name: routine.name }) });

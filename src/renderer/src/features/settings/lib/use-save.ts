@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
-import type { Preferences } from '@/domain';
-import { usePreferences } from '@/shared/preferences';
+import { usePreferences, type AppPreferences } from '@/shared/preferences';
 import { useSettingsStore, type SettingsValues } from './settings-store';
 
 /** Apply a change and flash the row's "Saved" tick. */
@@ -11,7 +10,7 @@ export function useSave() {
   return useMemo(
     () => ({
       settings: (rowId: string, patch: Partial<SettingsValues>) => update(rowId, patch),
-      preferences: (rowId: string, patch: Partial<Preferences>) => {
+      preferences: (rowId: string, patch: Partial<AppPreferences>) => {
         setPreferences(patch);
         markSaved(rowId);
       },

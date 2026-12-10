@@ -3,6 +3,7 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
 import { applyEntry, detectTrigger, filterEntries, type ComposerTrigger } from '../model';
+import { commandIcon } from '../../lib/command-icons';
 import { useChat } from '../chat-context';
 
 export interface ComposerMenuEntry {
@@ -32,15 +33,18 @@ export function useComposerMenu(text: string, caret: number) {
   const all = useMemo<ComposerMenuEntry[]>(() => {
     if (!trigger) return [];
     if (trigger.kind === 'command') {
-      return commands.map((command) => ({
-        id: `cmd-${command.id}`,
-        value: command.name,
-        label: `/${command.name}`,
-        description: command.description,
-        keywords: command.description,
-        icon: <Slash strokeWidth={1.75} className={iconClass} />,
-        group: t('menu.commands'),
-      }));
+      return commands.map((command) => {
+        const Icon = commandIcon(command.name);
+        return {
+          id: `cmd-${command.id}`,
+          value: command.name,
+          label: `/${command.name}`,
+          description: command.description,
+          keywords: command.description,
+          icon: <Icon strokeWidth={1.75} className={iconClass} />,
+          group: t('menu.commands'),
+        };
+      });
     }
     const memberIds = new Set(members.map((agent) => agent.id));
     const ordered = [...members, ...agents.filter((agent) => !memberIds.has(agent.id))];

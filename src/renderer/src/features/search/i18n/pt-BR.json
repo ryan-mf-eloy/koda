@@ -3,6 +3,8 @@
   "resultsLabel": "Resultados",
   "placeholder": "Busque ou digite um comando…",
   "placeholderScoped": "Buscar em {{scope}}…",
+  "placeholderNewChat": "Com quem você quer conversar?",
+  "placeholderNewTab": "Abra qualquer coisa em uma nova aba…",
   "clearScope": "Limpar filtro",
   "tabToFilter": "para filtrar",
   "showAll": "Ver todos os {{count}}",
@@ -36,7 +38,9 @@
     "newTab": "abrir em nova aba",
     "filter": "filtrar"
   },
-  "hints": { "type": "Digite" },
+  "hints": {
+    "type": "Digite"
+  },
   "noResults": {
     "title": "Nada encontrado para “{{query}}”",
     "hint": "Tente menos letras ou pergunte ao líder da equipe.",

@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { scaleIn, useVariants } from '@/design-system/motion';
+import { Kbd } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import type { ComposerMenuEntry } from './use-composer-menu';
 
@@ -12,6 +13,12 @@ export interface ComposerMenuProps {
   onHover: (index: number) => void;
   onChoose: (entry: ComposerMenuEntry) => void;
 }
+
+const hints: { keys: string[]; label: string }[] = [
+  { keys: ['up', 'down'], label: 'menu.hintNavigate' },
+  { keys: ['enter'], label: 'menu.hintSelect' },
+  { keys: ['esc'], label: 'menu.hintDismiss' },
+];
 
 /** Filterable list anchored above the composer for @ mentions and / commands. */
 export function ComposerMenu({
@@ -82,10 +89,13 @@ export function ComposerMenu({
           );
         })}
       </div>
-      <div className="mt-1 flex items-center gap-3 border-t border-line px-2 pt-1.5 pb-0.5 text-2xs text-fg-muted">
-        <span>{t('menu.hintNavigate')}</span>
-        <span>{t('menu.hintSelect')}</span>
-        <span>{t('menu.hintDismiss')}</span>
+      <div className="mt-1 flex h-7 items-center gap-4 border-t border-line px-2 text-xs text-fg-muted">
+        {hints.map((hint) => (
+          <span key={hint.label} className="flex items-center gap-1.5">
+            <Kbd keys={hint.keys} />
+            {t(hint.label)}
+          </span>
+        ))}
       </div>
     </motion.div>
   );

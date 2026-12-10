@@ -28,6 +28,7 @@ describe('rollUp', () => {
     expect(rollUp([job('a', 'queued'), job('b', 'queued')])).toBe('queued');
     expect(rollUp([job('a', 'success'), job('b', 'queued')])).toBe('running');
     expect(rollUp([job('a', 'success'), job('b', 'skipped')])).toBe('success');
+    expect(rollUp([job('a', 'skipped')])).toBe('skipped');
   });
 });
 

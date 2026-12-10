@@ -6,6 +6,7 @@ import { RightPanelProvider } from '@/shared/layout';
 import { RightPanel } from './RightPanel';
 import { SidebarDock } from './SidebarDock';
 import { TitleBar } from './TitleBar';
+import { useOverlayPanel } from './use-overlay-panel';
 import { useShellHotkeys } from './use-shell-hotkeys';
 import { useTabSync } from './use-tab-sync';
 import { OVERLAY_BELOW, useWindowWidth } from './use-window-width';
@@ -23,6 +24,7 @@ export function AppShell() {
 function ShellFrame() {
   const { t } = useTranslation('sidebar');
   const overlay = useWindowWidth() < OVERLAY_BELOW;
+  useOverlayPanel(overlay);
   useTabSync();
   useShellHotkeys();
 

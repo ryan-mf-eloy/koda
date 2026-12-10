@@ -28,6 +28,7 @@
     "contextLabel": "Uso de contexto",
     "working_one": "{{count}} tarefa em andamento",
     "working_other": "{{count}} tarefas em andamento",
+    "working_zero": "{{count}} tarefas em andamento",
     "emptyTitle": "Nenhum agente ainda",
     "emptyHint": "Agentes são colegas de equipe com habilidades, ferramentas e memória próprias.",
     "emptyAction": "Crie seu primeiro agente"
@@ -102,7 +103,7 @@
           "prompt": "Organizar minha caixa de entrada toda manhã, rascunhar respostas para o que for urgente e me perguntar antes de enviar."
         },
         "standup": {
-          "label": "Daily",
+          "label": "Resumo diário",
           "prompt": "Postar todo dia em #eng um resumo do que andou ontem, do que está em andamento e do que está travado."
         }
       },
@@ -130,7 +131,8 @@
       "noTools": "Nenhuma ferramenta",
       "noSkills": "Nenhuma habilidade",
       "knowledge_one": "{{count}} fonte de conhecimento",
-      "knowledge_other": "{{count}} fontes de conhecimento"
+      "knowledge_other": "{{count}} fontes de conhecimento",
+      "knowledge_zero": "{{count}} fontes de conhecimento"
     },
     "errors": {
       "promptShort": "Descreva o trabalho em pelo menos uma frase curta, ou escolha um modelo.",
@@ -150,6 +152,7 @@
     "unsaved": "Alterações não salvas",
     "unsavedCount_one": "{{count}} alteração não salva",
     "unsavedCount_other": "{{count}} alterações não salvas",
+    "unsavedCount_zero": "{{count}} alterações não salvas",
     "saved": "{{name}} salvo",
     "rename": "Clique para renomear",
     "editLook": "Editar visual",
@@ -207,6 +210,7 @@
     },
     "showMore_one": "Mostrar mais {{count}}",
     "showMore_other": "Mostrar mais {{count}}",
+    "showMore_zero": "Mostrar mais {{count}}",
     "noTasks": "Nenhuma tarefa ainda",
     "noTasksHint": "Peça algo a {{name}} na conversa e aparece aqui.",
     "noTasksFilter": "Nada por aqui",
@@ -238,6 +242,7 @@
     "open": "Abrir conversa",
     "routines_one": "{{count}} rotina ativa",
     "routines_other": "{{count}} rotinas ativas",
+    "routines_zero": "{{count}} rotinas ativas",
     "recent": "Atividade recente",
     "noActivity": "Nenhuma atividade ainda"
   },
@@ -254,7 +259,8 @@
     "color": "Cor",
     "eyes": "Olhos",
     "shuffle": "Sortear",
-    "moodPreview": "Ver um humor"
+    "moodPreview": "Ver um humor",
+    "moodPreviewHint": "Só uma prévia. O humor real acompanha o que o agente está fazendo."
   },
   "instructions": {
     "title": "Instruções",
@@ -264,6 +270,7 @@
     "tokens": "≈ {{value}} tokens",
     "tokensShort_one": "≈ {{count}} token",
     "tokensShort_other": "≈ {{count}} tokens",
+    "tokensShort_zero": "≈ {{count}} tokens",
     "improve": "Melhorar com IA",
     "improving": "Reescrevendo para ficar mais claro…",
     "improved": "Instruções melhoradas",
@@ -347,6 +354,7 @@
     "enabledHint": "{{name}} guarda fatos e preferências úteis e usa depois.",
     "count_one": "{{count}} memória",
     "count_other": "{{count}} memórias",
+    "count_zero": "{{count}} memórias",
     "add": "Adicionar memória",
     "addTitle": "Adicionar memória",
     "editTitle": "Editar memória",
@@ -406,6 +414,7 @@
     "needsAttention": "Precisa reconectar",
     "moreAvailable_one": "Mais {{count}} integração disponível",
     "moreAvailable_other": "Mais {{count}} integrações disponíveis",
+    "moreAvailable_zero": "Mais {{count}} integrações disponíveis",
     "connectMore": "Conecte mais apps em Integrações.",
     "openIntegrations": "Integrações",
     "mcp": "Servidores MCP",
@@ -416,7 +425,8 @@
       "error": "Erro"
     },
     "toolCount_one": "{{count}} ferramenta",
-    "toolCount_other": "{{count}} ferramentas"
+    "toolCount_other": "{{count}} ferramentas",
+    "toolCount_zero": "{{count}} ferramentas"
   },
   "skills": {
     "browse": "Ver biblioteca",
@@ -425,6 +435,7 @@
     "libraryToast": "A biblioteca de habilidades chega numa próxima versão",
     "enabledCount_one": "{{count}} de {{total}} ativada",
     "enabledCount_other": "{{count}} de {{total}} ativadas",
+    "enabledCount_zero": "{{count}} de {{total}} ativadas",
     "source": {
       "built-in": "Nativa",
       "library": "Biblioteca",
@@ -498,10 +509,12 @@
     "everyMinute": "A cada minuto",
     "everyNMinutes_one": "A cada minuto",
     "everyNMinutes_other": "A cada {{count}} minutos",
+    "everyNMinutes_zero": "A cada {{count}} minutos",
     "hourly": "De hora em hora",
     "hourlyAt": "De hora em hora, aos {{minute}} minutos",
     "everyNHours_one": "De hora em hora",
     "everyNHours_other": "A cada {{count}} horas",
+    "everyNHours_zero": "A cada {{count}} horas",
     "daily": "Todos os dias às {{time}}",
     "weekdays": "Dias úteis às {{time}}",
     "weekends": "Fins de semana às {{time}}",
@@ -597,10 +610,12 @@
     "reset": "Apagar memória",
     "resetHint_one": "Esquecer {{count}} memória. Instruções e conhecimento continuam.",
     "resetHint_other": "Esquecer todas as {{count}} memórias. Instruções e conhecimento continuam.",
+    "resetHint_zero": "Esquecer todas as {{count}} memórias. Instruções e conhecimento continuam.",
     "resetAction": "Apagar memória",
     "resetConfirm": "Apagar a memória de {{name}}?",
     "resetConfirmHint_one": "{{count}} memória será esquecida.",
     "resetConfirmHint_other": "{{count}} memórias serão esquecidas.",
+    "resetConfirmHint_zero": "{{count}} memórias serão esquecidas.",
     "resetDone": "Memória apagada",
     "saveToApply": "Salve para aplicar a mudança.",
     "archive": "Arquivar agente",
@@ -616,5 +631,67 @@
     "deleteConfirmHint": "Isso exclui {{name}} para sempre, com memória, conhecimento e rotinas. As conversas continuam no seu histórico.",
     "typeName": "Digite {{name}} para confirmar",
     "deleted": "{{name}} excluído"
+  },
+  "catalog": {
+    "t-lead": {
+      "name": "Líder de equipe",
+      "role": "Coordenador",
+      "description": "Planeja o trabalho, delega para outros agentes e presta contas."
+    },
+    "t-builder": {
+      "name": "Construtor",
+      "role": "Engenheiro",
+      "description": "Implementa funcionalidades de ponta a ponta, com testes e um pull request."
+    },
+    "t-reviewer": {
+      "name": "Revisor",
+      "role": "Revisão de código",
+      "description": "Revisa diffs em busca de bugs e deixa comentários acionáveis."
+    },
+    "t-ci": {
+      "name": "Vigia de CI",
+      "role": "Pipelines",
+      "description": "Explica checks que falharam e reexecuta jobs instáveis."
+    },
+    "t-research": {
+      "name": "Pesquisador",
+      "role": "Pesquisa",
+      "description": "Lê a web e seus arquivos e cita a fonte de cada afirmação."
+    },
+    "t-analyst": {
+      "name": "Analista",
+      "role": "Dados",
+      "description": "Consulta dados, monta gráficos e explica o que mudou."
+    },
+    "t-pm": {
+      "name": "Parceiro de produto",
+      "role": "Produto",
+      "description": "Escreve specs, organiza feedback e registra decisões."
+    },
+    "t-design": {
+      "name": "Crítico de design",
+      "role": "Design",
+      "description": "Revisa telas quanto a hierarquia, consistência e acessibilidade."
+    },
+    "t-docs": {
+      "name": "Redator de docs",
+      "role": "Documentação",
+      "description": "Mantém a documentação e as notas de versão alinhadas com o código."
+    },
+    "t-standup": {
+      "name": "Standup",
+      "role": "Resumo diário",
+      "description": "Publica um resumo diário do que andou e do que está travado."
+    },
+    "t-inbox": {
+      "name": "Ajudante de e-mail",
+      "role": "Assistente",
+      "description": "Organiza seus e-mails, rascunha respostas e pergunta antes de enviar."
+    },
+    "t-blank": {
+      "name": "Agente em branco",
+      "role": "Personalizado",
+      "description": "Comece do zero com suas próprias instruções."
+    }
   }
 }

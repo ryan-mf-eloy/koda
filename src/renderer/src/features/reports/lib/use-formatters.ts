@@ -9,6 +9,11 @@ export function useFormatters() {
   return useMemo(
     () => ({
       locale,
+      /** "$" in English, "US$" in Portuguese: the prefix for money inputs. */
+      currency:
+        new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' })
+          .formatToParts(0)
+          .find((part) => part.type === 'currency')?.value ?? '$',
       cost: (usd: number) => formatCost(usd, locale),
       /** Whole-dollar amounts such as budget limits and presets ("$1,000"). */
       wholeCost: (usd: number) => formatCost(Math.round(usd), locale).replace(/[.,]00(?=\D*$)/, ''),

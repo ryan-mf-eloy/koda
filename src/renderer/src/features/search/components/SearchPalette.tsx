@@ -5,10 +5,11 @@ import { useNavigate } from 'react-router';
 import { platform } from '@/shared/lib/platform';
 import { useTabs } from '@/shared/layout';
 import { usePaletteSections, type PaletteRow } from '../hooks/use-palette-sections';
+import { useResultsCrossfade } from '../hooks/use-results-crossfade';
 import { useSearchData } from '../hooks/use-search-data';
 import type { SearchItem } from '../lib/results';
 import { parseScope, type Scope } from '../lib/scope';
-import { useSearchStore } from '../store';
+import { directChatHref, useSearchStore } from '../store';
 import { LoadingRows } from './LoadingRows';
 import { NoResults } from './NoResults';
 import { ResultSections } from './ResultSections';
@@ -28,9 +29,10 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
   const mode = useSearchStore((state) => state.mode);
   const data = useSearchData();
   const [input, setInput] = useState('');
-  const [scope, setScope] = useState<Scope | null>(null);
+  const [scope, setScope] = useState<Scope | null>(() => useSearchStore.getState().initialScope);
   const [active, setActive] = useState('');
   const sections = usePaletteSections(data.data, input, scope);
+  const results = useResultsCrossfade<HTMLDivElement>(input.trim(), scope);
 
   const { rows, sectionOf, first } = useMemo(() => {
     const rows = new Map<string, PaletteRow>();
@@ -61,9 +63,10 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
 
   const pick = (item: SearchItem, newTab = false) => {
     onDone();
-    if (item.href) {
-      if (newTab || mode === 'new-tab') useTabs.getState().open(item.href);
-      void navigate(item.href);
+    const href = (mode === 'new-chat' && directChatHref(item.id)) || item.href;
+    if (href) {
+      if (newTab || mode === 'new-tab') useTabs.getState().open(href);
+      void navigate(href);
     } else {
       item.run?.({ navigate });
     }
@@ -102,13 +105,14 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
         value={input}
         onValueChange={changeInput}
         scope={scope}
+        mode={mode}
         onClearScope={() => changeScope(null)}
       />
       <Command.List
         label={t('resultsLabel')}
         className="h-(--cmdk-list-height) max-h-[420px] overflow-y-auto overscroll-contain transition-[height] duration-180 ease-out motion-reduce:transition-none"
       >
-        <div className="py-1">
+        <div ref={results} className="py-1">
           {data.status !== 'ready' ? (
             <LoadingRows />
           ) : empty ? (

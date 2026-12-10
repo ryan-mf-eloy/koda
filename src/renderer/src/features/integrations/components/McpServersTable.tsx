@@ -18,7 +18,7 @@ export interface McpServersTableProps {
 
 const dotTone = { running: 'success', stopped: 'neutral', error: 'danger' } as const;
 
-/** Status, name, transport, endpoint, tools, on/off and actions for each MCP server. */
+/** Status, name (with its endpoint or last error underneath), transport, tools, on/off and actions. */
 export function McpServersTable({ servers, onViewLog }: McpServersTableProps) {
   const { t } = useTranslation('integrations');
   const toggleMcp = useIntegrations((state) => state.toggleMcp);
@@ -37,11 +37,13 @@ export function McpServersTable({ servers, onViewLog }: McpServersTableProps) {
       header: t('mcp.columns.name'),
       sortValue: (server) => server.name,
       cell: (server) => (
-        <div className="flex flex-col py-1.5">
+        <div className="flex max-w-[45cqw] min-w-0 flex-col py-1.5">
           <span className="font-medium">{server.name}</span>
           {server.status === 'error' && server.error ? (
-            <span className="flex items-center gap-2 text-xs text-danger">
-              <span className="truncate">{server.error}</span>
+            <span className="flex min-w-0 items-center gap-2 text-xs text-danger">
+              <span className="truncate" title={server.error}>
+                {server.error}
+              </span>
               <button
                 type="button"
                 onClick={() => onViewLog(server)}
@@ -50,7 +52,11 @@ export function McpServersTable({ servers, onViewLog }: McpServersTableProps) {
                 {t('mcp.viewLog')}
               </button>
             </span>
-          ) : null}
+          ) : (
+            <Tooltip content={<span className="font-mono">{server.endpoint}</span>}>
+              <span className="truncate font-mono text-2xs text-fg-muted">{server.endpoint}</span>
+            </Tooltip>
+          )}
         </div>
       ),
     },
@@ -62,17 +68,6 @@ export function McpServersTable({ servers, onViewLog }: McpServersTableProps) {
         <Badge size="sm" className="font-mono">
           {server.transport}
         </Badge>
-      ),
-    },
-    {
-      id: 'endpoint',
-      header: t('mcp.columns.endpoint'),
-      cell: (server) => (
-        <Tooltip content={<span className="font-mono">{server.endpoint}</span>}>
-          <span className="block max-w-72 truncate font-mono text-xs text-fg-secondary">
-            {server.endpoint}
-          </span>
-        </Tooltip>
       ),
     },
     {

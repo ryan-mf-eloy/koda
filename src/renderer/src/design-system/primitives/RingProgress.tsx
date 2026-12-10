@@ -59,7 +59,7 @@ export function RingProgress({
           r={radius}
           fill="none"
           strokeWidth={strokeWidth}
-          className="stroke-active"
+          className="stroke-fg-faint/45"
         />
         <circle
           cx={size / 2}

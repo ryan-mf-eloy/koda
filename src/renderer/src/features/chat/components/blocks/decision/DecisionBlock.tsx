@@ -94,7 +94,7 @@ export function DecisionBlock({ block: input, onChange, compact }: DecisionBlock
           {block.title}
         </h3>
         {block.description ? (
-          <p className={cn('text-sm text-fg-secondary', compact && 'line-clamp-1 text-xs')}>
+          <p className={cn('text-sm text-fg-secondary', compact && 'line-clamp-2 text-xs')}>
             {block.description}
           </p>
         ) : null}

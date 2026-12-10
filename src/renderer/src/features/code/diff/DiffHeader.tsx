@@ -49,19 +49,24 @@ export function DiffHeader({
           <span className="hidden shrink-0 text-fg-muted @2xl:inline">{file.previousPath} → </span>
         ) : null}
         {dir ? (
-          <span className="min-w-0 truncate text-fg-muted [direction:rtl]">
+          <span className="hidden min-w-0 truncate text-fg-muted [direction:rtl] @lg:inline">
             <bdi>{dir}/</bdi>
           </span>
         ) : null}
-        <span className="shrink-0 font-medium text-fg">{name}</span>
+        <span className="min-w-0 truncate font-medium text-fg">{name}</span>
       </div>
-      <IconButton size="sm" label={t('diff.copyPath')} onClick={copy}>
+      <IconButton
+        size="sm"
+        label={t('diff.copyPath')}
+        onClick={copy}
+        className="hidden shrink-0 @xl:inline-flex"
+      >
         <Copy strokeWidth={1.75} />
       </IconButton>
-      <DiffStat added={file.added} removed={file.removed} />
+      <DiffStat added={file.added} removed={file.removed} className="hidden @lg:inline-flex" />
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {onPrev || onNext ? (
-          <>
+          <span className="hidden items-center gap-1 @md:flex">
             <IconButton size="sm" label={t('diff.prevFile')} onClick={onPrev} disabled={!onPrev}>
               <ChevronUp strokeWidth={1.75} />
             </IconButton>
@@ -69,7 +74,7 @@ export function DiffHeader({
               <ChevronDown strokeWidth={1.75} />
             </IconButton>
             <span aria-hidden className="mx-1 h-4 w-px bg-line" />
-          </>
+          </span>
         ) : null}
         <SegmentedControl<DiffMode>
           size="sm"

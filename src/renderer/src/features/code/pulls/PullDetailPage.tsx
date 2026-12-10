@@ -7,6 +7,7 @@ import { EmptyState, Skeleton, Tabs } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useEffectivePull } from '../hooks/use-effective-pull';
+import { pullWorktree } from '../lib/worktree-pull';
 import { CodeFrame } from '../shared/CodeFrame';
 import { ListSkeleton } from '../shared/ListSkeleton';
 import { PullDetail } from './PullDetail';
@@ -17,13 +18,16 @@ export function PullDetailPage() {
   const { repoId = '', number = '' } = useParams();
   const { t } = useTranslation('code');
   const pr = useResource(() => services.code.pullRequest(repoId, Number(number)), [repoId, number]);
+  const repo = useResource(() => services.code.repo(repoId), [repoId]);
+  // Show the PR's own worktree in the switcher when one is checked out locally.
+  const prWorktree = pullWorktree(repo.data?.worktrees, pr.data);
   usePageTab({
     title: pr.data ? `#${pr.data.number} ${pr.data.title}` : t('tabs.pulls'),
     icon: <GitPullRequest strokeWidth={1.75} />,
   });
 
   return (
-    <CodeFrame repoId={repoId} tab="pulls">
+    <CodeFrame repoId={repoId} tab="pulls" worktreeId={prWorktree?.id}>
       {pr.status !== 'ready' ? (
         <div className="flex flex-col gap-3 p-6">
           <Skeleton className="h-6 w-96" />

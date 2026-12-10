@@ -181,7 +181,7 @@ export const useProviders = create<ProvidersState>((set, get) => {
       const local = input.kind === 'local';
       const provider: Provider = {
         id,
-        brand: local ? 'ollama' : 'openai',
+        brand: 'custom',
         name: input.name,
         description: '',
         status: 'connected',

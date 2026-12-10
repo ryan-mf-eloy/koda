@@ -9,6 +9,7 @@ import {
   Meter,
 } from '@/design-system/primitives';
 import { formatDuration, formatPercent } from '@/shared/lib/format';
+import { useUsageLabel } from '../lib/use-usage-label';
 
 export interface UsageCardProps {
   provider: Provider;
@@ -17,6 +18,7 @@ export interface UsageCardProps {
 /** Each reported usage window as a meter with its reset time. */
 export function UsageCard({ provider }: UsageCardProps) {
   const { t } = useTranslation('providers');
+  const usageLabel = useUsageLabel();
   if (provider.usage.length === 0) return null;
 
   return (
@@ -31,7 +33,7 @@ export function UsageCard({ provider }: UsageCardProps) {
         {provider.usage.map((window) => (
           <div key={window.id} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="font-medium">{window.label}</span>
+              <span className="font-medium">{usageLabel(window)}</span>
               <span className="text-xs text-fg-muted tabular">
                 {t('usage.used', { percent: formatPercent(window.used) })}
                 <span className="mx-1.5 text-fg-faint">·</span>
@@ -41,7 +43,7 @@ export function UsageCard({ provider }: UsageCardProps) {
             <Meter
               size="md"
               value={window.used}
-              aria-label={window.label}
+              aria-label={usageLabel(window)}
               valueText={formatPercent(window.used)}
             />
           </div>

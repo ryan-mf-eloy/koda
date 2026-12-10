@@ -83,7 +83,10 @@ export function UsagePopover({ provider }: UsagePopoverProps) {
         <p
           className={cn(
             'flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs',
-            tone === 'danger' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning',
+            tone === 'danger'
+              ? 'bg-danger-soft text-danger'
+              : // Amber text is under 4.5:1 on light; keep the colour in the icon only.
+                'bg-warning-soft text-warning light:text-fg light:[&_svg]:text-warning',
           )}
         >
           <AlertTriangle strokeWidth={1.75} className="size-3.5 shrink-0" />
@@ -101,7 +104,7 @@ export function UsagePopover({ provider }: UsagePopoverProps) {
                 className={cn(
                   'tabular',
                   windowTone === 'danger' && 'text-danger',
-                  windowTone === 'warning' && 'text-warning',
+                  windowTone === 'warning' && 'font-medium text-warning light:text-fg',
                   windowTone === 'neutral' && 'text-fg-secondary',
                 )}
               >

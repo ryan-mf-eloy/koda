@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Meter, Stat } from '@/design-system/primitives';
 import { formatPercent } from '@/shared/lib/format';
+import { useUsageLabel } from '../lib/use-usage-label';
 import { allModels, useProviders, type DefaultRole } from '../store';
 import { ProviderGlyph } from './ProviderGlyph';
 
@@ -9,6 +10,7 @@ const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 /** Right panel: model counts, limits across providers and current defaults. */
 export function ProvidersSidePanel() {
   const { t } = useTranslation('providers');
+  const usageLabel = useUsageLabel();
   const providers = useProviders((state) => state.providers);
   const defaults = useProviders((state) => state.defaults);
   const select = useProviders((state) => state.select);
@@ -50,10 +52,10 @@ export function ProvidersSidePanel() {
             </span>
             {provider.usage.map((window) => (
               <span key={window.id} className="flex items-center gap-2 text-xs">
-                <span className="w-20 shrink-0 truncate text-fg-muted">{window.label}</span>
+                <span className="w-24 shrink-0 truncate text-fg-muted">{usageLabel(window)}</span>
                 <Meter
                   value={window.used}
-                  aria-label={`${provider.name} ${window.label}`}
+                  aria-label={`${provider.name} ${usageLabel(window)}`}
                   className="flex-1"
                 />
                 <span className="w-9 shrink-0 text-right text-fg-secondary tabular">

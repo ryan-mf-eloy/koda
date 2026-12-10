@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { IconButton, Tooltip } from '@/design-system/primitives';
-import { useLayout, useTabs } from '@/shared/layout';
+import { openQuickSearch } from '@/features/search';
+import { useTabs } from '@/shared/layout';
 import { TabItem } from './TabItem';
 
 const FADE = 24;
@@ -16,7 +17,6 @@ export function TabStrip() {
   const tabs = useTabs((state) => state.tabs);
   const activeId = useTabs((state) => state.activeId);
   const { activate, close, move } = useTabs.getState();
-  const setSearchOpen = useLayout((state) => state.setSearchOpen);
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const [dragId, setDragId] = useState<string | null>(null);
@@ -97,11 +97,11 @@ export function TabStrip() {
           ))}
         </AnimatePresence>
       </div>
-      <Tooltip content={t('shell.newTab')} kbd={['mod', 'K']} side="bottom">
+      <Tooltip content={t('shell.newTab')} kbd={['mod', 'T']} side="bottom">
         <IconButton
           label={t('shell.newTab')}
           className="no-drag"
-          onClick={() => setSearchOpen(true)}
+          onClick={() => openQuickSearch('new-tab')}
         >
           <Plus strokeWidth={1.75} />
         </IconButton>

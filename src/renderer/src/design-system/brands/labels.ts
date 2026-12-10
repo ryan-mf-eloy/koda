@@ -29,6 +29,7 @@ const names: Record<ProviderBrand | IntegrationBrand, string> = {
   ollama: 'Ollama',
   mistral: 'Mistral',
   deepseek: 'DeepSeek',
+  custom: 'Custom',
   github: 'GitHub',
   gitlab: 'GitLab',
   linear: 'Linear',

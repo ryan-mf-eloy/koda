@@ -1,6 +1,10 @@
 import { Plus } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, Task, TaskStatus } from '@/domain';
 import { IconButton } from '@/design-system/primitives';
@@ -20,6 +24,9 @@ export interface BoardColumnProps {
   onOpen: (task: Task) => void;
   onAdd: (status: TaskStatus) => void;
   onCardPointerDown: (task: Task) => (event: ReactPointerEvent<HTMLElement>) => void;
+  onCardKeyDown: (task: Task) => (event: ReactKeyboardEvent<HTMLElement>) => void;
+  /** Describes the keyboard moves on each card. */
+  keyboardHintId: string;
 }
 
 /** One status column: header with glyph, name, count and `+`; a body that scrolls on its own. */
@@ -33,6 +40,8 @@ export function BoardColumn({
   onOpen,
   onAdd,
   onCardPointerDown,
+  onCardKeyDown,
+  keyboardHintId,
 }: BoardColumnProps) {
   const { t } = useTranslation('tasks');
   const visible = drag ? tasks.filter((task) => task.id !== drag.taskId) : tasks;
@@ -65,6 +74,8 @@ export function BoardColumn({
           agent={task.assigneeAgentId ? agents.get(task.assigneeAgentId) : undefined}
           onOpen={() => onOpen(task)}
           onPointerDown={onCardPointerDown(task)}
+          onKeyDown={onCardKeyDown(task)}
+          keyboardHintId={keyboardHintId}
         />
       </motion.div>,
     );

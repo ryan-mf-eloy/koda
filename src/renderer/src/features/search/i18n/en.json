@@ -3,6 +3,8 @@
   "resultsLabel": "Results",
   "placeholder": "Search or type a command…",
   "placeholderScoped": "Search {{scope}}…",
+  "placeholderNewChat": "Who do you want to talk to?",
+  "placeholderNewTab": "Open anything in a new tab…",
   "clearScope": "Clear filter",
   "tabToFilter": "to filter",
   "showAll": "Show all {{count}}",
@@ -36,7 +38,9 @@
     "newTab": "open in new tab",
     "filter": "filter"
   },
-  "hints": { "type": "Type" },
+  "hints": {
+    "type": "Type"
+  },
   "noResults": {
     "title": "Nothing found for “{{query}}”",
     "hint": "Try fewer letters, or ask your team lead.",
@@ -49,7 +53,7 @@
     "actions": "Window"
   },
   "commands": {
-    "newChat": "New chat",
+    "newChat": "New conversation",
     "newAgent": "New agent",
     "newTask": "New task",
     "newAutomation": "New automation",

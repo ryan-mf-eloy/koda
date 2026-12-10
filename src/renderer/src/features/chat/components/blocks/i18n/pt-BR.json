@@ -50,16 +50,24 @@
       "other": "Arquivo"
     }
   },
-  "sources": { "title": "Fontes" },
+  "sources": {
+    "title": "Fontes"
+  },
   "memory": {
     "saved": "Salvo na memória",
     "removed": "Removido da memória",
     "saveAgain": "Salvar de novo"
   },
-  "error": { "recovered": "Resolvido ao tentar de novo: {{title}}" },
+  "error": {
+    "recovered": "Resolvido ao tentar de novo: {{title}}"
+  },
   "plan": {
     "progress": "{{done}} de {{total}}",
-    "status": { "pending": "A fazer:", "active": "Em andamento:", "done": "Feito:" }
+    "status": {
+      "pending": "A fazer:",
+      "active": "Em andamento:",
+      "done": "Feito:"
+    }
   },
   "decision": {
     "needed": "Precisa da sua decisão",
@@ -110,7 +118,12 @@
     "none": "Nenhuma verificação"
   },
   "pr": {
-    "state": { "open": "Aberto", "draft": "Rascunho", "merged": "Mesclado", "closed": "Fechado" },
+    "state": {
+      "open": "Aberto",
+      "draft": "Rascunho",
+      "merged": "Mesclado",
+      "closed": "Fechado"
+    },
     "review": "Revisar",
     "mergeWhenReady": "Mesclar quando pronto",
     "queued": "Merge agendado",
@@ -139,7 +152,12 @@
     "boltAsked": "Bolt já está vendo",
     "boltOnIt": "Bolt está investigando o job com falha"
   },
-  "issue": { "state": { "open": "Aberta", "closed": "Fechada" } },
+  "issue": {
+    "state": {
+      "open": "Aberta",
+      "closed": "Fechada"
+    }
+  },
   "artifact": {
     "kind": {
       "document": "Documento",
@@ -149,7 +167,9 @@
       "sheet": "Planilha",
       "slides": "Apresentação"
     },
-    "openAgent": "Abrir {{name}}"
+    "openAgent": "Abrir {{name}}",
+    "noPreview": "Ainda sem pré-visualização",
+    "noPreviewHint": "As pré-visualizações chegam com o visualizador de arquivos. Peça a {{name}} um resumo ou o texto completo na conversa."
   },
   "work": {
     "working": "Trabalhando há {{duration}}",

@@ -19,7 +19,10 @@ export interface ModelsTableProps {
 
 const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 
-/** Switch, name, slug, tier, context, price and capabilities for a list of models. */
+/**
+ * Switch, name, slug, tier, context, price and capabilities for a list of models.
+ * `compact` (inside a provider) drops provider and context and folds capabilities under the name.
+ */
 export function ModelsTable({
   models,
   compact = false,
@@ -77,8 +80,20 @@ export function ModelsTable({
                 </Tooltip>
               ) : null}
             </span>
-            <span className="max-w-56 truncate font-mono text-2xs text-fg-muted" title={model.slug}>
-              {model.slug}
+            <span className="flex min-w-0 items-center gap-2">
+              <span
+                className="max-w-56 truncate font-mono text-2xs text-fg-muted"
+                title={model.slug}
+              >
+                {model.slug}
+              </span>
+              {compact ? (
+                <CapabilityGlyphs
+                  value={model.capabilities}
+                  aligned={false}
+                  className="-my-0.5 shrink-0 gap-0"
+                />
+              ) : null}
             </span>
           </span>
         );
@@ -116,11 +131,16 @@ export function ModelsTable({
       numeric: true,
       cell: (model) => <Price model={model} />,
     },
-    {
-      id: 'capabilities',
-      header: t('models.columns.capabilities'),
-      cell: (model) => <CapabilityGlyphs value={model.capabilities} aligned={!compact} />,
-    },
+    // Inside a provider the table is narrow: capabilities ride along under the name instead.
+    ...(compact
+      ? []
+      : [
+          {
+            id: 'capabilities',
+            header: t('models.columns.capabilities'),
+            cell: (model: Model) => <CapabilityGlyphs value={model.capabilities} />,
+          },
+        ]),
   ];
 
   return (

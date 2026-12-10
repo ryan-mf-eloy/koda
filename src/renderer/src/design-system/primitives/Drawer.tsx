@@ -6,6 +6,7 @@ import { duration, ease } from '@/design-system/tokens';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
 import { IconButton } from './IconButton';
+import { handleOpenAutoFocus, type InitialFocus } from './initial-focus';
 
 export interface DrawerProps {
   open: boolean;
@@ -21,6 +22,13 @@ export interface DrawerProps {
   closeLabel?: string;
   className?: string;
   bodyClassName?: string;
+  /**
+   * What receives focus on open. `auto` (default): the first form field, else the panel itself,
+   * so the close button does not light up. `first`: the first tabbable element.
+   */
+  initialFocus?: InitialFocus;
+  /** Escape hatch: call `event.preventDefault()` and focus something yourself. */
+  onOpenAutoFocus?: (event: Event) => void;
 }
 
 /** Right-side sheet over the page for details and secondary flows. Slides in over 240ms. */
@@ -36,6 +44,8 @@ export function Drawer({
   closeLabel = 'Close',
   className,
   bodyClassName,
+  initialFocus = 'auto',
+  onOpenAutoFocus,
 }: DrawerProps) {
   const reduced = useReducedMotion();
 
@@ -55,6 +65,7 @@ export function Drawer({
             <RDialog.Content
               asChild
               forceMount
+              onOpenAutoFocus={(event) => handleOpenAutoFocus(event, initialFocus, onOpenAutoFocus)}
               {...(description ? {} : { 'aria-describedby': undefined })}
             >
               <motion.div

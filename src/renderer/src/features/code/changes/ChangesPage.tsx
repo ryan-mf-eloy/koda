@@ -9,6 +9,7 @@ import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useAgents } from '../hooks/use-agents';
 import { useRepo } from '../hooks/use-repo';
 import { useWorktreeChanges } from '../hooks/use-worktree-changes';
+import { worktreePull } from '../lib/worktree-pull';
 import { useChangesStore } from '../store/changes-store';
 import { DiffViewer } from '../diff/DiffViewer';
 import { CodeFrame } from '../shared/CodeFrame';
@@ -46,8 +47,16 @@ export function ChangesPage() {
     if (known) setActiveWorktree(repoId, worktreeId);
   }, [known, setActiveWorktree, repoId, worktreeId]);
 
-  const pullRequest = pulls.data?.find((pr) => pr.sourceBranch === worktree?.branch);
+  const pullRequest = worktreePull(pulls.data, worktree);
   const changes = useWorktreeChanges(source.data, !!pullRequest);
+  const nextPrNumber = Math.max(0, ...(pulls.data ?? []).map((pr) => pr.number)) + 1;
+  const openedPr =
+    changes?.flow.createdPr !== undefined
+      ? {
+          number: changes.flow.createdPr,
+          title: changes.commits[0]?.message.split('\n')[0] ?? '',
+        }
+      : undefined;
   const userName = user.data?.name ?? '';
   const session = conversations.data?.find((c) => c.id === worktree?.sessionIds[0]);
   const agentName = byId.get(session?.agentIds[0] ?? '')?.name;
@@ -79,7 +88,7 @@ export function ChangesPage() {
     body = (
       <div className="flex min-h-0 flex-1">
         <aside
-          className="flex w-[280px] shrink-0 flex-col border-r border-line"
+          className="flex w-60 shrink-0 flex-col border-r border-line @4xl/code:w-[280px]"
           aria-label={t('changes.files', { count: files.length })}
         >
           <BranchRow
@@ -106,6 +115,7 @@ export function ChangesPage() {
             changes={changes}
             userName={userName}
             prNumber={pullRequest?.number}
+            nextPrNumber={nextPrNumber}
           />
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
@@ -153,7 +163,12 @@ export function ChangesPage() {
       {body}
       {repo && worktree && known ? (
         <RightPanelContent>
-          <WorktreePanel repo={repo} worktree={worktree} pullRequest={pullRequest} />
+          <WorktreePanel
+            repo={repo}
+            worktree={worktree}
+            pullRequest={pullRequest}
+            openedPr={openedPr}
+          />
         </RightPanelContent>
       ) : repo ? (
         <RightPanelContent>

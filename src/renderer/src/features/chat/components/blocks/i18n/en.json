@@ -50,16 +50,24 @@
       "other": "File"
     }
   },
-  "sources": { "title": "Sources" },
+  "sources": {
+    "title": "Sources"
+  },
   "memory": {
     "saved": "Saved to memory",
     "removed": "Removed from memory",
     "saveAgain": "Save again"
   },
-  "error": { "recovered": "Resolved on retry: {{title}}" },
+  "error": {
+    "recovered": "Resolved on retry: {{title}}"
+  },
   "plan": {
     "progress": "{{done}} of {{total}}",
-    "status": { "pending": "To do:", "active": "In progress:", "done": "Done:" }
+    "status": {
+      "pending": "To do:",
+      "active": "In progress:",
+      "done": "Done:"
+    }
   },
   "decision": {
     "needed": "Needs your decision",
@@ -110,7 +118,12 @@
     "none": "No checks"
   },
   "pr": {
-    "state": { "open": "Open", "draft": "Draft", "merged": "Merged", "closed": "Closed" },
+    "state": {
+      "open": "Open",
+      "draft": "Draft",
+      "merged": "Merged",
+      "closed": "Closed"
+    },
     "review": "Review",
     "mergeWhenReady": "Merge when ready",
     "queued": "Merge queued",
@@ -139,7 +152,12 @@
     "boltAsked": "Bolt is on it",
     "boltOnIt": "Bolt is looking into the failing job"
   },
-  "issue": { "state": { "open": "Open", "closed": "Closed" } },
+  "issue": {
+    "state": {
+      "open": "Open",
+      "closed": "Closed"
+    }
+  },
   "artifact": {
     "kind": {
       "document": "Document",
@@ -149,7 +167,9 @@
       "sheet": "Sheet",
       "slides": "Slides"
     },
-    "openAgent": "Open {{name}}"
+    "openAgent": "Open {{name}}",
+    "noPreview": "No preview yet",
+    "noPreviewHint": "Previews arrive with the file viewer. Ask {{name}} in the chat for a summary or the full text."
   },
   "work": {
     "working": "Working for {{duration}}",

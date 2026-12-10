@@ -33,7 +33,8 @@
     "active": "Connected",
     "available": "Available",
     "models_one": "{{count}} model",
-    "models_other": "{{count}} models"
+    "models_other": "{{count}} models",
+    "models_zero": "{{count}} models"
   },
   "connection": {
     "title": "Connection",
@@ -72,6 +73,7 @@
     "search": "Search models",
     "count_one": "{{count}} model",
     "count_other": "{{count}} models",
+    "count_zero": "{{count}} models",
     "columns": {
       "enabled": "Enabled",
       "name": "Model",
@@ -108,6 +110,7 @@
   "local": {
     "detected_one": "Detected {{count}} model",
     "detected_other": "Detected {{count}} models",
+    "detected_zero": "Detected {{count}} models",
     "baseUrlHint": "Where the local server is listening. Nothing leaves your machine.",
     "pull": "Pull a model",
     "pullAction": "Pull",
@@ -203,5 +206,10 @@
   "commands": {
     "go": "Go to Models",
     "add": "Add provider"
+  },
+  "usageWindow": {
+    "5h": "5h",
+    "week": "Weekly",
+    "opus-week": "Opus weekly"
   }
 }

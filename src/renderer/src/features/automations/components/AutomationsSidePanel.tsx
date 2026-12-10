@@ -33,11 +33,10 @@ export function AutomationsSidePanel({ automations }: AutomationsSidePanelProps)
         <KeyValue
           className="px-2"
           items={[
-            { label: t('stats.runsWeek'), value: week.length, mono: true },
+            { label: t('stats.runsWeek'), value: week.length },
             {
               label: t('panel.tokens'),
               value: formatTokens(week.reduce((sum, { run }) => sum + run.tokens, 0)),
-              mono: true,
             },
             {
               label: t('panel.cost'),
@@ -45,7 +44,6 @@ export function AutomationsSidePanel({ automations }: AutomationsSidePanelProps)
                 week.reduce((sum, { run }) => sum + run.costUsd, 0),
                 i18n.language,
               ),
-              mono: true,
             },
           ]}
         />

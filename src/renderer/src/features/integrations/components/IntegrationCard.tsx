@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Integration } from '@/domain';
 import { AgentStack } from '@/design-system/mascots';
 import { Badge, Button, Card } from '@/design-system/primitives';
+import { useCatalogText } from '../lib/use-catalog-text';
 import { useIntegrations } from '../store';
 import { BrandTile } from './BrandTile';
 
@@ -14,6 +15,7 @@ export interface IntegrationCardProps {
 /** Catalog card: glyph, name, category, one-line description and a status footer. */
 export function IntegrationCard({ integration, agents }: IntegrationCardProps) {
   const { t } = useTranslation('integrations');
+  const text = useCatalogText();
   const openDrawer = useIntegrations((state) => state.openDrawer);
   const openConnect = useIntegrations((state) => state.openConnect);
   const users = agents.filter((agent) => integration.agentIds.includes(agent.id));
@@ -43,7 +45,9 @@ export function IntegrationCard({ integration, agents }: IntegrationCardProps) {
           <span className="text-xs text-fg-muted">{t(`categories.${integration.category}`)}</span>
         </div>
       </div>
-      <p className="line-clamp-2 min-h-10 text-sm text-fg-secondary">{integration.description}</p>
+      <p className="line-clamp-2 min-h-10 text-sm text-fg-secondary">
+        {text.description(integration)}
+      </p>
       <div className="relative z-10 mt-auto flex h-control-md items-center gap-2">
         {integration.status === 'available' ? (
           <Button size="sm" variant="secondary" onClick={() => openConnect(integration.id)}>

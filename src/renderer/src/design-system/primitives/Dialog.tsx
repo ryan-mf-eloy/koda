@@ -6,6 +6,7 @@ import { duration, ease } from '@/design-system/tokens';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
 import { IconButton } from './IconButton';
+import { handleOpenAutoFocus, type InitialFocus } from './initial-focus';
 
 const widths = {
   sm: 'max-w-sm',
@@ -33,6 +34,13 @@ export interface DialogProps {
   className?: string;
   /** Classes for the scrolling body. */
   bodyClassName?: string;
+  /**
+   * What receives focus on open. `auto` (default): the first form field, else the panel itself,
+   * so the close button does not light up. `first`: the first tabbable element.
+   */
+  initialFocus?: InitialFocus;
+  /** Escape hatch: call `event.preventDefault()` and focus something yourself. */
+  onOpenAutoFocus?: (event: Event) => void;
 }
 
 /** Modal window for focused tasks. Fades in with an 8px rise; exits with a quick fade. */
@@ -50,6 +58,8 @@ export function Dialog({
   hideClose = false,
   className,
   bodyClassName,
+  initialFocus = 'auto',
+  onOpenAutoFocus,
 }: DialogProps) {
   const [innerOpen, setInnerOpen] = useState(defaultOpen);
   const isOpen = open ?? innerOpen;
@@ -77,6 +87,7 @@ export function Dialog({
             <RDialog.Content
               asChild
               forceMount
+              onOpenAutoFocus={(event) => handleOpenAutoFocus(event, initialFocus, onOpenAutoFocus)}
               {...(description ? {} : { 'aria-describedby': undefined })}
             >
               <motion.div

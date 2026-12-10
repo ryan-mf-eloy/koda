@@ -17,11 +17,12 @@ export function QuickSearch() {
   const open = useLayout((state) => state.searchOpen);
   const setSearchOpen = useLayout((state) => state.setSearchOpen);
   const reduced = useReducedMotion();
+  const session = useSearchStore((state) => state.session);
   useRecordRecents();
 
   const setOpen = (next: boolean) => {
     setSearchOpen(next);
-    if (!next) useSearchStore.getState().setMode('navigate');
+    if (!next) useSearchStore.getState().reset();
   };
 
   return (
@@ -53,7 +54,7 @@ export function QuickSearch() {
                 }}
               >
                 <RDialog.Title className="sr-only">{t('title')}</RDialog.Title>
-                <SearchPalette onDone={() => setOpen(false)} />
+                <SearchPalette key={session} onDone={() => setOpen(false)} />
               </motion.div>
             </RDialog.Content>
           </RDialog.Portal>

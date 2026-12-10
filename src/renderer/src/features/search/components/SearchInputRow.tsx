@@ -3,16 +3,24 @@ import { Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Kbd } from '@/design-system/primitives';
 import type { Scope } from '../lib/scope';
+import type { SearchMode } from '../store';
 
 export interface SearchInputRowProps {
   value: string;
   onValueChange: (value: string) => void;
   scope: Scope | null;
+  mode?: SearchMode;
   onClearScope: () => void;
 }
 
 /** 48px row: search icon, active scope chip, the input and an Esc hint. */
-export function SearchInputRow({ value, onValueChange, scope, onClearScope }: SearchInputRowProps) {
+export function SearchInputRow({
+  value,
+  onValueChange,
+  scope,
+  mode = 'navigate',
+  onClearScope,
+}: SearchInputRowProps) {
   const { t, i18n } = useTranslation('search');
   return (
     <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-4">
@@ -35,11 +43,15 @@ export function SearchInputRow({ value, onValueChange, scope, onClearScope }: Se
         value={value}
         onValueChange={onValueChange}
         placeholder={
-          scope
-            ? t('placeholderScoped', {
-                scope: t(`scopes.${scope}`).toLocaleLowerCase(i18n.language),
-              })
-            : t('placeholder')
+          mode === 'new-chat'
+            ? t('placeholderNewChat')
+            : mode === 'new-tab' && !scope
+              ? t('placeholderNewTab')
+              : scope
+                ? t('placeholderScoped', {
+                    scope: t(`scopes.${scope}`).toLocaleLowerCase(i18n.language),
+                  })
+                : t('placeholder')
         }
         className="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-fg-faint"
       />

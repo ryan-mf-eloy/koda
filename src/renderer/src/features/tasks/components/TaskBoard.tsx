@@ -1,7 +1,17 @@
-import { useCallback, useMemo, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Agent, Task, TaskStatus } from '@/domain';
 import { useReducedMotion } from '@/shared/preferences';
 import { columnTasks } from '../lib/filters';
+import { isMoveKey, keyboardMove } from '../lib/keyboard-move';
 import { boardStatuses } from '../lib/meta';
 import { useTasksStore } from '../store/tasks-store';
 import { BoardColumn } from './BoardColumn';
@@ -18,7 +28,11 @@ export interface TaskBoardProps {
 
 /** Status columns side by side; the board scrolls horizontally, each column vertically. */
 export function TaskBoard({ tasks, agents, showClosed, onOpen, onAdd }: TaskBoardProps) {
+  const { t } = useTranslation('tasks');
   const move = useTasksStore((state) => state.move);
+  const hintId = useId();
+  const [announcement, setAnnouncement] = useState('');
+  const refocus = useRef<string | null>(null);
   const reduced = useReducedMotion();
   const scroller = useRef<HTMLDivElement>(null);
   const { drag, x, y, registerColumn, startPointer, consumeClick } = useBoardDrag(
@@ -41,6 +55,37 @@ export function TaskBoard({ tasks, agents, showClosed, onOpen, onAdd }: TaskBoar
     [consumeClick, onOpen],
   );
 
+  // Alt/⌥ + arrows move the focused card; focus follows it into its new column.
+  const onCardKeyDown = useCallback(
+    (task: Task) => (event: ReactKeyboardEvent<HTMLElement>) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!isMoveKey(event.key) || drag) return;
+      event.preventDefault();
+      const next = keyboardMove(tasks, statuses, task.id, event.key);
+      if (!next) return;
+      refocus.current = task.id;
+      move(task.id, next.status, next.beforeId);
+      const status = t(`status.${next.status}`);
+      setAnnouncement(
+        next.status === task.status
+          ? t('board.reordered', { key: task.key, position: next.position, total: next.total })
+          : t('board.moved', { key: task.key, status, position: next.position, total: next.total }),
+      );
+    },
+    [drag, move, statuses, t, tasks],
+  );
+
+  useEffect(() => {
+    const id = refocus.current;
+    if (!id) return;
+    refocus.current = null;
+    const title = scroller.current?.querySelector<HTMLElement>(
+      `[data-task-id="${id}"] [data-card-title]`,
+    );
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tasks]);
+
   const dragged = drag ? tasks.find((task) => task.id === drag.taskId) : undefined;
 
   return (
@@ -60,6 +105,8 @@ export function TaskBoard({ tasks, agents, showClosed, onOpen, onAdd }: TaskBoar
           onOpen={open}
           onAdd={onAdd}
           onCardPointerDown={(task) => startPointer(task.id, task.status)}
+          onCardKeyDown={onCardKeyDown}
+          keyboardHintId={hintId}
         />
       ))}
       {drag && dragged ? (
@@ -72,6 +119,12 @@ export function TaskBoard({ tasks, agents, showClosed, onOpen, onAdd }: TaskBoar
           reduced={reduced}
         />
       ) : null}
+      <p id={hintId} className="sr-only">
+        {t('board.keyboardHint')}
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
     </div>
   );
 }

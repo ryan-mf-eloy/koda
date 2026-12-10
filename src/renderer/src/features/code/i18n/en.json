@@ -155,7 +155,8 @@
     "repository": "Repository",
     "host": "Host",
     "defaultBranch": "Default branch",
-    "recentRuns": "Recent runs"
+    "recentRuns": "Recent runs",
+    "justOpened": "just opened"
   },
   "pullState": {
     "open": "Open",
@@ -252,7 +253,9 @@
     "labels": "Labels",
     "linked": "Linked work",
     "noLinked": "Nothing linked.",
-    "task": "Task"
+    "task": "Task",
+    "issueOpen": "Open issue",
+    "issueClosed": "Closed issue"
   },
   "merge": {
     "title": {

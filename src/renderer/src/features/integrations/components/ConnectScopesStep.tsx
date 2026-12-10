@@ -2,6 +2,7 @@ import { Check, KeyRound, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Integration } from '@/domain';
 import { Badge, Field, Input } from '@/design-system/primitives';
+import { useCatalogText } from '../lib/use-catalog-text';
 import { BrandTile } from './BrandTile';
 import { KodaLink } from './KodaLink';
 
@@ -22,6 +23,7 @@ export function ConnectScopesStep({
   onSubmit,
 }: ConnectScopesStepProps) {
   const { t } = useTranslation('integrations');
+  const text = useCatalogText();
   const apiKeyAuth = integration.auth === 'api-key';
 
   return (
@@ -52,14 +54,16 @@ export function ConnectScopesStep({
               <Check strokeWidth={1.75} className="mt-0.5 size-3.5 shrink-0 text-success" />
               <span className="flex min-w-0 flex-col">
                 <span className="flex items-center gap-1.5 text-sm">
-                  {scope.label}
+                  {text.scope(integration.id, scope).label}
                   {scope.risky ? (
                     <Badge tone="warning" size="sm">
                       {t('risky')}
                     </Badge>
                   ) : null}
                 </span>
-                <span className="text-xs text-fg-muted">{scope.description}</span>
+                <span className="text-xs text-fg-muted">
+                  {text.scope(integration.id, scope).description}
+                </span>
               </span>
             </li>
           ))}

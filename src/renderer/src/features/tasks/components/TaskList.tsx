@@ -40,7 +40,7 @@ export function TaskList({ tasks, agents, agentOrder, selectedId, onOpen }: Task
         <span />
         <span>{t('columns.key')}</span>
         <span>{t('columns.title')}</span>
-        <span className="hidden @2xl:block">{t('fields.labels')}</span>
+        <span className="hidden @4xl:block">{t('fields.labels')}</span>
         <span>{t('fields.assignee')}</span>
         <span>{t('fields.priority')}</span>
         <span className="text-right">{t('columns.updated')}</span>
@@ -84,6 +84,7 @@ export function TaskList({ tasks, agents, agentOrder, selectedId, onOpen }: Task
                       agent={task.assigneeAgentId ? agents.get(task.assigneeAgentId) : undefined}
                       selected={task.id === selectedId}
                       onOpen={() => onOpen(task)}
+                      statusBadge={groupBy !== 'status'}
                     />
                   ))}
                 </motion.div>

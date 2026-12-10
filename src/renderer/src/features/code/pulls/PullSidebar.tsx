@@ -1,7 +1,8 @@
-import { CircleDot, ListChecks } from 'lucide-react';
+import { CircleCheck, CircleDot, ListChecks } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { PullRequest } from '@/domain';
+import { services, useResource } from '@/services';
 import { AuthorAvatar } from '../shared/AuthorAvatar';
 import { LabelTag } from '../shared/LabelTag';
 import { PanelSection } from '../shared/PanelSection';
@@ -15,6 +16,8 @@ export interface PullSidebarProps {
 /** Right panel of a PR: merge box, reviewers, labels and linked work. */
 export function PullSidebar({ pr }: PullSidebarProps) {
   const { t } = useTranslation('code');
+  const issues = useResource(() => services.code.issues(pr.repoId), [pr.repoId]);
+  const issueState = (id: string) => issues.data?.find((i) => String(i.number) === id)?.state;
   return (
     <div className="flex flex-col gap-5 p-3">
       <MergeBox pr={pr} />
@@ -53,8 +56,18 @@ export function PullSidebar({ pr }: PullSidebarProps) {
             >
               {item.kind === 'task' ? (
                 <ListChecks strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
+              ) : issueState(item.id) === 'closed' ? (
+                <CircleCheck
+                  strokeWidth={1.75}
+                  className="size-3.5 shrink-0 text-fg-muted"
+                  aria-label={t('sidebar.issueClosed')}
+                />
               ) : (
-                <CircleDot strokeWidth={1.75} className="size-3.5 shrink-0 text-success" />
+                <CircleDot
+                  strokeWidth={1.75}
+                  className="size-3.5 shrink-0 text-success"
+                  aria-label={t('sidebar.issueOpen')}
+                />
               )}
               <span className="shrink-0 font-mono text-xs text-fg-muted">
                 {item.kind === 'task' ? t('sidebar.task') : `#${item.id}`}

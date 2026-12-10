@@ -15,6 +15,7 @@ import { canDrop } from '../lib/sidebar-model';
 import { useSidebarStore } from '../lib/sidebar-store';
 import type { SidebarItemRef } from '@/domain';
 import { useSidebarNav } from '../hooks/use-sidebar-nav';
+import { sectionName } from '../hooks/use-section-name';
 
 export interface RowMenuProps {
   rowKey: string;
@@ -80,7 +81,7 @@ export function RowMenu({ rowKey, itemRef, name, href, sectionId, unread }: RowM
       >
         {targets.map((target) => (
           <MenuItem key={target.id} onSelect={() => store().moveItem(rowKey, target.id, 0)}>
-            {target.name}
+            {sectionName(target, (kind) => t(`section.builtIn.${kind}`))}
           </MenuItem>
         ))}
       </MenuSub>
