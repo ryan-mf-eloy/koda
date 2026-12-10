@@ -23,7 +23,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test --trace off",
+    "e2e": "playwright test --trace off --project=e2e",
     "screenshots": "playwright test --trace off --project=screenshots",
     "check": "pnpm typecheck && pnpm lint && pnpm test"
   },
