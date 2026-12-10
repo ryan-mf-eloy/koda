@@ -28,7 +28,7 @@ const iconButtonVariants = cva(
 );
 
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** Required accessible name; also used as the native title. */
+  /** Required accessible name. Wrap in <Tooltip> to show it on hover. */
   label: string;
   size?: 'sm' | 'md' | 'lg';
   variant?: 'ghost' | 'secondary' | 'outline' | 'primary';
@@ -55,7 +55,7 @@ export function IconButton({
     <button
       type={type}
       aria-label={label}
-      title={title ?? label}
+      title={title}
       data-active={active || undefined}
       className={cn(
         iconButtonVariants({ variant, size }),
