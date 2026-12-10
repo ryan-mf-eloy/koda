@@ -1,13 +1,13 @@
 import { Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Agent, PermissionMode, ReasoningEffort } from '@/domain';
-import { Button, SegmentedControl, Select, Skeleton, Switch } from '@/design-system/primitives';
-import { ModelIcon } from '@/design-system/brands';
-import { services, useResource } from '@/services';
+import type { Agent, PermissionMode } from '@/domain';
+import { Button, EffortSlider, Field, Select, Switch } from '@/design-system/primitives';
 import { useAgentsStore } from '../store/agents-store';
-import { efforts } from '../lib/effort';
 import { permissionModes } from '../lib/permissions';
+import { AgentEffortPill } from '../common/AgentEffortPill';
+import { ModelPicker } from '../common/ModelPicker';
+import { useEffortEnds, useEffortLabels } from '@/shared/models';
 
 export interface HomeSettingsTabProps {
   agent: Agent;
@@ -17,47 +17,32 @@ export interface HomeSettingsTabProps {
 export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
   const { t } = useTranslation('agents');
   const save = useAgentsStore((state) => state.save);
-  const providers = useResource(() => services.providers.list(), []);
+  const effortLabels = useEffortLabels();
+  const ends = useEffortEnds();
   const patch = (next: Partial<Agent>) => save({ ...agent, ...next });
-
-  const modelOptions = (providers.data ?? [])
-    .filter((provider) => provider.status === 'connected')
-    .flatMap((provider) =>
-      provider.models
-        .filter((model) => model.enabled)
-        .map((model) => ({
-          value: `${provider.id}::${model.id}`,
-          label: model.name,
-          icon: <ModelIcon model={model.id} provider={provider.brand} size={14} label={null} />,
-        })),
-    );
 
   return (
     <div className="flex flex-col gap-4 px-1">
-      <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-fg-secondary">{t('model.model')}</span>
-        {providers.status !== 'ready' ? (
-          <Skeleton className="h-control-md" />
-        ) : (
-          <Select
-            value={`${agent.providerId}::${agent.modelId}`}
-            onValueChange={(value) => {
-              const [providerId, modelId] = value.split('::');
-              patch({ providerId, modelId });
-            }}
-            options={modelOptions}
-          />
-        )}
-      </label>
+      <Field label={t('model.model')}>
+        <ModelPicker
+          value={{ providerId: agent.providerId, modelId: agent.modelId }}
+          onChange={(choice) => patch(choice)}
+        />
+      </Field>
 
-      <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-fg-secondary">{t('model.effort')}</span>
-        <SegmentedControl<ReasoningEffort>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-medium text-fg-secondary">{t('model.effort')}</span>
+          <AgentEffortPill effort={agent.effort} />
+        </div>
+        <EffortSlider
           size="sm"
-          fullWidth
           value={agent.effort}
           onValueChange={(effort) => patch({ effort })}
-          options={efforts.map((value) => ({ value, label: t(`model.efforts.${value}.label`) }))}
+          labels={effortLabels}
+          aria-label={t('model.effort')}
+          startLabel={ends.start}
+          endLabel={ends.end}
         />
       </div>
 

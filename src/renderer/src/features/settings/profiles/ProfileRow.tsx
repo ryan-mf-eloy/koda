@@ -2,6 +2,7 @@ import { TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router';
 import { Link } from '@/design-system/primitives';
+import { integrationHref } from '@/features/integrations';
 import { cn } from '@/shared/lib/cn';
 import type { ProfileRowView } from '../lib/git-profile-view';
 import { ProfileRowMenu } from './ProfileRowMenu';
@@ -74,7 +75,15 @@ export function ProfileRow({ row, onEdit, onMakeDefault, onDuplicate, onRemove }
             />
             <span>{t(`profiles.problem.${problem}`, { service })}</span>
             <Link asChild className="relative z-10">
-              <RouterLink to="/integrations">{t('profiles.signInAgain')}</RouterLink>
+              <RouterLink
+                to={
+                  profile.integrationId
+                    ? integrationHref(profile.integrationId, profile.accountId)
+                    : '/integrations'
+                }
+              >
+                {t('profiles.signInAgain')}
+              </RouterLink>
             </Link>
           </p>
         ) : null}

@@ -1,11 +1,20 @@
 import { useTranslation } from 'react-i18next';
-import type { Automation } from '@/domain';
+import type { RoutineTrigger } from '@/domain';
 import { eventKey } from '../lib/draft';
 import { parseCron, scheduleChip } from '../lib/schedule';
 import { useAutomationsStore } from '../store/automations-store';
 
-/** Localized chip text for an automation's trigger ("Weekdays 9:00 AM", "New GitHub issue"). */
-export function useTriggerLabel(): (automation: Automation) => string {
+/** Anything with a trigger: an automation, or an agent's routine. */
+export interface Triggered {
+  id: string;
+  trigger: RoutineTrigger;
+}
+
+/**
+ * Localized chip text for an automation's or routine's trigger ("Weekdays 9:00 AM", "New GitHub
+ * issue"). The label stored with the trigger is English; it is only shown for unknown events.
+ */
+export function useTriggerLabel(): (automation: Triggered) => string {
   const { t, i18n } = useTranslation('automations');
   const extras = useAutomationsStore((state) => state.extras);
   return (automation) => {

@@ -9,6 +9,7 @@ export const routes: { name: string; path: string }[] = [
   { name: 'agents', path: '/agents' },
   { name: 'agent-new', path: '/agents/new' },
   { name: 'agent-editor', path: '/agents/nova' },
+  { name: 'agent-knowledge', path: '/agents/nova/knowledge' },
   { name: 'agent-skills', path: '/agents/skills' },
   { name: 'tasks', path: '/tasks' },
   { name: 'task-detail', path: '/tasks/task-1' },
@@ -18,6 +19,7 @@ export const routes: { name: string; path: string }[] = [
   { name: 'integrations', path: '/integrations' },
   { name: 'providers', path: '/providers' },
   { name: 'code-changes', path: '/code/acme-web/changes/wt-checkout' },
+  { name: 'code-changes-internal', path: '/code/acme-internal/changes/wt-eu-promo' },
   { name: 'code-pulls', path: '/code/acme-web/pulls' },
   { name: 'code-pull', path: '/code/acme-web/pulls/412' },
   { name: 'code-issues', path: '/code/acme-web/issues' },
@@ -25,6 +27,7 @@ export const routes: { name: string; path: string }[] = [
   { name: 'reports', path: '/reports' },
   { name: 'settings', path: '/settings' },
   { name: 'settings-appearance', path: '/settings/appearance' },
+  { name: 'settings-git', path: '/settings/git' },
   { name: 'welcome', path: '/welcome' },
   { name: 'design-system', path: '/_ds' },
 ];

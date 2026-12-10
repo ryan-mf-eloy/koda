@@ -8,7 +8,7 @@ import { AnimatedNumber, Button, toast } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { formatDuration } from '@/shared/lib/format';
 import { useReducedMotion } from '@/shared/preferences';
-import { useNow } from '../hooks/use-now';
+import { useNow } from '@/shared/live';
 import { PopoverSection } from './PopoverSection';
 import { StatusItem } from './StatusItem';
 
@@ -49,7 +49,6 @@ export function AgentsItem({ running, measure }: AgentsItemProps) {
   return (
     <StatusItem
       measure={measure}
-      label={t('agents.label', { count })}
       popover={
         <PopoverSection title={t('agents.title')} className="flex flex-col gap-1 px-1.5 pb-1.5">
           {count === 0 ? (

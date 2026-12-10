@@ -135,7 +135,9 @@
     "skip": "Skip if nothing changed",
     "skipHint": "Don't deliver a result when there's nothing new since the last run.",
     "unsaved": "Unsaved changes",
-    "save": "Save changes"
+    "save": "Save changes",
+    "modelInheritHint": "Uses the model set on the agent",
+    "modelInheritNamed": "{{agent}} uses {{model}}"
   },
   "detail": {
     "back": "Automations",
@@ -160,7 +162,10 @@
       "pull_request_opened": "Pull request opened",
       "pull_request_review_requested": "Review requested",
       "workflow_run_failed": "CI fails on main",
-      "release_published": "Release published"
+      "release_published": "Release published",
+      "issue_opened": "New GitHub issue",
+      "check_suite_failed": "Check fails on main",
+      "release_created": "New release"
     },
     "linear": {
       "issue_created": "New Linear issue",
@@ -231,11 +236,26 @@
     "tokens": "Tokens",
     "cost": "Cost",
     "failures": "Recent failures",
-    "noFailures": "No failures in the last 7 days."
+    "noFailures": "No failures in the last 7 days.",
+    "instructions": "Instructions",
+    "runsWith": "Runs with",
+    "model": "Model",
+    "effort": "Effort"
   },
   "commands": {
     "go": "Go to Automations",
     "new": "New automation"
   },
-  "loading": "Gathering automations…"
+  "loading": "Gathering automations…",
+  "mentions": {
+    "hint": "Type @ to mention an agent or add a skill.",
+    "menu": "Agents and skills",
+    "agents": "Agents",
+    "skills": "Skills",
+    "mentionAgent": "Mention agent",
+    "addSkill": "Add skill",
+    "move": "move",
+    "pick": "insert",
+    "dismiss": "close"
+  }
 }

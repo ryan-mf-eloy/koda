@@ -158,7 +158,7 @@
       "description": "Ferramentas que seus agentes podem acessar."
     },
     "gitProfiles": {
-      "label": "Perfis do Git",
+      "label": "Perfis de Git",
       "description": "Cada perfil define quem assina o trabalho: a conta do GitHub, GitLab ou Bitbucket, nome e e-mail do autor e chave de assinatura."
     },
     "branchPrefix": {

@@ -23,13 +23,12 @@
       "local": "Local"
     },
     "runsOn": "As worktrees rodam em {{name}}",
-    "switchWorktree": "Trocar de worktree",
     "worktrees": "Worktrees",
-    "primary": "principal"
+    "primary": "principal",
+    "switchWorktreeLabel": "{{name}}, trocar de worktree"
   },
   "profile": {
     "title": "Os agentes neste projeto trabalham como",
-    "change": "trocar perfil de Git",
     "default": "Padrão",
     "add": "Adicionar perfil de Git",
     "useDefault": "Usar o perfil padrão",
@@ -39,7 +38,9 @@
     "nowFollows": "{{project}} agora segue o perfil padrão, {{label}}",
     "committingAs": "Commit como {{name}}",
     "signed": "Assinado",
-    "openingAs": "Abrindo como {{handle}}"
+    "openingAs": "Abrindo como {{handle}}",
+    "label": "Perfil de Git",
+    "changeLabel": "{{current}}, trocar perfil de Git"
   },
   "notFound": {
     "title": "Projeto não encontrado",
@@ -129,8 +130,6 @@
   "commit": {
     "message": "Mensagem do commit",
     "placeholder": "Mensagem (commit em {{branch}})",
-    "generate": "Gerar",
-    "fallbackMessage": "Atualiza {{files}}",
     "stageAll": "Preparar todos os arquivos",
     "commit_one": "Commitar {{count}} arquivo",
     "commit_other": "Commitar {{count}} arquivos",
@@ -250,7 +249,8 @@
     "defaultChanges": "Por favor, resolva os comentários acima.",
     "askJuno": "Pedir revisão à Juno",
     "askJunoHint": "A Juno revisa pull requests em busca de bugs, mudanças arriscadas e testes faltando.",
-    "askedJuno": "A Juno está revisando este pull request"
+    "askedJuno": "A Juno está revisando este pull request",
+    "codeAt": "Código em {{path}}:{{line}}"
   },
   "checks": {
     "summary": "{{passed}} passaram · {{failed}} falharam · {{running}} rodando",
@@ -377,7 +377,7 @@
     "rerunFailed": "Rodar de novo as falhas",
     "rerunJob": "Rodar job de novo",
     "cancel": "Cancelar",
-    "explain": "Explicar a falha",
+    "explain": "Pedir ao Bolt para explicar",
     "explanation": "explica a falha",
     "explaining": "{{name}} está lendo os logs",
     "following": "Acompanhando o log",

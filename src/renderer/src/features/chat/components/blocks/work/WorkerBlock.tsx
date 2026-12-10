@@ -29,7 +29,7 @@ export function WorkerBlock({ block }: WorkerBlockProps) {
     <BlockCard narrow tone={failed ? 'danger' : 'neutral'} className="flex gap-3 p-3 pr-3.5">
       <span className="relative flex size-8 shrink-0 items-center justify-center rounded-md bg-inset text-fg-secondary">
         {block.model ? (
-          <ModelIcon model={block.model} size={16} label={null} />
+          <ModelIcon model={block.model} size={16} label={null} color />
         ) : isProviderBrand(block.providerId) ? (
           <BrandMark brand={block.providerId} size={16} />
         ) : null}

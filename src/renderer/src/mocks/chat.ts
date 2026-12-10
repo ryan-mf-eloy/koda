@@ -769,7 +769,7 @@ const eng: Message[] = [
     3 * HOUR + 30,
     'Reminder: #415 is still a draft. Ping me when it is ready, no rush.',
   ),
-  agent('eng', 'bolt', 3 * HOUR, 'main is green again.', {
+  agent('eng', 'bolt', 3 * HOUR, 'main is green again. @Rune, KODA-41 is all yours.', {
     reactions: [
       { emoji: '🎉', count: 2, mine: true },
       { emoji: '👀', count: 1, mine: false },

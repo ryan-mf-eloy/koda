@@ -5,6 +5,7 @@ import { Presence, fadeUp, useVariants } from '@/design-system/motion';
 import { IconButton } from '@/design-system/primitives';
 import { useChatStore } from '../model';
 import { useChat } from '../chat-context';
+import { MentionText } from '../mention/MentionText';
 
 /** Messages typed while the agent was busy, waiting their turn above the composer. */
 export function QueuedMessages() {
@@ -31,8 +32,11 @@ export function QueuedMessages() {
             <Clock3 strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
             <span className="shrink-0 text-xs text-fg-muted">{t('composer.queued')}</span>
             <span className="min-w-0 flex-1 truncate text-fg-secondary">
-              {item.message.text ||
-                t('composer.attachmentsOnly', { count: item.message.attachments?.length ?? 0 })}
+              {item.message.text ? (
+                <MentionText text={item.message.text} />
+              ) : (
+                t('composer.attachmentsOnly', { count: item.message.attachments?.length ?? 0 })
+              )}
             </span>
             {idle ? (
               <IconButton

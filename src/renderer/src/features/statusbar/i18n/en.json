@@ -14,7 +14,8 @@
     "refreshed": "Usage refreshed",
     "manage": "Manage providers",
     "showUsed": "Show used",
-    "showRemaining": "Show remaining"
+    "showRemaining": "Show remaining",
+    "moreSuffix": "more providers"
   },
   "agents": {
     "label": "{{count}} running",
@@ -26,10 +27,10 @@
     "running": "running"
   },
   "needsYou": {
-    "label": "{{count}} need you",
     "title": "Waiting on you",
     "open": "Open",
-    "inbox": "Open inbox"
+    "inbox": "Open inbox",
+    "suffix": "need you"
   },
   "today": {
     "label": "Today",
@@ -43,7 +44,6 @@
     "reports": "Open reports"
   },
   "branch": {
-    "label": "Branch {{branch}}",
     "ahead": "{{count}} ahead",
     "behind": "{{count}} behind",
     "ci": {
@@ -51,23 +51,23 @@
       "failing": "Checks failing",
       "pending": "Checks running"
     },
-    "open": "Open changes"
+    "open": "Open changes",
+    "prefix": "Branch"
   },
   "terminals": {
-    "label": "{{count}} terminals",
     "title": "Terminals",
     "running": "Running",
     "idle": "Idle",
-    "none": "No terminal sessions."
+    "none": "No terminal sessions.",
+    "unit": "terminals"
   },
   "ports": {
-    "label": "{{count}} ports",
     "title": "Forwarded ports",
     "open": "Open",
-    "opened": "Opening localhost:{{port}}"
+    "opened": "Opening localhost:{{port}}",
+    "unit": "ports"
   },
   "memory": {
-    "label": "Memory {{value}}",
     "title": "Memory",
     "process": {
       "renderer": "Interface",

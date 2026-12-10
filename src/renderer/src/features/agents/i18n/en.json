@@ -95,32 +95,17 @@
       "noTools": "None yet"
     },
     "start": {
-      "title": "What should this agent do?",
-      "description": "Describe the job in a sentence or two, or start from one of your templates.",
-      "promptLabel": "Describe what this agent should do",
-      "placeholder": "Review every pull request in acme/web, flag risky changes and ask me before approving anything that touches payments.",
-      "try": "Try",
-      "examples": {
-        "reviewer": {
-          "label": "PR reviewer",
-          "prompt": "Review every new pull request in acme/web, look for bugs first and leave one clear summary comment."
-        },
-        "research": {
-          "label": "Market research",
-          "prompt": "Research how competitors price their plans in the EU and compare them in a table with sources."
-        },
-        "inbox": {
-          "label": "Inbox helper",
-          "prompt": "Sort my inbox every morning, draft replies to anything urgent and ask me before sending."
-        },
-        "standup": {
-          "label": "Daily standup",
-          "prompt": "Post a daily summary in #eng of what moved yesterday, what is in progress and what is blocked."
-        }
+      "title": "How do you want to start?",
+      "description": "Build the agent step by step, or start from one of your templates.",
+      "blank": "Blank agent",
+      "blankHint": "Name it, choose its brain and decide what it can use. Takes about two minutes.",
+      "outline": {
+        "identity": "Name and look",
+        "brain": "Model and instructions",
+        "abilities": "Tools, skills and knowledge"
       },
-      "generate": "Generate",
-      "generating": "Drafting name, role and instructions…",
-      "generateHint": "Fills the next steps for you. You can change everything.",
+      "noTemplates": "Templates you save from an agent show up here.",
+      "browseTemplates": "Open templates",
       "yourTemplates": "Your templates"
     },
     "identity": {
@@ -150,7 +135,6 @@
       "saveAsTemplateHint": "Start your next agent from this setup."
     },
     "errors": {
-      "promptShort": "Describe the job in at least a short sentence, or pick a template.",
       "nameRequired": "Give the agent a name.",
       "nameLong": "Keep the name under 32 characters.",
       "nameTaken": "Another agent already has this name.",
@@ -199,7 +183,7 @@
     "instructions": "The standing brief the agent reads before every task.",
     "model": "Which model thinks for this agent, and how hard.",
     "memory": "Things the agent remembers between conversations.",
-    "knowledge": "Files, links and repositories the agent can search.",
+    "knowledge": "Documents, links and connected tools the agent can search.",
     "tools": "Apps the agent can read from or act in.",
     "skills": "Library skills it may use, and the ones only it has.",
     "routines": "Instructions the agent runs on a schedule or when something happens.",
@@ -265,11 +249,11 @@
   },
   "identity": {
     "name": "Name",
-    "namePlaceholder": "Nova",
+    "namePlaceholder": "e.g. Iris",
     "role": "Role",
-    "rolePlaceholder": "Team lead",
+    "rolePlaceholder": "e.g. Release manager",
     "description": "Description",
-    "descriptionPlaceholder": "Breaks big asks into tasks and keeps you posted.",
+    "descriptionPlaceholder": "e.g. Breaks big asks into tasks and keeps you posted.",
     "descriptionHint": "One sentence. Shown on cards and when someone mentions the agent.",
     "look": "Look",
     "surprise": "Surprise me"
@@ -283,10 +267,6 @@
     "tokensShort_one": "≈ {{count}} token",
     "tokensShort_other": "≈ {{count}} tokens",
     "tokensShort_zero": "≈ {{count}} tokens",
-    "improve": "Improve with AI",
-    "improving": "Rewriting for clarity…",
-    "improved": "Instructions improved",
-    "improvedHint": "Added structure, boundaries and an output format.",
     "placeholder": "# Role\nYou are …",
     "empty": "Nothing written yet.",
     "history": "History",
@@ -317,34 +297,19 @@
     }
   },
   "model": {
-    "provider": "Provider",
-    "providerOffline": "This provider isn't connected. Pick another or connect it in Models.",
     "model": "Model",
-    "tiers": {
-      "flagship": "Flagship",
-      "balanced": "Balanced",
-      "fast": "Fast",
-      "local": "Local"
-    },
-    "contextWindow": "{{value}} context",
-    "price": "{{input}} / {{output}} per M",
-    "free": "Runs locally · free",
     "effort": "Reasoning effort",
     "efforts": {
       "low": {
-        "label": "Low",
         "description": "Answers quickly with little deliberation. Best for routine, well-defined work."
       },
       "medium": {
-        "label": "Medium",
         "description": "Thinks before acting on anything non-trivial. A good default for most agents."
       },
       "high": {
-        "label": "High",
         "description": "Plans carefully and double-checks its work. Slower and uses more tokens."
       },
       "max": {
-        "label": "Max",
         "description": "Explores alternatives before committing. For hard problems where quality beats speed."
       }
     },
@@ -407,14 +372,48 @@
     "linkLabel": "Link to a page or doc",
     "addLink": "Add link",
     "status": {
-      "indexed": "Indexed",
-      "failed": "Failed"
+      "indexed": "Ready",
+      "failed": "Failed",
+      "indexingNamed": "Indexing {{name}}"
     },
     "removeNamed": "Remove {{name}}",
     "emptyTitle": "No knowledge yet",
     "emptyHint": "Add files and links the agent should search before answering.",
     "storage": "Storage",
-    "storageOf": "{{used}} of {{total}}"
+    "storageOf": "{{used}} of {{total}}",
+    "createHint": "Documents, links and tools it should read before answering.",
+    "listLabel": "Knowledge",
+    "connect": {
+      "title": "Connect a source",
+      "hint": "Let it read from tools your team already uses.",
+      "action": "Connect",
+      "connected": "Connected",
+      "dialogTitle": "Connect {{name}}",
+      "choose": {
+        "folders": "Choose the folders this agent can read.",
+        "pages": "Choose the pages this agent can read.",
+        "repos": "Choose the repositories this agent can read."
+      },
+      "unit": {
+        "folders": "Folders",
+        "pages": "Pages",
+        "repos": "Repositories"
+      },
+      "picks": {
+        "specs": "Product specs",
+        "research": "Research",
+        "handbook": "Team handbook",
+        "notes": "Meeting notes"
+      },
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items",
+      "syncsDaily": "Syncs daily",
+      "syncHint": "Only what you pick is shared. Koda syncs it daily, and you can disconnect at any time.",
+      "submit": "Connect",
+      "done": "{{name}} connected",
+      "more": "More sources",
+      "moreHint": "Integrations"
+    }
   },
   "tools": {
     "access": {

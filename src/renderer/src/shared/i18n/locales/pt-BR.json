@@ -144,6 +144,25 @@
     "high": "Alto",
     "max": "Máximo"
   },
+  "effortEnds": {
+    "faster": "Mais rápido",
+    "smarter": "Mais inteligente"
+  },
+  "model": {
+    "placeholder": "Escolha um modelo",
+    "search": "Buscar modelos",
+    "empty": "Nenhum modelo encontrado",
+    "context": "{{tokens}} de contexto",
+    "price": "{{input}} / {{output}} por 1M",
+    "free": "grátis",
+    "tier": {
+      "flagship": "Topo de linha",
+      "balanced": "Equilibrado",
+      "fast": "Rápido",
+      "local": "Local"
+    },
+    "offline": "Não conectado"
+  },
   "permission": {
     "ask": "Perguntar antes",
     "auto-edit": "Editar sozinho",

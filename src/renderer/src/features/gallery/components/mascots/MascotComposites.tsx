@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { MascotSpec } from '@/domain';
 import {
   AgentAvatar,
+  AgentMention,
   AgentStack,
   MascotLoader,
   MascotPicker,
@@ -79,6 +80,22 @@ export function MascotComposites() {
           </div>
         ))}
         <AgentStack agents={team.slice(0, 4)} layout="grid" size={72} />
+      </Specimen>
+
+      <Specimen
+        title="AgentMention"
+        description="A mentioned agent inside running text: static mascot and name in the link colour. Read-only."
+        column
+      >
+        <p className="text-sm text-fg">
+          main is green again. <AgentMention agent={team[1]!} />, KODA-41 is all yours.
+        </p>
+        <p className="text-base text-fg">
+          Ask <AgentMention agent={team[0]!} /> or <AgentMention agent={team[2]!} /> before Friday.
+        </p>
+        <p className="text-xs text-fg-muted">
+          Compact: <AgentMention agent={team[3]!} size={14} /> reviewed it.
+        </p>
       </Specimen>
 
       <Specimen

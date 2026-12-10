@@ -79,14 +79,7 @@
       "plan": "Only reads and proposes a plan"
     },
     "model": "Model",
-    "modelTitle": "Choose a model",
-    "searchModels": "Search models…",
-    "tier": {
-      "flagship": "Flagship",
-      "balanced": "Balanced",
-      "fast": "Fast",
-      "local": "Local"
-    },
+    "runningOn": "Running on",
     "effort": "Effort",
     "context": "{{percent}} of context used · {{used}} of {{total}} tokens",
     "voice": "Dictate",

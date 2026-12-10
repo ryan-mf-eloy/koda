@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bot, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Check, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -28,6 +28,7 @@ import { CreateStepBody } from './CreateStepBody';
 import { CreateSuccess } from './CreateSuccess';
 import { useCreateAgent } from './use-create-agent';
 import { useCreationReactions } from './use-creation-reactions';
+import { useRevealInvalid } from './use-reveal-invalid';
 import { useSkillSeeder } from './use-skill-seeder';
 
 export function CreateAgentPage() {
@@ -49,7 +50,9 @@ export function CreateAgentPage() {
   const [fresh, setFresh] = useState(false);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
-  const [generating, setGenerating] = useState(false);
+  const fields = useRef<HTMLDivElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
+  const revealInvalid = useRevealInvalid({ root: fields, viewport, footer });
   const { create, created } = useCreateAgent();
   const seed = useSkillSeeder();
   const { reaction, signal } = useCreationReactions(form);
@@ -63,6 +66,7 @@ export function CreateAgentPage() {
     if (template) {
       setForm((current) => applyTemplate(current, template, seed, takenNames));
       setStep('identity');
+      setFresh(true);
       setVisited(new Set(['start', 'identity']));
     }
   }
@@ -80,19 +84,27 @@ export function CreateAgentPage() {
   };
 
   const next = () => {
-    if (Object.keys(validateStep(step, form, takenNames)).length > 0) {
-      setShowErrors(true);
-      signal('invalid');
-      return;
-    }
     if (step === 'review') {
+      // Something earlier is missing: open that step with its errors showing.
       const invalid = firstInvalidStep(form, takenNames);
-      if (invalid) return goTo(invalid);
+      if (invalid) {
+        goTo(invalid);
+        setShowErrors(true);
+        signal('invalid');
+        revealInvalid();
+        return;
+      }
       create(
         form,
         (agents.data ?? []).map((agent) => agent.id),
         { saveAsTemplate },
       );
+      return;
+    }
+    if (Object.keys(validateStep(step, form, takenNames)).length > 0) {
+      setShowErrors(true);
+      signal('invalid');
+      revealInvalid();
       return;
     }
     goTo(creationSteps[index + 1]!);
@@ -120,27 +132,27 @@ export function CreateAgentPage() {
           steps={creationSteps.map((id) => ({ id, label: t(`create.steps.${id}`) }))}
         />
         <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex w-full max-w-[560px] min-w-0 flex-col gap-8">
+          <div ref={fields} className="flex w-full max-w-[560px] min-w-0 flex-col gap-8">
             <CreateStepBody
               step={step}
               form={form}
               errors={errors}
               onChange={patch}
               onReplace={setForm}
-              generating={generating}
-              setGenerating={setGenerating}
-              onGenerated={() => {
-                signal('generated');
+              onApplyTemplate={() => {
+                signal('applied');
                 goTo('identity', { fresh: true });
               }}
-              onApplyTemplate={() => signal('generated')}
               onEditStep={goTo}
               direction={direction}
               fresh={fresh}
               saveAsTemplate={saveAsTemplate}
               onSaveAsTemplateChange={setSaveAsTemplate}
             />
-            <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t border-line bg-canvas py-4">
+            <div
+              ref={footer}
+              className="sticky bottom-0 z-10 flex items-center gap-2 border-t border-line bg-canvas py-4"
+            >
               {index > 0 ? (
                 <Button
                   variant="ghost"
@@ -161,15 +173,14 @@ export function CreateAgentPage() {
               <Button
                 variant="primary"
                 onClick={next}
-                disabled={generating}
                 iconRight={step === 'review' ? undefined : <ArrowRight strokeWidth={1.75} />}
-                icon={step === 'review' ? <Sparkles strokeWidth={1.75} /> : undefined}
+                icon={step === 'review' ? <Check strokeWidth={1.75} /> : undefined}
               >
                 {step === 'review' ? t('create.create') : t('common:actions.next')}
               </Button>
             </div>
           </div>
-          <CreatePreview form={form} generating={generating} reaction={reaction} />
+          <CreatePreview form={form} reaction={reaction} />
         </div>
       </PageBody>
       {created ? <CreateSuccess agent={created} /> : null}

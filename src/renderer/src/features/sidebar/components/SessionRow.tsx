@@ -4,7 +4,7 @@ import { StatusGlyph, type AgentStatus } from '@/design-system/primitives';
 import { useLiveMood } from '@/shared/agents';
 import { formatRelative } from '@/shared/lib/format';
 import { useSidebarContext } from '../hooks/sidebar-context';
-import { useNow } from '../hooks/use-now';
+import { useNow } from '@/shared/live';
 import { useSidebarNav } from '../hooks/use-sidebar-nav';
 import { SidebarRow } from './SidebarRow';
 
@@ -41,7 +41,7 @@ export function SessionRow({ session }: SessionRowProps) {
       onActivate={(event) => go(href, event)}
       trailing={
         <span className="text-2xs text-fg-muted tabular">
-          {formatRelative(session.updatedAt, new Date(), i18n.language)}
+          {formatRelative(session.updatedAt, new Date(now), i18n.language)}
         </span>
       }
     >

@@ -25,6 +25,7 @@ export function IntegrationDrawer() {
   );
   const agents = useIntegrations((state) => state.agents);
   const openDrawer = useIntegrations((state) => state.openDrawer);
+  const focusAccountId = useIntegrations((state) => state.focusAccountId);
   const disconnect = useIntegrations((state) => state.disconnect);
   const [confirming, setConfirming] = useState(false);
   const open = drawerId !== null && integration !== undefined && integration.status !== 'available';
@@ -45,6 +46,21 @@ export function IntegrationDrawer() {
         width={480}
         closeLabel={t('common:actions.close')}
         bodyClassName="flex flex-col gap-8 px-5 py-5"
+        onOpenAutoFocus={(event) => {
+          // A deep link lands on the account: on Reconnect when it needs a new sign-in, else on
+          // its actions menu.
+          const account = integration?.accounts.find((item) => item.id === focusAccountId);
+          if (!account) return;
+          const row = document.querySelector<HTMLElement>(
+            `[data-account="${CSS.escape(account.id)}"]`,
+          );
+          const buttons = [...(row?.querySelectorAll<HTMLElement>('button') ?? [])];
+          const target = account.status === 'connected' ? buttons.at(-1) : buttons[0];
+          if (!row || !target) return;
+          event.preventDefault();
+          target.focus();
+          row.scrollIntoView({ block: 'nearest' });
+        }}
         header={
           integration ? (
             <header className="flex items-center gap-3.5 px-5 pt-5 pb-1">
@@ -88,7 +104,11 @@ export function IntegrationDrawer() {
       >
         {integration ? (
           <>
-            <AccountsSection integration={integration} agents={agents} />
+            <AccountsSection
+              integration={integration}
+              agents={agents}
+              highlightedId={focusAccountId}
+            />
             <AgentAccessSection integration={integration} agents={agents} />
             <PermissionsSection integration={integration} />
             <ActivitySection integration={integration} agents={agents} />

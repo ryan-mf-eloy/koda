@@ -79,14 +79,7 @@
       "plan": "Só lê e propõe um plano"
     },
     "model": "Modelo",
-    "modelTitle": "Escolha um modelo",
-    "searchModels": "Buscar modelos…",
-    "tier": {
-      "flagship": "Topo de linha",
-      "balanced": "Equilibrado",
-      "fast": "Rápido",
-      "local": "Local"
-    },
+    "runningOn": "Rodando em",
     "effort": "Esforço",
     "context": "{{percent}} do contexto em uso · {{used}} de {{total}} tokens",
     "voice": "Ditar",

@@ -8,6 +8,8 @@ import { formatTokens } from '@/shared/lib/format';
 import type { CreationForm, CreationStep, StepErrors } from '../lib/creation';
 import { librarySkills } from '../lib/skills';
 import { estimateTokens } from '../lib/tokens';
+import { AgentEffortPill } from '../common/AgentEffortPill';
+import { AgentModelIcon } from '../common/AgentModelIcon';
 import { useSkillLibrary } from '../skills/use-skill-library';
 import { StepHeading } from './StepHeading';
 
@@ -91,8 +93,19 @@ export function StepReview({
         <Block title={t('create.steps.brain')} step="brain" onEdit={onEditStep}>
           <KeyValue
             items={[
-              { label: t('model.model'), value: model?.name ?? form.modelId },
-              { label: t('model.effort'), value: t(`model.efforts.${form.effort}.label`) },
+              {
+                label: t('model.model'),
+                value: (
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <AgentModelIcon modelId={form.modelId} providerId={form.providerId} />
+                    <span className="truncate">{model?.name ?? form.modelId}</span>
+                  </span>
+                ),
+              },
+              {
+                label: t('model.effort'),
+                value: <AgentEffortPill effort={form.effort} size="md" />,
+              },
               {
                 label: t('instructions.title'),
                 value: t('instructions.tokens', {
@@ -125,7 +138,7 @@ export function StepReview({
                   })}
             </p>
             <span className="text-xs text-fg-muted">
-              {t('create.review.knowledge', { count: form.files.length + form.links.length })}
+              {t('create.review.knowledge', { count: form.knowledge.length })}
             </span>
           </div>
         </Block>

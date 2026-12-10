@@ -1,23 +1,26 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatBytes, formatRelative } from '@/shared/lib/format';
 import { middleTruncate } from '../blocks/simple/file-kind';
 import { FileMark } from '../blocks/simple/FileMark';
 import type { SharedFile } from './shared-files';
+import { clockNow } from '@/shared/live';
 
 export interface SharedFileRowProps {
   file: SharedFile;
   onOpen: () => void;
-  /** What the row does ("Open image", "Show in the conversation"), read after its name. */
+  /** What the row does ("Open image", "Show in the conversation"), its accessible description. */
   hint: string;
 }
 
 /** One shared file: a real thumbnail for images or the format mark, then name and size · time. */
 export function SharedFileRow({ file, onOpen, hint }: SharedFileRowProps) {
   const { i18n } = useTranslation('chat');
+  const hintId = useId();
   const meta = [
     file.detail,
     file.sizeBytes ? formatBytes(file.sizeBytes, i18n.language) : null,
-    formatRelative(file.at, new Date(), i18n.language),
+    formatRelative(file.at, new Date(clockNow()), i18n.language),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -26,6 +29,7 @@ export function SharedFileRow({ file, onOpen, hint }: SharedFileRowProps) {
       type="button"
       onClick={onOpen}
       title={hint}
+      aria-describedby={hintId}
       className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-hover"
     >
       {file.kind === 'image' && file.url ? (
@@ -48,7 +52,9 @@ export function SharedFileRow({ file, onOpen, hint }: SharedFileRowProps) {
         </span>
         <span className="truncate text-xs text-fg-muted tabular">
           {meta}
-          <span className="sr-only">, {hint}</span>
+          <span id={hintId} className="sr-only">
+            {hint}
+          </span>
         </span>
       </span>
     </button>

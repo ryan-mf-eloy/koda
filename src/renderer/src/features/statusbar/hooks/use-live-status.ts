@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Provider, StatusSnapshot } from '@/domain';
+import { liveUpdatesEnabled } from '@/shared/live';
 import { useReducedMotion } from '@/shared/preferences';
 import { applyLive, initialLive, tick, windowKey } from '../lib/live';
 
@@ -13,7 +14,7 @@ export interface LiveStatus {
 
 /**
  * Keeps the bar feeling alive: every few seconds today's tokens and cost tick up, reset timers
- * count down and one usage window creeps. Paused under reduced motion.
+ * count down and one usage window creeps. Paused under reduced motion and `?live=off`.
  */
 export function useLiveStatus(providers: Provider[], status?: StatusSnapshot): LiveStatus {
   const reduced = useReducedMotion();
@@ -22,7 +23,8 @@ export function useLiveStatus(providers: Provider[], status?: StatusSnapshot): L
     () => providers.flatMap((p) => p.usage.map((w) => windowKey(p.id, w.id))),
     [providers],
   );
-  const active = !reduced && status !== undefined && (status.runningAgents ?? 0) > 0;
+  const active =
+    liveUpdatesEnabled() && !reduced && status !== undefined && (status.runningAgents ?? 0) > 0;
 
   useEffect(() => {
     if (!active) return;

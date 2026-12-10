@@ -8,6 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
 import { PopoverSection } from './PopoverSection';
 import { StatusItem } from './StatusItem';
+import { clockNow } from '@/shared/live';
 
 export interface NotificationsItemProps {
   items: InboxItem[];
@@ -26,7 +27,7 @@ export function NotificationsItem({ items, agents, measure }: NotificationsItemP
     <StatusItem
       measure={measure}
       align="end"
-      label={unread ? t('notifications.unread', { count: unread }) : t('notifications.label')}
+      iconLabel={unread ? t('notifications.unread', { count: unread }) : t('notifications.label')}
       popover={
         <PopoverSection
           title={t('notifications.title')}
@@ -68,7 +69,7 @@ export function NotificationsItem({ items, agents, measure }: NotificationsItemP
                     <span className="truncate text-xs text-fg-muted">{item.body}</span>
                   </span>
                   <span className="shrink-0 text-2xs text-fg-muted tabular">
-                    {formatRelative(item.at, new Date(), i18n.language)}
+                    {formatRelative(item.at, new Date(clockNow()), i18n.language)}
                   </span>
                 </button>
               </PopoverClose>

@@ -150,7 +150,6 @@
       }
     },
     "modelFor": "Model for {{role}}",
-    "searchModels": "Search models…",
     "estimate": "≈ {{price}} per 1M tokens (3:1 in/out)",
     "estimateFree": "Free · runs locally",
     "fallback": "Fallback when a limit is reached",

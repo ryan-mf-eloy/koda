@@ -13,7 +13,7 @@ test.describe('shell', () => {
     await page.goto('/#/tasks');
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     // Collapsed, the sidebar becomes an icon rail without the conversation sections.
-    const sections = sidebar.getByRole('region', { name: 'Launch' });
+    const sections = sidebar.getByRole('group', { name: 'Launch' });
     await expect(sections).toBeVisible();
 
     const toggle = page.getByRole('banner').getByRole('button', { name: 'Toggle sidebar' });
@@ -22,7 +22,7 @@ test.describe('shell', () => {
     await toggle.click();
     await expect(sections).toBeVisible();
 
-    const launch = sidebar.getByRole('region', { name: 'Launch' });
+    const launch = sidebar.getByRole('group', { name: 'Launch' });
     const section = launch.getByRole('button', { name: 'Toggle Launch' });
     await expect(section).toHaveAttribute('aria-expanded', 'true');
     await expect(launch.getByRole('button', { name: /^Nova / })).toBeVisible();
@@ -104,21 +104,19 @@ test.describe('agents', () => {
     const preview = main(page).getByRole('complementary', { name: 'Live preview' });
     const next = main(page).getByRole('button', { name: 'Next', exact: true });
 
-    await main(page).getByRole('button', { name: 'PR reviewer', exact: true }).click();
-    await main(page).getByRole('button', { name: 'Generate' }).click();
+    await main(page)
+      .getByRole('button', { name: /PR reviewer/ })
+      .click();
     await expect(
       main(page).getByRole('heading', { level: 2, name: 'Give it an identity' }),
     ).toBeVisible();
-    await expect(preview.getByRole('heading', { name: 'Iris' })).toBeVisible();
+    await expect(preview.getByRole('heading', { name: 'PR reviewer' })).toBeVisible();
 
     await next.click();
-    await main(page).getByRole('tab', { name: 'OpenAI' }).click();
-    const chosen = main(page)
-      .getByRole('radiogroup', { name: 'Model' })
-      .getByRole('radio', { checked: true });
-    const model = (await chosen.locator('span.font-medium').innerText()).trim();
+    await main(page).getByRole('combobox', { name: 'Model' }).click();
+    await page.getByRole('option', { name: /GPT-6 mini/ }).click();
     // The model line shows the chosen model with its family / provider mark.
-    await expect(preview.getByText(model, { exact: true })).toBeVisible();
+    await expect(preview.getByText('GPT-6 mini', { exact: true })).toBeVisible();
     await expect(preview.locator('[data-model] svg')).toBeVisible();
 
     await next.click();
@@ -289,7 +287,7 @@ test.describe('code', () => {
 
     const stageAll = main(page).getByRole('button', { name: 'Stage all files' });
     if (await stageAll.isVisible()) await stageAll.click();
-    await main(page).getByRole('button', { name: 'Generate' }).click();
+    await main(page).getByRole('textbox', { name: 'Commit message' }).fill('Summarize handoff');
     await main(page)
       .getByRole('button', { name: /^Commit \d/ })
       .click();
@@ -328,6 +326,67 @@ test.describe('git profiles', () => {
 
     await expect(main(page).getByText('Committing as Maya Side')).toBeVisible();
     await expect(page.getByText('acme/web now uses Side project')).toBeVisible();
+  });
+});
+
+test.describe('closing round', () => {
+  test('mentions an agent in automation instructions', async ({ page }) => {
+    await page.goto('/#/automations/auto-1');
+    const field = main(page).getByRole('combobox', { name: 'Instructions' });
+    await field.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(' @Ech');
+    await page.getByRole('option', { name: /Echo/ }).first().click();
+    await expect(field).toHaveValue(/@Echo\s*$/);
+    // Backspace takes the whole mention, never half of it.
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await expect(field).not.toHaveValue(/@Ech/);
+  });
+
+  test('connects a knowledge source while creating an agent', async ({ page }) => {
+    await page.goto('/#/agents/new');
+    const next = main(page).getByRole('button', { name: 'Next', exact: true });
+    await next.click();
+    await main(page).getByRole('textbox', { name: 'Name', exact: true }).fill('Iris');
+    await main(page).getByRole('textbox', { name: 'Role', exact: true }).fill('Reviewer');
+    await next.click();
+    await main(page).getByRole('textbox').last().fill('# Role\nYou review pull requests.');
+    await next.click();
+
+    await main(page)
+      .getByRole('button', { name: /^Notion/ })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Connect Notion' });
+    await dialog.getByRole('checkbox').first().check();
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(main(page).getByRole('list', { name: 'Knowledge' })).toContainText('Notion');
+  });
+
+  test('picks a model and the maximum effort in the composer', async ({ page }) => {
+    await page.goto('/#/chat/dm-nova');
+    const model = main(page).getByRole('combobox', { name: 'Model' });
+    await model.click();
+    await page.getByRole('option', { name: /Claude Sonnet 5.5/ }).click();
+    await expect(model).toContainText('Claude Sonnet 5.5');
+
+    await model.click();
+    const effort = page.getByRole('slider', { name: 'Effort' });
+    await effort.focus();
+    await page.keyboard.press('End');
+    await expect(effort).toHaveAttribute('aria-valuetext', 'Max');
+    await page.keyboard.press('Escape');
+    await expect(model).toContainText(/max/i);
+  });
+
+  test('"Sign in again" on a Git profile opens the account in Integrations', async ({ page }) => {
+    await page.goto('/#/settings/git');
+    await main(page).getByRole('link', { name: 'Sign in again' }).click();
+    await expect(page).toHaveURL(/#\/integrations/);
+    const drawer = page.getByRole('dialog').first();
+    await expect(drawer).toContainText('@maya-costa');
+    await expect(drawer.getByRole('button', { name: /Reconnect/ }).first()).toBeVisible();
   });
 });
 

@@ -4,7 +4,7 @@ import type { Repo, StatusSnapshot } from '@/domain';
 import { StatusGlyph } from '@/design-system/primitives';
 import { ciStatus } from '../lib/ci';
 import { BranchPopover } from './BranchPopover';
-import { StatusItem } from './StatusItem';
+import { Hidden, StatusItem } from './StatusItem';
 
 export interface BranchItemProps {
   branch?: string;
@@ -24,12 +24,12 @@ export function BranchItem({ branch, ci, repos, measure }: BranchItemProps) {
     <StatusItem
       measure={measure}
       align="end"
-      label={`${t('branch.label', { branch })}${ci ? ` · ${t(`branch.ci.${ci}`)}` : ''}`}
       popover={
         repo && worktree ? <BranchPopover repo={repo} worktree={worktree} ci={ci} /> : undefined
       }
     >
       <GitBranch strokeWidth={1.75} />
+      {measure ? null : <Hidden space="after">{t('branch.prefix')}</Hidden>}
       <span className="max-w-44 truncate font-mono text-2xs">{branch}</span>
       {ci ? <StatusGlyph status={ciStatus[ci]} size={12} label={t(`branch.ci.${ci}`)} /> : null}
     </StatusItem>

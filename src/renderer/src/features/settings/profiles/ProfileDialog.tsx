@@ -87,7 +87,11 @@ export function ProfileDialog({
     onOpenChange(false);
   };
 
-  const keyKind = draft.signing.kind === 'gpg' ? 'gpg' : 'ssh';
+  // Spelled out, not built from the kind, so a search for each key finds its use.
+  const keyField =
+    draft.signing.kind === 'gpg'
+      ? { label: t('profiles.dialog.gpgKey'), placeholder: t('profiles.dialog.gpgPlaceholder') }
+      : { label: t('profiles.dialog.sshKey'), placeholder: t('profiles.dialog.sshPlaceholder') };
 
   return (
     <Dialog
@@ -193,11 +197,11 @@ export function ProfileDialog({
           />
         </div>
         {draft.signing.kind === 'none' ? null : (
-          <Field label={t(`profiles.dialog.${keyKind}Key`)} error={error('key')}>
+          <Field label={keyField.label} error={error('key')}>
             <Input
               className="font-mono text-xs"
               value={draft.signing.key ?? ''}
-              placeholder={t(`profiles.dialog.${keyKind}Placeholder`)}
+              placeholder={keyField.placeholder}
               autoComplete="off"
               spellCheck={false}
               onChange={(event) =>

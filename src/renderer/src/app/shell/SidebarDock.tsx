@@ -26,23 +26,27 @@ export function SidebarDock() {
       animate={{ width: collapsed ? RAIL_WIDTH : width }}
       transition={{ duration: reduced || resizing ? 0 : duration.slow, ease: ease.out }}
     >
-      <Sidebar width={width} />
-      {collapsed ? null : (
-        <ResizeHandle
-          side="right"
-          label={t('shell.resizeSidebar')}
-          value={width}
-          min={SIDEBAR_MIN}
-          max={SIDEBAR_MAX}
-          onResize={(delta) => {
-            setResizing(true);
-            setWidth(useLayout.getState().sidebarWidth + delta);
-          }}
-          onResizeEnd={() => setResizing(false)}
-          onDoubleClick={() => setWidth(DEFAULT_WIDTH)}
-          className="-right-0.5"
-        />
-      )}
+      <Sidebar
+        width={width}
+        handle={
+          collapsed ? null : (
+            <ResizeHandle
+              side="right"
+              label={t('shell.resizeSidebar')}
+              value={width}
+              min={SIDEBAR_MIN}
+              max={SIDEBAR_MAX}
+              onResize={(delta) => {
+                setResizing(true);
+                setWidth(useLayout.getState().sidebarWidth + delta);
+              }}
+              onResizeEnd={() => setResizing(false)}
+              onDoubleClick={() => setWidth(DEFAULT_WIDTH)}
+              className="right-0"
+            />
+          )
+        }
+      />
     </motion.div>
   );
 }

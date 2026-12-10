@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { Combobox, toast } from '@/design-system/primitives';
+import { ModelSelect, toast } from '@/design-system/primitives';
 import { formatCost } from '@/shared/lib/format';
 import { blendedPrice } from '../lib/models';
 import { allModels, useProviders, type DefaultRole } from '../store';
-import { useModelOptions } from './useModelOptions';
+import { useModelSelectLabels } from '@/shared/models';
 
 export interface DefaultRoleRowProps {
   role: DefaultRole;
@@ -15,7 +15,7 @@ export function DefaultRoleRow({ role }: DefaultRoleRowProps) {
   const providers = useProviders((state) => state.providers);
   const value = useProviders((state) => state.defaults[role]);
   const setDefault = useProviders((state) => state.setDefault);
-  const options = useModelOptions(value);
+  const labels = useModelSelectLabels();
   const model = allModels(providers).find((item) => item.id === value);
   const price = model ? blendedPrice(model) : 0;
   const title = t(`defaults.roles.${role}.title`);
@@ -31,16 +31,17 @@ export function DefaultRoleRow({ role }: DefaultRoleRowProps) {
             : t('defaults.estimateFree')}
         </span>
       </div>
-      <Combobox
+      <ModelSelect
+        providers={providers}
         value={value}
         onValueChange={(modelId) => {
+          if (!modelId || modelId === value) return;
           setDefault(role, modelId);
           toast({ tone: 'success', title: t('toast.defaultSet', { role: title }) });
         }}
-        options={options}
+        labels={labels}
+        align="end"
         aria-label={t('defaults.modelFor', { role: title })}
-        searchPlaceholder={t('defaults.searchModels')}
-        emptyText={t('models.noMatch')}
         className="w-64"
       />
     </div>

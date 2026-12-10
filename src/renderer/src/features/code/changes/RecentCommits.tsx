@@ -11,7 +11,7 @@ export function RecentCommits({ commits }: RecentCommitsProps) {
   const { t } = useTranslation('code');
   return (
     <div className="flex flex-col gap-0.5">
-      <h3 className="px-1 pb-1 text-2xs font-medium text-fg-muted">{t('commit.recent')}</h3>
+      <h2 className="px-1 pb-1 text-2xs font-medium text-fg-muted">{t('commit.recent')}</h2>
       {commits.slice(0, 3).map((commit) => (
         <Tooltip key={commit.sha} content={`${commit.author} · ${commit.message}`} side="right">
           <div className="flex h-6 animate-fade-up items-center gap-2 rounded-sm px-1 text-xs">

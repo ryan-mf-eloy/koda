@@ -10,6 +10,7 @@ import { AgentPicker } from './AgentPicker';
 import { DestinationFields } from './DestinationFields';
 import { FormSection } from './FormSection';
 import { PromptField } from './PromptField';
+import { useAgentSkills } from './use-agent-skills';
 import { WhenFields } from './WhenFields';
 
 export interface AutomationFormProps {
@@ -32,10 +33,12 @@ export function AutomationForm({
   const { t } = useTranslation('automations');
   const id = useId();
   const extras = useResource(
-    () => Promise.all([services.chat.conversations(), services.providers.models()]),
+    () => Promise.all([services.chat.conversations(), services.providers.list()]),
     [],
   );
-  const [conversations, models] = extras.data ?? [[], []];
+  const [conversations, providers] = extras.data ?? [[], []];
+  const agent = agents.find((item) => item.id === draft.agentId);
+  const skills = useAgentSkills(agent);
 
   return (
     <div className={cn('flex flex-col gap-7', className)}>
@@ -69,7 +72,12 @@ export function AutomationForm({
         <p className="text-xs text-fg-muted">{t('form.agentHint')}</p>
       </FormSection>
       <FormSection step={3} title={t('form.what')}>
-        <PromptField value={draft.prompt} onChange={(prompt) => onChange({ prompt })} />
+        <PromptField
+          value={draft.prompt}
+          onChange={(prompt) => onChange({ prompt })}
+          agents={agents}
+          skills={skills}
+        />
       </FormSection>
       <FormSection step={4} title={t('form.where')}>
         <DestinationFields
@@ -78,7 +86,7 @@ export function AutomationForm({
           onChange={(destination) => onChange({ destination })}
         />
       </FormSection>
-      <AdvancedFields value={draft} models={models} onChange={onChange} />
+      <AdvancedFields value={draft} providers={providers} agent={agent} onChange={onChange} />
     </div>
   );
 }

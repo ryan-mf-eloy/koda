@@ -5,6 +5,8 @@ import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 import { useIntegrations } from './store';
 
+export { integrationHref } from './lib/deep-link';
+
 export const integrationsFeature: FeatureManifest = {
   id: 'integrations',
   routes: routes,

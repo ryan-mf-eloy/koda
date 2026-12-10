@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, Automation } from '@/domain';
 import { toast } from '@/design-system/primitives';
@@ -9,6 +9,7 @@ import { AutomationForm } from './AutomationForm';
 import { RunsPanel } from './RunsPanel';
 import { SaveBar } from './SaveBar';
 import { storedTriggerLabel } from './stored-trigger-label';
+import { useSaveBarClearance } from './use-save-bar-clearance';
 
 export interface AutomationEditorProps {
   automation: Automation;
@@ -39,11 +40,13 @@ export function AutomationEditor({ automation, agents }: AutomationEditorProps) 
   }, [automation.id, dirty, draft, save, t]);
 
   useHotkey('mod+s', onSave, dirty);
+  const column = useRef<HTMLDivElement>(null);
+  useSaveBarClearance(column, dirty);
 
   return (
     <div className="@container">
       <div className="grid grid-cols-1 gap-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(320px,1fr)] @6xl:grid-cols-[minmax(0,620px)_minmax(0,1fr)]">
-        <div className="min-w-0">
+        <div ref={column} className="min-w-0">
           <AutomationForm
             draft={draft}
             onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}

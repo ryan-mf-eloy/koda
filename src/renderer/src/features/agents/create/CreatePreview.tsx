@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { MascotMood, MascotReaction } from '@/design-system/mascots';
 import { fade, Presence, useVariants } from '@/design-system/motion';
 import { services, useResource } from '@/services';
+import { AgentEffortPill } from '../common/AgentEffortPill';
 import { AgentModelIcon } from '../common/AgentModelIcon';
 import type { CreationForm } from '../lib/creation';
 import { librarySkills } from '../lib/skills';
@@ -14,17 +15,16 @@ import { useTypedText } from './use-typed-text';
 
 export interface CreatePreviewProps {
   form: CreationForm;
-  generating: boolean;
   /** One-off gesture from `useCreationReactions`. */
   reaction?: MascotReaction;
 }
 
 /**
- * Sticky live preview of the agent being built: the mascot (idle, thinking while generating,
- * speaking while its greeting retypes, reacting to edits), then the facts — name, role, model,
- * connected tools and counts. Decorative motion only; nothing here takes focus or announces.
+ * Sticky live preview of the agent being built: the mascot (idle, speaking while its greeting
+ * retypes, reacting to edits), then the facts — name, role, model and effort, connected tools,
+ * skills and knowledge. Decorative motion only; nothing here takes focus or announces.
  */
-export function CreatePreview({ form, generating, reaction }: CreatePreviewProps) {
+export function CreatePreview({ form, reaction }: CreatePreviewProps) {
   const { t } = useTranslation('agents');
   const swap = useVariants(fade);
   const models = useResource(() => services.providers.models(), []);
@@ -39,7 +39,7 @@ export function CreatePreview({ form, generating, reaction }: CreatePreviewProps
     what: form.description.trim() || t('create.preview.defaultWhat'),
   });
   const { shown, typing } = useTypedText(greeting);
-  const mood: MascotMood = generating ? 'thinking' : typing ? 'speaking' : 'idle';
+  const mood: MascotMood = typing ? 'speaking' : 'idle';
 
   return (
     <aside
@@ -67,21 +67,13 @@ export function CreatePreview({ form, generating, reaction }: CreatePreviewProps
                 >
                   <AgentModelIcon modelId={form.modelId} providerId={form.providerId} />
                   <span>{model?.name ?? form.modelId}</span>
+                  <AgentEffortPill effort={form.effort} />
                 </motion.span>
               </Presence>
             </div>
           </div>
-          <GreetingBubble
-            greeting={greeting}
-            shown={shown}
-            typing={typing}
-            generating={generating}
-          />
-          <PreviewFacts
-            tools={form.tools}
-            skills={skills}
-            knowledge={form.files.length + form.links.length}
-          />
+          <GreetingBubble greeting={greeting} shown={shown} typing={typing} />
+          <PreviewFacts tools={form.tools} skills={skills} knowledge={form.knowledge} />
         </div>
       </div>
     </aside>

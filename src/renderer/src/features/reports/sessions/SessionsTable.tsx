@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Agent, Model, SessionUsageRow } from '@/domain';
+import { ModelIcon } from '@/design-system/brands';
 import { AgentAvatar } from '@/design-system/mascots';
 import { DataTable, Timestamp, type DataTableColumn } from '@/design-system/primitives';
 import { formatDuration } from '@/shared/lib/format';
@@ -30,8 +31,11 @@ export function SessionsTable({ rows, agents, models, selectedId, onOpen }: Sess
           <span className="truncate" title={s.title}>
             {s.title}
           </span>
-          <span className="truncate text-xs text-fg-muted">
-            {models.find((m) => m.id === s.modelId)?.name ?? s.modelId}
+          <span className="flex min-w-0 items-center gap-1 text-xs text-fg-muted">
+            <ModelIcon model={s.modelId} size={14} label={null} color className="shrink-0" />
+            <span className="truncate">
+              {models.find((m) => m.id === s.modelId)?.name ?? s.modelId}
+            </span>
           </span>
         </span>
       ),

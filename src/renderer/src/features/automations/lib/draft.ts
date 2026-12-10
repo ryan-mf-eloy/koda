@@ -1,5 +1,6 @@
 import type { Automation, RoutineTrigger } from '@/domain';
 import { DEFAULT_TIMEZONE, parseCron, toCron, type ScheduleSpec } from './schedule';
+import { normalizeSkillTokens } from './prompt-tokens';
 
 export type TriggerKind = RoutineTrigger['kind'];
 export type DestinationKind = Automation['destination']['kind'];
@@ -83,7 +84,7 @@ export function draftFromAutomation(
     name: automation.name,
     description: automation.description,
     agentId: automation.agentId,
-    prompt: automation.prompt,
+    prompt: normalizeSkillTokens(automation.prompt),
     triggerKind: trigger.kind,
     schedule:
       trigger.kind === 'schedule'

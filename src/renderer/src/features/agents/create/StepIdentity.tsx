@@ -10,7 +10,7 @@ export interface StepIdentityProps {
   form: CreationForm;
   errors: StepErrors;
   onChange: (changes: Partial<CreationForm>) => void;
-  /** Just filled by Generate: the fields are written in one after the other. */
+  /** Just filled from a template: the fields are written in one after the other. */
   fresh?: boolean;
 }
 

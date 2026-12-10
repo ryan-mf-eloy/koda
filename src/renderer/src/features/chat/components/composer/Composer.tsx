@@ -14,7 +14,9 @@ import { cn } from '@/shared/lib/cn';
 import { platform } from '@/shared/lib/platform';
 import { usePreferences } from '@/shared/preferences';
 import {
+  canonicalMentions,
   mentionedAgents,
+  splitMentions,
   pastedFiles,
   revokeAttachmentUrls,
   useChatStore,
@@ -26,8 +28,10 @@ import { attachFiles } from './AddMenu';
 import { ComposerAttachments } from './ComposerAttachments';
 import { ComposerMenu } from './ComposerMenu';
 import { ComposerToolbar } from './ComposerToolbar';
+import { MentionMirror } from './MentionMirror';
 import { RecordingBar } from './RecordingBar';
 import { ReplyingTo } from './ReplyingTo';
+import { useAtomicMentions } from './use-atomic-mentions';
 import { useComposerMenu } from './use-composer-menu';
 
 export const composerInputId = (conversationId: string) => `composer-${conversationId}`;
@@ -66,7 +70,10 @@ export function Composer({ onFocusPending }: ComposerProps) {
       revokeAttachmentUrls(current.slice(index, index + 1), URL.revokeObjectURL);
       return current.filter((_, i) => i !== index);
     });
+  const mentions = useAtomicMentions(input, draft, agents, setText);
   const canSend = draft.trim() !== '' || attachments.length > 0;
+  const segments = splitMentions(draft, agents);
+  const hasMentions = segments.some((segment) => segment.kind === 'mention');
 
   // Unsent previews are released with the composer; sent ones now belong to their message.
   const unsent = useRef(attachments);
@@ -89,6 +96,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (menu.onKeyDown(event, (next) => setText(next.text, next.caret))) return;
+    if (mentions.onKeyDown(event)) return;
     const mod = platform === 'mac' ? event.metaKey : event.ctrlKey;
     const sends = sendWith === 'enter' ? !event.shiftKey && !mod : mod;
     if (event.key === 'Enter' && !event.nativeEvent.isComposing && sends) {
@@ -169,33 +177,44 @@ export function Composer({ onFocusPending }: ComposerProps) {
       {attachments.length ? (
         <ComposerAttachments attachments={attachments} onRemove={remove} />
       ) : null}
-      <div className="px-3.5 pt-3 pb-1">
+      <div className="relative px-3.5 pt-3 pb-1">
         {recording ? (
           <RecordingBar onCancel={() => setRecording(false)} />
         ) : (
-          <Textarea
-            ref={input}
-            id={composerInputId(id)}
-            autoGrow
-            minRows={2}
-            maxRows={10}
-            value={draft}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            role="combobox"
-            aria-expanded={menu.open}
-            aria-controls={menu.open ? menuId : undefined}
-            aria-activedescendant={menu.open ? `${menuId}-${menu.activeIndex}` : undefined}
-            aria-autocomplete="list"
-            onChange={(event) => {
-              store().setDraft(id, event.target.value);
-              setCaret(event.target.selectionStart);
-            }}
-            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            className="rounded-none border-0 bg-transparent p-0 text-base shadow-none hover:border-0 focus-visible:border-0 focus-visible:ring-0"
-          />
+          <div className="relative">
+            {hasMentions ? (
+              <MentionMirror segments={segments} input={input} className="text-base" />
+            ) : null}
+            <Textarea
+              ref={input}
+              id={composerInputId(id)}
+              autoGrow
+              minRows={2}
+              maxRows={10}
+              value={draft}
+              placeholder={placeholder}
+              aria-label={placeholder}
+              aria-haspopup="listbox"
+              aria-controls={menu.open ? menuId : undefined}
+              aria-activedescendant={menu.open ? `${menuId}-${menu.activeIndex}` : undefined}
+              aria-autocomplete="list"
+              onChange={(event) => {
+                store().setDraft(id, canonicalMentions(event.target.value, agents));
+                setCaret(event.target.selectionStart);
+              }}
+              onSelect={(event) => {
+                mentions.onSelect(event.currentTarget);
+                setCaret(event.currentTarget.selectionStart);
+              }}
+              onPointerDown={mentions.onPointerDown}
+              onKeyDown={onKeyDown}
+              onPaste={onPaste}
+              className={cn(
+                'relative rounded-none border-0 bg-transparent p-0 text-base shadow-none hover:border-0 focus-visible:border-0 focus-visible:ring-0',
+                hasMentions && 'text-transparent caret-fg',
+              )}
+            />
+          </div>
         )}
       </div>
       <ComposerToolbar

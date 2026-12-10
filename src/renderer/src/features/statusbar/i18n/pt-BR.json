@@ -14,7 +14,8 @@
     "refreshed": "Uso atualizado",
     "manage": "Gerenciar provedores",
     "showUsed": "Mostrar usado",
-    "showRemaining": "Mostrar restante"
+    "showRemaining": "Mostrar restante",
+    "moreSuffix": "provedores a mais"
   },
   "agents": {
     "label": "{{count}} em execução",
@@ -26,10 +27,10 @@
     "running": "em execução"
   },
   "needsYou": {
-    "label": "{{count}} esperando você",
     "title": "Esperando por você",
     "open": "Abrir",
-    "inbox": "Abrir caixa de entrada"
+    "inbox": "Abrir caixa de entrada",
+    "suffix": "esperando você"
   },
   "today": {
     "label": "Hoje",
@@ -43,7 +44,6 @@
     "reports": "Abrir relatórios"
   },
   "branch": {
-    "label": "Branch {{branch}}",
     "ahead": "{{count}} à frente",
     "behind": "{{count}} atrás",
     "ci": {
@@ -51,23 +51,23 @@
       "failing": "Verificações falhando",
       "pending": "Verificações rodando"
     },
-    "open": "Abrir alterações"
+    "open": "Abrir alterações",
+    "prefix": "Branch"
   },
   "terminals": {
-    "label": "{{count}} terminais",
     "title": "Terminais",
     "running": "Rodando",
     "idle": "Parado",
-    "none": "Nenhuma sessão de terminal."
+    "none": "Nenhuma sessão de terminal.",
+    "unit": "terminais"
   },
   "ports": {
-    "label": "{{count}} portas",
     "title": "Portas encaminhadas",
     "open": "Abrir",
-    "opened": "Abrindo localhost:{{port}}"
+    "opened": "Abrindo localhost:{{port}}",
+    "unit": "portas"
   },
   "memory": {
-    "label": "Memória {{value}}",
     "title": "Memória",
     "process": {
       "renderer": "Interface",

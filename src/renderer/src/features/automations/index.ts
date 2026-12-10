@@ -5,6 +5,8 @@ import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 import { useAutomationsView } from './store/view-store';
 
+export { useTriggerLabel, type Triggered } from './components/use-trigger-label';
+
 export const automationsFeature: FeatureManifest = {
   id: 'automations',
   routes: routes,

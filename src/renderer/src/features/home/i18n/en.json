@@ -57,7 +57,8 @@
     "count": {
       "needsYou_one": "{{count}} needs you",
       "needsYou_other": "{{count}} need you",
-      "working": "{{count}} working",
+      "working_one": "{{count}} working",
+      "working_other": "{{count}} working",
       "failed_one": "{{count}} failed",
       "failed_other": "{{count}} failed"
     },

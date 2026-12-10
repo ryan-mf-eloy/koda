@@ -7,6 +7,7 @@ import { StateGlyph } from '@/features/tasks';
 import { capRows, taskState, type AgentNow } from '../lib/summary';
 import { quietLink } from '../lib/styles';
 import { MoreLink } from './MoreLink';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface TeamRowProps {
   entry: AgentNow;
@@ -49,7 +50,9 @@ export function TeamRow({ entry, tasks, maxTasks, workflow, still = false }: Tea
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-baseline gap-2">
             <span className="shrink-0 text-sm font-medium text-fg">{agent.name}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{agent.role}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">
+              {roleLabel(agent.role)}
+            </span>
             <span className={cn('shrink-0 text-xs', moodText[mood])}>{state}</span>
           </span>
           {activity ? (

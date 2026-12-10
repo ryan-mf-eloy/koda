@@ -135,7 +135,9 @@
     "skip": "Pular se nada mudou",
     "skipHint": "Não entrega resultado quando não há novidade desde a última execução.",
     "unsaved": "Alterações não salvas",
-    "save": "Salvar alterações"
+    "save": "Salvar alterações",
+    "modelInheritHint": "Usa o modelo definido no agente",
+    "modelInheritNamed": "{{agent}} usa {{model}}"
   },
   "detail": {
     "back": "Automações",
@@ -160,7 +162,10 @@
       "pull_request_opened": "Pull request aberto",
       "pull_request_review_requested": "Revisão solicitada",
       "workflow_run_failed": "CI falha na main",
-      "release_published": "Release publicada"
+      "release_published": "Release publicada",
+      "issue_opened": "Nova issue no GitHub",
+      "check_suite_failed": "Verificação falha na main",
+      "release_created": "Nova release"
     },
     "linear": {
       "issue_created": "Nova issue no Linear",
@@ -231,11 +236,26 @@
     "tokens": "Tokens",
     "cost": "Custo",
     "failures": "Falhas recentes",
-    "noFailures": "Nenhuma falha nos últimos 7 dias."
+    "noFailures": "Nenhuma falha nos últimos 7 dias.",
+    "instructions": "Instruções",
+    "runsWith": "Executa com",
+    "model": "Modelo",
+    "effort": "Esforço"
   },
   "commands": {
     "go": "Ir para Automações",
     "new": "Nova automação"
   },
-  "loading": "Reunindo automações…"
+  "loading": "Reunindo automações…",
+  "mentions": {
+    "hint": "Digite @ para mencionar um agente ou adicionar uma habilidade.",
+    "menu": "Agentes e habilidades",
+    "agents": "Agentes",
+    "skills": "Habilidades",
+    "mentionAgent": "Mencionar agente",
+    "addSkill": "Adicionar habilidade",
+    "move": "mover",
+    "pick": "inserir",
+    "dismiss": "fechar"
+  }
 }

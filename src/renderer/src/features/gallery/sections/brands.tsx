@@ -109,13 +109,13 @@ function Brands() {
       ))}
       <Specimen
         title="In context"
-        description="Logos inherit text colour and sit on the text baseline grid."
+        description="Service logos inherit text colour; model marks keep their vendor colour. Both sit on the text baseline grid."
       >
         <span className="flex items-center gap-2 text-sm text-fg-muted">
           <BrandIcon brand="github" size={14} label={null} /> acme/web
         </span>
         <span className="flex items-center gap-2 text-sm">
-          <ModelIcon model="claude-sonnet-5-5" size={14} label={null} /> Claude Sonnet 5.5
+          <ModelIcon model="claude-sonnet-5-5" size={14} label={null} color /> Claude Sonnet 5.5
         </span>
         <span className="flex items-center gap-2 text-sm text-success">
           <BrandIcon brand="linear" label={null} /> Connected

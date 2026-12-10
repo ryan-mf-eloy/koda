@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { fade, useVariants } from '@/design-system/motion';
@@ -11,13 +12,15 @@ import { SidebarRail } from './SidebarRail';
 export interface SidebarProps {
   /** Width of the expanded sidebar; content keeps it while the dock animates. */
   width: number;
+  /** The dock's resize handle, kept inside the landmark. */
+  handle?: ReactNode;
 }
 
 /**
  * The workspace sidebar. The shell owns its dock (width, resize, collapse tween);
  * this renders the expanded layout or the 52px rail, cross-fading between them.
  */
-export function Sidebar({ width }: SidebarProps) {
+export function Sidebar({ width, handle }: SidebarProps) {
   const { t } = useTranslation('sidebar');
   const data = useSidebarData();
   const collapsed = useLayout((state) => state.sidebarCollapsed);
@@ -39,6 +42,7 @@ export function Sidebar({ width }: SidebarProps) {
             {collapsed ? <SidebarRail /> : <SidebarExpanded />}
           </motion.div>
         </AnimatePresence>
+        {handle}
       </aside>
       <CreateDialog />
     </SidebarDataContext>

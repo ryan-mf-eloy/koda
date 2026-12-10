@@ -13,7 +13,7 @@ import {
   worstTone,
 } from '../lib/usage';
 import { PopoverSection } from './PopoverSection';
-import { StatusItem } from './StatusItem';
+import { Hidden, StatusItem } from './StatusItem';
 import { useUsageLabel } from '@/features/providers';
 
 export interface UsageOverflowProps {
@@ -32,7 +32,6 @@ export function UsageOverflow({ providers, measure }: UsageOverflowProps) {
     <StatusItem
       measure={measure}
       tone={tone}
-      label={t('usage.more', { count: providers.length })}
       popover={
         <PopoverSection
           title={t('usage.more', { count: providers.length })}
@@ -65,6 +64,9 @@ export function UsageOverflow({ providers, measure }: UsageOverflowProps) {
         ))}
       </span>
       <span className="tabular">+{providers.length}</span>
+      {measure ? null : (
+        <Hidden space="before">{t('usage.moreSuffix', { count: providers.length })}</Hidden>
+      )}
     </StatusItem>
   );
 }

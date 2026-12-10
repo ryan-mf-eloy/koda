@@ -1,4 +1,4 @@
-import { CopyPlus, Ellipsis, Star, Trash2 } from 'lucide-react';
+import { BadgeCheck, CopyPlus, Ellipsis, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { GitProfile } from '@/domain';
 import { IconButton, Menu, MenuItem, MenuSeparator } from '@/design-system/primitives';
@@ -30,7 +30,7 @@ export function ProfileRowMenu({
       }
     >
       {profile.isDefault ? null : (
-        <MenuItem icon={<Star {...icon} />} onSelect={onMakeDefault}>
+        <MenuItem icon={<BadgeCheck {...icon} />} onSelect={onMakeDefault}>
           {t('profiles.makeDefault')}
         </MenuItem>
       )}

@@ -1,0 +1,23 @@
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { ReasoningEffort } from '@/domain';
+
+/** Translated reasoning effort level names, for `EffortSlider` and `EffortPill`. */
+export function useEffortLabels(): Record<ReasoningEffort, string> {
+  const { t } = useTranslation('common');
+  return useMemo(
+    () => ({
+      low: t('effort.low'),
+      medium: t('effort.medium'),
+      high: t('effort.high'),
+      max: t('effort.max'),
+    }),
+    [t],
+  );
+}
+
+/** Captions for the two ends of the effort scale ("Faster" / "Smarter"). */
+export function useEffortEnds(): { start: string; end: string } {
+  const { t } = useTranslation('common');
+  return useMemo(() => ({ start: t('effortEnds.faster'), end: t('effortEnds.smarter') }), [t]);
+}

@@ -1,12 +1,20 @@
-import type { Agent, AgentTemplate, AgentToolGrant, MascotSpec, ReasoningEffort } from '@/domain';
+import type {
+  Agent,
+  AgentTemplate,
+  AgentToolGrant,
+  KnowledgeItem,
+  MascotSpec,
+  ReasoningEffort,
+} from '@/domain';
 import { seedSkills, type NewAgentSkill } from './skills';
 import { defaultStorage } from './storage';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export const creationSteps = ['start', 'identity', 'brain', 'abilities', 'review'] as const;
 export type CreationStep = (typeof creationSteps)[number];
 
 export interface CreationForm {
-  prompt: string;
+  /** The saved template this agent started from; null for a blank agent. */
   templateId: string | null;
   name: string;
   role: string;
@@ -20,8 +28,8 @@ export interface CreationForm {
   /** Skills the new agent will own; library skills are on unless listed in `disabledSkills`. */
   skills: NewAgentSkill[];
   disabledSkills: string[];
-  links: string[];
-  files: { name: string; sizeBytes: number }[];
+  /** Files, links and connected sources, in the order they will appear on the agent. */
+  knowledge: KnowledgeItem[];
 }
 
 /** Field → i18n key of the error (inside `create.errors`). */
@@ -39,9 +47,6 @@ export function validateStep(
   takenNames: string[] = [],
 ): StepErrors {
   const errors: StepErrors = {};
-  if (step === 'start') {
-    if (!form.templateId && form.prompt.trim().length < 12) errors.prompt = 'promptShort';
-  }
   if (step === 'identity') {
     const name = form.name.trim();
     if (!name) errors.name = 'nameRequired';
@@ -86,7 +91,6 @@ const blankSeeder: SkillSeeder = (names) => seedSkills(names, [], () => '');
 
 export function emptyForm(mascot: MascotSpec): CreationForm {
   return {
-    prompt: '',
     templateId: null,
     name: '',
     role: '',
@@ -104,8 +108,7 @@ export function emptyForm(mascot: MascotSpec): CreationForm {
     ],
     skills: [],
     disabledSkills: [],
-    links: [],
-    files: [],
+    knowledge: [],
   };
 }
 
@@ -130,7 +133,7 @@ export function applyTemplate(
     ...form,
     templateId: template.id,
     name: taken ? '' : template.name,
-    role: template.role,
+    role: roleLabel(template.role),
     description: template.description,
     mascot: { ...template.mascot, seed: `${template.mascot.seed}-${Date.now().toString(36)}` },
     providerId: template.providerId ?? form.providerId,
@@ -211,27 +214,7 @@ export function formToAgent(form: CreationForm, id: string, now: string): Agent 
     instructions: form.instructions,
     memoryEnabled: true,
     memory: [],
-    knowledge: [
-      ...form.files.map((file, i) => ({
-        id: `${id}-k${i + 1}`,
-        kind: 'file' as const,
-        name: file.name,
-        location: `~/Koda/knowledge/${file.name}`,
-        sizeBytes: file.sizeBytes,
-        status: 'indexing' as const,
-        progress: 0.1,
-        addedAt: now,
-      })),
-      ...form.links.map((link, i) => ({
-        id: `${id}-l${i + 1}`,
-        kind: 'link' as const,
-        name: link.replace(/^https?:\/\//, ''),
-        location: link,
-        status: 'indexing' as const,
-        progress: 0.05,
-        addedAt: now,
-      })),
-    ],
+    knowledge: form.knowledge.map((item, i) => ({ ...item, id: `${id}-k${i + 1}` })),
     tools: form.tools,
     skills: form.skills.map((skill, i) => ({
       ...skill,
@@ -257,76 +240,5 @@ export function formToAgent(form: CreationForm, id: string, now: string): Agent 
     contextUsage: 0,
     workingCount: 0,
     createdAt: now,
-  };
-}
-
-/** Simulated "Generate": derives a name, role and instructions from the description. */
-export function generateFromPrompt(
-  form: CreationForm,
-  seed: SkillSeeder = blankSeeder,
-): CreationForm {
-  const prompt = form.prompt.trim();
-  const lower = prompt.toLowerCase();
-  const guess = [
-    {
-      match: /(review|pull request|pr\b)/,
-      name: 'Iris',
-      role: 'Reviewer',
-      shape: 'cloud',
-      hue: 'orchid' as const,
-      skills: ['code-review-checklist', 'security-review'],
-    },
-    {
-      match: /(test|bug|code|build|ship)/,
-      name: 'Forge',
-      role: 'Builder',
-      shape: 'square',
-      hue: 'moss' as const,
-      skills: ['pr-description', 'refactor-safely'],
-    },
-    {
-      match: /(research|compare|sources|market)/,
-      name: 'Atlas',
-      role: 'Research',
-      shape: 'drop',
-      hue: 'sky' as const,
-      skills: ['web-research', 'compare-table'],
-    },
-    {
-      match: /(design|copy|ui|screen)/,
-      name: 'Muse',
-      role: 'Design',
-      shape: 'star',
-      hue: 'coral' as const,
-      skills: ['design-critique', 'ux-copy'],
-    },
-    {
-      match: /(mail|inbox|calendar|meeting)/,
-      name: 'Wren',
-      role: 'Assistant',
-      shape: 'circle',
-      hue: 'lagoon' as const,
-      skills: ['weekly-summary'],
-    },
-  ].find((entry) => entry.match.test(lower)) ?? {
-    name: 'Orbit',
-    role: 'Assistant',
-    shape: 'bean',
-    hue: 'honey' as const,
-    skills: ['web-research'],
-  };
-  const firstSentence = `${prompt.split(/[.!?\n]/)[0]?.trim() ?? prompt}.`;
-  return {
-    ...form,
-    name: form.name || guess.name,
-    role: form.role || guess.role,
-    description: form.description || firstSentence,
-    skills: seed(guess.skills),
-    mascot: {
-      ...form.mascot,
-      shape: guess.shape as MascotSpec['shape'],
-      hue: guess.hue,
-    },
-    instructions: `# Role\nYou are ${form.name || guess.name}. ${prompt}\n\n# How you work\n- Start with a short plan and confirm it when the task is ambiguous.\n- Ask before anything that sends, spends, deletes or publishes.\n- Report the outcome first, then at most three bullets of detail.\n\n# Tone\nClear, friendly and brief.`,
   };
 }

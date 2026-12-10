@@ -2,6 +2,7 @@ import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/design-system/primitives';
+import { useTimeouts } from '@/shared/hooks/use-timeouts';
 import { webhookUrl } from '../lib/routine-events';
 
 export interface WebhookTriggerFieldsProps {
@@ -12,11 +13,13 @@ export interface WebhookTriggerFieldsProps {
 export function WebhookTriggerFields({ agentId, routineId }: WebhookTriggerFieldsProps) {
   const { t } = useTranslation('agents');
   const [copied, setCopied] = useState(false);
+  const { later, clear } = useTimeouts();
   const url = webhookUrl(agentId, routineId);
   const copy = () => {
     void navigator.clipboard?.writeText(url).catch(() => undefined);
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    clear();
+    later(() => setCopied(false), 1600);
   };
   return (
     <div className="flex flex-col gap-2">

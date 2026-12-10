@@ -19,6 +19,7 @@ import { AutomationMenu } from './AutomationMenu';
 import { AutomationSwitch } from './AutomationSwitch';
 import { AutomationsSkeleton } from './AutomationsSkeleton';
 import { AutomationsSidePanel } from './AutomationsSidePanel';
+import { AutomationSummary } from './AutomationSummary';
 import { useAutomationsData } from './use-automations-data';
 import { useTriggerLabel } from './use-trigger-label';
 
@@ -120,7 +121,8 @@ export function AutomationDetailPage() {
         <AutomationEditor key={automation.id} automation={automation} agents={agents} />
       </PageBody>
       <RightPanelContent>
-        <AutomationsSidePanel automations={automations} />
+        <AutomationSummary automation={automation} agents={agents} />
+        <AutomationsSidePanel automations={[automation]} single />
       </RightPanelContent>
     </Page>
   );

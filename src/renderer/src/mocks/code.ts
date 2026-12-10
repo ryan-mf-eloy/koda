@@ -286,8 +286,6 @@ export const sourceControlByWorktree: Record<string, SourceControlState> = {
       },
     ],
     diffs: [validatorsDiff, addressE2eDiff, addressFormDiff, checkoutCopyDiff, fixturesDiff],
-    commitMessageDraft:
-      'Validate postal codes per country\n\nReplace the US-only POSTAL regex with postalPattern(country), covering US, CA and a lenient default, and check it in a zod refine so the error lands on postalCode.\n\nAdd Playwright cases for US, CA and PT addresses.',
     recentCommits: [
       {
         sha: 'a41c9e2',
@@ -327,7 +325,6 @@ export const sourceControlByWorktree: Record<string, SourceControlState> = {
     behind: 3,
     changes: [],
     diffs: [],
-    commitMessageDraft: '',
     recentCommits: [
       {
         sha: 'c93e0d1',
@@ -361,8 +358,6 @@ export const sourceControlByWorktree: Record<string, SourceControlState> = {
       { path: 'tests/promo/eu.test.ts', status: 'added', staged: false, added: 10, removed: 0 },
     ],
     diffs: [taxRulesDiff, promoApplyDiff, promoTestDiff],
-    commitMessageDraft:
-      'Charge EU VAT on the discounted price\n\ntaxableAmount() now applies the promo before tax for EU orders. Round percent discounts to cents.',
     recentCommits: [
       { sha: '5fe20a9', message: 'Add EU region to Order', author: 'Rune', at: ago(25) },
       { sha: 'b71c4d0', message: 'Extract vatRate()', author: 'Nova', at: ago(3 * HOUR) },
@@ -386,8 +381,6 @@ export const sourceControlByWorktree: Record<string, SourceControlState> = {
       { path: 'docs/handoff.md', status: 'untracked', staged: false, added: 7, removed: 0 },
     ],
     diffs: [handoffSummaryDiff, handoffDocDiff],
-    commitMessageDraft:
-      'Add three-part agent handoff summary\n\nsummarizeHandoff() writes Done / Open / Watch out sections, documented in docs/handoff.md.',
     recentCommits: [
       { sha: '9a0e3c5', message: 'Add HandoffContext type', author: 'Sage', at: ago(40) },
       { sha: 'f3c2a18', message: 'Sketch handoff flow', author: 'Sage', at: ago(5 * HOUR) },

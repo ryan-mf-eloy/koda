@@ -2,7 +2,7 @@ import { ExternalLink, Radio } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, toast } from '@/design-system/primitives';
 import { PopoverSection } from './PopoverSection';
-import { StatusItem } from './StatusItem';
+import { Hidden, StatusItem } from './StatusItem';
 
 export interface PortsItemProps {
   ports: { port: number; label: string }[];
@@ -17,7 +17,6 @@ export function PortsItem({ ports, measure }: PortsItemProps) {
     <StatusItem
       measure={measure}
       align="end"
-      label={t('ports.label', { count: ports.length })}
       popover={
         <PopoverSection title={t('ports.title')} className="flex flex-col gap-0.5 px-1.5 pb-1.5">
           {ports.map(({ port, label }) => (
@@ -42,6 +41,7 @@ export function PortsItem({ ports, measure }: PortsItemProps) {
     >
       <Radio strokeWidth={1.75} />
       <span className="tabular">{ports.length}</span>
+      {measure ? null : <Hidden space="before">{t('ports.unit', { count: ports.length })}</Hidden>}
     </StatusItem>
   );
 }

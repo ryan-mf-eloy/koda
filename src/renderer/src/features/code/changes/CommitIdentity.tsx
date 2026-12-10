@@ -34,7 +34,19 @@ export function CommitIdentity({ repo }: CommitIdentityProps) {
       side="top"
       align="start"
       trigger={
-        <button type="button" className={row}>
+        <button
+          type="button"
+          aria-label={t('profile.changeLabel', {
+            current: [
+              t('profile.committingAs', { name: profile.authorName }),
+              `<${profile.authorEmail}>`,
+              profile.signing.kind !== 'none' ? `· ${t('profile.signed')}` : null,
+            ]
+              .filter(Boolean)
+              .join(' '),
+          })}
+          className={row}
+        >
           <GitProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate">
@@ -47,7 +59,6 @@ export function CommitIdentity({ repo }: CommitIdentityProps) {
               ) : null}
             </span>
           </span>
-          <span className="sr-only">, {t('profile.change')}</span>
           <ChevronsUpDown
             aria-hidden
             strokeWidth={1.75}

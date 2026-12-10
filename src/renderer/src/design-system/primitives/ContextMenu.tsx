@@ -23,7 +23,7 @@ export function ContextMenu({
   className,
 }: ContextMenuProps) {
   return (
-    <RContextMenu.Root onOpenChange={onOpenChange}>
+    <RContextMenu.Root onOpenChange={onOpenChange} modal={false}>
       <RContextMenu.Trigger asChild disabled={disabled}>
         {children}
       </RContextMenu.Trigger>

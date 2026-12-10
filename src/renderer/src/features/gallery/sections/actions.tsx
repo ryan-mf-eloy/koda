@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Bot,
   Bold,
   GitMerge,
   Italic,
@@ -7,7 +8,6 @@ import {
   Pin,
   Plus,
   Settings,
-  Sparkles,
   Trash2,
   Underline,
 } from 'lucide-react';
@@ -72,7 +72,7 @@ function Actions() {
           Send
         </Button>
         <Button iconRight={<ArrowRight {...icon} />}>Continue</Button>
-        <Button variant="ghost" icon={<Sparkles {...icon} />}>
+        <Button variant="ghost" icon={<Bot {...icon} />}>
           Ask Koda
         </Button>
         <Button variant="danger" icon={<Trash2 {...icon} />}>

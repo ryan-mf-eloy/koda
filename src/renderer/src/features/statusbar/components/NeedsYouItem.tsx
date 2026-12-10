@@ -5,7 +5,7 @@ import type { Agent } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { AnimatedNumber, Button, PopoverClose, StatusGlyph } from '@/design-system/primitives';
 import { PopoverSection } from './PopoverSection';
-import { StatusItem } from './StatusItem';
+import { Hidden, StatusItem } from './StatusItem';
 
 export interface PendingDecision {
   id: string;
@@ -30,7 +30,6 @@ export function NeedsYouItem({ pending, measure }: NeedsYouItemProps) {
     <StatusItem
       measure={measure}
       tone="warning"
-      label={t('needsYou.label', { count })}
       popover={
         <PopoverSection
           title={t('needsYou.title')}
@@ -74,6 +73,7 @@ export function NeedsYouItem({ pending, measure }: NeedsYouItemProps) {
     >
       <StatusGlyph status="needs-you" size={14} />
       {measure ? <span className="tabular">{count}</span> : <AnimatedNumber value={count} />}
+      {measure ? null : <Hidden space="before">{t('needsYou.suffix', { count })}</Hidden>}
     </StatusItem>
   );
 }

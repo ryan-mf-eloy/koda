@@ -57,6 +57,11 @@
   }
 }
 
+/*
+ * Reduced motion: the OS setting and Koda's own "Reduce motion" preference
+ * (`data-motion='reduced'` on <html>, set by PreferencesEffects) behave the same.
+ * Animations jump to their end state, loops stop, transitions are instant.
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -66,4 +71,14 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+:root[data-motion='reduced'],
+:root[data-motion='reduced'] *,
+:root[data-motion='reduced'] *::before,
+:root[data-motion='reduced'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

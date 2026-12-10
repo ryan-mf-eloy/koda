@@ -46,7 +46,13 @@ export function KnowledgeStatus({ item, compact = false }: KnowledgeStatusProps)
   const progress = item.progress ?? 0;
   return (
     <span className="inline-flex shrink-0 items-center gap-2 text-xs text-fg-muted tabular">
-      <Progress value={progress} size="sm" tone="info" className={compact ? 'w-10' : 'w-16'} />
+      <Progress
+        value={progress}
+        size="sm"
+        tone="info"
+        className={compact ? 'w-10' : 'w-16'}
+        aria-label={t('knowledge.status.indexingNamed', { name: item.name })}
+      />
       {formatPercent(progress)}
     </span>
   );

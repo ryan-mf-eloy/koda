@@ -8,6 +8,7 @@ import { StepFooter } from './StepFooter';
 import { StyleStep } from './StyleStep';
 import { TeamStep } from './TeamStep';
 import { WelcomeStep } from './WelcomeStep';
+import { useTimeouts } from '@/shared/hooks/use-timeouts';
 
 export interface StepBodyProps {
   state: OnboardingState;
@@ -24,9 +25,10 @@ export function StepBody({ state, dispatch, hero, starters, onFinish }: StepBody
   const { t } = useTranslation('onboarding');
   const next = () => dispatch({ type: 'next' });
   const back = () => dispatch({ type: 'back' });
+  const { later } = useTimeouts();
   const test = () => {
     dispatch({ type: 'testStart' });
-    window.setTimeout(() => dispatch({ type: 'testDone' }), TEST_MS);
+    later(() => dispatch({ type: 'testDone' }), TEST_MS);
   };
   const team = (starters ?? []).filter((starter) => state.team.includes(starter.id));
 

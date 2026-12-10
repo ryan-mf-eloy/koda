@@ -5,6 +5,7 @@ import { messagePreview } from '../model';
 import { revealMessage } from '../model';
 import { useChatStore } from '../model';
 import { useChat } from '../chat-context';
+import { MentionText } from '../mention/MentionText';
 
 export interface ReplyReferenceProps {
   messageId: string;
@@ -32,7 +33,13 @@ export function ReplyReference({ messageId }: ReplyReferenceProps) {
     >
       <CornerUpLeft strokeWidth={1.75} className="size-3 shrink-0" />
       <span className="shrink-0 font-medium">{author}</span>
-      <span className="truncate">{messagePreview(original, 90) || t('transcript.attachment')}</span>
+      <span className="truncate">
+        {messagePreview(original, 90) ? (
+          <MentionText text={messagePreview(original, 90)} />
+        ) : (
+          t('transcript.attachment')
+        )}
+      </span>
     </button>
   );
 }

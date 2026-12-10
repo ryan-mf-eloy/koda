@@ -23,14 +23,14 @@ export function TeamColumn({ summary, tasksByAgent, workflow, short, still }: Te
     summary.needsYou ? t('agents.count.needsYou', { count: summary.needsYou }) : null,
     summary.failed ? t('agents.count.failed', { count: summary.failed }) : null,
     summary.working ? t('agents.count.working', { count: summary.working }) : null,
-  ].filter(Boolean);
+  ].filter((item): item is string => Boolean(item));
 
   return (
     <section aria-labelledby="home-agents" className="flex min-w-0 flex-col gap-2">
       <SectionHeading
         id="home-agents"
         title={t('agents.title')}
-        detail={counts.length ? counts.join(' · ') : undefined}
+        detail={counts}
         to="/agents"
         linkLabel={t('agents.open')}
       />

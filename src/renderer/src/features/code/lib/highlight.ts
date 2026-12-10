@@ -14,6 +14,21 @@ export const SYNTAX_THEMES = {
 } as const;
 export type SyntaxTheme = keyof typeof SYNTAX_THEMES;
 
+/**
+ * Theme colours that miss AA on the tinted diff rows, drawn with an app token instead. Keys are
+ * what Shiki emits (lower case): github-light-high-contrast's comment grey is 4.2:1 on the
+ * changed-word highlight; the muted text token clears 4.5:1 there.
+ */
+const COLOR_OVERRIDES: Record<SyntaxTheme, Record<string, string>> = {
+  dark: {},
+  light: { '#66707b': 'var(--color-fg-muted)' },
+};
+
+/** A token's colour with this theme's overrides applied. */
+export function syntaxColor(color: string | undefined, theme: SyntaxTheme): string | undefined {
+  return color ? (COLOR_OVERRIDES[theme][color.toLowerCase()] ?? color) : color;
+}
+
 /** Our language names → Shiki grammar ids. Anything else renders as plain text. */
 const GRAMMARS: Record<string, string> = {
   typescript: 'typescript',
@@ -109,12 +124,19 @@ export async function highlightHunks(
     await shiki.loadLanguage(await loader());
   }
   const options = { lang: grammar, theme: SYNTAX_THEMES[theme] };
+  const tokenize = (code: string): SyntaxToken[][] =>
+    shiki.codeToTokensBase(code, options).map((line) =>
+      line.map((token) => ({
+        content: token.content,
+        color: syntaxColor(token.color, theme),
+      })),
+    );
 
   const result: HunkTokens = hunks.map((hunk) => {
     const oldSide = hunk.lines.filter((line) => line.kind !== 'add');
     const newSide = hunk.lines.filter((line) => line.kind !== 'del');
-    const oldTokens = shiki.codeToTokensBase(oldSide.map((l) => l.content).join('\n'), options);
-    const newTokens = shiki.codeToTokensBase(newSide.map((l) => l.content).join('\n'), options);
+    const oldTokens = tokenize(oldSide.map((l) => l.content).join('\n'));
+    const newTokens = tokenize(newSide.map((l) => l.content).join('\n'));
     let oldIndex = 0;
     let newIndex = 0;
     return hunk.lines.map((line) => {

@@ -10,8 +10,8 @@ export const REACTION_GAP_MS = 900;
 export interface CreationReactions {
   /** Feed to `<Mascot reaction>`; its key changes each time a gesture should play. */
   reaction: MascotReaction | undefined;
-  /** Events the form diff cannot see: Generate finished, Next refused. */
-  signal: (kind: 'generated' | 'invalid') => void;
+  /** Events the form diff cannot see: a template applied, Next refused. */
+  signal: (kind: 'applied' | 'invalid') => void;
 }
 
 /**
@@ -38,7 +38,7 @@ export function useCreationReactions(form: CreationForm): CreationReactions {
   }, [form, queue, reduced]);
 
   const signal = useCallback(
-    (kind: 'generated' | 'invalid') => {
+    (kind: 'applied' | 'invalid') => {
       const gesture = reactionFor[kind];
       if (gesture && !reduced) queue.push(gesture);
     },

@@ -1,4 +1,4 @@
-import { ChevronRight, RotateCw, Sparkles } from 'lucide-react';
+import { ChevronRight, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -7,6 +7,8 @@ import { Button, toast } from '@/design-system/primitives';
 import { Collapse } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
 import { formatDuration } from '@/shared/lib/format';
+import { useAgents } from '../hooks/use-agents';
+import { HandoffAvatar } from '../shared/HandoffAvatar';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { LogView } from '../shared/LogView';
 
@@ -19,6 +21,7 @@ export interface CheckRowProps {
 export function CheckRow({ check, onRerun }: CheckRowProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
+  const rune = useAgents().byId.get('rune');
   const failed = check.status === 'failure';
   const [open, setOpen] = useState(failed);
   const busy = check.status === 'running' || check.status === 'queued';
@@ -70,8 +73,7 @@ export function CheckRow({ check, onRerun }: CheckRowProps) {
               <Button
                 size="sm"
                 variant="ghost"
-                className="text-ai hover:text-ai"
-                icon={<Sparkles strokeWidth={1.75} />}
+                icon={<HandoffAvatar agent={rune} />}
                 onClick={() =>
                   toast({
                     title: t('checks.fixing', { name: check.name }),

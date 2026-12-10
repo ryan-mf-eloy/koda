@@ -6,6 +6,7 @@ import { formatBytes, formatRelative } from '@/shared/lib/format';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
 import { EntitySkeleton, EntityUnavailable } from './EntityState';
+import { clockNow } from '@/shared/live';
 
 export interface ArtifactCardProps {
   artifactId: string;
@@ -36,7 +37,7 @@ export function ArtifactCard({ artifactId, agentId }: ArtifactCardProps) {
         <p className="line-clamp-1 text-xs text-fg-secondary">{artifact.summary}</p>
         <p className="text-xs text-fg-muted tabular">
           {t(`artifact.kind.${artifact.kind}`)} ·{' '}
-          {formatRelative(artifact.updatedAt, new Date(), i18n.language)}
+          {formatRelative(artifact.updatedAt, new Date(clockNow()), i18n.language)}
           {artifact.sizeBytes ? ` · ${formatBytes(artifact.sizeBytes)}` : ''}
         </p>
       </div>

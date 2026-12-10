@@ -11,10 +11,12 @@ import { DrawerSection } from './DrawerSection';
 export interface AccountsSectionProps {
   integration: Integration;
   agents: Agent[];
+  /** Account a deep link pointed at: highlighted while the drawer stays open. */
+  highlightedId?: ID | null;
 }
 
 /** Every signed-in account with its actions, and "Add account". */
-export function AccountsSection({ integration, agents }: AccountsSectionProps) {
+export function AccountsSection({ integration, agents, highlightedId }: AccountsSectionProps) {
   const { t } = useTranslation('integrations');
   const openConnect = useIntegrations((state) => state.openConnect);
   const setDefaultAccount = useIntegrations((state) => state.setDefaultAccount);
@@ -44,6 +46,7 @@ export function AccountsSection({ integration, agents }: AccountsSectionProps) {
             integration={integration}
             account={account}
             agents={agents}
+            highlighted={account.id === highlightedId}
             onReconnect={() =>
               openConnect(integration.id, { kind: 'reconnect', accountId: account.id })
             }

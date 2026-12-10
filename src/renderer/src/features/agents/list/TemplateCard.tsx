@@ -5,6 +5,7 @@ import type { AgentTemplate } from '@/domain';
 import { Button, IconButton, Menu, MenuItem, MenuSeparator } from '@/design-system/primitives';
 import { Mascot, mascotPalette } from '@/design-system/mascots';
 import { roleLabel } from '@/shared/lib/role-label';
+import { AgentEffortPill } from '../common/AgentEffortPill';
 import { AgentModelIcon } from '../common/AgentModelIcon';
 import { savedAgo } from './saved-ago';
 
@@ -52,6 +53,7 @@ export function TemplateCard({ template, modelName, now, onRename, onDelete }: T
               </span>
               <AgentModelIcon modelId={template.modelId} providerId={template.providerId} />
               <span className="min-w-8 truncate">{modelName ?? template.modelId}</span>
+              {template.effort ? <AgentEffortPill effort={template.effort} /> : null}
             </>
           ) : null}
         </p>

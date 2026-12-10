@@ -144,6 +144,25 @@
     "high": "High",
     "max": "Max"
   },
+  "effortEnds": {
+    "faster": "Faster",
+    "smarter": "Smarter"
+  },
+  "model": {
+    "placeholder": "Choose a model",
+    "search": "Search models",
+    "empty": "No models match",
+    "context": "{{tokens}} context",
+    "price": "{{input}} / {{output}} per 1M",
+    "free": "free",
+    "tier": {
+      "flagship": "Flagship",
+      "balanced": "Balanced",
+      "fast": "Fast",
+      "local": "Local"
+    },
+    "offline": "Not connected"
+  },
   "permission": {
     "ask": "Ask first",
     "auto-edit": "Auto-edit",

@@ -197,7 +197,7 @@
       "short": "Alterações pedidas"
     },
     "pr-approved": {
-      "name": "Pull request é aprovado",
+      "name": "O pull request é aprovado",
       "hint": "O pull request foi aprovado e está pronto para o merge.",
       "short": "PR aprovado"
     },

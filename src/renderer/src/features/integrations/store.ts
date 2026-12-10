@@ -40,6 +40,8 @@ interface IntegrationsState extends IntegrationsData {
   access: AccessMap;
   /** Integration shown in the detail drawer. */
   drawerId: ID | null;
+  /** Account highlighted and focused in the drawer (a deep link from Settings → Git). */
+  focusAccountId: ID | null;
   /** Integration in the connect dialog. */
   connectId: ID | null;
   connectMode: ConnectMode;
@@ -51,7 +53,8 @@ interface IntegrationsState extends IntegrationsData {
 
   load: () => Promise<void>;
   hydrate: (data: IntegrationsData) => void;
-  openDrawer: (id: ID | null) => void;
+  /** Opens (or closes, with null) the detail drawer, optionally focusing one of its accounts. */
+  openDrawer: (id: ID | null, accountId?: ID) => void;
   /** Opens the connect dialog; the mode defaults from the integration's accounts. */
   openConnect: (id: ID | null, mode?: ConnectMode) => void;
   setMcpDialogOpen: (open: boolean, prefill?: string) => void;
@@ -151,6 +154,7 @@ export const useIntegrations = create<IntegrationsState>((set, get) => {
     status: 'idle',
     access: {},
     drawerId: null,
+    focusAccountId: null,
     connectId: null,
     connectMode: { kind: 'new' },
     mcpDialogOpen: false,
@@ -183,7 +187,8 @@ export const useIntegrations = create<IntegrationsState>((set, get) => {
         status: 'ready',
       }),
 
-    openDrawer: (drawerId) => set({ drawerId }),
+    openDrawer: (drawerId, accountId) =>
+      set({ drawerId, focusAccountId: drawerId ? (accountId ?? null) : null }),
     openConnect: (connectId, mode) =>
       set((state) => ({
         connectId,

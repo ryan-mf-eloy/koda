@@ -46,6 +46,11 @@ design system.
 | `track`                                         | off track of a Switch                                                   |
 | `diff-add` `diff-del` (+ `-strong`)             | diff line / word backgrounds                                            |
 
+The diff tints are tuned against the GitHub high-contrast Shiki themes used by the highlighter:
+every token colour keeps 4.5:1 on the row and on the changed-word highlight stacked over it, on
+`canvas` and `surface`. In light theme this holds once the theme's comment grey (`#66707b`) is
+replaced with its darker `#4b535d` (Shiki `colorReplacements`).
+
 `fg-faint` is for placeholders and disabled text only — it does not pass AA for body copy.
 
 Per-agent and categorical colors are **hues**, not tokens: build them with
@@ -56,15 +61,16 @@ Per-agent and categorical colors are **hues**, not tokens: build them with
 
 Inter Variable (UI) and JetBrains Mono Variable (code, paths, ids, numbers in tables).
 
-| Utility                 | Size / line       | Use                                                                            |
-| ----------------------- | ----------------- | ------------------------------------------------------------------------------ |
-| `text-2xs`              | 11 / 16           | section headers (uppercase off; use `font-medium text-fg-muted`), meta, badges |
-| `text-xs`               | 12 / 16           | secondary rows, captions, status bar, kbd                                      |
-| `text-sm`               | 13 / 20           | **default UI text**: lists, buttons, inputs, menus                             |
-| `text-base`             | 14 / 22           | chat messages, document body                                                   |
-| `text-lg`               | 16 / 24           | page titles in headers, dialog titles                                          |
-| `text-xl`               | 20 / 28           | section heroes, big numbers                                                    |
-| `text-2xl` / `text-3xl` | 24 / 32 · 32 / 40 | empty states, onboarding, report totals                                        |
+| Utility                 | Size / line       | Use                                                                                                     |
+| ----------------------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `text-3xs`              | 10 / 12           | uppercase micro labels only (`EffortPill` sm, offline badges), always `font-medium`+ with wide tracking |
+| `text-2xs`              | 11 / 16           | section headers (uppercase off; use `font-medium text-fg-muted`), meta, badges                          |
+| `text-xs`               | 12 / 16           | secondary rows, captions, status bar, kbd                                                               |
+| `text-sm`               | 13 / 20           | **default UI text**: lists, buttons, inputs, menus                                                      |
+| `text-base`             | 14 / 22           | chat messages, document body                                                                            |
+| `text-lg`               | 16 / 24           | page titles in headers, dialog titles                                                                   |
+| `text-xl`               | 20 / 28           | section heroes, big numbers                                                                             |
+| `text-2xl` / `text-3xl` | 24 / 32 · 32 / 40 | empty states, onboarding, report totals                                                                 |
 
 Weights: 400 body, 500 labels/buttons/titles, 600 only for big numbers and h1. Use `tabular` for
 numbers that change or align.
@@ -138,6 +144,9 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 - `Select` and `Combobox` — `options: { value, label, description?, icon?, triggerIcon?, disabled? }[]`, `placeholder`, `size`, `invalid`; Combobox adds `searchPlaceholder`, `emptyText`. Option icons sit centred against the label and description. `triggerIcon` is what the closed control shows instead of `icon` when the list's visual would not fit the control height (agent pickers: `md` avatar in the list, `sm` in the trigger).
 - `Checkbox` and `Switch` — Radix props (`checked`, `onCheckedChange`) plus `label`, `description` (Checkbox) / `size` `sm | md` (Switch). Switch on = green track (`success-solid`), off = grey `track`, white thumb, focus ring; Checkbox checked = neutral accent.
 - `RadioGroup` (`options`, `variant` `default | card`, `orientation`), `SegmentedControl` (`options`, `size` `sm | md | lg`, `fullWidth`), `Slider` (`min`, `max`, `step`, `marks`, `getValueText`, `onValueCommit`).
+- `EffortSlider` (`value: ReasoningEffort`, `onValueChange`, `labels: Record<ReasoningEffort, string>`, `aria-label`, `startLabel?`/`endLabel?` e.g. "Faster"/"Smarter", `size` `sm | md`, `disabled`) — the one Low → Max reasoning-effort control. A thick rounded track (28px md, 20px sm; `sm` fits popovers) with a step dot per level, a big white thumb and the level names underneath. The fill is a dot dither that gets denser and moves from neutral to `success` green (the same green as an on `Switch`) as the level rises; at Max a band of light flows through the dither and the thumb glows, with a short wash of light when Max is reached (static under reduced motion). `role="slider"`, value spoken from `labels`; drag, click, arrows, Page Up/Down, Home/End. Never use `Slider` or a `SegmentedControl` for effort.
+- `EffortPill` (`effort`, `label`, `size` `sm | md`) — the effort shown in summaries (reviews, previews, headers, next to a model name): uppercase, wide tracking, stronger per level (low neutral → medium → high `success` tint → max solid `success` with a soft sheen). AA in both themes.
+- `ModelSelect` (`providers`, `value: string | null`, `onValueChange`, `labels: { placeholder, search, empty, context(tokens), price(input, output), tier, offline? }`, `inherit?: { label, description? }`, `variant` `field | ghost`, `size`, `side`, `align`, `footer?`, `triggerAddon?`, `id`, `aria-label`, `disabled`, `contentClassName`) — the only way to pick a model. Popover + search; one group per provider with its logo; each option shows model icon, name, tier, context window and price, with the check on the right. Only connected providers and enabled models are offered; the current model stays listed (with an "offline" badge on its provider) if it is not. `inherit` adds a first option whose value is `null` ("Agent's model"). `field` matches `Select`; `ghost` is the compact toolbar button (the chat composer passes an `EffortSlider` as `footer` and an `EffortPill` as `triggerAddon`). Never render a plain list of model names.
 - `Field` — `label`, `hint`, `error`, `optional` + `optionalLabel`, `htmlFor`; wraps one control and wires ids (`useField` inside custom controls).
 - `DatePicker` (`value: 'YYYY-MM-DD'`, `onValueChange`, `placeholder`, `labels`, `clearable`, `locale`) — a field with its own month calendar; value, month and weekdays follow the app language. Use it instead of `<input type="date">`, which follows the operating system. Arrow keys move between days. For a time of day, use a `Select` of formatted times for the same reason.
 - `FileDrop` (`onFiles`, `title`, `hint`, `accept`, `multiple`), `TagInput` (`value: string[]`, `validate`, `max`, `removeLabel`).
@@ -157,7 +166,8 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 **Overlays**
 
 - `Tooltip` (`content`, `kbd`, `side`, `align`; wrap the app in `TooltipProvider`), `HoverCard`, `Popover` (+ `PopoverClose`).
-- `Menu` (`trigger`, `align`, `side`) with `MenuItem` (`icon`, `kbd`, `tone="danger"`, `onSelect`), `MenuCheckboxItem`, `MenuRadioGroup`/`MenuRadioItem`, `MenuLabel`, `MenuSeparator`, `MenuSub`. `ContextMenu` takes the same items as `content`.
+- `Menu` (`trigger`, `align`, `side`) with `MenuItem` (`icon`, `kbd`, `tone="danger"`, `onSelect`), `MenuCheckboxItem` (`icon?`), `MenuRadioGroup`/`MenuRadioItem` (`icon?`, `description?`), `MenuLabel`, `MenuSeparator`, `MenuSub`. `ContextMenu` takes the same items as `content`. Every item's content starts at the same left edge as `MenuLabel` (no empty indicator gutter); the selected mark of checkbox and radio items sits at the end of the row. Pass a glyph through `icon`, not inside `children`. `Select` options follow the same rule: an option without an icon starts at the edge — never pad it with an empty spacer icon.
+- **Menus are not modal.** `Menu` defaults to `modal={false}` and `ContextMenu` is always non-modal. A modal Radix menu hides every sibling of its portal with `aria-hidden` (`hideOthers`) while their links and buttons stay tabbable; Radix traps focus in the menu so they are not reachable, but axe's `aria-hidden-focus` only accepts that when a `dialog` / `aria-modal` element is open, so a modal menu is reported. Non-modal menus leave the page exposed, still take focus, close on Escape, outside click or Tab, and return focus to the trigger. `Select` uses Radix Select, which is always modal (no option to turn it off): axe reports the same rule while a Select list is open. That is a known Radix trait, not a focus leak — focus stays inside the listbox until it closes.
 - `Dialog` (`title`, `description`, `size` `sm | md | lg`, `footer`, `trigger`, `initialFocus`, + `DialogClose`), `ConfirmDialog` (`title`, `confirmLabel`, `cancelLabel`, `tone`, async `onConfirm`), `Drawer` (right sheet: `width`, `header`, `footer`, + `DrawerClose`).
 - Toasts: mount `<Toaster />` once, call `toast({ title, description?, tone?, action?, duration?, id? })` anywhere.
 
@@ -172,6 +182,7 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 - `Mascot` — `spec: MascotSpec`, `mood` (`AgentMood` or `connecting`), `size` (named or px), `animated`, `extras`, `expression` (freeze one expression), `reaction` (`{ kind: 'happy' | 'nod' | 'curious' | 'oops', key }`, see [Reactions](#reactions)), `label`.
 - `AgentAvatar` — `agent: { id?, name, mascot, mood? }` (with an `id` it follows the agent's live state), `mood` (force a mood: a message's own state, a run's outcome, a calm picker), `size`, `showStatus`, `animated`, `dimmed` (paused or unavailable: the mascot fades, no status), `ringClassName` / `surfaceClassName` (match the surface behind), `label` (`null` = decorative). See [Agent avatars in context](#agent-avatars-in-context).
+- `AgentMention` — `agent: AvatarAgent`, `size` (default 18), `className`. A mentioned agent inside running text (chat messages, sidebar previews, automation instructions): static mascot centred on the line and the name, no "@", in `text-info`. Read-only; wrap it in a link or button to make it open the agent. Text stores mentions as `@Name` (the agent's display name, matched case-insensitively at the start or after whitespace or `(`).
 - `AgentStack` — `agents` (members with an `id` follow their live mood; busy ones animate, the rest stay still), `max` (+N), `size`, `layout` `row | grid` (`cluster` is the old name of `grid`), `ringClassName`, `surfaceClassName`, `label`.
 - `MascotLoader` — `variant` `page | inline | typing`, `spec` (default `kodaMascot`), `label`, `size`. Use it instead of spinners wherever an agent or Koda is the one working.
 - `MascotPicker` — `value`, `onChange`, `preview` (default on), optional `labels` overrides; titles and option names come from `common:mascot.*`.
@@ -183,9 +194,10 @@ Real vendor logos, bundled (no remote loads; the CSP stays `default-src 'self'`)
 
 - `ProviderIcon` — `brand`: a `ProviderBrand`. Company logos (Anthropic, OpenAI, Google, xAI, OpenRouter, Ollama, Mistral, DeepSeek). `custom` is a neutral lucide `Server`.
 - `ModelIcon` — `model`: a model id or API slug (`claude-opus-5-5`, `meta-llama/llama-4-maverick`, `qwen3-coder:32b`); `provider` is the fallback. Draws the family's product logo (Claude, GPT → OpenAI, Grok, Gemini, Gemma, Llama → Meta, Qwen, DeepSeek, Mistral/Codestral). Prefer it in model pickers and per-model rows; use `ProviderIcon` for provider rows.
-- `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Slack is in neither package, so its mark is vendored in `brands/art/slack.ts` (simple-icons 13, CC0; devicon, MIT). Unknown keys draw a `Monogram`.
+- `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Slack is in neither package, so its mark is vendored in `brands/art/slack.ts` (simple-icons 13, CC0; devicon, MIT). Unknown keys draw a `Monogram`. OneDrive and SharePoint (`onedrive`, `sharepoint`) are keys with no packaged logo (simple-icons dropped Microsoft marks; lobe-icons has none), so they draw a `Monogram`.
 - Shared props: `size` (designed for 14 / 16 / 20 / 24 / 32; logos are inset so they match a lucide icon of the same size), `label` (`null` = decorative, default = brand name), `color` (vendor colours; default monochrome `currentColor`), `className`.
-- Monochrome is the default everywhere. Use `color` only where the logo is the content: catalog tiles, chart legends, provider cards. Never colour a logo inside a row, menu or chip.
+- Integration and service logos (`BrandIcon`) are monochrome in rows, menus and chips; use `color` only where the logo is the content: catalog tiles, chart legends, provider cards.
+- Model and AI provider marks (`ModelIcon`, `ProviderIcon`) that identify a model or provider in a list, select, picker or legend always use `color` (ModelSelect trigger, options and group headings, model rows, cost-by-model lists, provider side panels), so a model looks the same wherever it is picked or listed. Marks without a chromatic vendor colour (OpenAI, Grok…) fall back to `currentColor` by themselves (`isChromatic`), so near-black and near-white logos keep text contrast in both themes; a mark is decorative next to the model name (`label={null}`), never the only way to tell models apart. Status-bar usage chips stay monochrome (they sit in a single-colour bar).
 - `brandColor(key)` → hex or `undefined`, from the packages' data, for chart series and legend dots (features must not hard-code hex). Monochrome brands (OpenAI, xAI, Ollama, GitHub, Notion, Vercel…) return `undefined`: use the chart palette for them. Anthropic returns Claude's colour.
 - Also: `brandLabel(key)`, `modelFamily(id)`, `Monogram` (`text`, `size`, `label`).
 
@@ -249,7 +261,7 @@ sunglasses monocle moustache cigar earring bowtie scarf`. Each is drawn with its
 | `thinking`   | drift up and scan side to side, an occasional quizzical look                                                       | slow ponder sway                                                         | —             |
 | `working`    | focused, quick left→right reading hops and a sweep back                                                            | rhythmic bob                                                             | —             |
 | `speaking`   | phrases of uneven syllables, pauses, gaze drifts and returns, blink or brief smile at phrase ends; follows pointer | slow nod and tilt with a short breath (3.6s, sine-eased); shadow follows | —             |
-| `success`    | happy squint, an excited pop now and then                                                                          | hop every few seconds                                                    | sparkles      |
+| `success`    | happy squint, an excited pop now and then                                                                          | hop every few seconds                                                    | confetti pops |
 | `error`      | dizzy, then settles into sad                                                                                       | one shake, then deflates                                                 | —             |
 | `waiting`    | wide, straight at the user, double blink                                                                           | tilt / wave                                                              | `!` badge     |
 | `sleeping`   | flat dashes breathing                                                                                              | slow deep breath, squashed                                               | floating `z`  |
@@ -347,33 +359,34 @@ for "is replying" rows).
 - Sizes (`iconSizes`): 14 `size-3.5` dense meta, chips and tight lists · 16 `size-4` controls, rows, menu items (default) · 20 `size-5` the rail and onboarding cards · 24/32 catalog tiles and hero empty states.
 - Icons sit in `text-fg-muted` (or inherit) and take the text colour of their row; no coloured icons except status (`success`, `warning`, `danger`) and `text-ai` for AI-generated content.
 - Use the current lucide names, not the deprecated aliases: `ChartColumn` (not `BarChart3`), `Ellipsis` (`MoreHorizontal`), `CodeXml` (`Code2`), `CirclePlus` (`PlusCircle`), `CircleX` (`XCircle`), `TriangleAlert` (`AlertTriangle`), `SquareKanban` (`KanbanSquare`).
+- No sparkle or star icons (`Sparkles`, `Sparkle`, `WandSparkles`, `Wand2`, `Stars`) anywhere: not for "AI", not for creating, not for skills. AI features live in agents; an action that hands work to an agent uses `Bot` (or the agent's avatar), "fix" uses `Wrench`, creating uses `Plus`, reasoning effort uses `EffortPill`/`Lightbulb`. The mascot `success` mood celebrates with small ring-and-confetti pops, never sparkle glyphs.
 - An icon always means the same thing. Product concepts come from `conceptIcons` in `@/design-system/icons`:
 
-| Concept                                    | Icon                                                    | Notes                                                                               |
-| ------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Agent                                      | `Bot`                                                   | A specific agent shows its `AgentAvatar` instead.                                   |
-| Chat · channel                             | `MessageSquare` · `Hash`                                |                                                                                     |
-| Task                                       | `ListChecks`                                            |                                                                                     |
-| Automation                                 | `Workflow`                                              | Not for CI pipelines.                                                               |
-| Schedule trigger · event trigger           | `CalendarClock` · `Zap`                                 | `Clock` only for durations/times, `AlarmClock` for snooze.                          |
-| Routine (agent)                            | `Repeat`                                                |                                                                                     |
-| Integration · MCP server                   | `Blocks` · `ServerCog`                                  | `Plug`/`PlugZap` are the _connect / test connection_ actions, not the concept.      |
-| Provider · model                           | `Cpu`                                                   | A specific one: `ProviderIcon` / `ModelIcon`.                                       |
-| Reasoning / thinking / effort              | `Lightbulb`                                             |                                                                                     |
-| Memory (agent)                             | `Brain`                                                 | App RAM in the status bar is `MemoryStick`.                                         |
-| Knowledge                                  | `BookOpen`                                              | Item kinds: `FileText`, `Link2`, `Folder`, `GitBranch`.                             |
-| Skill                                      | `GraduationCap`                                         |                                                                                     |
-| Tool (call or grant)                       | `Wrench`                                                |                                                                                     |
-| Artifact                                   | `Package`                                               | Kinds: `FileText`, `LayoutTemplate`, `FileCode2`, `Image`, `Sheet`, `Presentation`. |
-| Home (start screen)                        | `House`                                                 | The day's summary; first row of the sidebar.                                        |
-| Inbox                                      | `Inbox`                                                 |                                                                                     |
-| Report · spend                             | `ChartColumn` · `Wallet`                                |                                                                                     |
-| Project / repo                             | `FolderGit2`                                            |                                                                                     |
-| Code · changes · PR · issue                | `CodeXml` · `FileDiff` · `GitPullRequest` · `CircleDot` |                                                                                     |
-| CI pipeline                                | `CirclePlay`                                            |                                                                                     |
-| Terminal · branch                          | `SquareTerminal` · `GitBranch`                          |                                                                                     |
-| Settings                                   | `Settings` (area) · `Settings2` (a section's options)   |                                                                                     |
-| AI assist (generate, explain, suggest fix) | `Sparkles`                                              | An action, never a noun; not for "popular", "new", skills or memory.                |
+| Concept                                           | Icon                                                    | Notes                                                                               |
+| ------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Agent                                             | `Bot`                                                   | A specific agent shows its `AgentAvatar` instead.                                   |
+| Chat · channel                                    | `MessageSquare` · `Hash`                                |                                                                                     |
+| Task                                              | `ListChecks`                                            |                                                                                     |
+| Automation                                        | `Workflow`                                              | Not for CI pipelines.                                                               |
+| Schedule trigger · event trigger                  | `CalendarClock` · `Zap`                                 | `Clock` only for durations/times, `AlarmClock` for snooze.                          |
+| Routine (agent)                                   | `Repeat`                                                |                                                                                     |
+| Integration · MCP server                          | `Blocks` · `ServerCog`                                  | `Plug`/`PlugZap` are the _connect / test connection_ actions, not the concept.      |
+| Provider · model                                  | `Cpu`                                                   | A specific one: `ProviderIcon` / `ModelIcon`.                                       |
+| Reasoning / thinking / effort                     | `Lightbulb`                                             |                                                                                     |
+| Memory (agent)                                    | `Brain`                                                 | App RAM in the status bar is `MemoryStick`.                                         |
+| Knowledge                                         | `BookOpen`                                              | Item kinds: `FileText`, `Link2`, `Folder`, `GitBranch`.                             |
+| Skill                                             | `GraduationCap`                                         |                                                                                     |
+| Tool (call or grant)                              | `Wrench`                                                |                                                                                     |
+| Artifact                                          | `Package`                                               | Kinds: `FileText`, `LayoutTemplate`, `FileCode2`, `Image`, `Sheet`, `Presentation`. |
+| Home (start screen)                               | `House`                                                 | The day's summary; first row of the sidebar.                                        |
+| Inbox                                             | `Inbox`                                                 |                                                                                     |
+| Report · spend                                    | `ChartColumn` · `Wallet`                                |                                                                                     |
+| Project / repo                                    | `FolderGit2`                                            |                                                                                     |
+| Code · changes · PR · issue                       | `CodeXml` · `FileDiff` · `GitPullRequest` · `CircleDot` |                                                                                     |
+| CI pipeline                                       | `CirclePlay`                                            |                                                                                     |
+| Terminal · branch                                 | `SquareTerminal` · `GitBranch`                          |                                                                                     |
+| Settings                                          | `Settings` (area) · `Settings2` (a section's options)   |                                                                                     |
+| Hand work to an agent ("Fix with agent", "Ask …") | `Bot`                                                   | Or the agent's `AgentAvatar` when it is a specific agent. `Wrench` for "fix".       |
 
 ### Brand logos and trademarks
 

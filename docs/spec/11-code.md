@@ -43,11 +43,11 @@ column, bottom).
   new right, aligned.
   - Hovering a line shows a `+` in the gutter to add a **review note**; notes render inline as a
     card (your avatar, text, "Send to agent", Delete). Existing agent comments render the same way.
-- **Commit panel**: message textarea with "✦ Generate" (simulated typing of a message), then the
+- **Commit panel**: message textarea ("Commit message"; typed by hand — no generated messages), then the
   identity line "Committing as Maya Costa" over `<maya@acme.dev>` with the service logo, plus
   "· Signed" when the profile signs commits — it opens the same Git profile picker. Then one
   stateful primary button: **Stage files → Commit → Push → Create PR**, with a dropdown for
-  alternatives (Commit & push, Amend, Stash). While the button offers "Create pull request", a plain
+  alternatives (Commit & push, Amend, Stash); Commit stays disabled until the message has text. While the button offers "Create pull request", a plain
   line under it reads "Opening as @handle". Commits are authored with the profile's name. Under it,
   the last 3 commits (sha mono, message, time).
 - Empty: "Working tree clean" with a success mascot.
@@ -66,7 +66,7 @@ author (agent avatar or name), branch, labels, checks glyph, review state, comme
   Comment / Approve / Request changes split button; "Ask Juno to review" action.
 - Files changed: file tree + the same diff viewer, with inline comments.
 - Checks: list of checks with status glyph, name, duration, detail; failing ones first, expandable
-  to a log excerpt (mono inset, error lines red) with "Re-run" and "Fix with Rune".
+  to a log excerpt (mono inset, error lines red) with "Re-run" and "Fix with Rune" (agent icon; hands the fix to Rune).
 - **Sidebar** (right panel content): Reviewers with state, Labels, Linked tasks/issues, and the
   **merge box** — states: "Checks running" (pending), "1 check failing" (blocked, red), "Changes
   requested", "Ready to merge" (green, primary "Merge" with method dropdown: squash / merge /
@@ -84,8 +84,8 @@ worktree, simulated), "Open in browser".
 
 **Detail**: stages as columns left to right connected by lines; each job a pill with status glyph,
 name, duration. Selecting a job shows its log below (mono, line numbers, ANSI-like coloring, error
-lines highlighted, auto-scroll for running jobs). Actions: Re-run failed, Cancel, "Explain failure"
-(Bolt's summary appears in an inset).
+lines highlighted, auto-scroll for running jobs). Actions: Re-run failed, Cancel, "Ask Bolt to explain"
+(agent icon; Bolt's summary appears in an inset).
 
 ## Terminal (tab)
 

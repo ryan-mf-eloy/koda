@@ -5,8 +5,13 @@ import { cn } from '@/shared/lib/cn';
 export type StatusTone = 'neutral' | 'warning' | 'danger';
 
 export interface StatusItemProps {
-  /** Accessible name of the button. Must contain the visible text (WCAG 2.5.3 Label in Name). */
-  label: string;
+  /**
+   * Accessible name, only for items whose contents show no text (a lone glyph). Items with text
+   * are named by their contents, with any context in visually hidden spans (`<Hidden>`), so the
+   * name always contains exactly what is on screen (WCAG 2.5.3 Label in Name), even while
+   * numbers tween.
+   */
+  iconLabel?: string;
   /** Extra spoken detail, exposed through aria-describedby. */
   description?: string;
   /** Contents of the popover opened above the item. */
@@ -32,9 +37,23 @@ const tones: Record<StatusTone, string> = {
   danger: `text-danger ${hover}`,
 };
 
+/**
+ * Text read by screen readers only, part of an item's accessible name. `space` puts a plain
+ * space next to it, outside the hidden span, so every name computation keeps the words apart.
+ */
+export function Hidden({ children, space }: { children: ReactNode; space: 'before' | 'after' }) {
+  return (
+    <>
+      {space === 'before' ? ' ' : null}
+      <span className="sr-only">{children}</span>
+      {space === 'after' ? ' ' : null}
+    </>
+  );
+}
+
 /** One status bar entry: a quiet button that opens a popover above it. */
 export function StatusItem({
-  label,
+  iconLabel,
   description,
   popover,
   tone = 'neutral',
@@ -50,7 +69,7 @@ export function StatusItem({
   const button = (
     <button
       type="button"
-      aria-label={label}
+      aria-label={iconLabel}
       aria-describedby={description ? descriptionId : undefined}
       className={cn(
         base,

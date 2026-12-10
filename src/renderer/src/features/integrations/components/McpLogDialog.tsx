@@ -5,6 +5,7 @@ import { Button, Dialog } from '@/design-system/primitives';
 import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { buildMcpLog } from '../lib/mcp';
+import { clockNow } from '@/shared/live';
 
 export interface McpLogDialogProps {
   server: McpServer | null;
@@ -15,7 +16,7 @@ export interface McpLogDialogProps {
 export function McpLogDialog({ server, onClose }: McpLogDialogProps) {
   const { t, i18n } = useTranslation('integrations');
   const lines = server ? buildMcpLog(server) : [];
-  const [now] = useState(() => Date.now());
+  const [now] = useState(clockNow);
 
   return (
     <Dialog

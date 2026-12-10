@@ -23,13 +23,12 @@
       "local": "Local"
     },
     "runsOn": "Worktrees run on {{name}}",
-    "switchWorktree": "Switch worktree",
     "worktrees": "Worktrees",
-    "primary": "primary"
+    "primary": "primary",
+    "switchWorktreeLabel": "{{name}}, switch worktree"
   },
   "profile": {
     "title": "Agents in this project work as",
-    "change": "change Git profile",
     "default": "Default",
     "add": "Add a Git profile",
     "useDefault": "Use the default profile",
@@ -39,7 +38,9 @@
     "nowFollows": "{{project}} now follows the default profile, {{label}}",
     "committingAs": "Committing as {{name}}",
     "signed": "Signed",
-    "openingAs": "Opening as {{handle}}"
+    "openingAs": "Opening as {{handle}}",
+    "label": "Git profile",
+    "changeLabel": "{{current}}, change Git profile"
   },
   "notFound": {
     "title": "Project not found",
@@ -129,8 +130,6 @@
   "commit": {
     "message": "Commit message",
     "placeholder": "Message (commit on {{branch}})",
-    "generate": "Generate",
-    "fallbackMessage": "Update {{files}}",
     "stageAll": "Stage all files",
     "commit_one": "Commit {{count}} file",
     "commit_other": "Commit {{count}} files",
@@ -250,7 +249,8 @@
     "defaultChanges": "Please address the comments above.",
     "askJuno": "Ask Juno to review",
     "askJunoHint": "Juno reviews pull requests for bugs, risky changes and missing tests.",
-    "askedJuno": "Juno is reviewing this pull request"
+    "askedJuno": "Juno is reviewing this pull request",
+    "codeAt": "Code at {{path}}:{{line}}"
   },
   "checks": {
     "summary": "{{passed}} passed · {{failed}} failed · {{running}} running",
@@ -377,7 +377,7 @@
     "rerunFailed": "Re-run failed",
     "rerunJob": "Re-run job",
     "cancel": "Cancel",
-    "explain": "Explain failure",
+    "explain": "Ask Bolt to explain",
     "explanation": "explains the failure",
     "explaining": "{{name}} is reading the logs",
     "following": "Following log",

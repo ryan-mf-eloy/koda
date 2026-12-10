@@ -20,7 +20,7 @@ export function mascotPixels(size: MascotSize): number {
 
 /** At or below this, the fur is drawn as a smooth body: strands would only add noise. */
 export const SMOOTH_MAX = 24;
-/** From this size up, the fine fur grain and mood ornaments (sparkles, z's, badge) appear. */
+/** From this size up, the fine fur grain and mood ornaments (confetti pops, z's, badge) appear. */
 export const RICH_MIN = 56;
 /** From this size up, the fur doubles its strands and thins them. */
 export const DENSE_MIN = 80;

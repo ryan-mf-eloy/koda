@@ -9,6 +9,7 @@ import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { useSettingsStore } from '../lib/settings-store';
 import { useSave } from '../lib/use-save';
+import { useTimeouts } from '@/shared/hooks/use-timeouts';
 
 const COLLECTED = ['crashes', 'performance', 'features'] as const;
 const STORAGE_BYTES = 486 * 1024 * 1024;
@@ -26,9 +27,10 @@ export function PrivacySection() {
   };
   const [exporting, setExporting] = useState(false);
 
+  const { later } = useTimeouts();
   const exportData = () => {
     setExporting(true);
-    window.setTimeout(() => {
+    later(() => {
       setExporting(false);
       toast({
         title: t('toasts.exported'),

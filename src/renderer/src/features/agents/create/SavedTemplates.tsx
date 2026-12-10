@@ -4,6 +4,7 @@ import type { AgentTemplate } from '@/domain';
 import { Mascot } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
+import { roleLabel } from '@/shared/lib/role-label';
 
 export interface SavedTemplatesProps {
   templates: AgentTemplate[];
@@ -49,7 +50,7 @@ export function SavedTemplates({ templates, selectedId, disabled, onPick }: Save
               <Mascot spec={template.mascot} size="md" animated={false} />
               <span className="flex min-w-0 flex-col">
                 <span className="truncate text-sm font-medium">{template.name}</span>
-                <span className="truncate text-xs text-fg-muted">{template.role}</span>
+                <span className="truncate text-xs text-fg-muted">{roleLabel(template.role)}</span>
               </span>
             </button>
           </motion.li>

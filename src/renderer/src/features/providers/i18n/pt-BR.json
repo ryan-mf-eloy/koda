@@ -150,7 +150,6 @@
       }
     },
     "modelFor": "Modelo para {{role}}",
-    "searchModels": "Buscar modelos…",
     "estimate": "≈ {{price}} por 1M de tokens (3:1 entrada/saída)",
     "estimateFree": "Grátis · roda localmente",
     "fallback": "Modelo reserva quando um limite é atingido",

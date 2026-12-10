@@ -1,4 +1,4 @@
-import { ChevronDown, Star } from 'lucide-react';
+import { BadgeCheck, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ID } from '@/domain';
 import { Button, Menu, MenuCheckboxItem, MenuLabel, toast } from '@/design-system/primitives';
@@ -25,7 +25,7 @@ export function SetDefaultMenu({ modelId, disabled }: SetDefaultMenuProps) {
         <Button
           variant="secondary"
           disabled={disabled}
-          icon={<Star strokeWidth={1.75} />}
+          icon={<BadgeCheck strokeWidth={1.75} />}
           iconRight={<ChevronDown strokeWidth={1.75} />}
         >
           {t('drawer.setDefault')}

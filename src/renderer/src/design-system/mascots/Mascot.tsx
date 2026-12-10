@@ -32,7 +32,7 @@ export interface MascotProps {
   size?: MascotSize;
   /** Set false for a still drawing (long lists, pickers). */
   animated?: boolean;
-  /** Mood ornaments around large mascots (sparkles, badge, z's). Default true. */
+  /** Mood ornaments around large mascots (confetti pops, badge, z's). Default true. */
   extras?: boolean;
   /** Freeze the eyes in one expression (gallery, illustrations). Overrides the mood's eyes. */
   expression?: ExpressionName;

@@ -1,8 +1,9 @@
-import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { AgentAvatar } from '@/design-system/mascots';
 import { Button, toast } from '@/design-system/primitives';
 import { services, useResource } from '@/services';
+import { useTimeouts } from '@/shared/hooks/use-timeouts';
 import { formatDuration } from '@/shared/lib/format';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
@@ -22,6 +23,8 @@ export function CiCard({ repoId, pipelineId }: CiCardProps) {
   const { t } = useBlocksT();
   const navigate = useNavigate();
   const [fix, setFix] = useState<'idle' | 'asking' | 'asked'>('idle');
+  const { later } = useTimeouts();
+  const bolt = useResource(() => services.agents.get('bolt'), []).data;
   const resource = useResource(
     () => services.code.pipeline(repoId, pipelineId),
     [repoId, pipelineId],
@@ -37,7 +40,7 @@ export function CiCard({ repoId, pipelineId }: CiCardProps) {
 
   const askBolt = () => {
     setFix('asking');
-    window.setTimeout(() => {
+    later(() => {
       setFix('asked');
       toast({ title: t('ci.boltOnIt'), description: failing?.name, tone: 'success' });
     }, FIX_DELAY_MS);
@@ -85,7 +88,17 @@ export function CiCard({ repoId, pipelineId }: CiCardProps) {
           <Button
             size="sm"
             variant="secondary"
-            icon={<Sparkles strokeWidth={1.75} />}
+            icon={
+              bolt ? (
+                <AgentAvatar
+                  agent={bolt}
+                  size={16}
+                  label={null}
+                  showStatus={false}
+                  animated={false}
+                />
+              ) : undefined
+            }
             loading={fix === 'asking'}
             disabled={fix === 'asked'}
             onClick={askBolt}

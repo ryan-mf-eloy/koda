@@ -142,15 +142,5 @@
       "done": "Done",
       "failed": "Failed"
     }
-  },
-  "gitProfile": {
-    "label": "Git profile",
-    "default": "Default",
-    "useDefault": "Use the default profile",
-    "manage": "Manage profiles…",
-    "add": "Add a Git profile…",
-    "blocked": "{{service}} account — this project is on {{host}}",
-    "nowUses": "{{project}} now uses {{label}}",
-    "nowFollows": "{{project}} now follows the default profile, {{label}}"
   }
 }

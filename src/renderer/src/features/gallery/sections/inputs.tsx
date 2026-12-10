@@ -1,14 +1,14 @@
 import {
   AtSign,
-  Brain,
-  Cpu,
+  CalendarDays,
+  CalendarRange,
+  Clock,
   FileText,
   Filter,
   GitBranch,
   Globe,
   MoreHorizontal,
   Plus,
-  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -34,10 +34,21 @@ import type { GallerySection } from '../section';
 
 const icon = { strokeWidth: 1.75 } as const;
 
-const models = [
-  { value: 'opus', label: 'Opus', description: 'Deepest reasoning', icon: <Brain {...icon} /> },
-  { value: 'sonnet', label: 'Sonnet', description: 'Balanced', icon: <Cpu {...icon} /> },
-  { value: 'haiku', label: 'Haiku', description: 'Fastest', icon: <Zap {...icon} /> },
+// Models are picked with ModelSelect only (see "Effort & models"); this is a plain Select.
+const intervals = [
+  { value: 'hourly', label: 'Hourly', description: 'At minute 0', icon: <Clock {...icon} /> },
+  {
+    value: 'daily',
+    label: 'Daily',
+    description: 'Every day at 9:00',
+    icon: <CalendarDays {...icon} />,
+  },
+  {
+    value: 'weekly',
+    label: 'Weekly',
+    description: 'Mondays at 9:00',
+    icon: <CalendarRange {...icon} />,
+  },
 ];
 
 const branches = [
@@ -59,7 +70,7 @@ const efforts = [
 
 function Inputs() {
   const [query, setQuery] = useState('');
-  const [model, setModel] = useState('sonnet');
+  const [cadence, setCadence] = useState('daily');
   const [due, setDue] = useState<string | undefined>('2026-12-18');
   const [branch, setBranch] = useState<string | undefined>('main');
   const [view, setView] = useState('list');
@@ -90,10 +101,10 @@ function Inputs() {
             />
             <Select
               size={size}
-              value={model}
-              onValueChange={setModel}
-              options={models}
-              aria-label="Model"
+              value={cadence}
+              onValueChange={setCadence}
+              options={intervals}
+              aria-label="Interval"
               className="w-36"
             />
             <SegmentedControl
@@ -182,8 +193,8 @@ function Inputs() {
       </Specimen>
       <Specimen title="Select and Combobox" column>
         <div className="grid grid-cols-3 gap-4">
-          <Field label="Model">
-            <Select value={model} onValueChange={setModel} options={models} />
+          <Field label="Interval">
+            <Select value={cadence} onValueChange={setCadence} options={intervals} />
           </Field>
           <Field label="Branch">
             <Combobox
@@ -195,7 +206,7 @@ function Inputs() {
             />
           </Field>
           <Field label="Placeholder">
-            <Select options={models} placeholder="Choose a model" size="sm" />
+            <Select options={intervals} placeholder="Choose an interval" size="sm" />
           </Field>
         </div>
       </Specimen>

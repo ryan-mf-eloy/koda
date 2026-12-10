@@ -16,6 +16,7 @@ export function AgentModelIcon({ modelId, providerId, size = 14, className }: Ag
       provider={providerBrand(providerId)}
       size={size}
       label={null}
+      color
       className={className}
     />
   );

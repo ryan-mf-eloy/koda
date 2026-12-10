@@ -1,9 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { brandLabel } from '@/design-system/brands';
+import { brandLabel, GitProviderMark } from '@/design-system/brands';
 import { MenuRadioGroup, MenuRadioItem } from '@/design-system/primitives';
 import { authorLine } from '@/shared/git-profiles';
 import type { GitProfileOption } from '../lib/git-profile-options';
-import { GitProviderMark } from '@/design-system/brands';
 
 export interface GitProfileOptionsProps {
   options: GitProfileOption[];
@@ -36,14 +35,12 @@ export function GitProfileOptions({ options, value, onChoose }: GitProfileOption
               </span>
             )
           }
+          icon={<GitProviderMark provider={profile.provider} />}
         >
-          <span className="flex items-center gap-2">
-            <GitProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
-            <span className="truncate">{profile.label}</span>
-            {profile.isDefault ? (
-              <span className="text-xs text-fg-muted">{t('profile.default')}</span>
-            ) : null}
-          </span>
+          {profile.label}
+          {profile.isDefault ? (
+            <span className="ml-2 text-xs text-fg-muted">{t('profile.default')}</span>
+          ) : null}
         </MenuRadioItem>
       ))}
     </MenuRadioGroup>

@@ -11,6 +11,7 @@ import { HistoryStart } from './HistoryStart';
 import { JumpToLatest } from './JumpToLatest';
 import { MessageGroup } from './MessageGroup';
 import { ThinkingRow } from './ThinkingRow';
+import { clockNow } from '@/shared/live';
 
 const EMPTY: Message[] = [];
 const NEAR_BOTTOM = 56;
@@ -20,7 +21,7 @@ export function Transcript() {
   const { conversation, agentById } = useChat();
   const chat = useChatStore((state) => state.chats[conversation.id]);
   const messages = chat?.messages ?? EMPTY;
-  const items = useMemo(() => groupMessages(messages), [messages]);
+  const items = useMemo(() => groupMessages(messages, new Date(clockNow())), [messages]);
   const thinkingAgent = chat?.phase === 'thinking' ? agentById(chat.activeAgentId) : undefined;
   const column = useChatColumn();
 

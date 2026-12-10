@@ -56,6 +56,16 @@ describe('icons', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.some((id) => id.startsWith('lobe-icons-'))).toBe(false);
   });
+  it('draws OneDrive and SharePoint as named monograms (no packaged logo)', () => {
+    const { getByRole } = render(
+      <>
+        <BrandIcon brand="onedrive" />
+        <BrandIcon brand="sharepoint" />
+      </>,
+    );
+    expect(getByRole('img', { name: 'OneDrive' }).querySelector('text')?.textContent).toBe('O');
+    expect(getByRole('img', { name: 'SharePoint' }).querySelector('text')?.textContent).toBe('S');
+  });
   it('names MCP servers', () => {
     expect(brandLabel('mcp-playwright')).toBe('MCP playwright');
   });

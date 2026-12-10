@@ -10,6 +10,8 @@ export interface SectionHeaderProps {
   onToggle?: () => void;
   /** Small controls on the right, revealed on hover. */
   actions?: ReactNode;
+  /** Heading level of a static header; pick the one that follows the page outline. */
+  level?: 2 | 3;
   className?: string;
 }
 
@@ -20,8 +22,10 @@ export function SectionHeader({
   collapsed = false,
   onToggle,
   actions,
+  level = 2,
   className,
 }: SectionHeaderProps) {
+  const Heading = level === 2 ? 'h2' : 'h3';
   const label = (
     <>
       <span className="truncate">{title}</span>
@@ -55,9 +59,9 @@ export function SectionHeader({
           {label}
         </button>
       ) : (
-        <h3 className="flex min-w-0 items-center gap-1.5 text-2xs font-medium text-fg-muted">
+        <Heading className="flex min-w-0 items-center gap-1.5 text-2xs font-medium text-fg-muted">
           {label}
-        </h3>
+        </Heading>
       )}
       <span className="flex-1" />
       {actions ? (

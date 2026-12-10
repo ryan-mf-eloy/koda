@@ -16,6 +16,8 @@ export {
   type ContextState,
 } from './lib/context-usage';
 
+export { splitMentions, type MentionSegment, type MentionTarget } from './lib/mentions';
+
 export const chatFeature: FeatureManifest = {
   id: 'chat',
   routes: routes,
