@@ -1,15 +1,17 @@
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AgentToolGrant } from '@/domain';
+import type { AgentToolGrant, KnowledgeItem } from '@/domain';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { Presence, scaleIn, useVariants } from '@/design-system/motion';
+import { connectedSources } from '../lib/knowledge';
 import { TickNumber } from './TickNumber';
 
 export interface PreviewFactsProps {
   tools: AgentToolGrant[];
   skills: number;
-  knowledge: number;
+  /** Files, links and connected sources: the count, plus the logo of each connected source. */
+  knowledge: KnowledgeItem[];
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -26,6 +28,7 @@ export function PreviewFacts({ tools, skills, knowledge }: PreviewFactsProps) {
   const { t } = useTranslation('agents');
   const pop = useVariants(scaleIn);
   const connected = tools.filter((tool) => tool.access !== 'off');
+  const sources = [...connectedSources(knowledge)];
   return (
     <dl className="flex flex-col divide-y divide-line text-xs">
       <Fact label={t('home.tools')}>
@@ -55,7 +58,23 @@ export function PreviewFacts({ tools, skills, knowledge }: PreviewFactsProps) {
         <TickNumber value={skills} />
       </Fact>
       <Fact label={t('sections.knowledge')}>
-        <TickNumber value={knowledge} />
+        <Presence mode="popLayout">
+          {sources.map((brand) => (
+            <motion.span
+              key={brand}
+              variants={pop}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              role="img"
+              aria-label={brandLabel(brand)}
+              className="flex text-fg"
+            >
+              <BrandIcon brand={brand} size={14} label={null} />
+            </motion.span>
+          ))}
+        </Presence>
+        <TickNumber value={knowledge.length} />
       </Fact>
     </dl>
   );

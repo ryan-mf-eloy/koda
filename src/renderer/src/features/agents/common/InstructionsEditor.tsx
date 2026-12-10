@@ -1,11 +1,8 @@
-import { Sparkles } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, SegmentedControl, toast } from '@/design-system/primitives';
-import { Shimmer } from '@/design-system/motion';
+import { SegmentedControl } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { formatTokens } from '@/shared/lib/format';
-import { improveInstructions } from '../lib/improve';
 import { estimateTokens } from '../lib/tokens';
 import { Markdown } from './Markdown';
 
@@ -19,9 +16,7 @@ export interface InstructionsEditorProps {
   id?: string;
 }
 
-const THINK_MS = 1400;
-
-/** Mono markdown editor with Edit/Preview, a token estimate and a simulated "Improve with AI". */
+/** Mono markdown editor with Edit/Preview and a token estimate. */
 export function InstructionsEditor({
   value,
   onChange,
@@ -32,24 +27,6 @@ export function InstructionsEditor({
 }: InstructionsEditorProps) {
   const { t, i18n } = useTranslation('agents');
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
-  const [improving, setImproving] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const improve = () => {
-    const before = value;
-    setImproving(true);
-    timer.current = window.setTimeout(() => {
-      setImproving(false);
-      onChange(improveInstructions(before));
-      toast({
-        tone: 'success',
-        title: t('instructions.improved'),
-        description: t('instructions.improvedHint'),
-        action: { label: t('common:actions.undo'), onClick: () => onChange(before) },
-      });
-    }, THINK_MS);
-  };
 
   return (
     <div
@@ -74,15 +51,6 @@ export function InstructionsEditor({
         </span>
         <span className="flex-1" />
         {toolbarExtra}
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={<Sparkles strokeWidth={1.75} className="text-ai" />}
-          onClick={improve}
-          disabled={improving}
-        >
-          {t('instructions.improve')}
-        </Button>
       </div>
       <div className={cn('relative', minHeightClassName)}>
         {mode === 'edit' ? (
@@ -93,26 +61,14 @@ export function InstructionsEditor({
             spellCheck={false}
             aria-label={t('instructions.title')}
             aria-invalid={invalid || undefined}
-            readOnly={improving}
             placeholder={t('instructions.placeholder')}
-            className={cn(
-              'absolute inset-0 size-full resize-none bg-transparent px-4 py-3 font-mono text-xs leading-5 text-fg outline-none placeholder:text-fg-faint',
-              improving && 'opacity-40',
-            )}
+            className="absolute inset-0 size-full resize-none bg-transparent px-4 py-3 font-mono text-xs leading-5 text-fg outline-none placeholder:text-fg-faint"
           />
         ) : (
           <div className="absolute inset-0 overflow-auto px-4 py-3">
             <Markdown>{value || t('instructions.empty')}</Markdown>
           </div>
         )}
-        {improving ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="flex animate-fade-up items-center gap-2 rounded-full border border-ai-line bg-overlay px-3 py-1.5 text-sm shadow-md">
-              <Sparkles strokeWidth={1.75} className="size-4 text-ai" />
-              <Shimmer>{t('instructions.improving')}</Shimmer>
-            </span>
-          </div>
-        ) : null}
       </div>
     </div>
   );

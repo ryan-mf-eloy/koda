@@ -373,7 +373,7 @@ for "is replying" rows).
 | CI pipeline                                | `CirclePlay`                                            |                                                                                     |
 | Terminal · branch                          | `SquareTerminal` · `GitBranch`                          |                                                                                     |
 | Settings                                   | `Settings` (area) · `Settings2` (a section's options)   |                                                                                     |
-| AI assist (generate, explain, suggest fix) | `Sparkles`                                              | An action, never a noun; not for "popular", "new", skills or memory.                |
+| Hand work to an agent ("Fix with agent", "Ask …") | `Bot`                                       | Or the agent's `AgentAvatar` when it is a specific agent. `Wrench` for "fix".       |
 
 ### Brand logos and trademarks
 

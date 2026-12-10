@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bot, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Check, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -49,7 +49,6 @@ export function CreateAgentPage() {
   const [fresh, setFresh] = useState(false);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
-  const [generating, setGenerating] = useState(false);
   const { create, created } = useCreateAgent();
   const seed = useSkillSeeder();
   const { reaction, signal } = useCreationReactions(form);
@@ -63,6 +62,7 @@ export function CreateAgentPage() {
     if (template) {
       setForm((current) => applyTemplate(current, template, seed, takenNames));
       setStep('identity');
+      setFresh(true);
       setVisited(new Set(['start', 'identity']));
     }
   }
@@ -70,10 +70,10 @@ export function CreateAgentPage() {
   const errors = showErrors ? validateStep(step, form, takenNames) : {};
   const index = creationSteps.indexOf(step);
 
-  const goTo = (next: CreationStep, options: { fresh?: boolean } = {}) => {
+  const goTo = (next: CreationStep) => {
     viewport.current?.scrollTo({ top: 0 });
     setDirection(creationSteps.indexOf(next) < index ? -1 : 1);
-    setFresh(options.fresh ?? false);
+    setFresh(false);
     setShowErrors(false);
     setStep(next);
     setVisited((current) => new Set(current).add(next));
@@ -127,13 +127,7 @@ export function CreateAgentPage() {
               errors={errors}
               onChange={patch}
               onReplace={setForm}
-              generating={generating}
-              setGenerating={setGenerating}
-              onGenerated={() => {
-                signal('generated');
-                goTo('identity', { fresh: true });
-              }}
-              onApplyTemplate={() => signal('generated')}
+              onApplyTemplate={() => signal('applied')}
               onEditStep={goTo}
               direction={direction}
               fresh={fresh}
@@ -161,15 +155,14 @@ export function CreateAgentPage() {
               <Button
                 variant="primary"
                 onClick={next}
-                disabled={generating}
                 iconRight={step === 'review' ? undefined : <ArrowRight strokeWidth={1.75} />}
-                icon={step === 'review' ? <Sparkles strokeWidth={1.75} /> : undefined}
+                icon={step === 'review' ? <Check strokeWidth={1.75} /> : undefined}
               >
                 {step === 'review' ? t('create.create') : t('common:actions.next')}
               </Button>
             </div>
           </div>
-          <CreatePreview form={form} generating={generating} reaction={reaction} />
+          <CreatePreview form={form} reaction={reaction} />
         </div>
       </PageBody>
       {created ? <CreateSuccess agent={created} /> : null}

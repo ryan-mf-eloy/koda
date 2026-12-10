@@ -3,7 +3,7 @@ import type { CreationForm } from './creation';
 
 /**
  * What changed between two versions of the creation form, as events the live preview reacts to.
- * `generated` and `invalid` are not diffs: the page signals them (Generate finished, Next refused).
+ * `applied` and `invalid` are not diffs: the page signals them (a template applied, Next refused).
  */
 export type CreationEvent =
   | { kind: 'model' }
@@ -14,20 +14,20 @@ export type CreationEvent =
   | { kind: 'skill' }
   | { kind: 'knowledge' }
   | { kind: 'replaced' }
-  | { kind: 'generated' }
+  | { kind: 'applied' }
   | { kind: 'invalid' };
 
 export type CreationEventKind = CreationEvent['kind'];
 
-/** A diff touching this many kinds at once is a bulk replace (template, Generate), not an edit. */
+/** A diff touching this many kinds at once is a bulk replace (a template), not an edit. */
 const BULK_KINDS = 3;
 
 const enabledSkills = (form: CreationForm) => form.skills.length - form.disabledSkills.length;
-const knowledge = (form: CreationForm) => form.files.length + form.links.length;
+const knowledge = (form: CreationForm) => form.knowledge.length;
 
 /**
  * The events between `prev` and `next`, most significant first. A bulk replace collapses into a
- * single `replaced` event so a template or Generate never fires a volley of gestures.
+ * single `replaced` event so a template never fires a volley of gestures.
  */
 export function diffReactions(prev: CreationForm, next: CreationForm): CreationEvent[] {
   if (prev === next) return [];
@@ -65,7 +65,7 @@ export const reactionFor: Record<CreationEventKind, MascotReactionKind | null> =
   skill: null,
   knowledge: null,
   replaced: null,
-  generated: 'happy',
+  applied: 'happy',
   invalid: 'oops',
 };
 

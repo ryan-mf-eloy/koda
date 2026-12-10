@@ -1,4 +1,5 @@
-import { ChevronRight, RotateCw, Sparkles } from 'lucide-react';
+import { ChevronRight, RotateCw } from 'lucide-react';
+import { conceptIcons } from '@/design-system/icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -9,6 +10,8 @@ import { cn } from '@/shared/lib/cn';
 import { formatDuration } from '@/shared/lib/format';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { LogView } from '../shared/LogView';
+
+const AgentIcon = conceptIcons.agent;
 
 export interface CheckRowProps {
   check: Check;
@@ -71,7 +74,7 @@ export function CheckRow({ check, onRerun }: CheckRowProps) {
                 size="sm"
                 variant="ghost"
                 className="text-ai hover:text-ai"
-                icon={<Sparkles strokeWidth={1.75} />}
+                icon={<AgentIcon strokeWidth={1.75} />}
                 onClick={() =>
                   toast({
                     title: t('checks.fixing', { name: check.name }),

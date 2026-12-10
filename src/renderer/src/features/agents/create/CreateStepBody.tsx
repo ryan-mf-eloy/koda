@@ -14,14 +14,11 @@ export interface CreateStepBodyProps {
   errors: StepErrors;
   onChange: (changes: Partial<CreationForm>) => void;
   onReplace: (form: CreationForm) => void;
-  generating: boolean;
-  setGenerating: (value: boolean) => void;
-  onGenerated: () => void;
   onApplyTemplate: () => void;
   onEditStep: (step: CreationStep) => void;
   /** 1 when moving forward, -1 when going back: steps slide in from that side. */
   direction: 1 | -1;
-  /** The fields were just filled by Generate: write them in one after the other. */
+  /** The fields were just filled by a template: write them in one after the other. */
   fresh: boolean;
   saveAsTemplate: boolean;
   onSaveAsTemplateChange: (value: boolean) => void;
@@ -58,12 +55,7 @@ export function CreateStepBody(props: CreateStepBodyProps) {
         {step === 'start' ? (
           <StepStart
             form={form}
-            errors={errors}
-            onChange={onChange}
             onReplace={props.onReplace}
-            generating={props.generating}
-            setGenerating={props.setGenerating}
-            onGenerated={props.onGenerated}
             onApplyTemplate={props.onApplyTemplate}
           />
         ) : null}

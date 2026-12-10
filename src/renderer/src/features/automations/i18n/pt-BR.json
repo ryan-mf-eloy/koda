@@ -135,7 +135,21 @@
     "skip": "Pular se nada mudou",
     "skipHint": "Não entrega resultado quando não há novidade desde a última execução.",
     "unsaved": "Alterações não salvas",
-    "save": "Salvar alterações"
+    "save": "Salvar alterações",
+    "modelSearch": "Buscar modelos",
+    "modelEmpty": "Nenhum modelo encontrado",
+    "modelInheritHint": "Usa o modelo definido no agente",
+    "modelPick": "Escolha um modelo",
+    "modelContext": "Contexto de {{tokens}}",
+    "modelPrice": "{{input}} / {{output}} por 1M",
+    "modelOffline": "Não conectado",
+    "modelInheritNamed": "{{agent}} usa {{model}}",
+    "tier": {
+      "flagship": "Topo de linha",
+      "balanced": "Equilibrado",
+      "fast": "Rápido",
+      "local": "Local"
+    }
   },
   "detail": {
     "back": "Automações",
@@ -231,11 +245,26 @@
     "tokens": "Tokens",
     "cost": "Custo",
     "failures": "Falhas recentes",
-    "noFailures": "Nenhuma falha nos últimos 7 dias."
+    "noFailures": "Nenhuma falha nos últimos 7 dias.",
+    "instructions": "Instruções",
+    "runsWith": "Executa com",
+    "model": "Modelo",
+    "effort": "Esforço"
   },
   "commands": {
     "go": "Ir para Automações",
     "new": "Nova automação"
   },
-  "loading": "Reunindo automações…"
+  "loading": "Reunindo automações…",
+  "mentions": {
+    "hint": "Digite @ para mencionar um agente ou adicionar uma habilidade.",
+    "menu": "Agentes e habilidades",
+    "agents": "Agentes",
+    "skills": "Habilidades",
+    "mentionAgent": "Mencionar agente",
+    "addSkill": "Adicionar habilidade",
+    "move": "mover",
+    "pick": "inserir",
+    "dismiss": "fechar"
+  }
 }

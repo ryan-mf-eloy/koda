@@ -7,25 +7,23 @@ import {
   firstInvalidStep,
   formToAgent,
   formToTemplate,
-  generateFromPrompt,
   isStepValid,
   validateStep,
 } from './creation';
+import { linkItem } from './knowledge';
 
 const mascot = { seed: 's', shape: 'circle', hue: 'coral', accessory: 'none' } as const;
 const filled = () => ({
   ...emptyForm({ ...mascot }),
-  prompt: 'Review every pull request in acme/web.',
   name: 'Iris',
   role: 'Reviewer',
   instructions: '# Role\nYou review pull requests carefully.',
 });
 
 describe('validateStep', () => {
-  it('start needs a real description or a template', () => {
-    expect(validateStep('start', emptyForm(mascot))).toEqual({ prompt: 'promptShort' });
+  it('start is always valid: a blank agent or a template', () => {
+    expect(validateStep('start', emptyForm(mascot))).toEqual({});
     expect(isStepValid('start', { ...emptyForm(mascot), templateId: 'tpl-review' })).toBe(true);
-    expect(isStepValid('start', filled())).toBe(true);
   });
   it('identity needs a unique name and a role', () => {
     expect(validateStep('identity', { ...filled(), name: ' ', role: '' })).toEqual({
@@ -45,14 +43,14 @@ describe('validateStep', () => {
   it('abilities is always valid; review collects every earlier error', () => {
     expect(isStepValid('abilities', emptyForm(mascot))).toBe(true);
     expect(Object.keys(validateStep('review', emptyForm(mascot))).sort()).toEqual(
-      ['instructions', 'name', 'prompt', 'role'].sort(),
+      ['instructions', 'name', 'role'].sort(),
     );
     expect(firstInvalidStep({ ...filled(), role: '' })).toBe('identity');
     expect(firstInvalidStep(filled())).toBeNull();
   });
 });
 
-describe('templates and generation', () => {
+describe('templates', () => {
   const template: AgentTemplate = {
     id: 'tpl-review',
     name: 'PR reviewer',
@@ -146,20 +144,11 @@ describe('templates and generation', () => {
     expect(agentToTemplate(agent, 'now', ['a', 'a', 'b']).skills).toEqual(['a', 'b']);
     expect(agentToTemplate({ ...agent, name: '  Iris ' }, 'now').name).toBe('Iris');
   });
-  it('generates a valid identity and brain from the prompt', () => {
-    const form = generateFromPrompt({
-      ...emptyForm(mascot),
-      prompt: 'Review pull requests and flag risky changes.',
-    });
-    expect(form.role).toBe('Reviewer');
-    expect(isStepValid('identity', form)).toBe(true);
-    expect(isStepValid('brain', form)).toBe(true);
-  });
   it('builds an agent with ids derived from its own id', () => {
     const agent = formToAgent(
       {
         ...filled(),
-        links: ['https://docs.acme.dev'],
+        knowledge: [linkItem('https://docs.acme.dev', '2026-12-10T00:00:00Z')],
         skills: [
           {
             name: 'triage',
@@ -175,7 +164,7 @@ describe('templates and generation', () => {
       '2026-12-10T00:00:00Z',
     );
     expect(agent.id).toBe('iris');
-    expect(agent.knowledge[0]).toMatchObject({ kind: 'link', status: 'indexing' });
+    expect(agent.knowledge[0]).toMatchObject({ id: 'iris-k1', kind: 'link', status: 'indexing' });
     expect(agent.skills).toHaveLength(1);
     expect(agent.skills.every((skill) => skill.id.startsWith('iris-'))).toBe(true);
     expect(agent.skills.every((skill) => skill.scope === 'agent' && skill.agentId === 'iris')).toBe(

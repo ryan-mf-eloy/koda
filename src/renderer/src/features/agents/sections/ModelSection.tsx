@@ -1,21 +1,28 @@
 import { useTranslation } from 'react-i18next';
-import { Collapsible, Meter, Select, Slider, Switch } from '@/design-system/primitives';
-import { ProviderIcon } from '@/design-system/brands';
+import {
+  Collapsible,
+  Field,
+  Meter,
+  ModelSelect,
+  Select,
+  Slider,
+  Switch,
+} from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
 import { EffortControl } from '../common/EffortControl';
 import { ModelPicker } from '../common/ModelPicker';
+import { useModelSelectLabels } from '../common/use-model-select-labels';
 import { SectionFrame } from './SectionFrame';
 import { SettingRow } from './SettingRow';
-
-const NONE = 'none';
 
 export function ModelSection() {
   const { t, i18n } = useTranslation('agents');
   const draft = useDraft((state) => state.draft);
   const set = useDraft((state) => state.set);
   const update = useDraft((state) => state.update);
+  const labels = useModelSelectLabels();
   const providers = useResource(() => services.providers.list(), []);
   const connected = (providers.data ?? []).filter((provider) => provider.status === 'connected');
   const model = connected
@@ -23,26 +30,20 @@ export function ModelSection() {
     .find((item) => item.id === draft.modelId);
   const used = model ? model.contextWindow * draft.contextUsage : 0;
 
-  const fallbackOptions = [
-    { value: NONE, label: t('model.noFallback') },
-    ...connected.flatMap((provider) =>
-      provider.models
-        .filter((item) => item.enabled && item.id !== draft.modelId)
-        .map((item) => ({
-          value: item.id,
-          label: item.name,
-          description: provider.name,
-          icon: <ProviderIcon brand={provider.brand} size={14} label={null} />,
-        })),
-    ),
-  ];
+  // The fallback is any other model: the main one is left out of the list.
+  const fallbackProviders = (providers.data ?? []).map((provider) => ({
+    ...provider,
+    models: provider.models.filter((item) => item.id !== draft.modelId),
+  }));
 
   return (
     <SectionFrame section="model">
-      <ModelPicker
-        value={{ providerId: draft.providerId, modelId: draft.modelId }}
-        onChange={(choice) => update((current) => ({ ...current, ...choice }))}
-      />
+      <Field label={t('model.model')}>
+        <ModelPicker
+          value={{ providerId: draft.providerId, modelId: draft.modelId }}
+          onChange={(choice) => update((current) => ({ ...current, ...choice }))}
+        />
+      </Field>
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t('model.effort')}</h3>
@@ -54,11 +55,17 @@ export function ModelSection() {
           title={t('model.fallback')}
           description={t('model.fallbackHint')}
           control={
-            <Select
-              className="w-40 xl:w-56"
-              value={draft.fallbackModelId ?? NONE}
-              onValueChange={(value) => set('fallbackModelId', value === NONE ? null : value)}
-              options={fallbackOptions}
+            <ModelSelect
+              variant="field"
+              size="sm"
+              className="w-48 xl:w-60"
+              aria-label={t('model.fallback')}
+              providers={fallbackProviders}
+              value={draft.fallbackModelId}
+              onValueChange={(value) => set('fallbackModelId', value)}
+              labels={labels}
+              inherit={{ label: t('model.noFallback') }}
+              align="end"
             />
           }
         />

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MascotReactionKind } from '@/design-system/mascots';
 import { emptyForm, type CreationForm } from './creation';
+import { fileItem, linkItem } from './knowledge';
 import {
   createReactionQueue,
   diffReactions,
@@ -21,7 +22,7 @@ describe('diffReactions', () => {
   it('finds nothing when nothing changed', () => {
     const form = base();
     expect(diffReactions(form, form)).toEqual([]);
-    expect(diffReactions(form, { ...form, prompt: 'Review pull requests' })).toEqual([]);
+    expect(diffReactions(form, { ...form, description: 'Reviews pull requests' })).toEqual([]);
   });
 
   it('model or provider changed → model (nod)', () => {
@@ -80,30 +81,31 @@ describe('diffReactions', () => {
     const disabled = { ...form, disabledSkills: ['web-research'] };
     expect(diffReactions(disabled, form)).toEqual([{ kind: 'skill' }]);
     expect(diffReactions(form, disabled)).toEqual([]);
-    expect(diffReactions(form, { ...form, links: ['https://acme.dev'] })).toEqual([
-      { kind: 'knowledge' },
-    ]);
-    expect(diffReactions(form, { ...form, files: [{ name: 'a.pdf', sizeBytes: 1 }] })).toEqual([
-      { kind: 'knowledge' },
-    ]);
+    const now = '2026-01-01T00:00:00Z';
+    expect(
+      diffReactions(form, { ...form, knowledge: [linkItem('https://acme.dev', now)] }),
+    ).toEqual([{ kind: 'knowledge' }]);
+    expect(
+      diffReactions(form, { ...form, knowledge: [fileItem({ name: 'a.pdf', size: 1 }, now)] }),
+    ).toEqual([{ kind: 'knowledge' }]);
     expect(pickReaction([{ kind: 'skill' }, { kind: 'knowledge' }])).toBeNull();
   });
 
-  it('collapses a bulk replace (template, Generate) into one quiet event', () => {
+  it('collapses a bulk replace (a template) into one quiet event', () => {
     const form = base();
-    const generated: CreationForm = {
+    const applied: CreationForm = {
       ...form,
       name: 'Iris',
       role: 'Reviewer',
       mascot: { ...form.mascot, hue: 'orchid', shape: 'cloud' },
-      links: ['https://acme.dev'],
+      knowledge: [linkItem('https://acme.dev', '2026-01-01T00:00:00Z')],
     };
-    expect(diffReactions(form, generated)).toEqual([{ kind: 'replaced' }]);
-    expect(pickReaction(diffReactions(form, generated))).toBeNull();
+    expect(diffReactions(form, applied)).toEqual([{ kind: 'replaced' }]);
+    expect(pickReaction(diffReactions(form, applied))).toBeNull();
   });
 
   it('page signals map to happy and oops', () => {
-    expect(reactionFor.generated).toBe('happy');
+    expect(reactionFor.applied).toBe('happy');
     expect(reactionFor.invalid).toBe('oops');
   });
 

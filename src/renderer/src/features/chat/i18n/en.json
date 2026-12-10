@@ -81,6 +81,13 @@
     "model": "Model",
     "modelTitle": "Choose a model",
     "searchModels": "Search models…",
+    "noModels": "No models match",
+    "modelContext": "{{tokens}} context",
+    "modelPrice": "{{input}} / {{output}} per 1M",
+    "modelOffline": "Offline",
+    "faster": "Faster",
+    "smarter": "Smarter",
+    "runningOn": "Running on",
     "tier": {
       "flagship": "Flagship",
       "balanced": "Balanced",

@@ -95,32 +95,17 @@
       "noTools": "Nenhuma ainda"
     },
     "start": {
-      "title": "O que esse agente deve fazer?",
-      "description": "Descreva o trabalho em uma ou duas frases, ou comece por um dos seus templates.",
-      "promptLabel": "Descreva o que esse agente deve fazer",
-      "placeholder": "Revisar todo pull request em acme/web, apontar mudanças arriscadas e me perguntar antes de aprovar qualquer coisa que mexa com pagamentos.",
-      "try": "Experimente",
-      "examples": {
-        "reviewer": {
-          "label": "Revisor de PRs",
-          "prompt": "Revisar todo novo pull request em acme/web, procurar bugs primeiro e deixar um comentário de resumo bem claro."
-        },
-        "research": {
-          "label": "Pesquisa de mercado",
-          "prompt": "Pesquisar como os concorrentes precificam seus planos na União Europeia e comparar numa tabela com as fontes."
-        },
-        "inbox": {
-          "label": "Ajudante de e-mail",
-          "prompt": "Organizar minha caixa de entrada toda manhã, rascunhar respostas para o que for urgente e me perguntar antes de enviar."
-        },
-        "standup": {
-          "label": "Resumo diário",
-          "prompt": "Postar todo dia em #eng um resumo do que andou ontem, do que está em andamento e do que está travado."
-        }
+      "title": "Como você quer começar?",
+      "description": "Monte o agente passo a passo ou comece por um dos seus templates.",
+      "blank": "Agente em branco",
+      "blankHint": "Dê um nome, escolha o cérebro e decida o que ele pode usar. Leva uns dois minutos.",
+      "outline": {
+        "identity": "Nome e visual",
+        "brain": "Modelo e instruções",
+        "abilities": "Ferramentas, skills e conhecimento"
       },
-      "generate": "Gerar",
-      "generating": "Pensando em nome, função e instruções…",
-      "generateHint": "Preenche as próximas etapas para você. Dá para mudar tudo depois.",
+      "noTemplates": "Os templates que você salvar a partir de um agente aparecem aqui.",
+      "browseTemplates": "Abrir templates",
       "yourTemplates": "Seus templates"
     },
     "identity": {
@@ -150,7 +135,6 @@
       "saveAsTemplateHint": "Comece seu próximo agente a partir desta configuração."
     },
     "errors": {
-      "promptShort": "Descreva o trabalho em pelo menos uma frase curta, ou escolha um template.",
       "nameRequired": "Dê um nome ao agente.",
       "nameLong": "Use um nome com menos de 32 caracteres.",
       "nameTaken": "Já existe um agente com esse nome.",
@@ -199,7 +183,7 @@
     "instructions": "O briefing fixo que o agente lê antes de cada tarefa.",
     "model": "Qual modelo pensa por esse agente, e com que intensidade.",
     "memory": "O que o agente lembra de uma conversa para outra.",
-    "knowledge": "Arquivos, links e repositórios que o agente pode consultar.",
+    "knowledge": "Documentos, links e ferramentas conectadas que o agente pode consultar.",
     "tools": "Apps que o agente pode ler ou usar.",
     "skills": "Habilidades da biblioteca que ele pode usar e as que só ele tem.",
     "routines": "Instruções que o agente executa num horário ou quando algo acontece.",
@@ -283,10 +267,6 @@
     "tokensShort_one": "≈ {{count}} token",
     "tokensShort_other": "≈ {{count}} tokens",
     "tokensShort_zero": "≈ {{count}} tokens",
-    "improve": "Melhorar com IA",
-    "improving": "Reescrevendo para ficar mais claro…",
-    "improved": "Instruções melhoradas",
-    "improvedHint": "Adicionamos estrutura, limites e um formato de resposta.",
     "placeholder": "# Função\nVocê é …",
     "empty": "Nada escrito ainda.",
     "history": "Histórico",
@@ -317,8 +297,6 @@
     }
   },
   "model": {
-    "provider": "Provedor",
-    "providerOffline": "Esse provedor não está conectado. Escolha outro ou conecte em Modelos.",
     "model": "Modelo",
     "tiers": {
       "flagship": "Topo de linha",
@@ -359,7 +337,13 @@
     "precise": "Preciso",
     "creative": "Criativo",
     "maxOutput": "Resposta máxima",
-    "maxOutputHint": "Limite de tamanho de uma única resposta."
+    "maxOutputHint": "Limite de tamanho de uma única resposta.",
+    "placeholder": "Escolha um modelo",
+    "search": "Buscar modelos",
+    "empty": "Nenhum modelo encontrado",
+    "offline": "Não conectado",
+    "faster": "Mais rápido",
+    "smarter": "Mais inteligente"
   },
   "memory": {
     "enabled": "Memória",
@@ -407,14 +391,47 @@
     "linkLabel": "Link para uma página ou documento",
     "addLink": "Adicionar link",
     "status": {
-      "indexed": "Indexado",
+      "indexed": "Pronto",
       "failed": "Falhou"
     },
     "removeNamed": "Remover {{name}}",
     "emptyTitle": "Nenhum conhecimento ainda",
     "emptyHint": "Adicione arquivos e links que o agente deve consultar antes de responder.",
     "storage": "Armazenamento",
-    "storageOf": "{{used}} de {{total}}"
+    "storageOf": "{{used}} de {{total}}",
+    "createHint": "Documentos, links e ferramentas que ele deve ler antes de responder.",
+    "listLabel": "Conhecimento",
+    "connect": {
+      "title": "Conectar uma fonte",
+      "hint": "Deixe ele ler das ferramentas que seu time já usa.",
+      "action": "Conectar",
+      "connected": "Conectado",
+      "dialogTitle": "Conectar {{name}}",
+      "choose": {
+        "folders": "Escolha as pastas que este agente pode ler.",
+        "pages": "Escolha as páginas que este agente pode ler.",
+        "repos": "Escolha os repositórios que este agente pode ler."
+      },
+      "unit": {
+        "folders": "Pastas",
+        "pages": "Páginas",
+        "repos": "Repositórios"
+      },
+      "picks": {
+        "specs": "Especificações de produto",
+        "research": "Pesquisa",
+        "handbook": "Manual do time",
+        "notes": "Notas de reunião"
+      },
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} itens",
+      "syncsDaily": "Sincroniza diariamente",
+      "syncHint": "Só o que você escolher é compartilhado. O Koda sincroniza diariamente e você pode desconectar quando quiser.",
+      "submit": "Conectar",
+      "done": "{{name}} conectado",
+      "more": "Mais fontes",
+      "moreHint": "Integrações"
+    }
   },
   "tools": {
     "access": {

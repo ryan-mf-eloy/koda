@@ -1,4 +1,4 @@
-import { Bot, CircleAlert, Inbox, Plus, Sparkles } from 'lucide-react';
+import { Bot, Brain, CircleAlert, Inbox, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { hues } from '@/design-system/tokens';
 import {
@@ -141,7 +141,7 @@ function Display() {
             </Badge>
           ))}
           <Badge tone="ai">
-            <Sparkles strokeWidth={1.75} /> Memory
+            <Brain strokeWidth={1.75} /> Memory
           </Badge>
           <Badge tone="warning">Rate limited</Badge>
           <Badge>12</Badge>

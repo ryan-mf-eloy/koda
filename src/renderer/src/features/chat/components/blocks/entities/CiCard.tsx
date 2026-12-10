@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { conceptIcons } from '@/design-system/icons';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, toast } from '@/design-system/primitives';
@@ -9,6 +9,8 @@ import { useBlocksT } from '../use-blocks-t';
 import { CheckGlyph } from './CheckGlyph';
 import { EntitySkeleton, EntityUnavailable } from './EntityState';
 import { JobStrip } from './JobStrip';
+
+const AgentIcon = conceptIcons.agent;
 
 const FIX_DELAY_MS = 900;
 
@@ -85,7 +87,7 @@ export function CiCard({ repoId, pipelineId }: CiCardProps) {
           <Button
             size="sm"
             variant="secondary"
-            icon={<Sparkles strokeWidth={1.75} />}
+            icon={<AgentIcon strokeWidth={1.75} />}
             loading={fix === 'asking'}
             disabled={fix === 'asked'}
             onClick={askBolt}

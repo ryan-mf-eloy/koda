@@ -158,7 +158,14 @@
     "effort": "Reasoning effort by default",
     "effortHint": "Higher effort thinks longer and costs more.",
     "behaviour": "When something goes wrong",
-    "fallbackModel": "Fallback model"
+    "fallbackModel": "Fallback model",
+    "pickModel": "Choose a model",
+    "modelContext": "{{tokens}} context",
+    "modelPrice": "{{input}} / {{output}} per 1M",
+    "offline": "Not connected",
+    "noModels": "No models match",
+    "faster": "Faster",
+    "smarter": "Smarter"
   },
   "add": {
     "title": "Add provider",

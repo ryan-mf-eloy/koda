@@ -129,8 +129,6 @@
   "commit": {
     "message": "Commit message",
     "placeholder": "Message (commit on {{branch}})",
-    "generate": "Generate",
-    "fallbackMessage": "Update {{files}}",
     "stageAll": "Stage all files",
     "commit_one": "Commit {{count}} file",
     "commit_other": "Commit {{count}} files",
@@ -377,7 +375,7 @@
     "rerunFailed": "Re-run failed",
     "rerunJob": "Re-run job",
     "cancel": "Cancel",
-    "explain": "Explain failure",
+    "explain": "Ask Bolt to explain",
     "explanation": "explains the failure",
     "explaining": "{{name}} is reading the logs",
     "following": "Following log",

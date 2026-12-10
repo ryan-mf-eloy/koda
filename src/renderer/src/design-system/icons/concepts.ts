@@ -24,7 +24,6 @@ import {
   Repeat,
   ServerCog,
   Settings,
-  Sparkles,
   SquareTerminal,
   Wallet,
   Workflow,
@@ -76,8 +75,6 @@ export const conceptIcons = {
   terminal: SquareTerminal,
   branch: GitBranch,
   settings: Settings,
-  /** "Let the AI do it": generate, explain, suggest a fix. Never a noun. */
-  aiAssist: Sparkles,
 } satisfies Record<string, LucideIcon>;
 
 export type Concept = keyof typeof conceptIcons;

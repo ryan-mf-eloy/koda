@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Agent, Model, SessionUsageRow } from '@/domain';
+import { ModelIcon } from '@/design-system/brands';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Button, Drawer, KeyValue, Timestamp } from '@/design-system/primitives';
 import { formatDuration } from '@/shared/lib/format';
@@ -71,7 +72,15 @@ export function SessionDrawer({ open, onOpenChange, session, agent, model }: Ses
                 label: t('sessions.columns.agent'),
                 value: agent ? `${agent.name} · ${roleLabel(agent.role)}` : session.agentId,
               },
-              { label: t('sessions.columns.model'), value: model?.name ?? session.modelId },
+              {
+                label: t('sessions.columns.model'),
+                value: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ModelIcon model={session.modelId} size={14} label={null} color />
+                    {model?.name ?? session.modelId}
+                  </span>
+                ),
+              },
               {
                 label: t('sessions.columns.started'),
                 value: <Timestamp date={session.startedAt} className="text-fg" />,

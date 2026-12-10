@@ -5,6 +5,7 @@ import { services, useResource } from '@/services';
 import { useLiveMood } from '@/shared/agents';
 import { formatBytes, formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
+import { AgentEffortPill } from '../common/AgentEffortPill';
 import { AgentModelIcon } from '../common/AgentModelIcon';
 
 /** Right panel on the editor: the draft agent, live, with the few facts that matter. */
@@ -47,7 +48,7 @@ export function EditorPreviewPanel() {
               </span>
             ),
           },
-          { label: t('model.effort'), value: t(`model.efforts.${draft.effort}.label`) },
+          { label: t('model.effort'), value: <AgentEffortPill effort={draft.effort} /> },
           { label: t('sections.memory'), value: t('memory.count', { count: draft.memory.length }) },
           {
             label: t('sections.storage'),

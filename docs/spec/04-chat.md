@@ -103,7 +103,7 @@ external open in a new window).
 | `form`         | Title, description, fields (text, textarea, select, radio cards, checkboxes, number, date, toggle) with validation on submit, submit button without a footer divider. After submit: read-only summary with "Edit".                                                                                |
 | `task`         | Task card: status glyph, title then key, assignee avatar, priority; click opens the task.                                                                                                                                                                                                         |
 | `pull-request` | Flat PR card: state shown by the icon colour + quiet text, title `#number`, branches, `+a −b`, checks line, reviewers; actions right ("Review", "Merge when ready").                                                                                                                              |
-| `ci`           | Flat pipeline card: status, workflow, branch, duration, job strip; the failing job is a plain row with "View log" and "Ask Bolt to fix".                                                                                                                                                          |
+| `ci`           | Flat pipeline card: status, workflow, branch, duration, job strip; the failing job is a plain row with "View log" and "Ask Bolt to fix" (agent icon).                                                                                                                                             |
 | `issue`        | Issue card: source glyph, title then number, labels.                                                                                                                                                                                                                                              |
 | `artifact`     | Artifact card: kind icon (FileText, LayoutTemplate, FileCode2, Image, Sheet, Presentation), title, summary, "Open" (opens in the right panel).                                                                                                                                                    |
 | `sources`      | One folded line: stacked favicons + "N sources ⌄", expanding to a numbered list.                                                                                                                                                                                                                  |
@@ -148,8 +148,11 @@ A `rounded-2xl bg-surface border` box, min 2 rows, grows to 10. Every toolbar co
   `/compact`, `/fork`, `/review`, `/remember`…). Both are filterable lists above the composer.
 - **Bottom row, left**: `+`, permission mode menu (Ask first · Auto-edit · Full access · Plan only;
   the default shows only its icon, other modes show their name, full access is amber).
-- **Bottom row, right**: model picker (`ModelIcon` in the trigger and rows, grouped by provider, search, tier label) with effort
-  (Low/Medium/High/Max), context control (ring + "58%" button with a hover state; tooltip "58% of
+- **Bottom row, right**: model picker — the shared `ModelSelect` (ghost, opens upward): the trigger
+  shows the `ModelIcon`, the model name and the effort as an uppercase `EffortPill`; the popover has
+  search, models grouped by provider (logo heading; each row: icon, name, tier, context window,
+  price, check on the current one) and, under the list, the `EffortSlider` (Low → Max, "Faster" ↔
+  "Smarter" ends). Context control (ring + "58%" button with a hover state; tooltip "58% of
   context used · 580K of 1M tokens — click for details"; click opens the full breakdown, see
   below), voice button (click →
   recording state with live waveform and timer, click again to stop), Send (primary circular
@@ -161,7 +164,9 @@ A `rounded-2xl bg-surface border` box, min 2 rows, grows to 10. Every toolbar co
 
 ## Context usage
 
-What fills the lead agent's context window in this conversation. Data: `services.chat.contextUsage(id)`
+What fills the lead agent's context window in this conversation. The side-panel summary (dm and
+session panels) starts with "Running on" + model icon, name and the `EffortPill`; the composer
+popover ends with the same line. Data: `services.chat.contextUsage(id)`
 → `ContextUsage` (`domain/context.ts`: `limitTokens`, `autoCompactAt` `'auto' | 'off' | 0–1`,
 `bufferTokens`, `categories[{ id, tokens, count?, items?[{ name, tokens, brand? }] }]`, `deferred?`).
 Categories: messages, files and attachments, tool definitions, integration tools, integration

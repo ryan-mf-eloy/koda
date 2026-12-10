@@ -61,8 +61,9 @@ export const automations: Automation[] = [
     trigger: { kind: 'schedule', cron: '0 9 * * 1-5', label: 'Weekdays 9:00 AM' },
     prompt:
       'Good morning. Summarize what changed since {{last_run}} across #launch, open pull requests and ' +
-      'the task board. Start with anything that needs Maya today, then risks for the Friday launch, ' +
-      'then a short "done overnight" list. Keep it under 150 words.',
+      'the task board. Start with anything that needs Maya today, then risks for the Friday launch ' +
+      '(follow @skill:launch-checklist and flag what @Rune or @Juno still owe), then a short ' +
+      '"done overnight" list. Keep it under 150 words.',
     destination: { kind: 'conversation', label: 'Nova' },
     enabled: true,
     runs: history('auto-1', {

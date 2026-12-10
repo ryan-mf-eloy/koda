@@ -4,7 +4,8 @@ What the team used and what it cost. Owner: `features/reports`.
 
 ## Page (`/reports`)
 
-Header: title, range segmented control (24h · 7d · 30d · 90d), filters (Agent, Model, Project),
+Header: title, range segmented control (24h · 7d · 30d · 90d), filters (Agent, Model, Project;
+models grouped by provider with their `ModelIcon`),
 "Export" menu (CSV, PNG). Tabs: **Overview** · **Models** · **Agents** · **Sessions** · **Limits**.
 
 ### Overview
@@ -38,7 +39,7 @@ trend. Selecting a row filters a detail chart above the table.
 
 ### Sessions
 
-Table: title, agent, model, started, duration, tokens, cost, status. Search + status filter. Row
+Table: title, agent, model (with its `ModelIcon`), started, duration, tokens, cost, status. Search + status filter. Row
 click → drawer with a per-step token breakdown.
 
 ### Limits

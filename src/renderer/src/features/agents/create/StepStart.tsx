@@ -1,118 +1,84 @@
-import { Sparkles } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Brain, Check, IdCard, Plus, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button, Field, Textarea } from '@/design-system/primitives';
-import { Shimmer } from '@/design-system/motion';
+import { Link } from 'react-router';
+import { randomMascot } from '@/design-system/mascots';
+import { cn } from '@/shared/lib/cn';
 import { useAgentList } from '../store/use-agents';
 import { useTemplates } from '../store/use-templates';
 import { useSkillSeeder } from './use-skill-seeder';
-import {
-  applyTemplate,
-  generateFromPrompt,
-  type CreationForm,
-  type StepErrors,
-} from '../lib/creation';
+import { applyTemplate, emptyForm, type CreationForm } from '../lib/creation';
 import { SavedTemplates } from './SavedTemplates';
 import { StepHeading } from './StepHeading';
 
 export interface StepStartProps {
   form: CreationForm;
-  errors: StepErrors;
-  onChange: (changes: Partial<CreationForm>) => void;
   onReplace: (form: CreationForm) => void;
-  generating: boolean;
-  setGenerating: (value: boolean) => void;
-  onGenerated: () => void;
   /** A saved template was applied. */
   onApplyTemplate: () => void;
 }
 
-const examples = ['reviewer', 'research', 'inbox', 'standup'] as const;
-const GENERATE_MS = 1500;
+const outline = [
+  { id: 'identity', icon: IdCard },
+  { id: 'brain', icon: Brain },
+  { id: 'abilities', icon: Wrench },
+] as const;
 
-export function StepStart({
-  form,
-  errors,
-  onChange,
-  onReplace,
-  generating,
-  setGenerating,
-  onGenerated,
-  onApplyTemplate,
-}: StepStartProps) {
+/** Where the new agent starts: a blank agent built step by step, or one of the user's templates. */
+export function StepStart({ form, onReplace, onApplyTemplate }: StepStartProps) {
   const { t } = useTranslation('agents');
   const agents = useAgentList();
   const templates = useTemplates();
   const seed = useSkillSeeder();
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const generate = () => {
-    if (form.prompt.trim().length < 12) return;
-    setGenerating(true);
-    timer.current = window.setTimeout(() => {
-      onReplace(generateFromPrompt({ ...form, templateId: null }, seed));
-      setGenerating(false);
-      onGenerated();
-    }, GENERATE_MS);
-  };
+  const blank = form.templateId === null;
 
   return (
     <div>
       <StepHeading title={t('create.start.title')} description={t('create.start.description')} />
-      <Field
-        label={t('create.start.promptLabel')}
-        error={errors.prompt ? t(`create.errors.${errors.prompt}`) : undefined}
-      >
-        <Textarea
-          autoGrow
-          minRows={5}
-          maxRows={12}
-          value={form.prompt}
-          disabled={generating}
-          placeholder={t('create.start.placeholder')}
-          onChange={(event) => onChange({ prompt: event.target.value, templateId: null })}
-          className="text-base"
-        />
-      </Field>
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-xs text-fg-muted">{t('create.start.try')}</span>
-        {examples.map((id) => (
-          <button
-            key={id}
-            type="button"
-            disabled={generating}
-            onClick={() =>
-              onChange({ prompt: t(`create.start.examples.${id}.prompt`), templateId: null })
-            }
-            className="h-control-sm rounded-full border border-line px-2.5 text-xs text-fg-secondary transition-colors hover:border-line-strong hover:bg-hover"
-          >
-            {t(`create.start.examples.${id}.label`)}
-          </button>
-        ))}
-      </div>
-      <div className="mt-5 flex items-center gap-3">
-        <Button
-          variant="secondary"
-          icon={<Sparkles strokeWidth={1.75} className="text-ai" />}
-          onClick={generate}
-          loading={generating}
-          disabled={form.prompt.trim().length < 12}
-        >
-          {t('create.start.generate')}
-        </Button>
-        {generating ? (
-          <Shimmer className="text-sm">{t('create.start.generating')}</Shimmer>
-        ) : (
-          <span className="text-xs text-fg-muted">{t('create.start.generateHint')}</span>
+      <button
+        type="button"
+        aria-pressed={blank}
+        onClick={() => {
+          if (!blank) onReplace(emptyForm(randomMascot(`new-${Date.now()}`)));
+        }}
+        className={cn(
+          'relative flex w-full flex-col gap-4 rounded-xl border p-4 text-left outline-none',
+          'transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-ring',
+          blank
+            ? 'border-fg-secondary bg-selected'
+            : 'border-line bg-surface hover:border-line-strong hover:bg-hover',
         )}
-      </div>
+      >
+        <span className="flex items-start gap-3 pr-6">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line bg-inset text-fg-secondary">
+            <Plus aria-hidden strokeWidth={1.75} className="size-5" />
+          </span>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-base font-medium">{t('create.start.blank')}</span>
+            <span className="text-sm text-fg-muted">{t('create.start.blankHint')}</span>
+          </span>
+        </span>
+        <span className="flex flex-wrap gap-1.5">
+          {outline.map(({ id, icon: Icon }) => (
+            <span
+              key={id}
+              className="inline-flex h-control-sm items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs text-fg-secondary"
+            >
+              <Icon aria-hidden strokeWidth={1.75} className="size-3.5" />
+              {t(`create.start.outline.${id}`)}
+            </span>
+          ))}
+        </span>
+        {blank ? (
+          <span className="absolute top-4 right-4 flex size-5 items-center justify-center rounded-full bg-accent text-accent-fg">
+            <Check aria-hidden strokeWidth={2.5} className="size-3" />
+          </span>
+        ) : null}
+      </button>
 
-      {templates.status === 'ready' ? (
+      {templates.status === 'ready' && templates.data.length > 0 ? (
         <SavedTemplates
           templates={templates.data}
           selectedId={form.templateId}
-          disabled={generating}
           onPick={(template) => {
             onReplace(
               applyTemplate(
@@ -125,6 +91,17 @@ export function StepStart({
             onApplyTemplate();
           }}
         />
+      ) : null}
+      {templates.status === 'ready' && templates.data.length === 0 ? (
+        <p className="mt-8 rounded-lg border border-dashed border-line px-4 py-3 text-sm text-fg-muted">
+          {t('create.start.noTemplates')}{' '}
+          <Link
+            to="/agents?tab=templates"
+            className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg"
+          >
+            {t('create.start.browseTemplates')}
+          </Link>
+        </p>
       ) : null}
     </div>
   );

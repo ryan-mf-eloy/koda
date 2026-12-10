@@ -1,25 +1,30 @@
 import { ChevronRight } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Model } from '@/domain';
-import { Collapsible, Field, Select, Switch } from '@/design-system/primitives';
+import type { Agent, Provider } from '@/domain';
+import { Collapsible, Field, ModelSelect, Select, Switch } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import type { AutomationDraft } from '../lib/draft';
+import { useModelSelectLabels } from './use-model-select-labels';
 
 type AdvancedValue = Pick<AutomationDraft, 'modelId' | 'maxMinutes' | 'skipIfUnchanged'>;
 
 export interface AdvancedFieldsProps {
   value: AdvancedValue;
-  models: Model[];
+  providers: Provider[];
+  /** The agent that runs it; its model is what "Agent's model" means. */
+  agent: Agent | undefined;
   onChange: (patch: Partial<AdvancedValue>) => void;
 }
 
-const DEFAULT = 'default';
-
 /** Collapsed by default: model override, max run time, skip-if-unchanged. */
-export function AdvancedFields({ value, models, onChange }: AdvancedFieldsProps) {
+export function AdvancedFields({ value, providers, agent, onChange }: AdvancedFieldsProps) {
   const { t } = useTranslation('automations');
   const id = useId();
+  const labels = useModelSelectLabels();
+  const agentModel = agent
+    ? providers.flatMap((provider) => provider.models).find((model) => model.id === agent.modelId)
+    : undefined;
   return (
     <Collapsible
       trigger={(open) => (
@@ -41,16 +46,18 @@ export function AdvancedFields({ value, models, onChange }: AdvancedFieldsProps)
       <div className="flex flex-col gap-3 pt-3 pl-5.5">
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('form.model')} htmlFor={`${id}-model`}>
-            <Select
+            <ModelSelect
               id={`${id}-model`}
-              value={value.modelId || DEFAULT}
-              onValueChange={(modelId) => onChange({ modelId: modelId === DEFAULT ? '' : modelId })}
-              options={[
-                { value: DEFAULT, label: t('form.modelDefault') },
-                ...models
-                  .filter((model) => model.enabled)
-                  .map((model) => ({ value: model.id, label: model.name })),
-              ]}
+              providers={providers}
+              value={value.modelId || null}
+              onValueChange={(modelId) => onChange({ modelId: modelId ?? '' })}
+              labels={labels}
+              inherit={{
+                label: t('form.modelDefault'),
+                description: agentModel
+                  ? t('form.modelInheritNamed', { agent: agent?.name, model: agentModel.name })
+                  : t('form.modelInheritHint'),
+              }}
             />
           </Field>
           <Field label={t('form.maxRun')} htmlFor={`${id}-max`}>

@@ -135,7 +135,21 @@
     "skip": "Skip if nothing changed",
     "skipHint": "Don't deliver a result when there's nothing new since the last run.",
     "unsaved": "Unsaved changes",
-    "save": "Save changes"
+    "save": "Save changes",
+    "modelSearch": "Search models",
+    "modelEmpty": "No models match",
+    "modelInheritHint": "Uses the model set on the agent",
+    "modelPick": "Choose a model",
+    "modelContext": "{{tokens}} context",
+    "modelPrice": "{{input}} / {{output}} per 1M",
+    "modelOffline": "Not connected",
+    "modelInheritNamed": "{{agent}} uses {{model}}",
+    "tier": {
+      "flagship": "Flagship",
+      "balanced": "Balanced",
+      "fast": "Fast",
+      "local": "Local"
+    }
   },
   "detail": {
     "back": "Automations",
@@ -231,11 +245,26 @@
     "tokens": "Tokens",
     "cost": "Cost",
     "failures": "Recent failures",
-    "noFailures": "No failures in the last 7 days."
+    "noFailures": "No failures in the last 7 days.",
+    "instructions": "Instructions",
+    "runsWith": "Runs with",
+    "model": "Model",
+    "effort": "Effort"
   },
   "commands": {
     "go": "Go to Automations",
     "new": "New automation"
   },
-  "loading": "Gathering automations…"
+  "loading": "Gathering automations…",
+  "mentions": {
+    "hint": "Type @ to mention an agent or add a skill.",
+    "menu": "Agents and skills",
+    "agents": "Agents",
+    "skills": "Skills",
+    "mentionAgent": "Mention agent",
+    "addSkill": "Add skill",
+    "move": "move",
+    "pick": "insert",
+    "dismiss": "close"
+  }
 }

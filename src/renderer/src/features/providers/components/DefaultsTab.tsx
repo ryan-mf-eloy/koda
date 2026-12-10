@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { ReasoningEffort } from '@/domain';
-import { Card, Combobox, PageBody, SegmentedControl, Switch } from '@/design-system/primitives';
+import { Card, EffortSlider, ModelSelect, PageBody, Switch } from '@/design-system/primitives';
 import { useProviders, type DefaultRole } from '../store';
 import { DefaultRoleRow } from './DefaultRoleRow';
-import { useModelOptions } from './useModelOptions';
+import { useModelSelectLabels } from './use-model-select-labels';
 
 const efforts: ReasoningEffort[] = ['low', 'medium', 'high', 'max'];
 const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
@@ -15,7 +15,11 @@ export function DefaultsTab() {
   const setFallback = useProviders((state) => state.setFallback);
   const effort = useProviders((state) => state.defaultEffort);
   const setDefaultEffort = useProviders((state) => state.setDefaultEffort);
-  const fallbackOptions = useModelOptions(fallback.modelId);
+  const effortLabels = Object.fromEntries(
+    efforts.map((value) => [value, t(`common:effort.${value}`)]),
+  ) as Record<ReasoningEffort, string>;
+  const providers = useProviders((state) => state.providers);
+  const labels = useModelSelectLabels();
 
   return (
     <PageBody maxWidth="md" className="flex flex-col gap-10 px-8 pt-8 pb-12">
@@ -46,14 +50,16 @@ export function DefaultsTab() {
               <p className="text-sm text-fg-secondary">{t('defaults.fallbackHint')}</p>
             </div>
             <div className="flex items-center gap-3">
-              <Combobox
+              <ModelSelect
+                providers={providers}
                 value={fallback.modelId}
                 disabled={!fallback.enabled}
-                onValueChange={(modelId) => setFallback({ modelId })}
-                options={fallbackOptions}
+                onValueChange={(modelId) => {
+                  if (modelId) setFallback({ modelId });
+                }}
+                labels={labels}
+                align="end"
                 aria-label={t('defaults.fallbackModel')}
-                searchPlaceholder={t('defaults.searchModels')}
-                emptyText={t('models.noMatch')}
                 className="w-64"
               />
               <Switch
@@ -68,11 +74,15 @@ export function DefaultsTab() {
               <span className="text-sm font-medium">{t('defaults.effort')}</span>
               <p className="text-sm text-fg-secondary">{t('defaults.effortHint')}</p>
             </div>
-            <SegmentedControl<ReasoningEffort>
+            <EffortSlider
               value={effort}
               onValueChange={setDefaultEffort}
+              labels={effortLabels}
               aria-label={t('defaults.effort')}
-              options={efforts.map((value) => ({ value, label: t(`common:effort.${value}`) }))}
+              startLabel={t('defaults.faster')}
+              endLabel={t('defaults.smarter')}
+              size="sm"
+              className="w-64"
             />
           </div>
         </Card>

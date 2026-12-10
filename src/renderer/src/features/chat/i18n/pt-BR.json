@@ -81,6 +81,13 @@
     "model": "Modelo",
     "modelTitle": "Escolha um modelo",
     "searchModels": "Buscar modelos…",
+    "noModels": "Nenhum modelo encontrado",
+    "modelContext": "{{tokens}} de contexto",
+    "modelPrice": "{{input}} / {{output}} por 1M",
+    "modelOffline": "Offline",
+    "faster": "Mais rápido",
+    "smarter": "Mais inteligente",
+    "runningOn": "Rodando em",
     "tier": {
       "flagship": "Topo de linha",
       "balanced": "Equilibrado",

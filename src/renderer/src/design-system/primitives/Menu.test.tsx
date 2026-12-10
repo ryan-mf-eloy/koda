@@ -1,6 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Menu, MenuCheckboxItem, MenuItem } from './Menu';
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuItem,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+} from './Menu';
 
 describe('Menu', () => {
   it('opens from its trigger and selects an item', async () => {
@@ -27,5 +34,39 @@ describe('Menu', () => {
 
     await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
     expect(onRename).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Menu selection items', () => {
+  it('starts content at the left edge and puts the check at the end', async () => {
+    const user = userEvent.setup();
+    render(
+      <Menu trigger={<button type="button">Sort</button>}>
+        <MenuLabel>Sort by</MenuLabel>
+        <MenuRadioGroup value="name">
+          <MenuRadioItem value="name">Name</MenuRadioItem>
+          <MenuRadioItem value="date" icon={<span data-testid="glyph" />}>
+            Date
+          </MenuRadioItem>
+        </MenuRadioGroup>
+        <MenuCheckboxItem checked onCheckedChange={() => {}}>
+          Show done
+        </MenuCheckboxItem>
+      </Menu>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Sort' }));
+
+    const name = await screen.findByRole('menuitemradio', { name: 'Name' });
+    // No leading slot when there is no icon: the label text is the first child.
+    expect(name.firstElementChild).toHaveTextContent('Name');
+    // The check mark is the last thing in the row, and only on the selected option.
+    expect(name.lastElementChild?.querySelector('svg')).not.toBeNull();
+    const date = screen.getByRole('menuitemradio', { name: 'Date' });
+    expect(date.firstElementChild?.querySelector('[data-testid="glyph"]')).not.toBeNull();
+    expect(date.lastElementChild?.querySelector('svg')).toBeNull();
+
+    const done = screen.getByRole('menuitemcheckbox', { name: 'Show done' });
+    expect(done.firstElementChild).toHaveTextContent('Show done');
+    expect(done.lastElementChild?.querySelector('svg')).not.toBeNull();
   });
 });

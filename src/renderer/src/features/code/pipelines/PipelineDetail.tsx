@@ -1,4 +1,5 @@
-import { ArrowLeft, Ban, GitBranch, RotateCw, Sparkles } from 'lucide-react';
+import { ArrowLeft, Ban, GitBranch, RotateCw } from 'lucide-react';
+import { conceptIcons } from '@/design-system/icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -12,6 +13,8 @@ import { ExplainFailure } from './ExplainFailure';
 import { JobLogPanel } from './JobLogPanel';
 import { PipelineGraph } from './PipelineGraph';
 import { TriggerLabel } from './TriggerLabel';
+
+const AgentIcon = conceptIcons.agent;
 
 export interface PipelineDetailProps {
   pipeline: Pipeline;
@@ -52,7 +55,7 @@ export function PipelineDetail({ pipeline }: PipelineDetailProps) {
             <Button
               variant="ghost"
               className="text-ai hover:text-ai"
-              icon={<Sparkles strokeWidth={1.75} />}
+              icon={<AgentIcon strokeWidth={1.75} />}
               onClick={() => setExplaining(true)}
             >
               {t('pipelines.explain')}

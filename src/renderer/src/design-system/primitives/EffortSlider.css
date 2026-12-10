@@ -1,0 +1,261 @@
+/*
+ * EffortSlider. Geometry lives in custom properties so the thumb, the step dots, the fill and
+ * the labels share one formula: position = edge + (track - height) × ratio.
+ * Colour comes from tokens only; the level picks how strong the fill and the dither are.
+ */
+.effort-slider {
+  --effort-h: 28px;
+  --effort-inset: 3px;
+  --effort-dot-size: 4px;
+  --effort-grain: 4px;
+  --effort-edge: calc(var(--effort-h) / 2);
+  --effort-thumb: calc(var(--effort-h) - var(--effort-inset) * 2);
+
+  /* Per level: base tint, dither colour, dense-dither opacity, step dot colour on the fill. */
+  --effort-tone: var(--fg-muted);
+  --effort-base: color-mix(in oklab, var(--effort-tone) 16%, transparent);
+  --effort-dot: color-mix(in oklab, var(--effort-tone) 70%, transparent);
+  --effort-dense: 0;
+  --effort-step-on: var(--fg-secondary);
+}
+
+.effort-slider[data-size='sm'] {
+  --effort-h: 20px;
+  --effort-inset: 2px;
+  --effort-dot-size: 3px;
+  --effort-grain: 3px;
+}
+
+.effort-slider[data-level='medium'] {
+  --effort-tone: color-mix(in oklab, var(--ai) 50%, var(--fg-muted));
+  --effort-base: color-mix(in oklab, var(--effort-tone) 20%, transparent);
+  --effort-dot: color-mix(in oklab, var(--effort-tone) 80%, transparent);
+  --effort-dense: 0.35;
+}
+
+.effort-slider[data-level='high'] {
+  --effort-tone: var(--ai);
+  --effort-base: color-mix(in oklab, var(--ai) 28%, transparent);
+  --effort-dot: var(--ai);
+  --effort-dense: 0.75;
+  --effort-step-on: var(--on-solid);
+}
+
+.effort-slider[data-level='max'] {
+  --effort-tone: var(--ai);
+  --effort-base: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--ai) 30%, transparent),
+    color-mix(in oklab, var(--ai-solid) 85%, transparent) 70%,
+    var(--ai-solid)
+  );
+  --effort-dot: color-mix(in oklab, var(--on-solid) 55%, var(--ai));
+  --effort-dense: 1;
+  --effort-step-on: var(--on-solid);
+}
+
+/* Track */
+.effort-track {
+  height: var(--effort-h);
+  background: var(--bg-inset);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+/* Fill: full width, clipped to the thumb's right edge so the dither keeps its absolute
+   position (denser toward Max) while the clip animates. */
+.effort-fill {
+  --effort-fill-w: calc((100% - var(--effort-h)) * var(--effort-ratio) + var(--effort-h));
+  width: 100%;
+  background: var(--effort-base);
+  clip-path: inset(0 calc(100% - var(--effort-fill-w)) 0 0 round var(--effort-h));
+  transition:
+    clip-path var(--duration-slow) var(--ease-out),
+    background var(--duration-slow) var(--ease-out);
+}
+
+.effort-dither {
+  background-image: radial-gradient(
+    circle at center,
+    var(--effort-dot) 0 calc(var(--effort-grain) / 4),
+    transparent calc(var(--effort-grain) / 4 + 0.5px)
+  );
+  background-size: var(--effort-grain) var(--effort-grain);
+  mask-image: linear-gradient(90deg, transparent 4%, black 85%);
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+/* Second grid, offset half a cell: doubles the density, only toward the high end. */
+.effort-dither-dense {
+  background-position: calc(var(--effort-grain) / 2) calc(var(--effort-grain) / 2);
+  mask-image: linear-gradient(90deg, transparent 35%, black 100%);
+  opacity: var(--effort-dense);
+}
+
+/* Max: a band of bright pixels flows through the dither, forever (paused by reduced motion). */
+.effort-flow {
+  background-image: radial-gradient(
+    circle at center,
+    var(--on-solid) 0 calc(var(--effort-grain) / 4),
+    transparent calc(var(--effort-grain) / 4 + 0.5px)
+  );
+  background-size: var(--effort-grain) var(--effort-grain);
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 30%,
+    black 45%,
+    black 50%,
+    transparent 70%,
+    transparent 100%
+  );
+  mask-size: 250% 100%;
+  mask-repeat: no-repeat;
+  opacity: 0.7;
+  animation:
+    effort-flow 2.4s linear infinite,
+    effort-crawl 1.2s steps(2) infinite;
+}
+
+/* Max reached: one quick wash of light across the bar. */
+.effort-burst {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--on-solid) 70%, transparent),
+    transparent
+  );
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  animation: effort-burst 720ms var(--ease-out) 1 both;
+}
+
+/* Step dots */
+.effort-step {
+  left: calc(var(--effort-edge) + (100% - var(--effort-h)) * var(--effort-step));
+  width: var(--effort-dot-size);
+  height: var(--effort-dot-size);
+  translate: -50% -50%;
+  background: var(--fg-faint);
+  opacity: 0.55;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+.effort-step[data-on] {
+  background: var(--effort-step-on);
+  opacity: 0.85;
+}
+
+/* Thumb */
+.effort-thumb {
+  left: calc(var(--effort-edge) + (100% - var(--effort-h)) * var(--effort-ratio));
+  width: var(--effort-thumb);
+  height: var(--effort-thumb);
+  translate: -50% -50%;
+  background: var(--effort-thumb-bg);
+  box-shadow: var(--effort-thumb-shadow);
+  transition:
+    left var(--duration-slow) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-slow) var(--ease-out);
+}
+
+.effort-track:hover .effort-thumb {
+  scale: 1.06;
+}
+
+.effort-thumb[data-dragging] {
+  scale: 0.94;
+}
+
+.effort-thumb:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.effort-slider[data-level='max'] .effort-thumb {
+  box-shadow:
+    var(--effort-thumb-shadow),
+    0 0 0 3px color-mix(in oklab, var(--ai) 30%, transparent),
+    0 0 14px 2px color-mix(in oklab, var(--ai) 60%, transparent);
+  animation: effort-glow 2.4s var(--ease-in-out) infinite;
+}
+
+/* Level names under the step positions; the ends hug the track edges. */
+.effort-marks {
+  height: 16px;
+}
+
+.effort-mark {
+  left: calc(var(--effort-edge) + (100% - var(--effort-h)) * var(--effort-step));
+  translate: -50% 0;
+  color: var(--fg-muted);
+  transition: color var(--duration-base) var(--ease-out);
+}
+
+.effort-mark:first-child {
+  left: 0;
+  translate: none;
+}
+
+.effort-mark:last-child {
+  left: auto;
+  right: 0;
+  translate: none;
+}
+
+.effort-mark[data-current] {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.effort-slider[data-level='max'] .effort-mark[data-current] {
+  color: var(--ai);
+  font-weight: 600;
+}
+
+.effort-slider[data-reduced] *,
+.effort-slider[data-reduced] *::before {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+}
+
+@keyframes effort-flow {
+  from {
+    mask-position: 120% 0;
+  }
+  to {
+    mask-position: -20% 0;
+  }
+}
+
+@keyframes effort-crawl {
+  to {
+    background-position: var(--effort-grain) 0;
+  }
+}
+
+@keyframes effort-burst {
+  0% {
+    opacity: 1;
+    background-position: -40% 0;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: 140% 0;
+  }
+}
+
+@keyframes effort-glow {
+  50% {
+    box-shadow:
+      var(--effort-thumb-shadow),
+      0 0 0 4px color-mix(in oklab, var(--ai) 22%, transparent),
+      0 0 20px 4px color-mix(in oklab, var(--ai) 45%, transparent);
+  }
+}

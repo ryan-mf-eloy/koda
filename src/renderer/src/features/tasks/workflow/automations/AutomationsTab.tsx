@@ -1,3 +1,4 @@
+import { Minus } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router';
@@ -22,7 +23,8 @@ export function AutomationsTab() {
       {
         value: NOTHING,
         label: t('workflow.automations.nothing'),
-        icon: <span aria-hidden className="size-3.5" />,
+        // A neutral mark, so "Do nothing" lines up with the states and doesn't look indented.
+        icon: <Minus strokeWidth={1.75} aria-hidden className="size-3.5 text-fg-muted" />,
       },
       ...orderedStates(states).map((state) => ({
         value: state.id,

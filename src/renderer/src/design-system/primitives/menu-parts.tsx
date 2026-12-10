@@ -74,16 +74,22 @@ export interface MenuCheckboxItemProps {
   children: ReactNode;
   checked: boolean;
   onCheckedChange?: (checked: boolean) => void;
+  /** Leading icon or glyph, in the same slot as `MenuItem`'s. */
+  icon?: ReactNode;
   kbd?: string[];
   disabled?: boolean;
   className?: string;
 }
 
-/** Toggle item with a check mark. Keeps the menu open on select. */
+/**
+ * Toggle item. Content starts at the menu's left edge (aligned with `MenuLabel`); the check mark
+ * sits at the end of the row. Keeps the menu open on select.
+ */
 export function MenuCheckboxItem({
   children,
   checked,
   onCheckedChange,
+  icon,
   kbd,
   disabled,
   className,
@@ -97,14 +103,23 @@ export function MenuCheckboxItem({
       disabled={disabled}
       className={cn(itemBase, className)}
     >
-      <span className={iconSlot}>
-        <P.ItemIndicator>
-          <Check strokeWidth={2} className="size-3.5 text-fg" />
-        </P.ItemIndicator>
-      </span>
+      {icon ? <span className={iconSlot}>{icon}</span> : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {kbd ? <Kbd keys={kbd} bare className="ml-4" /> : null}
+      {kbd ? <Kbd keys={kbd} bare className="ml-4 text-fg-muted" /> : null}
+      <SelectedMark />
     </P.CheckboxItem>
+  );
+}
+
+/** The trailing check of checkbox and radio items; its slot is always kept so rows line up. */
+function SelectedMark({ className }: { className?: string }) {
+  const P = useParts();
+  return (
+    <span className={cn('ml-2 flex size-4 shrink-0 items-center justify-center', className)}>
+      <P.ItemIndicator className="flex items-center">
+        <Check strokeWidth={2} className="size-3.5 text-fg-secondary" />
+      </P.ItemIndicator>
+    </span>
   );
 }
 
@@ -129,15 +144,21 @@ export interface MenuRadioItemProps {
   children: ReactNode;
   /** Second line in muted text. */
   description?: ReactNode;
+  /** Leading icon or glyph, in the same slot as `MenuItem`'s. */
+  icon?: ReactNode;
   disabled?: boolean;
   className?: string;
 }
 
-/** One option of a `MenuRadioGroup`. */
+/**
+ * One option of a `MenuRadioGroup`. Content starts at the menu's left edge (aligned with
+ * `MenuLabel`); the selected option shows a check at the end of the row.
+ */
 export function MenuRadioItem({
   value,
   children,
   description,
+  icon,
   disabled,
   className,
 }: MenuRadioItemProps) {
@@ -148,15 +169,12 @@ export function MenuRadioItem({
       disabled={disabled}
       className={cn(itemBase, description && 'items-start py-1.5', className)}
     >
-      <span className={cn(iconSlot, description && 'h-5')}>
-        <P.ItemIndicator>
-          <Check strokeWidth={2} className="size-3.5 text-fg" />
-        </P.ItemIndicator>
-      </span>
+      {icon ? <span className={cn(iconSlot, description && 'h-5')}>{icon}</span> : null}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">{children}</span>
         {description ? <span className="text-xs text-fg-muted">{description}</span> : null}
       </span>
+      <SelectedMark className={cn(description && 'h-5')} />
     </P.RadioItem>
   );
 }

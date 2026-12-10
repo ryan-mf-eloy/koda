@@ -5,7 +5,9 @@ import type { AutoCompactSetting } from '@/domain';
 import { COMPACT_KEEPS, formatTokenCount } from '../../lib/context-usage';
 import { useChatStore } from '../../store/chat-store';
 import { useChat } from '../chat-context';
+import { cn } from '@/shared/lib/cn';
 import { ClearConversationDialog } from './ClearConversationDialog';
+import { ContextModelLine } from './ContextModelLine';
 import { ContextUsagePanel } from './ContextUsagePanel';
 import { useConversationContext } from './use-conversation-context';
 
@@ -49,19 +51,22 @@ export function ConversationContextPanel({
 
   return (
     <>
-      <ContextUsagePanel
-        usage={usage}
-        heading={heading}
-        variant={variant}
-        className={className}
-        {...(variant === 'full'
-          ? {
-              onAutoCompactChange: (value: AutoCompactSetting) => setAutoCompact(id, value),
-              onCompact: compact,
-              onClear: onRequestClear ?? (() => setConfirmClear(true)),
-            }
-          : {})}
-      />
+      <div className={cn('flex flex-col gap-3', className)}>
+        {heading === false ? <ContextModelLine /> : null}
+        <ContextUsagePanel
+          usage={usage}
+          heading={heading}
+          variant={variant}
+          {...(variant === 'full'
+            ? {
+                onAutoCompactChange: (value: AutoCompactSetting) => setAutoCompact(id, value),
+                onCompact: compact,
+                onClear: onRequestClear ?? (() => setConfirmClear(true)),
+              }
+            : {})}
+        />
+        {heading === false ? null : <ContextModelLine className="border-t border-line pt-3" />}
+      </div>
       {onRequestClear ? null : (
         <ClearConversationDialog open={confirmClear} onOpenChange={setConfirmClear} />
       )}
