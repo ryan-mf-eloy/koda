@@ -8,10 +8,11 @@ tasks, schedule automations, review their code and watch what they cost — all 
 
 ## Screenshots
 
-|                                                               |                                                          |
-| ------------------------------------------------------------- | -------------------------------------------------------- |
-| ![Channel chat](docs/screenshots/chat-channel-dark.png)       | ![Rich chat blocks](docs/screenshots/chat-rich-dark.png) |
-| ![Tasks board, light theme](docs/screenshots/tasks-light.png) | ![Pull request](docs/screenshots/code-pull-dark.png)     |
+|                                                                                     |                                                                                            |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| ![Channel chat](docs/screenshots/chat-channel-dark.png)                             | ![Rich chat blocks](docs/screenshots/chat-rich-dark.png)                                   |
+| ![Tasks board, light theme](docs/screenshots/tasks-light.png)                       | ![Pull request](docs/screenshots/code-pull-dark.png)                                       |
+| ![New agent: model and reasoning effort](docs/screenshots/agent-new-brain-dark.png) | ![Automation with agent and skill mentions](docs/screenshots/automation-mentions-dark.png) |
 
 More in [`docs/screenshots/`](docs/screenshots).
 

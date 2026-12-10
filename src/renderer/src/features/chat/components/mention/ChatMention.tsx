@@ -1,11 +1,11 @@
 import { AgentMention, type AvatarAgent } from '@/design-system/mascots';
 
 /**
- * Mascot size of a mention in chat. The composer draws its mascot inside the width of the `@`
+ * Mascot size of a mention in chat. The composer draws its mascot over the `@`
  * (the text must stay character-for-character the textarea's), so chat mentions everywhere use
- * this compact size, a 2px gap and the regular weight: the composer and the transcript match.
+ * this size, a 2px gap and the regular weight: the composer and the transcript match.
  */
-export const MENTION_AVATAR_PX = 12;
+export const MENTION_AVATAR_PX = 14;
 
 export interface ChatMentionProps {
   agent: AvatarAgent;

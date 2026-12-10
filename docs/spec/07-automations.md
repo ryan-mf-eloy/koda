@@ -26,12 +26,12 @@ Two columns.
    - Webhook: generated URL with copy, secret reveal.
 2. **Who** — agent picker (cards with avatar).
 3. **What** — instructions with tokens. Plain-text syntax: `@Nova` mentions an agent (by name),
-   `@skill:release-notes` asks the agent to load a skill (by slug), `{{date}}` is a variable
+   `@/release-notes` asks the agent to load a skill (by slug), `{{date}}` is a variable
    (parsing in `lib/prompt-tokens.ts`). Typing `@` opens a list with two groups — **Agents**
    (avatar, name, role) and **Skills** (icon, slug, title; the library skills the chosen agent has
-   on plus its own) — filtered as you type; after `@skill:` only skills. ↑/↓ move, Enter or Tab
+   on plus its own) — filtered as you type; after `@/` only skills (the older `@skill:slug` form still parses and is rewritten on load). ↑/↓ move, Enter or Tab
    insert, Esc closes (the dialog stays open). Under the text three quiet buttons: **Insert
-   variable** (menu), **Mention agent** and **Add skill** (insert `@` / `@skill:` and open the
+   variable** (menu), **Mention agent** and **Add skill** (insert `@` / `@/` and open the
    list). Tokens are drawn in place: a mention shows the agent's tiny mascot over the `@` and the
    name in the link colour, a skill its icon, a variable a quiet chip. The field stays a native
    textarea (caret, selection, undo, label) with the highlight drawn behind its transparent text.
