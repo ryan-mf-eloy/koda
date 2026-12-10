@@ -14,7 +14,7 @@ with several agents, and a coding session. Owner: `features/chat`.
 - **Composer**: docked at the bottom of the column, floating above the transcript with a soft fade
   mask behind it.
 - **Right panel**: the agent's Home (see 05) for a dm; members + shared files for a channel; changed
-  files for a session.
+  files then a folded "Context" summary for a session.
 
 ## Messages
 
@@ -120,13 +120,48 @@ A `rounded-2xl bg-surface border` box, min 2 rows, grows to 10. Every toolbar co
 - **Bottom row, left**: `+`, permission mode menu (Ask first · Auto-edit · Full access · Plan only;
   the default shows only its icon, other modes show their name, full access is amber).
 - **Bottom row, right**: model picker (`ModelIcon` in the trigger and rows, grouped by provider, search, tier label) with effort
-  (Low/Medium/High/Max), context ring (percentage tooltip, amber ≥ 80%), voice button (click →
+  (Low/Medium/High/Max), context control (small ring + "58%", opens the context panel; see below), voice button (click →
   recording state with live waveform and timer, click again to stop), Send (primary circular
   button; becomes **Stop** square while the agent is working).
 - Enter sends, Shift+Enter newline (or per the `sendWith` preference). While the agent works,
   Enter queues the message: queued messages show as small cards above the composer with remove.
 - Sending in this phase: append the user message, show the agent thinking, then stream a canned
   reply.
+
+## Context usage
+
+What fills the lead agent's context window in this conversation. Data: `services.chat.contextUsage(id)`
+→ `ContextUsage` (`domain/context.ts`: `limitTokens`, `autoCompactAt` `'auto' | 'off' | 0–1`,
+`bufferTokens`, `categories[{ id, tokens, count?, items?[{ name, tokens, brand? }] }]`, `deferred?`).
+Categories: messages, files and attachments, tool definitions, integration tools, integration
+instructions, skills, knowledge, memory, sub-agents, system prompt. The chat keeps it live (new
+messages add tokens, the model picker sets the limit, compaction and clear shrink messages).
+Pure helpers live in `features/chat/lib/context-usage.ts` (largest-remainder percentages that sum to
+100.0, bar widths with a minimum visible share, thresholds, `formatTokenCount` → `224.2K`).
+
+`ContextUsagePanel` (exported from `@/features/chat`, read-only unless callbacks are passed):
+
+- **Header**: "Context", then the share used (`text-xl`, `tabular`) + "used", and `used / limit` in
+  mono on the right.
+- **Bar**: one 8px rounded bar, a solid segment per category (largest first, 2px gaps, colours from
+  the chart series), free space as the empty track, the auto-compact reserve hatched at the end.
+  Hovering a segment shows "name · tokens · share" and highlights its row; hovering a row dims the
+  other segments. The bar is `role="img"` with the full breakdown as its name; the list is the data.
+- **Notice** (one line, only state that changes colour together with the header figure): ≥ 80%
+  amber "30K left before older messages are summarised", ≥ 95% red "Almost full…", or "will be
+  summarised before the next reply" once past the compaction point.
+- **Breakdown**: rows of dot, name, tokens, share in three aligned columns (mono, tabular). Rows
+  with parts expand to the five heaviest (brand logos for integrations) + "N more · tokens". Then,
+  after a gap, muted rows for the auto-compact reserve and free space; then "Loaded on demand, not
+  counted" definitions with "—" as share.
+- **Controls** (after a hairline): "Auto-compact at" select (Auto · 955K, 50%, 75%, 90%, Off) with a
+  one-line hint; quiet "Compact now" (keeps ~8% of message tokens as a summary, toast with tokens
+  freed) and "Clear conversation" (confirm dialog).
+- Composer: the control opens it in a 340px popover (scrolls when taller than the space). Session
+  right panel: `variant="summary"` (four categories + "Show more", no on-demand rows, no controls).
+
+Mocks: `dm-nova` comfortable (58%, auto), `s-eu-promo` near its 90% compaction point (87%),
+`s-checks` almost full with auto-compact off (96%); other conversations derive from the lead's usage.
 
 ## Empty conversation
 

@@ -166,3 +166,20 @@ describe('tokenize', () => {
     expect(tokenize(text).join('')).toBe(text);
   });
 });
+
+describe('context adjustments', () => {
+  beforeEach(() => {
+    resetChatStore();
+    useChatStore.getState().seed('c', [seedMessage], composer);
+  });
+
+  it('records the setting, compactions and clears', () => {
+    const store = useChatStore.getState();
+    expect(chat().context).toEqual({ baseCount: 1 });
+    store.setAutoCompact('c', 0.75);
+    store.compactContext('c', 9_000);
+    expect(chat().context).toEqual({ autoCompactAt: 0.75, messageTokens: 9_000, baseCount: 1 });
+    store.clear('c');
+    expect(chat().context).toEqual({ autoCompactAt: 0.75, messageTokens: 0, baseCount: 0 });
+  });
+});
