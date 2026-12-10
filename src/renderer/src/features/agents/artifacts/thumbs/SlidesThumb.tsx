@@ -10,17 +10,17 @@ export function SlidesThumb({ slide }: SlidesThumbProps) {
   return (
     <div
       data-theme="light"
-      className="absolute flex aspect-video flex-col justify-center gap-5 overflow-hidden rounded-md bg-raised px-12 shadow-lg"
-      style={{ left: 56, top: 92, width: 528 }}
+      className="absolute flex aspect-video flex-col justify-center gap-4 overflow-hidden rounded-md bg-raised px-10 shadow-lg"
+      style={{ left: 40, top: 70, width: 432 }}
     >
       <span
-        className="h-1.5 w-14 rounded-full"
+        className="h-1.5 w-12 rounded-full"
         style={{ background: hueColor(artifactTypeHues.slides, { l: 0.66, c: 0.16 }) }}
       />
-      <span className="line-clamp-2 text-4xl leading-tight font-semibold tracking-tight text-fg">
+      <span className="line-clamp-2 text-2xl leading-tight font-semibold tracking-tight text-fg">
         {slide?.title}
       </span>
-      <span className="flex flex-col gap-1.5 text-lg text-fg-secondary">
+      <span className="flex flex-col gap-1.5 text-base text-fg-secondary">
         {slide?.bullets.slice(0, 3).map((bullet) => (
           <span key={bullet} className="truncate">
             {bullet}

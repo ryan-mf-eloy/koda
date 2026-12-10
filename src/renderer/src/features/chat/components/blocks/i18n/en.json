@@ -209,6 +209,7 @@
     "showLess": "Show fewer"
   },
   "cards": {
+    "label": "Cards",
     "count_one": "{{count}} item",
     "count_other": "{{count}} items",
     "previous": "Scroll back",

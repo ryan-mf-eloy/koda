@@ -11,6 +11,7 @@ import {
 } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import { artifactSorts, type ArtifactSort } from '../lib/artifacts';
+import { NewArtifactMenu, type CreatableType } from './NewArtifactMenu';
 
 export type ArtifactView = 'grid' | 'list';
 
@@ -30,6 +31,9 @@ export interface ArtifactsToolbarProps {
   visibleCount: number;
   onSelectAll: (all: boolean) => void;
   onDeleteSelected: () => void;
+  /** Shows "New" to ask the agent for a file of a type. */
+  agentName?: string;
+  onCreate?: (type: CreatableType) => void;
 }
 
 /** Search, type filter, sort and view; turns into the bulk bar while items are selected. */
@@ -83,7 +87,7 @@ export function ArtifactsToolbar(props: ArtifactsToolbarProps) {
         placeholder={t('artifacts.search')}
         aria-label={t('artifacts.search')}
         clearLabel={t('common:actions.clear')}
-        containerClassName="w-full sm:w-56"
+        containerClassName="w-full sm:w-48"
       />
       <Select<ArtifactType | 'all'>
         size="sm"
@@ -94,7 +98,7 @@ export function ArtifactsToolbar(props: ArtifactsToolbarProps) {
           { value: 'all', label: t('artifacts.allTypes') },
           ...props.types.map((type) => ({ value: type, label: t(`artifacts.types.${type}`) })),
         ]}
-        className="w-36"
+        className="w-32"
       />
       <Select<ArtifactSort>
         size="sm"
@@ -102,7 +106,7 @@ export function ArtifactsToolbar(props: ArtifactsToolbarProps) {
         value={props.sort}
         onValueChange={props.onSortChange}
         options={artifactSorts.map((sort) => ({ value: sort, label: t(`artifacts.sort.${sort}`) }))}
-        className="w-48"
+        className="w-44"
       />
       <span className="flex-1" />
       <SegmentedControl<ArtifactView>
@@ -129,6 +133,9 @@ export function ArtifactsToolbar(props: ArtifactsToolbarProps) {
           },
         ]}
       />
+      {props.onCreate && props.agentName ? (
+        <NewArtifactMenu agentName={props.agentName} onCreate={props.onCreate} />
+      ) : null}
     </div>
   );
 }

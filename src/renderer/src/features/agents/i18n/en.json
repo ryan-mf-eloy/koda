@@ -583,6 +583,35 @@
         "document": "Word",
         "slides": "PowerPoint"
       }
+    },
+    "downloadFor": "Download {{name}}",
+    "age": {
+      "now": "just now",
+      "minutes_one": "{{count}} min ago",
+      "minutes_other": "{{count}} min ago",
+      "hours_one": "{{count}}h ago",
+      "hours_other": "{{count}}h ago",
+      "days_one": "{{count}}d ago",
+      "days_other": "{{count}}d ago"
+    },
+    "create": {
+      "button": "New",
+      "label": "Ask {{name}} to make",
+      "kinds": {
+        "document": "Document",
+        "slides": "Slides",
+        "sheet": "Spreadsheet",
+        "chart": "Chart",
+        "image": "Image"
+      },
+      "asked": {
+        "document": "Asked {{name}} for a new document",
+        "slides": "Asked {{name}} for a new deck",
+        "sheet": "Asked {{name}} for a new spreadsheet",
+        "chart": "Asked {{name}} for a new chart",
+        "image": "Asked {{name}} for a new image"
+      },
+      "askedHint": "It shows up here when it is ready."
     }
   },
   "permissions": {

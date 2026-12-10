@@ -54,7 +54,11 @@ export function HomeFilesTab({ agent }: HomeFilesTabProps) {
                   onClick={() => setOpenId(artifact.id)}
                   className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <ArtifactThumbnail artifact={artifact} className="h-8 w-10 shrink-0 rounded-md" />
+                  <ArtifactThumbnail
+                    artifact={artifact}
+                    size="row"
+                    className="h-8 w-11 shrink-0 rounded-md"
+                  />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm">{artifact.title}</span>
                     <span className="truncate text-xs text-fg-muted tabular">

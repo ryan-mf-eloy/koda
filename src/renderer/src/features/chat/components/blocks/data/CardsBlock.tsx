@@ -14,7 +14,7 @@ export interface CardsBlockProps {
 /** A set of cards: a wrapping grid, or a carousel that scrolls sideways with snap. */
 export function CardsBlock({ block }: CardsBlockProps) {
   const { t } = useBlocksT();
-  const track = useRef<HTMLUListElement>(null);
+  const track = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const carousel = block.layout === 'carousel';
   const columns = block.cards.length % 3 === 0 || block.cards.length > 4 ? 3 : 2;
@@ -60,20 +60,33 @@ export function CardsBlock({ block }: CardsBlockProps) {
           ) : null}
         </div>
       ) : null}
-      <ul
-        ref={track}
-        className={cn(
-          carousel
-            ? '-mx-1 flex snap-x snap-mandatory scroll-px-1 [scrollbar-width:none] gap-3 overflow-x-auto px-1 pb-1'
-            : cn('grid gap-3', columns === 3 ? 'grid-cols-3' : 'grid-cols-2'),
-        )}
-      >
-        {block.cards.map((card) => (
-          <li key={card.id} className={cn('flex', carousel && 'w-56 shrink-0 snap-start')}>
-            <CardTile card={card} />
-          </li>
-        ))}
-      </ul>
+      {carousel ? (
+        // Keyboard users scroll the strip itself, so the scroller must take focus.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        <div
+          ref={track}
+          role="region"
+          aria-label={block.title ?? t('cards.label')}
+          tabIndex={0}
+          className="-mx-1 snap-x snap-mandatory scroll-px-1 [scrollbar-width:none] overflow-x-auto rounded-md px-1 pb-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ul className="flex gap-3">
+            {block.cards.map((card) => (
+              <li key={card.id} className="flex w-56 shrink-0 snap-start">
+                <CardTile card={card} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <ul className={cn('grid gap-3', columns === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+          {block.cards.map((card) => (
+            <li key={card.id} className="flex">
+              <CardTile card={card} />
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

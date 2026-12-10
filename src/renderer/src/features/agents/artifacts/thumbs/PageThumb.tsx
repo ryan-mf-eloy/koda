@@ -12,7 +12,7 @@ export function PageThumb({ url, blocks }: PageThumbProps) {
     <div
       data-theme="light"
       className="absolute flex flex-col overflow-hidden rounded-lg bg-raised shadow-md"
-      style={{ left: 56, top: 52, width: 528, height: 480 }}
+      style={{ left: 44, top: 40, width: 424, height: 384 }}
     >
       <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line bg-inset px-4">
         <span className="flex gap-1.5">
@@ -24,7 +24,7 @@ export function PageThumb({ url, blocks }: PageThumbProps) {
           {url.replace(/^https?:\/\//, '')}
         </span>
       </div>
-      <div className="flex flex-col items-center px-12 pt-14 text-center">
+      <div className="flex flex-col items-center px-10 pt-10 text-center">
         <DocBlocks blocks={blocks} className="items-center [&_ol]:text-left" />
       </div>
     </div>

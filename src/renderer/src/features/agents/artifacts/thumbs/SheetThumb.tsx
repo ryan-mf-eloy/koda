@@ -20,7 +20,7 @@ export function SheetThumb({ sheet }: SheetThumbProps) {
     <div
       data-theme="light"
       className="absolute overflow-hidden rounded-tl-lg bg-raised text-sm shadow-md"
-      style={{ left: 56, top: 52, width: 640, height: 480 }}
+      style={{ left: 44, top: 40, width: 512, height: 384 }}
     >
       <div className="flex h-7 border-b border-line bg-inset text-xs text-fg-muted">
         <span className="w-10 shrink-0 border-r border-line" />
@@ -28,7 +28,7 @@ export function SheetThumb({ sheet }: SheetThumbProps) {
           <span
             key={col}
             className="flex shrink-0 items-center justify-center border-r border-line"
-            style={{ width: col === 0 ? 168 : 112 }}
+            style={{ width: col === 0 ? 140 : 96 }}
           >
             {columnName(col)}
           </span>
@@ -49,7 +49,7 @@ export function SheetThumb({ sheet }: SheetThumbProps) {
                   row === 0 ? 'bg-success-soft font-medium text-fg' : 'text-fg-secondary',
                   typeof value === 'number' && 'justify-end tabular',
                 )}
-                style={{ width: col === 0 ? 168 : 112 }}
+                style={{ width: col === 0 ? 140 : 96 }}
               >
                 {formatCell(
                   value,

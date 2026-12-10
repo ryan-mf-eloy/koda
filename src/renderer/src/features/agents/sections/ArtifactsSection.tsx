@@ -102,6 +102,14 @@ export function ArtifactsSection() {
             visibleCount={visible.length}
             onSelectAll={(all) => setSelected(all ? visible.map((item) => item.id) : [])}
             onDeleteSelected={() => remove.request(chosen)}
+            agentName={draft.name}
+            onCreate={(kind) =>
+              toast({
+                tone: 'success',
+                title: t(`artifacts.create.asked.${kind}`, { name: draft.name }),
+                description: t('artifacts.create.askedHint'),
+              })
+            }
           />
           {visible.length === 0 ? (
             <p className="py-10 text-center text-sm text-fg-muted">{t('artifacts.noMatch')}</p>
@@ -110,7 +118,7 @@ export function ArtifactsSection() {
               aria-label={t('sections.artifacts')}
               className={cn(
                 view === 'grid'
-                  ? 'grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-4 gap-y-5'
+                  ? 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-5 gap-y-7'
                   : 'divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface',
               )}
             >

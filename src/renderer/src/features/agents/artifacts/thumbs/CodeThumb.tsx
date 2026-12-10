@@ -12,7 +12,7 @@ export function CodeThumb({ name, code }: CodeThumbProps) {
   return (
     <div
       className="absolute flex flex-col overflow-hidden rounded-tl-xl bg-canvas shadow-md"
-      style={{ left: 56, top: 52, width: 640, height: 480 }}
+      style={{ left: 44, top: 40, width: 512, height: 384 }}
     >
       <div className="flex h-10 shrink-0 items-end border-b border-line px-3">
         <span className="rounded-t-md border-x border-t border-line bg-surface px-3 py-1.5 text-sm text-fg-secondary">

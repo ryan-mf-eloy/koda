@@ -1,0 +1,22 @@
+import { useTranslation } from 'react-i18next';
+import type { Artifact } from '@/domain';
+import { formatBytes } from '@/shared/lib/format';
+import { formatArtifactDate } from '../lib/artifacts';
+import { artifactAge } from './thumbnail';
+import { useFormatLabel } from './use-format-label';
+
+/** "Word · 180 KB · 2h ago": format, size and age on one meta line. */
+export function useArtifactMeta(): (artifact: Artifact, now?: Date) => string {
+  const { t, i18n } = useTranslation('agents');
+  const format = useFormatLabel();
+  return (artifact, now = new Date()) => {
+    const age = artifactAge(artifact.updatedAt, now);
+    const when =
+      age.unit === 'date'
+        ? formatArtifactDate(artifact.updatedAt, now, i18n.language)
+        : age.unit === 'now'
+          ? t('artifacts.age.now')
+          : t(`artifacts.age.${age.unit}`, { count: age.count });
+    return [format(artifact), formatBytes(artifact.sizeBytes), when].join(' · ');
+  };
+}

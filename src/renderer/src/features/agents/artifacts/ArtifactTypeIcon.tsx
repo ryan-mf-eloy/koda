@@ -38,13 +38,21 @@ const formatBrands: Partial<Record<`${Artifact['source']}:${ArtifactType}`, Inte
 export interface ArtifactTypeIconProps {
   artifact: Pick<Artifact, 'type' | 'source'>;
   size?: number;
+  /** Draw product logos in their own colours. */
+  color?: boolean;
   className?: string;
 }
 
 /** The file's format mark: the product logo for Google and Microsoft files, else a type glyph. */
-export function ArtifactTypeIcon({ artifact, size = 14, className }: ArtifactTypeIconProps) {
+export function ArtifactTypeIcon({
+  artifact,
+  size = 14,
+  color = false,
+  className,
+}: ArtifactTypeIconProps) {
   const brand = formatBrands[`${artifact.source}:${artifact.type}`];
-  if (brand) return <BrandIcon brand={brand} size={size} label={null} className={className} />;
+  if (brand)
+    return <BrandIcon brand={brand} size={size} label={null} color={color} className={className} />;
   const Icon = artifactTypeIcons[artifact.type];
   return (
     <Icon

@@ -8,8 +8,8 @@ export interface MarkdownThumbProps {
 export function MarkdownThumb({ markdown }: MarkdownThumbProps) {
   return (
     <div
-      className="absolute overflow-hidden rounded-md bg-surface px-11 py-9 shadow-md"
-      style={{ left: 96, top: 52, width: 448, height: 560 }}
+      className="absolute overflow-hidden rounded-md bg-surface px-9 py-7 shadow-md"
+      style={{ left: 72, top: 40, width: 368, height: 440 }}
     >
       <Markdown className="text-base [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-lg">
         {markdown}

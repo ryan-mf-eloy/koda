@@ -583,6 +583,35 @@
         "document": "Word",
         "slides": "PowerPoint"
       }
+    },
+    "downloadFor": "Baixar {{name}}",
+    "age": {
+      "now": "agora",
+      "minutes_one": "há {{count}} min",
+      "minutes_other": "há {{count}} min",
+      "hours_one": "há {{count}} h",
+      "hours_other": "há {{count}} h",
+      "days_one": "há {{count}} dia",
+      "days_other": "há {{count}} dias"
+    },
+    "create": {
+      "button": "Novo",
+      "label": "Pedir a {{name}}",
+      "kinds": {
+        "document": "Documento",
+        "slides": "Apresentação",
+        "sheet": "Planilha",
+        "chart": "Gráfico",
+        "image": "Imagem"
+      },
+      "asked": {
+        "document": "Pedido enviado: {{name}} vai criar um documento",
+        "slides": "Pedido enviado: {{name}} vai criar uma apresentação",
+        "sheet": "Pedido enviado: {{name}} vai criar uma planilha",
+        "chart": "Pedido enviado: {{name}} vai criar um gráfico",
+        "image": "Pedido enviado: {{name}} vai criar uma imagem"
+      },
+      "askedHint": "Aparece aqui quando estiver pronto."
     }
   },
   "permissions": {
