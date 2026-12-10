@@ -33,7 +33,7 @@ export function TasksToolbar({ tasks, agents }: TasksToolbarProps) {
 
   return (
     <>
-      <PageToolbar className="gap-1.5 px-4">
+      <PageToolbar className="[scrollbar-width:none] gap-1.5 overflow-x-auto px-4 [&>*]:shrink-0">
         <SearchInput
           value={view.query}
           onValueChange={view.setQuery}

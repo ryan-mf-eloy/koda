@@ -47,7 +47,7 @@ export function TerminalPage() {
     <CodeFrame repoId={repoId} tab="terminal">
       <div
         className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-3"
-        role="tablist"
+        role="group"
         aria-label={t('terminal.sessions')}
       >
         {sessions.map((session) => (
@@ -62,8 +62,7 @@ export function TerminalPage() {
           >
             <button
               type="button"
-              role="tab"
-              aria-selected={session.id === active?.id}
+              aria-pressed={session.id === active?.id}
               onClick={() => setActiveId(session.id)}
               className="flex items-center gap-1.5"
             >

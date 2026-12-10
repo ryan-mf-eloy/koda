@@ -1,6 +1,7 @@
 import { Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Model } from '@/domain';
+import { cn } from '@/shared/lib/cn';
 import { DataTable, Switch, Tooltip, type DataTableColumn } from '@/design-system/primitives';
 import { formatContext } from '../lib/models';
 import { useProviders, type DefaultRole } from '../store';
@@ -21,7 +22,8 @@ const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 
 /**
  * Switch, name, slug, tier, context, price and capabilities for a list of models.
- * `compact` (inside a provider) drops provider and context and folds capabilities under the name.
+ * `compact` (inside a provider, often narrow) drops provider and context and folds tier and
+ * capabilities into the name cell, so the table fits without scrolling sideways.
  */
 export function ModelsTable({
   models,
@@ -57,7 +59,11 @@ export function ModelsTable({
       cell: (model) => {
         const defaultFor = roles.filter((role) => defaults[role] === model.id);
         return (
-          <span className="flex min-w-0 flex-col py-1.5">
+          // Compact: cap the name cell to what the card leaves after switch and price, so long
+          // names truncate instead of pushing the price off the edge.
+          <span
+            className={cn('flex min-w-0 flex-col py-1.5', compact && 'max-w-[calc(100cqw-13rem)]')}
+          >
             <span className="flex min-w-0 items-center gap-1.5">
               <button
                 type="button"
@@ -66,6 +72,12 @@ export function ModelsTable({
               >
                 {model.name}
               </button>
+              {/* The tier is the first thing to give way when the card is narrow. */}
+              {compact ? (
+                <span className="hidden shrink-0 @md:inline-flex">
+                  <TierBadge tier={model.tier} />
+                </span>
+              ) : null}
               {defaultFor.length ? (
                 <Tooltip
                   content={t('models.defaultFor', {
@@ -82,7 +94,7 @@ export function ModelsTable({
             </span>
             <span className="flex min-w-0 items-center gap-2">
               <span
-                className="max-w-56 truncate font-mono text-2xs text-fg-muted"
+                className="max-w-56 min-w-0 truncate font-mono text-2xs text-fg-muted"
                 title={model.slug}
               >
                 {model.slug}
@@ -110,11 +122,15 @@ export function ModelsTable({
             ),
           },
         ]),
-    {
-      id: 'tier',
-      header: t('models.columns.tier'),
-      cell: (model) => <TierBadge tier={model.tier} />,
-    },
+    ...(compact
+      ? []
+      : [
+          {
+            id: 'tier',
+            header: t('models.columns.tier'),
+            cell: (model: Model) => <TierBadge tier={model.tier} />,
+          },
+        ]),
     ...(compact
       ? []
       : [
@@ -129,7 +145,7 @@ export function ModelsTable({
       id: 'price',
       header: t('models.columns.price'),
       numeric: true,
-      cell: (model) => <Price model={model} />,
+      cell: (model) => <Price model={model} className="whitespace-nowrap" />,
     },
     // Inside a provider the table is narrow: capabilities ride along under the name instead.
     ...(compact

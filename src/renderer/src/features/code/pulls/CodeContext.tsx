@@ -40,7 +40,7 @@ export function CodeContext({ file, line, cacheKey }: CodeContextProps) {
             row.kind === 'del' && 'bg-diff-del',
           )}
         >
-          <span className="w-10 shrink-0 pr-2 text-right font-mono text-xs leading-5 text-fg-faint tabular select-none">
+          <span className="w-10 shrink-0 pr-2 text-right font-mono text-xs leading-5 text-fg-muted tabular select-none">
             {row.newNumber ?? row.oldNumber}
           </span>
           <span

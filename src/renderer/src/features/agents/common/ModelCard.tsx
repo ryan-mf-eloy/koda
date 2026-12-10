@@ -34,7 +34,7 @@ export function ModelCard({ model, selected, onSelect }: ModelCardProps) {
         </span>
       </span>
       <span className="truncate font-mono text-2xs text-fg-muted">{model.slug}</span>
-      <span className="flex items-center gap-3 text-xs text-fg-muted tabular">
+      <span className="flex flex-wrap items-center gap-x-3 text-xs whitespace-nowrap text-fg-muted tabular">
         <span>{t('model.contextWindow', { value: formatTokens(model.contextWindow) })}</span>
         <span>
           {local

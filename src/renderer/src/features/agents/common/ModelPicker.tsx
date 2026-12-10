@@ -63,7 +63,7 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
       <div
         role="radiogroup"
         aria-label={t('model.model')}
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-2"
       >
         {models.map((model) => (
           <ModelCard

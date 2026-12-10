@@ -30,7 +30,7 @@ export function AgentEditor({ agent }: AgentEditorProps) {
       <div className="relative flex h-full min-h-0 flex-col">
         <EditorHeader onSelectSection={select} />
         <ScrollArea className="min-h-0 flex-1">
-          <div className="mx-auto flex w-full max-w-[1040px] gap-10 px-6 pt-6 pb-28">
+          <div className="@container mx-auto flex w-full max-w-[1040px] gap-6 px-6 pt-6 pb-28 @3xl:gap-10">
             <SectionNav value={section} onChange={select} />
             <main className="max-w-[720px] min-w-0 flex-1" aria-labelledby={`section-${section}`}>
               <SectionContent section={section} onSelectSection={select} />

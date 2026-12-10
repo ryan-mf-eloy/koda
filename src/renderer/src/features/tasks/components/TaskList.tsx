@@ -41,8 +41,8 @@ export function TaskList({ tasks, agents, agentOrder, selectedId, onOpen }: Task
         <span>{t('columns.key')}</span>
         <span>{t('columns.title')}</span>
         <span className="hidden @4xl:block">{t('fields.labels')}</span>
-        <span>{t('fields.assignee')}</span>
-        <span>{t('fields.priority')}</span>
+        <span className="invisible @2xl:visible">{t('fields.assignee')}</span>
+        <span className="invisible @2xl:visible">{t('fields.priority')}</span>
         <span className="text-right">{t('columns.updated')}</span>
       </div>
       {groups.map((group) => {

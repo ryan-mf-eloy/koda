@@ -122,7 +122,11 @@ export function DiffViewer({
         onPrev={onPrev}
         onNext={onNext}
       />
-      <div ref={scrollRef} className="@container/diff min-h-0 flex-1 overflow-auto">
+      <div
+        ref={scrollRef}
+        data-diff-mode={mode}
+        className="@container/diff min-h-0 flex-1 overflow-auto"
+      >
         <Body
           file={file}
           tokens={tokens}

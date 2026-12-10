@@ -65,7 +65,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
           <InlineName value={draft.name} onChange={(name) => setField('name', name)} />
-          <span className="truncate rounded-sm bg-hover px-1.5 py-px text-xs font-medium text-fg-secondary">
+          <span className="min-w-0 truncate rounded-sm bg-hover px-1.5 py-px text-xs font-medium text-fg-secondary">
             {draft.role}
           </span>
           {paused ? (
@@ -82,8 +82,15 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
         <Button asChild size="sm" variant="secondary" icon={<MessageSquare strokeWidth={1.75} />}>
           <Link to={`/chat/dm-${original.id}`}>{t('actions.chat')}</Link>
         </Button>
-        <Button size="sm" variant="ghost" icon={<Copy strokeWidth={1.75} />} onClick={duplicate}>
-          {t('common:actions.duplicate')}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Copy strokeWidth={1.75} />}
+          onClick={duplicate}
+          aria-label={t('common:actions.duplicate')}
+        >
+          {/* Icon only when the window is narrow, so the name keeps its room. */}
+          <span className="hidden xl:inline">{t('common:actions.duplicate')}</span>
         </Button>
         <Menu
           align="end"

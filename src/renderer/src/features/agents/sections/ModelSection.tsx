@@ -55,7 +55,7 @@ export function ModelSection() {
           description={t('model.fallbackHint')}
           control={
             <Select
-              className="w-56"
+              className="w-40 xl:w-56"
               value={draft.fallbackModelId ?? NONE}
               onValueChange={(value) => set('fallbackModelId', value === NONE ? null : value)}
               options={fallbackOptions}

@@ -107,7 +107,7 @@ export function StepStart({
         {t('create.start.orTemplate')}
         <span className="h-px flex-1 bg-line" />
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(9rem,100%),1fr))] gap-2">
         {templates.status !== 'ready'
           ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-16 rounded-lg" />)
           : templates.data.map((template) => (

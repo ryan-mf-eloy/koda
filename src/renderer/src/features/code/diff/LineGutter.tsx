@@ -15,7 +15,7 @@ export function LineGutter({ number, onAddNote, className }: LineGutterProps) {
   return (
     <span
       className={cn(
-        'relative block pr-2 text-right font-mono text-xs leading-5 text-fg-faint tabular select-none',
+        'relative block pr-2 text-right font-mono text-xs leading-5 text-fg-muted tabular select-none',
         className,
       )}
     >

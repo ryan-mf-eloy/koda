@@ -23,7 +23,7 @@ export function IntegrationCard({ integration, agents }: IntegrationCardProps) {
   const open = () => (setUp ? openDrawer(integration.id) : openConnect(integration.id));
 
   return (
-    <Card interactive className="relative h-full gap-3 p-4">
+    <Card interactive className="@container relative h-full gap-3 p-4">
       <div className="flex items-start gap-3">
         <BrandTile brand={integration.brand} />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -59,14 +59,17 @@ export function IntegrationCard({ integration, agents }: IntegrationCardProps) {
             <Badge tone="success" dot>
               {t('status.connected')}
             </Badge>
+            {/* Who uses it is a nice-to-have; on a narrow card it would push Manage out. */}
             {users.length ? (
-              <AgentStack
-                agents={users}
-                size="xs"
-                max={4}
-                ringClassName="ring-surface"
-                surfaceClassName="bg-surface"
-              />
+              <span className="hidden @3xs:flex">
+                <AgentStack
+                  agents={users}
+                  size="xs"
+                  max={4}
+                  ringClassName="ring-surface"
+                  surfaceClassName="bg-surface"
+                />
+              </span>
             ) : null}
             <Button
               size="sm"

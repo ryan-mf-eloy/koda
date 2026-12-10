@@ -38,9 +38,13 @@ export function ProviderPickerGrid({ providers, onPick }: ProviderPickerGridProp
             />
             <span className={cn('font-medium', added && 'text-fg-muted')}>{provider.name}</span>
             {added ? (
-              <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 text-2xs text-success">
-                <Check strokeWidth={2} className="size-3" />
-                {t('add.added')}
+              // Just the tick in the corner: a text label collides with the glyph on narrow tiles.
+              <span
+                title={t('add.added')}
+                className="absolute top-2 right-2 flex size-4 items-center justify-center rounded-full bg-success-soft text-success"
+              >
+                <Check strokeWidth={2.5} className="size-3" aria-hidden />
+                <span className="sr-only">{t('add.added')}</span>
               </span>
             ) : null}
           </button>

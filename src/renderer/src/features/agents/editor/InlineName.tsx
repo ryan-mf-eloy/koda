@@ -40,7 +40,7 @@ export function InlineName({ value, onChange }: InlineNameProps) {
       title={t('editor.rename')}
       onClick={() => setEditing(value)}
       className={cn(
-        '-mx-2 h-8 max-w-80 truncate rounded-md px-2 text-left text-xl font-semibold tracking-tight',
+        '-mx-2 h-8 max-w-80 min-w-12 shrink-0 truncate rounded-md px-2 text-left text-xl font-semibold tracking-tight',
         'transition-colors duration-(--duration-fast) hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring',
       )}
     >

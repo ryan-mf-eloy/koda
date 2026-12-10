@@ -52,7 +52,7 @@ export function LogView({ lines, follow = false, className, label }: LogViewProp
                 index === lines.length - 1 && follow && 'animate-fade-up',
               )}
             >
-              <span className="w-10 shrink-0 pr-3 text-right text-fg-faint tabular select-none">
+              <span className="w-10 shrink-0 pr-3 text-right text-fg-muted tabular select-none">
                 {index + 1}
               </span>
               <span className={cn('whitespace-pre', tones[tone])}>{line || ' '}</span>

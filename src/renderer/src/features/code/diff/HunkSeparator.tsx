@@ -33,7 +33,7 @@ export function HunkSeparator({ header, hidden, collapsed, onToggle }: HunkSepar
       <span className="text-info/80">{range}</span>
       {context ? <span className="truncate text-fg-secondary">{context}</span> : null}
       {hidden > 0 ? (
-        <span className="ml-auto shrink-0 font-sans text-2xs text-fg-faint">
+        <span className="ml-auto shrink-0 font-sans text-2xs text-fg-muted">
           {t('diff.hiddenLines', { count: hidden })}
         </span>
       ) : null}

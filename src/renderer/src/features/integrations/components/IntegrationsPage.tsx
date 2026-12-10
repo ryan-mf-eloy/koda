@@ -57,8 +57,10 @@ export function IntegrationsPage() {
               variant="secondary"
               icon={<Plus strokeWidth={1.75} />}
               onClick={() => setMcpDialogOpen(true)}
+              aria-label={t('addMcp')}
             >
-              {t('addMcp')}
+              {/* Icon only in a narrow window so the page title keeps its room. */}
+              <span className="hidden xl:inline">{t('addMcp')}</span>
             </Button>
           </>
         }
