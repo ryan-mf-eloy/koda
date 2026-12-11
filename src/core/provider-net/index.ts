@@ -1,0 +1,129 @@
+import type { Clock, IdGenerator } from '../kernel';
+import type { SecretRedactor, SecretStore } from '../secrets';
+import { createEgress, systemResolver, type HostResolver } from './egress';
+import { createFunnel } from './funnel';
+import { createConcurrencyLimiter } from './limiter';
+import { createListing } from './listing';
+import { createLocal } from './local';
+import { createOneShot, runOneShot, type OneShotDeps } from './one-shot';
+import type {
+  EffortMapper,
+  ModelTargets,
+  ProviderNet,
+  UsageRecorder,
+  UserEndpointHosts,
+} from './ports';
+import { createProbe } from './probe';
+import { createRemote } from './remote';
+import { createSdkFactory, type TestModelFactory } from './sdk';
+import { createTransport, type ProxyConfig } from './transport';
+import { checkBaseUrl } from './url-policy';
+
+/**
+ * `core/provider-net` (M2 breakdown §3 D): the only Core code that opens sockets or imports the AI
+ * SDK. Every request goes through the funnel (allow-list, pinned DNS, same-origin redirects,
+ * timeouts, caps, the key injected at send time for its own origin only).
+ */
+
+export interface ProviderNetDeps {
+  clock: Clock;
+  ids: IdGenerator;
+  /** Resolves `secret://` refs at send time (L03 §5.4); provider-net never keeps a key. */
+  secrets: Pick<SecretStore, 'resolve'>;
+  redactor: Pick<SecretRedactor, 'redact'>;
+  /** Package F (late-bound in compose). */
+  usage: UsageRecorder;
+  /** Package A (late-bound in compose). */
+  effort: EffortMapper;
+  /** Package B (late-bound in compose). */
+  targets: ModelTargets;
+  /** Package B: hosts of stored user base URLs (the egress allow-list's user part). */
+  userHosts: UserEndpointHosts;
+  /** `HTTPS_PROXY` / `NO_PROXY` as the Core's environment gives them. */
+  proxy?: ProxyConfig | undefined;
+  /** DNS; tests inject one. Default: the system resolver. */
+  resolver?: HostResolver | undefined;
+  /** `KODA_TEST_PROVIDER_BASE`: honoured only in test builds (`__KODA_TEST_HOOKS__`). */
+  testBase?: string | undefined;
+  /** Test builds only: the `fake` brand's model (`FakeLanguageModel`, L28 §5.2). */
+  testModels?: TestModelFactory | undefined;
+}
+
+function testBaseOf(raw: string | undefined): string | undefined {
+  if (!__KODA_TEST_HOOKS__ || raw === undefined || raw === '') return undefined;
+  return checkBaseUrl(raw, { hasKey: false }).url;
+}
+
+export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
+  const testBase = testBaseOf(deps.testBase);
+  const egress = createEgress({
+    resolver: deps.resolver ?? systemResolver,
+    userHosts: deps.userHosts,
+    testBaseHost: testBase === undefined ? undefined : new URL(testBase).hostname,
+  });
+  const transport = createTransport(deps.proxy ?? {});
+  const funnel = createFunnel({ egress, transport, secrets: deps.secrets, clock: deps.clock });
+  const json = { funnel, redactor: deps.redactor, clock: deps.clock };
+  const limiter = createConcurrencyLimiter(deps.clock);
+  const languageModel = createSdkFactory({
+    funnel,
+    limiter,
+    testBase,
+    testModels: __KODA_TEST_HOOKS__ ? deps.testModels : undefined,
+  });
+  const oneShotDeps: OneShotDeps = {
+    languageModel,
+    targets: deps.targets,
+    effort: deps.effort,
+    usage: deps.usage,
+    clock: deps.clock,
+    ids: deps.ids,
+    redactor: deps.redactor,
+  };
+  const listing = createListing({ ...json, testBase });
+  const probe = createProbe({
+    ...json,
+    testBase,
+    listing,
+    oneToken: (target) =>
+      runOneShot(oneShotDeps, target, {
+        modelId: target.modelId,
+        purpose: 'connection-test',
+        prompt: 'ping',
+        maxOutputTokens: 1,
+      }),
+  });
+  const local = createLocal({ ...json, testBase, listing });
+  const remote = createRemote({ ...json, testBase });
+
+  return {
+    probe,
+    listModels: async (connection, credential) =>
+      (await listing.list(connection, credential)).models,
+    discoverLocal: local.discoverLocal,
+    pull: local.pull,
+    openRouterKey: remote.openRouterKey,
+    fetchCatalogue: remote.fetchCatalogue,
+    languageModel,
+    oneShot: createOneShot(oneShotDeps),
+    close: () => transport.close(),
+  };
+}
+
+export { checkBaseUrl, type CheckedBaseUrl } from './url-policy';
+export {
+  RETRY_LIMITS,
+  backoffDelay,
+  decideRetry,
+  isRetryable,
+  withRetry,
+  type RetryDecision,
+  type RetryOptions,
+  type RetryOutcome,
+} from './retry';
+export type { ProviderFailure } from './error-map';
+export { createConcurrencyLimiter, AIMD, type ConcurrencyLimiter, type Slot } from './limiter';
+export type { HostResolver } from './egress';
+export type { ProxyConfig } from './transport';
+export type { TestModelFactory } from './sdk';
+export type * from './ports';

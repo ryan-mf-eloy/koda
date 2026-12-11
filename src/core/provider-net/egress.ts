@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { COMPILED_EGRESS_HOSTS, LOCAL_DISCOVERY_TARGETS } from '@koda/contracts/providers/brands';
 import { KodaError } from '../kernel';
 import { METADATA_HOSTNAMES, bareHost, classifyAddress } from './ip';
+import type { UserEndpointHosts } from './ports';
 import { addressAllowed, type TargetTrust } from './url-policy';
 
 /**
@@ -21,11 +22,6 @@ export const systemResolver: HostResolver = async (host) => {
   const found = await lookup(host, { all: true, verbatim: true });
   return found.map((entry) => entry.address);
 };
-
-/** The hosts of user-configured base URLs, read at call time (package B's connection rows). */
-export interface UserEndpointHosts {
-  hosts(): readonly string[];
-}
 
 export interface EgressOptions {
   resolver: HostResolver;
