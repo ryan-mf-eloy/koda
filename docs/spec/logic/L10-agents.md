@@ -823,7 +823,7 @@ snapshot they started with.
 All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherwise (core#42).
 
 1. Creating two agents whose names differ only by case or accents fails the second with `agent.name_taken`.
-2. `agents.validate` and the renderer's `validateStep` return identical errors for a fixture table of 40 forms.
+2. `agents.validate` and the renderer's copy of the rules (the mock Core's `validateForm`) return identical errors for one literal fixture table of 40 forms (`test/fixtures/agent-validation-table.ts`, Zod-free, run by both tests). The create page's `validateStep` is a quick per-step UI subset; `agents.create` re-checks and its answer wins.
 3. A create replayed with the same `idempotencyKey` returns the same agent and inserts one row.
 4. `agents.update` with a stale `rev` returns `db.conflict` and leaves the row unchanged.
 5. Changing instructions creates version n+1; once more than 51 versions exist (version 1 plus the newest 50), writing the next one (the 52nd) prunes the oldest except version 1.

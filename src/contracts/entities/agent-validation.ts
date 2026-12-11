@@ -111,8 +111,9 @@ function validateBrain(form: CreationForm, ctx: AgentValidationContext, out: Ste
 }
 
 /**
- * §5.1 for one creation step (`review` and `all` check every step). The renderer's
- * `validateStep` and `agents.validate` both call this (AC 2).
+ * §5.1 for one creation step (`review` and `all` check every step); `agents.validate` calls this.
+ * The renderer's Zod-free copy (`mock-core/handlers/agent-validate.ts`) runs the same literal
+ * table in its test (AC 2, `test/fixtures/agent-validation-table.ts`).
  */
 export function validateForm(
   step: CreationStep | 'all',

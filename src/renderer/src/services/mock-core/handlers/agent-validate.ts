@@ -4,7 +4,8 @@ import { AGENT_NAME_MAX, nameKey } from './names';
 /**
  * L10 §5.1 form validation, as `validateForm` in `contracts/entities/agent-validation.ts` runs it
  * with no model catalogue and no integration catalogue (the M1 Core passes neither). Kept in step
- * by the contract suite, which compares `agents.validate` on both legs.
+ * by the contract suite, which compares `agents.validate` on both legs, and by its test, which runs
+ * the literal §5.1 table the Core test runs (`test/fixtures/agent-validation-table.ts`).
  */
 
 const ROLE_MAX = 40;
