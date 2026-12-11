@@ -297,6 +297,8 @@ for (const leg of LEGS) {
       if (leg.name === 'mock') {
         const mock = await loadMockCore();
         for (const path of Object.keys(mock.MOCK_IMPLEMENTED)) {
+          // M2 providers and the Secure Form have their own pass (`providers-canary.contract.ts`).
+          if (path.startsWith('providers.') || path.startsWith('secrets.')) continue;
           expect(called.has(path), `${path} not exercised`).toBe(true);
         }
       }

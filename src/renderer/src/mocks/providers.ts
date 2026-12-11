@@ -1,5 +1,33 @@
-import type { Model, ModelDefaults, Provider, ProviderCredential, UsageWindow } from '@/domain';
+import type {
+  Model,
+  ModelDefaults,
+  Provider,
+  ProviderCredential,
+  ReasoningEffort,
+  UsageWindow,
+} from '@/domain';
 import { HOUR, DAY } from './time';
+
+/** L04 §5.6 effort levels per family (the "Levels (typical)" column). */
+const CLAUDE: ReasoningEffort[] = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+const GPT: ReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+const GEMINI_3: ReasoningEffort[] = ['low', 'high'];
+const XAI: ReasoningEffort[] = ['low', 'high'];
+const DEEPSEEK: ReasoningEffort[] = ['none', 'high'];
+const MISTRAL: ReasoningEffort[] = ['low', 'medium', 'high'];
+
+/** Effort levels of the reasoning models in this fixture; others have no control (`[]`). */
+const efforts: Record<string, ReasoningEffort[]> = {
+  'claude-opus-5-5': CLAUDE,
+  'claude-sonnet-5-5': CLAUDE,
+  'gpt-6-astra': GPT,
+  'grok-4.7': XAI,
+  'gemini-3.5-pro': GEMINI_3,
+  // OpenRouter: the routed model's list.
+  'deepseek/deepseek-v4': DEEPSEEK,
+  'mistral-large-3': MISTRAL,
+  'deepseek-v4': DEEPSEEK,
+};
 
 const descriptions: Record<string, string> = {
   'claude-opus-5-5':
@@ -28,8 +56,8 @@ const m = (
   name: string,
   tier: Model['tier'],
   contextWindow: number,
-  inputPricePerMTok: number,
-  outputPricePerMTok: number,
+  inputPricePerMTok: number | null,
+  outputPricePerMTok: number | null,
   capabilities: Model['capabilities'],
   enabled = true,
 ): Model => ({
@@ -44,7 +72,7 @@ const m = (
   capabilities,
   enabled,
   description: descriptions[id],
-  efforts: capabilities.includes('reasoning') ? ['low', 'medium', 'high', 'max'] : [],
+  efforts: capabilities.includes('reasoning') ? (efforts[id] ?? []) : [],
   available: true,
   profileSource: tier === 'local' ? 'local-server' : 'catalogue',
   kind: 'chat',
@@ -141,10 +169,8 @@ const seeds: ProviderSeed[] = [
     status: 'connected',
     auth: 'api-key',
     maskedKey: 'sk-proj-…9c1e',
-    usage: [
-      { id: '5h', label: '5h', used: 0.48, resetsInSeconds: (3 * HOUR + 12) * 60 },
-      { id: 'week', label: 'Weekly', used: 0.63, resetsInSeconds: (1 * DAY + 9 * HOUR) * 60 },
-    ],
+    // API keys report no usage windows (L04 §5.11, §9 item 10).
+    usage: [],
     models: [
       m('openai', 'gpt-6-astra', 'GPT-6 Astra', 'flagship', 400_000, 4, 20, [
         'vision',
@@ -168,9 +194,7 @@ const seeds: ProviderSeed[] = [
     status: 'connected',
     auth: 'api-key',
     maskedKey: 'xai-…77ab',
-    usage: [
-      { id: 'week', label: 'Weekly', used: 0.24, resetsInSeconds: (3 * DAY + 4 * HOUR) * 60 },
-    ],
+    usage: [],
     models: [
       m('xai', 'grok-4.7', 'Grok 4.7', 'flagship', 256_000, 3, 15, [
         'vision',
@@ -240,8 +264,9 @@ const seeds: ProviderSeed[] = [
         'DeepSeek V4',
         'balanced',
         128_000,
-        0.5,
-        2,
+        // OpenRouter routes carry no catalogue price here: "Price unknown" (L04 §9.1 item 3).
+        null,
+        null,
         ['tools', 'reasoning', 'code'],
         false,
       ),
@@ -251,8 +276,8 @@ const seeds: ProviderSeed[] = [
         'Llama 4 Maverick',
         'balanced',
         1_000_000,
-        0.2,
-        0.6,
+        null,
+        null,
         ['vision', 'tools'],
         false,
       ),
@@ -265,7 +290,7 @@ const seeds: ProviderSeed[] = [
     description: 'Run open models locally. Nothing leaves your machine.',
     status: 'connected',
     auth: 'local',
-    baseUrl: 'http://localhost:11434',
+    baseUrl: 'http://127.0.0.1:11434',
     usage: [],
     models: [
       m('ollama', 'qwen3-coder:32b', 'Qwen3 Coder 32B', 'local', 128_000, 0, 0, ['tools', 'code']),

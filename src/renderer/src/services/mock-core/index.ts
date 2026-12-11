@@ -17,6 +17,10 @@ import { conversationHandlers } from './handlers/conversations';
 import { searchHandlers } from './handlers/search';
 import { settingsHandlers } from './handlers/settings';
 import { onboardingTeamHandlers } from './handlers/onboarding-team';
+import { providerConnectionHandlers } from './handlers/providers';
+import { providerModelHandlers } from './handlers/providers-models';
+import { providerTestHandlers } from './handlers/providers-test';
+import { secretHandlers } from './handlers/secrets';
 import { shortcutHandlers } from './handlers/shortcuts';
 import { vaultHandlers } from './handlers/vault';
 import { newIdentity, systemHandlers, type MockIdentity } from './handlers/system';
@@ -92,6 +96,10 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...appHandlers,
     ...onboardingTeamHandlers,
     ...conversationHandlers,
+    ...secretHandlers,
+    ...providerConnectionHandlers,
+    ...providerTestHandlers,
+    ...providerModelHandlers,
   };
   const client = createMockClient({
     handlers,
