@@ -10,6 +10,7 @@ import {
   isWithin,
   pathApi,
   projectConfig,
+  resolvedForCheck,
   stripTrailing,
 } from './folder-paths';
 import type { FolderTrust } from './ports';
@@ -104,8 +105,9 @@ export function createFolderTrust(deps: FolderTrustDeps) {
   const port: FolderTrust = {
     list,
     isTrusted(path) {
-      const target = stripTrailing(path.normalize('NFC'), api);
-      return rows().some((r) => isWithin(r.path, target, api));
+      // Resolved first: a lexical prefix test would trust `<trusted>/../x` or a link inside.
+      const target = resolvedForCheck(path.normalize('NFC'), api);
+      return target !== undefined && rows().some((r) => isWithin(r.path, target, api));
     },
   };
 

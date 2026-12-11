@@ -879,6 +879,10 @@ metadata addresses.
 - Cannot be trusted (`folder.forbidden`): filesystem root, the home directory itself, any path in
   L09's denylist, the Koda data dir, `/etc`, `/usr`, `/System`, `/Library`, `C:\Windows`,
   `C:\Program Files*`. Trusting a folder covers its descendants.
+- A path is tested against the trusted folders as it resolves on disk, never lexically: walked one
+  segment at a time, each existing prefix realpath'd before the next `..` applies, missing
+  segments appended as written; a relative path is never trusted. So `<trusted>/../x` and a link
+  inside a trusted folder that points outside it are not trusted.
 - An import clears every trust (L02 §5.10).
 
 ### 5.14 Row MAC for guardrail-critical rows

@@ -24,6 +24,30 @@ export function canonical(path: string, api: PathApi): string | undefined {
   return stripTrailing(real.normalize('NFC'), api);
 }
 
+/**
+ * `path` as it resolves on disk, for a containment test: absolute only; walked one segment at a
+ * time as the OS does, so every existing prefix is realpath'd before the next `..` applies (a link
+ * inside a trusted folder resolves to where it points, `<link>/..` to the link target's parent)
+ * and missing segments are appended as written; NFC, no trailing separator. `undefined` for a
+ * relative path.
+ */
+export function resolvedForCheck(path: string, api: PathApi): string | undefined {
+  if (!api.isAbsolute(path)) return undefined;
+  const root = api.parse(path).root;
+  let current = canonical(root, api) ?? root;
+  const separators = api === nodePath.win32 ? /[\\/]/ : /\//;
+  for (const segment of path.slice(root.length).split(separators)) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      current = api.dirname(current);
+      continue;
+    }
+    const next = api.join(current, segment);
+    current = canonical(next, api) ?? next;
+  }
+  return stripTrailing(current.normalize('NFC'), api);
+}
+
 export function stripTrailing(path: string, api: PathApi): string {
   const root = api.parse(path).root;
   let out = path;

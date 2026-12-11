@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -75,6 +75,23 @@ describe('folder trust (L03 §4.3, §5.13)', () => {
     await m.api.untrustFolder({ path: project }, P);
     expect(m.folders.isTrusted(join(project, 'src', 'index.ts'))).toBe(false);
     expect((await m.api.listFolders()).items).toEqual([]);
+  });
+
+  it('L03 AC 20: isTrusted resolves .. and links before comparing (review M1 #13)', async () => {
+    const m = start({ keyWrapper: testKeyWrapper() });
+    await m.vault.ready();
+    await m.api.trustFolder({ path: project }, P);
+    const outside = join(scratch, 'outside');
+    mkdirSync(join(outside, 'deep'), { recursive: true });
+    symlinkSync(outside, join(project, 'link'));
+    expect(m.folders.isTrusted(join(project, 'src', 'new-file.ts'))).toBe(true);
+    expect(m.folders.isTrusted(`${project}/../../.ssh`)).toBe(false);
+    expect(m.folders.isTrusted(`${project}/src/../../app-other/x`)).toBe(false);
+    expect(m.folders.isTrusted(join(project, 'link'))).toBe(false);
+    expect(m.folders.isTrusted(join(project, 'link', 'deep', 'not-yet'))).toBe(false);
+    expect(m.folders.isTrusted(`${project}/link/../outside/deep`)).toBe(false);
+    expect(m.folders.isTrusted(`${project}/missing/../link/deep`)).toBe(false);
+    expect(m.folders.isTrusted('code/app/src')).toBe(false);
   });
 
   it('L03 AC 47: with a basic_text backend, folders.trust fails vault.unavailable', async () => {
