@@ -1072,7 +1072,10 @@ ownerId: credentialId })`), the Core asks main for the native confirm (L03 §5.3
    offered only where the principal is `local-desktop` (the desktop app; the web mock reveals its
    fixture key), never on a device. A **Credentials** list (label, masked key or account, status,
    default radio, "Use when at limit" switch) shows under the key field when there is more than
-   one credential; "Add key" / "Add account".
+   one credential; "Add key" / "Add account". A `disconnected` row whose default credential is
+   `untested` (its key was tested at another address before a base-URL move, §4.1) keeps the
+   connection card with "Test connection"; only a row with no credential to test shows the
+   connect explainer.
 6. `simulateConnectionTest` → `providers.test`; `standInKey` removed; "Detected N models" and "Pull
    a model" call `providers.discoverLocal` / `providers.pullModel`.
 7. Defaults tab: `fallback` and `defaultEffort` move from `useProviders` local state to
