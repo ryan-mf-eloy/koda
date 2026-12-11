@@ -925,10 +925,12 @@ Another agent's routine, or a workspace automation, is refused `guardrail.denied
 are provenance writes: they set `author_kind = 'agent'`, `author_run_id` = the calling run,
 `origin_mode_cap` = its effective mode and `chain_depth` = its `chain_depth` + 1. A write whose new
 depth would exceed L09's chain-depth limit (`guardrails.tasks.maxChainDepth`, L09 §5.6.3) is
-refused `guardrail.denied`. A user edit does not clear agent provenance (the agent's text may still
-be in the prompt); only `routines.update { confirmAuthor: true }` from `local-desktop` does, after
-the editor has shown the full prompt and schedule: it sets `author_kind = 'user'` and clears the
-other three columns (a widening, so local-only, L01). `routine_delete` needs no provenance.
+refused `guardrail.denied`. Provenance is cleared only at `local-desktop`, where the editor shows
+the full prompt and schedule: by `routines.update { confirmAuthor: true }`, or by a user edit of the
+prompt saved there (which carries `confirmAuthor` implicitly). Either sets `author_kind = 'user'`
+and clears the other three columns. It is a widening, so local-only (`accessFor`, L01): an edit
+from a device keeps agent provenance, because the agent's text may still be in the prompt.
+`routine_delete` needs no provenance.
 
 **Runs of an agent-written routine** (`author_kind = 'agent'`): `instruction_source = agent`,
 tainted from the start, effective mode capped at `origin_mode_cap`, `chain_depth` = the routine's
@@ -1116,8 +1118,9 @@ and `authorRunId?`.
     trigger, or for another agent's routine, it returns `guardrail.denied` and writes nothing.
 34. A scheduled run of that routine has `instruction_source = 'agent'`, starts tainted, runs in at
     most `origin_mode_cap`, and its `@Agent` tokens add no `delegate` target; after `confirmAuthor`
-    from `local-desktop` the next run is `owner` and clean; `confirmAuthor` from a device returns
-    `rpc.forbidden`.
+    from `local-desktop`, or a prompt edit saved there, the next run is `owner` and clean;
+    `confirmAuthor` from a device returns `rpc.forbidden`, and a prompt edit from a device keeps
+    `author_kind = 'agent'`.
 35. The 6th routine write in one run returns `guardrail.denied`; a `routine_create` from a run at
     the chain-depth limit returns `guardrail.denied`.
 36. `routine_run_now` from a tainted run at depth 1 starts a run with principal `agent:<id>`, cause
