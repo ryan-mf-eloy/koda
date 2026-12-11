@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { knownWindows } from '@/shared/models';
 import type { Provider } from '@/domain';
 import {
   Card,
@@ -19,7 +20,8 @@ export interface UsageCardProps {
 export function UsageCard({ provider }: UsageCardProps) {
   const { t } = useTranslation('providers');
   const usageLabel = useUsageLabel();
-  if (provider.usage.length === 0) return null;
+  const windows = knownWindows(provider.usage);
+  if (windows.length === 0) return null;
 
   return (
     <Card>
@@ -30,7 +32,7 @@ export function UsageCard({ provider }: UsageCardProps) {
         </div>
       </CardHeader>
       <CardBody className="flex flex-col gap-4">
-        {provider.usage.map((window) => (
+        {windows.map((window) => (
           <div key={window.id} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="font-medium">{usageLabel(window)}</span>

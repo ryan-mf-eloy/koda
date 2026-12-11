@@ -227,5 +227,13 @@
     "ollama": "Run open models locally. Nothing leaves your machine.",
     "mistral": "European models with strong multilingual and code output.",
     "deepseek": "Reasoning models at a very low price per token."
-  }
+  },
+  "price_unknown": "Price unknown",
+  "no_reasoning_control": "No reasoning control",
+  "role_consent": {
+    "title": "Titles and summaries of every conversation are sent to {{provider}}",
+    "fast": "Every agent's memory is consolidated by {{provider}}"
+  },
+  "choose_default_credential": "Choose a default credential",
+  "subscription_not_allowed": "{{brand}}'s terms don't allow apps like Koda to use your subscription. Use an API key instead."
 }

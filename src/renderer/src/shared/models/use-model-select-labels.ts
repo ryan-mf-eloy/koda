@@ -12,7 +12,7 @@ export interface ModelLabels {
   search: string;
   empty: string;
   context: (tokens: number) => string;
-  price: (input: number, output: number) => string;
+  price: (input: number | null, output: number | null) => string;
   tier: Record<Model['tier'], string>;
   offline: string;
 }
@@ -27,8 +27,10 @@ export function useModelSelectLabels(): ModelLabels {
       search: t('model.search'),
       empty: t('model.empty'),
       context: (tokens: number) => t('model.context', { tokens: formatTokens(tokens, locale) }),
-      price: (input: number, output: number) =>
-        input === 0 && output === 0
+      price: (input: number | null, output: number | null) =>
+        input === null || output === null
+          ? t('model.priceUnknown')
+          : input === 0 && output === 0
           ? t('model.free')
           : t('model.price', {
               input: formatCost(input, locale),

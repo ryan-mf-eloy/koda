@@ -52,15 +52,15 @@ describe('usage tone', () => {
 
   it('sorts windows and providers tightest first', () => {
     const windows = [
-      { id: 'x', label: 'x', used: 0.4, resetsInSeconds: 10 },
-      { id: 'y', label: 'y', used: 0.9, resetsInSeconds: 10 },
+      { id: 'x', label: 'x', used: 0.4, resetsInSeconds: 10, stale: false },
+      { id: 'y', label: 'y', used: 0.9, resetsInSeconds: 10, stale: false },
     ];
     expect(byTightest(windows).map((w) => w.id)).toEqual(['y', 'x']);
     const provider = (id: string, used: number, status: Provider['status'] = 'connected') =>
       ({
         id,
         status,
-        usage: used ? [{ id, label: id, used, resetsInSeconds: 1 }] : [],
+        usage: used ? [{ id, label: id, used, resetsInSeconds: 1, stale: false }] : [],
       }) as Provider;
     expect(
       usageProviders([
@@ -129,8 +129,8 @@ describe('live numbers', () => {
       {
         id: 'p',
         usage: [
-          { id: 'w', label: 'w', used: 0.5, resetsInSeconds: 100 },
-          { id: 'v', label: 'v', used: 0.2, resetsInSeconds: 3 },
+          { id: 'w', label: 'w', used: 0.5, resetsInSeconds: 100, stale: false },
+          { id: 'v', label: 'v', used: 0.2, resetsInSeconds: 3, stale: false },
         ],
       },
     ] as Provider[];

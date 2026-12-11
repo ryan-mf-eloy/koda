@@ -1,4 +1,4 @@
-import type { Provider } from '@/domain';
+import type { ModelDefaults, Provider } from '@/domain';
 import { allModels, pickFallback, useProviders } from './store';
 
 const provider = (
@@ -14,6 +14,7 @@ const provider = (
   status,
   auth: 'api-key',
   usage: [],
+  credentials: [], usageState: 'not-applicable', enabled: true, removable: false, maxInFlight: 4, maxConcurrentRuns: 4,
   models: modelIds.map((modelId, index) => ({
     id: modelId,
     providerId: id,
@@ -25,10 +26,18 @@ const provider = (
     capabilities: [],
     enabled,
     tier: index === 0 ? 'flagship' : 'fast',
+    efforts: [], available: true, profileSource: 'catalogue', kind: 'chat',
   })),
 });
 
-const defaults = { chat: 'a1', coding: 'a1', fast: 'a2', title: 'a2' };
+const defaults: ModelDefaults = {
+  chat: 'a1',
+  coding: 'a1',
+  fast: 'a2',
+  title: 'a2',
+  fallback: { modelId: null, enabled: true, allowCrossing: false },
+  effort: 'medium',
+};
 
 describe('providers store', () => {
   beforeEach(() => {

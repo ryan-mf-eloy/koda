@@ -23,7 +23,11 @@
     "local": "O Koda vai procurar o Ollama rodando neste computador em localhost:11434.",
     "detect": "Detectar Ollama",
     "detected": "Ollama encontrado com 3 modelos locais.",
-    "later": "Faço isso depois"
+    "later": "Faço isso depois",
+    "error": "Não foi possível acessar {{name}}. Verifique sua conexão e tente de novo.",
+    "retry": "Tentar de novo",
+    "cli_in_labs": "Usa uma assinatura via CLI? Ative em Configurações → Labs.",
+    "ollama_not_running": "O Ollama não está em execução."
   },
   "vault": {
     "title": "Escolha uma frase secreta",

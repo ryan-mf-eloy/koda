@@ -6,9 +6,12 @@ import { EffortPill } from './EffortPill';
 import { EffortSlider } from './EffortSlider';
 
 const labels: Record<ReasoningEffort, string> = {
+  none: 'None',
+  minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',
   high: 'High',
+  xhigh: 'Extra high',
   max: 'Max',
 };
 

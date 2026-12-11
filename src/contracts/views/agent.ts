@@ -56,7 +56,8 @@ export interface MascotSpec {
   accessory: MascotAccessory;
 }
 
-export type ReasoningEffort = 'low' | 'medium' | 'high' | 'max';
+/** L04 §5.6 canonical ladder, ascending (`EffortLevel` in the entities). */
+export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export type PermissionMode = 'ask' | 'auto-edit' | 'full-access' | 'plan';
 
 export interface MemoryEntry {

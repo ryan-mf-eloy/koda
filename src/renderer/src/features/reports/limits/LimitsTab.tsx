@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { knownWindows } from '@/shared/models';
 import { Link } from 'react-router';
 import { Mascot, MascotLoader } from '@/design-system/mascots';
 import { Button, EmptyState } from '@/design-system/primitives';
@@ -14,7 +15,7 @@ export function LimitsTab() {
     return <MascotLoader variant="page" className="min-h-80" />;
   }
 
-  const withLimits = providers.data.filter((p) => p.status === 'connected' && p.usage.length > 0);
+  const withLimits = providers.data.filter((p) => p.status === 'connected' && knownWindows(p.usage).length > 0);
   if (withLimits.length === 0) {
     return (
       <EmptyState

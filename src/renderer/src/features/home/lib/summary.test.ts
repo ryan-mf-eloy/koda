@@ -130,12 +130,12 @@ describe('summarizeAgents', () => {
 describe('tightestLimit', () => {
   it('picks the most used window of a connected provider; ties reset sooner', () => {
     const result = tightestLimit([
-      provider('a', [{ id: 'w', label: 'Weekly', used: 0.6, resetsInSeconds: 100 }]),
+      provider('a', [{ id: 'w', label: 'Weekly', used: 0.6, resetsInSeconds: 100, stale: false }]),
       provider('b', [
-        { id: '5h', label: '5h', used: 0.83, resetsInSeconds: 500 },
-        { id: 'w', label: 'Weekly', used: 0.83, resetsInSeconds: 200 },
+        { id: '5h', label: '5h', used: 0.83, resetsInSeconds: 500, stale: false },
+        { id: 'w', label: 'Weekly', used: 0.83, resetsInSeconds: 200, stale: false },
       ]),
-      provider('c', [{ id: 'w', label: 'Weekly', used: 0.99, resetsInSeconds: 1 }], 'error'),
+      provider('c', [{ id: 'w', label: 'Weekly', used: 0.99, resetsInSeconds: 1, stale: false }], 'error'),
     ]);
     expect(result?.provider.id).toBe('b');
     expect(result?.window.id).toBe('w');

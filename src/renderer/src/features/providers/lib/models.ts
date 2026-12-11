@@ -48,8 +48,8 @@ export function filterModels(
 
 const sortValue: Record<ModelSortKey, (model: Model) => number | string> = {
   name: (model) => model.name.toLowerCase(),
-  input: (model) => model.inputPricePerMTok,
-  output: (model) => model.outputPricePerMTok,
+  input: (model) => model.inputPricePerMTok ?? Number.POSITIVE_INFINITY,
+  output: (model) => model.outputPricePerMTok ?? Number.POSITIVE_INFINITY,
   context: (model) => model.contextWindow,
 };
 
@@ -94,12 +94,14 @@ export function formatContext(tokens: number, locale = 'en'): string {
 
 /**
  * Rough blended price per 1M tokens for a typical agent workload
- * (3 input tokens for every output token).
+ * (3 input tokens for every output token); null when either price is unknown.
  */
 export function blendedPrice(
   model: Pick<Model, 'inputPricePerMTok' | 'outputPricePerMTok'>,
-): number {
-  return (model.inputPricePerMTok * 3 + model.outputPricePerMTok) / 4;
+): number | null {
+  const { inputPricePerMTok: input, outputPricePerMTok: output } = model;
+  if (input === null || output === null) return null;
+  return (input * 3 + output) / 4;
 }
 
 export function enabledCount(provider: Provider): number {

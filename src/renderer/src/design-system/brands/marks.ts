@@ -1,10 +1,11 @@
-import { Server, Webhook, type LucideIcon } from 'lucide-react';
+import { Bot, Server, Webhook, type LucideIcon } from 'lucide-react';
 import {
   siClaude,
   siDeepseek,
   siDiscord,
   siFigma,
   siGithub,
+  siGithubcopilot,
   siGitlab,
   siGmail,
   siGoogle,
@@ -103,7 +104,9 @@ export const providerMarks: Record<ProviderBrand, BrandMark> = {
   ollama: logo(lobe.ollama, undefined, hex(siOllama)),
   mistral: logo(lobe.mistral, lobe.mistralColor, hex(siMistralai)),
   deepseek: logo(lobe.deepseek, lobe.deepseekColor, hex(siDeepseek)),
+  copilot: simple(siGithubcopilot),
   custom: { kind: 'interface', Icon: Server },
+  acp: { kind: 'interface', Icon: Bot },
 };
 
 export const modelMarks: Record<ModelFamily, BrandMark> = {

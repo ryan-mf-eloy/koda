@@ -10,9 +10,9 @@ import type {
   TaskPriority,
   TaskStatus,
   TaskWorkflow,
-  UsageWindow,
   Worktree,
 } from '@/domain';
+import { knownWindows, type KnownUsageWindow } from '@/shared/models';
 
 /* Pure summaries behind the home screen. No React, no services: fixtures in, numbers out. */
 
@@ -174,7 +174,7 @@ export function summarizeAgents(
 
 export interface TightestLimit {
   provider: Provider;
-  window: UsageWindow;
+  window: KnownUsageWindow;
 }
 
 /**
@@ -185,7 +185,7 @@ export function tightestLimit(providers: Provider[]): TightestLimit | undefined 
   let best: TightestLimit | undefined;
   for (const provider of providers) {
     if (provider.status !== 'connected') continue;
-    for (const window of provider.usage) {
+    for (const window of knownWindows(provider.usage)) {
       if (
         !best ||
         window.used > best.window.used ||

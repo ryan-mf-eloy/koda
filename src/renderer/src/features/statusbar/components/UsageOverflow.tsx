@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { knownWindows } from '@/shared/models';
 import type { Provider } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
 import { Meter } from '@/design-system/primitives';
@@ -26,7 +27,7 @@ export function UsageOverflow({ providers, measure }: UsageOverflowProps) {
   const { t } = useTranslation('statusbar');
   const usageLabel = useUsageLabel();
   const mode = usePreferences((state) => state.usageDisplay);
-  const tone = worstTone(providers.map((p) => usageTone(tightestWindow(p.usage)?.used ?? 0)));
+  const tone = worstTone(providers.map((p) => usageTone(tightestWindow(knownWindows(p.usage))?.used ?? 0)));
 
   return (
     <StatusItem
@@ -38,7 +39,7 @@ export function UsageOverflow({ providers, measure }: UsageOverflowProps) {
           className="flex flex-col gap-3"
         >
           {providers.map((provider) => {
-            const window = tightestWindow(provider.usage);
+            const window = tightestWindow(knownWindows(provider.usage));
             if (!window) return null;
             return (
               <div key={provider.id} className="flex flex-col gap-1.5">

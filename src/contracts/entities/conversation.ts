@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { EffortLevelSchema, PermissionModeSchema } from './common';
+import { ModelIdSchema } from './model';
 
 /**
  * Conversations (L06 §2.1, §4.3, §5.10, §9), M1 subset. The view carries the columns of the M1
@@ -49,11 +50,8 @@ export {
   type PermissionMode,
 } from './common';
 
-/** L04 §2.3 model id `<prv_id>:<slug>` (split at the first colon). */
-export const ModelIdSchema = z
-  .string()
-  .max(256)
-  .regex(/^prv_[0-9A-HJKMNP-TV-Z]{26}:.+$/, 'expected <prv_id>:<slug>');
+/** L04 §2.3 model id; defined with the other model types (`entities/model.ts`), re-exported here. */
+export { ModelIdSchema } from './model';
 
 /**
  * L06 §2.1 `auto_compact` with L07 §5.4 semantics: `inherit` (the agent's), `auto`, `off`, or a

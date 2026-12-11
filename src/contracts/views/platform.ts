@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from './agent';
 import type { ID, ISODate } from './common';
 
 export type ProviderBrand =
@@ -9,16 +10,31 @@ export type ProviderBrand =
   | 'ollama'
   | 'mistral'
   | 'deepseek'
+  /** GitHub Copilot through its CLI SDK (L04 §5.1; `cli` only, from M6). */
+  | 'copilot'
   /** A hand-added endpoint (OpenAI-compatible API or a local server such as LM Studio). */
-  | 'custom';
+  | 'custom'
+  /** A custom ACP agent connection (L04 §9.1 item 1; from M6). */
+  | 'acp';
 
+/** L04 §2.6 / §9.1: the kinds a model serves; pickers list `chat` only. */
+export type ModelKind = 'chat' | 'embedding' | 'transcription' | 'speech';
+/** L04 §2.3 `profile_source`. */
+export type ModelProfileSource = 'catalogue' | 'runtime' | 'local-server' | 'inferred' | 'override';
+
+/** L04 §9.1 item 5: `used` and `resetsInSeconds` are null when unknown (never shown as 0%). */
 export interface UsageWindow {
   id: ID;
   /** "5h", "Weekly", "Opus weekly"… */
   label: string;
-  /** 0–1. */
-  used: number;
-  resetsInSeconds: number;
+  /** 0–1; null = unknown. */
+  used: number | null;
+  /** null = unknown. */
+  resetsInSeconds: number | null;
+  /** When the source last reported. */
+  observedAt?: ISODate;
+  /** No report for 15 min from a `cli-event` source (L04 §4.3); shown with its age. */
+  stale: boolean;
 }
 
 export interface Model {
@@ -28,13 +44,48 @@ export interface Model {
   /** API identifier, rendered in mono. */
   slug: string;
   contextWindow: number;
-  inputPricePerMTok: number;
-  outputPricePerMTok: number;
+  /** USD per MTok; 0 for local models, null when unknown ("Price unknown"). */
+  inputPricePerMTok: number | null;
+  outputPricePerMTok: number | null;
   capabilities: ('vision' | 'tools' | 'reasoning' | 'audio' | 'code' | 'fast')[];
   enabled: boolean;
   tier: 'flagship' | 'balanced' | 'fast' | 'local';
   /** One or two sentences on what the model is good at. */
   description?: string;
+  /** The model's effort levels, ascending; [] = no reasoning control (L04 §5.6). */
+  efforts: ReasoningEffort[];
+  /** false = the last sync did not list it (kept so references still render). */
+  available: boolean;
+  profileSource: ModelProfileSource;
+  kind: ModelKind;
+}
+
+/** L04 §9.1 item 4: the plan a subscription credential is on. */
+export interface ProviderPlan {
+  name: string;
+  /** What the user said they pay; null = unknown (never a guessed price). */
+  monthlyUsd: number | null;
+  nameSource: 'runtime' | 'user';
+}
+
+/** L04 §9.1 item 4: one credential of a connection. */
+export interface ProviderCredential {
+  id: ID;
+  connectionId: ID;
+  kind: 'api-key' | 'cli' | 'local' | 'none';
+  /** "Work key", "System login". */
+  label: string;
+  /** Masked key, e.g. "sk-ant-…4f2a". */
+  masked?: string;
+  status: 'untested' | 'ok' | 'error' | 'signed-out';
+  /** Error code of the last failure (also `vault.locked` / `secret.not_found`, derived). */
+  lastError?: string;
+  lastTestedAt?: ISODate;
+  latencyMs?: number;
+  isDefault: boolean;
+  /** "Use when at limit" (L04 §5.2). */
+  rotateOnLimit: boolean;
+  plan?: ProviderPlan;
 }
 
 export interface Provider {
@@ -44,20 +95,30 @@ export interface Provider {
   description: string;
   status: 'connected' | 'disconnected' | 'error';
   auth: 'api-key' | 'subscription' | 'local';
-  /** Masked key, e.g. "sk-ant-…4f2a". */
+  /** The default credential's masked key, e.g. "sk-ant-…4f2a". */
   maskedKey?: string;
   baseUrl?: string;
-  plan?: string;
+  plan?: ProviderPlan;
   usage: UsageWindow[];
   models: Model[];
+  credentials: ProviderCredential[];
+  usageState: 'reported' | 'unknown' | 'stale' | 'not-applicable';
+  /** false hides the connection from pickers without deleting it. */
+  enabled: boolean;
+  /** false for the built-in brand rows (L04 §2.1). */
+  removable: boolean;
+  maxInFlight: number;
+  maxConcurrentRuns: number;
 }
 
-/** Which model each kind of work uses by default. */
+/** Which model each kind of work uses by default (L04 §5.8). null = not set yet. */
 export interface ModelDefaults {
-  chat: ID;
-  coding: ID;
-  fast: ID;
-  title: ID;
+  chat: ID | null;
+  coding: ID | null;
+  fast: ID | null;
+  title: ID | null;
+  fallback: { modelId: ID | null; enabled: boolean; allowCrossing: boolean };
+  effort: ReasoningEffort;
 }
 
 export type IntegrationCategory =

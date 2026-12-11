@@ -1,4 +1,4 @@
-import type { Model, ModelDefaults, Provider } from '@/domain';
+import type { Model, ModelDefaults, Provider, ProviderCredential, UsageWindow } from '@/domain';
 import { HOUR, DAY } from './time';
 
 const descriptions: Record<string, string> = {
@@ -44,9 +44,57 @@ const m = (
   capabilities,
   enabled,
   description: descriptions[id],
+  efforts: capabilities.includes('reasoning') ? ['low', 'medium', 'high', 'max'] : [],
+  available: true,
+  profileSource: tier === 'local' ? 'local-server' : 'catalogue',
+  kind: 'chat',
 });
 
-export const providers: Provider[] = [
+/** UI-phase provider fixture; `provider()` fills the L04 §9.1 fields (R-a replaces this seed). */
+type ProviderSeed = Omit<
+  Provider,
+  | 'plan'
+  | 'usage'
+  | 'credentials'
+  | 'usageState'
+  | 'enabled'
+  | 'removable'
+  | 'maxInFlight'
+  | 'maxConcurrentRuns'
+> & { plan?: string; usage: Omit<UsageWindow, 'stale'>[] };
+
+function credentials(seed: ProviderSeed): ProviderCredential[] {
+  if (seed.status === 'disconnected') return [];
+  const kind = seed.auth === 'subscription' ? 'cli' : seed.auth === 'local' ? 'local' : 'api-key';
+  return [
+    {
+      id: `${seed.id}-default`,
+      connectionId: seed.id,
+      kind,
+      label: kind === 'cli' ? 'System login' : kind === 'local' ? 'Local server' : 'API key',
+      ...(seed.maskedKey ? { masked: seed.maskedKey } : {}),
+      status: seed.status === 'error' ? 'error' : 'ok',
+      isDefault: true,
+      rotateOnLimit: false,
+      ...(seed.plan ? { plan: { name: seed.plan, monthlyUsd: null, nameSource: 'user' } } : {}),
+    },
+  ];
+}
+
+const provider = ({ plan, usage, ...seed }: ProviderSeed): Provider => ({
+  ...seed,
+  ...(plan ? { plan: { name: plan, monthlyUsd: null, nameSource: 'user' } } : {}),
+  usage: usage.map((window) => ({ ...window, stale: false })),
+  credentials: credentials({ ...seed, usage, ...(plan ? { plan } : {}) }),
+  usageState:
+    usage.length > 0 ? 'reported' : seed.auth === 'subscription' ? 'unknown' : 'not-applicable',
+  enabled: true,
+  removable: seed.brand === 'custom',
+  maxInFlight: 4,
+  maxConcurrentRuns: seed.auth === 'subscription' ? 2 : 4,
+});
+
+const seeds: ProviderSeed[] = [
   {
     id: 'anthropic',
     brand: 'anthropic',
@@ -292,11 +340,15 @@ export const providers: Provider[] = [
   },
 ];
 
-export const models: Model[] = providers.flatMap((provider) => provider.models);
+export const providers: Provider[] = seeds.map(provider);
+
+export const models: Model[] = providers.flatMap((item) => item.models);
 
 export const modelDefaults: ModelDefaults = {
   chat: 'claude-sonnet-5-5',
   coding: 'claude-opus-5-5',
   fast: 'claude-haiku-5-5',
   title: 'gpt-6-mini',
+  fallback: { modelId: null, enabled: true, allowCrossing: false },
+  effort: 'medium',
 };

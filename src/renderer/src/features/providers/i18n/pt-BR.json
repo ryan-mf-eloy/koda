@@ -227,5 +227,13 @@
     "ollama": "Rode modelos abertos localmente. Nada sai da sua máquina.",
     "mistral": "Modelos europeus fortes em vários idiomas e em código.",
     "deepseek": "Modelos de raciocínio com preço muito baixo por token."
-  }
+  },
+  "price_unknown": "Preço desconhecido",
+  "no_reasoning_control": "Sem controle de raciocínio",
+  "role_consent": {
+    "title": "Títulos e resumos de todas as conversas são enviados para {{provider}}",
+    "fast": "A memória de cada agente é consolidada por {{provider}}"
+  },
+  "choose_default_credential": "Escolha uma credencial padrão",
+  "subscription_not_allowed": "Os termos de {{brand}} não permitem que apps como o Koda usem sua assinatura. Use uma chave de API."
 }

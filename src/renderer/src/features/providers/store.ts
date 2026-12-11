@@ -1,10 +1,10 @@
 import { create } from 'zustand';
-import type { Agent, ID, Model, ModelDefaults, Provider, ReasoningEffort } from '@/domain';
+import type { Agent, ID, Model, ModelDefaults, Provider, ReasoningEffort, Role } from '@/domain';
 import { loadAgentViews, services } from '@/services';
 import { maskKey } from './lib/mask';
 
 export type ProvidersTab = 'providers' | 'models' | 'defaults';
-export type DefaultRole = keyof ModelDefaults;
+export type DefaultRole = Role;
 
 export interface ProvidersData {
   providers: Provider[];
@@ -31,7 +31,7 @@ interface ProvidersState extends ProvidersData {
   drawerModelId: ID | null;
   /** Providers added by hand (OpenAI-compatible or extra local servers). */
   customIds: ID[];
-  fallback: { modelId: ID; enabled: boolean };
+  fallback: { modelId: ID | null; enabled: boolean };
   defaultEffort: ReasoningEffort;
 
   load: () => Promise<void>;
@@ -60,7 +60,7 @@ export function allModels(providers: Provider[]): Model[] {
 }
 
 /** A flagship from a different provider than the chat default, so a limit there doesn't stop work. */
-export function pickFallback(providers: Provider[], defaults: ModelDefaults): ID {
+export function pickFallback(providers: Provider[], defaults: ModelDefaults): ID | null {
   const chatProvider = allModels(providers).find((model) => model.id === defaults.chat)?.providerId;
   const candidate = providers
     .filter((provider) => provider.status === 'connected' && provider.id !== chatProvider)
@@ -82,14 +82,21 @@ export const useProviders = create<ProvidersState>((set, get) => {
   return {
     providers: [],
     agents: [],
-    defaults: { chat: '', coding: '', fast: '', title: '' },
+    defaults: {
+      chat: null,
+      coding: null,
+      fast: null,
+      title: null,
+      fallback: { modelId: null, enabled: true, allowCrossing: false },
+      effort: 'medium',
+    },
     status: 'idle',
     tab: 'providers',
     selectedId: null,
     addOpen: false,
     drawerModelId: null,
     customIds: [],
-    fallback: { modelId: '', enabled: true },
+    fallback: { modelId: null, enabled: true },
     defaultEffort: 'medium',
 
     load: async () => {
@@ -190,6 +197,12 @@ export const useProviders = create<ProvidersState>((set, get) => {
         baseUrl: input.baseUrl,
         usage: [],
         models: [],
+        credentials: [],
+        usageState: 'not-applicable',
+        enabled: true,
+        removable: true,
+        maxInFlight: 4,
+        maxConcurrentRuns: 4,
       };
       set((state) => ({
         providers: [...state.providers, provider],
@@ -215,6 +228,10 @@ export const useProviders = create<ProvidersState>((set, get) => {
             capabilities: ['tools'],
             enabled: true,
             tier: 'local',
+            efforts: [],
+            available: true,
+            profileSource: 'local-server',
+            kind: 'chat',
           },
         ],
       })),

@@ -26,9 +26,11 @@ export function DefaultRoleRow({ role }: DefaultRoleRowProps) {
         <span className="text-sm font-medium">{title}</span>
         <span className="text-sm text-fg-secondary">{t(`defaults.roles.${role}.hint`)}</span>
         <span className="text-xs text-fg-muted tabular">
-          {price > 0
-            ? t('defaults.estimate', { price: formatCost(price, i18n.language) })
-            : t('defaults.estimateFree')}
+          {price === null
+            ? t('price_unknown')
+            : price > 0
+              ? t('defaults.estimate', { price: formatCost(price, i18n.language) })
+              : t('defaults.estimateFree')}
         </span>
       </div>
       <ModelSelect

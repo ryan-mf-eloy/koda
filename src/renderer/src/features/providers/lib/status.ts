@@ -20,7 +20,7 @@ export function statusLine(provider: Provider): StatusLine {
     return { key: 'local', values: { url: shortUrl(provider.baseUrl) || 'localhost' } };
   if (provider.auth === 'subscription')
     return provider.plan
-      ? { key: 'plan', values: { plan: provider.plan } }
+      ? { key: 'plan', values: { plan: provider.plan.name } }
       : { key: 'subscription', values: {} };
   return { key: 'apiKey', values: { key: provider.maskedKey ?? '' } };
 }

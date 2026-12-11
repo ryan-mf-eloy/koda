@@ -10,7 +10,8 @@ import { SetDefaultMenu } from './SetDefaultMenu';
 /** Side drawer with everything about one model. */
 export function ModelDrawer() {
   const { t, i18n } = useTranslation('providers');
-  const perMTok = (value: number) => {
+  const perMTok = (value: number | null) => {
+    if (value === null) return t('price_unknown');
     const price = formatPrice(value, i18n.language);
     return price ? t('drawer.perMTok', { price }) : t('free');
   };

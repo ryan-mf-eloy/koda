@@ -11,3 +11,7 @@ export * from './search';
 export * from './settings';
 export * from './storage';
 export * from './vault';
+export * from './model';
+export * from './price';
+export * from './provider';
+export * from './usage';

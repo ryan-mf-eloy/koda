@@ -1,4 +1,5 @@
 import { RefreshCw, Settings2, TriangleAlert } from 'lucide-react';
+import { knownWindows } from '@/shared/models';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Provider } from '@/domain';
@@ -30,7 +31,7 @@ export function UsagePopover({ provider }: UsagePopoverProps) {
   const navigate = useNavigate();
   const mode = usePreferences((state) => state.usageDisplay);
   const setPreferences = usePreferences((state) => state.set);
-  const windows = byTightest(provider.usage);
+  const windows = byTightest(knownWindows(provider.usage));
   const tone = usageTone(windows[0]?.used ?? 0);
 
   return (
@@ -43,7 +44,7 @@ export function UsagePopover({ provider }: UsagePopoverProps) {
       }
       meta={
         <Badge size="sm">
-          {provider.plan ? t('usage.plan', { plan: provider.plan }) : t('usage.apiKey')}
+          {provider.plan ? t('usage.plan', { plan: provider.plan.name }) : t('usage.apiKey')}
         </Badge>
       }
       footer={

@@ -142,7 +142,11 @@
     "low": "Baixo",
     "medium": "Médio",
     "high": "Alto",
-    "max": "Máximo"
+    "max": "Máximo",
+    "none": "Nenhum",
+    "minimal": "Mínimo",
+    "xhigh": "Extra alto",
+    "adjusted": "Esforço ajustado para {{to}}: {{model}} não oferece {{from}}."
   },
   "effortEnds": {
     "faster": "Mais rápido",
@@ -161,7 +165,8 @@
       "fast": "Rápido",
       "local": "Local"
     },
-    "offline": "Não conectado"
+    "offline": "Não conectado",
+    "priceUnknown": "Preço desconhecido"
   },
   "permission": {
     "ask": "Perguntar antes",

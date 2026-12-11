@@ -9,13 +9,19 @@ const provider = (patch: Partial<Provider>): Provider => ({
   status: 'connected',
   auth: 'api-key',
   usage: [],
+  credentials: [], usageState: 'not-applicable', enabled: true, removable: false, maxInFlight: 4, maxConcurrentRuns: 4,
   models: [],
   ...patch,
 });
 
 describe('statusLine', () => {
   it('names the plan, the key or the local address', () => {
-    expect(statusLine(provider({ auth: 'subscription', plan: 'Max 20x' }))).toEqual({
+    expect(statusLine(
+        provider({
+          auth: 'subscription',
+          plan: { name: 'Max 20x', monthlyUsd: null, nameSource: 'user' },
+        }),
+      ),).toEqual({
       key: 'plan',
       values: { plan: 'Max 20x' },
     });

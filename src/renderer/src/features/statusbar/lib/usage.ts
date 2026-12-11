@@ -1,4 +1,5 @@
-import type { Provider, UsageWindow } from '@/domain';
+import type { Provider } from '@/domain';
+import { knownWindows, type KnownUsageWindow } from '@/shared/models';
 
 export type UsageTone = 'neutral' | 'warning' | 'danger';
 
@@ -23,11 +24,11 @@ export function worstTone(tones: UsageTone[]): UsageTone {
 }
 
 /** Windows sorted tightest (most used) first; ties reset sooner first. */
-export function byTightest(windows: UsageWindow[]): UsageWindow[] {
+export function byTightest(windows: KnownUsageWindow[]): KnownUsageWindow[] {
   return [...windows].sort((a, b) => b.used - a.used || a.resetsInSeconds - b.resetsInSeconds);
 }
 
-export function tightestWindow(windows: UsageWindow[]): UsageWindow | undefined {
+export function tightestWindow(windows: KnownUsageWindow[]): KnownUsageWindow | undefined {
   return byTightest(windows)[0];
 }
 
@@ -40,6 +41,7 @@ export function displayRatio(used: number, mode: 'used' | 'remaining'): number {
 /** Connected providers that report usage windows, most constrained first. */
 export function usageProviders(providers: Provider[]): Provider[] {
   return providers
-    .filter((provider) => provider.status === 'connected' && provider.usage.length > 0)
-    .sort((a, b) => (tightestWindow(b.usage)?.used ?? 0) - (tightestWindow(a.usage)?.used ?? 0));
+    .filter((provider) => provider.status === 'connected' && knownWindows(provider.usage).length > 0)
+    .sort((a, b) => (tightestWindow(knownWindows(b.usage))?.used ?? 0) -
+        (tightestWindow(knownWindows(a.usage))?.used ?? 0),);
 }

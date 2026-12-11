@@ -28,7 +28,7 @@ export type {
 } from './rpc';
 
 /**
- * Every M1 entity type, under one namespace (`entities.AgentSummary`): several names (`Agent`,
+ * Every entity type, under one namespace (`entities.AgentSummary`): several names (`Agent`,
  * `User`, `Conversation`, `PermissionMode`, …) are also UI view types with a different shape.
  */
 export type * as entities from './entities';
@@ -52,6 +52,14 @@ export type {
   InstructionVersion,
   JobSnapshot,
   Landing,
+  ModelKind,
+  ModelProfile,
+  NativeEffort,
+  PriceComponents,
+  PriceRule,
+  ProfileSource,
+  Role,
+  UsagePurpose,
   OnboardingStatus,
   SearchGroup,
   SearchHit,

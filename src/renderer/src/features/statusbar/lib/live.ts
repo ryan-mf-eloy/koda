@@ -46,6 +46,7 @@ export function applyLive(providers: Provider[], live: LiveState): Provider[] {
       : {
           ...provider,
           usage: provider.usage.map((window) => {
+            if (window.used === null || window.resetsInSeconds === null) return window;
             const left = window.resetsInSeconds - live.elapsedSeconds;
             if (left <= 0) return { ...window, used: 0, resetsInSeconds: 0 };
             const used = window.used + (live.bumps[windowKey(provider.id, window.id)] ?? 0);
