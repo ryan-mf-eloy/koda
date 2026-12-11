@@ -1196,10 +1196,11 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
    `vendor_writes` row) is committed, so for a creation or message event the consumer looks up
    `vendor_writes` again at match time (by vendor id, and by actor for the no-id rows of §5.12): a
    row found then applies as in step 2 (the event counts as caused by that run's automation, with
-   the row's `chain_depth` + 1). While an integration tool call of a run of the same automation
-   against the same source and account is in flight (started, result not yet committed), matching
-   that event for that automation is deferred until the call's result is committed, at most the
-   call's tool timeout (L08 §4.1), and then made with the same lookup.
+   the row's `chain_depth` + 1). While an integration tool call of any automation run against that
+   source and account is in flight (started, result not yet committed), matching of creation and
+   message events of that source and account is deferred for every automation until the call's
+   result is committed, at most the call's tool timeout (L08 §4.1), and then made with the same
+   lookup, so a second automation also sees the row and starts at the row's `chain_depth` + 1.
 
 #### 5.7.4 Payload shape and taint
 
@@ -1389,7 +1390,9 @@ changes may be anyone's.
 (§5.7.1) succeeds, the row is written with `vendor_id = 'actor:<run_id>'` and `actor_id` = the
 vendor user id the account writes as (the account's `external_id`, L16 §2.2). A creation or message
 event of that source and account whose envelope `actor.id` equals `actor_id` and whose `occurredAt`
-is at or after the row's `at` and no later than 2 minutes after the run ends (no upper bound while
+is at or after the row's `at` (for a no-id row, `at` is the start time of the run's first such tool
+call minus 60 s of clock allowance; a later no-id call of the same run keeps the first row) and no
+later than 2 minutes after the run ends (no upper bound while
 the run is not terminal) is treated as caused by that run's automation, with the same chain-depth
 rule. This fallback can also stamp an item the user wrote by hand as that account during the
 window; it is the price of a tool that names no id.

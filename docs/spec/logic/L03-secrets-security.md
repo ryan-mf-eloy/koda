@@ -685,8 +685,8 @@ object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 `style-src 'unsafe-inline'` is kept because Radix and motion inject style elements; with scripts
 restricted to `'self'` and no remote `img-src`/`font-src`, CSS cannot exfiltrate. Shiki uses its
 JavaScript regex engine, so no `'wasm-unsafe-eval'`. The web build keeps the CSP `<meta>` in
-`index.html` with `connect-src 'self'`; the Vite dev server adds `ws://127.0.0.1:7317` to
-`connect-src` only while the dev-attach plugin is registered (L30 §5.1). The remote PWA's CSP,
+`index.html` with `connect-src 'self'`; the Vite dev server adds the attach address of L30 §5.1 rule 2
+(`ws://127.0.0.1:<port>`, default port 7317) to `connect-src` only while the dev-attach plugin is registered (L30 §5.1). The remote PWA's CSP,
 including its relay origin, is L24's.
 
 ### 5.9 Custom protocols
