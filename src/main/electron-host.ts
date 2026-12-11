@@ -1,0 +1,110 @@
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  nativeTheme,
+  safeStorage,
+  shell,
+  systemPreferences,
+  type OpenDialogOptions,
+  type SaveDialogOptions,
+} from 'electron';
+import type { HostApi } from './bridge-handlers';
+
+const LOGIN_ITEM_PLATFORMS = new Set<NodeJS.Platform>(['darwin', 'win32']);
+
+function filters(extensions: string[] | undefined) {
+  return extensions?.length ? [{ name: extensions.join(', '), extensions }] : [];
+}
+
+async function openDialog(options: OpenDialogOptions): Promise<string[]> {
+  const parent = BrowserWindow.getFocusedWindow();
+  const result = parent
+    ? await dialog.showOpenDialog(parent, options)
+    : await dialog.showOpenDialog(options);
+  return result.canceled ? [] : result.filePaths;
+}
+
+/** `HostApi` over Electron (the production side of every M1 Core → main call). */
+export function electronHost(): HostApi {
+  return {
+    openExternal: (url) => shell.openExternal(url),
+    showItemInFolder: (path) => shell.showItemInFolder(path),
+    vault: {
+      backend() {
+        if (process.platform === 'linux') return safeStorage.getSelectedStorageBackend();
+        return process.platform === 'darwin' ? 'keychain' : 'dpapi';
+      },
+      asyncAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
+      encrypt: (plain) => safeStorage.encryptStringAsync(plain),
+      async decrypt(wrapped) {
+        return (await safeStorage.decryptStringAsync(wrapped)).result;
+      },
+    },
+    async pickFolder({ title, defaultPath }) {
+      const paths = await openDialog({
+        properties: ['openDirectory', 'createDirectory'],
+        ...(title ? { title } : {}),
+        ...(defaultPath ? { defaultPath } : {}),
+      });
+      return paths[0] ?? null;
+    },
+    pickFiles: ({ title, multiple, extensions }) =>
+      openDialog({
+        properties: multiple ? ['openFile', 'multiSelections'] : ['openFile'],
+        filters: filters(extensions),
+        ...(title ? { title } : {}),
+      }),
+    async pickSave({ title, defaultName, extensions }) {
+      const options: SaveDialogOptions = {
+        filters: filters(extensions),
+        ...(title ? { title } : {}),
+        ...(defaultName ? { defaultPath: defaultName } : {}),
+      };
+      const parent = BrowserWindow.getFocusedWindow();
+      const result = parent
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options);
+      return result.canceled || !result.filePath ? null : result.filePath;
+    },
+    async confirm({ title, detail }) {
+      const options = {
+        type: 'question' as const,
+        message: title,
+        detail,
+        buttons: ['OK', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+      };
+      const parent = BrowserWindow.getFocusedWindow();
+      const result = parent
+        ? await dialog.showMessageBox(parent, options)
+        : await dialog.showMessageBox(options);
+      return result.response === 0;
+    },
+    clipboard: {
+      read: () => clipboard.readText(),
+      write: (text) => clipboard.writeText(text),
+      clear: () => clipboard.clear(),
+    },
+    setLoginItem(openAtLogin) {
+      // The per-track mechanism (Linux autostart, MSIX) is L29's; M1 covers macOS and Windows.
+      if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return { ok: false, method: 'unsupported' };
+      app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] });
+      return { ok: true, method: 'login-item' };
+    },
+    removeLoginItem() {
+      if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return { ok: true, method: 'none' };
+      app.setLoginItemSettings({ openAtLogin: false });
+      return { ok: true, method: 'login-item' };
+    },
+    setThemeSource(source) {
+      nativeTheme.themeSource = source;
+    },
+    environment: () => ({
+      systemLanguages: app.getPreferredSystemLanguages().slice(0, 32),
+      reducedMotion: systemPreferences.getAnimationSettings().prefersReducedMotion,
+    }),
+  };
+}

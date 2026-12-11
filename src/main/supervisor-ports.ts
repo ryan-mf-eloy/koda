@@ -1,0 +1,68 @@
+import type { Activity, CoreToMainMethod, MainToCoreMessage } from '@koda/contracts/host-bridge';
+import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
+import type { KodaErrorData } from '@koda/contracts/errors';
+import type { MainClock } from './crash-history';
+
+/** The supervisor's states and the ports it is driven through (L01 §4.1). */
+export type SupervisorState =
+  | 'idle'
+  | 'starting'
+  | 'running'
+  | 'backoff'
+  | 'safe-starting'
+  | 'safe-running'
+  | 'failed'
+  | 'stopping'
+  | 'stopped'
+  | 'blocked';
+
+/** Mirrors the Core's `EXIT_CODES` (main cannot import the Core). */
+export const CORE_EXIT = { usage: 2, restartNormally: 75 } as const;
+/** A Core that is not yet `ready` gets this long to honour `prepareShutdown` (L01 §4.1). */
+export const UNREADY_STOP_MS = 3_000;
+/** `fatal` codes that cannot succeed on a retry (L01 §4.1). */
+export const FAILED_CODES = new Set([
+  'db.newer_than_app',
+  'db.migration_failed',
+  'db.corrupt',
+  'core.invalid_config',
+  'db.sqlite_too_old',
+]);
+
+export interface CoreChild<P> {
+  readonly pid: number | undefined;
+  post(message: MainToCoreMessage, transfer?: P[]): void;
+  /** SIGKILL. */
+  kill(): void;
+}
+
+export interface ChildEvents {
+  message(raw: unknown): void;
+  exit(code: number | null): void;
+}
+
+export interface ClientTarget<P> {
+  readonly id: number;
+  deliver(port: P, meta: CorePortMessage): void;
+  isGone(): boolean;
+}
+
+export interface SupervisorUi {
+  /** "Updating your data…" from the first `boot.progress` until `ready` or exit. */
+  updating(show: boolean): void;
+  failed(error: KodaErrorData | undefined): void;
+  blocked(holder: { pid: number; kind: string }): void;
+}
+
+export interface SupervisorDeps<P> {
+  clock: MainClock;
+  spawn(args: { coreEpoch: number; safeMode: boolean }, events: ChildEvents): CoreChild<P>;
+  channel(): { core: P; client: P };
+  handleCall(method: CoreToMainMethod, params: unknown): Promise<unknown>;
+  ui: SupervisorUi;
+  log(message: string): void;
+  newClientId(): string;
+  onActivity?(activity: Activity): void;
+  /** main's bridge-internal `system` client (L01 §3.6); `undefined` when the Core is gone. */
+  onSystemPort?(port: P | undefined): void;
+}
