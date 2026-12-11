@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
   defaultRoutes,
   startFakeProviderServer,
@@ -14,10 +14,12 @@ import { launch, mainWindow, rpc } from './launch';
 /**
  * M2 exit gate "BYOK works on its own" (M2 breakdown §4; L04 §5.2–§5.5, §5.8): in the packaged
  * test build, with `KODA_TEST_PROVIDER_BASE` pointing every brand at the fake provider server, a
- * key saved through the Secure Form is tested, its models sync, one becomes the chat default, and
- * a one-token connection test writes exactly one ledger row. No screen calls these procedures
- * yet, so the case drives them through main's test-build RPC port (`src/main/test-rpc.ts`), a
- * window-type port like the renderer's.
+ * key typed on the providers screen goes through the Secure Form, is tested, its models sync and
+ * one becomes the chat default; an OpenAI-compatible endpoint added from "Add provider", whose
+ * `/models` later disappears, is tested with one generation that writes exactly one ledger row.
+ * The clicks and keystrokes go through the real renderer. Main's test-build RPC port
+ * (`src/main/test-rpc.ts`) is kept only for what has no screen here: setting up the vault and
+ * reading back what the Core stored.
  */
 
 const KEY = 'sk-proj-E2EBYOKCANARY-0123456789ABCDEF';
@@ -40,29 +42,23 @@ const KNOWN_OPENAI: FakeRoute = (r) =>
 interface Provider {
   id: string;
   brand: string;
+  name: string;
   status: string;
-  maskedKey: string | null;
+  maskedKey?: string;
+  baseUrl?: string;
+  credentials: { id: string; isDefault: boolean }[];
 }
 interface Model {
   id: string;
   slug: string;
+  name: string;
   enabled: boolean;
 }
-type Result<T> = { value: T; changeSeq: number };
 
 let app: ElectronApplication;
+let page: Page;
 let server: FakeProviderServer;
 let dataDir: string;
-
-async function keyForm(): Promise<string> {
-  const form = await rpc<Result<{ requestId: string }>>(app, 'secrets.createForm', {
-    purposeKey: 'providers.add.title',
-    fields: [{ name: 'key', label: 'Key', kind: 'secret', required: true, secretKind: 'api-key' }],
-    target: { kind: 'provider-credential' },
-  });
-  await rpc(app, 'secrets.submitRequested', { requestId: form.value.requestId, value: KEY });
-  return form.value.requestId;
-}
 
 function filesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -73,11 +69,29 @@ function filesUnder(dir: string): string[] {
   });
 }
 
+async function provider(brand: string, name?: string): Promise<Provider> {
+  const found = (await rpc<Provider[]>(app, 'providers.list')).find(
+    (p) => p.brand === brand && (name === undefined || p.name === name),
+  );
+  if (!found) throw new Error(`no ${brand} row`);
+  return found;
+}
+
+/** Opens the providers screen on its Providers tab (a fresh workspace first lands on /welcome). */
+async function openProviders(): Promise<void> {
+  await page.evaluate(() => {
+    window.location.hash = '#/providers';
+  });
+  await expect(page.getByRole('button', { name: 'Add provider' })).toBeVisible({
+    timeout: 15_000,
+  });
+}
+
 test.beforeAll(async () => {
   server = await startFakeProviderServer([KNOWN_OPENAI, ...defaultRoutes]);
   dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-byok-'));
   app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
-  await mainWindow(app);
+  page = await mainWindow(app);
 });
 
 test.afterAll(async () => {
@@ -87,76 +101,95 @@ test.afterAll(async () => {
 });
 
 test('BYOK works on its own: key, test, sync, chat default, one ledger row', async () => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
+  // Harness only: the vault is set up by onboarding, which this case does not walk through.
   const vault = await rpc<{ state: string }>(app, 'vault.status');
   if (vault.state !== 'unlocked') {
     await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: 'correct horse battery' });
   }
+  // A fresh workspace opens onboarding (L26 §9) once; go to the providers screen after it.
+  await expect.poll(() => page.url(), { timeout: 15_000 }).toMatch(/#\/welcome/);
+  await openProviders();
 
-  // Onboarding's draft test, then the saved key (L04 §5.2, §5.5).
-  const draft = await rpc<Result<{ ok: boolean; models?: number }>>(app, 'providers.test', {
-    draft: { brand: 'openai', kind: 'api-key', secretFormId: await keyForm() },
-  });
-  expect(draft.value).toMatchObject({ ok: true, models: 2 });
-  const providers = await rpc<Provider[]>(app, 'providers.list');
-  const openai = providers.find((p) => p.brand === 'openai');
-  if (!openai) throw new Error('no openai row');
-  const saved = await rpc<Result<{ id: string; masked: string }>>(app, 'providers.addCredential', {
-    connectionId: openai.id,
-    kind: 'api-key',
-    label: 'Work',
-    secretFormId: await keyForm(),
-  });
-  expect(saved.value.masked).toBe('sk-proj-…CDEF');
-  const tested = await rpc<Result<{ ok: boolean }>>(app, 'providers.test', {
-    credentialId: saved.value.id,
-  });
-  expect(tested.value.ok).toBe(true);
+  // OpenAI's seeded row → "Connect" → the key (Secure Form), its draft test, then the saved
+  // credential (L04 §5.2, §5.5). The Core tests it again, syncs and fills the defaults (§5.4).
+  await page.getByRole('button', { name: 'Connect · OpenAI' }).click();
+  await page.getByPlaceholder('Paste your OpenAI API key').fill(KEY);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByText('OpenAI connected')).toBeVisible({ timeout: 20_000 });
 
-  // Sync: both current catalogue models are enabled on the first sync (§5.4).
-  await rpc(app, 'providers.syncModels', { connectionId: openai.id });
+  await expect
+    .poll(async () => (await provider('openai')).status, { timeout: 20_000 })
+    .toBe('connected');
+  const openai = await provider('openai');
+  expect(openai.maskedKey).toBe('sk-proj-…CDEF');
+  await expect
+    .poll(
+      async () =>
+        (await rpc<Model[]>(app, 'providers.models', { connectionId: openai.id }))
+          .filter((m) => m.enabled)
+          .map((m) => m.slug)
+          .sort(),
+      { timeout: 20_000 },
+    )
+    .toEqual(['gpt-5.4-mini', 'gpt-5.5']);
   const models = await rpc<Model[]>(app, 'providers.models', { connectionId: openai.id });
-  expect(
-    models
-      .filter((m) => m.enabled)
-      .map((m) => m.slug)
-      .sort(),
-  ).toEqual(['gpt-5.4-mini', 'gpt-5.5']);
   const chat = models.find((m) => m.slug === 'gpt-5.5');
   if (!chat) throw new Error('gpt-5.5 not listed');
-  const defaults = await rpc<Result<{ chat: string | null }>>(app, 'providers.setDefault', {
-    role: 'chat',
-    modelId: chat.id,
-  });
-  expect(defaults.value.chat).toBe(chat.id);
-  const listed = (await rpc<Provider[]>(app, 'providers.list')).find((p) => p.id === openai.id);
-  expect(listed).toMatchObject({ status: 'connected', maskedKey: 'sk-proj-…CDEF' });
 
-  // A custom OpenAI-compatible endpoint without `/models` is tested with one generation (§5.5):
-  // the only M2 path that spends a token, and it writes exactly one ledger row.
-  const custom = await rpc<Result<{ id: string }>>(app, 'providers.addConnection', {
-    kind: 'custom',
-    name: 'Fake custom',
-    baseUrl: `${server.url}/v1`,
-  });
-  const key = await rpc<Result<{ id: string }>>(app, 'providers.addCredential', {
-    connectionId: custom.value.id,
-    kind: 'api-key',
-    label: 'Custom',
-    secretFormId: await keyForm(),
-  });
-  await rpc(app, 'providers.syncModels', { connectionId: custom.value.id });
-  const [first] = await rpc<Model[]>(app, 'providers.models', { connectionId: custom.value.id });
+  // The first connected provider's flagship becomes the chat default, shown on the Defaults tab.
+  await expect
+    .poll(async () => (await rpc<{ chat: string | null }>(app, 'providers.defaults')).chat, {
+      timeout: 20_000,
+    })
+    .toBe(chat.id);
+  await page.getByRole('tab', { name: /^Defaults/ }).click();
+  await expect(page.getByRole('combobox', { name: 'Model for Chat' })).toContainText(chat.name);
+  await page.getByRole('tab', { name: /^Providers/ }).click();
+
+  // "Add provider" → OpenAI-compatible endpoint: name, key and URL, tested before it is stored.
+  await page.getByRole('button', { name: 'Add provider' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'OpenAI-compatible endpoint' }).click();
+  await dialog.getByLabel('Name').fill('Fake custom');
+  await dialog.getByPlaceholder('Paste a new key').fill(KEY);
+  await dialog.getByPlaceholder('https://llm.acme.dev/v1').fill(`${server.url}/v1`);
+  await dialog.getByRole('button', { name: 'Test and add' }).click();
+  await expect(dialog.getByText('Fake custom is ready')).toBeVisible({ timeout: 20_000 });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  // Its models are not in the catalogue, so none is on: turn the first one on by hand.
+  const custom = await provider('custom', 'Fake custom');
+  const credential = custom.credentials.find((c) => c.isDefault);
+  if (!credential) throw new Error('the custom endpoint has no default credential');
+  await expect
+    .poll(
+      async () => (await rpc<Model[]>(app, 'providers.models', { connectionId: custom.id })).length,
+      { timeout: 20_000 },
+    )
+    .toBeGreaterThan(0);
+  const [first] = await rpc<Model[]>(app, 'providers.models', { connectionId: custom.id });
   if (!first) throw new Error('the custom endpoint listed nothing');
-  await rpc(app, 'providers.setModelEnabled', { modelId: first.id, enabled: true });
-  await rpc(app, 'providers.updateConnection', {
-    id: custom.value.id,
-    baseUrl: `${server.url}/nolist/v1`,
-  });
-  const oneToken = await rpc<Result<{ ok: boolean; models?: number }>>(app, 'providers.test', {
-    credentialId: key.value.id,
-  });
-  expect(oneToken.value).toMatchObject({ ok: true, models: 0 });
+  await page.getByRole('switch', { name: `Enable ${first.name}` }).click();
+  await expect
+    .poll(
+      async () =>
+        (await rpc<Model[]>(app, 'providers.models', { connectionId: custom.id })).find(
+          (m) => m.id === first.id,
+        )?.enabled,
+    )
+    .toBe(true);
+
+  // The endpoint loses `/models`: "Test connection" then spends one token (§5.5), the only M2
+  // path that does, and it writes exactly one ledger row.
+  const baseUrl = page.getByLabel('Base URL');
+  await baseUrl.fill(`${server.url}/nolist/v1`);
+  await baseUrl.blur();
+  await expect
+    .poll(async () => (await provider('custom', 'Fake custom')).baseUrl)
+    .toBe(`${server.url}/nolist/v1`);
+  await page.getByRole('button', { name: 'Test connection' }).click();
+  await expect(page.getByText(/^Connected · \d+ ms$/)).toBeVisible({ timeout: 20_000 });
 
   const db = new Database(join(dataDir, 'koda.db'), { readonly: true });
   try {
@@ -169,8 +202,8 @@ test('BYOK works on its own: key, test, sync, chat default, one ledger row', asy
       {
         purpose: 'connection-test',
         source: 'api',
-        provider_id: custom.value.id,
-        credential_id: key.value.id,
+        provider_id: custom.id,
+        credential_id: credential.id,
         model_id: first.id,
         calls: 1,
       },
