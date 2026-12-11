@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "providers": {
+    "anthropic": {
+      "promptCaching": "explicit",
+      "cacheTtls": ["5m", "1h"],
+      "tokenCountEndpoint": true
+    }
+  },
+  "models": {
+    "openai/gpt-5.3-codex": { "code": true },
+    "github-copilot/gpt-5.3-codex": { "code": true },
+    "mistral/codestral-latest": { "code": true },
+    "mistral/codestral-2508": { "code": true }
+  },
+  "aliases": {}
+}
