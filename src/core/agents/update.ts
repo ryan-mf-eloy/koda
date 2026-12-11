@@ -25,14 +25,35 @@ import { agentOf, permissionsOf } from './view';
 
 /** `agents.update` (L10 §3.2): one transaction, `db.conflict` on a stale `rev`. */
 
+/** The model fields of a patch, read leniently (the access loader sees the raw input). */
+export interface ModelPatch {
+  providerId?: unknown;
+  modelId?: unknown;
+  credentialId?: unknown;
+}
+
+/**
+ * Until L04 (M2) can tell a crossing hop (L04 §5.9), any real change of provider, model or
+ * credential counts as one, so a device's model change needs approval (§3.2, fails closed).
+ */
+function changesModel(row: AgentRow, patch: ModelPatch | undefined): boolean {
+  if (!patch) return false;
+  const differs = (value: unknown, stored: string | null) =>
+    value !== undefined && value !== stored;
+  return (
+    differs(patch.providerId, row.provider_id) ||
+    differs(patch.modelId, row.model_id) ||
+    differs(patch.credentialId, row.credential_id)
+  );
+}
+
 /** The stored row `accessFor` of `agents.update` needs (contract `AgentAccessRow`). */
-export function accessRowOf(ctx: AgentsContext, row: AgentRow): AgentAccessRow {
+export function accessRowOf(ctx: AgentsContext, row: AgentRow, patch?: ModelPatch): AgentAccessRow {
   return {
     permissions: permissionsOf(row),
     fallbackAllowCrossing: row.fallback_allow_crossing === 1,
     tools: ctx.grants.list(row.id),
-    // L04 §5.9 crossing needs the provider catalogue (M2): never a crossing in M1.
-    modelChangeCrosses: false,
+    modelChangeCrosses: changesModel(row, patch),
   };
 }
 

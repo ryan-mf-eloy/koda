@@ -5,7 +5,7 @@ import type { ProcedurePath } from '@koda/contracts/rpc';
 import { currentLead, type AgentsContext } from './context';
 import type { AgentDirectory, AgentRef, AgentSearchSource } from './ports';
 import type { AgentRow } from './store';
-import { accessRowOf } from './update';
+import { accessRowOf, type ModelPatch } from './update';
 import { mascotOf } from './view';
 
 /** Ports this module offers other modules: `AgentDirectory`, `SearchSource`, the access loader. */
@@ -89,10 +89,14 @@ export function createAccessLoader(ctx: AgentsContext) {
   return {
     load(path: ProcedurePath, input: unknown): Promise<unknown> {
       if (path !== 'agents.update') return Promise.resolve(undefined);
-      const id =
-        typeof input === 'object' && input !== null && 'id' in input ? input.id : undefined;
+      const fields = typeof input === 'object' && input !== null ? input : {};
+      const id = 'id' in fields ? fields.id : undefined;
+      const patch =
+        'patch' in fields && typeof fields.patch === 'object' && fields.patch !== null
+          ? (fields.patch as ModelPatch)
+          : undefined;
       const row = typeof id === 'string' ? ctx.store.get(id) : undefined;
-      return Promise.resolve(row ? accessRowOf(ctx, row) : undefined);
+      return Promise.resolve(row ? accessRowOf(ctx, row, patch) : undefined);
     },
   };
 }

@@ -114,6 +114,29 @@ describe('agents over RPC', () => {
     expect(limits.messageRef.params).toEqual({ reason: 'approval' });
   });
 
+  it('L10 AC 31: a device patch that changes the model needs approval until L04 can tell a crossing', async () => {
+    const { local, device } = core(['read', 'manage']);
+    const { value } = await local.agents.create({ form: validForm() });
+    for (const patch of [
+      { modelId: 'model-b' },
+      { providerId: 'prv_01JF0000000000000000000001' },
+      { credentialId: 'crd_01JF0000000000000000000000' },
+    ]) {
+      const error = await failure(device.agents.update({ id: value.id, rev: 1, patch }));
+      expect(error, JSON.stringify(patch)).toMatchObject({
+        code: 'rpc.forbidden',
+        messageRef: { params: { reason: 'approval' } },
+      });
+    }
+    // The same model is no change at all.
+    const same = await device.agents.update({
+      id: value.id,
+      rev: 1,
+      patch: { modelId: 'model-a' },
+    });
+    expect(same.value.rev).toBe(2);
+  });
+
   it('onboarding.createTeam requires its idempotencyKey; onboarding.* is local-only', async () => {
     const { local, device } = core(['read', 'manage']);
     const missing = await failure(
