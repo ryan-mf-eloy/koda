@@ -46,10 +46,12 @@ export function decideRetry(input: {
 }): RetryDecision {
   const { failure, retriesSoFar, maxRetries, random, now } = input;
   const hint = failure.retryAfterMs;
+  // A failure that is not retryable (400, auth, context, …) never becomes a fallback because of a
+  // header: §5.9 decides what such a failure does.
+  if (!isRetryable(failure.error, retriesSoFar)) return { kind: 'give-up' };
   if (hint !== undefined && hint > RETRY_LIMITS.hintCeilingMs)
     return { kind: 'fallback', resetAt: now + hint };
-  if (!isRetryable(failure.error, retriesSoFar) || retriesSoFar >= maxRetries)
-    return { kind: 'give-up' };
+  if (retriesSoFar >= maxRetries) return { kind: 'give-up' };
   return { kind: 'retry', delayMs: hint ?? backoffDelay(retriesSoFar + 1, random) };
 }
 

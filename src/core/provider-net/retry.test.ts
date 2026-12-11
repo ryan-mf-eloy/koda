@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeProviderServer, type FakeProviderServer } from '../../../test/fake-provider-http';
 import { FakeClock, KodaError, seededRandom } from '../kernel';
-import { failureOf, type ProviderFailure } from './error-map';
+import { failureOf, mapHttpFailure, type ProviderFailure } from './error-map';
 import { AIMD, createConcurrencyLimiter } from './limiter';
 import { parseDuration, parseRetryHint } from './retry-hints';
 import { RETRY_LIMITS, backoffDelay, decideRetry, withRetry } from './retry';
@@ -14,17 +14,21 @@ describe('retry hints (L04 §5.10, m2-verify item 5)', () => {
   const h = (init: Record<string, string>) => new Headers(init);
 
   it('reads every hint form, first present wins', () => {
-    expect(parseRetryHint(h({ 'retry-after-ms': '1500', 'retry-after': '9' }), now)).toBe(1_500);
-    expect(parseRetryHint(h({ 'retry-after': '2' }), now)).toBe(2_000);
-    expect(parseRetryHint(h({ 'retry-after': 'Thu, 01 Jan 2026 00:00:30 GMT' }), now)).toBe(30_000);
+    expect(parseRetryHint(h({ 'retry-after-ms': '1500', 'retry-after': '9' }), now, 429)).toBe(
+      1_500,
+    );
+    expect(parseRetryHint(h({ 'retry-after': '2' }), now, 429)).toBe(2_000);
+    expect(parseRetryHint(h({ 'retry-after': 'Thu, 01 Jan 2026 00:00:30 GMT' }), now, 429)).toBe(
+      30_000,
+    );
     expect(
-      parseRetryHint(h({ 'anthropic-ratelimit-tokens-reset': '2026-01-01T00:00:05Z' }), now),
+      parseRetryHint(h({ 'anthropic-ratelimit-tokens-reset': '2026-01-01T00:00:05Z' }), now, 429),
     ).toBe(5_000);
-    expect(parseRetryHint(h({ 'x-ratelimit-reset-requests': '6m0s' }), now)).toBe(360_000);
-    expect(parseRetryHint(h({}), now)).toBeUndefined();
-    expect(parseRetryHint(h({ 'retry-after': 'soon' }), now)).toBeUndefined();
-    expect(parseRetryHint(h({ 'retry-after': '-5' }), now)).toBeUndefined();
-    expect(parseRetryHint(h({ 'retry-after': '99999999999' }), now)).toBe(86_400_000);
+    expect(parseRetryHint(h({ 'x-ratelimit-reset-requests': '6m0s' }), now, 429)).toBe(360_000);
+    expect(parseRetryHint(h({}), now, 429)).toBeUndefined();
+    expect(parseRetryHint(h({ 'retry-after': 'soon' }), now, 429)).toBeUndefined();
+    expect(parseRetryHint(h({ 'retry-after': '-5' }), now, 429)).toBeUndefined();
+    expect(parseRetryHint(h({ 'retry-after': '99999999999' }), now, 429)).toBe(86_400_000);
   });
 
   it('parses OpenAI durations', () => {
@@ -79,6 +83,69 @@ describe('backoff and decisions (L04 §5.10)', () => {
     expect(
       decideRetry({ ...base, failure: fail('provider.rate_limited', 60_001), retriesSoFar: 0 }),
     ).toEqual({ kind: 'fallback', resetAt: 61_001 });
+  });
+});
+
+describe('hints apply only where they are about the failure (L04 §5.9, §5.10)', () => {
+  const now = Date.UTC(2026, 0, 1);
+  const decide = (status: number, headers: Record<string, string>, body = '{}') =>
+    decideRetry({
+      failure: mapHttpFailure({ status, headers: new Headers(headers), body }, noRedaction, now),
+      retriesSoFar: 0,
+      maxRetries: 4,
+      random: () => 0.5,
+      now,
+    });
+
+  it('a non-retryable failure gives up whatever the headers say (400 means no fallback)', () => {
+    const invalid = '{"error":{"type":"invalid_request_error","message":"bad"}}';
+    expect(decide(400, { 'x-ratelimit-reset-tokens': '6m0s' }, invalid)).toEqual({
+      kind: 'give-up',
+    });
+    expect(decide(400, { 'retry-after': '600' }, invalid)).toEqual({ kind: 'give-up' });
+    expect(decide(401, { 'anthropic-ratelimit-tokens-reset': '2026-01-01T00:10:00Z' })).toEqual({
+      kind: 'give-up',
+    });
+  });
+
+  it('rate-limit reset headers count only on 429/529, and only the exhausted window', () => {
+    // No window says it is exhausted: the soonest reset, not the longest.
+    expect(
+      decide(429, { 'x-ratelimit-reset-requests': '1s', 'x-ratelimit-reset-tokens': '6m0s' }),
+    ).toEqual({ kind: 'retry', delayMs: 1_000 });
+    // The tokens window is the one at zero: its reset is the hint (over 60 s → fallback).
+    expect(
+      decide(429, {
+        'x-ratelimit-reset-requests': '1s',
+        'x-ratelimit-reset-tokens': '6m0s',
+        'x-ratelimit-remaining-requests': '12',
+        'x-ratelimit-remaining-tokens': '0',
+      }),
+    ).toEqual({ kind: 'fallback', resetAt: now + 360_000 });
+    expect(
+      decide(529, {
+        'anthropic-ratelimit-requests-reset': '2026-01-01T00:00:02Z',
+        'anthropic-ratelimit-tokens-reset': '2026-01-01T00:05:00Z',
+        'anthropic-ratelimit-requests-remaining': '0',
+        'anthropic-ratelimit-tokens-remaining': '900',
+      }),
+    ).toEqual({ kind: 'retry', delayMs: 2_000 });
+    // retry-after wins over the informational windows.
+    expect(decide(429, { 'retry-after': '3', 'x-ratelimit-reset-tokens': '6m0s' })).toEqual({
+      kind: 'retry',
+      delayMs: 3_000,
+    });
+  });
+
+  it('a 5xx ignores the per-minute windows sent on every response and retries with backoff', () => {
+    const out = decide(500, {
+      'x-ratelimit-reset-requests': '90s',
+      'anthropic-ratelimit-tokens-reset': '2026-01-01T00:01:30Z',
+    });
+    expect(out.kind).toBe('retry');
+    expect(out.kind === 'retry' && out.delayMs <= 1_000).toBe(true);
+    // A 503 with retry-after keeps it (servers send it when overloaded).
+    expect(decide(503, { 'retry-after': '5' })).toEqual({ kind: 'retry', delayMs: 5_000 });
   });
 });
 

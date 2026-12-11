@@ -100,7 +100,7 @@ export function mapHttpFailure(
       : { detail };
   return {
     error: new KodaError(code, options),
-    retryAfterMs: parseRetryHint(failure.headers, now),
+    retryAfterMs: parseRetryHint(failure.headers, now, failure.status),
   };
 }
 

@@ -780,7 +780,12 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   (header names `m2-verify`, with the error bodies that tell §6's `auth_failed`, `billing` and
   rate limits apart).
   The hint is honoured up to 60 s; above 60 s Koda does not sleep in the loop: it triggers §5.9
-  with the reset time.
+  with the reset time. Only a retryable failure looks at the hint: a non-retryable one (400, 401,
+  context overflow, …) gives up whatever its headers say, so a header never turns it into a
+  fallback. `retry-after-ms` and `retry-after` win on any status. The reset headers describe
+  rate-limit windows and come on every response, so they count only for a 429 or 529, and only
+  the window that is exhausted (its `…-remaining` header is 0); with none named, the soonest
+  reset, never the longest of unrelated windows.
 - Timeouts: time to first byte 90 s (reasoning models can be slow to start); idle between stream
   chunks 120 s; both count as retryable timeouts.
 - Mid-stream failure: the model call is retried from the start (tools run only after a call
