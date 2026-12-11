@@ -219,6 +219,7 @@
       "detail": "Koda’s engine stopped working ({{code}}). You can try again.",
       "detailNoRetry": "Koda’s engine could not start ({{code}}). Trying again will not help; the logs have the details.",
       "restart": "Restart",
+      "restore": "Restore backup",
       "openLogs": "Open logs",
       "quit": "Quit"
     },

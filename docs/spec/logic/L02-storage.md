@@ -446,7 +446,10 @@ Restore, import and wipe share `koda.db.next` and the marker, so only one runs a
 restore or an import fails `storage.busy` (not retryable) while another replacement runs or while
 a committed marker waits for the restart; a wipe first stops the job runner and waits for the job
 in flight (an import or export finishes), then runs alone, and may supersede a committed swap.
-`db.busy` stays the foreign-write-lock code of §5.2 (retryable). Crash
+`db.busy` stays the foreign-write-lock code of §5.2 (retryable). A restore can also be asked for
+while the Core cannot run: main's failed-start dialog leaves `koda.restore-request.json`, and the
+next boot stages and seals the newest usable backup and writes the marker before `swapping`
+(L01 §11, `applyRestoreRequest`). Crash
 points are injected through the module's `FaultPoint` (`replace.afterStaging`,
 `replace.afterSealing`, `replace.afterRename`).
 

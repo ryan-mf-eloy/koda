@@ -73,6 +73,41 @@ function headOf(path: string): { schemaHead: string; appVersion: string } | unde
   }
 }
 
+/** The backup files under `backups/` (L02 §5.1), newest first; no database needed. */
+export function scanBackups(layout: StorageLayout): BackupFile[] {
+  const idOf = (path: string) =>
+    createHash('sha256').update(relative(layout.backups, path)).digest('hex').slice(0, 32);
+  const dirs = [
+    ['pre-migrate', layout.preMigrate],
+    ['daily', layout.daily],
+    ['manual', layout.manual],
+    ['root', layout.backups],
+  ] as const;
+  const found: BackupFile[] = [];
+  for (const [key, dir] of dirs) {
+    if (!existsSync(dir)) continue;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const kind = entry.isFile() ? kindOf(key, entry.name) : null;
+      if (!kind) continue;
+      const path = join(dir, entry.name);
+      const head = headOf(path);
+      if (!head) continue;
+      const stat = statSync(path);
+      const createdAtMs = parseStamp(entry.name) ?? Math.trunc(stat.mtimeMs);
+      found.push({
+        id: idOf(path),
+        kind,
+        bytes: stat.size,
+        ...head,
+        createdAt: toIso(createdAtMs),
+        createdAtMs,
+        path,
+      });
+    }
+  }
+  return found.sort((x, y) => y.createdAtMs - x.createdAtMs);
+}
+
 /** Database backups (L02 §5.7, §5.8). Ids are opaque tokens, never paths. */
 export function createBackups(deps: {
   db: Db;
@@ -84,40 +119,7 @@ export function createBackups(deps: {
   keepDaily: () => number;
 }): Backups {
   const { db, clock, layout, disk, meta, events } = deps;
-  const idOf = (path: string) =>
-    createHash('sha256').update(relative(layout.backups, path)).digest('hex').slice(0, 32);
-
-  function scan(): BackupFile[] {
-    const dirs = [
-      ['pre-migrate', layout.preMigrate],
-      ['daily', layout.daily],
-      ['manual', layout.manual],
-      ['root', layout.backups],
-    ] as const;
-    const found: BackupFile[] = [];
-    for (const [key, dir] of dirs) {
-      if (!existsSync(dir)) continue;
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const kind = entry.isFile() ? kindOf(key, entry.name) : null;
-        if (!kind) continue;
-        const path = join(dir, entry.name);
-        const head = headOf(path);
-        if (!head) continue;
-        const stat = statSync(path);
-        const createdAtMs = parseStamp(entry.name) ?? Math.trunc(stat.mtimeMs);
-        found.push({
-          id: idOf(path),
-          kind,
-          bytes: stat.size,
-          ...head,
-          createdAt: toIso(createdAtMs),
-          createdAtMs,
-          path,
-        });
-      }
-    }
-    return found.sort((a, b) => b.createdAtMs - a.createdAtMs);
-  }
+  const scan = () => scanBackups(layout);
 
   const oldest = (kinds: readonly BackupKind[]) => {
     const times = scan()

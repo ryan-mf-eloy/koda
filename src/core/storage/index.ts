@@ -4,6 +4,7 @@
  */
 export { createStorage, type Storage, type StorageDeps } from './create';
 export { applyPendingReplacement } from './replace';
+export { applyRestoreRequest } from './boot-restore';
 export { storageLayout, type StorageLayout } from './layout';
 export { diskStateOf, DISK_THRESHOLDS } from './disk';
 export type * from './ports';

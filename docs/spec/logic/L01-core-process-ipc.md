@@ -1055,10 +1055,17 @@ skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do t
   `attachClient`, `detachClient`, `prepareShutdown`, `ready` and `fatal`.
 - `boot.progress` and the supervisor's progress-aware 30 s timer (§3.6, §4.1); `streams.ack` and
   the credit-based buffer (§5.7); the queued `requestPort()` before `ready` (§3.1).
-- "Restore backup" in main's `failed` dialog (§4.1, §6) waits for L02's restore: the dialog offers
-  Restart, Open logs and Quit, and leaves Restart out for a `fatal` code that cannot succeed on a
-  retry (`db.newer_than_app`, `db.migration_failed`, `db.corrupt`, `core.invalid_config`,
-  `db.sqlite_too_old`).
+- "Restore backup" in main's `failed` dialog (§4.1, §6), M1: the dialog offers Restart, Restore
+  backup, Open logs and Quit. Restart is left out for a `fatal` code that cannot succeed on a retry
+  (`db.newer_than_app`, `db.migration_failed`, `db.corrupt`, `core.invalid_config`,
+  `db.sqlite_too_old`); Restore backup is left out where a backup cannot help
+  (`db.newer_than_app`, `core.invalid_config`, `db.sqlite_too_old`). After the same confirmation
+  as `storage.restore`, main writes `koda.restore-request.json` (`@koda/contracts/restore-request`)
+  and starts the Core again; at boot, before the database opens, the Core keeps the current
+  database files as `backups/manual/pre-restore-<ts>.db`, stages the newest backup whose head it
+  knows (undo copies aside), seals it as a restore and commits it through L02's replace marker
+  (L02 §4.4), then deletes the request. M1 restores "the latest" only; choosing a backup needs the
+  renderer, which is not running in this state.
 - Boot step 5 off the Core thread (§5.2, §3.6). L02's runner now reports each step as it starts
   (`MigrateOptions.onStep`, L02 §5.4): `{ phase: 'backup' }` before the pre-migrate backup and
   `{ phase: 'migrate', step, of }` as each migration starts, with no wrapper around `Db`. The

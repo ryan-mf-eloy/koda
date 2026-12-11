@@ -9,7 +9,7 @@ import {
 import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
 import type { DataDirLock, Db } from '../db';
-import { applyPendingReplacement, storageLayout } from '../storage';
+import { applyPendingReplacement, applyRestoreRequest, storageLayout } from '../storage';
 import type { Agents } from '../agents';
 import type { ConversationsModule } from '../engine';
 import type { SearchService } from '../search';
@@ -93,10 +93,19 @@ export function openCore(
       coreVersion: appVersion,
       devAttach: false,
     });
-    // L02 §4.4, §5.11: finish a committed replacement or wipe before the database opens.
-    const wiped = applyPendingReplacement(storageLayout(layout.root));
-    db = openDb(layout.db, { clock, logger });
     const migrations = ports.migrations ?? MIGRATIONS;
+    const storage = storageLayout(layout.root);
+    // L01 §4.1, §6: "Restore backup" from main's failed-start dialog, staged as a replacement.
+    const known = new Set(migrations.map((m) => m.id));
+    applyRestoreRequest(storage, {
+      clock,
+      ids: ports.ids,
+      logger,
+      isKnownHead: (h) => known.has(h),
+    });
+    // L02 §4.4, §5.11: finish a committed replacement or wipe before the database opens.
+    const wiped = applyPendingReplacement(storage);
+    db = openDb(layout.db, { clock, logger });
     // Step 5 (L01 §5.2), with `boot.progress` for the backup and each migration as it starts.
     const onStep = bootProgressOf(ports.bootProgress);
     const migrated = runMigrations(db, {

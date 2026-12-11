@@ -5,10 +5,12 @@ import type { KodaErrorData } from '@koda/contracts/errors';
 import { isHeadlessCoreHolder, psProbe, type LockHolder } from './process-identity';
 import { QUIT_BUTTONS, type QuitAnswer } from './quit-gate';
 import type { MainStringKey, MainStrings } from './strings';
+import { writeRestoreRequest } from './restore-request';
 import { failedChoices, type FailedChoice } from './supervisor-ports';
 
 const FAILED_LABELS: Record<FailedChoice, MainStringKey> = {
   restart: 'shell.coreFailed.restart',
+  restore: 'shell.coreFailed.restore',
   'open-logs': 'shell.coreFailed.openLogs',
   quit: 'shell.coreFailed.quit',
 };
@@ -72,6 +74,17 @@ export function supervisorUi(
       const loop = async (): Promise<void> => {
         const choice = choices[await ask(strings.t('shell.coreFailed.title'), detail, labels)];
         if (choice === 'restart') return actions.restart();
+        if (choice === 'restore') {
+          // The same confirmation as `storage.restore`; the replaced data is kept (L02 §5.8).
+          const confirmed = await ask(
+            strings.t('storage.confirm.restore.title'),
+            strings.t('storage.confirm.restore.detail'),
+            [strings.t('shell.coreFailed.restore'), strings.t('shell.quit.cancel')],
+          );
+          if (confirmed !== 0) return loop();
+          writeRestoreRequest(actions.dataDir, new Date());
+          return actions.restart();
+        }
         if (choice !== 'open-logs') return actions.quit();
         await shell.openPath(join(actions.dataDir, 'logs'));
         return loop();

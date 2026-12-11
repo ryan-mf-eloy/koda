@@ -377,9 +377,12 @@ describe('supervisor (L01 §4.1)', () => {
 
 describe('failed dialog (L01 §6)', () => {
   it('offers Restart, Open logs and Quit; no Restart for a fatal that cannot succeed on retry', () => {
-    expect(failedChoices(undefined)).toEqual(['restart', 'open-logs', 'quit']);
-    expect(failedChoices('core.internal')).toEqual(['restart', 'open-logs', 'quit']);
-    for (const code of ['db.migration_failed', 'db.newer_than_app', 'core.invalid_config']) {
+    expect(failedChoices(undefined)).toEqual(['restart', 'restore', 'open-logs', 'quit']);
+    expect(failedChoices('core.internal')).toEqual(['restart', 'restore', 'open-logs', 'quit']);
+    for (const code of ['db.migration_failed', 'db.corrupt']) {
+      expect(failedChoices(code)).toEqual(['restore', 'open-logs', 'quit']);
+    }
+    for (const code of ['db.newer_than_app', 'core.invalid_config', 'db.sqlite_too_old']) {
       expect(failedChoices(code)).toEqual(['open-logs', 'quit']);
     }
   });

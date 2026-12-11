@@ -219,6 +219,7 @@
       "detail": "O motor do Koda parou de funcionar ({{code}}). Você pode tentar de novo.",
       "detailNoRetry": "O motor do Koda não conseguiu iniciar ({{code}}). Tentar de novo não vai resolver; os registros têm os detalhes.",
       "restart": "Reiniciar",
+      "restore": "Restaurar backup",
       "openLogs": "Abrir registros",
       "quit": "Sair"
     },

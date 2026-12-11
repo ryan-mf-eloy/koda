@@ -30,17 +30,22 @@ export const FAILED_CODES = new Set([
 ]);
 
 /** A choice of the native "Koda could not start" dialog (L01 §6). */
-export type FailedChoice = 'restart' | 'open-logs' | 'quit';
+export type FailedChoice = 'restart' | 'restore' | 'open-logs' | 'quit';
+
+/** `fatal` codes a restored backup can fix: the data, not the binary or the config, is at fault. */
+const RESTORABLE_CODES = new Set(['db.migration_failed', 'db.corrupt']);
 
 /**
- * The buttons of the `failed` dialog, in order (L01 §6): Restart, Open logs, Quit. Restart is
- * left out for a `fatal` code in `FAILED_CODES`: it cannot succeed on a retry. "Restore backup"
- * joins when L02's restore lands (L01 §11). `undefined` = the Core exited with no `fatal`.
+ * The buttons of the `failed` dialog, in order (L01 §6): Restart, Restore backup, Open logs, Quit.
+ * Restart is left out for a `fatal` code in `FAILED_CODES`: it cannot succeed on a retry. Restore
+ * backup is left out where a backup cannot help (`db.newer_than_app`, `core.invalid_config`,
+ * `db.sqlite_too_old`). `undefined` = the Core exited with no `fatal`.
  */
 export function failedChoices(code: string | undefined): FailedChoice[] {
-  return code !== undefined && FAILED_CODES.has(code)
-    ? ['open-logs', 'quit']
-    : ['restart', 'open-logs', 'quit'];
+  if (code === undefined || !FAILED_CODES.has(code)) {
+    return ['restart', 'restore', 'open-logs', 'quit'];
+  }
+  return RESTORABLE_CODES.has(code) ? ['restore', 'open-logs', 'quit'] : ['open-logs', 'quit'];
 }
 
 export interface CoreChild<P> {

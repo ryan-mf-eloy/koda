@@ -17,6 +17,7 @@ export const MAIN_STRINGS_EN = {
   'shell.coreFailed.detailNoRetry':
     'Koda’s engine could not start ({code}). Trying again will not help; the logs have the details.',
   'shell.coreFailed.restart': 'Restart',
+  'shell.coreFailed.restore': 'Restore backup',
   'shell.coreFailed.openLogs': 'Open logs',
   'shell.coreFailed.quit': 'Quit',
   'shell.blocked.title': 'This data folder is in use',
@@ -71,6 +72,7 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'shell.coreFailed.detailNoRetry':
     'O motor do Koda não conseguiu iniciar ({code}). Tentar de novo não vai resolver; os registros têm os detalhes.',
   'shell.coreFailed.restart': 'Reiniciar',
+  'shell.coreFailed.restore': 'Restaurar backup',
   'shell.coreFailed.openLogs': 'Abrir registros',
   'shell.coreFailed.quit': 'Sair',
   'shell.blocked.title': 'Esta pasta de dados está em uso',
