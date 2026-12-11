@@ -53,6 +53,7 @@ export {
 } from '@koda/contracts/lib/fuzzy';
 export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
 export { readQuery } from './data/read';
+export { defaultSidebarLayout } from './sidebar-layout';
 // Agents, conversations and the profile as the screens' views (L30 §5.3, §5.9 rows 7, 8, 10).
 export {
   agentQueryInput,

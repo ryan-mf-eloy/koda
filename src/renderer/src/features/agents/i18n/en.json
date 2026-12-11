@@ -160,7 +160,12 @@
     "saveTemplate": "Save as template",
     "pausedToast": "{{name}} is paused",
     "resumed": "{{name}} is back to work",
-    "preview": "Live preview"
+    "preview": "Live preview",
+    "changedElsewhere": "Changed elsewhere",
+    "changedElsewhereHint": "Someone else saved this agent while you were editing.",
+    "reload": "Reload",
+    "overwrite": "Overwrite",
+    "saveFailed": "Couldn't save {{name}}"
   },
   "sections": {
     "overview": "Overview",

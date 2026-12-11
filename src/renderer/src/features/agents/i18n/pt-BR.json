@@ -160,7 +160,12 @@
     "saveTemplate": "Salvar como template",
     "pausedToast": "{{name}} está pausado",
     "resumed": "{{name}} voltou ao trabalho",
-    "preview": "Prévia ao vivo"
+    "preview": "Prévia ao vivo",
+    "changedElsewhere": "Alterado em outro lugar",
+    "changedElsewhereHint": "Outra pessoa salvou este agente enquanto você editava.",
+    "reload": "Recarregar",
+    "overwrite": "Sobrescrever",
+    "saveFailed": "Não foi possível salvar {{name}}"
   },
   "sections": {
     "overview": "Visão geral",

@@ -1,23 +1,26 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { Agent } from '@/domain';
+import type { AgentView } from '@/services';
 import { sectionFields, type EditorSection } from '../lib/sections';
 
-/** Editor-only settings that are not part of the shared Agent shape yet. */
-export interface AgentDraft extends Agent {
-  fallbackModelId: string | null;
+/** Shown for a temperature the agent leaves to the provider (`null`, L10 §2). */
+export const DEFAULT_TEMPERATURE = 0.7;
+/** Shown for an output limit the agent leaves to the model (`null`). */
+export const DEFAULT_MAX_OUTPUT_TOKENS = 16_000;
+
+/**
+ * The editor's copy of an agent (`agents.get`, L30 §5.9 row 7): the view with the sliders' numbers
+ * filled in. A default the user does not touch is never sent (only changed keys are saved).
+ */
+export interface AgentDraft extends AgentView {
   temperature: number;
   maxOutputTokens: number;
-  autoCompact: boolean;
 }
 
-export function toDraft(agent: Agent): AgentDraft {
-  const extra = agent as Partial<AgentDraft>;
+export function toDraft(agent: AgentView): AgentDraft {
   return {
     ...agent,
-    fallbackModelId: extra.fallbackModelId ?? null,
-    temperature: extra.temperature ?? 0.7,
-    maxOutputTokens: extra.maxOutputTokens ?? 16_000,
-    autoCompact: extra.autoCompact ?? true,
+    temperature: agent.temperature ?? DEFAULT_TEMPERATURE,
+    maxOutputTokens: agent.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
   };
 }
 
@@ -37,11 +40,16 @@ export interface DraftState {
   discard: () => void;
   /** Accept the draft as the new saved state and return it. */
   commit: () => AgentDraft;
+  /**
+   * The Core's copy changed (a save answered, or "Reload" after a conflict): it becomes the saved
+   * state; edits the user has not saved are kept unless `keepEdits` is false.
+   */
+  rebase: (agent: AgentView, keepEdits?: boolean) => void;
 }
 
 export type DraftStore = StoreApi<DraftState>;
 
-export function createDraftStore(agent: Agent): DraftStore {
+export function createDraftStore(agent: AgentView): DraftStore {
   const initial = toDraft(agent);
   return createStore<DraftState>((set, get) => ({
     original: initial,
@@ -56,6 +64,15 @@ export function createDraftStore(agent: Agent): DraftStore {
       set({ original: draft });
       return draft;
     },
+    rebase: (agent, keepEdits = true) =>
+      set((state) => {
+        const original = toDraft(agent);
+        if (!keepEdits) return { original, draft: original };
+        const edits = Object.fromEntries(
+          changedKeys(state).map((key) => [key, state.draft[key]]),
+        ) as Partial<AgentDraft>;
+        return { original, draft: { ...original, ...edits } };
+      }),
   }));
 }
 

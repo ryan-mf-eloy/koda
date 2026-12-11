@@ -127,3 +127,29 @@ export function sortRows<T extends SortableRow>(rows: T[], sort: SectionSort = '
     )
     .map(({ row }) => row);
 }
+
+/** A row the lists know, with the built-in section it belongs to when the user placed it nowhere. */
+export interface Placement {
+  ref: SidebarItemRef;
+  home: Exclude<SidebarSection['kind'], 'custom'>;
+}
+
+/**
+ * Appends every row no section holds to its kind's built-in section (L30 §5.10). Returns the same
+ * array when nothing changed, so callers can skip the write.
+ */
+export function placeMissing<T extends SidebarSection>(sections: T[], rows: Placement[]): T[] {
+  const placed = new Set(sections.flatMap((section) => section.items.map(refKey)));
+  const additions = new Map<string, SidebarItemRef[]>();
+  for (const { ref, home } of rows) {
+    const key = refKey(ref);
+    if (placed.has(key)) continue;
+    placed.add(key);
+    additions.set(home, [...(additions.get(home) ?? []), ref]);
+  }
+  if (additions.size === 0) return sections;
+  return sections.map((section) => {
+    const extra = section.kind === 'custom' ? undefined : additions.get(section.kind);
+    return extra ? { ...section, items: [...section.items, ...extra] } : section;
+  });
+}

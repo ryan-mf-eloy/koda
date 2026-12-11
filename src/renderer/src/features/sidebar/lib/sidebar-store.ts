@@ -11,7 +11,14 @@ import {
   setRead,
   type ConversationFlags,
 } from './conversation-flags';
-import { moveItem, moveSection, type SectionSort, type SidebarSectionState } from './sidebar-model';
+import {
+  moveItem,
+  moveSection,
+  placeMissing,
+  type Placement,
+  type SectionSort,
+  type SidebarSectionState,
+} from './sidebar-model';
 
 type Flags = Record<string, true>;
 
@@ -32,6 +39,8 @@ interface SidebarState {
   unreadOnly: boolean;
 
   seed: (sections: SidebarSection[]) => void;
+  /** Puts rows no section holds into their built-in section (L30 §5.10). */
+  place: (rows: Placement[]) => void;
   toggleSection: (id: string) => void;
   setSectionCollapsed: (id: string, collapsed: boolean) => void;
   collapseOthers: (id: string) => void;
@@ -92,6 +101,12 @@ export const useSidebarStore = create<SidebarState>()(
         ...initial,
         seed: (sections) =>
           set((state) => (state.sections ? state : { sections: sections.map((s) => ({ ...s })) })),
+        place: (rows) =>
+          set((state) => {
+            if (!state.sections) return state;
+            const sections = placeMissing(state.sections, rows);
+            return sections === state.sections ? state : { sections };
+          }),
         toggleSection: (id) =>
           update((sections) =>
             sections.map((s) => (s.id === id ? { ...s, collapsed: !s.collapsed } : s)),

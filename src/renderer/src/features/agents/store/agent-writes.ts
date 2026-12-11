@@ -1,0 +1,55 @@
+import type { Agent as CoreAgent } from '@koda/contracts/entities/agent';
+import { agentPatch, runCommand, setAgentExtras, type AgentView } from '@/services';
+
+function same(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+const storageSettings = (storage: AgentView['storage']) => ({
+  limitBytes: storage.limitBytes,
+  outputDir: storage.outputDir,
+  restrictToOutputDir: storage.restrictToOutputDir,
+  extraDirs: storage.extraDirs,
+});
+
+/** Keys of the view whose value differs between `base` and `next`. */
+export function viewChanges(base: AgentView, next: AgentView): string[] {
+  const keys = new Set([...Object.keys(base), ...Object.keys(next)]);
+  return [...keys].filter(
+    (key) => !same(base[key as keyof AgentView], next[key as keyof AgentView]),
+  );
+}
+
+/**
+ * Saves an edit of an agent (L30 §5.9 rows 4, 7, 8): the keys the Core owns go to
+ * `agents.update` with the `rev` the edit started from; memory, knowledge, skills, routines,
+ * artifacts and usage go to the extras (a later milestone's, so kept by the web demo only).
+ * Resolves the Core's new agent, or undefined when nothing the Core owns changed. Rejects with
+ * the command's `KodaError` (`db.conflict` when someone else saved first).
+ */
+export async function saveAgentEdit(
+  next: AgentView,
+  changed: readonly string[],
+  rev: number,
+  base?: AgentView,
+): Promise<CoreAgent | undefined> {
+  const keys = changed.filter(
+    (key) =>
+      key !== 'storage' ||
+      !base ||
+      !same(storageSettings(base.storage), storageSettings(next.storage)),
+  );
+  const { patch, extras } = agentPatch(next, keys);
+  if (changed.includes('storage')) {
+    const { usedBytes, breakdown, lastCleanedAt } = next.storage;
+    extras.usage = { usedBytes, breakdown, ...(lastCleanedAt ? { lastCleanedAt } : {}) };
+  }
+  if (Object.keys(extras).length > 0) setAgentExtras(next.coreId, extras);
+  if (Object.keys(patch).length === 0) return undefined;
+  return runCommand('agents.update', { id: next.coreId, rev, patch });
+}
+
+/** An edit that applies at once (home panel switches, skills, files): the diff is saved. */
+export function applyAgentEdit(base: AgentView, next: AgentView): Promise<CoreAgent | undefined> {
+  return saveAgentEdit(next, viewChanges(base, next), base.rev, base);
+}
