@@ -178,7 +178,8 @@ invalidates the prefix.
 Content of section 13: recalled memory in the delimited block L11 §5.5 defines ("notes saved
 earlier, may be outdated"), except that an entry stored `tainted = 1` (imported, or written by an
 external-instruction run; L11) is wrapped in an `untrusted_content` envelope (source
-`memory:<mem_id>`) and taints the session (L09 §5.15; core4#13) until the user marks it reviewed —
+`memory:<mem_id>`) and taints the session (L09 §5.15; core4#13) while its `reviewed_at` is null
+(L11 §5.5, §5.11: set by the import review, `memory.reviewImported` or "Mark reviewed") —
 the same applies to such an entry in section 10; every knowledge snippet wrapped in an `untrusted_content` envelope (L08
 §5.5) carrying its `ref`, title, heading path and a label `[k1]`, `[k2]`, … that the agent may cite
 (R11: every snippet is wrapped; whether it also taints is L13's origin rule); the reply-to quote; the
@@ -666,6 +667,6 @@ Requests other documents made of this one are applied: L19 (channel section), L1
 instruction message; previous-run text marked untrusted, R56), L10, L11 and L13 (memory and
 knowledge of external-instruction runs per `external_memory` / `external_knowledge`, §5.1,
 criterion 33), L24b (host runs use the full fallback chain, §5.14), L26 (the catch-up bound is
-fixed, §5.11; the ranged value L26 §11 cites is L08 §5.4's, now marked fixed there). Open: L11
-marks imported and external-run entries `tainted = 1` and offers "Mark reviewed" in the Memory
-page (core4#13; owner L11).
+fixed, §5.11; the ranged value L26 §11 cites is L08 §5.4's, now marked fixed there), and L11
+(imported and external-run entries `tainted = 1`, reviewed through `reviewed_at`, L11 §5.5 and
+§5.11; core4#13). Nothing is open.

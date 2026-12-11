@@ -377,15 +377,21 @@ additions (§9): `mode`, `linkState`, `lastSeenAt`, `error?: { key }`, `metrics?
 
 `HostOwedView = { hostId, name, reachable: boolean, lastSeenAt, uninstalls: { automationId, name }[],
 vaultRefs: { ref, kind, vendor?, rotateUrl? }[], oauthGrants: { grantId, vendor, revocable:
-'endpoint' | 'manual', manualUrl? }[], cleanupPending: boolean, stopsOwed: number }`. Archive,
+'endpoint' | 'manual', manualUrl? }[], cleanupPending: boolean, stopsOwed: number, pausesOwed: number,
+controlsOwed: number }`. `pausesOwed` counts `host_installs` rows with `desired = 'paused'` and
+`generation_acked < generation`; `controlsOwed` counts rows with `desired = 'installed'` and
+`generation_acked < generation` (an edit, a resume or "Start fresh" the host has not applied, §4.8);
+L22 §5.8 reads both for `owedOnHosts`. Archive,
 `hosts.forget`, "Delete all data" (L26 §5.6) and "Remove Koda from this computer" (L29 §5.11) show it
 for every unreachable host and say what will keep running there (R78); the list can be saved as a
 text file (no values).
 
 Ports offered (`core/hosts/ports.ts`): `Workspaces.for(target)` → the L08 `Workspace` for a target;
 `HostForwards.list()` (L22 status ports); `HostsPort.wipeRemoteData() → { hostId, removed, unreachable, owed: HostOwedView }[]` (L02's name; used by "Delete all
-data", L02 §5.11, L26 §5.6); and, phase 2, `HostRuns`, consumed by L06 for every command on a
-mirror session (§5.24):
+data", L02 §5.11, L26 §5.6); `DeferredWriteSource.list() → { hostId, callId, service, runId,
+conversationId, code, recordedAt }[]` (phase 2: the `host_home_calls` rows with `outcome =
+'needs_user'`, §5.19; L25 rebuilds its needs-you projection from it, L25 §2.4); and, phase 2,
+`HostRuns`, consumed by L06 for every command on a mirror session (§5.24):
 
 | `HostRuns` member                          | Behaviour                                                                                                                                                                                    |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -470,7 +476,7 @@ and the target (agent memory scope, knowledge item ids, task id, skill id, routi
 id, MCP server and tool, vault entry) is one `home_grants` names. Anything else gets
 `rpc.forbidden` and a `host.home_denied` audit event. A call that passes is **decided by the
 desktop** (R79): the desktop's own L09 with the desktop's rules, the caller treated as tainted with
-source `host:<hst_id>` whatever the host reports, and the host's reported taint, verdict and
+source `{ kind: 'host', ref: <hst_id> }` (L09 §5.15) whatever the host reports, and the host's reported taint, verdict and
 provenance used only to add detail (§5.19).
 
 There is no host → desktop procedure other than `home.*`: the host cannot create approvals on the
@@ -484,7 +490,9 @@ installed there (§5.33.3).
 
 ### 3.3 Domain events
 
-Emitted: `host.created`, `host.updated`, `host.archived`, `host.status_changed` (`{ hostId, from,
+Emitted: `host.created`, `host.updated`, `host.archived` (`{ hostId, cleanup: 'done' | 'pending' }`;
+with `pending` the inbox notice `inbox.host_cleanup_owed` that opens the host's `HostOwedView`, L25
+§5.2, §5.23), `host.status_changed` (`{ hostId, from,
 to }`, `to` ∈ `online` \| `connecting` \| `offline`; the event consumers use for "host came
 online/went offline"), `host.connected`, `host.disconnected` (`reason`), `host.needs_user`,
 `host.key_trusted`, `host.key_mismatch`, `host.core_installed`, `host.core_updated`, `host.exec`
@@ -497,7 +505,8 @@ year), `host.automation_install_changed` (`{ hostId, automationId, from, to }`, 
 `host.platform_detected` (`{ hostId, platform, driver, windowsTier? }`, §5.29),
 `host.link_auth_failed` (`{ hostId, side: 'desktop' | 'host' }`, audit 1 year: a listener failed the
 §5.14 challenge), `host.deferred_needs_user` (`{ hostId, callId, service, runId, code }`, §5.19;
-inbox needs-you), `host.abandoned` (`{ hostId, revoked, manual }`, audit 1 year, §5.23),
+inbox needs-you), `host.deferred_resolved` (`{ hostId, callId, outcome: 'applied' | 'discarded' }`,
+§5.19; closes that needs-you row), `host.abandoned` (`{ hostId, revoked, manual }`, audit 1 year, §5.23),
 `host.vault_orphan_deleted` (`{ hostId, at }`, reported by the host in `hello`, §5.33.8). Consumed: `run.started` and `run.completed`/`run.failed`/`run.cancelled` (link
 reference counting), `guardrails.kill_engaged` / `guardrails.kill_released` (L09; §5.26),
 `power.resumed`, `network.changed` (from main via L01: immediate reconnect attempt).
@@ -1102,7 +1111,7 @@ Availability while a host run executes:
 | File, shell, git, search, web tools                    | host `LocalWorkspace` and network                                                        | same                                                                                                                                                                                                           |
 | Pinned memory, instructions, skills                    | from the bundle; skill writing through `home.skills.write` (§5.19)                       | read from the bundle; skill writes deferred and replayed at the next link (§5.19)                                                                                                                              |
 | Memory, knowledge, task, routine tools                 | `home.*` calls to the desktop                                                            | reads from the bundle's pinned memory, the memory snapshot and knowledge copy (installed automations); writes deferred and replayed at the next link (§5.19, L18 §5.13.5); other reads `host.home_unreachable` |
-| MCP servers with `host_id` = this host ("run on host") | spawned by the host Core from the bundle, every launch kind (L15 §5.15, §5.34)           | same                                                                                                                                                                                                           |
+| MCP servers with `host_id` = this host ("run on host") | spawned by the host Core from the bundle, every launch kind (L15 §5.15; §5.34 here)      | same                                                                                                                                                                                                           |
 | Integration tools whose token may travel (L16 §5.11)   | on the host, native or the vendor's remote MCP, with the token                           | until the token expires, then `host.credential_expired`                                                                                                                                                        |
 | Other MCP servers and integration tools                | `home.mcp.call`: run by the desktop for the host run (§5.20)                             | fail with `host.home_unreachable` (retryable)                                                                                                                                                                  |
 | Browser tools (L23)                                    | on the host Core's own browser engine (L23 §5.1)                                         | same                                                                                                                                                                                                           |
@@ -1275,7 +1284,9 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   bundle's price rules. The desktop pulls `hostlink.usage.after({ cursor: usage_cursor })` and
   hands each page to L21's `mirror(hostId, rows)` port, which inserts each row with the **same
   `id`** and `idempotency_key`, `host_id = <hst_id>`, ignoring a conflict on `id`, and accepts a row
-  only for a run of a mirror of that host (L21 §5.12). Replays and re-pulls change no sum.
+  only for a run of a mirror of that host (L21 §5.12). Each row carries L21's `MirroredUsageRow`
+  fields, including `cost_source`, `cost_micro`, `image_count`, `tool_fees_json`, `price_rule_id`
+  and `price_rule_version` (L21 §5.12 rule 3, work4#19). Replays and re-pulls change no sum.
 - **Order and model check (L21 §5.12 rules 2 and 2a).** In the reconnect sequence the `host_runs` rows and
   mirrors of every host run (sub-agent, worker, autonomous) are created by the run sync (§5.28 step 4) before the ledger pull (step 5), so their rows find their run. Each `host_runs` row keeps the model ids of
   the bundle it ran from in `model_ids` (§2.4); L21 checks every mirrored row's model against it.
@@ -1324,7 +1335,7 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   before any replay, §5.28 step 4), and the tool and target are in the root's `home_grants`.
 - **The desktop decides (R79, edge4#4, edge4#12).** A call that passes the check is evaluated by the
   desktop's own L09 with the desktop's rules, as for a local run of that agent, with these inputs:
-  - **taint:** always tainted, source `host:<hst_id>`, plus every source the host reports and the
+  - **taint:** always tainted, source `{ kind: 'host', ref: <hst_id> }` (L09 §5.15), plus every source the host reports and the
     mirror's own taint (L09 §5.20). A host that reports `taint: none` changes nothing;
   - **instruction source, unattended, chain depth, mode:** the stricter of what the host reports
     (for a replay: what it recorded at call time) and what the desktop knows from the mirrored run
@@ -1401,7 +1412,9 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   (`outcome = 'needs_user'`) and raises the needs-you inbox item `host.deferred_needs_user` on the
   mirrored conversation with the payload, "Apply now" and "Discard" (`hosts.resolveDeferred`). "Apply
   now" re-runs the decision attended, the user as principal (approvals as for a local call); "Discard"
-  records `discarded`. An `ask` is not a failure: the result is `pending_approval` and the approval
+  records `discarded`. Either answer emits `host.deferred_resolved { hostId, callId, outcome }`
+  (`applied` \| `discarded`), which closes the needs-you row (L25 §5.13); an "Apply now" that asks
+  again keeps the row until its approval is answered. An `ask` is not a failure: the result is `pending_approval` and the approval
   lives on the desktop like any other. A retryable failure (`internal`, timeout) leaves the row
   `pending` for the next page.
 - **Deferred `delegate`.** Replay starts a worker only under L19 §5.4's rule for a caller that ended
@@ -1803,6 +1816,14 @@ both tiers, §10):
 | credential side channel                  | the L20 §5.6 Windows helper `.exe` from `~/.koda/bin/<sha256>/`; its named pipe has a DACL for the SSH user only                                                            | an inline `credential.helper` run by Git for Windows' own `sh`, answering only for the account's forge host from a variable in the git child's environment (L20 §5.6)     | `gitCredential: 'env'`                                            |
 | CLI mediation helper (§5.31)             | `koda-hook.exe`                                                                                                                                                             | none (no upload): L05 selects a mediation path without the helper for that runtime on that host, or the matrix cell is N                                                  | `cliHelper: false` (L05 §5.9 reads it)                            |
 
+`WindowsCaps` (the `capabilities.windows` of a win32 host, L08 §5.7) is exactly: `{ driver:
+'winsup' | 'powershell', detach: 'wmi' | 'breakaway' | 'scheduled-task' | 'none', treeKill: 'job' |
+'taskkill', atomicWrite: 'write-through' | 'replace', durableTerminals: boolean, gitCredential:
+'helper' | 'env', cliHelper: boolean, crashDumpGuard: boolean }`. Tier 1 reports `treeKill: 'job'`,
+`atomicWrite: 'write-through'`, `durableTerminals: true`, `gitCredential: 'helper'` and
+`cliHelper: true`; tier 2 the values in the last column above; `detach` and `crashDumpGuard` are
+probed on both tiers.
+
 **Durable commands and states.** §4.2 applies unchanged: `.pid`/`.status` files are written by the
 tier's supervisor, which `detach` (tier 1) or the scheduled task (tier 2) keeps alive across
 disconnects; on reconnect a live child with the same creation time is a running command, a missing
@@ -1927,7 +1948,7 @@ kinds for the host (§5.23).
 A host run's `delegate` and `channel_*` tools (L19) call `home.workers.start`. The desktop applies
 L19 §5.3 for the host run's agent (membership, channel consent, `delegate` targets, the R57 model
 rule, worker mode = the lower of the caller's and the target's) and L09's chain-depth and taint
-rules. The worker starts **tainted with source `host:<hst_id>`** plus the caller's reported taint
+rules. The worker starts **tainted with source `{ kind: 'host', ref: <hst_id> }` (L09 §5.15)** plus the caller's reported taint
 (R56, R79, edge4#12): the host's claim that its caller is clean is never the decision. Then, by `input.on` (L08: default `host`
 for a host caller):
 
@@ -2622,7 +2643,7 @@ Applied in the closing pass: L05 §11 item 4 (§2.6 paths, §5.15 `runtime` memb
 install contents in §5.33.4; §5.12 rows); L21 §11 (mirrors before the ledger pull, §5.28 steps 4–5,
 and `host_runs.model_ids`, §2.4, §5.17); L08 §11 item 3; L09 §11 item 6; L14 and L22 §11. The
 requests this document made of L01, L02, L03, L04, L06, L08, L09, L11, L13, L17, L18, L21 and L22
-are satisfied there and were removed. Open:
+are satisfied there and were removed. Nothing is open.
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -2645,33 +2666,20 @@ callId }` result of the deferrable `home.*` commands); the §3.1 procedures `hos
   `home.mcp.call` input `hostDecision`, `hostlink.hello` outputs `vault`/`quiesced`,
   `hostlink.autonomy.set` input `orphanAfterMs` (replacing `maxOfflineMs`), `hostlink.vault.put`
   `oauth.grantId`, `hostlink.runs.credentials` `fillCallId`; types `InstallDesiredV1`,
-  `InstallObservedV1`, `HostOwedView`, `WindowsCaps` fields of §5.30 (`driver`, `treeKill`,
+  `InstallObservedV1`, `HostOwedView`, `WindowsCaps` fields of §5.30 (`driver`, `detach`, `treeKill`,
   `atomicWrite`, `durableTerminals`, `gitCredential`, `cliHelper`, `crashDumpGuard`); procedures
   `hosts.abandon`, `hosts.owed`, `hosts.resolveDeferred`, `hosts.updateCore` input `stopRuns`,
+  `HostOwedView` fields `pausesOwed`/`controlsOwed`, port `DeferredWriteSource`, events
+  `host.deferred_resolved` and `host.archived` payload `cleanup`,
   `hosts.setAutonomy` inputs `orphanDays`/`orphanAckVersion`, `hosts.takeOverAutomation` input `ack`;
   error codes `host.install_tombstoned`, `host.link_auth_failed`, `host.abandon_unneeded`,
   `host.deferred_not_found`, `host.deferred_full`; message key `hosts.autonomy.orphan_risk`.
 
 ### Other documents
 
-- **L08 §5.10 "Host runs" and criterion 31:** reads use what the host holds or fail
-  `host.home_unreachable`; the writes of §5.19 return `{ status: 'deferred' }` (or `deferred_full`
-  with the run held `home`) and are replayed by `callId` at §5.28 step 6; the replayed result is
-  delivered to a still-running caller as a tool-result addendum at its next step. Owner: L08.
-- **L18 §2.6:** the events `host.link_auth_failed`, `host.deferred_needs_user`, `host.abandoned`,
-  `host.vault_orphan_deleted` (§3.3). **L18 §5.13:** `AutomationIntakeV1`, `occurrence_key` on
-  `automation_runs`, receiver-keyed `event_subscriptions`, and the step references (reconcile =
-  §5.28 step 3, run sync = step 4, replay = step 6) in place of `install`/`uninstall`/"step 4a".
-  Owner: L18.
-- **L06 §10 #62:** asserts the mirrored `home.deferred_result` event (host's `seq`) and that the
-  desktop never writes a `session_events` row into a mirror. Owner: L06.
-- **L09 §5.20:** every `home.*` call and every desktop worker for a host caller is decided as
-  tainted (source `host:<hst_id>`), the host's taint only adding detail; `home.mcp.call` asks on the
-  desktop. Owner: L09.
-- **L05 §5.14.2/§5.14.5:** link to §2.6/§5.31 for paths, socket bridge, HMAC fallback and the
-  supervisor; `budgets`/`kill` rows read "process killed by its supervisor within 15 s of link
-  loss"; `cliHelper: false` on Windows tier 2. Owner: L05.
-- **L19 §5.4:** the detached-worker rule for a deferred `delegate` whose caller ended (§5.32).
-  Owner: L19.
-- **L25:** inbox kind for `host.deferred_needs_user` with "Apply now"/"Discard" and for the
-  `HostOwedView` notice. Owner: L25.
+Round 6 requests answered by their owners: L08 §5.10 "Host runs" and criterion 31; L18 §2.6 and
+§5.13 (events, `AutomationIntakeV1`, `occurrence_key`, receiver-keyed subscriptions, step
+references); L06 §10 #62; L09 §5.15 and §5.20 (host callers decided as tainted); L05 §5.14.2 and
+§5.14.5 (paths, bridge, supervisor, `cliHelper`); L19 §5.4 (detached worker); L25 §5.2 and §5.13
+(`host.deferred_needs_user` decision, `host.deferred_resolved`, the owed-cleanup notice on
+`host.archived { cleanup: 'pending' }`, `DeferredWriteSource`).

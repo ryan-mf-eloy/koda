@@ -140,7 +140,7 @@ runId, callId }`); pinned memory travels in the run bundle. While the Core link 
 `{ memory_id: null, status: 'deferred' }`, and at the next link the call is replayed with its
 `callId` and decided by §5.2 then, with the caller's recorded provenance (R77, R79): the taint,
 instruction source, effective mode and chain depth the host stored with the call, taint being the
-stricter of the recorded and the desktop-known value (L24b §5.28); so a tainted autonomous run's
+stricter of the recorded and the desktop-known value (L24b §5.19, replayed at §5.28 step 6); so a tainted autonomous run's
 deferred `remember` becomes a `memory.write` approval with the taint sources shown; `memory_search`
 answers from the memory snapshot when the run has one (installed automations, §5.10), else fails with
 the retryable `host.home_unreachable`; run-start recall uses the snapshot or is skipped.
@@ -598,8 +598,8 @@ in the install template, `home.*` inputs `{ rootRunId, runId, callId }`; L24b §
 pin request and every memory write of an external-instruction run always ask, L09 §5.2 step 16;
 memory per `external_memory`, L09 §5.6.1), L07 (assembly per `external_memory`, L07 §5.1).
 
-Open (round 6, requested of their owners): L09 §5.15 lists "memory entries with `tainted = 1` and
-`reviewed_at` null" as a taint source (§5.5); L02 §5.10 imports memory through §5.11.
+Round 6 requests answered by their owners: L09 §5.15 lists memory entries with `tainted = 1` and
+`reviewed_at` null as a taint source (§5.5); L02 §5.10 imports memory through §5.11.
 
 ### Contracts (coordinator, at the owning milestone)
 

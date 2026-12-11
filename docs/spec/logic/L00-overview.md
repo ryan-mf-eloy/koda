@@ -235,22 +235,22 @@ grants × rules × principal × taint.
 
 ### 5.1 Hold reasons
 
-| Reason                | The run waits because                                                                                   |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `agent-busy`          | the agent's own `taskLimit` is full                                                                     |
-| `task-limit`          | a global, provider-connection or host concurrency limit is full                                         |
-| `channel-limit`       | the conversation's active-worker limit is full (L19)                                                    |
-| `usage-limit`         | the provider or plan reported a usage limit; resumes at its reset time                                  |
-| `budget`              | an agent-day or workspace-month budget is reached (a run budget asks)                                   |
-| `offline`             | the network or the run's host is unreachable                                                            |
-| `credentials`         | a credential the run needs is missing, expired or locked                                                |
-| `runtime-unavailable` | the agent CLI is missing, signed out or disabled                                                        |
-| `agent-paused`        | the user paused the agent                                                                               |
-| `approval-expired`    | an approval timed out; it was denied and the run waits for the user                                     |
-| `worktree-busy`       | another run holds the worktree                                                                          |
-| `computer-busy`       | another session controls the screen or browser profile                                                  |
-| `storage`             | the disk is full or the ledger could not be written                                                     |
-| `home`                | a host run chose to wait for a deferred home call while the desktop link is down (L06 §4.2, L24b §5.19) |
+| Reason                | The run waits because                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-busy`          | the agent's own `taskLimit` is full                                                                                                                                             |
+| `task-limit`          | a global, provider-connection or host concurrency limit is full                                                                                                                 |
+| `channel-limit`       | the conversation's active-worker limit is full (L19)                                                                                                                            |
+| `usage-limit`         | the provider or plan reported a usage limit; resumes at its reset time                                                                                                          |
+| `budget`              | an agent-day or workspace-month budget is reached (a run budget asks)                                                                                                           |
+| `offline`             | the network or the run's host is unreachable                                                                                                                                    |
+| `credentials`         | a credential the run needs is missing, expired or locked                                                                                                                        |
+| `runtime-unavailable` | the agent CLI is missing, signed out or disabled                                                                                                                                |
+| `agent-paused`        | the user paused the agent                                                                                                                                                       |
+| `approval-expired`    | an approval timed out; it was denied and the run waits for the user                                                                                                             |
+| `worktree-busy`       | another run holds the worktree                                                                                                                                                  |
+| `computer-busy`       | another session controls the screen or browser profile                                                                                                                          |
+| `storage`             | the disk is full or the ledger could not be written                                                                                                                             |
+| `home`                | a host run waits for a deferred home call it asked to wait for, or the host's deferred backlog is full (`deferred_full`), while the desktop link is down (L06 §4.2, L24b §5.19) |
 
 Waiting on a person (approval, form, sign-in, elicitation) is a run **state**
 (`waiting_approval`, `waiting_input`), not a hold.

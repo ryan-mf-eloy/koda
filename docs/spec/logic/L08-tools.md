@@ -526,19 +526,19 @@ difference is a `capabilities.windows` flag, read by the consumer named, never h
 Windows host the exec request is L24b §5.30's fixed bootstrap string; arguments, environment and
 secrets travel on stdin only, never through a shell parser.
 
-| Member                                                    | Guarantee (every implementation)                                                     | Windows mechanism        | Tier-2 difference (flag)                            |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------ | --------------------------------------------------- |
-| `realpath`, `lstat`                                       | links and junctions resolved; L09 §5.9 refusals (device names, streams, UNC) applied | L24b §5.30 members table | —                                                   |
-| `readFile`, `listDir`, `mkdir`, `move`, `copy`, `symlink` | as the signatures above; both ends verified                                          | L24b §5.30               | —                                                   |
-| `writeFileAtomic`                                         | readers never see a partial file; `expectSha256`/`expectMtimeMs` checked             | L24b §5.30               | no write-through flush (`atomicWrite: 'replace'`)   |
-| `moveToTrash`                                             | recoverable for `tools.trashRetentionDays`                                           | L24b §5.30               | —                                                   |
-| `search`                                                  | same output shape as ripgrep                                                         | L24b §5.30               | —                                                   |
-| `exec`, `spawn` (pipes)                                   | own process tree; abort kills the whole tree; pid-reuse guarded                      | L24b §5.30               | tree kill by `taskkill /T` (`treeKill: 'taskkill'`) |
-| `spawn({ streaming: true })`                              | pipes end to end; killed within 15 s of link loss (L24b §5.6 heartbeat)              | L24b §5.30               | `treeKill: 'taskkill'`                              |
-| `spawn` with `pty`                                        | a terminal; durable across link loss where the target supports it (L20)              | L24b §5.30               | not durable (`durableTerminals: false`, L20 `lost`) |
-| `watch`                                                   | events for changes under the root; `WatchHandle.mode` says how                       | L24b §5.30               | `watch: 'polling'`                                  |
-| `listListeningPorts`, `forward`                           | as the signatures above                                                              | L24b §5.30               | —                                                   |
-| `credentials` side channel                                | never argv or env                                                                    | L24b §5.30               | —                                                   |
+| Member                                                    | Guarantee (every implementation)                                                     | Windows mechanism        | Tier-2 difference (flag)                                                     |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------ | ---------------------------------------------------------------------------- |
+| `realpath`, `lstat`                                       | links and junctions resolved; L09 §5.9 refusals (device names, streams, UNC) applied | L24b §5.30 members table | —                                                                            |
+| `readFile`, `listDir`, `mkdir`, `move`, `copy`, `symlink` | as the signatures above; both ends verified                                          | L24b §5.30               | —                                                                            |
+| `writeFileAtomic`                                         | readers never see a partial file; `expectSha256`/`expectMtimeMs` checked             | L24b §5.30               | no write-through flush (`atomicWrite: 'replace'`)                            |
+| `moveToTrash`                                             | recoverable for `tools.trashRetentionDays`                                           | L24b §5.30               | —                                                                            |
+| `search`                                                  | same output shape as ripgrep                                                         | L24b §5.30               | —                                                                            |
+| `exec`, `spawn` (pipes)                                   | own process tree; abort kills the whole tree; pid-reuse guarded                      | L24b §5.30               | tree kill by `taskkill /T` (`treeKill: 'taskkill'`)                          |
+| `spawn({ streaming: true })`                              | pipes end to end; killed within 15 s of link loss (L24b §5.6 heartbeat)              | L24b §5.30               | `treeKill: 'taskkill'`                                                       |
+| `spawn` with `pty`                                        | a terminal; durable across link loss where the target supports it (L20)              | L24b §5.30               | not durable (`durableTerminals: false`, L20 `lost`)                          |
+| `watch`                                                   | events for changes under the root; `WatchHandle.mode` says how                       | L24b §5.30               | `watch: 'polling'`                                                           |
+| `listListeningPorts`, `forward`                           | as the signatures above                                                              | L24b §5.30               | —                                                                            |
+| `credentials` side channel                                | never argv or env of the caller; answers only for the account's forge host (L20)     | L24b §5.30               | helper variable in the git child's environment only (`gitCredential: 'env'`) |
 
 **Contract test suite.** `core/workspace/contract.ts` is one Vitest suite parameterised by a
 `Workspace` factory; it asserts every guarantee above and, for a factory reporting a capability
@@ -1095,7 +1095,7 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
 32. `spawn({ streaming: true })` on a fake host connects stdin/stdout end to end and writes no
     `.in`/`.out` files; on `LocalWorkspace` the option changes nothing.
 33. `[windows-ci]` Windows driver against a Windows OpenSSH endpoint, run once per tier (`winsup`,
-    `powershell`): the `Workspace` contract suite passes, with tier 2's flags (`treeKill`,
+    `powershell`): the `Workspace` contract suite passes, with tier 2's flags (`treeKill`, `gitCredential`,
     `durableTerminals`, `atomicWrite`, `watch`) asserted instead of the stronger guarantee; an
     argument containing `"; Remove-Item C:\ -Recurse #` reaches the program as one literal argument;
     aborting a spawned tree kills every process of it; no secret value appears in the exec request
@@ -1122,13 +1122,10 @@ Requests other documents made of this one are applied: L11, L12, L17, L18, L19 a
 (routine trigger union), L20 (git ref and URL validation, §5.10), L24b (`spawn({ streaming })`,
 `WatchHandle.mode` and `pollIntervalMs`, §5.7), L26 (the `max_result_tokens` range marked fixed,
 §5.4). The requests this document made of L23 (§3.2 links §5.10) and L24b (`home.*` procedures,
-PowerShell detection) are satisfied there. Open (round 6):
-
-1. **L28** runs the `Workspace` contract suite of §5.7 against both Windows tiers (`[windows-ci]`,
-   forced driver) and the fake SSH server (core4#17, R75). Owner: L28.
-2. **L24b §5.19** delivers a replayed outcome to a non-terminal run (addendum or preamble) and
-   turns a denied or failed replay of an ended run into a needs-you item (core4#16); already
-   stated there, listed for the coordinator's check. Owner: L24b, L25.
+PowerShell detection) are satisfied there, and so are round 6's: L28 §5.4 runs the `Workspace`
+contract suite of §5.7 against every implementation and both Windows tiers (core4#17, R75); L24b
+§5.19 delivers a replayed outcome to a non-terminal run and turns a denied or failed replay into
+the needs-you item `host.deferred_needs_user` (L25 §5.2, core4#16).
 
 ### Contracts (coordinator, at the owning milestone)
 

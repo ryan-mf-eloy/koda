@@ -24,21 +24,25 @@ theme, language, shortcuts, sign out), the status bar (reads `usageDisplay`, `st
 
 ### 2.1 `settings` — workspace scope
 
-| Column       | Type    | Null | Default | Notes                                                                                                                                                                                                                               |
-| ------------ | ------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `key`        | TEXT    | no   | —       | PK; dotted name from the registry (§5.1)                                                                                                                                                                                            |
-| `value`      | TEXT    | no   | —       | JSON, validated by the key's Zod schema                                                                                                                                                                                             |
-| `updated_at` | INTEGER | no   | —       |                                                                                                                                                                                                                                     |
-| `updated_by` | TEXT    | no   | —       | principal                                                                                                                                                                                                                           |
-| `mac`        | TEXT    | yes  | —       | row MAC over `(key, value, ver)` (L03 §5.14, per-row version) for `guardrails.*` keys only, written only through L09's commands while the vault is unlocked; `unsigned` after seed, import or vault reset; null for every other key |
+| Column       | Type    | Null | Default | Notes                                                                                                                                                                                                                                                 |
+| ------------ | ------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`        | TEXT    | no   | —       | PK; dotted name from the registry (§5.1)                                                                                                                                                                                                              |
+| `value`      | TEXT    | no   | —       | JSON, validated by the key's Zod schema                                                                                                                                                                                                               |
+| `updated_at` | INTEGER | no   | —       |                                                                                                                                                                                                                                                       |
+| `updated_by` | TEXT    | no   | —       | principal                                                                                                                                                                                                                                             |
+| `mac`        | TEXT    | yes  | —       | row MAC over `(key, value, ver)` (L03 §5.14, per-row version) for `guardrails.*` keys only, written only through L09's commands (a widening only while the vault is unlocked); `unsigned` after seed, import or vault reset; null for every other key |
 
 A key without a row has its registry default. A `guardrails.*` row is never signed as found
 (R74): a row that is `unsigned`, fails its MAC or is replayed (its version is not the one in
 `guardrail_state.row_versions`) is reset to the narrower of the found value and the registry
 default, signed, and reported with `row_mac.invalid` (L03 §5.14, L09 §2.5, §5.19). Writing a
-`guardrails.*` key while the vault is not `unlocked` fails with `vault.locked`, also for
-`settings.set`. `import.sanitize` resets every `guardrails.*` row to its registry default as
-`unsigned` (L02 §5.10), and the next unlock signs that default, never an imported value. Rows are written only when the value differs from
+`guardrails.*` key that widens it while the vault is not `unlocked` fails with `vault.locked`, also
+for `settings.set`; a narrowing (a longer denylist, a lower limit) is stored `unsigned` and signed
+at unlock (L03 §5.14 item 1). These rows are the `COVERED_ROWS` entry `settings` rows
+`guardrails.*` (L03 §5.14 registry, kind `default`, `narrower` per key as L09 §2.5 orders it, the
+compiled defaults of §5.1). `import.sanitize` resets every `guardrails.*` row to the narrower of
+the imported value and its registry default as `unsigned` (L02 §5.10), and the next unlock signs
+that value, never a wider imported one. Rows are written only when the value differs from
 the default, so changing a default in a release reaches users who never touched it.
 
 ### 2.2 `device_settings` — per device
@@ -466,8 +470,8 @@ The renderer replaces the constant `FIRST_CHAT = '/chat/launch'` with the return
   except `hosts.watchPollSeconds`; the five `runtimes.*` flags and `guardrails.limits.*` are
   written only through their owners' local-only commands (L05 §5.10, L09 §3.2).
 - The `guardrails.*` keys are integrity-protected as L09 §2.5 and L03 §5.14 decide (`mac` column
-  of §2.1 over a per-row version, rows written only through L09's commands and only while the vault
-  is unlocked, a row found unsigned, failing or replayed reset to the narrower of found and default
+  of §2.1 over a per-row version, rows written only through L09's commands, a widening only while
+  the vault is unlocked, a row found unsigned, failing or replayed reset to the narrower of found and default
   and never signed as found, R74).
 - `workspaceFolder` validation prevents pointing agents' write scope at system or app-data
   folders (L03 denylist applies on top).
@@ -587,7 +591,9 @@ L-document for setting keys found none missing from §5.1. Round 6 (R72, R74): t
 reset); the unsandboxed row of the "Stored elsewhere" table points at L09 `unsandboxed_targets`.
 The host lease (`autonomy_max_offline_days`, default 30) and the orphan timer
 (`autonomy_orphan_days`) are columns of L24b `hosts`, set per host, not registry keys. The
-diagnostics export procedure is `app.exportDiagnostics` (L29), the only name. Open:
+diagnostics export procedure is `app.exportDiagnostics` (L29), the only name. The `guardrails.*`
+rows are the `COVERED_ROWS` entry of §2.1 (L03 §5.14 registry, `narrower` per L09 §2.5). Nothing is
+open.
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -599,3 +605,5 @@ diagnostics export procedure is `app.exportDiagnostics` (L29), the only name. Op
   procedures `settings.importLegacy`, `settings.legacyReview`, `settings.dismissLegacyReview`; the
   frozen UI-phase defaults in `src/contracts/legacy-settings.ts` (L30 §5.10.1); the `settings.mac`
   column migration.
+- Strings in `en.json`/`pt-BR.json` shown in Settings → Safety: `guardrails.reply_in_place_risk`
+  (L09 §5.4, L16 §2.2) and `guardrails.anchor_unconfirmed.*` (L03 §5.14).

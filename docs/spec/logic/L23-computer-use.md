@@ -754,7 +754,7 @@ names `computer.approvalPanel.show/update/hide` and the panel's `local-desktop` 
 §11 item 2 (§3.2 has no risk-class column and links L08 §5.10). The requests to L01 (bridge
 messages, L01 §3.6), L09 (browser-context listener, L09 §5.11), L24b (`display` in the probe,
 `koda-desk`, live view, one-fill vault values) and L29 (`koda-desk` builds, L29 §5.2) are satisfied
-there. Open:
+there. Nothing is open.
 
 ### Contracts (coordinator, at the owning milestone)
 

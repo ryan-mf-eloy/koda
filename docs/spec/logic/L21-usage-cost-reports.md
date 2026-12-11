@@ -589,7 +589,7 @@ While the desktop is off or the link is down, host rows wait on the host and app
 they arrive; `spend` returns them from then on (§5.4). Rows of autonomous runs also count against
 the host's budget envelope (L24b §5.33.7), which L09 holds as committed spend until they arrive;
 L21 only returns them; L24b §5.17 clamps committed spend (cap sent − mirrored spend) at zero, so
-a mirrored figure above the cap never makes committed spend negative (requested of L24b). Fallback hops on hosts are visible per row (`fallback_hop`, `source`), so a
+a mirrored figure above the cap never makes committed spend negative. Fallback hops on hosts are visible per row (`fallback_hop`, `source`), so a
 hop that crossed to a billed model shows as billed spend like a local one (L04 §5.9). Everything else about the link and the host
 run (dispatch, states, delivery order) is L24b's (R50); rule 2 above is this module's application
 of L24b §5.16's rule that every id in mirrored data belongs to that host's mirror.
@@ -755,8 +755,8 @@ Every request made of this document is applied: R1, R3, R5, R22, R29 (ledger par
 of L02, L05, L06, L07, L09 (including `budgets` and the §5.13 bases), L10, L11, L14, L17, L18, L19,
 L20, L25 and L26.
 
-Open (round 6, requested of L24b): §5.17 clamps committed spend at zero (§5.12), and the host's
-ledger rows carry the fields `MirroredUsageRow` gains below.
+Round 6 requests answered by L24b: §5.17 there clamps committed spend at zero (§5.12) and its
+mirrored ledger rows carry the fields `MirroredUsageRow` gains below.
 
 ### Contracts (coordinator, at the owning milestone)
 

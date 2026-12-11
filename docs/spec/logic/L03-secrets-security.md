@@ -148,7 +148,8 @@ Domain events (all `audit = 1`): `secret.created`, `secret.updated`, `secret.del
 `media.host_added`, `media.host_removed`, `row_mac.invalid { table, id, cause, action, found }`
 (also an inbox item, L25; `cause` = `unsigned` \| `bad_mac` \| `replayed` \| `inserted` \| `deleted`,
 `action` = `reset` \| `deleted`, `found` = the covered columns as they were found, §5.14),
-`guardrails.anchor_unconfirmed` (§5.14), `vault.host_key_mismatch { hostId }` (§5.1.1, emitted on
+`guardrails.anchor_unconfirmed { rows }` (§5.14; `rows` = the covered rows that allow more than their
+defaults), `vault.host_key_mismatch { hostId }` (§5.1.1, emitted on
 the desktop when the host reports it). Payloads hold ids, kinds, labels and origins, never secret
 values.
 
@@ -400,21 +401,26 @@ ref: SecretRef, hint: string | null })[]`. New entries default to `secret` when 
   on first shows the risk text `computer.vault_on_host_risk` ("A host that is compromised can keep
   this password. Turn this on only for hosts you control.") through `os.confirm`. With it off, a
   host run's `browser_fill_secret` fails `computer.secret_not_on_host` (L23). With it on, the fill
-  follows one protocol (R79, edge4#5; L24b §3.2 owns the procedure, L23 §5.9 the approval card):
+  follows one protocol (R79, edge4#5; L24b §5.20 owns the protocol and §3.2 the procedure, L23 §5.9
+  and §5.11 the fill rule and the approval card; restated here for the vault's side):
   1. the host Core can only **request** a fill, with `home.vault.requestFill { rootRunId, runId,
-callId, secretRef, frameOrigin, field }`; it never asks for a credential any other way;
-  2. the desktop decides it with its own rules: the run's bundle grants `secretRef`, the entry is
-     `login` with `allow_on_hosts = 1`, `frameOrigin` matches `allowed_origins` (§5.4 rule 5),
-     and the desktop's L09 gives `ask` for every fill (L23 §5.9); the approval is created **on the
-     desktop** (not a proxied host approval) and shows the origin the desktop checked;
-  3. on Allow, the desktop sends exactly one field value through `hostlink.runs.credentials`
-     (`kind: 'vault-fill'`, valid 30 s): `username` or `password` as stored, and for a TOTP field
-     the **current code** computed on the desktop, never the seed;
-  4. the host keeps the value in memory, primed into its redactor for that page until the page
-     navigates or closes, then drops it; the desktop primes its own redactor with the same value for
-     that mirror session (`redactor.prime(mirrorScope)`, released when the host reports the page
-     closed or after 24 h), so a snapshot pulled into the mirror shows `[filled:password]`;
-  5. link down → the request fails `computer.secret_not_on_host` with the take-over offer (L23).
+callId, secretRef, origin, frameOrigin, fields }`; it never asks for a credential any other way;
+  2. the desktop runs the link check (the bundle's `home_grants` name `secretRef`), checks that the
+     entry is `login` with `allow_on_hosts = 1` and that `frameOrigin` matches the entry's origins by
+     L23 §5.9's rule (else `{ status: 'denied', code: 'browser.credential_origin_mismatch' }`,
+     audited);
+  3. the desktop's L09 gives `ask` for every fill (L23 §5.9); the approval is created **on the
+     desktop** (not a proxied host approval) and shows the host and the origin the desktop checked;
+  4. on Allow, the desktop sends one value per requested field through `hostlink.runs.credentials`
+     (`kind: 'vault-fill'`, `fillCallId`, valid 30 s): `username` or `password` as stored, and for
+     `totp` the **current code** computed on the desktop, never the seed; it answers
+     `{ status: 'filled_sent' }`;
+  5. the host keeps the values in memory, primed into its redactor for that page until the page
+     closes or navigates to another origin (L23 §5.9), then zeroes them; the desktop primes its own
+     redactor with the same values for that mirror session (`redactor.prime(mirrorScope)`, released
+     when the host reports the page closed or after 24 h), so a snapshot pulled into the mirror
+     shows `[filled:<field>]`. Link down, or an entry without the switch → the tool fails
+     `computer.secret_not_on_host` with the take-over offer (L23 §5.11); fills are never deferred.
      Changing the switch writes `secret.updated` (audit) with `{ allowOnHosts }`. Default off; a vault
      reset orphans the entry and clears it.
 - **`token` entries** (`owner_kind = 'computer'`, one per purpose, `owner_id` = the purpose key,
@@ -1050,18 +1056,12 @@ frames, MCP temp dirs and the one frame CSP, L20 git and sign-in terminal rows, 
 hosts" and the Wayland restore token (§5.3), L24 `remote.relay_room_key` and the frame CSP constant,
 L24b host vault threat row and the vault-fill protocol (§5.3, R79), L09 row MACs (§5.3, §5.5,
 §5.10, §5.11, §5.14, §7). Round 6 (R74, core4#1–3, #15): unlock never signs as found, per-row
-versions and the anchor, the covered-row registry, crash-safe host key rotation. Open:
-
-1. **L01 §3.6** carries `vault.anchorRead` / `vault.anchorWrite` (applied in L01 this round); the
-   macOS Keychain access needs a minimal N-API addon in main (`koda-keychain`, generic-password
-   create/read/update for one service name, macOS only), which L29 builds and signs with the app.
-   Owner: L29 (cross-document request recorded with the coordinator).
-2. **Owners' registry entries.** L10 (`agents` covered columns), L16 (`integration_grants`, with
-   the new `reply_in_place` column, L09 §5.4) and L26 (`guardrails.*` rows) each register their
-   `COVERED_ROWS` entry with `narrower`; their tables keep the `mac` text column, whose value now
-   embeds `ver` (§5.14 "MAC"), so no column is added. Owner: L10, L16, L26.
-3. **L24b** carries the owed `vault.host_key_mismatch` report in the reconnect sequence (§5.28) and
-   `home.vault.requestFill` (§3.2). Owner: L24b.
+versions and the anchor, the covered-row registry, crash-safe host key rotation. Requests of
+round 6 answered by their owners: L01 §3.6 carries `vault.anchorRead`/`vault.anchorWrite` and L29
+§5.2 builds the `koda-keychain` addon; L10 §2, L16 §2.2 and L26 §2.1 register their `COVERED_ROWS`
+entries (the `mac` value embeds `ver`, so no version column is added, R84); L24b §5.28 step 3
+carries the owed `vault.host_key_mismatch` report and L24b §3.2 `home.vault.requestFill`. Nothing
+is open.
 
 ### Contracts (coordinator, at the owning milestone)
 

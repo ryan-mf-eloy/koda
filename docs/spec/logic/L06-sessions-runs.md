@@ -1317,14 +1317,10 @@ L18 (`external_thread_key` formats, §2.1; the inbound delivery's thread key is 
 §3.2 `Conversations.importHistory`), L25 (`SearchSource.document`, §5.19), L24b (mirror text
 replaced by links, §5.17, R71; workers and autonomous runs, §5.17 items 4–5; `home.deferred_result`,
 §3.4; hold reason `home`). This document's wording request to L19 §5.4 and L24b §5.32 (the
-`delegate { wait: true }` wait is a hold with reason `home`) is satisfied there. Open (round 6):
-
-1. **L18 §5.8 / §5.14** sets `message.created.data.deliveredBy` from `automation_runs.tainted` on
-   delivered results (work4#2) and keys bridge conversations
-   `<acc_id>:<chat_id>:<external_user_id>` (`bridge_chats` PK gains the sender; work4#6). Owner:
-   L18.
-2. **L24b §5.19** returns `deferred_full` with the run held `home` (row 31c) and has the host
-   append `home.deferred_result` on ack (already in L24b; listed for the coordinator's check).
+`delegate { wait: true }` wait is a hold with reason `home`) is satisfied there; round 6's requests
+to L18 (`deliveredBy` on delivered results, L18 §5.8; per-sender bridge key, L18 §5.14) and to
+L24b (`deferred_full` with the hold `home`, `home.deferred_result` on ack, L24b §5.19) are
+satisfied there too.
 
 ### Contracts (coordinator, at the owning milestone)
 

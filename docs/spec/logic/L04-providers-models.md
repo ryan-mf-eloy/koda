@@ -936,7 +936,7 @@ Every request made of this document is applied: R1, R22, L05 (`oneShot`, the `ru
 `provider_credentials.host_id` and the per-machine system-login index, §2.2), L06, L07, L08, L10
 (`fallback_allow_crossing`, L10 §2), L11, L14, L18 (catalogue rows, L18 §2.6), L23, L24b (R70 (1),
 §5.9 "Host runs"; the bundle mechanics stay in L24b §5.15), L25 (L25 §5.2) and L26 (L26 §5.1 holds
-`providers.testTimeoutSeconds`). Open:
+`providers.testTimeoutSeconds`). Nothing is open.
 
 ### Contracts (coordinator, at the owning milestone)
 

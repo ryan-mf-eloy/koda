@@ -584,8 +584,8 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 Satisfied and removed: L24b (prompt blobs and the last payload blob in the install, L24b §5.33.4),
 L02 (`trash/artifacts/<art_id>/` with 30-day retention and wipe, L02 §5.1, §5.7; §5.10 here).
 
-Open (round 6): L30 §5.13 reads the device page document of §5.9 (`ArtifactContent` kind `page`);
-L09 §5.6.4 decides bridge file sends (§5.11).
+Round 6 requests answered by their owners: L30 §5.13 reads the device page document of §5.9
+(`ArtifactContent` kind `page`); L09 §5.6.4 decides bridge file sends (§5.11).
 
 ### Contracts (coordinator, at the owning milestone)
 

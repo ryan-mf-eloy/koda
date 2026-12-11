@@ -737,7 +737,7 @@ Safari PWA install and push, WebAuthn with a real platform authenticator.
 Applied: L18 §11 (relay ingress, §5.8.1) and L15 §11 (device rendering of MCP Apps, §5.12). The
 requests this document made of L00 (`pairing` principal, §4.2), L03 (`remote.relay_room_key`,
 §5.3; the one exported `frameCsp`, §5.10), L14 (`blobs.read`, §3.1, R43), L18 and L26 (webhook
-listener keys, L18 §5.5, L26 §5.1) are satisfied there. Open:
+listener keys, L18 §5.5, L26 §5.1) are satisfied there. Nothing is open.
 
 ### Contracts (coordinator, at the owning milestone)
 

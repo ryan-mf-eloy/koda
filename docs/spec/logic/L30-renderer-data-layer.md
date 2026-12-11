@@ -575,10 +575,11 @@ derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blo
   placeholder, files are offered as a download that streams the chunks to a `Blob` once.
 - HTML artifacts and `mcp-app` blocks render on the PWA through one component, `SrcdocFrame`
   (`src/renderer/src/components/frames/`), per L24 §5.12, L15 §5.13 and L14 §5.9:
-  1. The HTML bytes are read with `blobs.read` through the same chunked reader (the artifact
-     version's entry file from `artifacts.content { purpose: 'viewer' }`, L14 deciding which files
-     a device frame receives, or the block's stored resource
-     blob); nothing is fetched from the relay or any other origin (R51). An `mcp-app` block renders
+  1. The HTML bytes are read with `blobs.read` through the same chunked reader (for an HTML
+     artifact, the one self-contained document `artifacts.content { purpose: 'viewer' }` returns
+     to a device, `{ kind: 'page', blobId, omitted }` of L14 §5.9, with "Some files of this page
+     open only on your computer" shown when `omitted` is not empty; for an `mcp-app` block, the
+     block's stored resource blob); nothing is fetched from the relay or any other origin (R51). An `mcp-app` block renders
      only while the setting `labs.mcpApps` is on (L15 §5.13); otherwise the text result and the
      notice key `mcp.app_available_off` show.
   2. `srcdoc` = a first element `<meta http-equiv="Content-Security-Policy" content="…">` whose
@@ -770,10 +771,9 @@ validating wrapper, bundle checks, ratchet baseline), L29 (renderer bundle check
 `scripts/dev-core.mjs`, `.koda-dev-data/`) and L26 (`settings.importLegacy`,
 `settings.legacyImportedAt`) are satisfied there and were removed. Open:
 
-- **L01 §3.6** lists the bridge call `legacy.readUiSettings` (owned here; added in this round).
-- **L29**: the bundled read-only leveldb reader main uses for §5.10.1 is a production dependency
-  of main (coordinator: `package.json`).
-
+- Round 6, answered: L01 §3.6 lists the bridge call `legacy.readUiSettings`; L29 §5.2 lists the
+  read-only leveldb reader as a production dependency of main (coordinator: `package.json`); §5.13
+  reads L14 §5.9's device page document.
 - **Standing rule** (every owner document whose procedure has a `topics` function): list it in
   `meta.ts` so cache invalidation works; a query without topics is refreshed only on resync.
 

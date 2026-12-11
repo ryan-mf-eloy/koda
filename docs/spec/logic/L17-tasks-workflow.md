@@ -267,7 +267,7 @@ by this section then, against the task as it is then (a `task_update` whose task
 is applied field by field; `expectedVersion` is not used for replays). The replay is decided with
 the caller's recorded provenance (R77, R79): the taint, instruction source, effective mode and
 chain depth the host stored with the call, taint being the stricter of the recorded and the
-desktop-known value of the run (L24b §5.28). A replayed write from a tainted run therefore records
+desktop-known value of the run (L24b §5.19, replayed at §5.28 step 6). A replayed write from a tainted run therefore records
 tainted agent provenance (§5.13) and its text is held under §5.10.5 like a live one; a replay the
 desktop refuses becomes a needs-you item with the payload (L18 §5.13.5, L25).
 
@@ -1075,10 +1075,10 @@ coalesced inbox decision `task-push:<tsk_id>`), `HeldPushSource` read at rebuild
 `task_handoff` widened to `system` assignments (L25 §2.4, §5.2, §5.13). L24b records the caller
 provenance of deferred task writes (L24b §2.7).
 
-Open (round 6, requested of their owners): L09 §5.6.1 accepts
-the routing start of an agent-created task at every audience when the user requested routing, and
-§5.6.3 rule 2 links §5.13 for imports; L16's m5-verify records the Linear client comment id and the
-Jira comment property (§5.10.5).
+Round 6 requests answered by their owners: L09 §5.6.1 accepts the routing start of an
+agent-created task at every audience when the user requested routing, and §5.6.3 rule 2 links §5.13
+for imports; L16 §5.13's m5-verify record holds the Linear client comment id and the Jira comment
+property (§5.10.5).
 
 ### Contracts (coordinator, at the owning milestone)
 

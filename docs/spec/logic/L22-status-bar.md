@@ -133,7 +133,7 @@ interface StatusSnapshot {
     installed: number;
     lastSyncAt: ISODate | null;
     offlineLimitAt: ISODate | null; // when the host stops if it stays unlinked
-    leaseEndsAt: ISODate | null; // earliest install lease end while unlinked (R78); null when every lease is "until I change it"
+    leaseEndsAt: ISODate | null; // the host's install lease end: last reconcile + autonomy_max_offline_days (R83); null for "until I change it"
   }[];
   remote?: { enabled: boolean; devicesConnected: number; state: string }; // absent until M10 / when remote access was never set up
   version: string;
@@ -370,10 +370,11 @@ For each remote-core host with "Run on its own" on (L24b §5.33), `autonomousHos
 | `likely-stopped-offline-limit` | link down for longer than the offline limit (L24b §5.33.8); the desktop cannot see the host, so the wording says "likely" | "<host> has likely stopped (offline limit reached <date>)"        |
 | `paused-envelope`              | the last sync reported the budget envelope exhausted (L24b §5.33.7)                                                       | "<host> paused: autonomy budget used up" with "Raise"             |
 
-`offlineLimitAt` = last link + limit (null with no limit). `leaseEndsAt` = the earliest
-`hostInstall.leaseEndsAt` of the host's installs (L18 §3.1, R78); the popover lists per automation
-"runs on <host> until <date> unless they reconnect", since an install whose lease ran out stops
-firing on the host. `installed` counts installs whose desired state is `installed` (L18 §5.13.4).
+`offlineLimitAt` = last link + `autonomy_max_offline_days` (null with no limit). `leaseEndsAt` =
+the host's lease end, `host_sync.reconciled_at` + `autonomy_max_offline_days` (L24b §4.8 rule 2,
+§5.33.8; one lease per host, R83; every install's `hostInstall.leaseEndsAt` in L18 §3.1 is the same
+value); the popover lists the host's automations with "runs on <host> until <date> unless it
+reconnects", since an install whose lease ran out stops firing on the host. `installed` counts installs whose desired state is `installed` (L18 §5.13.4).
 Synced runs appear through L18 (`automation.host_runs_synced` refreshes `lastSyncAt`); install
 changes come from `host.automation_install_changed` and the reconcile (R78).
 
@@ -384,7 +385,8 @@ when it reconnects"; while uninstalls are owed (L24b §4.8 `uninstall_owed`, §5
 the user, an agent pause or archive, a needs-confirmation pause or an auto-pause the host has not
 reconciled, R78, L18 §5.13.4) it shows "<host> may still run N paused automations until it
 reconnects", and owed control changes such as Start fresh (`control`) "N changes will reach <host>
-when it reconnects". All are sent within 250 ms like the rest of `guardrails` (§5.7).
+when it reconnects". The counts are L24b's `HostOwedView` (`uninstalls`, `pausesOwed`,
+`controlsOwed`, L24b §3.1), kept current by `host.automation_install_changed` and the reconcile. All are sent within 250 ms like the rest of `guardrails` (§5.7).
 
 ## 6. Failure and recovery
 
@@ -500,12 +502,13 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
     lists it with `what = 'kill-switch'` until the host acknowledges.
 24. Per-category CPU: with a fake sampler, the categories' `cpuPercent` sum to the total within 1
     point.
-25. An autonomous fake host unlinked for 2 days with a 14-day limit is `running-on-its-own` with
-    `offlineLimitAt` = last link + 14 days; at day 15 it is `likely-stopped-offline-limit`; at the next
-    link it is `linked` and `lastSyncAt` updates after the sync.
+25. An autonomous fake host unlinked for 2 days with `autonomy_max_offline_days` at its default 30
+    is `running-on-its-own` with `offlineLimitAt` = last link + `autonomy_max_offline_days`; the day
+    after it, it is `likely-stopped-offline-limit`; at the next link it is `linked` and `lastSyncAt`
+    updates after the sync.
 26. Owed pause (R78): pausing an automation installed on an unlinked fake host adds
     `{ what: 'pause', count: 1 }` to `owedOnHosts` for that host; it disappears after the host
-    reconciles. With a 2-day lease, `leaseEndsAt` is last link + 2 days.
+    reconciles. With `autonomy_max_offline_days` = 2, `leaseEndsAt` is the last reconcile + 2 days.
 
 ## 11. Open contract additions
 
@@ -514,8 +517,7 @@ pid roles of L06 `processes.owner`; L24b's kill-switch and owed-uninstall texts,
 question, §2.1). Its own requests are answered: L24b keeps `host-autonomy:<hst_id>` rows and reports
 the envelope state (L24b §5.33.9), and L17 owns `task-sync:<tsl_id>` rows (L17 §5.10.5, §5.10.8).
 
-Open (round 6, requested of L24b): the owed-pause and owed-control counts per host from the
-reconcile state (R78), read by §5.8.
+Round 6: L24b's `HostOwedView` carries the owed-pause and owed-control counts read by §5.8.
 
 ### Contracts (coordinator, at the owning milestone)
 

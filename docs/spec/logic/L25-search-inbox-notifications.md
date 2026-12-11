@@ -301,9 +301,11 @@ id.
 | `integration.events_failing` (L18 §5.7.5)                                                                                      | `failed`                       | `inbox.events_failing` `{ integration, resource, path }`                                                      | `events:<acc>:<resource>`   | `/integrations/<integration>`   |
 | `event_subscription.changed` with `to = failing`                                                                               | `failed`                       | `inbox.subscription_failing` `{ integration, resource }`                                                      | `events:<acc>:<resource>`   | `/integrations/<integration>`   |
 | `task.sync_conflict`                                                                                                           | `notice`                       | `inbox.task_sync_conflict` `{ key, source, field }`                                                           | `task-sync:<tsk>`           | `/tasks?task=<tsk>`             |
-| `task.push_resolved` with `outcome = dropped` and `expired`                                                                    | `notice`                       | `inbox.task_push_dropped` `{ key, source }`                                                                   | `task-sync:<tsk>`           | `/tasks?task=<tsk>`             |
+| `task.push_resolved` with `expired` (the held or conflicting push was dropped after 30 days, L17 §4.6)                         | `notice`                       | `inbox.task_push_dropped` `{ key, source }`                                                                   | `task-sync:<tsk>`           | `/tasks?task=<tsk>`             |
 | `task_source.changed` with `to = disconnected` or `paused` by the system                                                       | `failed`                       | `inbox.task_source_stopped` `{ source, scope, reason }`                                                       | `task-source:<tsl>`         | `/settings/tasks`               |
 | `host.automation_install_changed` in `installing` or `uninstall_owed` for 24 h (L24b §4.8)                                     | `failed`                       | `inbox.host_install_waiting` `{ host, automation, what }`                                                     | `host-install:<aut>`        | `/automations/<aut>`            |
+| `host.archived` with `cleanup = 'pending'` (L24b §5.23)                                                                        | `notice`                       | `inbox.host_cleanup_owed` `{ host }` (opens the host's `HostOwedView`, `hosts.owed`)                          | `host-owed:<hst>`           | `/settings/hosts`               |
+| `integration.host_grant_changed` with `status = needs_reauthorize` (L16 §5.11)                                                 | `failed`                       | `inbox.host_grant_reauthorize` `{ host }`                                                                     | `host-grant:<grant>`        | `/settings/hosts`               |
 | `automation.host_runs_synced` with `oldCount > 0`                                                                              | `notice`                       | `inbox.host_runs_synced` `{ host, count }`                                                                    | `host-runs:<hst>`           | `/automations`                  |
 | `usage.mirror_flagged` (L21 §5.12), reason `model_not_in_bundle` or `cost_mismatch`                                            | `failed`                       | `inbox.usage_mirror_flagged` `{ host, model, reason }`                                                        | `usage-flag:<hst>`          | `/reports`                      |
 | `host.status_changed` to `online` for an autonomous host whose last link is older than its offline limit (L22 §5.8)            | `notice`                       | `inbox.host_autonomy_resumed` `{ host }`                                                                      | `host-autonomy:<hst>`       | `/settings/hosts`               |
@@ -469,7 +471,7 @@ when its approval resolves or expires; a `push:` row only when its task has no h
 notification preferences never affect the projection. `pending_since` is kept while the run moves
 between rows of the table and reset when it leaves the table. Holds that clear by themselves
 (`agent-busy`, `task-limit`, `channel-limit`, `usage-limit`, `offline`, `agent-paused`,
-`worktree-busy`, `computer-busy`) are not needs-you.
+`worktree-busy`, `computer-busy`, `home`) are not needs-you.
 
 ## 6. Failure and recovery
 
@@ -599,10 +601,10 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
 
 Satisfied and removed: L06 and L20 implement `SearchSource.document` (L06 §5.19, L20 §3.2).
 
-Open (round 6, requested of their owners): L24b offers `DeferredWriteSource.list()` and the
-command `hosts.resolveDeferred { hostId, callId, action }` (in L24b §3.2) and
-emits `host.deferred_resolved` when `hosts.resolveDeferred` is answered (it already emits
-`host.deferred_needs_user`, R77), and names the event behind its `HostOwedView` notice; L17's `HeldPushSource` is in L17 §3.5.
+Round 6 requests answered by their owners: L24b offers `DeferredWriteSource.list()` (L24b §3.1),
+the command `hosts.resolveDeferred` (§3.2 there) and the events `host.deferred_resolved` and
+`host.archived { cleanup }` behind the owed-cleanup notice (L24b §3.3, §5.23); L17's
+`HeldPushSource` is in L17 §3.5.
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -610,7 +612,7 @@ emits `host.deferred_resolved` when `hosts.resolveDeferred` is answered (it alre
 - `domain/work.ts` (R18): `InboxItem` and `NeedsYouItem` changes of §9; `NeedsYouItem.reason` adds
   `push` and `deferred`; `InboxItem.variant` adds `task-push`, `deferred-write`, `deferred-worker`.
 - Message keys of the rows added in round 6: `inbox.task_push_pending`,
-  `inbox.task_assigned_on_import`, `inbox.deferred_needs_user`, `inbox.deferred_worker`,
+  `inbox.task_assigned_on_import`, `inbox.deferred_needs_user`, `inbox.deferred_worker`, `inbox.host_cleanup_owed`, `inbox.host_grant_reauthorize`,
   `inbox.detached_worker_finished`.
 - Message keys of the §5.2 rows added in Round 5 (R69, R62), in both languages:
   `inbox.events_failing`, `inbox.subscription_failing`, `inbox.task_sync_conflict`,

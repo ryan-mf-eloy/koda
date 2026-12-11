@@ -1105,7 +1105,7 @@ Criteria not verifiable on Linux CI are marked so.
     receives `null` after the repo is removed. `linux-ci`
 
 37. A GitHub webhook delivery for `pull_request.closed` (merged) ingested through
-    `EventSource.ingest` emits `pull_request.merged` once; the next poll that sees the same change
+    `EventSource.ingest` emits `pr.merged` once; the next poll that sees the same change
     emits nothing; `registerHook` without hook permission fails with `forge.hook_permission`.
     `linux-ci`
 38. `terminals.spawnForSignIn({ hostId, argv })` opens a `signin` terminal on the SSH fake host;
@@ -1127,7 +1127,7 @@ Applied: L05 §11 item 5 (`terminals.spawnForSignIn` takes `hostId?` and `prefil
 item 8 (run cache deleted with the worktree, §5.4), L25 (`SearchSource.document`, §3.2), L18 §11
 (R69 `EventSource.ingest` and hooks, §3.2, §5.12), L16 §11 (Bitbucket forge, §5.7), L24b §5.24
 (host worktree for forks, §5.4). This document's request to L08 (git refs and URLs validated with
-§5.1's rules) is satisfied in L08 §5.10. Open:
+§5.1's rules) is satisfied in L08 §5.10. Nothing is open.
 
 ### Contracts (coordinator, at the owning milestone)
 

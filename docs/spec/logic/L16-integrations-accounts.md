@@ -151,7 +151,7 @@ the drawer and the agent editor show; the source of `Agent.tools` (L10 view). `r
 lets a call that satisfies L09 §5.6.4 (a reply in the delivering thread) skip the `ask_first` step
 (L09 §5.2 step 12) and changes nothing else (core4#4); it is set only from `local-desktop`, in the
 dialog that sets `audience = anyone` and in the automation editor for event triggers, after the
-statement `integrations.reply_in_place_risk`. `mac` is the row MAC of L03 §5.14 over the key
+statement `guardrails.reply_in_place_risk`. `mac` is the row MAC of L03 §5.14 over the key
 `(integration_id, agent_id)` and the covered columns, with the row's version (`vault.rowMac`),
 written in the same transaction as every change (R74).
 **Covered columns and their defaults** (L03 §5.14 registry entry `integration_grants`, kind
@@ -732,11 +732,14 @@ m5-verify record must hold.
   as an autonomous-host `copy` (§5.11). Disconnect deletes it with the account.
 - **Guides.** Each source's guide names the **read-only** permissions events need and, separately,
   the write permissions that L17 two-way sync and Koda-registered webhooks need; enabling either
-  feature when `api_scopes` lacks one fails with `integration.scope_missing` naming it (L17 §11).
+  feature when `api_scopes` lacks one fails with `integrations.scope_missing` naming it (L17 §11).
 - **m5-verify record per source** (`docs/research/integrations/<id>.md`): whether the vendor API
   accepts the MCP access token; the webhook signature header, algorithm and a test vector; the
-  vendor's retry window and event retention; the cursor field; rate limits. The weekly job (§5.2)
-  re-checks the probe-able parts.
+  vendor's retry window and event retention; the cursor field; rate limits; how many hooks the
+  vendor accepts per resource and receiver (L18 §5.16 registers one per receiver, so a desktop and a
+  host watching the same resource need two, R82); for Linear and Jira, whether a comment can be
+  created with a client-supplied `id` (Linear) or with comment properties (Jira), which L17
+  §5.10.5's idempotent comment push uses. The weekly job (§5.2) re-checks the probe-able parts.
 - **Per integration:**
 
   | Integration                           | Credential the intake uses                                                                                                               | Delivery paths (L18 §5.7.2)                                                                                                                                                | Cursor / dedup key (L18 §5.7.3)                                        |
@@ -788,7 +791,9 @@ m5-verify record must hold.
 | Postgres connection lost during `LISTEN`                         | reconnects with backoff; notifications sent meanwhile are lost (stated on the trigger)                                                                                                                                                                      | automatic                              |
 | Host grant refused by the vendor (no second grant)               | `integrations.host_grant_unsupported`; the dialog offers the copy option with its risk text                                                                                                                                                                 | user                                   |
 | Revoking a host grant while the host is offline                  | row stays `active` with a pending revocation; done at the next link or by forget (L24b §5.23); listed in the wipe result                                                                                                                                    | automatic                              |
-| Vendor credential lacks a permission a feature needs             | `integration.scope_missing` naming the missing scope (§5.13); the drawer links the integration's permission guide                                                                                                                                           | user grants it, then retries           |
+| Vendor credential lacks a permission a feature needs             | `integrations.scope_missing` naming the missing scope (§5.13); the drawer links the integration's permission guide                                                                                                                                          | user grants it, then retries           |
+| No connected account for the requested integration               | `integrations.not_connected` (L13 browse, L17 import); the caller offers to connect one                                                                                                                                                                     | —                                      |
+| Feature needs the REST API credential and none is stored         | `integrations.api_credential_required` (L17 auto-import, L18 event triggers, §5.13); the drawer opens the API credential form                                                                                                                               | —                                      |
 
 ## 7. Security
 
@@ -979,7 +984,9 @@ this document made of L18 (sources and `stream` delivery in L18 §5.7.1–§5.7.
 and L20 (Bitbucket forge, L20 §5.7) are satisfied there. Partly declined (edge3#17): host access
 tokens live ≤ 2 h, not ≤ 1 h, because GitLab's OAuth access tokens, the only expiring native tokens
 Koda holds, live 2 h and cannot be requested shorter; the token is never written on the host and is
-refreshed on the desktop (§5.11). Open:
+refreshed on the desktop (§5.11). Round 6 (core4#4, #12, work4 #9): `reply_in_place`, `suppressPreview`,
+the `integration_grants` registry entry, the m5-verify facts and the error codes are applied. Nothing
+is open.
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -994,12 +1001,13 @@ refreshed on the desktop (§5.11). Open:
   `IntegrationAccount.apiCredential: boolean`, `region`, `hostGrants`; error codes
   `integrations.api_credential_invalid`, `integrations.api_credential_wrong_account`,
   `integrations.host_grant_unsupported`, `integrations.host_not_allowed`,
-  `integrations.whatsapp_template_required`, `integration.scope_missing`; retire
+  `integrations.whatsapp_template_required`, `integrations.scope_missing`,
+  `integrations.not_connected`, `integrations.api_credential_required`; retire
   `integrations.region_unsupported`; keys `integrations.unverified_notice`,
   `integrations.postgres_tls_risk`; dependencies for the Postgres wire client and the Discord
   Gateway client (one maintained package each, chosen at M6).
 - Round 6: `integration_grants.reply_in_place` and `setAgentAccess` input `replyInPlace` (key
-  `integrations.reply_in_place_risk`); catalogue `toolPolicy.suppressPreview`; the
+  `guardrails.reply_in_place_risk`); catalogue `toolPolicy.suppressPreview`; the
   `integration_host_grants` columns of §2.2 and `IntegrationAccount.hostGrants[]` as
   `{ id, hostId, kind, status, revocation }`; error codes `integrations.sql_multiple_statements`,
   `integrations.sql_unparsable`, `integrations.sql_not_read_only`; dependency `libpg-query` (WASM

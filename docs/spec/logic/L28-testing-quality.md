@@ -193,6 +193,11 @@ deterministic. A **fake computer-use model** variant emits `computer` actions wi
   (`{ "callSites": 94 }` at the start of M1); lowering the baseline is part of a migration commit.
 - Exit gate of M1 (L00 §8) and required on every push afterwards.
 
+- **`Workspace` contract suite** (L08 §5.7, R75): `core/workspace/contract.ts` runs against
+  `LocalWorkspace` on every OS CI target, `SshWorkspace` (POSIX) against the in-process SSH server
+  (§5.3 (a)) and the OpenSSH container (§5.3 (b)), and the Windows driver once per L24b §5.30 tier
+  on the `ssh-windows` leg (§5.3 (d)), each asserting its `WindowsCaps` where a tier differs.
+
 ### 5.5 Headless end-to-end scenarios
 
 Each runs a real `koda-core` process with the fake model and asserts on RPC results, events and
@@ -436,7 +441,9 @@ Criteria without a tag run on `linux-ci`.
 
 Applied: L30 §11 (contract suite on `mock-core/implemented.ts`, the validating wrapper, bundle
 checks and the ratchet baseline `{ "callSites": 94 }`, §5.4). This document's request to L29 (CI
-jobs `helpers`, `ssh-windows`, `ssh-musl`, L29 §5.7) is satisfied there. Open:
+jobs `helpers`, `ssh-windows`, `ssh-musl`, L29 §5.7) is satisfied there. Round 6: L08 §11's
+request (the `Workspace` contract suite on every implementation and both Windows tiers) is §5.3 (d)
+and §5.4. Nothing is open.
 
 ### Contracts (coordinator, at the owning milestone)
 

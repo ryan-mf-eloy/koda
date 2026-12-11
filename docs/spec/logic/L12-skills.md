@@ -131,7 +131,7 @@ On a remote-core host run (edge3#7, R58) they call back to the desktop through
 §5.13.5): the model receives `status: 'deferred'` and the call is replayed with its `callId` at the
 next link and decided by §5.5 then, with the caller's recorded provenance (R77, R79): the taint,
 instruction source, effective mode and chain depth the host stored with the call, taint being the
-stricter of the recorded and the desktop-known value (L24b §5.28). A write the desktop refuses on
+stricter of the recorded and the desktop-known value (L24b §5.19, replayed at §5.28 step 6). A write the desktop refuses on
 replay becomes a needs-you item with the payload (L18 §5.13.5). A version created either way reaches host runs in their next
 bundle, and installed automations with their next `rev` (§5.6, L18 §5.13.2).
 
@@ -462,11 +462,11 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 Satisfied and removed: L09 (`skill_external_edit` taint source, L09 §5.15; `skill.write` asks
 always for `scope = 'global'` and in external-instruction runs, L09 §5.2 step 16), L24b
 (`home.skills.write` and the deferral of skill writes while the link is down, L24b §5.19; the
-recorded caller provenance of a deferred write is requested of L24b §5.28 in round 6), L08
+recorded caller provenance of a deferred write, L24b §5.19, round 6), L08
 (`create_skill { scope }` and `status: 'deferred'`, L08 §5.10). Open:
 
 - **L05 M6 spike**: the working root per runtime and the skill directory each CLI reads (§5.6
-  materialises into them); tracked as L05 §11 item 2. Owner: L05 (M6 lead).
+  materialises into them); tracked in L05 §11 (M6 spike). Owner: L05 (M6 lead).
 
 ### Contracts (coordinator, at the owning milestone)
 

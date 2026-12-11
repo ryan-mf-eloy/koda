@@ -653,13 +653,13 @@ OS-level sandbox, configured by Koda · **A** detected after the fact; Koda inte
 column whenever the session's mediation is `none` (§5.7 rule 2); `unenforced_json` is computed from
 this column only.
 
-| Row                                                | Letter                                                                                    |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `approval`, `scope`, `denylist`, `egress`, `taint` | N                                                                                         |
-| `loops`                                            | A                                                                                         |
-| `budgets`, `kill`                                  | A → hard kill (§5.9.3; on an agentless host also by the supervisor, §5.14.2)              |
-| `mcp`                                              | N on a host whose sshd refuses forwarding (§5.14.2); otherwise as the `claude-cli` column |
-| `cli_sandbox`, `koda_sandbox`, `redaction`, `env`  | as the `claude-cli` column                                                                |
+| Row                                                | Letter                                                                                                                                                |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approval`, `scope`, `denylist`, `egress`, `taint` | N                                                                                                                                                     |
+| `loops`                                            | A                                                                                                                                                     |
+| `budgets`, `kill`                                  | A → hard kill (§5.9.3; on an agentless host also by the supervisor, §5.14.2)                                                                          |
+| `mcp`                                              | N on a host with no bridge (sshd refuses forwarding, or no `koda-hook` for the platform, §5.14.2 items 4 and 6); otherwise as the `claude-cli` column |
+| `cli_sandbox`, `koda_sandbox`, `redaction`, `env`  | as the `claude-cli` column                                                                                                                            |
 
 The key in brackets is the row's stable id: `EnforcementRow.guardrail`, the entries of
 `runtime_sessions.unenforced_json` and of an acknowledgement (§5.15), and the message keys
@@ -898,16 +898,16 @@ ledger for agentless hosts; the host's, mirrored, for remote-core hosts).
 The §5.9 column of the runtime applies on a host with these changes; the result is what
 `guardrails.enforcement { agentId, hostId }` returns and what §5.15 acknowledges.
 
-| Row                 | Remote-core host                                              | Agentless host                                                                                                |
-| ------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `approval`          | as this machine                                               | as this machine; `N` when forwarding is refused and the runtime is `claude-cli` (§5.14.2 step 6)              |
-| `scope`, `denylist` | as this machine, with the host Core's path checks             | as this machine; paths are checked with SFTP `realpath`/`lstat` (L09 §5.9 hosts)                              |
-| `koda_sandbox`      | `kodaSandbox` of the host's OS in the host's pin              | as the host's mechanism allows (§5.14.2 step 7), else `N`                                                     |
-| `egress`            | as this machine, with the host Core's egress proxy            | hook-level checks as this machine; shell network per L09 §5.10's agentless row                                |
-| `budgets`           | `A` → hard kill by the host Core, also while the link is down | `A` → hard kill by the desktop; on link loss the process is killed by its supervisor within 15 s (L24b §5.31) |
-| `kill`              | `A` → hard kill; owed while the link is down (L24b §5.26)     | `A` → hard kill; on link loss the process is killed by its supervisor within 15 s                             |
-| `env`               | `M`                                                           | `M` (stdin script only)                                                                                       |
-| `mcp`               | only the bridge                                               | only the bridge; `N` (no Koda tools at all) when forwarding is refused                                        |
+| Row                 | Remote-core host                                              | Agentless host                                                                                                               |
+| ------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `approval`          | as this machine                                               | as this machine; `N` for `claude-cli` when there is no bridge (forwarding refused or no helper, §5.14.2 steps 4 and 6)       |
+| `scope`, `denylist` | as this machine, with the host Core's path checks             | as this machine; paths are checked with SFTP `realpath`/`lstat` (L09 §5.9 hosts)                                             |
+| `koda_sandbox`      | `kodaSandbox` of the host's OS in the host's pin              | as the host's mechanism allows (§5.14.2 step 7), else `N`                                                                    |
+| `egress`            | as this machine, with the host Core's egress proxy            | hook-level checks as this machine; shell network per L09 §5.10's agentless row                                               |
+| `budgets`           | `A` → hard kill by the host Core, also while the link is down | `A` → hard kill by the desktop; on link loss the process is killed by its supervisor within 15 s (L24b §5.31)                |
+| `kill`              | `A` → hard kill; owed while the link is down (L24b §5.26)     | `A` → hard kill; on link loss the process is killed by its supervisor within 15 s                                            |
+| `env`               | `M`                                                           | `M` (stdin script only)                                                                                                      |
+| `mcp`               | only the bridge                                               | only the bridge; `N` (no Koda tools at all) when there is no bridge (forwarding refused or no helper, §5.14.2 steps 4 and 6) |
 
 #### 5.14.6 Sign-in on a host
 
@@ -1222,7 +1222,9 @@ Requests satisfied by L04 (`provider_credentials.host_id` and the per-machine lo
 `prefill`, L20 §3.2), L24b (paths, forwarding refused, sign-in forward, bundle `runtime` member,
 `runtimes.list { hostId }` in place of `hosts.runtimes`, §2.6 and §5.31 there), L26 (runtime keys,
 L26 §5.1) and L29 (`koda-hook` for every host platform, L29 §5.2) were removed; R34 is replaced by
-R59 (§5.14). L12's request (the skill directory each CLI reads) is in the M6 spike below. Open:
+R59 (§5.14). L12's request (the skill directory each CLI reads) is in the M6 spike below. Round 6's
+request to L18 §2.6 (`runtime.bridge_rejected { hostId, sessionId, count }`, `targetKey` on the
+`full_access` events, `runtime.bridge_attacked` removed) is applied there. Open:
 
 - **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
   `oneShot`, `isolatedHome`, `copilotTransport`, `installCommand`, `fullAccessAckVersion`;
@@ -1231,8 +1233,6 @@ R59 (§5.14). L12's request (the skill directory each CLI reads) is in the M6 sp
   confirms each CLI's permission-callback timeout can be set above L09's longest approval expiry
   (§5.12); where it cannot, the adapter records the limit in `runtimes.json` and L06 treats the
   callback's own timeout like row 12a. Owner: M6 lead.
-- **L18 §2.6**: payload of `runtime.bridge_rejected` gains `count`; `runtime.bridge_attacked` is
-  removed; `runtime.full_access_acknowledged` gains `targetKey`. Owner: L18.
 
 ### Contracts (coordinator, at the owning milestone)
 

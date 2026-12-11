@@ -683,7 +683,7 @@ may run on a host and how they are pinned there.
   server the agent may use (desktop-local stdio, HTTP, integration servers) is in the bundle with
   `via: 'home'` and runs on the desktop through `home.mcp.call` while the link is up (L24b §5.20);
   its credentials never leave the desktop. The desktop's L09 decides each such call itself with
-  the caller treated as tainted (source `host:<hst_id>`); the host's verdict is recorded for audit
+  the caller treated as tainted (source `{ kind: 'host', ref: <hst_id> }` (L09 §5.15)); the host's verdict is recorded for audit
   only, and a call that asks waits for a desktop approval (R79).
 
 ### 5.16 Process interpreter summary
@@ -921,7 +921,7 @@ Applied: L02 §11 (§2.4 uses the MCP root and `logs/mcp/` rows of L02 §5.1). T
 document made of L03 (§5.5 MCP stdio temp dirs; §5.10 MCP App `connect-src`, frame navigation and
 media rules, the bootstrap script and the one exported `frameCsp`), L18 §2.6
 (`mcp.runtime_installed`, `mcp.runtime_failed`), L26 (`mcp.runtime.preferManaged`) and L02 (wipe
-removes and backups exclude `<MCP root>/runtime/`) are satisfied there. Open:
+removes and backups exclude `<MCP root>/runtime/`) are satisfied there. Nothing is open.
 
 ### Contracts (coordinator, at the owning milestone)
 

@@ -703,10 +703,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   read-only history (no runs resume). The package is untrusted input there too: L10's review caps
   the agent at `ask`, leaves scripts untrusted, resets flags, grants and `audience` to the
   defaults `import.sanitize` uses (including `external_memory`, `external_knowledge` and
-  `fallback_allow_crossing`), and lists what it changed. Memory entries it brings are stored
-  `tainted = 1`, `author = 'import'`, `pinned = 0` (L11; core4#13): recalling one taints the session
-  until the user marks it reviewed, and an entry that asked to be pinned is shown in the review with
-  its full text and a Pin switch (local-desktop). `storage.inspectImport` validates
+  `fallback_allow_crossing`), and lists what it changed. Memory entries it brings follow L11 §5.11
+  (core4#13): stored `source = 'import'`, `tainted = 1`, `pinned = 0`; recalling one before it is
+  reviewed (`reviewed_at` set by the review or by `memory.reviewImported`) taints the session, and
+  an entry that asked to be pinned is shown in the review with its full text and a Pin switch
+  (local-desktop). `storage.inspectImport` validates
   first, for both modes,
   writing nothing:
   - entry names: relative, no `..`, no absolute or drive paths, no backslashes, NFC, ≤ 512 bytes;
@@ -732,8 +733,8 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     at most `ask`, `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` = 0,
     `perm_audience = 'only-me'`, `external_memory = 'off'`, `external_knowledge = 0`,
     `fallback_allow_crossing = 0`), every `integration_grants` row (`access = 'off'`,
-    `ask_first = 1`, `reply_in_place = 0`, L16 §2.2), every `guardrails.*` row of `settings` (its
-    L26 registry default), the seeded `budgets` rows (per-agent rows deleted, L09 §5.13);
+    `ask_first = 1`, `reply_in_place = 0`, L16 §2.2), every `guardrails.*` row of `settings` (the
+    narrower of the archive's value and its L26 registry default), the seeded `budgets` rows (per-agent rows deleted, L09 §5.13);
   - delete every `runtime_disclosures` row (L05 §2.4: each CLI flag needs its disclosure accepted
     again) and empty the user rows of the media allow-list (L03 §5.10);
   - set `acp_agents.trusted_at = NULL` (L05);
@@ -773,13 +774,14 @@ the wipe. The command returns after step 8 and the Core restarts.
 3. Revoke every paired device (L24 `RemoteDevices.revokeAll()`).
 4. On every reachable SSH host, delete the host-side Koda data (`~/.koda/`) through L24b
    `HostsPort.wipeRemoteData()`, 10 s per host. **Unreachable hosts are owed, not forgotten**
-   (R78, edge4#10): before the wipe starts, its confirmation lists each host that did not answer a
-   connection test, and for an autonomous one its `host_vault_index` (which credentials were copied
-   there, with each vendor's rotation link, L24b §5.33.3). Step 8 carries each unreachable host into
-   the fresh database as an owed wipe: its `hosts` row in L24b's `wipe_owed` state with only its
-   connection secret and link token (L24b §5.23), retried at every start until the host is wiped
-   or the user chooses "Abandon <host>" (which shows the same list again). `results` and the
-   onboarding screen say "Data is still on <host>; Koda will delete it when it can reach it".
+   (R78, edge4#10): before the wipe starts, its confirmation shows the `HostOwedView` of each host
+   that did not answer a connection test (L24b §3.1, §5.23): for an autonomous one its
+   `host_vault_index` (which credentials were copied there, with each vendor's rotation link, L24b
+   §5.33.3) and the installs that may keep firing until the host's lease ends; the host OAuth grants
+   are revoked at the source in step 2. The list can be saved as a text file (no values), which is
+   the only form in which it survives the wipe (L24b §5.23); an autonomous host deletes its vault on
+   its own after `autonomy_orphan_days` without a desktop (L24b §5.33.8). `results` and the
+   onboarding screen say "Data is still on <host>; delete `~/.koda/` there by hand".
 5. Remove the login item and every OS wake timer (bridge `loginItem.remove` and
    `power.cancelAllWakes`, L01 §3.6).
 6. If `alsoWorkspaceFiles`: remove Koda-created git worktrees from their repos' metadata
@@ -788,8 +790,8 @@ the wipe. The command returns after step 8 and the Core restarts.
 7. Close the DB and readers; delete every path whose wipe column in §5.1 says "deleted", including
    backups, `Crashpad/`, `crash/outbox/`, the MCP root with its managed runtimes `runtime/` (after step 2), `browser-profiles/`, `ms-playwright/`, caches, the run temp root and the updater
    cache; truncate today's log.
-8. Create a fresh `koda.db` with a new `instance.id` and `data.epoch`; insert the owed hosts of
-   step 4; write the audit event `storage.wiped { results }`.
+8. Create a fresh `koda.db` with a new `instance.id` and `data.epoch`; write the audit event
+   `storage.wiped { results }`.
 9. Clear `localStorage` (including `koda.boot`) in every window (L30 §2.3) and reload windows to
    onboarding, which shows `results`.
 
@@ -985,9 +987,9 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     native confirm (fake `os.confirm`); No keeps the current database; Yes restores it signed with
     a new version (L03 §10 #39).
 35. `storage.wipe` with one reachable and one unreachable fake host: the reachable host's `~/.koda/`
-    is deleted; the fresh database holds exactly one `hosts` row, the unreachable one, in
-    `wipe_owed` with its connection secret and no other secret; the host OAuth grants authorised
-    for it were revoked through L16's stored revoke secret.
+    is deleted; the confirmation listed the unreachable host's `HostOwedView` and offered to save
+    it; the host OAuth grants authorised for it were revoked through L16's stored revoke secret;
+    the fresh database holds no `hosts` row and no secret.
 
 ## 11. Open contract additions
 
@@ -1003,10 +1005,9 @@ Open:
 - **Standing rule** (L03, L05, L09, L10, L12, L15, L16, L18, L24b): an owner that adds or renames
   a column reset by `import.sanitize` or by sealing updates §4.4 / §5.10 in the same change; the
   static test of §4.4 and §5.10 fails otherwise.
-- **L24b §5.23**: a `hosts` state `wipe_owed` (only the connection secret and link token kept;
-  retried at each start; "Abandon <host>" shows the `host_vault_index` list) and
-  `HostsPort.listUnreachable()` for the wipe confirmation. **L16 §5.11**: `revokeAll()` includes
-  host grants through `integration_host_grants.revoke_secret_ref` (edge4#11). Owners: L24b, L16.
+- Settled in round 6: L16 §5.11's `revokeAll()` includes host grants (edge4#11); the request for
+  a `wipe_owed` host state was settled the other way — L24b §5.23 keeps the owed list of a wipe
+  only as the file the user saves (edge4#10's fix), and step 4 of §5.11 follows it.
 
 ### Contracts (coordinator, at the owning milestone)
 

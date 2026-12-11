@@ -305,7 +305,7 @@ reason `home`, L06 §4.2, until the replay or L09's unattended expiry) or contin
 
 **Replay of a deferred `delegate`** (work4#16, R77, R79). The desktop decides it with the caller's
 recorded provenance (the taint, instruction source, effective mode and chain depth the host stored
-at call time, taint being the stricter of recorded and desktop-known; L24b §5.28) and this
+at call time, taint being the stricter of recorded and desktop-known; L24b §5.19) and this
 section's rules, as a live call would be decided. Then, by the caller's state when the replay is
 applied (after the run rows are synced, L24b §5.28 step 4):
 
