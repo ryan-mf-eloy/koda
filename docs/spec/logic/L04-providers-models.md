@@ -503,6 +503,10 @@ For connection C (on connect, on "Refresh models", on catalogue refresh, every 2
 connections):
 
 1. List models from C's source (§5.1). Timeout 15 s, max 2,000 models (OpenRouter is the largest).
+   The 15 s covers the whole listing: Ollama's per-model `/api/show` calls run at most 4 at a time
+   inside it, and a model whose details miss the deadline is listed with unknown capabilities.
+   Background syncs (catalogue refresh, every 24 h) run per connection, so one slow server holds
+   back no other.
 2. For each listed slug, find the catalogue entry by `catalogue_provider/slug`, then by known alias
    (overrides file). Found → `profile_source = catalogue`; not found → `inferred` profile: text in
    and out, `tools = true` only if the listing says so, `contextWindow` from the listing or 8,192,

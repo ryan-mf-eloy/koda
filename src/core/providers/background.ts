@@ -31,18 +31,28 @@ async function pollOpenRouter(ctx: ProvidersContext): Promise<void> {
   }
 }
 
-/** Connected connections never synced or last synced more than `ageMs` ago. */
+/**
+ * Connected connections never synced or last synced more than `ageMs` ago. Each sync runs on its
+ * own, so a server that never answers (bounded by the listing's 15 s) holds back no other.
+ */
 async function syncStale(ctx: ProvidersContext, ageMs: number): Promise<void> {
   const now = ctx.clock.now();
-  for (const row of ctx.store.connections()) {
-    if (statusOf(ctx, row.id) !== 'connected') continue;
-    if (row.models_synced_at !== null && now - row.models_synced_at < ageMs) continue;
-    try {
-      await syncModels(ctx, row.id, 'system');
-    } catch (error) {
-      ctx.logger.warn('model sync failed', { connectionId: row.id, error });
-    }
-  }
+  const due = ctx.store
+    .connections()
+    .filter(
+      (row) =>
+        statusOf(ctx, row.id) === 'connected' &&
+        (row.models_synced_at === null || now - row.models_synced_at >= ageMs),
+    );
+  await Promise.all(
+    due.map(async (row) => {
+      try {
+        await syncModels(ctx, row.id, 'system');
+      } catch (error) {
+        ctx.logger.warn('model sync failed', { connectionId: row.id, error });
+      }
+    }),
+  );
 }
 
 export function startBackground(ctx: ProvidersContext, options: { safeMode: boolean }) {

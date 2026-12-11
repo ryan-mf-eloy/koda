@@ -114,6 +114,7 @@ type Probe = (target: NetTarget) => ProbeResult | Promise<ProbeResult>;
 /** A scriptable provider-net: each method's behaviour is a field the test replaces. */
 export function fakeNet() {
   const calls: { method: string; target?: NetTarget; slug?: string }[] = [];
+  const held: (() => void)[] = [];
   const state = {
     probe: ((): ProbeResult => ({ latencyMs: 12, models: 3 })) as Probe,
     listing: [] as ListedModel[],
@@ -124,6 +125,8 @@ export function fakeNet() {
     /** The pull never ends by itself: it waits for its signal (cancel, Core stopping). */
     pullHang: false,
     pullSignals: [] as AbortSignal[],
+    /** Connections whose listing waits until `releaseLists()` (a server that never answers). */
+    listHang: new Set<string>(),
     openRouter: { limit: 10, usage: 2.5, limitReset: 'monthly' } as OpenRouterKeyInfo,
   };
   const net: ProviderNet = {
@@ -134,6 +137,8 @@ export function fakeNet() {
     listModels(target) {
       calls.push({ method: 'listModels', target });
       if (state.listError) return Promise.reject(state.listError);
+      if (target.connectionId !== null && state.listHang.has(target.connectionId))
+        return new Promise((resolve) => held.push(() => resolve([])));
       return Promise.resolve(state.listing.map((m) => ({ ...m })));
     },
     discoverLocal() {
@@ -165,7 +170,15 @@ export function fakeNet() {
     // The real policy: the module stores what provider-net will call (L04 §7).
     checkBaseUrl: (raw, options) => checkBaseUrl(raw, options),
   };
-  return { net, state, calls };
+  return {
+    net,
+    state,
+    calls,
+    /** Answers every held listing with no models. */
+    releaseLists() {
+      for (const resolve of held.splice(0)) resolve();
+    },
+  };
 }
 
 /** A catalogue knowing `catalogueProvider/slug` → profile. */

@@ -22,6 +22,9 @@ import { LIMITS, endpointOf, policyFor, type Endpoint } from './targets';
 
 export const MAX_LISTED = PROVIDER_LIMITS.listedModelsPerConnection;
 
+/** Ollama `/api/show` requests in flight at once during one listing. */
+export const SHOW_PARALLEL = 4;
+
 export interface Listing {
   models: ListedModel[];
   latencyMs: number;
@@ -129,7 +132,40 @@ export function createListing(deps: JsonDeps & { testBase: string | undefined })
     return { models: cap(models), latencyMs: res.latencyMs };
   }
 
+  async function ollamaShow(e: Endpoint, slug: string, totalMs: number): Promise<ListedModel> {
+    const show = await requestJson(
+      deps,
+      { url: `${e.base}/api/show`, method: 'POST', body: { model: slug } },
+      policy(e, null, { totalMs }, true),
+      OllamaShowSchema,
+    );
+    const caps = show.value.capabilities ?? [];
+    const context = Object.entries(show.value.model_info ?? {}).find(([k]) =>
+      k.endsWith('.context_length'),
+    )?.[1];
+    return {
+      slug,
+      contextWindow:
+        typeof context === 'number' &&
+        Number.isInteger(context) &&
+        context > 0 &&
+        context <= 100_000_000
+          ? context
+          : undefined,
+      tools: caps.includes('tools'),
+      vision: caps.includes('vision'),
+      thinking: caps.includes('thinking'),
+      kind: caps.includes('embedding') && !caps.includes('completion') ? 'embedding' : 'chat',
+    };
+  }
+
+  /**
+   * `/api/tags`, then `/api/show` per model, at most `SHOW_PARALLEL` at a time, all inside one
+   * deadline (the listing's 15 s). A model whose details did not arrive in time is listed with
+   * unknown capabilities rather than holding the sync.
+   */
   async function ollama(e: Endpoint, o: ListOptions, details: boolean): Promise<Listing> {
+    const deadline = deps.clock.now() + (o.totalMs ?? LIMITS.listMs);
     const res = await requestJson(
       deps,
       { url: `${e.base}/api/tags` },
@@ -137,37 +173,23 @@ export function createListing(deps: JsonDeps & { testBase: string | undefined })
       OllamaTagsSchema,
     );
     const names = res.value.models.map((m) => m.name).slice(0, MAX_LISTED);
-    const models: ListedModel[] = [];
-    for (const slug of names) {
-      if (!details) {
-        models.push({ slug, kind: 'chat' });
-        continue;
+    const models: ListedModel[] = names.map((slug) => ({ slug, kind: 'chat' }));
+    if (!details) return { models, latencyMs: res.latencyMs };
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      for (let i = next++; i < names.length; i = next++) {
+        const left = deadline - deps.clock.now();
+        const slug = names[i];
+        if (left <= 0 || slug === undefined) return;
+        try {
+          models[i] = await ollamaShow(e, slug, left);
+        } catch (error) {
+          if (deps.clock.now() >= deadline) return;
+          throw error;
+        }
       }
-      const show = await requestJson(
-        deps,
-        { url: `${e.base}/api/show`, method: 'POST', body: { model: slug } },
-        policy(e, null, o, true),
-        OllamaShowSchema,
-      );
-      const caps = show.value.capabilities ?? [];
-      const context = Object.entries(show.value.model_info ?? {}).find(([k]) =>
-        k.endsWith('.context_length'),
-      )?.[1];
-      models.push({
-        slug,
-        contextWindow:
-          typeof context === 'number' &&
-          Number.isInteger(context) &&
-          context > 0 &&
-          context <= 100_000_000
-            ? context
-            : undefined,
-        tools: caps.includes('tools'),
-        vision: caps.includes('vision'),
-        thinking: caps.includes('thinking'),
-        kind: caps.includes('embedding') && !caps.includes('completion') ? 'embedding' : 'chat',
-      });
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(SHOW_PARALLEL, names.length) }, worker));
     return { models, latencyMs: res.latencyMs };
   }
 

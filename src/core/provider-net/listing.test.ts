@@ -228,6 +228,27 @@ describe('model listings (L04 §5.4 step 1, §5.7)', () => {
     ]);
   });
 
+  it('Ollama details: at most 4 /api/show at once, all inside the listing deadline', async () => {
+    const { net, clock } = testNet(server.url);
+    const names = Array.from({ length: 40 }, (_, i) => `m${i}:latest`);
+    server.script('GET', '/api/tags', {
+      status: 200,
+      text: JSON.stringify({ models: names.map((name) => ({ name })) }),
+    });
+    server.script('POST', '/api/show', ...names.map(() => ({ hang: true as const })));
+    let done: unknown;
+    const listing = net.listModels(connection('ollama'), null).then((m) => (done = m));
+    await until(() => server.inFlight() === 4);
+    clock.advance(5_000);
+    expect(server.inFlight()).toBe(4);
+    expect(done).toBeUndefined();
+    clock.advance(10_000);
+    const models = await listing;
+    expect(models).toHaveLength(40);
+    expect(models[0]).toEqual({ slug: 'm0:latest', kind: 'chat' });
+    expect(server.requests.filter((r) => r.path === '/api/show').length).toBe(4);
+  });
+
   it('reads LM Studio /api/v0/models at the origin of a local custom connection', async () => {
     const { net } = testNet(server.url);
     const lm = connection('custom', { baseUrl: `${server.url}/v1`, kind: 'local' });
