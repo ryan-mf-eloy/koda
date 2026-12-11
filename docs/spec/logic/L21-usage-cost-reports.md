@@ -159,10 +159,10 @@ has no budget command.
 
 | Port                                                              | Used by                           | Contract                                                                                                                                                                                                  |
 | ----------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `record(event: UsageEventInput): void`                            | L05, L06, L07, L11, L13, L14, L04 | synchronous insert on the writer thread; the only way local rows are created                                                                                                                              |
+| `record(event: UsageEventInput, tx?): { usageEventId, recorded }` | L05, L06, L07, L11, L13, L14, L04 | synchronous insert on the writer thread, in the caller's write transaction when given; the only way local rows are created; `recorded = false` for a replayed key                                         |
 | `mirror(hostId, rows: MirroredUsageRow[]): { inserted, ignored }` | L24b                              | idempotent insert of host rows (§5.12)                                                                                                                                                                    |
 | `spend(q)`                                                        | L09                               | `{ billedMicro, equivalentMicro, unpricedRequests, tokens, estimatedRequests }` for `{ scope: 'run', rootRunId }`, `{ scope: 'agent-day', agentId, day }` or `{ scope: 'workspace-month', month }` (§5.4) |
-| `maxNextCallCost(modelId, inputTokens, maxOutputTokens)`          | L09                               | `{ micro: number \| null }` — §5.3 applied to that call at the current price rule; `null` when the model has no price                                                                                     |
+| `maxNextCallCost(modelId, inputTokens, maxOutputTokens)`          | L09                               | `{ micro: number \| null }` — §5.3 applied to that call at the current price rule; `null` when the model has no price, 0 for a local one                                                                  |
 | `dailySpend(from, to)`                                            | L09, §5.5                         | per local day `{ day, billedMicro, equivalentMicro }`                                                                                                                                                     |
 
 **Domain events.** Persisted (catalogue L18 §2.6): `usage_alert.triggered { providerId,
@@ -265,7 +265,8 @@ counted as one request each" whenever `cliTurns > 0`.
 | Copilot / ACP           | as reported; missing fields 0                                                   |                                     |                                                                                                                                    |                |                                      |
 
 Every report is Zod-validated at the boundary; negative or non-integer values are clamped to 0 and
-logged.
+logged (field names only). The same holds for tool-fee call counts; `<kind>_seconds` may be
+fractional.
 
 ### 5.3 Cost computation: billed and API-equivalent
 
@@ -278,10 +279,16 @@ For one row with rule R (L04 §2.5, `priceRuleAt(model, started_at)`):
 fees`, computed with integer arithmetic (BigInt for the product), rounded once per row.
    Missing component prices: `cacheRead` absent → `input` price; `cacheWrite5m` absent → `input`;
    `cacheWrite1h` absent → `cacheWrite5m`; audio absent → input/output price.
+   Audio tokens are a subset of input/output (§2.1 `tokens_total`): `audio_in` is priced at
+   `audioIn` and the rest of `input` at `input` (likewise output). `imageIn.perMTok` adds nothing
+   per image (the image tokens are inside `input`). Tool fees (`tool_fees_json`): a key `<kind>` is
+   a call count × `toolFees[kind].perCallMicro`; a key `<kind>_seconds` is billed seconds ×
+   `perHourMicro` / 3600, inside the single rounding; a kind the rule does not list adds nothing.
 4. Preference: (a) **provider-reported** billed cost (OpenRouter `usage.cost`, any provider that
    returns cost) → `cost_source = provider`; else (b) **computed** from R → `computed`; else (c)
    **runtime-reported** estimate (claude CLI `total_cost_usd` share per model) → `runtime`; else
-   `cost_micro = null`, `none`.
+   `cost_micro = null`, `none`. `price_rule_id`/`price_rule_version`/`price_tier` are set only on
+   `computed` rows (the rule that produced the figure).
 5. `source = local` → `cost_micro = 0`, `cost_source = computed`, no rule.
 6. `source = subscription` → the value is the **API-equivalent** (what it would cost by API); it is
    never billed money.
@@ -361,7 +368,11 @@ rows keep the zone they were written in (tasks-usage #12). Reports never need ra
 | CLI reported only totals (no cache split)                      | all as input/output; `estimated = 1`, `partial`                                                                                                                                                                                      |
 | Cumulative counter went backwards (§5.2)                       | current totals taken as the delta; `estimated = 1`, `partial`                                                                                                                                                                        |
 
-Estimated rows have cost computed normally. Reports count them (`estimatedRequests`).
+Estimated rows have cost computed normally. Reports count them (`estimatedRequests`). When a call
+returned no usage and nothing could count it (no L07 estimator, M2), the row is still written with
+`estimated = 1`, token columns 0 and `cost_micro = null` (`none`, unless the provider or runtime
+reported a cost): unknown, never a computed 0. `estimate_reason` is the caller's, else `aborted` for
+an `aborted` row and `no-usage` otherwise.
 
 ### 5.9 Report field definitions
 
