@@ -98,4 +98,19 @@ describe('templates (L10 §5.8)', () => {
       ),
     ).toBe('template.limit_reached');
   });
+
+  it('refuses to restore a deleted template while 200 others exist', async () => {
+    h = agentsHarness();
+    const first = await h.service.saveTemplate(
+      { source: { form: validForm() }, name: 'Gone' },
+      LOCAL,
+    );
+    await h.service.deleteTemplate({ id: first.value.id }, LOCAL);
+    for (let i = 0; i < 200; i += 1) {
+      await h.service.saveTemplate({ source: { form: validForm() }, name: `T${i}` }, LOCAL);
+    }
+    expect(await codeOf(() => h.service.restoreTemplate({ id: first.value.id }, LOCAL))).toBe(
+      'template.limit_reached',
+    );
+  });
 });
