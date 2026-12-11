@@ -10,7 +10,12 @@ export function useSearchAgents(): ReadonlyMap<string, AvatarAgent> {
       new Map(
         items.map((agent) => [
           agent.id,
-          { id: legacyEntityId(agent.id), name: agent.name, mascot: agent.mascot, mood: agent.mood },
+          {
+            id: legacyEntityId(agent.id),
+            name: agent.name,
+            mascot: agent.mascot,
+            mood: agent.mood,
+          },
         ]),
       ),
     [items],

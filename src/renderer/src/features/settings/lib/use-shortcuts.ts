@@ -47,10 +47,7 @@ export function useShortcuts(): ShortcutsState {
   }, [query]);
 }
 
-function patchRows(
-  previous: unknown,
-  changes: Readonly<Record<string, string[] | null>>,
-): unknown {
+function patchRows(previous: unknown, changes: Readonly<Record<string, string[] | null>>): unknown {
   if (!Array.isArray(previous)) return previous;
   return (previous as CoreShortcut[]).map((row) =>
     Object.hasOwn(changes, row.id) ? { ...row, keys: changes[row.id] ?? null } : row,

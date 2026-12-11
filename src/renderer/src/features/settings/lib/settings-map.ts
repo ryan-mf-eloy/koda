@@ -45,7 +45,13 @@ export function settingsFromCore(
   const window = dnd(values[DND_KEY]);
   const read = defined<SettingsValues>({
     launchAtLogin: bool(values['launchAtLogin']),
-    landingPage: oneOf(values['landingPage'], ['last', 'inbox', 'chat', 'tasks', 'agents'] as const),
+    landingPage: oneOf(values['landingPage'], [
+      'last',
+      'inbox',
+      'chat',
+      'tasks',
+      'agents',
+    ] as const),
     confirmClose: bool(values['confirmClose']),
     permissionMode: oneOf(values['permissionMode'], [
       'ask',
@@ -69,7 +75,9 @@ export function settingsFromCore(
     storeLocally: undefined,
   });
   return Object.fromEntries(
-    Object.entries(read).filter(([field, value]) => !same(current[field as keyof SettingsValues], value)),
+    Object.entries(read).filter(
+      ([field, value]) => !same(current[field as keyof SettingsValues], value),
+    ),
   ) as Partial<SettingsValues>;
 }
 

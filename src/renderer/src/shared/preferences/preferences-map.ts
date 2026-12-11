@@ -72,8 +72,7 @@ export function preferencesToSettings(
   const changes: Record<string, unknown> = {};
   for (const field of SAME_NAME) {
     const value = patch[field];
-    if (value !== undefined && (before === null || before[field] !== value))
-      changes[field] = value;
+    if (value !== undefined && (before === null || before[field] !== value)) changes[field] = value;
   }
   if (patch.notifications) {
     for (const name of NOTIFICATIONS) {

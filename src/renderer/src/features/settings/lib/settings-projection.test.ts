@@ -118,7 +118,9 @@ describe('settings projection (L30 §5.9 rows 21 and 32)', () => {
     useSettingsStore.getState().reset();
     usePreferences.getState().reset();
     await vi.advanceTimersByTimeAsync(0);
-    const resets = harness.callsTo('settings.reset').map((call) => call.input as { keys: string[] });
+    const resets = harness
+      .callsTo('settings.reset')
+      .map((call) => call.input as { keys: string[] });
     expect(resets).toHaveLength(2);
     expect(resets[0]?.keys).toEqual(expect.arrayContaining(['git.branchPrefix', 'landingPage']));
     expect(resets[1]?.keys).toEqual(expect.arrayContaining(['theme', 'notifications.sounds']));

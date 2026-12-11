@@ -54,7 +54,10 @@ function startupOverrides(): Partial<AppPreferences> {
 let writer: SettingsWriter = localOnlyWriter;
 
 /** The fields of `patch` as they were in `before`. */
-function previousOf(before: AppPreferences, patch: Partial<AppPreferences>): Partial<AppPreferences> {
+function previousOf(
+  before: AppPreferences,
+  patch: Partial<AppPreferences>,
+): Partial<AppPreferences> {
   return Object.fromEntries(
     Object.keys(patch).map((field) => [field, before[field as keyof AppPreferences]]),
   ) as Partial<AppPreferences>;

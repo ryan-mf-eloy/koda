@@ -17,7 +17,9 @@ export const pickValue = {
 };
 
 /** Drops `undefined` entries, so a value the Core does not send leaves the store's value alone. */
-export function defined<T extends object>(values: { [K in keyof T]: T[K] | undefined }): Partial<T> {
+export function defined<T extends object>(values: {
+  [K in keyof T]: T[K] | undefined;
+}): Partial<T> {
   return Object.fromEntries(
     Object.entries(values).filter(([, value]) => value !== undefined),
   ) as Partial<T>;
