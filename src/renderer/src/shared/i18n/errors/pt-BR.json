@@ -95,7 +95,9 @@
     "not_found": "Este segredo não existe mais.",
     "not_revealable": "Este segredo não pode ser exibido.",
     "origin_mismatch": "Este segredo não pode ser usado aqui.",
-    "too_large": "Este segredo é grande demais."
+    "request_tainted": "Não é possível pedir um segredo depois que a execução leu conteúdo não confiável.",
+    "too_large": "Este segredo é grande demais.",
+    "wrong_agent": "Este segredo pertence a outro agente."
   },
   "secure_form": {
     "answered": "Esta solicitação já foi respondida.",

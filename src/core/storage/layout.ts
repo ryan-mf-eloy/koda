@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { BlobIdSchema } from '@koda/contracts/entities/storage';
 
 /** Paths under the data dir this module owns or wipes (L02 §5.1). */
 export interface StorageLayout {
@@ -47,8 +48,7 @@ export function blobPath(layout: StorageLayout, hex: string): string {
   return join(layout.blobsSha, hex.slice(0, 2), hex.slice(2, 4), hex);
 }
 
-export const BLOB_ID = /^blb_([0-9a-f]{64})$/;
-
+/** The hex of a `blb_<sha256 hex>` id (contract `BlobIdSchema`), `undefined` for anything else. */
 export function blobHex(id: string): string | undefined {
-  return BLOB_ID.exec(id)?.[1];
+  return BlobIdSchema.safeParse(id).success ? id.slice('blb_'.length) : undefined;
 }

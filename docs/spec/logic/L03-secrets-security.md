@@ -1112,9 +1112,9 @@ Where the sections above leave a choice open for M1, `core/secrets` does the nar
   `folders.untrust` deletes the `trusted_folders` row directly; it still never fails on vault
   state. `folders.trust` needs an unlocked vault (`vault.locked` / `vault.unavailable`) and writes
   `mac = 'unsigned'` (R98).
-- **Wrong agent.** `secret.wrong_agent` is not in the M1 error catalogue; until agent forms land
-  (M3) a ref resolved by an agent other than `requested_by_agent` fails `rpc.forbidden` with
-  `params.reason = 'agent'`.
+- **Wrong agent.** A ref resolved by an agent other than `requested_by_agent` fails
+  `secret.wrong_agent` from M1 on; `secret.request_tainted` is catalogued in M1 and thrown once
+  `request_secret` exists (M3).
 - **Expired form.** `secrets.submitRequested` on an expired form fails `secure_form.expired` (also
   after the sweep has moved it to `expired`); `secrets.cancelRequested` on it fails
   `secure_form.answered`. An owner's `claimForm` never writes outside the owner's transaction: a

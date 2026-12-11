@@ -213,8 +213,7 @@ export function createSecretStore(deps: StoreDeps) {
     const row = require(parsed.data.slice('secret://'.length));
     deps.vault.requireUnlocked();
     if (row.requested_by_agent !== null && row.requested_by_agent !== options.agentId) {
-      // `secret.wrong_agent` joins the catalogue with agent forms (M3); refuse as forbidden now.
-      throw new KodaError('rpc.forbidden', { params: { reason: 'agent' } });
+      throw new KodaError('secret.wrong_agent');
     }
     const origins = allowedOriginsOf(row);
     if (origins !== null) {

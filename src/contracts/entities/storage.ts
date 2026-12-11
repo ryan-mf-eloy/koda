@@ -21,6 +21,12 @@ const MessageKey = z.string().min(1).max(200);
 
 export const JobIdSchema = idSchema('job');
 
+/**
+ * A blob id: `blb_<sha256 hex>` (L02 §2.2 `blobs`), content-addressed, not a ULID, so it has its
+ * own schema instead of `idSchema('blb')`.
+ */
+export const BlobIdSchema = z.string().regex(/^blb_[0-9a-f]{64}$/);
+
 /** A migration id, `YYYYMMDDHHmmss_<module>_<slug>` (L02 §2.2 `schema_migrations`). */
 export const SchemaHeadSchema = z
   .string()

@@ -60,6 +60,9 @@ export const ERROR_CATALOGUE = {
   'secret.not_revealable': { retryable: false },
   'secret.too_large': { retryable: false },
   'secret.origin_mismatch': { retryable: false },
+  'secret.wrong_agent': { retryable: false },
+  /** `request_secret` from a tainted run (L03 §5.4); thrown from M3, declared now. */
+  'secret.request_tainted': { retryable: false },
   'secure_form.not_found': { retryable: false },
   'secure_form.expired': { retryable: false },
   'secure_form.answered': { retryable: false },

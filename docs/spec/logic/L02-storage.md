@@ -163,7 +163,7 @@ file (L01 §4.3).
 
 | Column         | Type    | Null | Default | Notes                                                                                 |
 | -------------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------- |
-| id             | TEXT    | no   | —       | PK `blb_<sha256 hex>`                                                                 |
+| id             | TEXT    | no   | —       | PK `blb_<sha256 hex>` (contract `BlobIdSchema`)                                       |
 | size_bytes     | INTEGER | no   | —       |                                                                                       |
 | mime           | TEXT    | no   | —       | sniffed (L14 §5.2)                                                                    |
 | zero_ref_since | INTEGER | yes  | —       | set by trigger when the last `blob_refs` row is deleted; cleared when one is inserted |

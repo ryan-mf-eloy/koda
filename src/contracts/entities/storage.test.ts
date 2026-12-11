@@ -4,6 +4,7 @@ import {
   ArchiveManifestSummarySchema,
   BackupIdSchema,
   BackupSchema,
+  BlobIdSchema,
   ImportReportSchema,
   InspectImportResultSchema,
   JobSnapshotSchema,
@@ -46,6 +47,19 @@ describe('storage entities (L02 §3)', () => {
     );
     expect(StorageStatsSchema.safeParse({ ...stats, dbBytes: -1 }).success).toBe(false);
     expect(StorageStatsSchema.safeParse({ ...stats, diskState: 'unknown' }).success).toBe(false);
+  });
+
+  it('freeDiskBytes may be null (unmeasurable volume), never negative', () => {
+    expect(StorageStatsSchema.safeParse({ ...stats, freeDiskBytes: null }).success).toBe(true);
+    expect(StorageStatsSchema.safeParse({ ...stats, freeDiskBytes: -1 }).success).toBe(false);
+  });
+
+  it('a blob id is blb_ plus 64 lowercase hex characters', () => {
+    const hex = 'a'.repeat(64);
+    expect(BlobIdSchema.safeParse(`blb_${hex}`).success).toBe(true);
+    expect(BlobIdSchema.safeParse(`blb_${'A'.repeat(64)}`).success).toBe(false);
+    expect(BlobIdSchema.safeParse(`blb_${hex.slice(1)}`).success).toBe(false);
+    expect(BlobIdSchema.safeParse(`blb_${ULID}`).success).toBe(false);
   });
 
   it('a backup id is opaque: no paths, no traversal', () => {

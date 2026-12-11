@@ -95,7 +95,9 @@
     "not_found": "This secret no longer exists.",
     "not_revealable": "This secret cannot be shown.",
     "origin_mismatch": "This secret cannot be used here.",
-    "too_large": "This secret is too large."
+    "request_tainted": "A secret can't be requested after the run read untrusted content.",
+    "too_large": "This secret is too large.",
+    "wrong_agent": "This secret belongs to another agent."
   },
   "secure_form": {
     "answered": "This request was already answered.",

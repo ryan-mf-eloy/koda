@@ -153,6 +153,18 @@ describe('secrets.set / list / delete (L03 §3)', () => {
     expect(event?.payload).not.toContain('p4ssw0rd');
   });
 
+  it('resolve refuses a ref requested by another agent with secret.wrong_agent (§5.4)', async () => {
+    const ref = await add('requested-by-one-agent');
+    t.db.conn
+      .prepare('update secrets set requested_by_agent = ? where id = ?')
+      .run('agt_owner', idOf(ref));
+    expect(s.store.resolve(ref, { agentId: 'agt_owner' })).toBe('requested-by-one-agent');
+    expect(failure(() => s.store.resolve(ref, { agentId: 'agt_other' })).code).toBe(
+      'secret.wrong_agent',
+    );
+    expect(failure(() => s.store.resolve(ref)).code).toBe('secret.wrong_agent');
+  });
+
   it('resolve inside an owner transaction joins it instead of nesting a write', async () => {
     const ref = await add('used-inside-a-tx-value');
     const value = t.db.write(() => s.store.resolve(ref));
