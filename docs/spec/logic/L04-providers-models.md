@@ -787,7 +787,9 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   the window that is exhausted (its `…-remaining` header is 0); with none named, the soonest
   reset, never the longest of unrelated windows.
 - Timeouts: time to first byte 90 s (reasoning models can be slow to start); idle between stream
-  chunks 120 s; both count as retryable timeouts.
+  chunks 120 s; both count as retryable timeouts. The first-byte time (and a caller's abort) runs
+  from the start of each request, so it covers the DNS lookup and the proxy tunnel too; a request
+  that timed out or was aborted before it was written is never written later.
 - Mid-stream failure: the model call is retried from the start (tools run only after a call
   completes, L06, so there is no side effect to repeat); the partial output is discarded from the
   live view with a notice, and the aborted call is written to the ledger with `estimated = 1` (L21).

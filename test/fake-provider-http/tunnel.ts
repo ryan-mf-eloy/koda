@@ -115,8 +115,11 @@ export function settleSockets(ms = 100): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** `tunnel` relays; `reset` answers 200 then drops the tunnel; `refuse` answers 403. */
-export type ProxyMode = 'tunnel' | 'reset' | 'refuse';
+/**
+ * `tunnel` relays; `reset` answers 200 then drops the tunnel; `refuse` answers 403; `hold` answers
+ * nothing until `release()` (a slow proxy).
+ */
+export type ProxyMode = 'tunnel' | 'reset' | 'refuse' | 'hold';
 
 export interface ConnectProxy {
   url: string;
@@ -127,6 +130,8 @@ export interface ConnectProxy {
   /** Local ports of the proxy's own upstream connections. */
   upstreamPorts: number[];
   mode: ProxyMode;
+  /** `hold` mode: answers the held `CONNECT`s now (as `tunnel`). */
+  release(): void;
   close(): Promise<void>;
 }
 
@@ -141,6 +146,7 @@ export async function startConnectProxy(mode: ProxyMode = 'tunnel'): Promise<Con
     s.on('error', () => undefined);
   };
   const state = { mode };
+  const held: (() => void)[] = [];
   const server = createHttpServer();
   server.on('connect', (req: IncomingMessage, client: Socket, head: Buffer) => {
     track(client);
@@ -153,6 +159,13 @@ export async function startConnectProxy(mode: ProxyMode = 'tunnel'): Promise<Con
       client.write('HTTP/1.1 200 Connection Established\r\n\r\n', () => client.destroy());
       return;
     }
+    if (state.mode === 'hold') {
+      held.push(() => relay(req, client, head));
+      return;
+    }
+    relay(req, client, head);
+  });
+  function relay(req: IncomingMessage, client: Socket, head: Buffer): void {
     const [host = '', port = '0'] = (req.url ?? '').split(/:(?=\d+$)/);
     const upstream = net.connect(Number(port), host.replace(/^\[|\]$/g, ''), () => {
       upstreamPorts.push(upstream.localPort ?? 0);
@@ -167,7 +180,7 @@ export async function startConnectProxy(mode: ProxyMode = 'tunnel'): Promise<Con
     });
     track(upstream);
     upstream.once('error', () => client.destroy());
-  });
+  }
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return {
@@ -180,6 +193,9 @@ export async function startConnectProxy(mode: ProxyMode = 'tunnel'): Promise<Con
     },
     set mode(next: ProxyMode) {
       state.mode = next;
+    },
+    release() {
+      for (const go of held.splice(0)) go();
     },
     close() {
       for (const s of sockets) s.destroy();

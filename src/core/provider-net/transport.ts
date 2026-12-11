@@ -29,8 +29,16 @@ export interface RawRequest {
 }
 
 export interface Transport {
-  /** Sends the request; `onRequest` receives the live request so the caller can abort it. */
-  send(raw: RawRequest, onRequest: (req: ClientRequest) => void): Promise<IncomingMessage>;
+  /**
+   * Sends the request; `onRequest` receives the live request so the caller can abort it. `signal`
+   * covers the set-up before a request exists (the proxy tunnel and its TLS handshake): once it
+   * is aborted nothing is written, however late the tunnel opens.
+   */
+  send(
+    raw: RawRequest,
+    onRequest: (req: ClientRequest) => void,
+    signal?: AbortSignal,
+  ): Promise<IncomingMessage>;
   close(): void;
 }
 
@@ -64,8 +72,17 @@ function proxyFor(raw: RawRequest, config: ProxyConfig): URL | undefined {
   }
 }
 
-/** Opens a `CONNECT` tunnel to `address:port` through `proxy`. */
-export function connectTunnel(proxy: URL, address: string, port: number): Promise<Socket> {
+function cancelled(): KodaError {
+  return new KodaError('provider.unreachable', { detail: 'cancelled before sending' });
+}
+
+/** Opens a `CONNECT` tunnel to `address:port` through `proxy`; `signal` abandons it. */
+export function connectTunnel(
+  proxy: URL,
+  address: string,
+  port: number,
+  signal?: AbortSignal,
+): Promise<Socket> {
   const target = `${literal(address)}:${port}`;
   const headers: Record<string, string> = { host: target };
   if (proxy.username !== '') {
@@ -81,10 +98,20 @@ export function connectTunnel(proxy: URL, address: string, port: number): Promis
       headers,
       agent: false,
     });
+    const onAbort = () => {
+      req.destroy();
+      reject(cancelled());
+    };
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    req.once('close', () => signal?.removeEventListener('abort', onAbort));
     req.once('connect', (res: IncomingMessage, socket: Socket) => {
       // The tunnel outlives this request: a later error on it must not be unhandled.
       socket.on('error', () => socket.destroy());
-      if (res.statusCode === 200) resolve(socket);
+      if (signal?.aborted) {
+        socket.destroy();
+        reject(cancelled());
+      } else if (res.statusCode === 200) resolve(socket);
       else {
         socket.destroy();
         reject(
@@ -143,7 +170,9 @@ export function createTransport(proxy: ProxyConfig, options: TransportOptions = 
   async function send(
     raw: RawRequest,
     onRequest: (req: ClientRequest) => void,
+    signal?: AbortSignal,
   ): Promise<IncomingMessage> {
+    if (signal?.aborted) throw cancelled();
     const isHttps = raw.url.protocol === 'https:';
     const port = Number(raw.url.port) || (isHttps ? 443 : 80);
     const servername = isIpLiteral(raw.pinned.host) ? undefined : raw.pinned.host;
@@ -159,8 +188,13 @@ export function createTransport(proxy: ProxyConfig, options: TransportOptions = 
     const via = proxyFor(raw, proxy);
     let req: ClientRequest;
     if (via) {
-      const tunnel = await connectTunnel(via, raw.pinned.address, port);
+      const tunnel = await connectTunnel(via, raw.pinned.address, port, signal);
       const secure = await secureTunnel(tunnel, raw.pinned.host, servername, options.ca);
+      // Timed out or aborted while the tunnel opened: the caller has moved on, send nothing.
+      if (signal?.aborted) {
+        secure.destroy();
+        throw cancelled();
+      }
       // No `agent`: Node uses `createConnection` only without one (`agent: false` would build a
       // fresh agent that ignores it and opens a second, cleartext connection).
       req = http.request({ ...base, createConnection: () => secure });

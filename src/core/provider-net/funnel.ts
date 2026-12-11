@@ -130,23 +130,16 @@ export function createFunnel(deps: FunnelDeps): Funnel {
     signal: AbortSignal | undefined,
     deadline: number | undefined,
   ) {
-    const pinned = await egress.pin(url.hostname, policy.draftHost);
-    const sent: Record<string, string> = { ...headers };
-    if (policy.auth && url.origin === policy.auth.origin) {
-      if (url.protocol === 'http:' && !cleartextKeyAllowed(pinned.address))
-        throw new KodaError('provider.insecure_url', { detail: 'key over public http' });
-      // Resolved per request and dropped with it (breakdown §4.1 rule 1); primes the redactor.
-      const key = secrets.resolve(policy.auth.ref, { targetOrigin: policy.auth.origin });
-      Object.assign(sent, authHeaders(policy.auth.style, key));
-    }
-    const raw: RawRequest = { url, method, headers: sent, body, pinned };
+    // One cut for this hop: the first-byte timer and the caller's abort cover DNS, the proxy
+    // tunnel and the wait for headers. Once cut, nothing is sent, however late a step answers.
+    const cut = new AbortController();
     let req: ClientRequest | undefined;
     let timer: CancelTimer | undefined;
     let onAbort: (() => void) | undefined;
     try {
       return await new Promise<IncomingMessage>((resolve, reject) => {
-        // Also covers the proxy tunnel, before any request object exists.
         const fail = (error: Error) => {
+          cut.abort();
           req?.destroy(error);
           reject(error);
         };
@@ -157,7 +150,22 @@ export function createFunnel(deps: FunnelDeps): Funnel {
         timer = clock.setTimer(Math.min(policy.firstByteMs, left), () =>
           fail(new KodaError('provider.timeout', { detail: 'first byte' })),
         );
-        transport.send(raw, (r) => (req = r)).then(resolve, reject);
+        const go = async (): Promise<IncomingMessage> => {
+          const pinned = await egress.pin(url.hostname, policy.draftHost);
+          if (cut.signal.aborted) throw abortError();
+          const sent: Record<string, string> = { ...headers };
+          if (policy.auth && url.origin === policy.auth.origin) {
+            if (url.protocol === 'http:' && !cleartextKeyAllowed(pinned.address))
+              throw new KodaError('provider.insecure_url', { detail: 'key over public http' });
+            // Resolved per request and dropped with it (breakdown §4.1 rule 1); primes the
+            // redactor.
+            const key = secrets.resolve(policy.auth.ref, { targetOrigin: policy.auth.origin });
+            Object.assign(sent, authHeaders(policy.auth.style, key));
+          }
+          const raw: RawRequest = { url, method, headers: sent, body, pinned };
+          return transport.send(raw, (r) => (req = r), cut.signal);
+        };
+        go().then(resolve, reject);
       });
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') throw error;

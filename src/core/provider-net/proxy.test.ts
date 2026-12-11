@@ -8,7 +8,7 @@ import {
   type TlsUpstream,
 } from '../../../test/fake-provider-http';
 import { KodaError } from '../kernel';
-import { CANARY_KEY, CANARY_REF, policy, testFunnel } from './testing';
+import { CANARY_KEY, CANARY_REF, policy, testFunnel, until } from './testing';
 
 /**
  * The corporate-proxy path (L03 §5.11 "Proxy", R100; L04 §7) against a working `CONNECT` proxy
@@ -125,5 +125,64 @@ describe('HTTP funnel through a CONNECT proxy (finding: cleartext bypass)', () =
     await settleSockets();
     expect(upstream.peers).toEqual([]);
     expect(crashes).toEqual([]);
+  });
+});
+
+describe('timers and aborts cover DNS and the tunnel set-up (L04 §5.10)', () => {
+  it('a first-byte timeout while the proxy holds the CONNECT cancels the request for good', async () => {
+    proxy.mode = 'hold';
+    const t = funnelVia(TEST_TLS.host);
+    const url = `https://${TEST_TLS.host}:${upstream.port}`;
+    const pending = failure(
+      t.funnel.send(
+        { url: `${url}/v1/chat`, method: 'POST', body: '{"prompt":"billed"}' },
+        policy({ firstByteMs: 5_000, auth: { ref: CANARY_REF, style: 'bearer', origin: url } }),
+      ),
+    );
+    await until(() => proxy.connects.length === 1);
+    t.clock.advance(5_000);
+    expect((await pending).code).toBe('provider.timeout');
+    proxy.mode = 'tunnel';
+    proxy.release();
+    await settleSockets(200);
+    expect(upstream.requests).toEqual([]);
+    expect(crashes).toEqual([]);
+  });
+
+  it('an abort while the proxy holds the CONNECT sends nothing', async () => {
+    proxy.mode = 'hold';
+    const t = funnelVia(TEST_TLS.host);
+    const controller = new AbortController();
+    const pending = t.funnel.send(
+      { url: `https://${TEST_TLS.host}:${upstream.port}/v1/chat`, signal: controller.signal },
+      policy(),
+    );
+    await until(() => proxy.connects.length === 1);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    proxy.release();
+    await settleSockets(200);
+    expect(upstream.requests).toEqual([]);
+  });
+
+  it('a DNS lookup that never answers times out; a late answer sends nothing', async () => {
+    let answer: ((addresses: string[]) => void) | undefined;
+    const t = testFunnel({
+      userHosts: [TEST_TLS.host],
+      resolver: () => new Promise((resolve) => (answer = resolve)),
+      ca: TEST_TLS.cert,
+    });
+    const pending = failure(
+      t.funnel.send(
+        { url: `https://${TEST_TLS.host}:${upstream.port}/v1/models` },
+        policy({ firstByteMs: 5_000 }),
+      ),
+    );
+    await until(() => answer !== undefined);
+    t.clock.advance(5_000);
+    expect((await pending).code).toBe('provider.timeout');
+    answer?.(['127.0.0.1']);
+    await settleSockets();
+    expect(upstream.peers).toEqual([]);
   });
 });
