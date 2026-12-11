@@ -65,4 +65,6 @@ export interface SupervisorDeps<P> {
   onActivity?(activity: Activity): void;
   /** main's bridge-internal `system` client (L01 §3.6); `undefined` when the Core is gone. */
   onSystemPort?(port: P | undefined): void;
+  /** The Core exited without being asked to (L01 §2 `crash/core-<ts>.json`). */
+  onCrash?(info: { code: number | null; state: SupervisorState }): void;
 }

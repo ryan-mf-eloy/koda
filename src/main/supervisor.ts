@@ -212,6 +212,7 @@ export class Supervisor<P> {
       this.safe = false;
       return this.start();
     }
+    this.deps.onCrash?.({ code, state });
     if (code === CORE_EXIT.usage && (state === 'starting' || state === 'safe-starting')) {
       this.enter('failed');
       return this.deps.ui.failed(undefined);

@@ -9,6 +9,7 @@ import {
 import type { Activity } from '@koda/contracts/host-bridge';
 import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
+import { LineRing, writeCrashFile } from './crash-file';
 import { realMainClock } from './crash-history';
 import type { MainStrings } from './strings';
 import {
@@ -60,6 +61,7 @@ export class CoreSupervisor {
       log: options.log,
       newClientId: () => randomUUID(),
       onSystemPort: (port) => this.system.setPort(port),
+      onCrash: (info) => this.writeCrash(info),
     });
   }
 
@@ -119,6 +121,24 @@ export class CoreSupervisor {
   }
 
   private readonly watched = new Set<number>();
+  /** The stderr lines of the Core that exited last (its log, L01 §2). */
+  private exitedLog: LineRing | undefined;
+
+  /** `crash/core-<ts>.json` for a Core that exited without being asked to (L01 §2). */
+  private writeCrash(info: { code: number | null; state: SupervisorState }): void {
+    try {
+      const file = writeCrashFile(join(this.options.dataDir, 'crash'), {
+        at: realMainClock.now(),
+        exitCode: info.code,
+        signal: null,
+        state: info.state,
+        lines: this.exitedLog?.snapshot() ?? [],
+      });
+      this.options.log(`core crash recorded in ${file}`);
+    } catch {
+      this.options.log('core crash file not written');
+    }
+  }
 
   private spawn(
     args: { coreEpoch: number; safeMode: boolean },
@@ -143,10 +163,17 @@ export class CoreSupervisor {
       stdio: 'pipe',
       env,
     });
+    const ring = new LineRing();
     child.stdout?.on('data', (chunk: Buffer) => process.stdout.write(chunk));
-    child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(chunk));
+    child.stderr?.on('data', (chunk: Buffer) => {
+      process.stderr.write(chunk);
+      ring.push(chunk.toString('utf8'));
+    });
     child.on('message', (message: unknown) => events.message(message));
-    child.on('exit', (code) => events.exit(code));
+    child.on('exit', (code) => {
+      this.exitedLog = ring;
+      events.exit(code);
+    });
     return {
       get pid() {
         return child.pid;

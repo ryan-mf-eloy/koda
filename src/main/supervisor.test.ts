@@ -19,6 +19,7 @@ function setup(
   const { ui, events } = recordingUi();
   const delivered: { id: number; port: string; epoch: number }[] = [];
   const systemPorts: (string | undefined)[] = [];
+  const crashes: { code: number | null; state: string }[] = [];
   let ids = 0;
   const supervisor = new Supervisor<string>({
     clock,
@@ -29,6 +30,7 @@ function setup(
     log: () => undefined,
     newClientId: () => `client-id-${++ids}`,
     onSystemPort: (port) => systemPorts.push(port),
+    onCrash: (info) => crashes.push(info),
   });
   const window = (id: number) => ({
     id,
@@ -36,7 +38,7 @@ function setup(
     deliver: (port: string, meta: { coreEpoch: number }) =>
       delivered.push({ id, port, epoch: meta.coreEpoch }),
   });
-  return { clock, cores, events, supervisor, delivered, systemPorts, window };
+  return { clock, cores, events, supervisor, delivered, systemPorts, crashes, window };
 }
 
 /** Crashes the current Core and lets the backoff (at most 8 s for the first five) run out. */
@@ -337,6 +339,26 @@ describe('supervisor (L01 §4.1)', () => {
     );
     // A call main never answers fails core.host_timeout in the Core after 10 s (L01 AC 31):
     // core/host/bridge-channel.test.ts drives the real bridge client for that.
+  });
+
+  it('reports an unrequested exit as a crash (crash file), never a stop or a restart to normal mode', async () => {
+    const t = setup();
+    t.supervisor.start();
+    t.cores.last().send(READY);
+    t.cores.last().exit(null);
+    expect(t.crashes).toEqual([{ code: null, state: 'running' }]);
+    t.clock.advance(500);
+    for (let i = 0; i < 4; i++) crashAndWait(t);
+    const safe = t.cores.last();
+    safe.send(READY);
+    safe.exit(CORE_EXIT.restartNormally);
+    expect(t.crashes).toHaveLength(5);
+    const normal = t.cores.last();
+    normal.send(READY);
+    const stopped = t.supervisor.stop();
+    normal.exit(0);
+    await stopped;
+    expect(t.crashes).toHaveLength(5);
   });
 
   it('ignores malformed Core messages and messages from an old Core', () => {
