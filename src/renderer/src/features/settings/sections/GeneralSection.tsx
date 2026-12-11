@@ -1,6 +1,7 @@
 import { FolderOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PermissionMode } from '@/domain';
+import { runCommand } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { Button, formatKeys, SegmentedControl, Select, toast } from '@/design-system/primitives';
 import { SettingGroup } from '../components/SettingGroup';
@@ -11,13 +12,23 @@ import { useSave } from '../lib/use-save';
 
 const LANDING: SettingsValues['landingPage'][] = ['last', 'inbox', 'chat', 'tasks', 'agents'];
 const MODES: PermissionMode[] = ['ask', 'auto-edit', 'plan', 'full-access'];
-const FOLDERS = ['~/Koda', '~/Projects/acme', '~/Developer/koda-workspace'];
 
 export function GeneralSection() {
   const { t } = useTranslation('settings');
   const save = useSave();
   const s = useSettingsStore();
   const sendWith = usePreferences((p) => p.sendWith);
+
+  // The OS folder dialog (`app.chooseFolder`, L26 §3), opened at the current folder; the chosen
+  // path is then saved like any setting. Cancelling changes nothing; a refusal is toasted for us.
+  const chooseWorkspace = async () => {
+    const choice = await runCommand('app.chooseFolder', { purpose: 'workspace' }).catch(
+      () => undefined,
+    );
+    if (!choice || !('path' in choice)) return;
+    save.settings('workspaceFolder', { workspaceFolder: choice.path });
+    toast({ title: t('toasts.folderChanged', { path: choice.path }) });
+  };
 
   return (
     <>
@@ -84,15 +95,7 @@ export function GeneralSection() {
             </div>
           }
         >
-          <Button
-            size="md"
-            variant="secondary"
-            onClick={() => {
-              const next = FOLDERS[(FOLDERS.indexOf(s.workspaceFolder) + 1) % FOLDERS.length]!;
-              save.settings('workspaceFolder', { workspaceFolder: next });
-              toast({ title: t('toasts.folderChanged', { path: next }) });
-            }}
-          >
+          <Button size="md" variant="secondary" onClick={() => void chooseWorkspace()}>
             {t('actions.change')}
           </Button>
         </SettingRow>
