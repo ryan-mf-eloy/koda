@@ -474,7 +474,7 @@ every `kind`/`access` pair matches.
 | `vite.web.config.ts`        | dev-only plugin `kodaAttach()` serving `/__koda/attach` (§5.1 rule 2); PWA manifest, service worker and `/pair` route when `KODA_PWA=1` (L24)                                                                                                                                                                                                                                                                                                                     |
 | `src/renderer/src/env.d.ts` | `declare const __KODA_TARGET__: 'desktop' \| 'web' \| 'pwa'`                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `vitest.config.ts`          | `test.projects`: `web` = today's config (jsdom, root renderer, setup file, `src/**/*.test.{ts,tsx}`, `define __KODA_TARGET__ = 'web'`); `node` = `environment: 'node'`, root repo, `include: ['src/core/**/*.test.ts', 'src/contracts/**/*.test.ts', 'src/main/**/*.test.ts', 'test/contract/**/*.contract.ts']`, alias `@koda/contracts`, `pool: 'forks'` (native `better-sqlite3`)                                                                              |
-| `package.json` scripts      | `typecheck` adds `&& tsc --noEmit -p tsconfig.core.json`; `dev:core` = `electron-vite build --mode development && node out/main/core-cli.js serve --dev-attach --data-dir .koda-dev` (the main build gains a third input `core-cli: src/core/entry/cli.ts`; run it next to `pnpm dev:web` in a second terminal); `test:contract` = `vitest run --project node test/contract`; `build:pwa` = `KODA_PWA=1 vite build --config vite.web.config.ts --outDir dist-pwa` |
+| `package.json` scripts      | `typecheck` adds `&& tsc --noEmit -p tsconfig.core.json`; `dev:core` = `electron-vite build --mode development && node scripts/dev-core.mjs`, which creates `.koda-dev-data/` with the marker file `.koda-dev` (L01 §5.13) and runs `out/main/core-cli.js serve --dev-attach --data-dir .koda-dev-data` (the main build gains a third input `core-cli: src/core/entry/cli.ts`; run it next to `pnpm dev:web` in a second terminal); `test:contract` = `vitest run --project node test/contract`; `build:pwa` = `KODA_PWA=1 vite build --config vite.web.config.ts --outDir dist-pwa` |
 | `e2e/fixtures.ts`           | new option `transport: 'mock'` (only value today; the Electron suite of L28 uses its own fixture); keeps `live: 'off'`; adds `seed` option passed as `?seed=`                                                                                                                                                                                                                                                                                                     |
 | `src/preload/index.ts`      | forwards `koda:core-port` from `ipcRenderer` to the page with `window.postMessage` (L01 §3.1); `KodaBridge` keeps only `platform`                                                                                                                                                                                                                                                                                                                                 |
 
@@ -499,6 +499,23 @@ ESLint (`eslint.config.js`):
 5. ESLint cannot see transitive imports, so CI's bundle check (§10 criterion 1) greps the built
    renderer assets for `ZodError` and the mock sentinel.
 
+### 5.13 Blobs on the PWA
+
+`koda-blob://`, `koda-artifact://` and `koda-frame://` do not exist in a browser (L24 §5.12,
+edge#23). Components never put a `koda-blob://` ref in `src` directly; they call `useBlobUrl(ref)`.
+
+- Desktop and web-mock: returns the ref unchanged (the protocol handler, or the mock's data URL).
+- PWA: parses `koda-blob://<blb_id>[?d=<derivative>]`, reads the bytes with `blobs.read { blobId,
+  derivative?, offset, length }` in chunks of at most 256 KiB, at most 2 blob reads in flight,
+  builds a `Blob` with the row's content type and returns `URL.createObjectURL(blob)`.
+- Object URLs live in an LRU keyed by `(blobId, derivative)` with a total of 64 MiB; eviction
+  calls `URL.revokeObjectURL`. A single blob larger than 64 MiB is not cached: images show their
+  placeholder, files are offered as a download that streams the chunks to a `Blob` once.
+- HTML artifacts and MCP App frames are not rendered on the PWA; the component shows the metadata
+  and "Open on your computer" (L24 §5.12).
+- The cache is in memory only and is cleared on sign-out, on `unpaired`, and on a `dataEpoch`
+  change.
+
 ## 6. Failure and recovery
 
 | Failure                                         | User sees                                              | Recovery                                                  |
@@ -507,7 +524,10 @@ ESLint (`eslint.config.js`):
 | Core stays down (supervisor `failed`, L01 §4.1) | main's crash screen (L01)                              | user restarts or opens logs                               |
 | WebSocket drops (PWA, dev attach)               | banner after 1 s                                       | backoff reconnect; resume                                 |
 | Feed position pruned                            | brief skeletons on refetched screens                   | resync refetch (§5.5 step 4)                              |
-| Data set replaced (wipe, restore, import)       | window reloads to `#/`                                 | `instanceId` check                                        |
+| Data set replaced (wipe, restore, import)       | window reloads to `#/`                                 | `instanceId` / `dataEpoch` check (§5.5)                   |
+| Computer asleep, Koda quit or offline (PWA)     | "Last seen <time>", read-only cache, actions disabled  | reconnect with backoff when the computer is back (§4.1)   |
+| PWA shell older or newer than the Core          | one automatic reload                                   | new service worker activated before any call (§4.1)       |
+| Blob read fails or is out of scope (PWA)        | the image or file placeholder with Retry               | retry on click (§5.13)                                    |
 | Command fails                                   | value snaps back, toast with the error's message       | user retries; retryable ones retried once after reconnect |
 | Edit conflict (`db.conflict`)                   | "Changed elsewhere" with Reload / Overwrite            | Reload refetches; Overwrite resends with the new `rev`    |
 | Query fails 4 times                             | the screen's error state with Retry                    | manual retry                                              |
@@ -524,7 +544,10 @@ ESLint (`eslint.config.js`):
 - Port acceptance checks `event.source` and `event.origin` (§5.1 rule 3); a page that is not
   `app://koda` never receives a Core port.
 - The mock Core cannot ship in desktop or PWA bundles (sentinel check); the dev-attach token is
-  served only by the Vite dev server on loopback and never placed in a URL.
+  served only by the Vite dev server, only to same-origin requests with a loopback `Host`, and
+  never placed in a URL; the Core checks `Origin` and allows one connection (L01 §5.13, core#45).
+- PWA object URLs are revoked on eviction and on sign-out; blob bytes are never written to the
+  service-worker cache or `localStorage` (§5.13).
 - Zod and the oRPC contract runtime are excluded from renderer bundles (ESLint + bundle grep), so
   the renderer cannot accidentally become a validator of record; the Core validates every input
   (L01 §5.10).
@@ -547,7 +570,8 @@ ESLint (`eslint.config.js`):
 | UI                                                     | Source / change                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Every screen using `useResource(() => services.x.y())` | unchanged until its row in §5.9 migrates; then `useQuery('x.y', input)`                                                                                                                                                                                                                                                                                                             |
-| Shell                                                  | new "Reconnecting…" banner (`common.core_reconnecting`); "Coming soon" empty state (`common.coming_soon`) on desktop for unavailable procedures                                                                                                                                                                                                                                     |
+| Shell                                                  | new "Reconnecting…" banner (`common.core_reconnecting`); "Coming soon" empty state (`common.coming_soon`) for unavailable procedures                                                                                                                                                                                                                                                |
+| PWA                                                    | "Last seen <time>" banner (`remote.last_seen`), disabled actions while unreachable, lock screen in `locked`, unpaired screen; images and attachments through `useBlobUrl`                                                                                                                                                                                                         |
 | Agent editor, task detail, automation editor           | "Changed elsewhere" notice (`common.changed_elsewhere`) with Reload / Overwrite                                                                                                                                                                                                                                                                                                     |
 | Settings rows                                          | saved tick and rollback per L26 §4.2                                                                                                                                                                                                                                                                                                                                                |
 | Sidebar                                                | rows from `agents.list`, `conversations.list`, `code.listRepos`; layout from `koda.sidebar` v2                                                                                                                                                                                                                                                                                      |
