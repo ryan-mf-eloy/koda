@@ -357,7 +357,10 @@ model is on the same connection as the stored one, and clears it otherwise (anot
 no fallback model). For the same reason a
 `fast` or `title` default is set only at `local-desktop` (§5.8), and a device's change of the `chat`
 or `coding` default, or of an agent's model or credential (L10 §3.2), that would be a crossing hop
-waits for a `remote_call` approval.
+waits for a `remote_call` approval. With no current model (an agent without one, an unset `chat` or
+`coding` default) the hop is measured from the model it resolves to now by §5.8 (the `chat`
+default, for an unset `coding` or a model-less agent); when nothing resolves, it counts as
+crossing.
 
 **Internal ports** (not RPC; injected in `core/api/compose.ts`):
 

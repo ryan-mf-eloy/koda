@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { toKodaError } from '@koda/contracts/errors';
+import type { Principal } from '@koda/contracts/principal';
 import type { KodaClient } from '@koda/contracts/rpc';
 import {
   OPENAI_LIST,
@@ -62,6 +64,8 @@ afterEach(() => {
   laterDown = false;
 });
 
+const DEVICE: Principal = 'device:dev_01JF0000000000000000000000';
+
 function open() {
   t = openTestCore({}, undefined, {
     ports: {
@@ -69,8 +73,19 @@ function open() {
       keyWrapper: testKeyWrapper(),
       network: { testProviderBase: server.url },
     },
+    // A paired device with every scope: what it may do is the procedures' access rules alone.
+    guards: { scopes: { scopesOf: () => ['read', 'chat', 'manage'] } },
   });
   return createInProcessClient(t.core);
+}
+
+async function code(call: Promise<unknown>): Promise<string> {
+  try {
+    await call;
+    return 'ok';
+  } catch (error) {
+    return toKodaError(error).code;
+  }
 }
 
 async function keyForm(client: KodaClient): Promise<string> {
@@ -186,4 +201,37 @@ describe('model-policy over the composed Core (L04 §5.8)', () => {
     expect(after.chat).toBe(first.id);
     expect(after.coding).toBe(first.id);
   });
+
+  it('L04 §7: a device cannot move a model-less agent, which runs on the local chat default, to a billed provider without approval', async () => {
+    const client = open();
+    await client.vault.setup({ method: 'passphrase', passphrase: 'policy wiring pass phrase' });
+    // Onboarding "later": the starter has no model (L10 AC 21).
+    const [agent] = (
+      await client.onboarding.createTeam({
+        starters: [{ id: 'lead', name: 'Nova', role: 'Lead' }],
+        idempotencyKey: '01JF0000000000000000000AAD',
+      })
+    ).value;
+    if (!agent) throw new Error('no agent');
+    expect(agent.modelId).toBeNull();
+    const ollama = await connectFakeOllama(client, server.url);
+    const openai = await connectOpenAi(client);
+    expect((await client.providers.defaults({})).chat).toBe(ollama.modelId);
+
+    const phone = createInProcessClient(t?.core ?? fail(), DEVICE);
+    const billed = { providerId: openai, modelId: `${openai}:gpt-5.5` } as const;
+    expect(await code(phone.agents.update({ id: agent.id, rev: agent.rev, patch: billed }))).toBe(
+      'rpc.forbidden',
+    );
+    expect((await client.agents.get({ id: agent.id })).modelId).toBeNull();
+    // On the connection it would run on anyway, the change applies at once.
+    const local = { providerId: ollama.providerId, modelId: ollama.modelId } as const;
+    expect(await code(phone.agents.update({ id: agent.id, rev: agent.rev, patch: local }))).toBe(
+      'ok',
+    );
+  }, 60_000);
 });
+
+function fail(): never {
+  throw new Error('no core');
+}
