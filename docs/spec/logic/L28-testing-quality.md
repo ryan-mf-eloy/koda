@@ -319,6 +319,17 @@ release by the release workflow (L29).
 - One test per connected brand: list models, one generation with `maxOutputTokens: 16`, usage and
   cost recorded; one tool call round trip on providers that support tools. Budget ≤ US$0.05 per
   full run, asserted from the ledger.
+- As built (M2, `test/smoke/providers.smoke.ts`): keys come from `KODA_SMOKE_<BRAND>_KEY` only (the
+  smoke data-dir vault is not built); a brand without its key is skipped, so a run with no keys
+  passes with every test skipped. Each brand runs on the Core's own `provider-net` (funnel, egress
+  allow-list, key injected at send time, one-shot gateway) with the real clock and no test hooks,
+  against the brand's default base URL. The model is `KODA_SMOKE_<BRAND>_MODEL`, else the cheapest
+  current tool-capable model of the bundled catalogue that the vendor lists. The generation must
+  write exactly one ledger row (`status: ok`, input tokens reported); the run's cost is priced from
+  the rows' token counts (and the tool round trip's usage) at the bundled price, or at a ceiling of
+  US$15 / US$75 per million tokens when the catalogue has no price. The ledger here is the
+  recorder's rows in memory: the persisted, priced `usage_events` row is covered by the contract
+  suite's fake provider (`providers-network.contract.ts`).
 - CLI runtimes (`claude`, `codex`, `copilot`, ACP agents) are smoke-tested only by hand (§9 M16),
   with one checklist block per pinned CLI version (L05).
 
