@@ -1,30 +1,21 @@
+import type { AgentModelRefs } from '../../agents';
+import type { CatalogueModule } from '../../catalogue';
+import type { ModelPolicyModule } from '../../model-policy';
+import type { ProviderNet } from '../../provider-net';
 import {
-  agentRefsOverDb,
   createProviders,
-  noCatalogue,
-  noDefaultsHooks,
-  noPrices,
-  secretInfoOverDb,
+  providerNetOf,
   settingsOverRepo,
-  unavailableNet,
   type CatalogueLookup,
   type DefaultsHooks,
   type PriceLookup,
-  type ProviderNet,
   type Providers,
   type PullJobs,
 } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
+import type { Late } from './late';
 import type { Kernel } from './types';
-
-/** Ports of packages A, C and D; absent until each lands, with the named defaults below. */
-export interface ProvidersPeers {
-  net?: ProviderNet;
-  catalogue?: CatalogueLookup;
-  prices?: PriceLookup;
-  defaults?: DefaultsHooks;
-}
 
 /** `PullJobs` over storage's queue and runner (L04 §5.8: a pull is a job). */
 function pullJobsOf(storage: Storage): PullJobs {
@@ -39,15 +30,60 @@ function pullJobsOf(storage: Storage): PullJobs {
 }
 
 /**
+ * Providers' catalogue port over the catalogue module: the key of `provider/slug` (or an alias),
+ * then its profile merged in L04 §5.3 order for the connection's brand (overrides included).
+ */
+export function catalogueLookupOf(catalogue: CatalogueModule): CatalogueLookup {
+  return {
+    lookup(catalogueProvider, slug, brand) {
+      const catalogueKey = catalogue.catalogue.lookup(catalogueProvider, slug);
+      if (catalogueKey === undefined) return null;
+      const merged = catalogue.catalogue.profile({ brand, catalogueKey, slug });
+      const source = merged.profileSource === 'override' ? 'override' : 'catalogue';
+      return { catalogueKey, profile: merged.profile, source };
+    },
+    onRefreshed: (fn) => catalogue.catalogue.onRefreshed(() => fn()),
+  };
+}
+
+export function priceLookupOf(catalogue: CatalogueModule): PriceLookup {
+  return {
+    current(catalogueKey) {
+      const version = catalogue.priceRules.current(catalogueKey);
+      return version ? { id: version.id, rule: version.rule } : null;
+    },
+  };
+}
+
+/** model-policy's hooks, built after providers (it reads providers' directory). */
+function defaultsHooksOf(policy: Late<ModelPolicyModule>): DefaultsHooks {
+  return {
+    onConnectionRemoved: (tx, id, principal) =>
+      policy.get().hooks.onConnectionRemoved(tx, id, principal),
+    onFirstConnected: (tx, id, principal) =>
+      policy.get().hooks.onFirstConnected(tx, id, principal),
+    onModelsWithdrawn: (tx, ids, principal) =>
+      policy.get().hooks.onModelsWithdrawn(tx, ids, principal),
+  };
+}
+
+/**
  * M2 step 5 (breakdown §2.5): `core/providers`. Keys stay in the vault: the module only claims a
- * Secure Form into it and hands `secret://` references to provider-net (§4.1 rule 1).
+ * Secure Form into it and hands `secret://` references to provider-net (§4.1 rule 1). Its boot work
+ * (seed, discovery, polls, stale sync) is started by `compose` once model-policy is wired, and
+ * never in safe mode.
  */
 export function buildProviders(
   k: Kernel,
-  deps: { secrets: Secrets; storage: Storage; peers?: ProvidersPeers },
+  deps: {
+    secrets: Secrets;
+    storage: Storage;
+    catalogue: CatalogueModule;
+    net: ProviderNet;
+    agentRefs: AgentModelRefs;
+    policy: Late<ModelPolicyModule>;
+  },
 ): Providers {
-  const { secrets } = deps;
-  const vault = secrets.vault;
   const providers = createProviders({
     db: k.db,
     feed: k.feed,
@@ -56,21 +92,16 @@ export function buildProviders(
     clock: k.clock,
     ids: k.ids,
     logger: k.logger,
-    secrets: secrets.store,
-    secretInfo: secretInfoOverDb({
-      db: k.db,
-      vaultUnlocked: () => vault.state() === 'unlocked',
-      onUnlocked: (fn) => vault.onUnlocked(fn),
-    }),
-    net: deps.peers?.net ?? unavailableNet,
-    catalogue: deps.peers?.catalogue ?? noCatalogue,
-    prices: deps.peers?.prices ?? noPrices,
-    agents: agentRefsOverDb({ db: k.db, feed: k.feed, clock: k.clock }),
-    defaults: deps.peers?.defaults ?? noDefaultsHooks,
+    secrets: deps.secrets.store,
+    secretInfo: deps.secrets.info,
+    net: providerNetOf(deps.net),
+    catalogue: catalogueLookupOf(deps.catalogue),
+    prices: priceLookupOf(deps.catalogue),
+    agents: deps.agentRefs,
+    defaults: defaultsHooksOf(deps.policy),
     jobs: pullJobsOf(deps.storage),
     settings: settingsOverRepo(k.settings),
   });
-  providers.start({ safeMode: k.config.safeMode });
   k.bus.on('core.stopping', () => providers.stop());
   return providers;
 }

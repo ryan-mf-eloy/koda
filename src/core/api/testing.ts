@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
 import { KodaError, type CoreConfig } from '../kernel';
 import { tempDir, testKernel } from '../kernel/testing';
+import type { KodaClient } from '@koda/contracts/rpc';
 import { abandonCore, openCore, type Core, type CoreOverrides, type CorePorts } from './compose';
 import type { GitConfig, HostBridge, KeyWrapper, OsUser, OsUserInfo } from './ports';
 
@@ -16,6 +17,9 @@ export interface TestCoreOptions extends CoreOverrides {
   /** Start of the fake clock (UTC ms); a reopened data dir usually needs a later one. */
   clockStart?: number;
 }
+
+/** A loopback port with no listener (TCP discard): every provider request is refused at once. */
+export const CLOSED_PROVIDER_BASE = 'http://127.0.0.1:9';
 
 /**
  * Opens a real Core on a temp data dir with the fake kernel and `fakeOsUser`. `options.facades`
@@ -42,6 +46,10 @@ export function openTestCore(
     runtime: { platform: 'linux', node: '22.0.0' },
     freeDiskBytes: () => undefined,
     osUser: fakeOsUser(),
+    // Every vendor and the boot discovery probe point at a loopback port nobody listens on, so
+    // a test Core never reaches a local server of the machine it runs on. Tests that call a
+    // provider pass the fake provider server's URL (`test/fake-provider-http`).
+    network: { testProviderBase: CLOSED_PROVIDER_BASE },
     ...options.ports,
   };
   const core: Core = openCore(config, ports, options);
@@ -122,4 +130,29 @@ export function fakeGitConfig(
 export function fakeOsUser(info: Partial<OsUserInfo> = {}): OsUser {
   const value: OsUserInfo = { username: 'ada', fullName: null, homeDir: '/home/ada', ...info };
   return { info: () => Promise.resolve(value) };
+}
+
+/**
+ * Connects a local Ollama connection served by the fake provider server at `baseUrl`, through
+ * public procedures only: add the connection and its `local` credential, test it, sync. The first
+ * sync of a local connection enables its models (L04 §5.4 step 4), so the result's models are
+ * enabled, available and on a `connected` connection.
+ */
+export async function connectFakeOllama(
+  client: KodaClient,
+  baseUrl: string,
+  name = 'Fake Ollama',
+): Promise<{ providerId: string; modelId: string; modelIds: string[] }> {
+  const p = client.providers;
+  const connection = (await p.addConnection({ kind: 'local', brand: 'ollama', name, baseUrl })).value;
+  const credential = (
+    await p.addCredential({ connectionId: connection.id, kind: 'local', label: 'Local' })
+  ).value;
+  const tested = (await p.test({ credentialId: credential.id })).value;
+  if (!tested.ok) throw new KodaError('core.internal', { detail: `test failed: ${tested.error.code}` });
+  await p.syncModels({ connectionId: connection.id });
+  const models = await p.models({ connectionId: connection.id, kind: 'chat', enabledOnly: true });
+  const first = models[0];
+  if (!first) throw new KodaError('core.internal', { detail: 'the fake server listed no model' });
+  return { providerId: connection.id, modelId: first.id, modelIds: models.map((m) => m.id) };
 }

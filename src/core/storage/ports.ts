@@ -201,6 +201,11 @@ export interface SecretsForStorage {
 export interface ImportSanitizer {
   name: string;
   sanitize(conn: WriteTx['conn']): readonly ImportReport['disabled'][number][];
+  /**
+   * Endpoints the report names before a key is typed (L02 AC 41: every imported provider
+   * connection with a `base_url`). Read after `sanitize`, in the same transaction.
+   */
+  endpoints?(conn: WriteTx['conn']): readonly ImportReport['endpoints'][number][];
 }
 
 /** One wipe participant's outcome rows (L02 §5.11 steps 2–4, 6). */

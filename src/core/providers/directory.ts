@@ -1,3 +1,4 @@
+import { ProfileSourceSchema } from '@koda/contracts/entities/model';
 import type { ProvidersContext } from './context';
 import type {
   ConnectionInfo,
@@ -47,6 +48,8 @@ function modelInfo(row: ModelRow): ModelInfo {
     slug: row.slug,
     catalogueKey: row.catalogue_key,
     profile: profileOf(row),
+    // The column's CHECK holds the enum; an unknown value reads as the weakest source.
+    profileSource: ProfileSourceSchema.catch('inferred').parse(row.profile_source),
     enabled: row.enabled === 1,
     available: row.available === 1,
     priceRuleId: row.price_rule_id,
@@ -62,6 +65,10 @@ export function createDirectory(ctx: ProvidersContext): ProviderDirectory {
     },
     isConnected: (id) => statusOf(ctx, id) === 'connected',
     credentials: (id) => ctx.store.credentials(id).map((r) => credentialInfo(ctx, r)),
+    credential(id) {
+      const row = ctx.store.credential(id);
+      return row ? credentialInfo(ctx, row) : undefined;
+    },
     model(id) {
       const row = ctx.store.model(id);
       return row ? modelInfo(row) : undefined;

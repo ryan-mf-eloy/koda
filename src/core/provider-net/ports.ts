@@ -75,7 +75,14 @@ export interface ListedModel {
 }
 
 export type ProbeResult =
-  { ok: true; latencyMs: number; models: number } | { ok: false; error: KodaError };
+  | {
+      ok: true;
+      latencyMs: number;
+      models: number;
+      /** OpenRouter's probe is `/key`: its answer also feeds the `credits` window (R100). */
+      openRouterKey?: OpenRouterKeyInfo | undefined;
+    }
+  | { ok: false; error: KodaError };
 
 export interface ProbeInput {
   connection: NetConnection;

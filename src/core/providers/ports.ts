@@ -1,4 +1,4 @@
-import type { ModelProfile } from '@koda/contracts/entities/model';
+import type { ModelProfile, ProfileSource } from '@koda/contracts/entities/model';
 import type { PriceRule } from '@koda/contracts/entities/price';
 import type {
   CredentialKind,
@@ -29,6 +29,8 @@ import type { JsonValue, WriteTx } from '../db';
 export interface NetTarget {
   /** `null` for a draft (onboarding's test before the credential exists). */
   connectionId: string | null;
+  /** The credential whose key is sent; `null` for a draft or a connection without one. */
+  credentialId: string | null;
   brand: ProviderBrand;
   /** The effective base URL: the connection's, else the brand's default. */
   baseUrl: string;
@@ -82,10 +84,13 @@ export interface PullReport {
 
 /** What `core/provider-net` offers this module. Every failure is a `KodaError` of L04 §6. */
 export interface ProviderNet {
-  /** The connection test of L04 §5.5. `fallbackSlug`: the 1-token generation's model (custom). */
+  /**
+   * The connection test of L04 §5.5. `fallback`: the model of the 1-token generation (a brand
+   * without a list endpoint, or a custom endpoint whose `/models` is 404); one ledger row.
+   */
   probe(
     target: NetTarget,
-    options: { timeoutMs: number; fallbackSlug?: string },
+    options: { timeoutMs: number; fallback?: { slug: string; profile: ModelProfile } },
   ): Promise<ProbeResult>;
   /** L04 §5.4 step 1 (≤ 2,000 models; Zod-parsed by provider-net). */
   listModels(target: NetTarget, options: { timeoutMs: number }): Promise<ListedModel[]>;
@@ -114,8 +119,11 @@ export interface CatalogueMatch {
 }
 
 export interface CatalogueLookup {
-  /** The entry for `catalogueProvider/slug` or a known alias; `null` = unknown to the catalogue. */
-  lookup(catalogueProvider: string, slug: string): CatalogueMatch | null;
+  /**
+   * The entry for `catalogueProvider/slug` or a known alias; `null` = unknown to the catalogue.
+   * `brand` is the connection's (it selects the native effort family, L04 §5.6).
+   */
+  lookup(catalogueProvider: string, slug: string, brand: ProviderBrand): CatalogueMatch | null;
   /** Runs `fn` after each catalogue refresh (L04 §5.4: a refresh resyncs connected connections). */
   onRefreshed(fn: () => void): () => void;
 }
@@ -176,6 +184,8 @@ export interface AgentModelRefs {
 export interface DefaultsHooks {
   onConnectionRemoved(tx: WriteTx, connectionId: string, principal: Principal): void;
   onFirstConnected(tx: WriteTx, connectionId: string, principal: Principal): void;
+  /** Models disabled by the user or no longer listed by a sync (`fast`/`title` become null). */
+  onModelsWithdrawn(tx: WriteTx, modelIds: readonly string[], principal: Principal): void;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -241,6 +251,7 @@ export interface ModelInfo {
   slug: string;
   catalogueKey: string | null;
   profile: ModelProfile;
+  profileSource: ProfileSource;
   enabled: boolean;
   available: boolean;
   priceRuleId: string | null;
@@ -254,6 +265,7 @@ export interface ProviderDirectory {
   /** L04 §4.2 status `connected`. */
   isConnected(connectionId: string): boolean;
   credentials(connectionId: string): CredentialInfo[];
+  credential(credentialId: string): CredentialInfo | undefined;
   model(modelId: string): ModelInfo | undefined;
   models(connectionId?: string): ModelInfo[];
 }

@@ -1,5 +1,6 @@
 import { brandInfo } from '@koda/contracts/providers/brands';
 import type { KodaErrorData } from '@koda/contracts/errors';
+import type { ModelProfile } from '@koda/contracts/entities/model';
 import type { CredentialKind, ProviderBrand } from '@koda/contracts/entities/provider';
 import type { Principal } from '@koda/contracts/principal';
 import type { CommandResult } from '../db';
@@ -11,6 +12,7 @@ import { afterTest, outcomeOf, watchStatus, type TestOutcome } from './status';
 import { targetOf } from './sync';
 import { checkBaseUrl } from './urls';
 import { applyOpenRouterKey } from './usage-windows';
+import { profileOf } from './views';
 
 /**
  * `providers.test` (L04 §5.5, §4.1): never throws a provider error; the result carries it. A
@@ -34,13 +36,10 @@ function failure(error: unknown): { ok: false; error: KodaErrorData } {
 async function probe(
   ctx: ProvidersContext,
   target: NetTarget,
-  fallbackSlug: string | undefined,
+  fallback: { slug: string; profile: ModelProfile } | undefined,
 ): Promise<ProbeResult> {
   const timeoutMs = ctx.settings.testTimeoutSeconds() * 1000;
-  return ctx.net.probe(target, {
-    timeoutMs,
-    ...(fallbackSlug !== undefined ? { fallbackSlug } : {}),
-  });
+  return ctx.net.probe(target, { timeoutMs, ...(fallback !== undefined ? { fallback } : {}) });
 }
 
 export interface DraftInput {
@@ -62,6 +61,7 @@ export async function testDraft(ctx: ProvidersContext, draft: DraftInput): Promi
         : Object.values(ctx.secrets.peekForm(draft.secretFormId));
     const target: NetTarget = {
       connectionId: null,
+      credentialId: null,
       brand: draft.brand,
       baseUrl,
       credentialKind: draft.kind,
@@ -96,10 +96,13 @@ export async function testCredential(
     const conn = requireConnection(ctx, cred.connection_id);
     const target = {
       ...targetOf(ctx, conn),
+      credentialId: cred.id,
       credentialKind: cred.kind,
       secret: cred.secret_id === null ? null : (`secret://${cred.secret_id}` as const),
     };
-    const fallback = ctx.store.models(conn.id).find((m) => m.enabled === 1)?.slug;
+    // §5.5: the 1-token test's model is the first enabled one (the first the user typed).
+    const first = ctx.store.models(conn.id).find((m) => m.enabled === 1);
+    const fallback = first ? { slug: first.slug, profile: profileOf(first) } : undefined;
     probeResult = await probe(ctx, target, fallback);
     result = { ok: true, latencyMs: probeResult.latencyMs, models: probeResult.models };
   } catch (error) {

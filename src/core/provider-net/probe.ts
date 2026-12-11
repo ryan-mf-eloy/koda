@@ -66,7 +66,17 @@ export function createProbe(deps: ProbeDeps) {
       OpenRouterKeySchema,
     );
     const listed = await deps.listing.list(connection, credential, { totalMs: timeoutMs });
-    return { ok: true, latencyMs: key.latencyMs, models: listed.models.length };
+    const data = key.value.data;
+    return {
+      ok: true,
+      latencyMs: key.latencyMs,
+      models: listed.models.length,
+      openRouterKey: {
+        limitUsd: data.limit ?? null,
+        usageUsd: data.usage,
+        limitReset: data.limit_reset ?? null,
+      },
+    };
   }
 
   async function run(input: ProbeInput): Promise<ProbeResult> {

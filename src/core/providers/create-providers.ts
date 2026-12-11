@@ -5,6 +5,8 @@ import type { BootState, ProvidersContext } from './context';
 import { createDirectory, createSelection } from './directory';
 import { createFacade, type ProvidersModuleFacade } from './facade';
 import { providersImportSanitizer } from './import-sanitizer';
+import { createModelTargets } from './model-targets';
+import type { ModelTargets } from '../provider-net';
 import type {
   AgentModelRefs,
   CatalogueLookup,
@@ -44,6 +46,8 @@ export interface Providers {
   facade: ProvidersModuleFacade;
   directory: ProviderDirectory;
   selection: CredentialSelection;
+  /** provider-net's `ModelTargets`: a model id → its row, connection and selected credential. */
+  targets: ModelTargets;
   /** Hosts of user-configured base URLs, for provider-net's egress allow-list (§4.1 rule 4). */
   userBaseUrls(): string[];
   importSanitizer: typeof providersImportSanitizer;
@@ -74,11 +78,13 @@ export function createProviders(deps: ProvidersDeps): Providers {
     },
   };
   registerPullJob(ctx);
+  const selection = createSelection(ctx);
   let background: ReturnType<typeof startBackground> | undefined;
   return {
     facade: createFacade(ctx),
     directory: createDirectory(ctx),
-    selection: createSelection(ctx),
+    selection,
+    targets: createModelTargets(ctx, selection),
     userBaseUrls: () =>
       ctx.store.connections().flatMap((c) => (c.base_url === null ? [] : [c.base_url])),
     importSanitizer: providersImportSanitizer,

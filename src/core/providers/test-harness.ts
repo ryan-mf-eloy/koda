@@ -4,7 +4,7 @@ import type { ModelProfile } from '@koda/contracts/entities/model';
 import { createEventStore, type ChangeFeed, type Db, type JsonValue } from '../db';
 import { KodaError, createDomainBus, type Clock, type IdGenerator, type Logger } from '../kernel';
 import { createProviders, type Providers } from './create-providers';
-import { agentRefsOverDb, noDefaultsHooks } from './defaults';
+import { modelRefsOverDb } from '../agents';
 import type {
   CatalogueLookup,
   CatalogueMatch,
@@ -243,6 +243,13 @@ export function fakeJobs() {
   };
 }
 
+/** model-policy is not under test here: its hooks change nothing. */
+export const noDefaultsHooks: DefaultsHooks = {
+  onConnectionRemoved: () => {},
+  onFirstConnected: () => {},
+  onModelsWithdrawn: () => {},
+};
+
 export interface ProvidersHarnessOptions {
   catalogue?: CatalogueLookup;
   prices?: PriceLookup;
@@ -270,7 +277,7 @@ export function providersHarness(base: HarnessBase, options: ProvidersHarnessOpt
     net: net.net,
     catalogue: options.catalogue ?? fakeCatalogue().lookup,
     prices: options.prices ?? noTestPrices,
-    agents: agentRefsOverDb({ db: base.db, feed: base.feed, clock: base.clock }),
+    agents: modelRefsOverDb({ db: base.db, feed: base.feed, clock: base.clock }),
     defaults: options.defaults ?? noDefaultsHooks,
     jobs: jobs.port,
     settings: { testTimeoutSeconds: () => options.testTimeoutSeconds ?? 20 },

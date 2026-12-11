@@ -134,6 +134,20 @@ export interface SecretStore {
   peekForm(formId: string): Record<string, SecretRef>;
 }
 
+/**
+ * Metadata of a stored secret, never its value (L04 §2.2 `masked`, M2 breakdown §6 Q17): the hint
+ * computed when the value was stored and whether a send could resolve it now. Offered to owners
+ * that show a secret's state (L04 providers).
+ */
+export interface SecretInfo {
+  /** The hint stored with the value (`sk-ant-…4f2a`), or `null`. */
+  hint(secretId: string): string | null;
+  /** `locked` while the vault cannot decrypt; `missing` when the row is gone or not readable. */
+  health(secretId: string): 'ok' | 'missing' | 'locked';
+  /** Runs `fn` after every transition to `unlocked` (L03 AC 58); returns the unsubscribe. */
+  onUnlocked(fn: () => void): () => void;
+}
+
 export interface RedactResult {
   text: string;
   /** Number of replacements made. */

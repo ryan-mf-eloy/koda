@@ -203,11 +203,24 @@ export interface AgentModelRef {
   fallbackAllowCrossing: boolean;
 }
 
-/** Read port over the agents' model columns (no `deleting` rows), offered to L04. */
+/**
+ * The agents' model, connection and credential references (no `deleting` rows), offered to L04:
+ * model-policy reads `get`/`referencing` (`modelUsage`, reachability), providers the rest (L04
+ * §5.2 pins, connection removal). One implementation over the agents table (`model-refs.ts`).
+ */
 export interface AgentModelRefs {
   get(agentId: string): AgentModelRef | undefined;
   /** Agents whose primary or fallback model is `modelId`, archived included, in team order. */
   referencing(modelId: string): AgentModelRef[];
+  /** Agents pinning `credentialId` (`agents.credential_id`), in team order. */
+  pinsOfCredential(credentialId: string): { id: string; name: string }[];
+  /** Agents whose model, fallback or pinned credential is on the connection, in team order. */
+  usersOfConnection(
+    connectionId: string,
+    credentialIds: readonly string[],
+  ): { id: string; name: string }[];
+  /** Clears `credential_id` of the agents pinning one of `credentialIds`, in `tx`; their ids. */
+  unpinCredentials(tx: WriteTx, credentialIds: readonly string[], principal: Principal): string[];
 }
 
 /** L03 folder trust (P2). */

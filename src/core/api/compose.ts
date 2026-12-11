@@ -10,7 +10,10 @@ import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
 import type { DataDirLock, Db } from '../db';
 import { applyPendingReplacement, applyRestoreRequest, storageLayout } from '../storage';
-import type { Agents } from '../agents';
+import { modelRefsOverDb, type Agents } from '../agents';
+import type { ModelPolicyModule } from '../model-policy';
+import type { ProviderNet } from '../provider-net';
+import type { Providers } from '../providers';
 import type { ConversationsModule } from '../engine';
 import type { SearchService } from '../search';
 import {
@@ -32,6 +35,7 @@ import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildIdentity, buildKernel } from './compose/kernel';
+import { buildProviderNet } from './compose/provider-net';
 import { buildProviders } from './compose/providers';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
@@ -155,15 +159,47 @@ function compose(
   const agentsLate = late<Agents>('agents');
   const engineLate = late<ConversationsModule>('conversations');
   const searchLate = late<SearchService>('search');
+  // M2 (breakdown §2.5): providers is read late by the catalogue, the ledger, provider-net and
+  // storage's import sanitizer; provider-net by the catalogue; model-policy by providers' hooks.
+  const providersLate = late<Providers>('providers');
+  const netLate = late<ProviderNet>('provider-net');
+  const policyLate = late<ModelPolicyModule>('model-policy');
   const secrets = buildSecrets(k, redactor);
-  const storage = buildStorage(k, { secrets, search: searchLate });
+  const storage = buildStorage(k, { secrets, search: searchLate, providers: providersLate });
   const settings = buildSettings(k, agentsLate, engineLate);
-  // --- M2 step 6 (package C): model-policy, built before agents and the engine, which consume
-  // its `catalog` (`ModelCatalog`) and `modelCheck` (`ModelCheck`). Its access loader and facade
-  // are passed to the API below. `directory` is providers' `ProviderDirectory` once step 5
-  // (package B) lands; null until then (agents and the engine keep their M1 behaviour). ---
-  const modelPolicy = buildModelPolicy(k, { directory: null });
-  // --- end M2 step 6 ---
+
+  // --- M2, steps 2 to 6 of the breakdown §2.5. Step 1 (`k.domainBus`) is in `buildKernel`, step 7
+  // (the facades and the `providers.setDefault` loader) in `buildApi` below, step 8 (providers'
+  // import sanitizer, L02 AC 41) in `buildStorage`. Every port between them is the real one. ---
+  // 2. catalogue: bundled snapshot, `CatalogueFetch` from provider-net, rows from providers.
+  const catalogue = buildCatalogue(k, { settings, net: netLate, providers: providersLate });
+  // 3. usage: catalogue price rules by model id through providers' directory; `isLocal`.
+  const usage = buildUsage(k, { catalogue, providers: providersLate });
+  // 4. provider-net: vault, redactor, ledger, effort, model targets and user hosts (providers).
+  const providerNet = buildProviderNet(k, {
+    secrets,
+    redactor,
+    usage,
+    catalogue,
+    providers: providersLate,
+  });
+  netLate.set(providerNet);
+  // 5. providers: the one `AgentModelRefs` of the agents table, model-policy's hooks (late).
+  const agentRefs = modelRefsOverDb({ db: k.db, feed: k.feed, clock: k.clock });
+  const providers = buildProviders(k, {
+    secrets,
+    storage,
+    catalogue,
+    net: providerNet,
+    agentRefs,
+    policy: policyLate,
+  });
+  providersLate.set(providers);
+  // 6. model-policy over providers' directory; agents and the engine consume its checks.
+  const modelPolicy = buildModelPolicy(k, { directory: providers.directory, agentRefs });
+  policyLate.set(modelPolicy);
+  // --- end M2 ---
+
   const agents = buildAgents(k, {
     secrets,
     settings,
@@ -176,35 +212,11 @@ function compose(
   const { search, inbox } = buildSearch(k, { agents, engine });
   searchLate.set(search);
   bootStorage(k, storage);
-
-  // --- M2 (breakdown §2.5), one block per module in this order; each lands with its package. ---
-  // 1. kernel: `k.domainBus` (bus-only events of the catalogue), built in `buildKernel`.
-  // 2. catalogue (package A, `compose/catalogue.ts`): bundled snapshot from `resources/`,
-  //    `CatalogueFetch` from provider-net (late), settings reader. The background refresh is a
-  //    clock timer (boot + 60 s, L04 §5.3), never started in safe mode (L01 §5.3).
-  // --- catalogue (package A) ---
-  const catalogue = buildCatalogue(k, { settings });
+  // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no
+  // provider boot work (seed, discovery, polls, stale sync) in safe mode; the RPC surface still
+  // answers from the database.
   if (!k.config.safeMode) catalogue.start();
-  // --- end catalogue ---
-  // 3. usage (package F, `compose/usage.ts`): `PriceRules` from catalogue, `timezone`, clock.
-  // --- usage (package F) ---
-  // The ledger's `record` is provider-net's `UsageRecorder` at step 4 (drop the `_` when wired).
-  const _usage = buildUsage(k);
-  // --- end usage ---
-  // 4. provider-net (package D, `compose/provider-net.ts`): `SecretStore` from secrets,
-  //    `UsageRecorder` from usage, the egress allow-list (compiled hosts + user base URLs, late).
-  // 5. providers (package B, `compose/providers.ts`): catalogue, provider-net, secrets, `Jobs`,
-  //    `AgentModelRefs` from agents, `DefaultsHooks` from model-policy (late). Boot work (not in
-  //    safe mode): seed brand rows, first discovery probe, OpenRouter poll, stale-sync.
-  // >>> M2 step 5: providers (package B)
-  const providers = buildProviders(k, { secrets, storage });
-  // <<< M2 step 5
-  // 6. model-policy (package C, `compose/model-policy.ts`): built above, before agents (its
-  //    `ModelCatalog`, with the crossing rule) and the engine (its `ModelCheck`); providers' step 5
-  //    gives it the directory and calls its `hooks` (`DefaultsHooks`).
-  // 7. api: the three facades below and the `providers.setDefault` access loader.
-  // 8. storage: providers' `ImportSanitizer` contribution (L02 AC 41).
-  // --- end M2 ---
+  providers.start({ safeMode: k.config.safeMode });
 
   const lifecycle = createLifecycle();
   const f = overrides.facades;
@@ -216,7 +228,6 @@ function compose(
       settings: f?.settings ?? settings,
       conversations: f?.conversations ?? engine.service,
       search: f?.search ?? { search, inbox },
-      // M2 step 7: replaced by the modules' facades as packages A, B and C land.
       catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers ?? providers.facade,
       modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
@@ -229,7 +240,7 @@ function compose(
           const id = idOf(input);
           return Promise.resolve(id === undefined ? undefined : engine.service.updateAccessRow(id));
         },
-        // M2 step 7 (package C): model-policy's `DefaultsAccessRow` (L04 §3, §5.9).
+        // M2 step 7: model-policy's `DefaultsAccessRow` (L04 §3, §5.9).
         'providers.setDefault': (_path, input) =>
           Promise.resolve(modelPolicy.accessLoader.load(input)),
       }),
@@ -245,9 +256,11 @@ function compose(
     lifecycle,
     info: identity.info,
     hello: identity.hello,
-    // Drops the data key from memory and stops the Secure Form sweep (L03 §4.1).
+    // Stops the catalogue timer, drops provider-net's pooled sockets, then the data key from
+    // memory and the Secure Form sweep (L03 §4.1).
     closeModules: () => {
       catalogue.stop();
+      providerNet.close();
       secrets.close();
     },
   });

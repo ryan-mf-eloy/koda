@@ -26,6 +26,8 @@ export interface SealOptions {
 
 /** `ImportReportSchema.disabled` holds at most this many rows; the event carries the full count. */
 const REPORT_MAX_ITEMS = 10_000;
+/** `ImportReportSchema.endpoints` holds at most this many rows. */
+const REPORT_MAX_ENDPOINTS = 1_000;
 
 export function hasTable(conn: Database.Database, name: string): boolean {
   return (
@@ -77,7 +79,9 @@ export function sealNext(
         source: options.source,
         importedAt: toIso(now),
         disabled,
-        endpoints: [],
+        endpoints: options.sanitizers
+          .flatMap((s) => [...(s.endpoints?.(conn) ?? [])])
+          .slice(0, REPORT_MAX_ENDPOINTS),
         devicesRevoked: options.devicesRevoked ?? 0,
       };
       const meta = conn.prepare(

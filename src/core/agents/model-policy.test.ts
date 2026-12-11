@@ -118,7 +118,7 @@ describe('AgentModelRefs (offered to L04 model-policy)', () => {
       { id: b.id, rev: b.rev, patch: { fallbackModelId: 'm-1', fallbackAllowCrossing: true } },
       LOCAL,
     );
-    const refs = modelRefsOverDb(h.db);
+    const refs = modelRefsOverDb({ db: h.db, feed: h.feed, clock: h.clock });
     expect(refs.get(b.id)).toEqual({
       id: b.id,
       name: 'Bo',

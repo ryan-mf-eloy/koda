@@ -123,11 +123,14 @@ function errorOf(result: ProbeResult) {
 describe('connection test per brand shape (L04 §5.5) against the fake server', () => {
   it.each(SHAPES)('L28 AC 19: $name answers 200 with its model count', async (shape) => {
     const result = await probeWith(shape, null);
-    expect(result).toEqual({
-      ok: true,
-      latencyMs: expect.any(Number) as number,
-      models: shape.models,
-    });
+    expect(result).toMatchObject({ ok: true, models: shape.models });
+    expect(result.ok && result.latencyMs).toEqual(expect.any(Number));
+    // OpenRouter's probe is `/key` (R100): its answer feeds the `credits` window.
+    if (shape.name === 'openrouter') {
+      expect(result).toMatchObject({ openRouterKey: { usageUsd: 0, limitUsd: null } });
+    } else {
+      expect(result).not.toHaveProperty('openRouterKey');
+    }
     const first = server.requests[0];
     expect(first?.method).toBe(shape.method);
     expect(first?.path.split('?')[0]).toBe(shape.path);

@@ -1,9 +1,10 @@
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import { tempDir } from '../../kernel/testing';
 import { runVaultCli } from '../compose';
-import { createInProcessClient, fakeOsUser, openTestCore } from '../testing';
+import { startFakeProviderServer, type FakeProviderServer } from '../../../../test/fake-provider-http';
+import { connectFakeOllama, createInProcessClient, fakeOsUser, openTestCore } from '../testing';
 import { accessLoaders, idOf } from './access';
 import { coreRestart } from './storage';
 
@@ -12,11 +13,19 @@ import { coreRestart } from './storage';
  * modules through the real router and interceptor.
  */
 
-const PROVIDER = 'prv_01JF0000000000000000000000';
 const KEY = '01JF0000000000000000000001';
 const RUN = '01JF0000000000000000000AAB';
 
-const form = (name: string) => ({
+let server: FakeProviderServer;
+beforeAll(async () => {
+  server = await startFakeProviderServer();
+});
+afterAll(() => server.close());
+
+/** A model the directory knows: a fake Ollama connected through public procedures. */
+type Model = { providerId: string; modelId: string };
+
+const form = (name: string, model: Model) => ({
   templateId: null,
   name,
   role: 'Engineer',
@@ -27,8 +36,8 @@ const form = (name: string) => ({
     hue: 'moss' as const,
     accessory: 'none' as const,
   },
-  providerId: PROVIDER,
-  modelId: 'model-a',
+  providerId: model.providerId,
+  modelId: model.modelId,
   effort: 'medium' as const,
   instructions: 'You write small, well-tested changes.',
   tools: [],
@@ -49,7 +58,8 @@ function open() {
   const home = tempDir('koda-home-');
   const t = openTestCore({}, undefined, { ports: { osUser: fakeOsUser({ homeDir: home.path }) } });
   cleanups.push(home.cleanup, t.close);
-  return { t, home: home.path, client: createInProcessClient(t.core) };
+  const client = createInProcessClient(t.core);
+  return { t, home: home.path, client, model: () => connectFakeOllama(client, server.url) };
 }
 
 async function codeOf(call: Promise<unknown>): Promise<string> {
@@ -63,9 +73,10 @@ async function codeOf(call: Promise<unknown>): Promise<string> {
 
 describe('agents.create idempotency (L01 §5.10)', () => {
   it('L10 AC 3: a create replayed with the same idempotencyKey returns the same agent and inserts one row', async () => {
-    const { t, client } = open();
-    const first = await client.agents.create({ form: form('Rune'), idempotencyKey: KEY });
-    const again = await client.agents.create({ form: form('Rune'), idempotencyKey: KEY });
+    const { t, client, model } = open();
+    const m = await model();
+    const first = await client.agents.create({ form: form('Rune', m), idempotencyKey: KEY });
+    const again = await client.agents.create({ form: form('Rune', m), idempotencyKey: KEY });
     expect(again.value.id).toBe(first.value.id);
     expect(t.core.db.conn.prepare('select count(*) from agents').pluck().get()).toBe(1);
     const row = t.core.db.conn
@@ -76,11 +87,12 @@ describe('agents.create idempotency (L01 §5.10)', () => {
   });
 
   it('a different input with the same key is idempotency.conflict', async () => {
-    const { client } = open();
-    await client.agents.create({ form: form('Rune'), idempotencyKey: KEY });
-    expect(await codeOf(client.agents.create({ form: form('Other'), idempotencyKey: KEY }))).toBe(
-      'idempotency.conflict',
-    );
+    const { client, model } = open();
+    const m = await model();
+    await client.agents.create({ form: form('Rune', m), idempotencyKey: KEY });
+    expect(
+      await codeOf(client.agents.create({ form: form('Other', m), idempotencyKey: KEY })),
+    ).toBe('idempotency.conflict');
   });
 
   it('onboarding.createTeam keeps its own run semantics: a changed selection is not a conflict', async () => {
@@ -131,15 +143,15 @@ describe('agents, conversations, settings and search (L10, L06, L26, L25)', () =
   });
 
   it('search finds agents (the agents source is registered before search.start)', async () => {
-    const { client } = open();
-    await client.agents.create({ form: form('Quixote') });
+    const { client, model } = open();
+    await client.agents.create({ form: form('Quixote', await model()) });
     const result = await client.search.query({ q: 'Quixote' });
     expect(JSON.stringify(result)).toContain('Quixote');
   });
 
   it('a workspace folder inside an agent output folder is refused (L26 §5.8)', async () => {
-    const { t, client } = open();
-    const agent = await client.agents.create({ form: form('Rune') });
+    const { t, client, model } = open();
+    const agent = await client.agents.create({ form: form('Rune', await model()) });
     const outputDir = t.core.db.conn
       .prepare('select output_dir from agents where id = ?')
       .pluck()

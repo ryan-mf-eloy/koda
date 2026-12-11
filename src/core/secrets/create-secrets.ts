@@ -15,6 +15,7 @@ import type {
   FolderTrust,
   PathGrants,
   SecretRedactor,
+  SecretInfo,
   SecretStore,
   SecretsApi,
   SecretsHostBridge,
@@ -22,6 +23,7 @@ import type {
 } from './ports';
 import { createRedactor } from './redactor';
 import { createSecretCipher } from './secret-cipher';
+import { createSecretInfo } from './secret-info';
 import { createSecretReveal } from './secret-reveal';
 import type { SecretRow } from './secret-rows';
 import { createSecretStore } from './secret-store';
@@ -61,6 +63,8 @@ export interface Secrets {
   api: SecretsApi;
   vault: Vault;
   store: SecretStore;
+  /** Hints and health of stored secrets, never a value (offered to L04 providers). */
+  info: SecretInfo;
   redactor: SecretRedactor;
   folders: FolderTrust;
   paths: PathGrants;
@@ -171,6 +175,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     api: createSecretsApi({ vault, store, reveal, forms, folders, audit, feed }),
     vault,
     store: storePort,
+    info: createSecretInfo({ db, vault }),
     redactor,
     folders: folders.port,
     paths: createPathGrants({ clock, random }),

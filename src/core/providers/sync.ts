@@ -32,6 +32,7 @@ export function targetOf(ctx: ProvidersContext, row: ConnectionRow): NetTarget {
       : ctx.store.credential(row.default_credential_id);
   return {
     connectionId: row.id,
+    credentialId: def?.id ?? null,
     brand: row.brand,
     baseUrl,
     credentialKind: def?.kind ?? (row.brand === 'ollama' ? 'local' : 'none'),
@@ -52,7 +53,9 @@ interface Planned {
 
 function plan(ctx: ProvidersContext, row: ConnectionRow, local: boolean, l: ListedModel): Planned {
   const match =
-    row.catalogue_provider === null ? null : ctx.catalogue.lookup(row.catalogue_provider, l.slug);
+    row.catalogue_provider === null
+      ? null
+      : ctx.catalogue.lookup(row.catalogue_provider, l.slug, row.brand);
   const profile = local ? localServerProfile(l) : (match?.profile ?? inferredProfile(l));
   const source: ProfileSource = local ? 'local-server' : (match?.source ?? 'inferred');
   const catalogueKey = match?.catalogueKey ?? null;
@@ -94,7 +97,7 @@ function apply(
   row: ConnectionRow,
   planned: readonly Planned[],
   enable: ReadonlySet<string>,
-): SyncCounts {
+): SyncCounts & { hidden: string[] } {
   const now = ctx.clock.now();
   const existing = new Map(ctx.store.models(row.id).map((m) => [m.id, m] as const));
   const insert = tx.conn.prepare(
@@ -105,7 +108,7 @@ function apply(
     `update models set catalogue_key = ?, profile_json = ?, profile_source = ?, available = 1,
        price_rule_id = ?, synced_at = ? where id = ?`,
   );
-  const counts: SyncCounts = { added: 0, removed: 0, updated: 0 };
+  const counts = { added: 0, removed: 0, updated: 0, hidden: [] as string[] };
   const listed = new Set<string>();
   for (const p of planned) {
     listed.add(p.id);
@@ -139,6 +142,7 @@ function apply(
   for (const old of existing.values()) {
     if (listed.has(old.id) || old.available === 0) continue;
     hide.run(now, old.id);
+    counts.hidden.push(old.id);
     counts.removed++;
   }
   return counts;
@@ -167,7 +171,9 @@ export async function syncModels(
     const planned = capped.map((l) => plan(ctx, fresh, local, l));
     const first = fresh.models_synced_at === null;
     const enable = first ? firstEnabled(fresh, local, planned) : new Set<string>();
-    const counts = apply(ctx, tx, fresh, planned, enable);
+    const { hidden, ...counts } = apply(ctx, tx, fresh, planned, enable);
+    // §5.8: a `fast`/`title` default naming a model no longer listed becomes null.
+    if (hidden.length > 0) ctx.defaults.onModelsWithdrawn(tx, hidden, principal);
     tx.conn
       .prepare('update provider_connections set models_synced_at = ? where id = ?')
       .run(ctx.clock.now(), fresh.id);

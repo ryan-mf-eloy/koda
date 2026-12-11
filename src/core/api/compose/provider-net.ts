@@ -1,0 +1,69 @@
+import type { CatalogueModule } from '../../catalogue';
+import { createProviderNet, type EffortMapper, type ProviderNet } from '../../provider-net';
+import type { Providers } from '../../providers';
+import type { SecretRedactor, Secrets } from '../../secrets';
+import type { UsageLedger } from '../../usage';
+import type { Late } from './late';
+import type { Kernel } from './types';
+
+/** Catalogue's `Effort` as provider-net's mapper: an empty fragment sends nothing (`null`). */
+export function effortMapperOf(catalogue: CatalogueModule): EffortMapper {
+  return {
+    resolve: (saved, efforts) => catalogue.effort.resolve(saved, efforts),
+    native(profile, level) {
+      const call = catalogue.effort.native(profile, level);
+      return Object.keys(call.providerOptions).length === 0 ? null : call.providerOptions;
+    },
+  };
+}
+
+/** Hosts of the user-configured base URLs as stored (the user part of the egress allow-list). */
+export function userHostsOf(providers: Late<Providers>): { hosts(): readonly string[] } {
+  return {
+    hosts: () =>
+      providers
+        .get()
+        .userBaseUrls()
+        .flatMap((raw) => {
+          try {
+            return [new URL(raw).hostname];
+          } catch {
+            return [];
+          }
+        }),
+  };
+}
+
+/**
+ * Step 4 of the M2 breakdown §2.5 (L04 §5.5, §5.7, §5.10, §7): the only Core code that opens
+ * sockets. Keys are resolved from the vault per request (`SecretStore.resolve`), vendor text passes
+ * the Core's one redactor, every model call writes its ledger row through usage's `record`. Model
+ * targets and user base-URL hosts are providers' (step 5, late). Nothing here arms a timer or opens
+ * a socket until a module asks, so safe mode needs no branch; `compose` calls `close()` at shutdown.
+ */
+export function buildProviderNet(
+  k: Kernel,
+  deps: {
+    secrets: Secrets;
+    redactor: SecretRedactor;
+    usage: UsageLedger;
+    catalogue: CatalogueModule;
+    providers: Late<Providers>;
+  },
+): ProviderNet {
+  const network = k.ports.network ?? {};
+  return createProviderNet({
+    clock: k.clock,
+    ids: k.ids,
+    secrets: deps.secrets.store,
+    redactor: deps.redactor,
+    usage: { record: (event) => deps.usage.record(event) },
+    effort: effortMapperOf(deps.catalogue),
+    targets: { target: (modelId) => deps.providers.get().targets.target(modelId) },
+    userHosts: userHostsOf(deps.providers),
+    proxy: network.proxy,
+    resolver: network.resolver,
+    testBase: __KODA_TEST_HOOKS__ ? network.testProviderBase : undefined,
+    testModels: __KODA_TEST_HOOKS__ ? network.testModels : undefined,
+  });
+}

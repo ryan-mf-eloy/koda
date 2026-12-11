@@ -1,5 +1,6 @@
 import type { ModelKind } from '@koda/contracts/entities/model';
 import { PROVIDER_LIMITS, type ModelView } from '@koda/contracts/entities/provider';
+import type { Principal } from '@koda/contracts/principal';
 import type { CommandResult } from '../db';
 import { KodaError } from '../kernel';
 import { providersChange, type ProvidersContext } from './context';
@@ -38,6 +39,7 @@ export function listModels(ctx: ProvidersContext, input: ModelsInput): ModelView
 export function setModelEnabled(
   ctx: ProvidersContext,
   input: { modelId: string; enabled: boolean },
+  principal: Principal,
 ): CommandResult<ModelView> {
   return ctx.db.write((tx) => {
     const row = ctx.store.model(input.modelId);
@@ -53,6 +55,8 @@ export function setModelEnabled(
       });
     }
     tx.conn.prepare('update models set enabled = ? where id = ?').run(value, row.id);
+    // §5.8: a `fast`/`title` default naming a model now disabled becomes null.
+    if (!input.enabled) ctx.defaults.onModelsWithdrawn(tx, [row.id], principal);
     const changeSeq = ctx.feed.append(tx, [providersChange(row.connection_id)]);
     return { value: modelView(ctx, { ...row, enabled: value }), changeSeq };
   });

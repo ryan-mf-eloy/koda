@@ -2,7 +2,14 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { MIGRATIONS, defaultFreeDiskBytes } from '../../db';
 import type { Secrets } from '../../secrets';
 import type { SearchService } from '../../search';
-import { createStorage, storageSettings, type CoreRestart, type Storage } from '../../storage';
+import type { Providers } from '../../providers';
+import {
+  createStorage,
+  storageSettings,
+  type CoreRestart,
+  type ImportSanitizer,
+  type Storage,
+} from '../../storage';
 import type { Logger } from '../../kernel';
 import { noHostBridge } from '../port-defaults';
 import type { CoreHost } from '../ports';
@@ -24,13 +31,22 @@ export function coreRestart(host: CoreHost | undefined, logger: Logger): CoreRes
   };
 }
 
+/** Providers' `import.sanitize` contribution, read when an import or restore seals (late). */
+function providersSanitizer(providers: Late<Providers>): ImportSanitizer {
+  return {
+    name: 'providers',
+    sanitize: (conn) => providers.get().importSanitizer.sanitize(conn),
+    endpoints: (conn) => providers.get().importSanitizer.endpoints(conn),
+  };
+}
+
 /**
  * Step 7 of the M1 breakdown §2.5 (L02 M1): jobs, blobs, backups, export/import and wipe. Built
  * before the modules that enqueue jobs; `bootStorage` runs once their job handlers are registered.
  */
 export function buildStorage(
   k: Kernel,
-  deps: { secrets: Secrets; search: Late<SearchService> },
+  deps: { secrets: Secrets; search: Late<SearchService>; providers: Late<Providers> },
 ): Storage {
   const { ports, overrides, opened } = k;
   return createStorage({
@@ -62,8 +78,10 @@ export function buildStorage(
       },
     },
     restart: coreRestart(ports.host, k.logger),
-    // Wipe participants (L02 §5.11 steps 2–4, 6) and import sanitizers arrive with their owners
-    // (M3 runs and hooks, M5 MCP and integrations, M6 worktrees, M10 devices and hosts).
+    // L02 §5.10, AC 41: providers resets imported credentials and lists custom endpoints.
+    sanitizers: [providersSanitizer(deps.providers)],
+    // Wipe participants (L02 §5.11 steps 2–4, 6) and further import sanitizers arrive with their
+    // owners (M3 runs and hooks, M5 MCP and integrations, M6 worktrees, M10 devices and hosts).
     ...overrides.storage,
   });
 }

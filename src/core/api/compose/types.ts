@@ -22,6 +22,7 @@ import type {
   Migration,
   SettingsRepository,
 } from '../../db';
+import type { HostResolver, ProxyConfig, TestModelFactory } from '../../provider-net';
 import type { SecretRedactor } from '../../secrets';
 import type { StorageDeps } from '../../storage';
 import type { Lifecycle } from '../lifecycle';
@@ -78,6 +79,29 @@ export interface CorePorts {
    * `logger` with it, so every line the Core writes passes through it either way.
    */
   redactor?: SecretRedactor;
+  /**
+   * The folder holding the bundled `catalogue.json.gz`, `models.overrides.json` and `plans.json`
+   * (L04 §5.3, electron-builder `extraResources`). Absent: the packaged app's
+   * `process.resourcesPath/resources`, else the nearest `resources/` above the Core bundle.
+   */
+  resourcesDir?: string;
+  /** How provider-net reaches vendors (L04 §7). Absent: no proxy, system DNS, no test hooks. */
+  network?: CoreNetwork;
+}
+
+/** The network the host gives provider-net (`compose/provider-net.ts`). */
+export interface CoreNetwork {
+  /** `HTTPS_PROXY` / `NO_PROXY` of the Core's environment (R100). */
+  proxy?: ProxyConfig;
+  /** DNS (tests). Absent: the system resolver. */
+  resolver?: HostResolver;
+  /**
+   * `KODA_TEST_PROVIDER_BASE` (L28 §5.3): every brand, models.dev and the discovery probes point
+   * at this loopback fake server. Honoured only when `__KODA_TEST_HOOKS__` is true.
+   */
+  testProviderBase?: string;
+  /** Test builds only: the `fake` brand's model (`FakeLanguageModel`, L28 §5.2). */
+  testModels?: TestModelFactory;
 }
 
 /**

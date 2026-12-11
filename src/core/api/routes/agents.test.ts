@@ -1,25 +1,66 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import { tempDir } from '../../kernel/testing';
 import { createInProcessClient } from '../client';
-import { fakeHostBridge, fakeOsUser, openTestCore, type TestCoreOptions } from '../testing';
+import {
+  defaultRoutes,
+  startFakeProviderServer,
+  type FakeProviderServer,
+  type FakeRoute,
+} from '../../../../test/fake-provider-http';
+import {
+  connectFakeOllama,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+  type TestCoreOptions,
+} from '../testing';
 
 /** `agents.*` through the composed Core: routes, interceptor, access checks, boot sidebar. */
 
 const DEVICE: Principal = 'device:dev_01JF0000000000000000000000';
 
-function validForm(): CreationForm {
+/** The fake Ollama lists two models, so a model change within one connection can be made. */
+const TWO_MODELS: FakeRoute = (r) =>
+  r.method === 'GET' && r.path.split('?')[0] === '/api/tags'
+    ? {
+        status: 200,
+        json: {
+          models: ['fake-a:latest', 'fake-b:latest'].map((name) => ({
+            name,
+            model: name,
+            modified_at: '2026-01-01T00:00:00Z',
+            size: 1_000,
+            digest: 'sha256:0',
+            details: { family: 'llama', parameter_size: '8B' },
+          })),
+        },
+      }
+    : undefined;
+
+let server: FakeProviderServer;
+beforeAll(async () => {
+  server = await startFakeProviderServer([TWO_MODELS, ...defaultRoutes]);
+});
+afterAll(() => server.close());
+
+/** A connected fake Ollama on `client`: its models are real rows (L04 §5.4). */
+function connect(client: ReturnType<typeof createInProcessClient>, name?: string) {
+  return connectFakeOllama(client, server.url, name);
+}
+
+function validForm(model: { providerId: string; modelId: string }): CreationForm {
   return {
     templateId: null,
     name: 'Rune',
     role: 'Engineer',
     description: '',
     mascot: { seed: 'rune', shape: 'circle', hue: 'moss', accessory: 'none' },
-    providerId: 'prv_01JF0000000000000000000000',
-    modelId: 'model-a',
+    providerId: model.providerId,
+    modelId: model.modelId,
     effort: 'medium',
     instructions: 'You write small, well-tested changes.',
     tools: [],
@@ -60,7 +101,7 @@ async function failure(call: Promise<unknown>) {
 describe('agents over RPC', () => {
   it('creates, lists, gets and feeds the boot sidebar', async () => {
     const { local } = core();
-    const created = await local.agents.create({ form: validForm() });
+    const created = await local.agents.create({ form: validForm(await connect(local)) });
     expect(created.changeSeq).toBeGreaterThan(0);
     const page = await local.agents.list({});
     expect(page.items.map((a) => a.name)).toEqual(['Rune']);
@@ -80,7 +121,7 @@ describe('agents over RPC', () => {
 
   it('L10 AC 10: agents.delete from a device principal is refused (local-only)', async () => {
     const { local, device } = core(['read', 'manage']);
-    const { value } = await local.agents.create({ form: validForm() });
+    const { value } = await local.agents.create({ form: validForm(await connect(local)) });
     const error = await failure(device.agents.delete({ id: value.id, confirmName: 'Rune' }));
     expect(error).toMatchObject({
       code: 'rpc.forbidden',
@@ -93,7 +134,7 @@ describe('agents over RPC', () => {
 
   it('L10 AC 23: a widening agents.update from a device is rpc.forbidden through accessFor; narrowing passes', async () => {
     const { local, device } = core(['read', 'manage']);
-    const { value } = await local.agents.create({ form: validForm() });
+    const { value } = await local.agents.create({ form: validForm(await connect(local)) });
     const widen = await failure(
       device.agents.update({ id: value.id, rev: 1, patch: { permissions: { mode: 'auto-edit' } } }),
     );
@@ -114,27 +155,33 @@ describe('agents over RPC', () => {
     expect(limits.messageRef.params).toEqual({ reason: 'approval' });
   });
 
-  it('L10 AC 31: a device patch that changes the model needs approval until L04 can tell a crossing', async () => {
+  it('L10 AC 31: a device model change within one connection applies; another connection waits for approval', async () => {
     const { local, device } = core(['read', 'manage']);
-    const { value } = await local.agents.create({ form: validForm() });
-    for (const patch of [
-      { modelId: 'model-b' },
-      { providerId: 'prv_01JF0000000000000000000001' },
-      { credentialId: 'crd_01JF0000000000000000000000' },
-    ]) {
-      const error = await failure(device.agents.update({ id: value.id, rev: 1, patch }));
-      expect(error, JSON.stringify(patch)).toMatchObject({
-        code: 'rpc.forbidden',
-        messageRef: { params: { reason: 'approval' } },
-      });
-    }
-    // The same model is no change at all.
-    const same = await device.agents.update({
-      id: value.id,
-      rev: 1,
-      patch: { modelId: 'model-a' },
+    const a = await connect(local, 'Ollama A');
+    const b = await connect(local, 'Ollama B');
+    const [first, second] = a.modelIds;
+    if (first === undefined || second === undefined) throw new Error('two models expected');
+    const { value } = await local.agents.create({
+      form: validForm({ providerId: a.providerId, modelId: first }),
     });
+    // Another connection is a crossing hop (L04 §5.9): approval, which M2 cannot grant.
+    const crossing = await failure(
+      device.agents.update({
+        id: value.id,
+        rev: 1,
+        patch: { providerId: b.providerId, modelId: b.modelId },
+      }),
+    );
+    expect(crossing).toMatchObject({
+      code: 'rpc.forbidden',
+      messageRef: { params: { reason: 'approval' } },
+    });
+    // The same values are no change at all.
+    const same = await device.agents.update({ id: value.id, rev: 1, patch: { modelId: first } });
     expect(same.value.rev).toBe(2);
+    // Same connection, same source: applies at once.
+    const within = await device.agents.update({ id: value.id, rev: 2, patch: { modelId: second } });
+    expect(within.value).toMatchObject({ modelId: second, rev: 3 });
   });
 
   it('L01 §5.3: an interrupted delete cascade is not resumed in safe mode, and is after a normal start', async () => {
@@ -148,8 +195,9 @@ describe('agents over RPC', () => {
     };
     try {
       const first = reopen(false, Date.UTC(2026, 0, 1));
-      const { value } = await createInProcessClient(first.core).agents.create({
-        form: validForm(),
+      const client = createInProcessClient(first.core);
+      const { value } = await client.agents.create({
+        form: validForm(await connect(client)),
       });
       first.core.db.write((tx) =>
         tx.conn.prepare("update agents set state = 'deleting' where id = ?").run(value.id),

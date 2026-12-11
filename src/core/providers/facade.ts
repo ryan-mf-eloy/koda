@@ -180,7 +180,7 @@ export function createFacade(ctx: ProvidersContext): ProvidersModuleFacade {
       return out;
     },
     syncModels: (input, c) => syncModels(ctx, input.connectionId, c.principal),
-    setModelEnabled: (input) => setModelEnabled(ctx, input),
+    setModelEnabled: (input, c) => setModelEnabled(ctx, input, c.principal),
     discoverLocal: () => discoverLocal(ctx),
     pullModel: (input) => pullModel(ctx, input),
     pullProgress: (jobId, signal) => pullProgress(ctx, jobId, signal),

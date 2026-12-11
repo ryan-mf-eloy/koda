@@ -1,3 +1,4 @@
+import { isId, type Id } from '@koda/contracts/ids';
 import type { WriteTx } from '../db';
 
 /**
@@ -8,8 +9,7 @@ import type { WriteTx } from '../db';
  *   imported key is used before the user enters it again; each one is listed in the report;
  * - every connection with a non-null `base_url` is listed in `endpoints`, so the report names each
  *   custom endpoint before a key is typed (storage-secrets #24).
- * Structurally storage's `ImportSanitizer`, plus `endpoints` (a change storage's seal step needs to
- * read; listed in the package report).
+ * Structurally storage's `ImportSanitizer` (compose registers it; the seal step reads `endpoints`).
  */
 
 type Conn = WriteTx['conn'];
@@ -41,13 +41,18 @@ export const providersImportSanitizer = {
       labelKey: 'providers.import.credential_reset',
     }));
   },
-  endpoints(conn: Conn): { connectionId: string; baseUrl: string }[] {
+  endpoints(conn: Conn): { connectionId: Id<'prv'>; baseUrl: string }[] {
     if (!hasTable(conn, 'provider_connections')) return [];
     const rows = conn
       .prepare(
         'select id, base_url from provider_connections where base_url is not null order by id',
       )
       .all() as { id: string; base_url: string }[];
-    return rows.map((r) => ({ connectionId: r.id, baseUrl: r.base_url }));
+    // A crafted archive may hold any text: only rows the report schema accepts are listed.
+    return rows.flatMap((r) =>
+      isId('prv', r.id) && r.base_url.length > 0 && r.base_url.length <= 2_048
+        ? [{ connectionId: r.id, baseUrl: r.base_url }]
+        : [],
+    );
   },
 };
