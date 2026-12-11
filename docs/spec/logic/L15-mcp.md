@@ -1054,7 +1054,7 @@ media rules, the one exported `frameCsp`), L18 §2.6
 (`mcp.runtime_installed`, `mcp.runtime_failed`), L26 (`mcp.runtime.preferManaged`) and L02 (wipe
 removes and backups exclude `<MCP root>/runtime/`) are satisfied there.
 
-Open (round 8): L03 §5.10 owns and exports the single frame bootstrap (WebRTC constructors
+Round 8 requests, satisfied by their owners (closing pass): L03 §5.10 owns and exports the single frame bootstrap (WebRTC constructors
 removed) used by `koda-frame:`, `koda-artifact:` and both device renderers, and L03 §5.8 the
 renderer-session proxy and WebRTC IP-handling rows (storage-secrets #7); L15 §5.13 only links. L03
 §5.12 owns the external-URL scheme allow-list this document uses (§5.8,

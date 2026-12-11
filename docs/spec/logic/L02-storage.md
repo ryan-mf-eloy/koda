@@ -1199,24 +1199,14 @@ Open:
 - **Standing rule** (L03, L05, L09, L10, L12, L15, L16, L18, L24b): an owner that adds or renames
   a column reset by `import.sanitize` or by sealing updates §4.4 / §5.10 in the same change; the
   static test of §4.4 and §5.10 fails otherwise.
-- Round 8 requests (exact text):
-  - **L05 §5.3**: "A candidate inside the workspace folder, or inside any folder an import copied
-    files into, is never run; `runtime_installs` is deleted by `import.sanitize` (L02 §5.10) and
-    rebuilt by detection." (storage-secrets #6)
-  - **L18 §2 / §3**: `bridge_pairings` and `bridge_codes` are emptied by the export and deleted by
-    `import.sanitize` (L02 §5.10); add the internal port `EventsPort.unregisterAll()` used by L02
-    §5.11 step 2 ("deletes every Koda-registered vendor hook and chat-bridge webhook, 5 s each,
-    returns one result per target"). §2.6: `storage.restored { resetCount, devicesRevoked }` and
-    `storage.backup_deleted { id, kind }` (audit).
-  - **L01 §3.6**: Core → main `boot.progress { phase, step, of }` (core-runtimes-tools #4) and main
-    bridge `vault.anchorDelete { instanceId }` (macOS; storage-secrets #21).
-  - **L30 §4.1**: "`hello.instanceId` changes only after 'delete everything'; a restore or an import
-    changes `dataEpoch` only (L02 §2.2)." (storage-secrets #14)
-  - **L24 §4.3**: a device can be revoked by a restore's sealing step (L02 §4.4 step 7) with no
-    command; its key is refused at the next handshake.
-  - **L01 §5.10, L30 §5.4**: see L03 §11 (sensitive procedures and the per-boot `input_hash` key).
-  - **L26**: `app.chooseFolder('export')` is no longer the source of the export destination
-    (`os.pickSave` grant, §9).
+- Round 8 requests: answered by their owners in the closing pass — L05 §5.3 (no candidate in the
+  workspace folder; `runtime_installs` dropped by import), L18 §5.14 and §5.16 (bridge pairings,
+  `EventsPort.removeVendorHooks()`; §2.6 `storage.restored`, `storage.backup_deleted`), L01 §3.6
+  (`boot.progress`, `vault.anchorDelete`), L30 §4.1 and §5.4 (`instanceId`/`dataEpoch`; no key
+  for `sensitive` procedures), L24 §5.13 (`RemoteDevices.sealRestore`), L26 §5.6 (export
+  destination by `os.pickSave`). Still open (exact text):
+  - **L24 §4.3**: "A device can also be revoked by a restore's sealing step (L02 §4.4 step 7, §5.13)
+    with no command; its key is refused at the next handshake." (storage-secrets #10)
 - Settled in round 6: L16 §5.11's `revokeAll()` includes host grants (edge4#11); the request for
   a `wipe_owed` host state was settled the other way — L24b §5.23 keeps the owed list of a wipe
   only as the file the user saves (edge4#10's fix), and step 4 of §5.11 follows it.

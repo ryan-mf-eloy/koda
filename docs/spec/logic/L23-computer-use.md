@@ -876,7 +876,7 @@ messages, L01 §3.6), L09 (browser-context listener, L09 §5.11), L24b (`display
 `koda-desk`, live view, one-fill vault values) and L29 (`koda-desk` builds, L29 §5.2) are satisfied
 there.
 
-Open (round 8): L08 §5.10 drops `profile` from `browser_open` and adds `taint` to the `computer`
+Round 8 requests, satisfied by their owners (closing pass): L08 §5.10 drops `profile` from `browser_open` and adds `taint` to the `computer`
 row's observations (`screenshot`, `zoom`); L09 §5.2 step 14 gains the exception "not asked when
 every taint source of the run is that computer session's own observation" and §5.15 lists desktop
 screenshots and `browser_download` (effect 5 reads "file tools and `browser_download`"); L01 §3.6

@@ -553,7 +553,8 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   counter stays 0, so the single-use challenge is the replay defence. Other devices cannot answer
   it.
 - **How the device gets the challenge.** The `remote_call` approval view sent to the device that
-  made the call carries `deviceChallenge: { challengeId, challenge, expiresAt }`; when it expires or
+  made the call carries `deviceChallenge: { challengeId, challenge, expiresAt }` (never for a
+  desktop-confirm-only call, §3.4, L09 §5.8.3); when it expires or
   is consumed the Core issues a new one and the view is refreshed (L09 `approval` topic). For idle
   re-verification the challenge travels in the refusal (below).
 - When the `remote_call` approval expires (L09: 10 min) the parked call fails with
@@ -853,22 +854,12 @@ requests this document made of L00 (`pairing` principal, §4.2), L03 (`remote.re
 §5.3; the one exported `frameCsp`, §5.10), L14 (`blobs.read`, §3.1, R43), L18 and L26 (webhook
 listener keys, L18 §5.5, L26 §5.1) are satisfied there.
 
-Open (round 8):
-
-- **L03 §5.11:** consumer row `push` — Web Push sends of §5.10: `https` only, any port, no
-  redirects, 10 s, response ≤ 4 KiB; the endpoint is device-supplied, so no exemption.
-- **L03 §5.10:** the single frame bootstrap (WebRTC constructors removed) is exported beside
-  `frameCsp`/`ARTIFACT_CSP` and prepended by the PWA's `srcdoc` renderer too (§5.12).
-- **L09 §5.8:** `approvals.answer` on a desktop-confirm-only `remote_call` from a device returns
-  `remote.desktop_confirm_only` (L24 §3.4); the `remote_call` approval view for the calling device
-  carries `deviceChallenge { challengeId, challenge, expiresAt }` (L24 §5.9); a biometric answer
-  sets the device's `verifiedUntil` through `RemoteVerify.check`.
-- **L00 §4.2:** the `pairing` principal may call `remote.pairing.claim`,
-  `remote.pairing.registerWebauthn` and `remote.pairing.result`.
-- **L02 §4.4:** restore sealing step 7 calls `RemoteDevices.sealRestore` (L24 §5.13); the restore
-  confirmation shows `remote.restore_revokes { count }`.
-- **L20 §3.5:** `TerminalView.remoteInput?: { deviceId, deviceName, until }[]` and the "Stop remote
-  input" action (done in L20).
+Round 8 requests satisfied by their owners: L03 §5.11 consumer row `push` (`https` on port 443,
+no redirects, 5 s / 10 s, 4 KiB; §5.10 follows it); L03 §5.10 `FRAME_BOOTSTRAP`, also prepended by
+the PWA's `srcdoc` renderer (§5.12); L00 §4.2 (`pairing` principal procedures); L02 §4.4 step 7
+(`RemoteDevices.sealRestore`, `remote.restore_revokes { count }`); L09 §5.8.3 (desktop-confirm-only
+calls answered `remote.desktop_confirm_only`, `deviceChallenge`, `verifiedUntil`); L20 §3.5 (`TerminalView.remoteInput`,
+"Stop remote input", desktop-confirm-only terminal commands).
 
 ### Contracts (coordinator, at the owning milestone)
 

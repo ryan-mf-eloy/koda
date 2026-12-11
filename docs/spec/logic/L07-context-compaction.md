@@ -362,7 +362,11 @@ the check before the next model call never loops.
 **Summary size**: `clamp(⌊0.08 · summarised tokens⌋, 1,000, 8,000)` tokens (the panel's "keeps ~8 %").
 
 **Summariser model**: the session's own model (L04 §5.8), effort lowest supported, no tools,
-temperature default; ledger purpose `compaction`. Timeout 120 s. Two exceptions (core#44):
+temperature default; ledger purpose `compaction`. Timeout 120 s. No `fast` or `title` role model
+is ever used for compaction, so content never goes to a model the session does not run on: the
+summariser is always the session's current model or, in `window_change`, the previous or the new
+model of the user's own switch (L04 §5.8 "Boundary for one-shot calls" and §5.9 reachability
+govern titles and handoff summaries, L06 §5.8, §5.10). Two exceptions (core#44):
 
 - **`window_change`**: the summary is written by the **previous** model before the switch commits
   (its window holds the history). If the previous model cannot be called (its credential failed,

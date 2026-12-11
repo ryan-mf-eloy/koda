@@ -349,6 +349,11 @@ by L03 §5.12, `isOpenableExternalUrl(url, 'server')` (`https:`; `http:` only on
 userinfo), before the Core puts it in a view or passes it to `os.openExternal { url, source:
 'server' }`; one that fails ends the flow `failed` with `net.blocked_scheme`
 (device flow) or is shown as plain text without a link. Main applies the same list again (L01 §3.6).
+Catalogue issuers and endpoints are fixed by the catalogue, so the confirmation of a private or
+non-standard-port authorization-server origin (L03 §5.11 "Confirmed authorization-server origins",
+L15 §5.8 `oauth_allowed_origins_json`) is never offered for an integration; a base URL the user
+enters for a self-hosted vendor (GHES, self-managed GitLab) is user configuration in L03 §5.11's
+sense, as a user-added server origin is for L15.
 
 ### 5.2 Catalogue: auth path per integration
 
@@ -1086,7 +1091,7 @@ Koda holds, live 2 h and cannot be requested shorter; the token is never written
 refreshed on the desktop (§5.11). Round 6 (core4#4, #12, work4 #9): `reply_in_place`, `suppressPreview`,
 the `integration_grants` registry entry, the m5-verify facts and the error codes are applied.
 
-Open (round 8): L00 §4.1 Integrations row adds `ihg_` (integration host grant); L03 §5.12 owns the
+Round 8 requests, satisfied by their owners (closing pass): L00 §4.1 Integrations row adds `ihg_` (integration host grant); L03 §5.12 owns the
 external-URL scheme allow-list used in §5.1 and L01 §3.6 applies it; L17 §5.10.7 provides
 `taskSync.onAccountRemoving(accountId)` called by §5.7 step 4; L18 §5.12 / §5.7.3 accept the
 `{ source, accountId, vendorItemId, runId }` records of §5.9; L24b `HostOwedView` shows `revoke_owed`

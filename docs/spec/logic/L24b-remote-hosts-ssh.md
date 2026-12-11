@@ -3310,8 +3310,9 @@ Applied in the closing pass: L05 §11 item 4 (§2.6 paths, §5.15 `runtime` memb
 install contents in §5.33.4; §5.12 rows); L21 §11 (mirrors before the ledger pull, §5.28 steps 4–5,
 and `host_runs.model_ids`, §2.4, §5.17); L08 §11 item 3; L09 §11 item 6; L14 and L22 §11. The
 requests this document made of L01, L02, L03, L04, L06, L08, L09, L11, L13, L17, L18, L21 and L22
-are satisfied there and were removed. Round 8 (review 06) requests to L02, L09, L28 and the
-contract items below are open (listed at the end of this section).
+are satisfied there and were removed. Round 8 (review 06) requests to L02, L09 and L28 are
+satisfied there (listed at the end of this section, closing pass); the contract items below are
+open for the coordinator.
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -3375,7 +3376,9 @@ with `koda-bridge-v1` and the per-message MAC of §5.31 item 4; the `/bin/sh` su
 with `last_scheduled_at = now`, `AutomationIntakeV1`), L21 §5.12 (run-header feed read before any
 ledger page), L25 §5.2 (the 24 h install item names what is waiting), L28 S17b.
 
-Round 8 (review 06) requests, exact text for their owners:
+Round 8 (review 06) requests, satisfied by their owners in the closing pass (L02 §5.10
+`import.sanitize` hosts step and criterion 31; L09 §5.9 "Koda" row, §5.10 agentless row, §5.11
+per-forward credential; L28 §5.3 "Fake CLIs on hosts" and S18):
 
 - **L02 §5.10 `import.sanitize`** (hosts-a #8, storage-secrets #24): add the step "For every `hosts`
   row of kind `ssh`: `host_key_confirmed_at = NULL` (the fingerprint is kept to show 'previously

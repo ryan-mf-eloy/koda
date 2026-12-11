@@ -1072,7 +1072,8 @@ runtime:
    any of them is `A` or `N`, L09 §5.6.1 accepts the external event only when an entry of the
    agent's `external_runtime_acks` covers that runtime and target (L10 §5.5, coverage by §2.5's
    order); otherwise the event is not run, is recorded as for `only-me`, and one inbox item names
-   the agent, the runtime and the target. This is a separate acknowledgement from §5.15's: a
+   the agent, the runtime and the target (L25 §5.2 variant `external-runtime`; the record is L18's
+   drop reason `audience`, §4.2 `skipped (audience)` and §5.14 rule 2; no L06 run is created). This is a separate acknowledgement from §5.15's: a
    `full-access` acknowledgement never covers an external run, and an external acknowledgement
    never enables `full-access`.
 4. **Re-check.** The letters are recomputed at every external event, so a model switch to another
