@@ -1,4 +1,5 @@
-export { FakeLanguageModel, FakeModelError } from './fake-language-model';
+export { FakeLanguageModel, type FakeModelOptions, type FakeTimer } from './fake-language-model';
+export { FakeModelError, networkError, vendorError } from './errors';
 export {
   FakeScriptSchema,
   FakeTurnSchema,

@@ -558,6 +558,18 @@ SDK 7 are `m2-verify` (AC 9 asserts them against the fake provider).
 | Ollama                                 | `thinking` capability → none, high; gpt-oss → low, medium, high | `think: false \| true \| <level>`                                                                      |
 | Custom endpoint                        | [] unless the user sets a list in overrides                     | `reasoning_effort`                                                                                     |
 
+**`providerOptions` per family** (verified against the pinned SDK packages by AC 9's payload
+test, `docs/testing/verify-log.md` item 3): Anthropic effort `{ anthropic: { effort, thinking: {
+type: 'adaptive' } } }` → body `output_config.effort` and `thinking`; Anthropic `none` `{
+anthropic: { thinking: { type: 'disabled' } } }`; Anthropic budget `{ anthropic: { thinking: {
+type: 'enabled', budgetTokens } } }` → `thinking.budget_tokens`; OpenAI `{ openai: {
+reasoningEffort } }` → `reasoning.effort` (Responses API); Gemini 3 `{ google: { thinkingConfig: {
+thinkingLevel } } }` and 2.5 `{ google: { thinkingConfig: { thinkingBudget } } }` →
+`generationConfig.thinkingConfig`; xAI `{ xai: { reasoningEffort } }` → `reasoning.effort`
+(Responses API); DeepSeek `{ deepseek: { thinking: { type } } }` → `thinking`; OpenRouter `{
+openrouter: { reasoning: { effort } } }` → `reasoning.effort`; Ollama `{ ollama: { think } }` →
+`think`; custom `{ openaiCompatible: { reasoningEffort } }` → `reasoning_effort`.
+
 **Rounding a saved effort.** `resolveEffort(saved, efforts)`:
 
 1. `efforts = []` → `null` (nothing is sent; the stored value is kept untouched).
@@ -584,7 +596,11 @@ Where it applies:
 
 - Ollama's `/api/version`, `/api/tags`, `/api/show` (`capabilities`, `context_length`) and
   `/api/pull` stream, LM Studio's `/api/v0/models` fields, and whether Ollama's OpenAI-compatible
-  endpoint carries `think` (which decides the Ollama adapter) are `m2-verify`.
+  endpoint carries `think` (which decides the Ollama adapter) are `m2-verify`. M2 decision,
+  provisional until that check: the Ollama adapter is `@ai-sdk/openai-compatible` at
+  `{baseUrl}/v1`; the effort fragment `{ ollama: { think } }` is passed through unchanged as the
+  body field `think`. LM Studio falls back to `/v1/models` only when `/api/v0/models` answers
+  with an HTTP error, never after a timeout or a refused connection.
 - Probes only loopback (`127.0.0.1`, `::1`, as literals, never `localhost`); timeout 800 ms; on boot, when `/providers` opens, and
   every 60 s while that page is visible. A LAN server is added by hand as `local` with a URL and is
   probed with the same calls but a 3 s timeout.
@@ -866,9 +882,13 @@ with `active = 0` and flipped in one transaction after validation.
 - Keys enter only through the Secure Form (L03) and live in the vault; RPC carries `secretFormId`
   in and `masked` out. "Reveal" is L03 (local desktop only). `standInKey()` is removed from the
   desktop build.
-- Keys are attached by the Core to outbound requests only for the connection's own host
-  (base URL host); a redirect to another host drops the auth header (fetch `redirect: 'manual'`,
-  follow only same-host).
+- Keys are attached by the Core to outbound requests only for the connection's own origin
+  (base URL scheme, host and port), resolved from the vault per request inside provider-net's
+  funnel; the AI SDK factories hold a placeholder key that the funnel replaces on the wire, and
+  every auth header an SDK sets is stripped first. Redirects are handled manually: same-origin
+  ones are followed (at most 3; none for the catalogue), a redirect to another origin is **not
+  followed at all** and fails `provider.bad_response`, with or without a key (M2: narrower than
+  "follow without the auth header", so a key-less hop cannot leak the request body either).
 - Custom and local base URLs are user input: the private-address rule of L03 §5.11 does not apply
   to them (the user chose the host, L03 §5.11 "Hosts the user explicitly configured"), so a LAN
   Ollama works. Still always applied (R100, mirroring L03 §5.11's "never exempt" list): scheme
@@ -880,7 +900,10 @@ with `active = 0` and flipped in one transaction after validation.
   connect.
 - Egress allow-list: provider calls reach only the compiled hosts of `providers/brands.ts` (each
   brand's API host and `models.dev`), the hosts of user-configured base URLs, and the loopback
-  discovery targets; any other host is refused before DNS.
+  discovery targets; any other host is refused before DNS. A compiled host must resolve to global
+  addresses only (a vendor name answering with a LAN or loopback address is refused), discovery
+  targets to loopback only. A refused host, a blocked address and a bad base URL all fail
+  `provider.invalid_url` (the catalogue has no separate egress code; M2).
 - Corporate proxies (R100): `HTTPS_PROXY` and `NO_PROXY` are honoured with L03 §5.11's method (the
   target is resolved and checked first, then reached by a `CONNECT` tunnel to the checked IP
   literal).

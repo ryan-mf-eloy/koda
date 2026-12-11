@@ -21,7 +21,7 @@ function connect(host: string, port: number): Promise<string> {
 }
 
 describe('egress guard', () => {
-  it('refuses a socket to a public address before any packet leaves, and records it', async () => {
+  it('L28 AC 19: refuses a socket to a public address before any packet leaves, and records it', async () => {
     clearEgressAttempts();
     expect(await connect('93.184.215.14', 443)).toBe(EGRESS_BLOCKED);
     expect(await connect('example.com', 443)).toBe(EGRESS_BLOCKED);

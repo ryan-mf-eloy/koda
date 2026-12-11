@@ -25,7 +25,9 @@ describe('fake provider server', () => {
     expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     const res = await call('/v1/models');
     expect(res.status).toBe(200);
-    expect(JSON.parse(res.body)).toMatchObject({ data: [{ id: 'fake-model' }] });
+    expect(JSON.parse(res.body)).toMatchObject({
+      data: expect.arrayContaining([expect.objectContaining({ id: 'fake-model' })]),
+    });
   });
 
   it('plays scripted replies first, then falls back to the defaults', async () => {
