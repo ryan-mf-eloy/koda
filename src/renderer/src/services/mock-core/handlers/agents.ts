@@ -63,14 +63,25 @@ function applyPatch(ctx: MockContext, agent: Agent, patch: Record<string, unknow
 
 type AgentState = Agent['state'];
 
+/**
+ * L10 §5.11 for archive and delete: refused with `agent.is_lead` while the agent is the lead and
+ * another non-archived agent exists; the last one clears the setting.
+ */
+function releaseLead(ctx: MockContext, agent: Agent): void {
+  if (ctx.state.setting('workspace.leadAgentId') !== agent.id) return;
+  const others = ctx.state.agents.filter((row) => row.id !== agent.id && row.state !== 'archived');
+  if (others.length > 0) fail('agent.is_lead');
+  ctx.state.settings.set('workspace.leadAgentId', null);
+  ctx.kernel.change('settings', 'workspace.leadAgentId');
+}
+
 /** One state-machine edge of L10 §4.1. */
 function transition(path: string, from: readonly AgentState[], to: AgentState) {
   return (input: Record<string, unknown>, ctx: MockContext) =>
     ctx.kernel.once(optionalKey(input), path, () => {
       const agent = ctx.state.agent(str(input, 'id'));
       if (!from.includes(agent.state)) fail('agent.invalid_transition', `${agent.state} → ${to}`);
-      if (to === 'archived' && ctx.state.setting('workspace.leadAgentId') === agent.id)
-        fail('agent.is_lead');
+      if (to === 'archived') releaseLead(ctx, agent);
       const seq = ctx.state.putAgent({ ...agent, state: to });
       return result(ctx.state.agent(agent.id), seq);
     });
@@ -94,16 +105,24 @@ export const agentHandlers: MockHandlers = {
     ctx.kernel.once(optionalKey(input), 'agents.delete', () => {
       const agent = ctx.state.agent(str(input, 'id'));
       if (input.confirmName !== agent.name) fail('agent.confirm_mismatch');
-      if (ctx.state.setting('workspace.leadAgentId') === agent.id) fail('agent.is_lead');
+      releaseLead(ctx, agent);
       ctx.state.agents = ctx.state.agents.filter((candidate) => candidate.id !== agent.id);
       return result({ ok: true }, ctx.kernel.change('agents', agent.id, 'delete'));
     }),
   'agents.reorder': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'agents.reorder', () => {
+      // L10 §3.2: `ids` is exactly the non-archived agents, in the new order.
       const ids = Array.isArray(input.ids) ? input.ids.map(String) : [];
-      for (const id of ids) ctx.state.agent(id);
+      const live = ctx.state.agents.filter((agent) => agent.state !== 'archived');
+      const known = new Set<string>(live.map((agent) => agent.id));
+      if (
+        new Set(ids).size !== ids.length ||
+        ids.length !== live.length ||
+        ids.some((id) => !known.has(id))
+      )
+        fail('agent.invalid', 'order');
       const listed = ids.map((id) => ctx.state.agent(id));
-      const rest = ctx.state.agents.filter((agent) => !ids.includes(agent.id));
+      const rest = ctx.state.agents.filter((agent) => !known.has(agent.id));
       ctx.state.agents = [...listed, ...rest];
       return result({ ok: true }, ctx.kernel.change('agents', null, 'invalidate'));
     }),

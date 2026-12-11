@@ -29,6 +29,8 @@ export const MOCK_IMPLEMENTED = {
   'profile.update': '0.2',
   'onboarding.status': '0.2',
   'onboarding.complete': '0.2',
+  'onboarding.starterTeam': '0.2',
+  'onboarding.createTeam': '0.2',
   'agents.list': '0.2',
   'agents.get': '0.2',
   'agents.update': '0.2',

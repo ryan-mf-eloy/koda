@@ -15,6 +15,8 @@ export class MockState {
   onboarding: { completedAt: string | null; skipped: boolean };
   legacyImportedAt: string | null = null;
   readonly legacyReview = new Map<string, unknown>();
+  /** `onboarding.createTeam` runs: idempotency key → starter id → agent id (L10 §5.10). */
+  readonly onboardingRuns = new Map<string, Map<string, string>>();
 
   constructor(
     readonly kernel: MockKernel,

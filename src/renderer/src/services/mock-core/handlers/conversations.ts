@@ -1,3 +1,4 @@
+import type { Agent } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import { fail, optionalKey, result, str } from '../kernel';
 import { newConversation } from '../seed';
@@ -16,6 +17,23 @@ const UPDATABLE = [
   'autoCompact',
 ] as const;
 
+/** The agent's DM, created on first use: a DM is unique per agent (L06 §4.1). */
+export function openDm(ctx: MockContext, agent: Agent, title?: string): Conversation {
+  const existing = [...ctx.state.conversations.values()].find(
+    (row) => row.kind === 'dm' && row.agentIds[0] === agent.id,
+  );
+  if (existing) return existing;
+  const id = ctx.kernel.newId('cnv');
+  const conversation = newConversation(id, ctx.kernel.iso(), {
+    title: title ?? agent.name,
+    titleSource: title === undefined ? 'derived' : 'user',
+    agentIds: [agent.id],
+    leadAgentId: agent.id,
+  });
+  ctx.state.putConversation(conversation, true);
+  return ctx.state.conversation(id);
+}
+
 function create(input: Record<string, unknown>, ctx: MockContext) {
   if (input.kind !== 'dm') fail('conversation.kind_unsupported', String(input.kind));
   const agentIds = Array.isArray(input.agentIds) ? input.agentIds.map(String) : [];
@@ -23,20 +41,12 @@ function create(input: Record<string, unknown>, ctx: MockContext) {
   if (agentIds.length !== 1 || agentId === undefined)
     fail('rpc.invalid_input', 'a dm has one agent');
   const agent = ctx.state.agent(agentId);
-  // A DM is unique per agent (L06 §4.1): creating it again returns the existing one.
-  const existing = [...ctx.state.conversations.values()].find(
-    (row) => row.kind === 'dm' && row.agentIds[0] === agent.id,
+  const conversation = openDm(
+    ctx,
+    agent,
+    typeof input.title === 'string' ? input.title : undefined,
   );
-  if (existing) return result(existing, ctx.kernel.head);
-  const id = ctx.kernel.newId('cnv');
-  const conversation = newConversation(id, ctx.kernel.iso(), {
-    title: typeof input.title === 'string' ? input.title : agent.name,
-    titleSource: typeof input.title === 'string' ? 'user' : 'derived',
-    agentIds: [agent.id],
-    leadAgentId: agent.id,
-  });
-  const seq = ctx.state.putConversation(conversation, true);
-  return result(ctx.state.conversation(id), seq);
+  return result(conversation, ctx.kernel.head);
 }
 
 function update(input: Record<string, unknown>, ctx: MockContext) {

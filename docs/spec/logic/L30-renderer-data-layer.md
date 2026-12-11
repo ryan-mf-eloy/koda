@@ -219,6 +219,11 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   in a browser (`storage.export`, `vault.setup` and the other vault commands, `app.exportDiagnostics`
   (L29), `computer.*`) are never implemented; `vault.status` is implemented and always answers
   `unlocked` (settings#13). The contract suite (L28 §5.4) runs against the mock on the implemented subset only.
+  The list also holds the procedures the contract suite's seeding step needs on both legs
+  (`onboarding.starterTeam`, `onboarding.createTeam`, L28 §5.4 "Starting state"), with the rules
+  of L10 §5.10 (runs per `idempotencyKey`, ` 2` on a name clash, deselected starters archived, one
+  DM per agent, the lead set when none is) and L10 §5.11 (archive or delete of the lead refused
+  only while another non-archived agent exists).
 - **Writes.** Commands mutate the tables, bump the mock `changeSeq`, append feed items with the
   same topics as the real Core (checked by the contract test on the implemented subset), honour
   `idempotencyKey` and `expectedRev` (`db.conflict`), and return `CommandResult`; like the Core, it
