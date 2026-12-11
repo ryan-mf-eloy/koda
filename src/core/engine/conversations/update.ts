@@ -75,6 +75,26 @@ export function applyChange(
   return { row: ctx.require(row.id), changeSeq };
 }
 
+/**
+ * L06 §3 `model.unavailable`: a change of the model or its connection must name a model L04 can
+ * serve now. Clearing the override (`null`) resets to the lead agent's model and is not checked.
+ */
+function assertModelServable(
+  ctx: ConversationsContext,
+  row: ConversationRow,
+  set: ReadonlyMap<Column, Value>,
+): void {
+  if (!ctx.models || !(set.has('model_id') || set.has('provider_connection_id'))) return;
+  const modelId = set.has('model_id') ? set.get('model_id') : row.model_id;
+  if (typeof modelId !== 'string') return;
+  const connection = set.has('provider_connection_id')
+    ? set.get('provider_connection_id')
+    : row.provider_connection_id;
+  if (!ctx.models.isAvailable(modelId, typeof connection === 'string' ? connection : null)) {
+    throw new KodaError('model.unavailable', { params: { modelId } });
+  }
+}
+
 export function updateConversation(
   ctx: ConversationsContext,
   input: UpdateInput,
@@ -83,6 +103,7 @@ export function updateConversation(
     const row = ctx.require(input.id);
     const { set, changed } = plan(row, input);
     if (set.size === 0) return { value: toConversation(row), changeSeq: ctx.feed.head() };
+    assertModelServable(ctx, row, set);
     set.set('updated_at', ctx.clock.now());
     const next = applyChange(ctx, tx, row, set, changed);
     return { value: toConversation(next.row), changeSeq: next.changeSeq };

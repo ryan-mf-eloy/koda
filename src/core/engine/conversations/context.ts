@@ -3,7 +3,7 @@ import { parseEventPayload } from '@koda/contracts/events';
 import type { Clock, IdGenerator } from '../../kernel';
 import { KodaError } from '../../kernel';
 import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
-import type { AgentDirectory, EngineEvents, Jobs } from '../ports';
+import type { AgentDirectory, EngineEvents, Jobs, ModelCheck } from '../ports';
 import { CONVERSATION_COLUMNS, type ConversationRow } from './rows';
 
 /** What the conversation services share: injected ports plus the row reads. */
@@ -16,6 +16,8 @@ export interface ConversationsDeps {
   directory: AgentDirectory;
   jobs: Jobs;
   bus: EngineEvents;
+  /** L04's availability check of a chosen model; absent = not checked (before M2's wiring). */
+  models?: ModelCheck;
 }
 
 export interface ConversationsContext extends ConversationsDeps {
