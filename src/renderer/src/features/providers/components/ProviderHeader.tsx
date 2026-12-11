@@ -5,6 +5,7 @@ import type { Provider } from '@/domain';
 import { ConfirmDialog, IconButton, Menu, MenuItem, toast } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { statusLine } from '../lib/status';
+import { removeProvider } from '../lib/actions';
 import { useProviders } from '../store';
 import { ProviderGlyph } from './ProviderGlyph';
 
@@ -15,7 +16,6 @@ export interface ProviderHeaderProps {
 /** Logo tile, name, one status line and the `⋯` menu (Remove). */
 export function ProviderHeader({ provider }: ProviderHeaderProps) {
   const { t } = useTranslation('providers');
-  const remove = useProviders((state) => state.remove);
   const select = useProviders((state) => state.select);
   const [confirming, setConfirming] = useState(false);
   const line = statusLine(provider);
@@ -59,9 +59,11 @@ export function ProviderHeader({ provider }: ProviderHeaderProps) {
         cancelLabel={t('common:actions.cancel')}
         tone="danger"
         onConfirm={() => {
-          remove(provider.id);
-          select(null);
-          toast({ title: t('toast.removed', { name: provider.name }) });
+          void removeProvider(provider).then((removed) => {
+            if (!removed) return;
+            select(null);
+            toast({ title: t('toast.removed', { name: provider.name }) });
+          });
         }}
       />
     </div>

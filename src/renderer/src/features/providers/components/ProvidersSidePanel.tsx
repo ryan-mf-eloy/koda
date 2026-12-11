@@ -4,6 +4,7 @@ import { ModelIcon } from '@/design-system/brands';
 import { Meter, Stat } from '@/design-system/primitives';
 import { formatPercent } from '@/shared/lib/format';
 import { useUsageLabel } from '../lib/use-usage-label';
+import { useProvidersData } from '../lib/data';
 import { allModels, useProviders, type DefaultRole } from '../store';
 import { ProviderGlyph } from './ProviderGlyph';
 
@@ -13,8 +14,7 @@ const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 export function ProvidersSidePanel() {
   const { t } = useTranslation('providers');
   const usageLabel = useUsageLabel();
-  const providers = useProviders((state) => state.providers);
-  const defaults = useProviders((state) => state.defaults);
+  const { providers, defaults } = useProvidersData();
   const select = useProviders((state) => state.select);
   const setTab = useProviders((state) => state.setTab);
   const models = allModels(providers);

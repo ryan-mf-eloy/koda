@@ -1,5 +1,5 @@
 import { ModelSelect, Skeleton } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useProviderViews } from '@/services';
 import { useModelSelectLabels } from '@/shared/models';
 
 export interface ModelChoice {
@@ -20,7 +20,7 @@ export interface ModelPickerProps {
  */
 export function ModelPicker({ value, onChange, id, 'aria-label': ariaLabel }: ModelPickerProps) {
   const labels = useModelSelectLabels();
-  const providers = useResource(() => services.providers.list(), []);
+  const providers = useProviderViews();
 
   if (providers.status !== 'ready') return <Skeleton className="h-control-md w-full rounded-md" />;
 

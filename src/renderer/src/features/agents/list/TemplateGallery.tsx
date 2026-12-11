@@ -7,7 +7,7 @@ import type { AgentTemplate } from '@/domain';
 import { Button, ConfirmDialog, EmptyState, Skeleton, toast } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
-import { services, useResource } from '@/services';
+import { useModelViews } from '@/services';
 import { deleteTemplate, renameTemplate, restoreTemplate } from '../store/templates-store';
 import { useTemplates } from '../store/use-templates';
 import { TemplateCard } from './TemplateCard';
@@ -20,7 +20,7 @@ const gridStagger = stagger();
 export function TemplateGallery() {
   const { t } = useTranslation('agents');
   const templates = useTemplates();
-  const models = useResource(() => services.providers.models(), []);
+  const models = useModelViews();
   // The target outlives `open` so dialogs keep their text while they animate out.
   const [target, setTarget] = useState<AgentTemplate | null>(null);
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);

@@ -1,34 +1,71 @@
-import { CircleAlert, CircleCheck } from 'lucide-react';
+import { CircleAlert, CircleCheck, RotateCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { brandLabel } from '@/design-system/brands';
 import { Button, Field, Input } from '@/design-system/primitives';
-import type { KeyStatus, ProviderChoice } from '../lib/onboarding-reducer';
+import { useKeyInput } from '@/features/providers';
+import { supportsSubscription } from '@/services';
+import type { OnboardingState, ProviderChoice } from '../lib/onboarding-reducer';
+import { canTest } from '../lib/onboarding-reducer';
 
 export interface KeyFormProps {
   provider: ProviderChoice;
-  value: string;
-  status: KeyStatus;
-  onChange: (key: string) => void;
-  onTest: () => void;
+  state: OnboardingState;
+  onKeyEdited: (filled: boolean) => void;
+  onBaseUrl: (baseUrl: string) => void;
+  /** Runs the test with the typed key (read from the field, never kept in state). */
+  onTest: (key: string) => Promise<boolean>;
 }
 
-/** The key field (or local detection for Ollama) with a simulated Test. */
-export function KeyForm({ provider, value, status, onChange, onTest }: KeyFormProps) {
+/**
+ * The key field (a Secure Form field: uncontrolled, its value goes to the Core on Test), local
+ * detection for Ollama, or base URL + optional key for "Other" (L26 §5.9).
+ */
+export function KeyForm({ provider, state, onKeyEdited, onBaseUrl, onTest }: KeyFormProps) {
   const { t } = useTranslation('onboarding');
+  const { attach, onChange, read, clear } = useKeyInput();
+  const status = state.keyStatus;
   const local = provider === 'ollama';
-  const name = provider === 'other' ? t('connect.other') : brandLabel(provider);
+  const other = provider === 'other';
+  const name = other ? t('connect.other') : brandLabel(provider);
+  const ready = canTest(state);
+
+  const run = () => {
+    if (!ready) return;
+    void onTest(read()).then((connected) => {
+      if (connected) clear();
+    });
+  };
 
   const result =
     status === 'ok' ? (
       <p className="flex animate-fade-in items-center gap-1.5 text-xs text-success">
         <CircleCheck strokeWidth={1.75} className="size-3.5" />
-        {local ? t('connect.detected') : t('connect.ok', { name })}
+        {local
+          ? t('connect.detected', { count: state.models ?? 0 })
+          : t('connect.connected_models', { count: state.models ?? 0 })}
       </p>
-    ) : status === 'invalid' ? (
+    ) : status === 'invalid' || status === 'error' || status === 'not_running' ? (
       <p className="flex animate-fade-in items-center gap-1.5 text-xs text-danger">
         <CircleAlert strokeWidth={1.75} className="size-3.5" />
-        {t('connect.invalid')}
+        {status === 'invalid'
+          ? t('connect.invalid')
+          : status === 'not_running'
+            ? t('connect.ollama_not_running')
+            : t('connect.error', { name })}
       </p>
+    ) : null;
+
+  const retry =
+    status === 'error' ? (
+      <Button size="sm" variant="ghost" icon={<RotateCw strokeWidth={1.75} />} onClick={run}>
+        {t('connect.retry')}
+      </Button>
+    ) : null;
+
+  // "Use my subscription" waits for L05 (M6): only the quiet Labs line, for brands that have one.
+  const labs =
+    provider !== 'other' && provider !== 'ollama' && supportsSubscription(provider) ? (
+      <p className="text-xs text-fg-muted">{t('connect.cli_in_labs')}</p>
     ) : null;
 
   if (local) {
@@ -39,8 +76,8 @@ export function KeyForm({ provider, value, status, onChange, onTest }: KeyFormPr
           <Button
             variant="secondary"
             loading={status === 'testing'}
-            disabled={status === 'ok'}
-            onClick={onTest}
+            disabled={!ready}
+            onClick={run}
           >
             {t('connect.detect')}
           </Button>
@@ -55,23 +92,38 @@ export function KeyForm({ provider, value, status, onChange, onTest }: KeyFormPr
       className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        onTest();
+        run();
       }}
     >
+      {other ? (
+        <Field label={t('connect.baseUrl')}>
+          <Input
+            autoFocus
+            spellCheck={false}
+            value={state.baseUrl}
+            placeholder="https://llm.example.com/v1"
+            onChange={(event) => onBaseUrl(event.target.value)}
+            className="font-mono text-xs"
+          />
+        </Field>
+      ) : null}
       <Field
         label={t('connect.keyLabel', { name })}
         hint={result ? undefined : t('connect.keyHint')}
       >
         <div className="flex gap-2">
           <Input
+            ref={attach}
             type="password"
-            autoFocus
+            autoFocus={!other}
             autoComplete="off"
             spellCheck={false}
-            value={value}
             invalid={status === 'invalid'}
             placeholder={t('connect.keyPlaceholder')}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => {
+              onChange(event);
+              onKeyEdited(event.target.value.trim().length >= 8);
+            }}
             containerClassName="flex-1"
             className="font-mono"
           />
@@ -79,13 +131,17 @@ export function KeyForm({ provider, value, status, onChange, onTest }: KeyFormPr
             type="submit"
             variant="secondary"
             loading={status === 'testing'}
-            disabled={!value.trim() || status === 'ok'}
+            disabled={!ready}
           >
             {t('connect.test')}
           </Button>
         </div>
       </Field>
-      {result}
+      <div className="flex items-center gap-2">
+        {result}
+        {retry}
+      </div>
+      {labs}
     </form>
   );
 }

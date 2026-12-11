@@ -11,6 +11,8 @@ import { KODA_TARGET } from '../target';
  * link into an unmigrated screen. Desktop and PWA have no fixtures: the id is returned as is.
  */
 let table: Map<string, string> | undefined;
+/** Fixture model slug → mock Core model id (`claude-opus-5-5` → `prv_…:claude-opus-5-5`). */
+let models: Map<string, string> | undefined;
 
 function aliases(): Map<string, string> {
   if (table) return table;
@@ -18,6 +20,14 @@ function aliases(): Map<string, string> {
   for (const agent of legacyAgents) table.set(fixtureId('agt', agent.id), agent.id);
   for (const row of legacyConversations) table.set(fixtureId('cnv', row.id), row.id);
   for (const row of legacyProviders) table.set(fixtureId('prv', row.id), row.id);
+  models = new Map();
+  for (const row of legacyProviders) {
+    for (const model of row.models) {
+      const core = `${fixtureId('prv', row.id)}:${model.slug}`;
+      table.set(core, model.id);
+      models.set(model.id, core);
+    }
+  }
   return table;
 }
 
@@ -38,4 +48,16 @@ export function coreEntityId(prefix: 'agt' | 'cnv' | 'prv', id: string): string 
   if (KODA_TARGET !== 'web' || id.startsWith(`${prefix}_`)) return id;
   const core = fixtureId(prefix, id);
   return aliases().has(core) ? core : id;
+}
+
+/** The fixture slug of a mock Core model id (`prv_…:claude-opus-5-5`, web), else the id itself. */
+export function legacyModelId(id: string): string {
+  return legacyEntityId(id);
+}
+
+/** The mock Core model id of a fixture model slug (web), else the id itself. */
+export function coreModelId(id: string): string {
+  if (KODA_TARGET !== 'web' || id.startsWith('prv_')) return id;
+  aliases();
+  return models?.get(id) ?? id;
 }

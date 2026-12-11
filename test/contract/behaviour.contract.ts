@@ -141,6 +141,30 @@ const SCENARIOS: Record<string, (client: KodaClient, model: ContractModel) => Pr
     expect((await client.settings.all({})).device['density']).toEqual(initial);
     expect(await feedSince(client, before)).toEqual([['settings', 'density']]);
   },
+  'secrets.cancelRequested': async (client) => {
+    // pending → cancelled is final (L03 §4.2): a second cancel is refused. A late submit is not
+    // scripted: submitRequested needs the local-desktop principal, which dev attach is not.
+    const form = await client.secrets.createForm({
+      purposeKey: 'providers.add_key',
+      fields: [
+        {
+          name: 'key',
+          label: 'API key',
+          kind: 'secret',
+          required: true,
+          secretKind: 'api-key',
+        },
+      ],
+      target: { kind: 'provider-credential' },
+    });
+    const { requestId } = form.value;
+    expect(await client.secrets.cancelRequested({ requestId })).toMatchObject({
+      value: { ok: true },
+    });
+    await expect(client.secrets.cancelRequested({ requestId })).rejects.toMatchObject({
+      code: 'secure_form.answered',
+    });
+  },
   'vault.setup': async (client) => {
     await expect(
       client.vault.setup({ method: 'passphrase', passphrase: 'too short' }),

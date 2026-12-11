@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import type { MascotSpec } from '@/domain';
 import type { OutputOf } from '@/services';
+import { testAndConnect } from '../lib/onboarding-connect';
 import type { OnboardingAction, OnboardingState } from '../lib/onboarding-reducer';
 import type { VaultGate } from '../lib/use-vault-gate';
 import { ConnectStep } from './ConnectStep';
@@ -10,7 +11,6 @@ import { StepFooter } from './StepFooter';
 import { StyleStep } from './StyleStep';
 import { TeamStep } from './TeamStep';
 import { WelcomeStep } from './WelcomeStep';
-import { useTimeouts } from '@/shared/hooks/use-timeouts';
 
 export interface StepBodyProps {
   state: OnboardingState;
@@ -22,8 +22,6 @@ export interface StepBodyProps {
   onTeamChosen: (team: Starter[]) => void;
   onFinish: () => void;
 }
-
-const TEST_MS = 900;
 
 type Starter = OutputOf<'onboarding.starterTeam'>[number];
 
@@ -40,10 +38,21 @@ export function StepBody({
   const { t } = useTranslation('onboarding');
   const next = () => dispatch({ type: 'next' });
   const back = () => dispatch({ type: 'back' });
-  const { later } = useTimeouts();
-  const test = () => {
+  /** Step 2's Test (L26 §5.9); the key is passed through, never stored. */
+  const test = async (key: string): Promise<boolean> => {
+    const provider = state.provider;
+    if (!provider) return false;
     dispatch({ type: 'testStart' });
-    later(() => dispatch({ type: 'testDone' }), TEST_MS);
+    const outcome = await testAndConnect({
+      provider,
+      key,
+      baseUrl: state.baseUrl,
+      label:
+        provider === 'ollama' ? t('providers:connection.title') : t('providers:connection.apiKey'),
+      otherName: t('connect.other'),
+    });
+    dispatch({ type: 'testDone', outcome });
+    return outcome.status === 'ok';
   };
   const team = (starters ?? []).filter((starter) => state.team.includes(starter.id));
 

@@ -3,13 +3,13 @@ import { knownWindows } from '@/shared/models';
 import { Link } from 'react-router';
 import { Mascot, MascotLoader } from '@/design-system/mascots';
 import { Button, EmptyState } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useProviderViews } from '@/services';
 import { ProviderLimitCard } from './ProviderLimitCard';
 
 /** One card per connected provider with its usage windows and an alert rule. */
 export function LimitsTab() {
   const { t } = useTranslation('reports');
-  const providers = useResource(() => services.providers.list(), []);
+  const providers = useProviderViews();
 
   if (providers.status !== 'ready') {
     return <MascotLoader variant="page" className="min-h-80" />;

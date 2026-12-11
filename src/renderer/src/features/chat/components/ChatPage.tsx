@@ -8,6 +8,7 @@ import {
   loadAgentViews,
   loadConversationView,
   loadConversationViews,
+  loadProviderViews,
   services,
   useResource,
 } from '@/services';
@@ -34,7 +35,7 @@ async function loadChat(conversationId: string) {
       loadAgentViews(),
       services.chat.messages(conversationId),
       services.chat.slashCommands(),
-      services.providers.list(),
+      loadProviderViews().catch(() => []),
       services.code.repos(),
       services.chat.contextUsage(conversationId),
       loadConversationViews(),

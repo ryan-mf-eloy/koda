@@ -101,3 +101,37 @@ export { loadProfile, useProfile } from './profile';
  * is the per-target replacement.
  */
 export const services: KodaServices = mockServices;
+// Providers and models (L30 §5.3 row "providers", §5.9 row 18; L04).
+export {
+  allModels,
+  loadModelDefaults,
+  loadModelViews,
+  loadProviderViews,
+  toModelView,
+  toProviderView,
+  useCatalogue,
+  useModelDefaults,
+  useModelUsage,
+  useModelViews,
+  useProviderViews,
+  type ModelUsageView,
+} from './providers';
+export * as providerCommands from './provider-commands';
+export type { ConnectionTest, ProviderRole } from './provider-commands';
+export { submitProviderKey, type SecretFormId } from './secure-form';
+export { coreModelId, legacyModelId } from './legacy/fixture-ids';
+export { roundEffort } from './effort';
+// The brand table (zod-free, L04 §5.1): names, seeded order, subscription rules, local probes.
+export {
+  BRANDS,
+  LOCAL_DISCOVERY_TARGETS,
+  SEEDED_BRANDS,
+  supportsSubscription,
+} from '@koda/contracts/providers/brands';
+export {
+  addEndpoint,
+  connectLocal,
+  connectWithKey,
+  uniqueLabel,
+  type ConnectOutcome,
+} from './provider-connect';

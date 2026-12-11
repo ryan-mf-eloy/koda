@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { KeyValue, Meter } from '@/design-system/primitives';
 import { Mascot, mascotPalette } from '@/design-system/mascots';
-import { services, useResource } from '@/services';
+import { useModelViews } from '@/services';
 import { useLiveMood } from '@/shared/agents';
 import { formatBytes, formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
@@ -15,7 +15,7 @@ export function EditorPreviewPanel() {
   const draft = useDraft((state) => state.draft);
   const originalId = useDraft((state) => state.original.id);
   const mood = useLiveMood(originalId, draft.mood);
-  const models = useResource(() => services.providers.models(), []);
+  const models = useModelViews();
   const model = models.data?.find((item) => item.id === draft.modelId);
   const palette = mascotPalette(draft.mascot.hue);
   const { storage } = draft;

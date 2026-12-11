@@ -1,27 +1,34 @@
 import { ArrowLeft } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Spinner, toast } from '@/design-system/primitives';
+import { addEndpoint, connectLocal, connectWithKey, type ConnectOutcome } from '@/services';
+import { errorText, reportError } from '../lib/actions';
+import { isCustom, isLocalBrand } from '../lib/catalog';
+import { useProviderList } from '../lib/data';
+import { useKeyInput } from '../lib/key-input';
 import { isValidUrl } from '../lib/url';
-import { looksLikeKey } from '../lib/mask';
 import { useProviders } from '../store';
 import { AddProviderForm, type AddProviderDraft } from './AddProviderForm';
 import { ProviderPickerGrid, type ProviderChoice } from './ProviderPickerGrid';
 import { SuccessCheck } from './SuccessCheck';
 
 type Step = 'pick' | 'form' | 'testing' | 'done';
-const TEST_MS = 1000;
-const blank: AddProviderDraft = { name: '', baseUrl: '', key: '' };
+const blank: AddProviderDraft = { name: '', baseUrl: '' };
 
-/** Pick a provider → name/URL/key → test → done. */
+/**
+ * Pick a provider → name/URL/key → test → done. A brand connects its seeded row (R101); "Other"
+ * adds a custom or local connection. The key goes through the Secure Form and is tested before
+ * anything is stored (L04 §5.2, §5.5).
+ */
 export function AddProviderDialog() {
   const { t } = useTranslation('providers');
   const open = useProviders((state) => state.addOpen);
   const setOpen = useProviders((state) => state.setAddOpen);
-  const providers = useProviders((state) => state.providers);
-  const customIds = useProviders((state) => state.customIds);
-  const addProvider = useProviders((state) => state.addProvider);
+  const providers = useProviderList();
+  const select = useProviders((state) => state.select);
   const setTab = useProviders((state) => state.setTab);
+  const keyInput = useKeyInput();
 
   const [wasOpen, setWasOpen] = useState(false);
   const [step, setStep] = useState<Step>('pick');
@@ -38,43 +45,74 @@ export function AddProviderDialog() {
     }
   }
 
-  const finish = useEffectEvent(() => {
+  const run = async () => {
     if (!choice) return;
+    setStep('testing');
     const name = choice.kind === 'catalog' ? choice.provider.name : draft.name.trim();
-    addProvider({
-      kind: choice.kind,
-      providerId: choice.kind === 'catalog' ? choice.provider.id : undefined,
-      name,
-      baseUrl: draft.baseUrl.trim() || undefined,
-      key: draft.key.trim() || undefined,
-    });
-    setAddedName(name);
-    setStep('done');
-    toast({ tone: 'success', title: t('toast.connected', { name }) });
-  });
-
-  useEffect(() => {
-    if (step !== 'testing') return;
-    const timer = window.setTimeout(finish, TEST_MS);
-    return () => window.clearTimeout(timer);
-  }, [step]);
+    const baseUrl = draft.baseUrl.trim();
+    try {
+      let outcome: ConnectOutcome;
+      let id: string;
+      if (choice.kind === 'catalog') {
+        const { provider } = choice;
+        id = provider.id;
+        outcome = isLocalBrand(provider.brand)
+          ? await connectLocal({
+              connectionId: id,
+              brand: provider.brand,
+              label: t('connection.title'),
+              ...(baseUrl ? { baseUrl } : {}),
+            })
+          : await connectWithKey({
+              connectionId: id,
+              brand: provider.brand,
+              key: keyInput.read(),
+              label: t('connection.apiKey'),
+              ...(baseUrl ? { baseUrl } : {}),
+            });
+      } else {
+        const key = choice.kind === 'local' ? '' : keyInput.read();
+        const added = await addEndpoint({
+          kind: choice.kind === 'local' ? 'local' : 'custom',
+          name,
+          baseUrl,
+          label: key ? t('connection.apiKey') : t('connection.title'),
+          ...(key ? { key } : {}),
+        });
+        id = added.id;
+        outcome = added.outcome;
+      }
+      if (!outcome.ok) {
+        toast({ tone: 'danger', title: errorText(outcome.code, outcome.params) });
+        setStep('form');
+        return;
+      }
+      keyInput.clear();
+      select(id);
+      setAddedName(name);
+      setStep('done');
+      toast({ tone: 'success', title: t('toast.connected', { name }) });
+    } catch (caught) {
+      reportError(caught);
+      setStep('form');
+    }
+  };
 
   const pick = (next: ProviderChoice) => {
     setChoice(next);
     setDraft(
-      next.kind === 'local'
-        ? { name: 'LM Studio', baseUrl: 'http://localhost:1234/v1', key: '' }
-        : next.kind === 'compatible'
-          ? { name: '', baseUrl: '', key: '' }
-          : blank,
+      next.kind === 'local' ? { name: 'LM Studio', baseUrl: 'http://localhost:1234/v1' } : blank,
     );
+    keyInput.clear();
     setStep('form');
   };
 
   const valid =
     choice?.kind === 'catalog'
-      ? looksLikeKey(draft.key)
-      : draft.name.trim().length > 0 && isValidUrl(draft.baseUrl);
+      ? isLocalBrand(choice.provider.brand) || keyInput.valid
+      : draft.name.trim().length > 0 &&
+        isValidUrl(draft.baseUrl) &&
+        (choice?.kind === 'local' || !keyInput.filled || keyInput.valid);
 
   const title =
     step === 'pick'
@@ -120,7 +158,7 @@ export function AddProviderDialog() {
           variant="primary"
           loading={step === 'testing'}
           disabled={!valid || step === 'testing'}
-          onClick={() => setStep('testing')}
+          onClick={() => void run()}
         >
           {t('add.testAndAdd')}
         </Button>
@@ -139,7 +177,7 @@ export function AddProviderDialog() {
     >
       {step === 'pick' ? (
         <ProviderPickerGrid
-          providers={providers.filter((provider) => !customIds.includes(provider.id))}
+          providers={providers.filter((provider) => !isCustom(provider))}
           onPick={pick}
         />
       ) : null}
@@ -149,7 +187,11 @@ export function AddProviderDialog() {
             choice={choice}
             draft={draft}
             onChange={setDraft}
-            onSubmit={() => valid && setStep('testing')}
+            attachKey={keyInput.attach}
+            onKeyChange={keyInput.onChange}
+            onSubmit={() => {
+              if (valid && step === 'form') void run();
+            }}
           />
           {step === 'testing' ? (
             <p className="flex items-center gap-2 text-sm text-fg-muted" aria-live="polite">

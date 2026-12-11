@@ -39,7 +39,9 @@ export function ProviderRow({ provider }: ProviderRowProps) {
           )}
         >
           {line.key === 'notConnected'
-            ? t(`providerDescriptions.${provider.id}`, { defaultValue: provider.description })
+            ? t(`providerDescriptions.${provider.brand}`, {
+                defaultValue: provider.brand === 'custom' ? provider.description : '',
+              })
             : t(`line.${line.key}`, line.values)}
         </span>
       </div>

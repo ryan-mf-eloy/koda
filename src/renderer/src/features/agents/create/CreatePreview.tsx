@@ -2,7 +2,7 @@ import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import type { MascotMood, MascotReaction } from '@/design-system/mascots';
 import { fade, Presence, useVariants } from '@/design-system/motion';
-import { services, useResource } from '@/services';
+import { useModelViews } from '@/services';
 import { AgentEffortPill } from '../common/AgentEffortPill';
 import { AgentModelIcon } from '../common/AgentModelIcon';
 import type { CreationForm } from '../lib/creation';
@@ -27,7 +27,7 @@ export interface CreatePreviewProps {
 export function CreatePreview({ form, reaction }: CreatePreviewProps) {
   const { t } = useTranslation('agents');
   const swap = useVariants(fade);
-  const models = useResource(() => services.providers.models(), []);
+  const models = useModelViews();
   const model = models.data?.find((item) => item.id === form.modelId);
   const library = librarySkills(useSkillLibrary().skills);
   const skills =

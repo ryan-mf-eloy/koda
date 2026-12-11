@@ -88,3 +88,51 @@ describe('EffortPill', () => {
     expect(screen.getByText('Max')).toHaveAttribute('data-effort', 'max');
   });
 });
+
+describe('EffortSlider levels (L04 §5.6)', () => {
+  it('shows exactly the levels given and glows on the last one', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <EffortSlider
+        aria-label="Effort"
+        labels={labels}
+        levels={['low', 'high']}
+        value="low"
+        onValueChange={onChange}
+      />,
+    );
+    const slider = screen.getByRole('slider', { name: 'Effort' });
+    expect(slider).toHaveAttribute('aria-valuemax', '1');
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(onChange).toHaveBeenCalledWith('high');
+    expect(container.querySelectorAll('.effort-mark')).toHaveLength(2);
+  });
+
+  it('renders nothing for a model without reasoning control', () => {
+    const { container } = render(
+      <EffortSlider
+        aria-label="Effort"
+        labels={labels}
+        levels={[]}
+        value="medium"
+        onValueChange={vi.fn()}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('the top level of any ladder uses the max look', () => {
+    render(
+      <EffortSlider
+        aria-label="Effort"
+        labels={labels}
+        levels={['none', 'low', 'medium', 'high', 'xhigh', 'max']}
+        value="xhigh"
+        onValueChange={vi.fn()}
+      />,
+    );
+    const root = screen.getByRole('slider').closest('.effort-slider');
+    expect(root).toHaveAttribute('data-level', 'high');
+    expect(root).toHaveAttribute('data-effort', 'xhigh');
+  });
+});

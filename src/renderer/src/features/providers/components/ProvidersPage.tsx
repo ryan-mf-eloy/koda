@@ -1,8 +1,9 @@
 import { Cpu, Plus } from 'lucide-react';
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Page, PageHeader, Tabs } from '@/design-system/primitives';
+import { Button, EmptyState, Page, PageHeader, Tabs } from '@/design-system/primitives';
+import { errorCode } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
+import { useProvidersData } from '../lib/data';
 import { allModels, useProviders, type ProvidersTab as Tab } from '../store';
 import { AddProviderDialog } from './AddProviderDialog';
 import { DefaultsTab } from './DefaultsTab';
@@ -17,18 +18,13 @@ export function ProvidersPage() {
   const { t } = useTranslation('providers');
   usePageTab({ title: t('title'), icon: <Cpu strokeWidth={1.75} /> });
 
-  const status = useProviders((state) => state.status);
-  const load = useProviders((state) => state.load);
+  const { status, providers, error } = useProvidersData();
+  const code = errorCode(error);
   const tab = useProviders((state) => state.tab);
   const setTab = useProviders((state) => state.setTab);
   const setAddOpen = useProviders((state) => state.setAddOpen);
-  const providers = useProviders((state) => state.providers);
   const ready = status === 'ready';
   const modelCount = allModels(providers).length;
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   return (
     <Page>
@@ -64,7 +60,15 @@ export function ProvidersPage() {
           />
         }
       />
-      {!ready ? (
+      {status === 'error' ? (
+        // Not served by this Core (L30 §5.3): the shared "Coming soon" state, never fixtures.
+        <EmptyState
+          size="sm"
+          title={
+            code && code !== 'rpc.not_found' ? t(code, { ns: 'errors' }) : t('common:coming_soon')
+          }
+        />
+      ) : !ready ? (
         <ProvidersSkeleton />
       ) : tab === 'providers' ? (
         <ProvidersTab />

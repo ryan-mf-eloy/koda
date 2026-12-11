@@ -18,16 +18,19 @@
     "keyHint": "Fica guardada no chaveiro do sistema. Nunca sai deste computador.",
     "keyPlaceholder": "sk-…",
     "test": "Testar",
-    "ok": "Conectado à {{name}}. Os modelos estão prontos.",
     "invalid": "Essa chave não parece certa. Confira e tente de novo.",
     "local": "O Koda vai procurar o Ollama rodando neste computador em localhost:11434.",
     "detect": "Detectar Ollama",
-    "detected": "Ollama encontrado com 3 modelos locais.",
     "later": "Faço isso depois",
     "error": "Não foi possível acessar {{name}}. Verifique sua conexão e tente de novo.",
     "retry": "Tentar de novo",
     "cli_in_labs": "Usa uma assinatura via CLI? Ative em Configurações → Labs.",
-    "ollama_not_running": "O Ollama não está em execução."
+    "ollama_not_running": "O Ollama não está em execução.",
+    "detected_one": "Ollama encontrado com {{count}} modelo local.",
+    "detected_other": "Ollama encontrado com {{count}} modelos locais.",
+    "connected_models_one": "Conectado · {{count}} modelo",
+    "connected_models_other": "Conectado · {{count}} modelos",
+    "baseUrl": "URL base"
   },
   "vault": {
     "title": "Escolha uma frase secreta",

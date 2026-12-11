@@ -157,7 +157,9 @@
     "effort": "Reasoning effort by default",
     "effortHint": "Higher effort thinks longer and costs more.",
     "behaviour": "When something goes wrong",
-    "fallbackModel": "Fallback model"
+    "fallbackModel": "Fallback model",
+    "allowCrossing": "Fall back to another provider",
+    "allowCrossingHint": "When a limit is reached, the conversation is sent to the fallback model's provider."
   },
   "add": {
     "title": "Add provider",
@@ -238,5 +240,10 @@
   "subscription_not_allowed": "{{brand}}'s terms don't allow apps like Koda to use your subscription. Use an API key instead.",
   "import": {
     "credential_reset": "Provider key cleared; enter it again to use this credential."
+  },
+  "credentials": {
+    "title": "Credentials",
+    "default": "Default credential",
+    "rotate": "Use {{label}} when at limit"
   }
 }

@@ -157,7 +157,9 @@
     "effort": "Esforço de raciocínio padrão",
     "effortHint": "Mais esforço pensa por mais tempo e custa mais.",
     "behaviour": "Quando algo dá errado",
-    "fallbackModel": "Modelo reserva"
+    "fallbackModel": "Modelo reserva",
+    "allowCrossing": "Usar outro provedor como reserva",
+    "allowCrossingHint": "Ao atingir um limite, a conversa é enviada ao provedor do modelo de reserva."
   },
   "add": {
     "title": "Adicionar provedor",
@@ -238,5 +240,10 @@
   "subscription_not_allowed": "Os termos de {{brand}} não permitem que apps como o Koda usem sua assinatura. Use uma chave de API.",
   "import": {
     "credential_reset": "Chave do provedor apagada; insira-a novamente para usar esta credencial."
+  },
+  "credentials": {
+    "title": "Credenciais",
+    "default": "Credencial padrão",
+    "rotate": "Usar {{label}} ao atingir o limite"
   }
 }

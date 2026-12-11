@@ -3,6 +3,8 @@ import type { Model, Provider } from '@/domain';
 import { ModelIcon } from '@/design-system/brands';
 import { Switch } from '@/design-system/primitives';
 import { formatContext } from '../lib/models';
+import { setModelEnabled } from '../lib/actions';
+import { useDefaults } from '../lib/data';
 import { useProviders, type DefaultRole } from '../store';
 import { CapabilityGlyphs } from './CapabilityGlyphs';
 import { Price } from './Price';
@@ -17,9 +19,8 @@ const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 /** Model logo, name, "context · price" meta, capability hints and a switch to turn it on. */
 export function ModelRow({ model, provider }: ModelRowProps) {
   const { t, i18n } = useTranslation('providers');
-  const toggleModel = useProviders((state) => state.toggleModel);
   const openModel = useProviders((state) => state.openModel);
-  const defaults = useProviders((state) => state.defaults);
+  const defaults = useDefaults();
   const usable = provider.status === 'connected';
   const defaultFor = roles.filter((role) => defaults[role] === model.id);
 
@@ -60,7 +61,7 @@ export function ModelRow({ model, provider }: ModelRowProps) {
         className="relative z-10 ml-2"
         checked={model.enabled}
         disabled={!usable}
-        onCheckedChange={() => toggleModel(model.id)}
+        onCheckedChange={(enabled) => void setModelEnabled(model.id, enabled)}
         aria-label={t('models.toggle', { name: model.name })}
       />
     </li>

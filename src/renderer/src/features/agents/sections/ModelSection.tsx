@@ -8,7 +8,8 @@ import {
   Slider,
   Switch,
 } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { resolveModelEffort } from '@/features/providers';
+import { useProviderViews } from '@/services';
 import { formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
 import { EffortControl } from '../common/EffortControl';
@@ -23,7 +24,7 @@ export function ModelSection() {
   const set = useDraft((state) => state.set);
   const update = useDraft((state) => state.update);
   const labels = useModelSelectLabels();
-  const providers = useResource(() => services.providers.list(), []);
+  const providers = useProviderViews();
   const connected = (providers.data ?? []).filter((provider) => provider.status === 'connected');
   const model = connected
     .flatMap((provider) => provider.models)
@@ -41,13 +42,26 @@ export function ModelSection() {
       <Field label={t('model.model')}>
         <ModelPicker
           value={{ providerId: draft.providerId, modelId: draft.modelId }}
-          onChange={(choice) => update((current) => ({ ...current, ...choice }))}
+          onChange={(choice) => {
+            update((current) => ({ ...current, ...choice }));
+            // L04 §5.6: the saved level is rounded to the new model's ladder, with a toast.
+            const name = connected
+              .flatMap((provider) => provider.models)
+              .find((item) => item.id === choice.modelId)?.name;
+            void resolveModelEffort(choice.modelId, draft.effort, name).then((effort) => {
+              if (effort !== draft.effort) set('effort', effort);
+            });
+          }}
         />
       </Field>
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t('model.effort')}</h3>
-        <EffortControl value={draft.effort} onChange={(effort) => set('effort', effort)} />
+        <EffortControl
+          value={draft.effort}
+          modelId={draft.modelId}
+          onChange={(effort) => set('effort', effort)}
+        />
       </div>
 
       <div className="divide-y divide-line rounded-lg border border-line bg-surface">

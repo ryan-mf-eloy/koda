@@ -11,6 +11,8 @@ import { savedTemplates } from '../../mocks/templates';
 import { currentUser } from '../../mocks/user';
 import { conversations as legacyConversations } from '../../mocks/workspace';
 import { fixtureId } from './kernel';
+import { buildProvidersSeed, localServersOf, seededModelId } from './providers-seed';
+import type { MockLocalServer, MockProvidersSeed } from './providers-state';
 import { MOCK_SETTINGS_ENV } from './settings-defaults';
 
 /** What a mock Core starts with (`?seed=`). */
@@ -21,6 +23,8 @@ export interface MockSeed {
   templates: AgentTemplate[];
   conversations: Conversation[];
   profile: User;
+  providers: MockProvidersSeed;
+  localServers: MockLocalServer[];
 }
 
 export const MOCK_PROFILE_ID = 'usr_local';
@@ -99,7 +103,9 @@ function fromLegacyAgent(agent: LegacyAgent): Agent {
     mood: agent.mood,
     // Fixture providers are served under contract ids too (`fixtureId('prv', 'anthropic')`).
     providerId: agent.providerId ? fixtureId('prv', agent.providerId) : null,
-    modelId: agent.modelId || null,
+    // Model ids are `<prv_id>:<slug>` (L04 §2.3), as the providers fixtures serve them.
+    modelId:
+      agent.providerId && agent.modelId ? seededModelId(agent.providerId, agent.modelId) : null,
     effort: agent.effort,
     memoryEnabled: agent.memoryEnabled,
     instructions: clip(agent.instructions, 50_000),
@@ -133,7 +139,10 @@ function fromLegacyTemplate(template: LegacyTemplate): AgentTemplate {
     skillSnapshots: [],
     savedAt: template.savedAt,
     providerId: template.providerId ? fixtureId('prv', template.providerId) : null,
-    modelId: template.modelId ?? null,
+    modelId:
+      template.providerId && template.modelId
+        ? seededModelId(template.providerId, template.modelId)
+        : null,
     effort: template.effort ?? null,
     instructions: template.instructions ?? null,
     tools: template.tools ?? null,
@@ -206,11 +215,16 @@ export function buildSeed(name: MockSeedName): MockSeed {
     email: currentUser.email,
     initials: currentUser.initials,
   };
-  if (name === 'empty') return { agents: [], templates: [], conversations: [], profile };
+  const providers = buildProvidersSeed(name);
+  const localServers = localServersOf(name);
+  if (name === 'empty')
+    return { agents: [], templates: [], conversations: [], profile, providers, localServers };
   return {
     agents: legacyAgents.map(fromLegacyAgent),
     templates: savedTemplates.map(fromLegacyTemplate),
     conversations: legacyConversations.map(fromLegacyConversation),
     profile,
+    providers,
+    localServers,
   };
 }

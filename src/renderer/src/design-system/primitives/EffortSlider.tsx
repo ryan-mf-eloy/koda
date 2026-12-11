@@ -9,12 +9,17 @@ import {
 import type { ReasoningEffort } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
-import { effortLevels, effortStepFromRatio, nextEffortStep } from './effort-levels';
+import { effortLevels, effortStepFromRatio, effortTone, nextEffortStep } from './effort-levels';
 import './EffortSlider.css';
 
 export interface EffortSliderProps {
   value: ReasoningEffort;
   onValueChange: (effort: ReasoningEffort) => void;
+  /**
+   * The model's levels, ascending (L04 §5.6 `Model.efforts`); default Low · Medium · High · Max.
+   * Empty: the model has no reasoning control and nothing renders.
+   */
+  levels?: readonly ReasoningEffort[];
   /** Translated level names, also spoken as the slider's value. */
   labels: Record<ReasoningEffort, string>;
   'aria-label': string;
@@ -28,13 +33,12 @@ export interface EffortSliderProps {
   className?: string;
 }
 
-const last = effortLevels.length - 1;
-
 /**
- * The Low → Max effort control: a thick rounded track filled with a dither that gets denser
- * and more saturated with the level. At Max the pattern flows and the thumb glows.
+ * The effort control: a thick rounded track filled with a dither that gets denser and more
+ * saturated with the level. At the model's top level the pattern flows and the thumb glows.
  */
 export function EffortSlider({
+  levels = effortLevels,
   value,
   onValueChange,
   labels,
@@ -48,12 +52,14 @@ export function EffortSlider({
   const reduced = useReducedMotion();
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
-  const index = Math.max(0, effortLevels.indexOf(value));
-  const isMax = index === last;
+  const count = levels.length;
+  const last = Math.max(1, count - 1);
+  const index = Math.max(0, levels.indexOf(value));
+  const isMax = count > 1 && index === count - 1;
   const burst = useMaxBurst(isMax && !reduced);
 
   const commit = (next: number) => {
-    const effort = effortLevels[next];
+    const effort = levels[next];
     if (effort && effort !== value) onValueChange(effort);
   };
 
@@ -63,7 +69,7 @@ export function EffortSlider({
     const rect = track.getBoundingClientRect();
     const edge = rect.height / 2;
     const ratio = (clientX - rect.left - edge) / Math.max(1, rect.width - edge * 2);
-    commit(effortStepFromRatio(ratio));
+    commit(effortStepFromRatio(ratio, count));
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -77,18 +83,21 @@ export function EffortSlider({
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
-    const next = nextEffortStep(index, event.key);
+    const next = nextEffortStep(index, event.key, count);
     if (next === null) return;
     event.preventDefault();
     commit(next);
   };
 
   const showCaptions = Boolean(startLabel || endLabel);
+  // No reasoning control (L04 §5.6): the caller shows "No reasoning control" instead.
+  if (count === 0) return null;
 
   return (
     <div
       data-size={size}
-      data-level={effortLevels[index]}
+      data-level={effortTone(index, count)}
+      data-effort={levels[index]}
       data-disabled={disabled || undefined}
       data-reduced={reduced || undefined}
       className={cn(
@@ -125,7 +134,7 @@ export function EffortSlider({
           {isMax && !reduced ? <span className="effort-flow absolute inset-0" /> : null}
           {burst ? <span key={burst} className="effort-burst absolute inset-0" /> : null}
         </div>
-        {effortLevels.map((level, step) => (
+        {levels.map((level, step) => (
           <span
             key={level}
             aria-hidden
@@ -139,9 +148,9 @@ export function EffortSlider({
           tabIndex={disabled ? -1 : 0}
           aria-label={ariaLabel}
           aria-valuemin={0}
-          aria-valuemax={last}
+          aria-valuemax={count - 1}
           aria-valuenow={index}
-          aria-valuetext={labels[effortLevels[index] ?? 'low']}
+          aria-valuetext={labels[levels[index] ?? 'low']}
           aria-orientation="horizontal"
           aria-disabled={disabled || undefined}
           onKeyDown={onKeyDown}
@@ -150,7 +159,7 @@ export function EffortSlider({
         />
       </div>
       <div className="effort-marks relative" aria-hidden>
-        {effortLevels.map((level, step) => (
+        {levels.map((level, step) => (
           <span
             key={level}
             data-current={step === index || undefined}

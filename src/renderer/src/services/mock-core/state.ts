@@ -7,6 +7,7 @@ import type {
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { User } from '@koda/contracts/entities/profile';
 import { fail, type MockKernel } from './kernel';
+import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
 
@@ -36,6 +37,8 @@ export class MockState {
   draft: AgentDraft | null = null;
   /** Instruction versions per agent, newest first (L10 §2). */
   readonly versions = new Map<string, InstructionVersion[]>();
+  /** Connections, credentials, models and defaults (L04, M2). */
+  readonly providers: MockProviders;
 
   constructor(
     readonly kernel: MockKernel,
@@ -46,6 +49,8 @@ export class MockState {
     for (const conversation of seed.conversations)
       this.conversations.set(conversation.id, conversation);
     this.profile = seed.profile;
+    this.providers = new MockProviders(kernel, seed.providers);
+    this.providers.localServers = seed.localServers;
     // A seeded workspace has been through onboarding; an empty one is a first run.
     this.onboarding = {
       completedAt: seed.agents.length > 0 ? new Date(kernel.startedAt).toISOString() : null,

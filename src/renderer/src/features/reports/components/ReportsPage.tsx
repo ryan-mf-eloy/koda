@@ -2,7 +2,7 @@ import { ChartColumn } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Page, PageBody, PageHeader, TabPanel, TabPanels, Tabs } from '@/design-system/primitives';
-import { services, useAgentViews, useResource } from '@/services';
+import { services, useAgentViews, useModelViews, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { applyFilters, isEmptyReport } from '../lib/report-utils';
 import { useReportsStore } from '../lib/reports-store';
@@ -31,7 +31,7 @@ export function ReportsPage() {
 
   const report = useResource(() => delayed(services.reports.usage(range), 320), [range]);
   const agents = useAgentViews();
-  const models = useResource(() => services.providers.models(), []);
+  const models = useModelViews();
 
   const data = useMemo(
     () => (report.data ? applyFilters(report.data, filters) : undefined),
