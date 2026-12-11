@@ -1,0 +1,84 @@
+import * as z from 'zod';
+import { idSchema } from '../schemas/ids';
+import { TextSchema } from '../text';
+import { InAppRouteSchema } from './search';
+
+/**
+ * The inbox (L25 §2.2, §3.1, §9). M1 ships the shell: the `inbox_items` table and its procedures
+ * with no producers (items arrive from events at M7). `decision` (approval options, L09) and
+ * `actions` (§5.2.1) are added with their producers at M7; the M1 shape carries the columns the
+ * table stores.
+ */
+
+/** `inbox_items.kind` (L25 §2.2); `notice` is new in L25 (§9). */
+export const INBOX_KINDS = [
+  'decision',
+  'mention',
+  'finished',
+  'failed',
+  'automation',
+  'review',
+  'notice',
+] as const;
+export const InboxKindSchema = z.enum(INBOX_KINDS);
+
+/** `inbox_items.variant`: selects the item's actions (L25 §5.2.1, §11). */
+export const INBOX_VARIANTS = [
+  'approval-expired',
+  'budget',
+  'run-failed',
+  'interrupted',
+  'held',
+  'external-runtime',
+  'task-push',
+  'deferred-write',
+  'deferred-worker',
+] as const;
+export const InboxVariantSchema = z.enum(INBOX_VARIANTS);
+
+/** `inbox.list` and `inbox.markAllRead` filters (L25 §3.1, §5.4). */
+export const InboxFilterSchema = z.enum(['all', 'needs-you', 'mentions', 'finished', 'failed']);
+
+/** `inbox_items.detail` limit (L25 §2.2). */
+export const INBOX_DETAIL_MAX = 4_000;
+/** `inbox_items.source`: `#launch`, `acme/web #412`, `KODA-41`, an automation name. */
+export const INBOX_SOURCE_MAX = 300;
+
+/**
+ * `InboxItem` (L25 §9). `title` comes from `title_key`/`title_params`; `body` is `body_key` with
+ * its params, or `body_text` (model output, ≤ 280 chars) as `{ raw }`, or null when neither is set.
+ * `read` is `read_at` set; `snoozedUntil` is present only while the item is snoozed.
+ */
+export const InboxItemSchema = z.object({
+  id: idSchema('inb'),
+  kind: InboxKindSchema,
+  variant: InboxVariantSchema.optional(),
+  title: TextSchema,
+  body: TextSchema.nullable(),
+  /** Decision details, a summary or an error log, already redacted (L25 §7). */
+  detail: z.string().max(INBOX_DETAIL_MAX).optional(),
+  agentId: idSchema('agt').optional(),
+  href: InAppRouteSchema,
+  source: z.string().max(INBOX_SOURCE_MAX).optional(),
+  /** Occurrences coalesced into this item (§5.5). */
+  count: z.number().int().min(1),
+  /** Latest occurrence. */
+  at: z.iso.datetime(),
+  read: z.boolean(),
+  snoozedUntil: z.iso.datetime().optional(),
+});
+
+/** `inbox.counts` (L25 §3.1, §5.7): unread, unsnoozed items per filter. */
+export const InboxCountsSchema = z.object({
+  all: z.number().int().min(0),
+  needsYou: z.number().int().min(0),
+  mentions: z.number().int().min(0),
+  finished: z.number().int().min(0),
+  failed: z.number().int().min(0),
+});
+
+export type InboxKind = z.infer<typeof InboxKindSchema>;
+export type InboxVariant = z.infer<typeof InboxVariantSchema>;
+export type InboxFilter = z.infer<typeof InboxFilterSchema>;
+export type InboxItem = z.infer<typeof InboxItemSchema>;
+export type InboxCounts = z.infer<typeof InboxCountsSchema>;
