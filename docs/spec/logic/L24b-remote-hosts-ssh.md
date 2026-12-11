@@ -41,7 +41,10 @@ every state machine of a host run. Other documents adopt it and link here instea
 | Namespace check on mirrored ids                         | §5.27        |
 | Reconnect sequence                                      | §5.28        |
 | Host platforms and capability detection                 | §5.29        |
-| Windows hosts (PowerShell driver, Job Objects)          | §5.30        |
+| Windows hosts (two tiers: `koda-winsup` or PowerShell, R75) | §5.30     |
+| Host paths and who writes each file (R73)               | §2.6         |
+| Install reconciliation, leases and occurrence keys (R78) | §4.8, §5.33.4 |
+| Link authentication (mutual challenge)                  | §5.14        |
 | Agent CLIs on hosts (R59)                               | §5.31        |
 | Delegation and channels from host runs (R61)            | §5.32        |
 | "Run on its own": autonomous hosts (R62)                | §5.33        |
@@ -94,21 +97,23 @@ picker in new conversation / task / worktree dialogs, the mirror banner on host 
 | `link_block`                | TEXT    | yes  | NULL          | `auth_failed` \| `key_mismatch` \| `needs_user`; persisted so a restart does not retry (§4.1) |
 | `core_state`                | TEXT    | no   | `'none'`      | §4.3 (phase 2)                                                                                |
 | `core_version`              | TEXT    | yes  | NULL          | installed `koda-core` version for this namespace (phase 2)                                    |
-| `core_link_token_secret`    | TEXT    | yes  | NULL          | FK `secrets.id`; token the desktop presents to the host Core (phase 2)                        |
+| `core_link_token_secret`    | TEXT    | yes  | NULL          | FK `secrets.id`; link secret both sides prove knowledge of in the §5.14 challenge; never sent (phase 2) |
 | `agent_forwarding`          | INTEGER | no   | 0             | bool; the forwarded agent reaches only Koda's own git calls on the host (§5.2)                |
 | `keep_connected`            | INTEGER | no   | 0             | bool; when 0 the link closes 10 min after its last use                                        |
 | `capabilities`              | TEXT    | yes  | NULL          | JSON, §5.8                                                                                    |
 | `probed_at`                 | INTEGER | yes  | NULL          |                                                                                               |
 | `last_seen_at`              | INTEGER | yes  | NULL          | last time the link was `online`; shown as "last seen" (no idle probing)                       |
 | `last_error`                | TEXT    | yes  | NULL          | error code of the last failure                                                                |
-| `cleanup_pending`           | INTEGER | no   | 0             | 1 = host-side state could not be removed yet (§5.23)                                          |
+| `cleanup_pending`           | INTEGER | no   | 0             | 1 = host-side state could not be removed yet (§5.23); while 1 the connection secrets and link token are kept |
+| `abandoned_at`              | INTEGER | yes  | NULL          | set by `hosts.abandon` (§5.23): the user gave up on the host-side cleanup; secrets then deleted |
 | `platform`                  | TEXT    | yes  | NULL          | `posix` \| `windows`; set by detection (§5.29); NULL until the first probe                    |
 | `autonomy`                  | TEXT    | no   | `'off'`       | `off` \| `on` — "Run on its own" (§5.33, R62); `on` only in `remote-core` mode                |
 | `autonomy_ack_version`      | INTEGER | yes  | NULL          | version of the risk statement the user acknowledged (§5.33); a newer statement asks again     |
 | `autonomy_acked_at`         | INTEGER | yes  | NULL          |                                                                                               |
 | `boot_service`              | TEXT    | no   | `'none'`      | `none` \| `requested` \| `installed` \| `failed` (§5.33.5)                                    |
 | `autonomy_webhook_base`     | TEXT    | yes  | NULL          | public `https://` base URL the user points at the host's webhook listener (§5.33.6)           |
-| `autonomy_max_offline_days` | INTEGER | yes  | 14            | 1–365, NULL = no limit; the host stops firing after this long without a desktop (§5.33.8)     |
+| `autonomy_max_offline_days` | INTEGER | yes  | 30            | the install lease (R78): 1–365, NULL = "until I change it"; an install whose lease ran out stops firing on the host (§5.33.8) |
+| `autonomy_orphan_days`      | INTEGER | yes  | 30            | 1–3650, NULL = never (only after the `hosts.autonomy.orphan_risk` statement); with no desktop for this long the host deletes its vault and key file (§5.33.8) |
 | `managed_runtimes`          | TEXT    | no   | `'{}'`        | JSON `{ node?: {version, consentedAt}, uv?: {…} }` consented for this host (§5.34)            |
 | `archived_at`               | INTEGER | yes  | NULL          |                                                                                               |
 | `created_at`, `updated_at`  | INTEGER | no   | —             |                                                                                               |
@@ -144,30 +149,35 @@ Unique: `(host_id, remote_host, remote_port) WHERE state='open'`.
 | `pending_closes`     | TEXT    | no   | `'[]'`  | JSON host session ids whose `hostlink.sessions.close` is still owed (§5.23)                     |
 | `pending_deletes`    | TEXT    | no   | `'[]'`  | JSON `{ hostSessionId, messageId, controlId }[]` owed `hostlink.messages.delete` calls (§5.24)  |
 | `automation_cursor`  | TEXT    | yes  | NULL    | opaque cursor into the host's `automation_runs` (§5.33.9)                                       |
+| `runs_cursor`        | TEXT    | yes  | NULL    | opaque cursor into the host's run headers (`hostlink.runs.after`, §5.28 step 4)                  |
+| `reconciled_at`      | INTEGER | yes  | NULL    | last successful `hostlink.automations.reconcile` (§5.33.4); the lease of every install renews from it |
 | `autonomy_sent`      | TEXT    | yes  | NULL    | JSON of the last `hostlink.autonomy.set` the host acknowledged; NULL = never sent (§5.33)       |
 
 ### 2.4 `host_runs` (phase 2) — dispatch record and outbox
 
-Desktop-side record of each run the desktop dispatches to a host Core: every **root** run, created
+Desktop-side record of every run of a host Core this desktop knows: every **root** run, created
 in the same transaction as the local `runs` row (§5.25); every **worker** run of another agent a
-host run delegates to on the host (§5.32), created when the desktop builds its bundle; and every
-**autonomous** run an installed automation started on the host (§5.33), created when the desktop
-first mirrors it. Sub-agent runs of the same agent the host starts inside a run have no row here;
-they are authorised through their root (§5.19).
+host run delegates to on the host (§5.32), created when the desktop builds its bundle, or at run
+sync for a worker the host decided while offline; every **autonomous** run an installed automation
+started on the host (§5.33); and every **sub**-agent run of the same agent the host starts inside a
+run. Autonomous, sub and offline-decided worker rows are created by the run sync of reconnect step 4
+(§5.28) from `hostlink.runs.after`, in `accepted` or, for a run that already ended, `ended` (R77),
+before any event, ledger row or deferred home call of that run is processed. The `home.*` check
+(§5.19) reads only these rows.
 
 | Column                  | Type    | Null | Default    | Notes                                                                                                                                                                                                 |
 | ----------------------- | ------- | ---- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `run_id`                | TEXT    | no   | —          | PK, FK `runs.id`; generated on the desktop; the host uses the same run id                                                                                                                             |
 | `host_id`               | TEXT    | no   | —          | FK `hosts.id`; index `(host_id, state)`                                                                                                                                                               |
 | `session_id`            | TEXT    | no   | —          | FK `sessions.id`: the mirror session the run belongs to                                                                                                                                               |
-| `kind`                  | TEXT    | no   | `'root'`   | `root` \| `worker` (§5.32) \| `autonomous` (§5.33); `worker` and `autonomous` rows never pass through `outbox`                                                                                        |
-| `root_run_id`           | TEXT    | no   | —          | the run whose `home_grants` authorise it: itself for `root` and `autonomous`, the caller's root for `worker`                                                                                          |
+| `kind`                  | TEXT    | no   | `'root'`   | `root` \| `worker` (§5.32) \| `autonomous` (§5.33) \| `sub` (sub-agent of the same agent); only `root` and desktop-built `worker` rows pass through `outbox`                                          |
+| `root_run_id`           | TEXT    | no   | —          | the run whose `home_grants` authorise it: itself for `root` and `autonomous`, the caller's root for `worker` and `sub`                                                                                |
 | `caller_call_id`        | TEXT    | yes  | NULL       | `worker` only: the `home.workers.start` `callId` that created it (idempotency, §5.32)                                                                                                                 |
 | `state`                 | TEXT    | no   | `'outbox'` | §4.6                                                                                                                                                                                                  |
 | `input_json`            | TEXT    | yes  | NULL       | the outbox: `{ text, attachmentBlobIds, replyToId? }` of the user's message; cleared when the host's `message.created` for it is mirrored (§5.25)                                                     |
 | `bundle_sha256`         | TEXT    | yes  | NULL       | of the run bundle (§5.15); set when the bundle is built                                                                                                                                               |
 | `model_ids`             | TEXT    | no   | `'[]'`     | JSON array of the model ids of the bundle's `models` chain (for `autonomous` rows, the installed template's at that `rev`); L21 §5.12 rule 2a checks each mirrored ledger row's `model_id` against it |
-| `home_grants`           | TEXT    | no   | `'{}'`     | JSON copy of the bundle's `home` targets and granted home tools; the only input of the `home.*` check (§5.19)                                                                                         |
+| `home_grants`           | TEXT    | no   | `'{}'`     | JSON copy of the bundle's `home` targets and granted home tools (for `autonomous` rows, the installed template's at that `rev`; `sub` rows use their root's); the only input of the `home.*` check (§5.19) |
 | `run_cap_micro_usd`     | INTEGER | no   | —          | run budget cap sent with the bundle (§5.17)                                                                                                                                                           |
 | `period_cap_micro_usd`  | INTEGER | yes  | NULL       | smallest remaining agent-day / workspace-month amount sent with the bundle; NULL = none applies (§5.17)                                                                                               |
 | `cap_basis`             | TEXT    | no   | —          | `billed` \| `equivalent` (L09 §5.13)                                                                                                                                                                  |
@@ -200,33 +210,53 @@ Index `(host_id, state)`, `(session_id)`. Rows are kept 30 days after `ended_at`
 ### 2.6 Files on the host
 
 Everything Koda writes on a host lives under `~/.koda/` and, except for the shared core binaries,
-under this desktop's namespace, so two desktops using one host never share state (§5.22).
+helpers and runtimes, under this desktop's namespace, so two desktops using one host never share
+state (§5.22). This section is the single owner of host paths and of who writes each file (R73);
+L05, L15, L20 and L23 link here.
 
 ```
 ~/.koda/                       0700 (Windows: %USERPROFILE%\.koda\, ACL = the SSH user + SYSTEM, §5.30)
   core/<version>/              phase 2: immutable unpacked bundle, shared by namespaces
   bin/<sha256>/                helpers pinned by SHA-256 in the desktop's build manifest (L29 §5.2):
-                               koda-hook (CLI mediation, §5.31), the git credential helper (L20 §5.6),
-                               koda-winsup.exe (Windows supervisor, §5.30), koda-netbridge
-                               (Linux sandbox egress, §5.7), koda-desk (host computer use,
-                               L23 §5.11); shared, read-only
+                               koda-hook (CLI mediation and stream supervisor, §5.6, §5.31), the git
+                               credential helper (L20 §5.6), koda-winsup.exe (Windows tier 1, §5.30),
+                               koda-netbridge (Linux sandbox egress, §5.7); shared, read-only
+  desk/Koda Desk.app/          macOS hosts only, L23 §5.11: the koda-desk computer-use helper; fixed
+                               path that does not change with the core version
   runtime/<kind>-<version>/    managed Node / uv (§5.34, R66); shared, read-only, checksum-verified
   n/<namespace>/               0700, one per (desktop, host) pair
     run/                       0700: <prc_id>.pid .status .out .err .in ; <id>.cred.d/ (L20 §5.6) ;
                                core.sock (0600) or core.port (Windows fallback, §5.30) ;
-                               rts/<prc_id>/ per CLI process, named by its L06 `processes` id (bridge token file, CLI config files, §5.31)
-    cli/<crd_id>/       isolated CLI config dirs for host sign-ins (§5.31, L05 §5.5)
+                               egress-<prc_id>.sock (§5.7) ;
+                               rts/<prc_id>/ (0700) per CLI process, named by its L06 `processes` id
+    cli/<crd_id>/              isolated CLI config dirs for host sign-ins (§5.31, L05 §5.5)
     mcp/pkgs/<kind>/<name>@<v>/ npm and PyPI servers installed for this namespace (§5.34)
-    data/                      phase 2: the host Core's data directory (L02 layout)
-    vault.key                  0600, only with "Run on its own" (§5.33.3): the host vault's wrapping key
+    data/                      phase 2: the host Core's data directory (L02 layout); link.key (0600)
+    vault.key, vault.key.next  0600, only with "Run on its own" (§5.33.3, L03 §5.1.1)
     trash/                     L08 deletes on this host
     core-version               phase 2: "<current> <previous>"
 ```
 
+| Path                                      | Written by                                                                                                                                  | Mode / creation rule                                                                                                      | Verified                                               | Removed by                                                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `bin/<sha256>/<helper>`                   | the desktop over SFTP to `<name>.tmp-<ulid>` (open flags carry mode 0700, so no wider window exists), then rename                           | directory 0700, file 0700                                                                                                 | SHA-256 against the build manifest at every first use per connect | `hosts.forget` and `storage.wipe` (L02 §5.11) when no other namespace's `core-version` or `run/` names it      |
+| `run/rts/<prc_id>/` and its files         | the stdin script of the CLI spawn (§5.31), under `umask 077`: directory, bridge token file, MCP config, settings, appended system prompt | 0700 directory, 0600 files, created by the script before the CLI starts; never written over SFTP (no create-then-chmod window) | —                                                      | the supervisor on exit; the next connect's sweep of `run/` (§5.6 step 6)                                      |
+| `run/rts/<prc_id>/bridge.sock`            | sshd, as the listener of the stream-local forward the desktop requests (§5.31)                                                             | `StreamLocalBindMask` 0177 (sshd default) inside the 0700 directory                                                       | —                                                      | sshd when the forward closes; the supervisor unlinks a stale socket before the forward is requested           |
+| `run/egress-<prc_id>.sock`                | sshd (stream-local forward, §5.7)                                                                                                           | as above                                                                                                                  | —                                                      | with the process                                                                                              |
+| `run/<prc_id>.*`, `run/<id>.cred.d/`      | the durable wrapper (§5.6) / the L20 §5.6 helper                                                                                            | `umask 077`                                                                                                               | —                                                      | after collection; files older than 7 days at each connect                                                     |
+| `run/core.sock`, `run/core.pid`           | the host Core (§5.13)                                                                                                                       | 0600 in the 0700 `run/`                                                                                                   | §5.14 challenge                                        | the host Core on exit; `hosts.forget`                                                                         |
+| `run/core.port`                           | the host Core on Windows without stream-local forwarding (§5.30): `<port> <pid> <creationTime>`                                             | user-only DACL                                                                                                            | pid and creation time checked before connecting (§5.14) | as `core.sock`                                                                                                |
+| `data/link.key`                           | `hosts.installCore` (§5.13): SHA-256 of the link token                                                                                      | 0600                                                                                                                      | —                                                      | `hosts.forget`, `resetNamespace`                                                                              |
+| `vault.key`, `vault.key.next`             | the host Core (L03 §5.1.1)                                                                                                                  | 0600, checked at every load                                                                                               | L03 §5.1.1                                             | turning autonomy off, the orphan timer (§5.33.8), `hosts.forget`                                              |
+| `cli/<crd_id>/`                           | the CLI's own login in a sign-in terminal (§5.31)                                                                                           | the CLI's own                                                                                                             | —                                                      | `runtimes.removeLogin` (L05), `hosts.forget`                                                                  |
+| `desk/Koda Desk.app/`                     | the desktop over SFTP, replaced only when its own hash changes (L23 §5.11, L29 §5.2)                                                         | 0700                                                                                                                      | SHA-256 at every first use per connect                 | `hosts.forget` when no other namespace uses computer use on that host                                         |
+
 Boot-service files written only with the §5.33.5 opt-in, outside `~/.koda/`: the systemd user unit
 `~/.config/systemd/user/koda-core-<ns>.service` (Linux), the launch agent
 `~/Library/LaunchAgents/dev.koda.core.<ns>.plist` (macOS), the scheduled task `\Koda\core-<ns>`
-(Windows). Each is removed by turning the opt-in off, `hosts.forget` and `hosts.archive`.
+(Windows). The `koda-desk` launch agent `~/Library/LaunchAgents/dev.koda.desk.plist` (L23 §5.11) is
+written when desktop use on that macOS host is set up. Each is removed by turning its opt-in off,
+`hosts.forget` and `hosts.archive`.
 
 ### 2.7 Host Core tables (phase 2, in the host Core's own database)
 
@@ -236,10 +266,12 @@ Boot-service files written only with the §5.33.5 opt-in, outside `~/.koda/`: th
 | `link_state`          | `key` TEXT PK, `value` TEXT                                                                                                             | `lastLinkedAt`, `maxOfflineMs`, `killSwitch` (§5.26)                                                                                                                             |
 | `link_dedupe`         | `kind` TEXT, `id` TEXT, `result_json` TEXT, `at`; PK `(kind,id)`                                                                        | results of `runs.control` by `controlId` and `approvals.answer` by `approvalId`; kept 24 h                                                                                       |
 | `host_vault`          | `ref` TEXT PK, `kind` TEXT, `nonce` BLOB, `ciphertext` BLOB, `scope_json` TEXT, `expires_at` INTEGER NULL, `updated_at`                 | only with "Run on its own" (§5.33.3): credentials of installed automations, AES-256-GCM under the key in `vault.key`; `scope_json` = the automation ids allowed to use the entry |
-| `autonomy_state`      | `key` TEXT PK, `value` TEXT                                                                                                             | `enabled`, `maxOfflineMs`, `envelope` (budget envelope, §5.33.7), `lastDesktopAt`                                                                                                |
-| `deferred_home_calls` | `call_id` TEXT PK, `root_run_id` TEXT, `run_id` TEXT, `service` TEXT, `input_json` TEXT, `recorded_at` INTEGER, `result_json` TEXT NULL | §5.19: home writes made while the link was down, replayed in order at reconnect step 4a; ≤ 500                                                                                   |
+| `autonomy_state`      | `key` TEXT PK, `value` TEXT                                                                                                             | `enabled`, `orphanAfterMs`, `envelope` (budget envelope, §5.33.7), `lastDesktopAt`, `quiesced` (§5.22)                                                                         |
+| `deferred_home_calls` | `call_id` TEXT PK, `seq` INTEGER UNIQUE, `root_run_id`, `run_id`, `service`, `input_json`, `recorded_at`, `taint_state`, `taint_sources_json`, `instruction_source`, `unattended`, `chain_depth`, `mode`, `result_json` NULL, `state` (`pending` \| `stored`) | §5.19: home writes made while the link was down, with the caller's provenance at call time (R77); replayed in `seq` order at reconnect step 6; a row is deleted only after its result is stored and the desktop listed it as acknowledged (§5.19); ≤ 500 `pending` |
 | `host_oauth_grants`   | `ref` TEXT PK (vault ref), `token_url`, `client_json`, `access_expires_at` INTEGER                                                      | only with "Run on its own": OAuth grants made for this host (L16 §5.11 `authorizeHost`); the refresh token is a `host_vault` entry, refreshed by the host itself                 |
-| `worker_results`      | `call_id` TEXT PK, `worker_run_id` TEXT, `result_json` TEXT, `at`                                                                       | results of desktop-side workers delivered by `hostlink.workers.result` (§5.32); kept 24 h                                                                                        |
+| `worker_results`      | `call_id` TEXT PK, `worker_run_id` TEXT, `result_json` TEXT, `at`                                                                       | results of desktop-side workers delivered by `hostlink.workers.result` (§5.32); kept until the caller's root run has been terminal 30 days (no shorter time limit, so a result re-sent days later applies once) |
+| `link_installs`       | `install_id` TEXT PK, `automation_id`, `generation` INTEGER, `desired` (`installed` \| `paused` \| `removed`), `desired_reason`, `rev`, `template_sha256`, `lease_until` NULL, `resume_after`, `applied_at` | the desired state as last reconciled (§5.33.4); L18's host tables hold the definition; a lower `generation` than the stored one is ignored |
+| `install_tombstones`  | `install_id` TEXT PK, `automation_id`, `generation`, `intake_json`, `last_scheduled_at`, `at`                                          | installs the desktop removed (R78); a later desired `installed` for the id is answered `tombstoned`; the intake state is returned in every reconcile until the desktop drops the id from its list; kept 90 days after that |
 
 The host Core's other tables are the normal L02 schema; installed automations use L18's own tables
 (`automations`, `automation_runs`, `event_polls`, webhooks) in the host database (§5.33.4). Without
