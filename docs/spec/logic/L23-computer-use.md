@@ -473,9 +473,10 @@ self-target rule (§5.7), not asked.
   frontmost application does not by itself refuse anything. Where main cannot report bounds
   (Wayland, §5.4), the geometric check is skipped and the injected-input check below is the control.
 - **Injected-input check (every platform).** The driver records the time of every event it injects
-  (keyboard-detection bullet below). Before the approval panel's renderer, or any Koda window during
-  a live desktop session, calls `approvals.answer` for a click on an answer button, it asks main
-  (`computer.wasInjected { at }`, L01 bridge), and main asks the driver whether a driver
+  (keyboard-detection bullet below). When the approval panel's renderer, or any Koda window during
+  a live desktop session, calls `approvals.answer` for a click on an answer button, it sends the
+  click time with `approvals.answer`, and the Core asks main (`computer.wasInjected { at }`, L01
+  §3.6, Core → main) before applying the answer; main asks the driver whether a driver
   pointer-button event was injected within 100 ms of that click. If so, the answer is refused with
   `approval.injected_input`, nothing is answered and the card stays pending. This needs no window
   geometry, so it holds on Wayland and with the `uinput` opt-in; combined with pointer-only answer

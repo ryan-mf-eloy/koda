@@ -589,7 +589,7 @@ url, mirrorUrl, size, sha256 }` in the build manifest's `browserBuilds`, and att
 **How an installer reaches the Core (round 8).** An NSIS script cannot run Core procedures, and
 after the files are removed nothing can. So the uninstaller, before removing files, runs the
 installed binary as `Koda.exe --prepare-removal [--wipe-data]`: a main flag that starts the Core
-headless, calls `app.prepareRemoval` with the user's choice (`wipeData` runs `revokeAll` and then
+without a window (with the main bridge, so wake, login-item and anchor steps work; L01 §3.6), calls `app.prepareRemoval` with the user's choice (`wipeData` runs `revokeAll` and then
 the L02 wipe), prints the steps and exits within 60 s. On failure or timeout the uninstaller says
 the data folder was left in place and where it is. The same flag (without `--wipe-data`) serves the
 `deb` `prerm` to remove the login item.
