@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { KodaError } from '@koda/contracts/errors';
 import { BootSchema } from '@koda/contracts/rpc';
 import { SETTINGS_REGISTRY_VERSION } from '@koda/contracts/settings';
 import { createInProcessClient } from './client';
@@ -15,7 +16,7 @@ function open(options: Parameters<typeof openTestCore>[2] = {}) {
   return createInProcessClient(t.core);
 }
 
-describe('system.boot before the modules land (L01 §3.3)', () => {
+describe('system.boot before the agents and conversations modules land (L01 §3.3)', () => {
   it('returns the contract defaults, with no invented values', async () => {
     const boot = await open().system.boot({});
     expect(BootSchema.safeParse(boot).success).toBe(true);
@@ -55,10 +56,25 @@ describe('system.boot with module facades', () => {
     };
     const defaults = (await open().system.boot({})).settings;
     t?.close();
+    const unused = () => Promise.reject(new KodaError('rpc.not_found'));
     const settings: SettingsFacade = {
       all: () => ({ ...defaults, registryVersion: SETTINGS_REGISTRY_VERSION }),
       onboardingStatus: () => ({ firstRun: false, completedAt: '2026-01-01T00:00:00.000Z' }),
       profile: () => ({ id: 'usr_local', name: 'Grace', email: 'g@x.dev', initials: 'GR' }),
+      // Not used by system.boot.
+      set: unused,
+      reset: unused,
+      shortcuts: unused,
+      setShortcut: unused,
+      updateProfile: unused,
+      clearAvatar: unused,
+      completeOnboarding: unused,
+      about: () => ({ version: '0', contractVersion: '0' }),
+      revealPath: unused,
+      chooseFolder: unused,
+      importLegacy: unused,
+      legacyReview: () => [],
+      dismissLegacyReview: () => ({ value: { ok: true }, changeSeq: 0 }),
     };
     const boot = await open({ facades: { agents, conversations, settings } }).system.boot({});
     expect(asked).toEqual([{ state: 'active', limit: expect.any(Number) as number }]);

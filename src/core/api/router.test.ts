@@ -59,12 +59,16 @@ describe('system procedures', () => {
 
   it('advertises only the procedures it serves, not the stubs (L01 §5.9)', async () => {
     const { hello } = await client.system.boot({});
-    expect(hello.capabilities).toEqual([
+    expect(hello.capabilities.slice(0, 4)).toEqual([
       'system.ping@0.1',
       'system.info@0.1',
       'system.boot@0.1',
       'feed.changes@0.1',
     ]);
+    // The settings module (P5) is composed; the stubs of modules that have not landed are not.
+    expect(hello.capabilities).toContain('settings.all@0.2');
+    expect(hello.capabilities).not.toContain('agents.list@0.2');
+    expect(hello.capabilities).not.toContain('system.health@0.2');
   });
 
   it('rejects invalid input with rpc.invalid_input, naming the path but not the value (L01 §10.12)', async () => {

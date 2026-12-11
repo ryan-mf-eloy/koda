@@ -1,14 +1,19 @@
 import type { OnboardingStatus, User } from '@koda/contracts/entities/profile';
 import type { Principal } from '@koda/contracts/principal';
 import type { SettingsAll } from '@koda/contracts/rpc/settings';
-import { notImplemented, type Implementer, type MaybePromise } from './shared';
+import { KodaError } from '../../kernel';
+import type { SettingsService } from '../../settings';
+import type { Implementer, MaybePromise } from './shared';
 
 /**
  * Package P5 (L26): `settings.*`, `profile.*`, `onboarding.status`, `onboarding.complete`,
- * `app.about`, `app.revealPath`, `app.chooseFolder`. `undefined` until `core/settings` lands. The
- * three members below are also `system.boot`'s `settings`, `profile` and `onboarding` parts.
+ * `app.about`, `app.revealPath`, `app.chooseFolder`. `all`, `onboardingStatus` and `profile` are
+ * also `system.boot`'s `settings`, `onboarding` and `profile` parts.
  */
-export interface SettingsFacade {
+export interface SettingsFacade extends Omit<
+  SettingsService,
+  'settings' | 'profileReader' | 'importLegacyFromHost' | 'all' | 'onboardingStatus' | 'profile'
+> {
   /** `settings.all` for `principal` (device keys are per principal, L26 §5.1). */
   all(principal: Principal): MaybePromise<SettingsAll>;
   /** `onboarding.status`. */
@@ -17,34 +22,47 @@ export interface SettingsFacade {
   profile(): MaybePromise<User>;
 }
 
-export function settingsRoutes(os: Implementer, settings: SettingsFacade | undefined) {
-  void settings; // unused until the stubs below are replaced
+/** Without a composed settings module every procedure answers `rpc.not_found`. */
+function need(settings: SettingsFacade | undefined): SettingsFacade {
+  if (!settings) throw new KodaError('rpc.not_found', { detail: 'settings module not composed' });
+  return settings;
+}
+
+export function settingsRoutes(os: Implementer, facade: SettingsFacade | undefined) {
+  // compose always builds the facade; `need` only narrows the type for the handlers.
+  const lazy = () => need(facade);
   return {
     settings: {
-      all: os.settings.all.handler(notImplemented('settings.all')),
-      set: os.settings.set.handler(notImplemented('settings.set')),
-      reset: os.settings.reset.handler(notImplemented('settings.reset')),
-      shortcuts: os.settings.shortcuts.handler(notImplemented('settings.shortcuts')),
-      setShortcut: os.settings.setShortcut.handler(notImplemented('settings.setShortcut')),
-      importLegacy: os.settings.importLegacy.handler(notImplemented('settings.importLegacy')),
-      legacyReview: os.settings.legacyReview.handler(notImplemented('settings.legacyReview')),
-      dismissLegacyReview: os.settings.dismissLegacyReview.handler(
-        notImplemented('settings.dismissLegacyReview'),
+      all: os.settings.all.handler(({ context }) => lazy().all(context.principal)),
+      set: os.settings.set.handler(({ input, context }) => lazy().set(input, context.principal)),
+      reset: os.settings.reset.handler(({ input, context }) =>
+        lazy().reset(input, context.principal),
+      ),
+      shortcuts: os.settings.shortcuts.handler(({ context }) =>
+        lazy().shortcuts(context.principal),
+      ),
+      setShortcut: os.settings.setShortcut.handler(({ input, context }) =>
+        lazy().setShortcut(input, context.principal),
+      ),
+      importLegacy: os.settings.importLegacy.handler(({ input }) => lazy().importLegacy(input)),
+      legacyReview: os.settings.legacyReview.handler(() => lazy().legacyReview()),
+      dismissLegacyReview: os.settings.dismissLegacyReview.handler(({ input }) =>
+        lazy().dismissLegacyReview(input),
       ),
     },
     profile: {
-      get: os.profile.get.handler(notImplemented('profile.get')),
-      update: os.profile.update.handler(notImplemented('profile.update')),
-      clearAvatar: os.profile.clearAvatar.handler(notImplemented('profile.clearAvatar')),
+      get: os.profile.get.handler(() => lazy().profile()),
+      update: os.profile.update.handler(({ input }) => lazy().updateProfile(input)),
+      clearAvatar: os.profile.clearAvatar.handler(() => lazy().clearAvatar()),
     },
     onboarding: {
-      status: os.onboarding.status.handler(notImplemented('onboarding.status')),
-      complete: os.onboarding.complete.handler(notImplemented('onboarding.complete')),
+      status: os.onboarding.status.handler(() => lazy().onboardingStatus()),
+      complete: os.onboarding.complete.handler(({ input }) => lazy().completeOnboarding(input)),
     },
     app: {
-      about: os.app.about.handler(notImplemented('app.about')),
-      revealPath: os.app.revealPath.handler(notImplemented('app.revealPath')),
-      chooseFolder: os.app.chooseFolder.handler(notImplemented('app.chooseFolder')),
+      about: os.app.about.handler(({ context }) => lazy().about(context.principal)),
+      revealPath: os.app.revealPath.handler(({ input }) => lazy().revealPath(input)),
+      chooseFolder: os.app.chooseFolder.handler(({ input }) => lazy().chooseFolder(input)),
     },
   };
 }
