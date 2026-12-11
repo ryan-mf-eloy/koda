@@ -319,7 +319,7 @@ Principal rules per L00 §4.2. Every command emits a change on topic `providers`
 | `providers.defaults`             | query   | —                                                                                                  | `ModelDefaults` (§5.8)                                                                                 | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
 | `providers.catalogue`            | query   | `{ brand }`                                                                                        | `Model[]` that would appear if connected (not-connected state)                                         | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
 | `providers.addConnection`        | command | `{ kind: 'catalog' \| 'custom' \| 'local' \| 'acp', brand?, name, baseUrl?, acp?: AcpAgentInput }` | `Provider`                                                                                             | local-only                                                                                                                                                                                                                                              | `provider.name_taken`, `provider.invalid_url`                                                                                                      |
-| `providers.updateConnection`     | command | `{ id, name?, baseUrl?, enabled?, maxInFlight?, maxConcurrentRuns? }`                              | `Provider`                                                                                             | local-only                                                                                                                                                                                                                                              | `provider.invalid_url`, `provider.not_found`                                                                                                       |
+| `providers.updateConnection`     | command | `{ id, name?, baseUrl?, enabled?, maxInFlight?, maxConcurrentRuns? }`                              | `Provider`                                                                                             | local-only                                                                                                                                                                                                                                              | `provider.invalid_url`, `provider.not_found`, `provider.key_origin_changed` (§7)                                                                   |
 | `providers.removeConnection`     | command | `{ id, force?: boolean }`                                                                          | `{ ok, unpinnedAgents: ID[] }` (R99)                                                                   | local-only                                                                                                                                                                                                                                              | `provider.not_removable`, `provider.in_use` (lists agents; `force: true` re-points them per §5.8)                                                  |
 | `providers.addCredential`        | command | `{ connectionId, kind, label, secretFormId? }`                                                     | `Credential` view                                                                                      | local-only                                                                                                                                                                                                                                              | `provider.label_taken`                                                                                                                             |
 | `providers.updateCredential`     | command | `{ id, label?, rotateOnLimit?, plan?: { key?, name?, monthlyUsd?: number \| null } }`              | `Credential`                                                                                           | local-only                                                                                                                                                                                                                                              | `provider.plan_invalid`                                                                                                                            |
@@ -408,17 +408,20 @@ Consumed: `runtime.usage_reported` and `runtime.rate_limit_reported` (L05), `sec
 
 ### 4.1 Credential status
 
-| State \ Event | test ok | test fails auth | test fails other | call fails auth | CLI reports signed out | key replaced | removed |
-| ------------- | ------- | --------------- | ---------------- | --------------- | ---------------------- | ------------ | ------- |
-| `untested`    | `ok`    | `error`         | `error`          | `error`         | `signed-out`           | `untested`   | deleted |
-| `ok`          | `ok`    | `error`         | `ok`¹            | `error`         | `signed-out`           | `untested`   | deleted |
-| `error`       | `ok`    | `error`         | `error`          | `error`         | `signed-out`           | `untested`   | deleted |
-| `signed-out`  | `ok`    | `signed-out`    | `signed-out`     | `signed-out`    | `signed-out`           | —            | deleted |
+| State \ Event | test ok | test fails auth | test fails other                | call fails auth | CLI reports signed out | key replaced | removed |
+| ------------- | ------- | --------------- | ------------------------------- | --------------- | ---------------------- | ------------ | ------- |
+| `untested`    | `ok`    | `error`         | `error`; transient: `untested`¹ | `error`         | `signed-out`           | `untested`   | deleted |
+| `ok`          | `ok`    | `error`         | `ok`¹                           | `error`         | `signed-out`           | `untested`   | deleted |
+| `error`       | `ok`    | `error`         | `error`                         | `error`         | `signed-out`           | `untested`   | deleted |
+| `signed-out`  | `ok`    | `signed-out`    | `signed-out`                    | `signed-out`    | `signed-out`           | —            | deleted |
 
-¹ A transient failure (timeout, 5xx, rate limit) on an `ok` credential does not flip it; it is
-reported in the test result only. Triggers: test = user (`providers.test`) or `system` after key
-save; call failures = `system` from the engine; "key replaced" = user. A credential in `error` or
-`signed-out` is never selected for a run (§5.9).
+¹ A transient failure (timeout, 5xx, rate limit) on an `ok` or `untested` credential does not flip
+it (an `untested` one stays `untested`, §4.2); it is reported in the test result only. Triggers:
+test = user (`providers.test`) or `system` after key save; call failures = `system` from the engine;
+"key replaced" = user, and so is a change of the connection's effective base URL
+(`updateConnection`, same origin for a stored key, §7), which moves every `ok` or `error` credential
+of the connection to `untested` the same way: the last test was of another address. A credential in
+`error` or `signed-out` is never selected for a run (§5.9).
 
 ### 4.2 Connection status (derived, shown as `Provider.status`)
 
@@ -533,6 +536,10 @@ For connection C (on connect, on "Refresh models", on catalogue refresh, every 2
 connections):
 
 1. List models from C's source (§5.1). Timeout 15 s, max 2,000 models (OpenRouter is the largest).
+   The 15 s covers the whole listing: Ollama's per-model `/api/show` calls run at most 4 at a time
+   inside it, and a model whose details miss the deadline is listed with unknown capabilities.
+   Background syncs (catalogue refresh, every 24 h) run per connection, so one slow server holds
+   back no other.
 2. For each listed slug, find the catalogue entry by `catalogue_provider/slug`, then by known alias
    (overrides file). Found → `profile_source = catalogue`; not found → `inferred` profile: text in
    and out, `tools = true` only if the listing says so, `contextWindow` from the listing or 8,192,
@@ -541,6 +548,9 @@ connections):
    conversation references them).
 4. On first connect only, enable: models the catalogue marks with `tier ∈ {flagship, balanced,
 fast}` and not deprecated, at most 6; OpenRouter enables none (the user picks); local enables all.
+   The first connect is the first sync that runs while C is `connected` (§4.1); a sync before
+   that (OpenRouter lists without a key, Ollama answers before its credential is added) writes the
+   rows disabled and does not use it up, and the first connected sync enables them as above.
 5. Emit `provider.models_synced`. Sync is idempotent: a second run with the same inputs changes
    nothing and emits no change event.
 
@@ -638,13 +648,19 @@ Where it applies:
   `{baseUrl}/v1`; the effort fragment `{ ollama: { think } }` is passed through unchanged as the
   body field `think`. LM Studio falls back to `/v1/models` only when `/api/v0/models` answers
   with an HTTP error, never after a timeout or a refused connection.
-- Probes only loopback (`127.0.0.1`, `::1`, as literals, never `localhost`); timeout 800 ms; on boot, when `/providers` opens, and
-  every 60 s while that page is visible. A LAN server is added by hand as `local` with a URL and is
-  probed with the same calls but a 3 s timeout.
+- Probes only loopback (`127.0.0.1`, `::1`, as literals, never `localhost`); timeout 800 ms per
+  target, for all its requests (Ollama's version probe and listing share it); on boot, when
+  `/providers` opens, and every 60 s while that page is visible. A LAN server is added by hand as
+  `local` with a URL and is probed with the same calls but a 3 s timeout.
 - A found server with no connection shows "Detected" in Add provider; Koda never creates a
   connection without the user's click.
 - "Pull a model" (Ollama only): `POST /api/pull { model, stream: true }`; progress is relayed on
-  `providers.pullProgress`; one pull at a time per server; cancellable; on success a sync runs.
+  `providers.pullProgress`; one pull at a time per server; on success a sync runs. Cancellable:
+  cancelling its job (the module's `cancelPull(jobId)`, or the job queue's cancel) aborts the
+  request and its progress stream at once and leaves the job `cancelled` with no sync; the Core
+  stopping (`core.stopping`) aborts a running pull too (its lease is recovered at the next boot).
+  An abort reaches the response body, not only the wait for headers. The RPC for the user's
+  "Cancel" is open (§11).
 - Local models: price rule none, `tier = local`, ledger `source = local`, cost 0 (L21).
 
 ### 5.8 `ModelDefaults`
@@ -813,14 +829,21 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   (header names `m2-verify`, with the error bodies that tell §6's `auth_failed`, `billing` and
   rate limits apart).
   The hint is honoured up to 60 s; above 60 s Koda does not sleep in the loop: it triggers §5.9
-  with the reset time.
+  with the reset time. Only a retryable failure looks at the hint: a non-retryable one (400, 401,
+  context overflow, …) gives up whatever its headers say, so a header never turns it into a
+  fallback. `retry-after-ms` and `retry-after` win on any status. The reset headers describe
+  rate-limit windows and come on every response, so they count only for a 429 or 529, and only
+  the window that is exhausted (its `…-remaining` header is 0); with none named, the soonest
+  reset, never the longest of unrelated windows.
 - Timeouts: time to first byte 90 s (reasoning models can be slow to start); idle between stream
-  chunks 120 s; both count as retryable timeouts.
+  chunks 120 s; both count as retryable timeouts. The first-byte time (and a caller's abort) runs
+  from the start of each request, so it covers the DNS lookup and the proxy tunnel too; a request
+  that timed out or was aborted before it was written is never written later.
 - Mid-stream failure: the model call is retried from the start (tools run only after a call
   completes, L06, so there is no side effect to repeat); the partial output is discarded from the
   live view with a notice, and the aborted call is written to the ledger with `estimated = 1` (L21).
 - The concurrency limit per connection (`max_in_flight`, default 4 in-flight calls, range 1–32)
-  queues calls; 429s halve it for 60 s (AIMD), then it grows by 1 per successful minute.
+  queues calls; a 429 halves it for 60 s (AIMD; further 429s inside those 60 s do not cut again), then it grows by 1 per successful minute.
 - Separately, `max_concurrent_runs` (default 4, or 2 when the default credential is `cli`; range
   1–16) bounds the runs L06 admits on the connection; over it L06 holds the run with `task-limit`
   (L00 §5.1).
@@ -895,6 +918,7 @@ Rules:
 | `provider.local_unreachable`                       | local server down                                                                                                                                                                                                                                                                                                                                            | yes        | row status line "Not running"                                                                                              | rediscovery                                                                              |
 | `provider.pull_failed`                             | pull error                                                                                                                                                                                                                                                                                                                                                   | no         | inline error                                                                                                               | retry button                                                                             |
 | `provider.insecure_url`                            | public `http://` base URL with a key (§7)                                                                                                                                                                                                                                                                                                                    | no         | field error                                                                                                                | use `https`                                                                              |
+| `provider.key_origin_changed`                      | `updateConnection` moving the base URL to another origin while an `api-key` credential is stored (§7)                                                                                                                                                                                                                                                        | no         | field error: remove the key, change the address, enter the key again                                                       | re-enter the key                                                                         |
 | `provider.subscription_unsupported`                | `cli` credential for a brand without one (§5.1)                                                                                                                                                                                                                                                                                                              | no         | subscription option shown with the vendor-terms note `providers.subscription_not_allowed` and the API key path (§5.1, R68) | —                                                                                        |
 | `provider.plan_invalid`                            | plan price outside §5.12 or not a number                                                                                                                                                                                                                                                                                                                     | no         | field error                                                                                                                | —                                                                                        |
 | `provider.model_not_found`                         | a command or query names a model id that has no `models` row (`providers.profile`, `modelUsage`, `setModelEnabled`)                                                                                                                                                                                                                                          | no         | "Model not found"                                                                                                          | refresh the list                                                                         |
@@ -925,7 +949,12 @@ with `active = 0` and flipped in one transaction after validation.
   desktop build.
 - Keys are attached by the Core to outbound requests only for the connection's own origin
   (base URL scheme, host and port), resolved from the vault per request inside provider-net's
-  funnel; the AI SDK factories hold a placeholder key that the funnel replaces on the wire, and
+  funnel. The origin is also bound in the vault: `addCredential` writes the secret's
+  `allowed_origins` (L03 §5.4) with that origin in the transaction that claims the Secure Form, so
+  `resolve(ref, { targetOrigin })` refuses any other target (`secret.origin_mismatch`, audited)
+  even if the stored base URL changed behind the commands. `updateConnection` to a base URL on
+  another origin while an `api-key` credential exists fails `provider.key_origin_changed`: the
+  user removes the key and enters it again for the new address; nothing re-binds a key silently; the AI SDK factories hold a placeholder key that the funnel replaces on the wire, and
   every auth header an SDK sets is stripped first. Redirects are handled manually: same-origin
   ones are followed (at most 3; none for the catalogue), a redirect to another origin is **not
   followed at all** and fails `provider.bad_response`, with or without a key (M2: narrower than
@@ -938,7 +967,13 @@ with `active = 0` and flipped in one transaction after validation.
   travel in clear text; **never** link-local (`169.254.0.0/16`, `fe80::/10`), the cloud metadata
   addresses or `0.0.0.0/8`, including in IPv4-mapped or NAT64 form; no userinfo in the URL; the
   socket is pinned to the checked address, so DNS rebinding cannot change it between check and
-  connect.
+  connect. An IPv6 form that embeds an IPv4 address through a translator (NAT64, 6to4, Teredo,
+  IPv4-compatible) uses the embedded address only to refuse: it never counts as loopback or
+  private, so a key never goes over `http` to it and discovery never probes it (only IPv4-mapped
+  `::ffff:a.b.c.d`, the machine's own IPv4 stack, is classified as its IPv4 address). IPv6 ULA
+  (`fc00::/7`) counts as private like RFC 1918. There is one implementation of this policy,
+  provider-net's: the connection commands check a URL with it before storing it, so a stored URL
+  is always one provider-net will call, and the same rules run again at send time.
 - Egress allow-list: provider calls reach only the compiled hosts of `providers/brands.ts` (each
   brand's API host and `models.dev`), the hosts of user-configured base URLs, and the loopback
   discovery targets; any other host is refused before DNS. A compiled host must resolve to global
@@ -947,10 +982,15 @@ with `active = 0` and flipped in one transaction after validation.
   `provider.invalid_url` (the catalogue has no separate egress code; M2).
 - Corporate proxies (R100): `HTTPS_PROXY` and `NO_PROXY` are honoured with L03 §5.11's method (the
   target is resolved and checked first, then reached by a `CONNECT` tunnel to the checked IP
-  literal).
+  literal). TLS runs inside that tunnel, end to end with the vendor, and its certificate is checked
+  against the vendor's host name; the request is written only to that TLS socket (never to a
+  second, direct connection), and a tunnel or handshake failure fails the call
+  `provider.unreachable`. A proxy Koda cannot use (not an `http://` URL, or not a URL at all)
+  fails `https` calls `provider.unreachable` (detail `unsupported proxy`); they never go direct.
 - Catalogue and price data are untrusted input: Zod-validated, size-capped, numbers bounded
   (prices ≤ $10,000/MTok, context ≤ 100M); profile text (`description`) is rendered as plain text.
-- Provider error bodies pass the secret redactor before storage (L03).
+- Provider error bodies pass the secret redactor before storage (L03). Only the first 64 KiB of a
+  non-2xx body is read, classified and redacted; the rest is dropped unread, and `detail` keeps 2 KiB.
 - Model sync never enables a model automatically after the first connect, so a remote catalogue
   change cannot route agents to a new model.
 - Billing and privacy boundary: no automatic path moves a conversation to a billed credential or to
@@ -1205,7 +1245,9 @@ Every request made of this document is applied: R1, R22, L05 (`oneShot`, the `ru
 `provider_credentials.host_id` and the per-machine system-login index, §2.2), L06, L07, L08, L10
 (`fallback_allow_crossing`, L10 §2), L11, L14, L18 (catalogue rows, L18 §2.6), L23, L24b (R70 (1),
 §5.9 "Host runs"; the bundle mechanics stay in L24b §5.15), L25 (L25 §5.2) and L26 (L26 §5.1 holds
-`providers.testTimeoutSeconds`). Nothing is open.
+`providers.testTimeoutSeconds`). Open: `providers.cancelPull { jobId }` (command, local-only,
+output `{ ok }`, error `rpc.not_found` for a job that is not a live pull) so the UI can cancel a pull;
+the Core side exists (§5.7).
 
 ### Contracts (coordinator, at the owning milestone)
 

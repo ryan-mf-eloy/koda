@@ -156,6 +156,54 @@ describe('Secure Form (L03 §4.2, §5.4)', () => {
     expect(code).toBe('secure_form.expired');
   });
 
+  it('a claim can bind the refs to their destination origin in the same transaction (§5.4)', async () => {
+    const requestId = await createForm([fields[0] as SecureFormField]);
+    const out = await s.api.submitForm({ requestId, value: API_KEY }, P);
+    const ref = out.value.refs.apiKey ?? '';
+    t.db.write((tx) =>
+      s.store.claimForm(
+        tx,
+        requestId,
+        { ownerKind: 'provider', ownerId: 'crd_1' },
+        { allowedOrigins: ['https://api.vendor.test'] },
+      ),
+    );
+    const row = t.db.conn
+      .prepare('select owner_kind, owner_id, allowed_origins from secrets where id = ?')
+      .get(ref.slice(9));
+    expect(row).toEqual({
+      owner_kind: 'provider',
+      owner_id: 'crd_1',
+      allowed_origins: '["https://api.vendor.test"]',
+    });
+    expect(s.store.resolve(ref, { targetOrigin: 'https://api.vendor.test' })).toBe(API_KEY);
+    for (const other of ['https://other.example', 'http://api.vendor.test', undefined]) {
+      const error = await failure(
+        Promise.resolve().then(() =>
+          s.store.resolve(ref, other === undefined ? {} : { targetOrigin: other }),
+        ),
+      );
+      expect(error.code).toBe('secret.origin_mismatch');
+    }
+    // A malformed origin is refused and claims nothing.
+    const bad = await createForm([fields[0] as SecureFormField]);
+    await s.api.submitForm({ requestId: bad, value: API_KEY }, P);
+    let code: string | undefined;
+    t.db.write((tx) => {
+      try {
+        s.store.claimForm(
+          tx,
+          bad,
+          { ownerKind: 'provider', ownerId: 'crd_2' },
+          { allowedOrigins: ['not an origin'] },
+        );
+      } catch (error) {
+        code = (error as KodaError).code;
+      }
+    });
+    expect(code).toBe('rpc.invalid_input');
+  });
+
   it('cancel answers a pending form; a second cancel fails secure_form.answered', async () => {
     const requestId = await createForm();
     await s.api.cancelForm({ requestId }, P);

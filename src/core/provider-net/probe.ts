@@ -15,8 +15,11 @@ import { LIMITS, endpointOf, policyFor, type Endpoint } from './targets';
 export interface ProbeDeps extends JsonDeps {
   testBase: string | undefined;
   listing: ListingService;
-  /** One 1-token generation, purpose `connection-test` (one ledger row). */
-  oneToken(target: ModelTarget): Promise<{ latencyMs: number }>;
+  /**
+   * One 1-token generation, purpose `connection-test` (one ledger row), cut at `timeoutMs`
+   * (`providers.testTimeoutSeconds`, L04 §5.5) with `provider.timeout`.
+   */
+  oneToken(target: ModelTarget, timeoutMs: number): Promise<{ latencyMs: number }>;
 }
 
 export function createProbe(deps: ProbeDeps) {
@@ -27,7 +30,7 @@ export function createProbe(deps: ProbeDeps) {
   async function oneToken(input: ProbeInput): Promise<ProbeResult> {
     if (!input.oneTokenModel)
       throw new KodaError('provider.no_model', { detail: 'no model for a 1-token test' });
-    const { latencyMs } = await deps.oneToken(input.oneTokenModel);
+    const { latencyMs } = await deps.oneToken(input.oneTokenModel, input.timeoutMs);
     return { ok: true, latencyMs, models: 0 };
   }
 

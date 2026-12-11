@@ -1,15 +1,21 @@
-import type { SecretOwnerKind, SecretRef } from '@koda/contracts/entities/vault';
+import {
+  AllowedOriginsSchema,
+  type SecretOwnerKind,
+  type SecretRef,
+} from '@koda/contracts/entities/vault';
 import type { ChangeEntry, Db, ChangeFeed, WriteTx } from '../db';
 import { KodaError, type Clock } from '../kernel';
 import { distinctEntries, ownerTopic, vaultTopic, type Emitter } from './emit';
 import { idOfRef, isDue, refsOf, type FormRow } from './form-rows';
 import type { SecretRow } from './secret-rows';
 import { secretPayload } from './secret-store';
+import type { ClaimOptions } from './ports';
 
 /**
  * `claimForm` / `peekForm` (L03 §3.1, §5.4): an owner command (L04 `providers.addCredential`, L16
  * `startConnect`, …) binds the refs of a submitted `ui` form to itself in its own transaction, so
- * nothing here opens a write of its own.
+ * nothing here opens a write of its own. `allowedOrigins` binds the refs to the origins the owner
+ * will send them to (L03 §5.4; L04 §7: a provider key to its connection's origin).
  */
 export function createFormClaims(deps: { db: Db; feed: ChangeFeed; clock: Clock; emit: Emitter }) {
   const byId = deps.db.conn.prepare('select * from secure_forms where id = ?');
@@ -32,17 +38,31 @@ export function createFormClaims(deps: { db: Db; feed: ChangeFeed; clock: Clock;
     tx: WriteTx,
     formId: string,
     owner: { ownerKind: SecretOwnerKind; ownerId: string },
+    options: ClaimOptions = {},
   ): Record<string, SecretRef> {
     const { form, refs } = submitted(formId);
+    const origins = options.allowedOrigins;
+    if (origins !== undefined && !AllowedOriginsSchema.safeParse(origins).success) {
+      throw new KodaError('rpc.invalid_input', { detail: 'invalid: allowedOrigins' });
+    }
+    // The §5.4 destination binding is written with the owner: no window where the ref is owned
+    // but unbound.
     const update = tx.conn.prepare(
-      `update secrets set owner_kind = ?, owner_id = ?, rev = rev + 1, updated_at = ?
+      `update secrets set owner_kind = ?, owner_id = ?,
+          allowed_origins = coalesce(?, allowed_origins), rev = rev + 1, updated_at = ?
         where id = ? and owner_kind is null`,
     );
     const select = tx.conn.prepare('select * from secrets where id = ?');
     const entries: (ChangeEntry | null)[] = [ownerTopic(owner.ownerKind, owner.ownerId)];
     for (const ref of Object.values(refs)) {
       const id = idOfRef(ref);
-      update.run(owner.ownerKind, owner.ownerId, deps.clock.now(), id);
+      update.run(
+        owner.ownerKind,
+        owner.ownerId,
+        origins === undefined ? null : JSON.stringify(origins),
+        deps.clock.now(),
+        id,
+      );
       const row = select.get(id) as SecretRow | undefined;
       if (row) {
         deps.emit.emit(tx, 'secret.updated', 'system', secretPayload(row), { kind: 'secret', id });

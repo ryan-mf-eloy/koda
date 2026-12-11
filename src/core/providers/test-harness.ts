@@ -5,6 +5,7 @@ import { createEventStore, type ChangeFeed, type Db, type JsonValue } from '../d
 import { KodaError, createDomainBus, type Clock, type IdGenerator, type Logger } from '../kernel';
 import { createProviders, type Providers } from './create-providers';
 import { modelRefsOverDb } from '../agents';
+import { checkBaseUrl } from '../provider-net';
 import type {
   CatalogueLookup,
   CatalogueMatch,
@@ -40,18 +41,21 @@ export function fakeVault() {
   const forms = new Map<string, string>();
   const values = new Map<string, string>();
   const owners = new Map<string, string>();
+  /** `allowed_origins` written by each claim (L03 §5.4). */
+  const origins = new Map<string, string[]>();
   const unlocked = new Set<() => void>();
   let n = 0;
   let locked = false;
   const refOf = (id: string): SecretRef => `secret://${id}`;
   const secrets: ProviderSecrets = {
-    claimForm(_tx, formId, owner) {
+    claimForm(_tx, formId, owner, options) {
       const value = forms.get(formId);
       if (value === undefined) throw new KodaError('secure_form.not_found');
       forms.delete(formId);
       const id = `sec_01JF00000000000000000000${String(++n).padStart(2, '0')}`;
       values.set(id, value);
       owners.set(id, `${owner.ownerKind}:${owner.ownerId}`);
+      origins.set(id, [...options.allowedOrigins]);
       return { key: refOf(id) };
     },
     peekForm(formId) {
@@ -93,6 +97,7 @@ export function fakeVault() {
       return id;
     },
     valueOf: (ref: SecretRef) => values.get(ref.slice('secret://'.length)),
+    originsOf: (ref: SecretRef) => origins.get(ref.slice('secret://'.length)),
     owners,
     lock() {
       locked = true;
@@ -109,6 +114,7 @@ type Probe = (target: NetTarget) => ProbeResult | Promise<ProbeResult>;
 /** A scriptable provider-net: each method's behaviour is a field the test replaces. */
 export function fakeNet() {
   const calls: { method: string; target?: NetTarget; slug?: string }[] = [];
+  const held: (() => void)[] = [];
   const state = {
     probe: ((): ProbeResult => ({ latencyMs: 12, models: 3 })) as Probe,
     listing: [] as ListedModel[],
@@ -116,6 +122,11 @@ export function fakeNet() {
     discovered: [] as Awaited<ReturnType<ProviderNet['discoverLocal']>>,
     pullReports: [] as PullReport[],
     pullError: undefined as KodaError | undefined,
+    /** The pull never ends by itself: it waits for its signal (cancel, Core stopping). */
+    pullHang: false,
+    pullSignals: [] as AbortSignal[],
+    /** Connections whose listing waits until `releaseLists()` (a server that never answers). */
+    listHang: new Set<string>(),
     openRouter: { limit: 10, usage: 2.5, limitReset: 'monthly' } as OpenRouterKeyInfo,
   };
   const net: ProviderNet = {
@@ -126,14 +137,24 @@ export function fakeNet() {
     listModels(target) {
       calls.push({ method: 'listModels', target });
       if (state.listError) return Promise.reject(state.listError);
+      if (target.connectionId !== null && state.listHang.has(target.connectionId))
+        return new Promise((resolve) => held.push(() => resolve([])));
       return Promise.resolve(state.listing.map((m) => ({ ...m })));
     },
     discoverLocal() {
       calls.push({ method: 'discoverLocal' });
       return Promise.resolve(state.discovered);
     },
-    async pull(target, slug, onProgress) {
+    async pull(target, slug, onProgress, signal) {
       calls.push({ method: 'pull', target, slug });
+      state.pullSignals.push(signal);
+      if (state.pullHang) {
+        await new Promise<void>((resolve) => {
+          if (signal.aborted) resolve();
+          else signal.addEventListener('abort', () => resolve(), { once: true });
+        });
+        throw new KodaError('rpc.cancelled');
+      }
       for (const report of state.pullReports) {
         onProgress(report);
         // A real stream yields between reports: let a progress reader see each one.
@@ -145,8 +166,19 @@ export function fakeNet() {
       calls.push({ method: 'openRouterKey', target });
       return Promise.resolve(state.openRouter);
     },
+    keyOrigin: (target) => new URL(target.baseUrl).origin,
+    // The real policy: the module stores what provider-net will call (L04 §7).
+    checkBaseUrl: (raw, options) => checkBaseUrl(raw, options),
   };
-  return { net, state, calls };
+  return {
+    net,
+    state,
+    calls,
+    /** Answers every held listing with no models. */
+    releaseLists() {
+      for (const resolve of held.splice(0)) resolve();
+    },
+  };
 }
 
 /** A catalogue knowing `catalogueProvider/slug` → profile. */
@@ -212,6 +244,12 @@ export function fakeJobs() {
       handlers.set(kind, handler);
     },
     poke() {},
+    cancel(id) {
+      const job = jobs.get(id);
+      if (!job) return;
+      job.snap = { ...job.snap, status: 'cancelled' };
+      changed(id);
+    },
   };
   return {
     port,
@@ -232,10 +270,12 @@ export function fakeJobs() {
               },
             },
           );
-          job.snap = { ...job.snap, status: 'done' };
+          // As storage's runner: a job cancelled while its handler ran stays cancelled.
+          if (job.snap.status === 'leased') job.snap = { ...job.snap, status: 'done' };
         } catch (error) {
           const koda = error instanceof KodaError ? error : new KodaError('core.internal');
-          job.snap = { ...job.snap, status: 'failed', error: koda.toJSON() };
+          if (job.snap.status === 'leased')
+            job.snap = { ...job.snap, status: 'failed', error: koda.toJSON() };
         }
         changed(id);
       }

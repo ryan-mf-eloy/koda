@@ -108,6 +108,21 @@ describe('connection test (L04 §4.1, §5.5)', () => {
     expect(storedEvents('provider.credential_failed')).toHaveLength(0);
   });
 
+  it('L04 §4.1/§4.2: a transient failure leaves an untested credential untested', async () => {
+    h.net.state.probe = () => {
+      throw new KodaError('provider.timeout');
+    };
+    const { cred } = await addTested();
+    expect(credentialStatus(cred.id).status).toBe('untested');
+    expect(openai().status).toBe('disconnected');
+    // A non-transient failure is a verdict on the key: error.
+    h.net.state.probe = () => {
+      throw new KodaError('provider.billing');
+    };
+    await f().test({ credentialId: cred.id }, LOCAL);
+    expect(credentialStatus(cred.id).status).toBe('error');
+  });
+
   it('a draft test sends the form reference, never a value, and stores nothing', async () => {
     const form = h.vault.form('sk-proj-draft-0123456789');
     const result = await f().test(

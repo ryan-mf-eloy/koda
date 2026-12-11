@@ -44,12 +44,29 @@ export function pullModel(
   });
 }
 
-/** Registers the job handler (compose, before the runner drains). */
-export function registerPullJob(ctx: ProvidersContext): void {
+/** Cancels pulls: one job (the user's cancel) or every running one (`core.stopping`). */
+export interface PullControl {
+  /** Cancels a queued or running pull; `false` when the job is not a live pull. */
+  cancel(jobId: string): boolean;
+  /** Aborts every running pull (the Core is stopping; their leases are recovered at boot). */
+  abortAll(): void;
+}
+
+/**
+ * Registers the job handler (compose, before the runner drains). A running pull is aborted when
+ * its job is cancelled (storage marks it `cancelled`; the handler sees the change) and when the
+ * module stops; either way the request and its progress stream are closed at once (L04 §5.7).
+ */
+export function registerPullJob(ctx: ProvidersContext): PullControl {
+  const running = new Map<string, AbortController>();
+  ctx.jobs.onChange((id) => {
+    if (ctx.jobs.snapshot(id)?.status === 'cancelled') running.get(id)?.abort();
+  });
   ctx.jobs.register(PULL_JOB, async (job, jobCtx) => {
     const payload = PayloadSchema.parse(job.payload);
     const row = requireConnection(ctx, payload.connectionId);
     const abort = new AbortController();
+    running.set(job.id, abort);
     try {
       await ctx.net.pull(
         targetOf(ctx, row),
@@ -63,14 +80,32 @@ export function registerPullJob(ctx: ProvidersContext): void {
         abort.signal,
       );
     } catch (error) {
+      // Cancelled by the user: the job already says so, nothing to report.
+      if (abort.signal.aborted && ctx.jobs.snapshot(job.id)?.status === 'cancelled') return;
       throw isKodaError(error) && error.code === 'provider.pull_failed'
         ? error
         : new KodaError('provider.pull_failed', {
             cause: { code: isKodaError(error) ? error.code : 'core.internal' },
           });
+    } finally {
+      running.delete(job.id);
     }
     await syncModels(ctx, row.id, 'system');
   });
+  return {
+    cancel(jobId) {
+      const job = ctx.jobs.get(jobId);
+      const status = ctx.jobs.snapshot(jobId)?.status;
+      if (!job || job.kind !== PULL_JOB || (status !== 'queued' && status !== 'leased'))
+        return false;
+      ctx.jobs.cancel(jobId);
+      running.get(jobId)?.abort();
+      return true;
+    },
+    abortAll() {
+      for (const controller of running.values()) controller.abort();
+    },
+  };
 }
 
 const STATUS: Record<

@@ -16,3 +16,12 @@ export {
   type FakeRoute,
   type RecordedRequest,
 } from './server';
+export {
+  TEST_TLS,
+  startConnectProxy,
+  settleSockets,
+  startTlsUpstream,
+  type ConnectProxy,
+  type ProxyMode,
+  type TlsUpstream,
+} from './tunnel';

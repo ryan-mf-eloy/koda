@@ -144,6 +144,38 @@ describe('base URL policy (L04 §7, M2 breakdown §4.1 rule 5)', () => {
     expect(codeOf(() => checkBaseUrl(raw, { hasKey: false }))).toBe('provider.invalid_url');
   });
 
+  it('a translated IPv6 form of a local address is not local: no cleartext key, no discovery', () => {
+    // NAT64, local NAT64, 6to4, Teredo and IPv4-compatible forms leave the machine through a
+    // translator: the embedded address only ever denies (metadata, link-local), never allows.
+    for (const address of [
+      '64:ff9b::7f00:1',
+      '64:ff9b::c0a8:105',
+      '64:ff9b:1::a00:2',
+      '2002:7f00:1::1',
+      '2002:c0a8:105::1',
+      '2001:0:0:0:0:0:80ff:fefe', // Teredo client 127.0.0.1
+      '::127.0.0.1',
+    ]) {
+      expect(classifyAddress(address), address).toBe('special');
+      expect(cleartextKeyAllowed(address), address).toBe(false);
+      expect(addressAllowed(address, 'discovery'), address).toBe(false);
+      expect(addressAllowed(address, 'compiled'), address).toBe(false);
+    }
+    expect(codeOf(() => checkBaseUrl('http://[64:ff9b::7f00:1]:8080', { hasKey: true }))).toBe(
+      'provider.insecure_url',
+    );
+    expect(codeOf(() => checkBaseUrl('http://[2002:c0a8:105::1]/v1', { hasKey: true }))).toBe(
+      'provider.insecure_url',
+    );
+    // A DNS64 answer for a vendor stays global; IPv4-mapped is the same host's IPv4 stack.
+    expect(classifyAddress('64:ff9b::808:808')).toBe('global');
+    expect(addressAllowed('64:ff9b::808:808', 'compiled')).toBe(true);
+    expect(classifyAddress('::ffff:127.0.0.1')).toBe('loopback');
+    expect(checkBaseUrl('http://[::ffff:7f00:1]:8080', { hasKey: true }).loopback).toBe(true);
+    expect(checkBaseUrl('http://[fd12::1]:8080', { hasKey: true }).loopback).toBe(false);
+    expect(checkBaseUrl('http://localhost:1234', { hasKey: false }).loopback).toBe(true);
+  });
+
   it('applies the address rule per trust level at send time', () => {
     expect(addressAllowed('169.254.169.254', 'user')).toBe(false);
     expect(addressAllowed('::ffff:169.254.169.254', 'user')).toBe(false);

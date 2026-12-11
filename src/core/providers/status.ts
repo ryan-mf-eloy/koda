@@ -17,12 +17,13 @@ export function outcomeOf(code: string): Exclude<TestOutcome, 'ok'> {
 
 /**
  * L04 §4.1 transitions for a test (`providers.test` by the user, or `system` after a key save).
- * ¹ A transient failure on an `ok` credential does not flip it; `signed-out` leaves only on `ok`.
+ * ¹ A transient failure on an `ok` or `untested` credential does not flip it (§4.2: it leaves an
+ * `untested` one `untested`); `signed-out` leaves only on `ok`.
  */
 export function afterTest(status: CredentialStatus, outcome: TestOutcome): CredentialStatus {
   if (outcome === 'ok') return 'ok';
   if (status === 'signed-out') return 'signed-out';
-  if (status === 'ok' && outcome === 'transient') return 'ok';
+  if ((status === 'ok' || status === 'untested') && outcome === 'transient') return status;
   return 'error';
 }
 

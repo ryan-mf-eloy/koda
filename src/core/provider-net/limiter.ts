@@ -2,7 +2,8 @@ import type { Clock } from '../kernel';
 
 /**
  * Per-connection in-flight limit with AIMD (L04 §5.10; M2 breakdown §3 D item 7): calls queue over
- * `max_in_flight` (default 4, 1–32); a 429 halves the limit for 60 s, after which it grows by 1 per
+ * `max_in_flight` (default 4, 1–32); a 429 halves the limit for 60 s (further 429s inside those
+ * 60 s do not cut again), after which it grows by 1 per
  * minute that saw a successful call, back to the configured maximum. Run admission
  * (`max_concurrent_runs`) is L06's (M3).
  */
@@ -66,6 +67,12 @@ export function createConcurrencyLimiter(clock: Clock): ConcurrencyLimiter {
     state.inFlight = Math.max(0, state.inFlight - 1);
     const now = clock.now();
     if (rateLimited) {
+      // The calls of one burst all see the same 429s: the window's first cut is the signal, the
+      // rest would compound it (4 → 2 → 1) for one overload.
+      if (now < state.cutUntil) {
+        wake(state);
+        return;
+      }
       state.limit = Math.max(1, Math.floor(state.limit / 2));
       state.cutUntil = now + AIMD.cutMs;
       state.lastGrowth = state.cutUntil;

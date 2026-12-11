@@ -112,6 +112,46 @@ describe('pull a model (L04 §5.7)', () => {
     expect(h.net.calls.filter((c) => c.method === 'listModels').length).toBe(listed);
   });
 
+  async function hangingPull() {
+    const id = await ollama();
+    const listed = h.net.calls.filter((c) => c.method === 'listModels').length;
+    h.net.state.pullHang = true;
+    const { value } = f().pullModel({ connectionId: id, slug: 'big' }, LOCAL);
+    const run = h.jobs.run();
+    await expect.poll(() => h.net.state.pullSignals.length).toBe(1);
+    const signal = h.net.state.pullSignals[0];
+    if (!signal) throw new Error('pull not started');
+    return { jobId: value.jobId, run, signal, listed };
+  }
+
+  it('a running pull is cancelled through its job: the request is aborted, no sync', async () => {
+    const { jobId, run, signal, listed } = await hangingPull();
+    expect(signal.aborted).toBe(false);
+    expect(h.providers.cancelPull(jobId)).toBe(true);
+    await run;
+    expect(signal.aborted).toBe(true);
+    expect(h.jobs.port.snapshot(jobId)).toMatchObject({ status: 'cancelled' });
+    expect(h.net.calls.filter((c) => c.method === 'listModels').length).toBe(listed);
+    // Not a live pull any more; an unknown id is refused the same way.
+    expect(h.providers.cancelPull(jobId)).toBe(false);
+    expect(h.providers.cancelPull('job_01JF0000000000000000000099')).toBe(false);
+  });
+
+  it('a job cancelled in the queue also stops the running pull (storage cancel path)', async () => {
+    const { jobId, run, signal } = await hangingPull();
+    h.jobs.port.cancel(jobId);
+    await run;
+    expect(signal.aborted).toBe(true);
+    expect(h.jobs.port.snapshot(jobId)).toMatchObject({ status: 'cancelled' });
+  });
+
+  it('core.stopping (module stop) aborts a running pull', async () => {
+    const { run, signal } = await hangingPull();
+    h.providers.stop();
+    await run;
+    expect(signal.aborted).toBe(true);
+  });
+
   it('pullModel is Ollama-only; an unknown job id is rpc.not_found', async () => {
     const openai = f()
       .list({}, LOCAL)

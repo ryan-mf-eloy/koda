@@ -54,7 +54,7 @@ export async function testDraft(ctx: ProvidersContext, draft: DraftInput): Promi
     if (draft.kind === 'cli') throw new KodaError('provider.subscription_unsupported');
     const raw = draft.baseUrl ?? brandInfo(draft.brand).defaultBaseUrl;
     if (raw === null) throw new KodaError('provider.invalid_url', { detail: 'missing' });
-    const baseUrl = checkBaseUrl(raw).url;
+    const baseUrl = checkBaseUrl(ctx, raw).url;
     const refs =
       draft.secretFormId === undefined
         ? []

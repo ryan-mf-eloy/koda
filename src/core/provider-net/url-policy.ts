@@ -27,6 +27,8 @@ export interface CheckedBaseUrl {
   host: string;
   /** Class of the host when it is an address literal; `undefined` for a name. */
   addressClass: AddressClass | undefined;
+  /** A loopback literal or a `localhost` name (local discovery matches on it, L04 §5.7). */
+  loopback: boolean;
 }
 
 function invalid(reason: string): KodaError {
@@ -54,6 +56,8 @@ export function checkBaseUrl(raw: string, options: { hasKey: boolean }): Checked
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw invalid('scheme');
   if (url.username !== '' || url.password !== '') throw invalid('userinfo');
   if (url.hash !== '') throw invalid('fragment');
+  // Paths are appended to the base URL (`/models`): a query would end up in the middle.
+  if (url.search !== '') throw invalid('query');
   const host = bareHost(url.hostname).toLowerCase();
   if (host === '') throw invalid('host');
   const addressClass = classifyAddress(host);
@@ -66,10 +70,13 @@ export function checkBaseUrl(raw: string, options: { hasKey: boolean }): Checked
   }
   const path = url.pathname.replace(/\/+$/, '');
   return {
-    url: `${url.origin}${path}${url.search}`,
+    url: `${url.origin}${path}`,
     origin: url.origin,
     host,
     addressClass,
+    loopback:
+      addressClass === 'loopback' ||
+      (addressClass === undefined && (host === 'localhost' || host.endsWith('.localhost'))),
   };
 }
 

@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeProviderServer, type FakeProviderServer } from '../../../test/fake-provider-http';
 import { KodaError } from '../kernel';
+import { ERROR_BODY_MAX, failureOf, mapHttpFailure } from './error-map';
 import { CANARY_KEY, CANARY_REF, policy, testFunnel, until } from './testing';
 
 let a: FakeProviderServer;
@@ -234,6 +235,69 @@ describe('HTTP funnel: timeouts and caps (L04 §5.10)', () => {
     await until(() => a.requests.length === 1);
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('HTTP funnel: abort reaches the body (L04 §5.7, §5.10)', () => {
+  it('an abort after the headers fails the body read with an AbortError and closes it', async () => {
+    const t = testFunnel();
+    a.script('GET', '/stream', { status: 200, chunks: ['data: 1\n\n'], stall: true });
+    const controller = new AbortController();
+    const { response } = await t.funnel.send(
+      { url: `${a.url}/stream`, signal: controller.signal },
+      policy(),
+    );
+    const reader = response.body?.getReader();
+    expect((await reader?.read())?.done).toBe(false);
+    const next = reader?.read();
+    controller.abort();
+    await expect(next).rejects.toMatchObject({ name: 'AbortError' });
+    // An abort after the body ended changes nothing.
+    const done = new AbortController();
+    const whole = await t.funnel.send({ url: `${a.url}/v1/models`, signal: done.signal }, policy());
+    const text = await whole.response.text();
+    done.abort();
+    expect(text.length).toBeGreaterThan(0);
+  });
+});
+
+describe('HTTP funnel: error bodies are small (L04 §6)', () => {
+  it('a non-2xx body is cut at 64 KiB before anyone reads it; mapping and redaction see only that', async () => {
+    const t = testFunnel();
+    const huge = `{"error":{"type":"rate_limit_error","message":"${'x'.repeat(5_000_000)}"}}`;
+    a.script('POST', '/v1/chat', { status: 429, text: huge });
+    const { response } = await t.funnel.send(
+      { url: `${a.url}/v1/chat`, method: 'POST', body: '{}' },
+      policy({ maxBodyBytes: 64 * 1024 * 1024 }),
+    );
+    expect(response.status).toBe(429);
+    const seen: number[] = [];
+    const redactor = {
+      redact: (text: string) => {
+        seen.push(text.length);
+        return { text, hits: 0 };
+      },
+    };
+    const mapped = await failureOf(response, redactor, 0);
+    expect(mapped.error.code).toBe('provider.rate_limited');
+    expect(Math.max(...seen)).toBeLessThanOrEqual(ERROR_BODY_MAX + 64);
+    // A body handed over directly (the AI SDK's APICallError) is cut the same way.
+    const direct: number[] = [];
+    mapHttpFailure(
+      { status: 400, headers: new Headers(), body: huge },
+      {
+        redact: (text: string) => {
+          direct.push(text.length);
+          return { text, hits: 0 };
+        },
+      },
+      0,
+    );
+    expect(Math.max(...direct)).toBeLessThanOrEqual(ERROR_BODY_MAX + 64);
+    // A 2xx body keeps the full cap.
+    a.script('GET', '/big', { status: 200, text: 'y'.repeat(200_000) });
+    const ok = await t.funnel.send({ url: `${a.url}/big` }, policy());
+    expect((await ok.response.text()).length).toBe(200_000);
   });
 });
 

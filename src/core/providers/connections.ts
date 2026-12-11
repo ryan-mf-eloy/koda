@@ -55,6 +55,26 @@ export function effectiveBaseUrl(row: ConnectionRow): string | null {
   return row.base_url ?? brandInfo(row.brand).defaultBaseUrl;
 }
 
+/**
+ * The origin an API key on `row` is sent to, with `baseUrl` as its effective base URL (L04 §7).
+ * Asked of provider-net, which owns where requests go (a test build's fake base included).
+ */
+export function keyOriginOf(
+  ctx: ProvidersContext,
+  row: ConnectionRow,
+  baseUrl: string | null = effectiveBaseUrl(row),
+): string {
+  if (baseUrl === null) throw new KodaError('provider.invalid_url', { detail: 'no base URL' });
+  return ctx.net.keyOrigin({
+    connectionId: row.id,
+    credentialId: null,
+    brand: row.brand,
+    baseUrl,
+    credentialKind: 'api-key',
+    secret: null,
+  });
+}
+
 export interface AddConnectionInput {
   kind: 'catalog' | 'custom' | 'local' | 'acp';
   brand?: ProviderBrand | undefined;
@@ -88,7 +108,7 @@ export function addConnection(
   if (needsUrl && input.baseUrl === undefined) {
     throw new KodaError('provider.invalid_url', { detail: 'missing' });
   }
-  const baseUrl = input.baseUrl === undefined ? null : checkBaseUrl(input.baseUrl).url;
+  const baseUrl = input.baseUrl === undefined ? null : checkBaseUrl(ctx, input.baseUrl).url;
   const now = ctx.clock.now();
   try {
     return ctx.db.write((tx) => {
@@ -122,6 +142,13 @@ export interface UpdateConnectionInput {
   maxConcurrentRuns?: number | null | undefined;
 }
 
+/**
+ * `updateConnection` (L04 §3). A stored API key is bound to its connection's origin in the vault
+ * (L04 §7): moving the base URL to another origin while an `api-key` credential exists is refused
+ * with `provider.key_origin_changed` (the user removes the key and enters it again; nothing is
+ * re-bound silently). Any change of the effective base URL makes the connection's credentials
+ * `untested` (L04 §4.1): the last test was of another address.
+ */
 export function updateConnection(
   ctx: ProvidersContext,
   input: UpdateConnectionInput,
@@ -132,11 +159,19 @@ export function updateConnection(
     if (input.baseUrl === null && row.brand === 'custom') {
       throw new KodaError('provider.invalid_url', { detail: 'missing' });
     }
-    baseUrl = input.baseUrl === null ? null : checkBaseUrl(input.baseUrl).url;
+    baseUrl = input.baseUrl === null ? null : checkBaseUrl(ctx, input.baseUrl).url;
     const effective = baseUrl ?? brandInfo(row.brand).defaultBaseUrl;
     const keyed = ctx.store.credentials(row.id).some((c) => c.kind === 'api-key');
-    if (keyed && effective !== null) assertKeyAllowed(effective);
+    if (keyed && effective !== null) {
+      assertKeyAllowed(ctx, effective);
+      if (keyOriginOf(ctx, row, effective) !== keyOriginOf(ctx, row)) {
+        throw new KodaError('provider.key_origin_changed');
+      }
+    }
   }
+  const moved =
+    (baseUrl ?? brandInfo(row.brand).defaultBaseUrl) !==
+    (row.base_url ?? brandInfo(row.brand).defaultBaseUrl);
   if (input.name !== undefined && ctx.store.nameTaken(input.name, row.id)) {
     throw new KodaError('provider.name_taken');
   }
@@ -151,13 +186,27 @@ export function updateConnection(
   const status = watchStatus(ctx, row.id);
   try {
     return ctx.db.write((tx) => {
+      const now = ctx.clock.now();
       tx.conn
         .prepare(
           `update provider_connections set name = @name, base_url = @base_url, enabled = @enabled,
              max_in_flight = @max_in_flight, max_concurrent_runs = @max_concurrent_runs,
              updated_at = @now where id = @id`,
         )
-        .run({ ...next, now: ctx.clock.now(), id: row.id });
+        .run({ ...next, now, id: row.id });
+      if (moved) {
+        tx.conn
+          .prepare(
+            `update provider_credentials set status = 'untested', updated_at = ?
+              where connection_id = ? and status in ('ok', 'error')`,
+          )
+          .run(now, row.id);
+        const ids = ctx.store.credentials(row.id).map((c) => c.id);
+        tx.afterCommit(() => {
+          for (const id of ids) ctx.boot.okThisBoot.delete(id);
+          ctx.boot.localAnswered.delete(row.id);
+        });
+      }
       tx.afterCommit(() => status.settle());
       return { value: row.id, changeSeq: ctx.feed.append(tx, [providersChange(row.id)]) };
     });

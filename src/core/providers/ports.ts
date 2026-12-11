@@ -105,6 +105,22 @@ export interface ProviderNet {
   ): Promise<void>;
   /** OpenRouter `GET /api/v1/key` with the key. */
   openRouterKey(target: NetTarget): Promise<OpenRouterKeyInfo>;
+  /** The origin provider-net sends `target`'s key to; the vault secret is bound to it (L04 §7). */
+  keyOrigin(target: NetTarget): string;
+  /**
+   * provider-net's base-URL policy (L04 §7), the one every stored URL passes: throws
+   * `provider.invalid_url`, or `provider.insecure_url` for `http` with a key to a non-local host.
+   */
+  checkBaseUrl(raw: string, options: { hasKey: boolean }): CheckedUrl;
+}
+
+/** A base URL that passed the policy. */
+export interface CheckedUrl {
+  /** As stored: normalised, no trailing slash. */
+  url: string;
+  origin: string;
+  /** A loopback literal or `localhost` name (discovery matches local connections on it). */
+  loopback: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -138,10 +154,12 @@ export interface PriceLookup {
 
 /** The three `SecretStore` members this module calls; never `resolve` (that is provider-net's). */
 export interface ProviderSecrets {
+  /** Claims the form's refs for the credential and binds them to `allowedOrigins` (L03 §5.4). */
   claimForm(
     tx: WriteTx,
     formId: string,
     owner: { ownerKind: SecretOwnerKind; ownerId: string },
+    options: { allowedOrigins: readonly string[] },
   ): Record<string, SecretRef>;
   peekForm(formId: string): Record<string, SecretRef>;
   deleteOwned(
@@ -213,6 +231,8 @@ export interface PullJobs {
   ): void;
   /** Wakes the runner after an enqueue. */
   poke(): void;
+  /** Marks a job `cancelled` (its handler sees the change and stops). */
+  cancel(id: string): void;
 }
 
 export interface ProviderSettings {

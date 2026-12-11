@@ -14,6 +14,14 @@ export interface BodyLimits {
   idleMs: number;
   /** Absolute deadline (clock ms) for the whole exchange; `undefined` = none. */
   deadline: number | undefined;
+  /** The caller's abort: it fails the body read with an `AbortError` and closes the socket. */
+  signal?: AbortSignal | undefined;
+  /** Over `maxBytes`, end the body at the cap instead of failing it (error bodies, L04 §6). */
+  truncate?: boolean;
+}
+
+function abortError(): Error {
+  return new DOMException('The operation was aborted.', 'AbortError');
 }
 
 const NULL_BODY = new Set([101, 103, 204, 205, 304]);
@@ -62,14 +70,19 @@ export function toResponse(
   let idle: CancelTimer | undefined;
   let deadline: CancelTimer | undefined;
   let finished = false;
+  let onAbort: (() => void) | undefined;
+  const release = () => {
+    idle?.();
+    deadline?.();
+    if (onAbort) limits.signal?.removeEventListener('abort', onAbort);
+  };
 
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      const finish = (error?: KodaError) => {
+      const finish = (error?: Error) => {
         if (finished) return;
         finished = true;
-        idle?.();
-        deadline?.();
+        release();
         if (error) {
           res.destroy();
           stream.destroy();
@@ -89,9 +102,23 @@ export function toResponse(
         );
       }
       armIdle();
+      if (limits.signal?.aborted) {
+        finish(abortError());
+        return;
+      }
+      onAbort = () => finish(abortError());
+      limits.signal?.addEventListener('abort', onAbort, { once: true });
       stream.on('data', (chunk: Buffer) => {
         if (finished) return;
         bytes += chunk.byteLength;
+        if (bytes > limits.maxBytes && limits.truncate === true) {
+          const keep = chunk.byteLength - (bytes - limits.maxBytes);
+          if (keep > 0) controller.enqueue(new Uint8Array(chunk.buffer, chunk.byteOffset, keep));
+          res.destroy();
+          stream.destroy();
+          finish();
+          return;
+        }
         if (bytes > limits.maxBytes) {
           finish(new KodaError('provider.bad_response', { detail: 'body over the size cap' }));
           return;
@@ -114,8 +141,7 @@ export function toResponse(
     cancel() {
       if (finished) return;
       finished = true;
-      idle?.();
-      deadline?.();
+      release();
       res.destroy();
       stream.destroy();
       onDone();

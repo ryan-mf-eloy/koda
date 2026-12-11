@@ -147,6 +147,35 @@ describe('model sync (L04 §5.4)', () => {
     expect((JSON.parse(a?.profile_json ?? '{}') as ModelProfile).deprecated).toBe(true);
   });
 
+  it('a background sync that never answers does not hold the other connections (L04 §5.4)', async () => {
+    const openai = await connected(['gpt-a']);
+    const anthropic = f()
+      .list({}, LOCAL)
+      .find((p) => p.brand === 'anthropic');
+    if (!anthropic) throw new Error('no anthropic row');
+    h.net.state.listing = [{ slug: 'claude-a' }];
+    f().addCredential(
+      {
+        connectionId: anthropic.id,
+        kind: 'api-key',
+        label: 'Main',
+        secretFormId: h.vault.form('sk-ant-0123456789abcdef'),
+      },
+      LOCAL,
+    );
+    await h.providers.settled();
+    // Whichever connection the background pass reaches first is the one that hangs.
+    const order = h.providers.directory.connections().map((c) => c.id);
+    const [first, second] = order.filter((id) => id === openai || id === anthropic.id);
+    if (first === undefined || second === undefined) throw new Error('missing rows');
+    h.net.state.listHang.add(first);
+    h.net.state.listing = [{ slug: 'gpt-a' }, { slug: 'claude-a' }, { slug: 'late-1' }];
+    catalogue.refresh();
+    await expect.poll(() => rows(second).some((r) => r.slug === 'late-1')).toBe(true);
+    h.net.releaseLists();
+    await h.providers.settled();
+  });
+
   it('setModelEnabled caps enabled models at 200 and fails on an unknown model', async () => {
     const id = await connected(['gpt-a']);
     const out = f().setModelEnabled({ modelId: `${id}:gpt-a`, enabled: false }, LOCAL);

@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
+import { testBuildMarker } from './scripts/release-bundle';
 import { rendererConfig, targetDefine, testHooksDefine } from './vite.shared';
 
 const alias = { '@koda/contracts': resolve(import.meta.dirname, 'src/contracts') };
@@ -9,6 +10,8 @@ export default defineConfig(({ mode }) => ({
     resolve: { alias },
     // The Core is in this bundle; `--mode test` turns its test hooks on (vite.shared.ts).
     define: testHooksDefine(mode),
+    // Test-mode bundles carry a marker that `pnpm package` refuses (scripts/release-bundle.ts).
+    plugins: [testBuildMarker(mode)],
     build: {
       rollupOptions: {
         input: {
@@ -22,12 +25,14 @@ export default defineConfig(({ mode }) => ({
   },
   preload: {
     resolve: { alias },
+    plugins: [testBuildMarker(mode)],
     // Sandboxed preloads must be CommonJS (spike S2 §E).
     build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } },
   },
   // The desktop target: the mock Core and its sentinel are dropped from this bundle (L30 §5.1).
   renderer: {
     ...rendererConfig,
+    plugins: [...(rendererConfig.plugins ?? []), testBuildMarker(mode)],
     define: { ...targetDefine('desktop'), ...testHooksDefine(mode) },
   },
 }));

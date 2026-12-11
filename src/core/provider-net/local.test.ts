@@ -57,6 +57,40 @@ describe('local discovery (L04 §5.7)', () => {
     expect(await pending).toEqual([]);
   });
 
+  it('L04 AC 17: one 800 ms budget per target covers the version probe and the listing', async () => {
+    const { net, clock } = testNet(server.url);
+    let answer = () => {};
+    const after = new Promise<void>((resolve) => (answer = resolve));
+    server.script('GET', '/api/version', { status: 200, json: { version: '0.9.0' }, after });
+    server.script('GET', '/api/tags', { hang: true });
+    server.script('GET', '/api/v0/models', { hang: true });
+    const pending = net.discoverLocal();
+    await until(() => server.requests.length >= 2);
+    clock.advance(700);
+    answer();
+    await until(() => server.requests.some((r) => r.path === '/api/tags'));
+    // The listing gets what is left of the 800 ms, not 800 ms of its own.
+    clock.advance(100);
+    expect(await pending).toEqual([]);
+  });
+
+  it('LM Studio: the /v1/models fallback shares the 800 ms budget', async () => {
+    const { net, clock } = testNet(server.url);
+    let answer = () => {};
+    const after = new Promise<void>((resolve) => (answer = resolve));
+    server.script('GET', '/api/version', { status: 500, text: 'not ollama' });
+    server.script('GET', '/api/v0/models', { status: 404, text: 'no', after });
+    server.script('GET', '/models', { hang: true });
+    const pending = net.discoverLocal();
+    await until(() => server.requests.some((r) => r.path === '/api/v0/models'));
+    clock.advance(700);
+    answer();
+    // The test base stands in for `http://127.0.0.1:1234/v1`, so the fallback asks `/models`.
+    await until(() => server.requests.some((r) => r.path === '/models'));
+    clock.advance(100);
+    expect(await pending).toEqual([]);
+  });
+
   it('L04 AC 17: nothing listens → empty result, nothing created', async () => {
     const closed = await startFakeProviderServer();
     await closed.close();
@@ -103,6 +137,24 @@ describe('Ollama pull (L04 §5.7)', () => {
     await expect(
       net.pull(connection('ollama'), 'x', { onProgress: () => undefined }),
     ).rejects.toMatchObject({ code: 'provider.pull_failed' });
+  });
+
+  it('an abort mid-stream cancels the pull at once (rpc.cancelled)', async () => {
+    const { net } = testNet(server.url);
+    server.script('POST', '/api/pull', {
+      status: 200,
+      chunks: ['{"status":"downloading","total":100,"completed":1}\n'],
+      stall: true,
+    });
+    const controller = new AbortController();
+    const progress: PullProgress[] = [];
+    const pending = net.pull(connection('ollama'), 'big', {
+      onProgress: (p) => progress.push(p),
+      signal: controller.signal,
+    });
+    await until(() => progress.length === 1);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'rpc.cancelled' });
   });
 
   it('refuses a connection that is not local Ollama (provider.not_local)', async () => {

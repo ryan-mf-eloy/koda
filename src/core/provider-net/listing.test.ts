@@ -228,6 +228,27 @@ describe('model listings (L04 §5.4 step 1, §5.7)', () => {
     ]);
   });
 
+  it('Ollama details: at most 4 /api/show at once, all inside the listing deadline', async () => {
+    const { net, clock } = testNet(server.url);
+    const names = Array.from({ length: 40 }, (_, i) => `m${i}:latest`);
+    server.script('GET', '/api/tags', {
+      status: 200,
+      text: JSON.stringify({ models: names.map((name) => ({ name })) }),
+    });
+    server.script('POST', '/api/show', ...names.map(() => ({ hang: true as const })));
+    let done: unknown;
+    const listing = net.listModels(connection('ollama'), null).then((m) => (done = m));
+    await until(() => server.inFlight() === 4);
+    clock.advance(5_000);
+    expect(server.inFlight()).toBe(4);
+    expect(done).toBeUndefined();
+    clock.advance(10_000);
+    const models = await listing;
+    expect(models).toHaveLength(40);
+    expect(models[0]).toEqual({ slug: 'm0:latest', kind: 'chat' });
+    expect(server.requests.filter((r) => r.path === '/api/show').length).toBe(4);
+  });
+
   it('reads LM Studio /api/v0/models at the origin of a local custom connection', async () => {
     const { net } = testNet(server.url);
     const lm = connection('custom', { baseUrl: `${server.url}/v1`, kind: 'local' });
@@ -299,5 +320,34 @@ describe('model listings (L04 §5.4 step 1, §5.7)', () => {
     expect(recorded[0]).toMatchObject({ purpose: 'connection-test', status: 'ok', calls: 1 });
     const call = server.requests.find((r) => r.path.endsWith('/chat/completions'));
     expect(JSON.parse(call?.body ?? '{}')).toMatchObject({ model: 'fake-model', max_tokens: 1 });
+  });
+
+  it('the 1-token test honours the test timeout (providers.testTimeoutSeconds), not 90 s', async () => {
+    const { net, recorded, clock } = testNet(server.url);
+    server.script('GET', '/v1/models', { status: 404, json: { error: { message: 'no route' } } });
+    server.script('POST', '/v1/chat/completions', { hang: true });
+    const custom = connection('custom', { baseUrl: `${server.url}/v1` });
+    const pending = net.probe({
+      connection: custom,
+      credential: KEYED,
+      timeoutMs: 5_000,
+      oneTokenModel: {
+        modelId: 'prv_01JZ0000000000000000000001:fake-model',
+        slug: 'fake-model',
+        profile: PROFILE,
+        connection: custom,
+        credential: KEYED,
+        source: 'api',
+      },
+    });
+    await until(() => server.requests.some((r) => r.path.endsWith('/chat/completions')));
+    clock.advance(5_000);
+    const result = await pending;
+    expect(result.ok ? 'ok' : result.error.code).toBe('provider.timeout');
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({
+      purpose: 'connection-test',
+      errorCode: 'provider.timeout',
+    });
   });
 });
