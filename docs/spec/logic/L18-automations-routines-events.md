@@ -454,33 +454,33 @@ author's login, the reviewer and the review id.
 
 **Retired names.** A document that still uses a name on the left switches to the right:
 
-| Used                                                   | Canonical                                                                      |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `approval.answered`                                    | `approval.resolved`                                                            |
-| `knowledge.failed`                                     | `knowledge.index_failed`                                                       |
-| `usage_window.threshold_crossed`                       | `usage_alert.triggered` (L21 evaluates its rules on `usage_window.updated`)    |
-| `routine.ran`                                          | `automation.run_finished` with `ownerKind = 'agent'`                           |
-| `run.ended`, `run.stopped`                             | `run.completed` / `run.failed` / `run.cancelled`                               |
-| `runtime.exited`                                       | `runtime.process_exited`                                                       |
-| `session.started` / `session.ended`                    | `runtime.process_started` / `runtime.process_exited`                           |
-| `provider.auth_failed`                                 | `provider.credential_failed` (`provider.auth_failed` stays an error code)      |
-| `providers.defaults_changed`                           | `provider.defaults_changed`                                                    |
-| `provider.usage_reset`                                 | `usage_window.reset`                                                           |
-| `integration.account_errored`                          | `integration.account_error`                                                    |
-| `integration.grants_changed`                           | `integration.grant_changed`                                                    |
-| `host.offline`, `host.online` (as events; `host.offline` stays an error code) | `host.status_changed` with `to = 'offline'` / `'online'` |
-| `mcp.server_changed`                                   | `mcp.tools_changed`                                                            |
-| `settings.kill_switch`                                 | `guardrails.kill_engaged`                                                      |
-| `job.started`, `job.exited`                            | `shell_job.started`, `shell_job.exited` (R4)                                   |
-| `tool.completed`                                       | session event `tool.finished` (L08); not a domain event                        |
-| `branch.created`, `pull.*`, `pull.draft`, `pull.ready` | `git.branch_created`, `pr.*`, `pr.updated` (draft flag), `pr.ready_for_review` |
-| `pull.changes_requested`, `pull.approved`              | `pr.review_submitted` with `state`                                             |
-| `checks.passed`, `checks.failed`                       | `checks.completed` with `state`                                                |
-| `pipeline.finished`                                    | `pipeline.failed`                                                              |
-| `issue.closed`, `issue.reopened`                       | `issue.updated` with the new state                                             |
-| `remote.auth_failed`                                   | `remote.handshake_failed`                                                      |
-| `remote.device_suspended`                              | `remote.device_expired` / `remote.device_revoked`                              |
-| automation pause value `target-missing`                | `agent-missing`                                                                |
+| Used                                                                          | Canonical                                                                      |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `approval.answered`                                                           | `approval.resolved`                                                            |
+| `knowledge.failed`                                                            | `knowledge.index_failed`                                                       |
+| `usage_window.threshold_crossed`                                              | `usage_alert.triggered` (L21 evaluates its rules on `usage_window.updated`)    |
+| `routine.ran`                                                                 | `automation.run_finished` with `ownerKind = 'agent'`                           |
+| `run.ended`, `run.stopped`                                                    | `run.completed` / `run.failed` / `run.cancelled`                               |
+| `runtime.exited`                                                              | `runtime.process_exited`                                                       |
+| `session.started` / `session.ended`                                           | `runtime.process_started` / `runtime.process_exited`                           |
+| `provider.auth_failed`                                                        | `provider.credential_failed` (`provider.auth_failed` stays an error code)      |
+| `providers.defaults_changed`                                                  | `provider.defaults_changed`                                                    |
+| `provider.usage_reset`                                                        | `usage_window.reset`                                                           |
+| `integration.account_errored`                                                 | `integration.account_error`                                                    |
+| `integration.grants_changed`                                                  | `integration.grant_changed`                                                    |
+| `host.offline`, `host.online` (as events; `host.offline` stays an error code) | `host.status_changed` with `to = 'offline'` / `'online'`                       |
+| `mcp.server_changed`                                                          | `mcp.tools_changed`                                                            |
+| `settings.kill_switch`                                                        | `guardrails.kill_engaged`                                                      |
+| `job.started`, `job.exited`                                                   | `shell_job.started`, `shell_job.exited` (R4)                                   |
+| `tool.completed`                                                              | session event `tool.finished` (L08); not a domain event                        |
+| `branch.created`, `pull.*`, `pull.draft`, `pull.ready`                        | `git.branch_created`, `pr.*`, `pr.updated` (draft flag), `pr.ready_for_review` |
+| `pull.changes_requested`, `pull.approved`                                     | `pr.review_submitted` with `state`                                             |
+| `checks.passed`, `checks.failed`                                              | `checks.completed` with `state`                                                |
+| `pipeline.finished`                                                           | `pipeline.failed`                                                              |
+| `issue.closed`, `issue.reopened`                                              | `issue.updated` with the new state                                             |
+| `remote.auth_failed`                                                          | `remote.handshake_failed`                                                      |
+| `remote.device_suspended`                                                     | `remote.device_expired` / `remote.device_revoked`                              |
+| automation pause value `target-missing`                                       | `agent-missing`                                                                |
 
 ## 3. Contract
 

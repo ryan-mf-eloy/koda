@@ -467,7 +467,7 @@ The report embeds the 50 most recent; the Sessions tab pages through `reports.se
 
 | Field             | Definition                                                                                                                                   |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `monthlyLimitUsd` | L09 `budgets` row of scope `workspace-month`; `null` when off                                                                          |
+| `monthlyLimitUsd` | L09 `budgets` row of scope `workspace-month`; `null` when off                                                                                |
 | `basis`           | that row's basis (L09 §5.13)                                                                                                                 |
 | `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace-month' })`; **calendar month, independent of the report range** |
 | `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                                                       |
@@ -718,4 +718,4 @@ worker connection, generated columns), L18 (catalogue rows), L25 (inbox kind), L
 1. **L09 §5.13** — the basis text names a column that does not exist and splits differently:
    `billable_micro` is `billed_micro` (§2.1), and `equivalent_micro` holds only the subscription
    share, so basis `billable` = `billedMicro` and basis `equivalent` = `billedMicro +
-   equivalentMicro` of `spend` (§5.4). Owner: L09.
+equivalentMicro` of `spend` (§5.4). Owner: L09.
