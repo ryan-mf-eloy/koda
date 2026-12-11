@@ -1,6 +1,16 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { SidebarSection } from '@/domain';
+import { migrateSidebarV1, runCommand, type SidebarV1, type SidebarV2 } from '@/services';
+import {
+  isConversationKey,
+  resolveLegacyConversation,
+  setArchived,
+  setMuted,
+  setPinned,
+  setRead,
+  type ConversationFlags,
+} from './conversation-flags';
 import { moveItem, moveSection, type SectionSort, type SidebarSectionState } from './sidebar-model';
 
 type Flags = Record<string, true>;
@@ -10,9 +20,13 @@ interface SidebarState {
   sections: SidebarSectionState[] | null;
   /** Expanded project / worktree rows, by key. */
   expanded: Flags;
+  /**
+   * Row flags. A `conversation:` key's flag is the Core's (`conversations.*`, projected by
+   * `applyConversationFlags`); other rows (repos) keep theirs on this device until L20 (M6).
+   */
   pinned: Flags;
   muted: Flags;
-  /** Manual read state per conversation id, overriding the unread count. */
+  /** Read state per conversation id from the Core, overriding the legacy unread count. */
   readOverride: Record<string, 'read' | 'unread'>;
   archived: Flags;
   unreadOnly: boolean;
@@ -35,6 +49,8 @@ interface SidebarState {
   archive: (key: string) => void;
   unarchive: (key: string) => void;
   setUnreadOnly: (unreadOnly: boolean) => void;
+  /** The Core's conversation flags replace the projected ones (L30 §5.9 row 24). */
+  applyConversationFlags: (flags: ConversationFlags) => void;
 }
 
 const toggle = (flags: Flags, key: string): Flags => {
@@ -43,6 +59,10 @@ const toggle = (flags: Flags, key: string): Flags => {
   else next[key] = true;
   return next;
 };
+
+/** The flags whose keys are not conversations (kept on this device). */
+const localOnly = (flags: Flags): Flags =>
+  Object.fromEntries(Object.entries(flags).filter(([key]) => !isConversationKey(key)));
 
 let sectionSeq = 0;
 
@@ -56,10 +76,13 @@ const initial = {
   unreadOnly: false,
 };
 
-/** Sidebar layout the user owns: section order, collapse, names and per-row flags. Persisted. */
+/**
+ * Sidebar layout the user owns: section order, collapse and names, persisted in `koda.sidebar` v2
+ * (L30 §5.9 row 24, §5.10). Conversation pins, mutes, archive and read state go to the Core.
+ */
 export const useSidebarStore = create<SidebarState>()(
   persist(
-    (set) => {
+    (set, get) => {
       const update = (fn: (sections: SidebarSectionState[]) => SidebarSectionState[]) =>
         set((state) => (state.sections ? { sections: fn(state.sections) } : state));
       const patch = (id: string, change: Partial<SidebarSectionState>) =>
@@ -101,29 +124,61 @@ export const useSidebarStore = create<SidebarState>()(
               ? state
               : { expanded: toggle(state.expanded, key) },
           ),
-        togglePinned: (key) => set((state) => ({ pinned: toggle(state.pinned, key) })),
-        toggleMuted: (key) => set((state) => ({ muted: toggle(state.muted, key) })),
-        setRead: (conversationId, read) =>
-          set((state) => ({
-            readOverride: { ...state.readOverride, [conversationId]: read ? 'read' : 'unread' },
-          })),
-        archive: (key) => set((state) => ({ archived: { ...state.archived, [key]: true } })),
-        unarchive: (key) => set((state) => ({ archived: toggle(state.archived, key) })),
+        togglePinned: (key) =>
+          isConversationKey(key)
+            ? setPinned(key, !get().pinned[key])
+            : set((state) => ({ pinned: toggle(state.pinned, key) })),
+        toggleMuted: (key) =>
+          isConversationKey(key)
+            ? setMuted(key, !get().muted[key])
+            : set((state) => ({ muted: toggle(state.muted, key) })),
+        setRead: (conversationId, read) => setRead(conversationId, read),
+        archive: (key) =>
+          isConversationKey(key)
+            ? setArchived(key, true)
+            : set((state) => ({ archived: { ...state.archived, [key]: true } })),
+        unarchive: (key) =>
+          isConversationKey(key)
+            ? setArchived(key, false)
+            : set((state) => ({ archived: toggle(state.archived, key) })),
         setUnreadOnly: (unreadOnly) => set({ unreadOnly }),
+        applyConversationFlags: (flags) =>
+          set((state) => ({
+            pinned: { ...localOnly(state.pinned), ...flags.pinned },
+            muted: { ...localOnly(state.muted), ...flags.muted },
+            archived: { ...localOnly(state.archived), ...flags.archived },
+            readOverride: flags.readOverride,
+          })),
       };
     },
     {
       name: 'koda.sidebar',
-      version: 1,
-      partialize: ({ sections, expanded, pinned, muted, readOverride, archived, unreadOnly }) => ({
+      version: 2,
+      partialize: ({ sections, expanded, pinned, archived, unreadOnly }): SidebarV2 => ({
         sections,
         expanded,
-        pinned,
-        muted,
-        readOverride,
-        archived,
         unreadOnly,
+        repoFlags: { pinned: localOnly(pinned), archived: localOnly(archived) },
       }),
+      // v1 kept the conversation flags here: they go to the Core once, then v2 is written.
+      migrate: (persisted, version) =>
+        version < 2
+          ? migrateSidebarV1(persisted as SidebarV1, resolveLegacyConversation, (command) =>
+              runCommand(command.path, command.input),
+            )
+          : (persisted as SidebarV2),
+      merge: (persisted, current) => {
+        const v2 = persisted as Partial<SidebarV2> | undefined;
+        if (!v2) return current;
+        return {
+          ...current,
+          sections: (v2.sections as SidebarSectionState[] | null | undefined) ?? current.sections,
+          expanded: v2.expanded ?? current.expanded,
+          unreadOnly: v2.unreadOnly ?? current.unreadOnly,
+          pinned: { ...current.pinned, ...v2.repoFlags?.pinned },
+          archived: { ...current.archived, ...v2.repoFlags?.archived },
+        };
+      },
     },
   ),
 );

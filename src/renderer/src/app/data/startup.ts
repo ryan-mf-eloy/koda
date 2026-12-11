@@ -1,4 +1,5 @@
 import { connectSettingsProjection } from '@/features/settings';
+import { connectSidebarFlags } from '@/features/sidebar';
 import {
   KODA_TARGET,
   getDataLayer,
@@ -13,7 +14,8 @@ let started = false;
 
 /**
  * Window start-up of the data layer (L30 §5.8): create the transport and boot, send command
- * failures to the toast store, project `settings.all` into the preference stores, then run the
+ * failures to the toast store, project `settings.all` into the preference stores and the Core's
+ * conversation flags into the sidebar, then run the
  * one-time `localStorage` migration without blocking the first paint (§5.8 step 4, §5.10).
  */
 export function startDataLayer(): void {
@@ -22,12 +24,13 @@ export function startDataLayer(): void {
   const layer = getDataLayer();
   setCommandFeedback(toastFeedback);
   connectSettingsProjection();
+  connectSidebarFlags();
   void layer.connection.whenReady().then(() => migrateLegacyStorage());
 }
 
 /**
  * §5.10: the UI-phase settings keys go to `settings.importLegacy` once (local principal only; the
- * PWA has no legacy keys). The sidebar v1 key is migrated by the sidebar store itself.
+ * PWA has no legacy keys). The sidebar v1 key is migrated by the sidebar store's `persist`.
  */
 export function migrateLegacyStorage(
   storage: Storage | undefined = safeLocalStorage(),

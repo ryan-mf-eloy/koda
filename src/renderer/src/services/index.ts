@@ -41,7 +41,7 @@ export {
   LEGACY_KEYS,
   type LegacyImportOutcome,
 } from './legacy/local-storage';
-export { legacyEntityId, legacyRoute } from './legacy/fixture-ids';
+export { coreEntityId, legacyEntityId, legacyRoute } from './legacy/fixture-ids';
 // The fuzzy scorer the Core ranks `search.query` with (L25 §5.1, §9), so local results agree.
 export {
   fuzzyMatch,

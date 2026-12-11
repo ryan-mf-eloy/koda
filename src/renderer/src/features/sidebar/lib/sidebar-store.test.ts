@@ -1,6 +1,6 @@
 import type { SidebarSection } from '@/domain';
 import { canDrop, moveItem, moveSection, refKey, sortRows } from './sidebar-model';
-import { effectiveUnread, resetSidebarStore, useSidebarStore } from './sidebar-store';
+import { resetSidebarStore, useSidebarStore } from './sidebar-store';
 
 const fixture: SidebarSection[] = [
   {
@@ -126,13 +126,5 @@ describe('sidebar store', () => {
     expect(ids(section('agents'))).toEqual(['conversation:d', 'conversation:c']);
     store().moveSection('projects', 0);
     expect(store().sections?.[0]?.id).toBe('projects');
-  });
-
-  it('applies manual read state over the unread count', () => {
-    store().setRead('a', true);
-    expect(effectiveUnread('a', 3, store().readOverride)).toBe(0);
-    store().setRead('a', false);
-    expect(effectiveUnread('a', 0, store().readOverride)).toBe(1);
-    expect(effectiveUnread('b', 4, store().readOverride)).toBe(4);
   });
 });

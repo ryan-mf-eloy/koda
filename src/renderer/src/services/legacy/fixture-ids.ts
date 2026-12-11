@@ -30,3 +30,10 @@ export function legacyRoute(href: string): string {
   if (KODA_TARGET !== 'web') return href;
   return href.replace(/\b(agt|cnv)_[0-9A-HJKMNP-TV-Z]{26}\b/g, (id) => legacyEntityId(id));
 }
+
+/** The mock Core id of a fixture slug (web), else the id itself: the inverse of `legacyEntityId`. */
+export function coreEntityId(prefix: 'agt' | 'cnv', id: string): string {
+  if (KODA_TARGET !== 'web' || id.startsWith(`${prefix}_`)) return id;
+  const core = fixtureId(prefix, id);
+  return aliases().has(core) ? core : id;
+}
