@@ -148,9 +148,17 @@ function apply(
   return counts;
 }
 
+/** First connect: rows an earlier, unconnected sync wrote disabled are enabled like new ones. */
+function enableListed(tx: WriteTx, enable: ReadonlySet<string>): number {
+  const on = tx.conn.prepare('update models set enabled = 1 where id = ? and enabled = 0');
+  let n = 0;
+  for (const id of enable) n += on.run(id).changes;
+  return n;
+}
+
 /**
  * Lists the connection's models and projects them into `models`: new rows `enabled = 0` except
- * on the first connect (`models_synced_at IS NULL`), rows no longer listed `available = 0`. A
+ * on the first connect (the first sync while connected; `models_synced_at IS NULL`), rows no longer listed `available = 0`. A
  * second run with the same inputs changes nothing and publishes nothing.
  */
 export async function syncModels(
@@ -169,17 +177,22 @@ export async function syncModels(
   return ctx.db.write((tx) => {
     const fresh = requireConnection(ctx, connectionId);
     const planned = capped.map((l) => plan(ctx, fresh, local, l));
-    const first = fresh.models_synced_at === null;
+    // "First connect" is the first sync while connected: a sync of a connection without a
+    // working credential (OpenRouter lists keyless, Ollama answers before it is added) lists
+    // models but leaves `models_synced_at` null, so the first connect is still to come.
+    const connected = statusOf(ctx, fresh.id) === 'connected';
+    const first = connected && fresh.models_synced_at === null;
     const enable = first ? firstEnabled(fresh, local, planned) : new Set<string>();
     const { hidden, ...counts } = apply(ctx, tx, fresh, planned, enable);
+    if (first) counts.updated += enableListed(tx, enable);
     // §5.8: a `fast`/`title` default naming a model no longer listed becomes null.
     if (hidden.length > 0) ctx.defaults.onModelsWithdrawn(tx, hidden, principal);
-    tx.conn
-      .prepare('update provider_connections set models_synced_at = ? where id = ?')
-      .run(ctx.clock.now(), fresh.id);
-    if (first && statusOf(ctx, fresh.id) === 'connected') {
-      ctx.defaults.onFirstConnected(tx, fresh.id, principal);
+    if (connected) {
+      tx.conn
+        .prepare('update provider_connections set models_synced_at = ? where id = ?')
+        .run(ctx.clock.now(), fresh.id);
     }
+    if (first) ctx.defaults.onFirstConnected(tx, fresh.id, principal);
     const changed = counts.added + counts.removed + counts.updated > 0;
     if (!changed) return { value: counts, changeSeq: ctx.feed.head() };
     emitAfterCommit(ctx, tx, 'provider.models_synced', { providerId: fresh.id, ...counts });

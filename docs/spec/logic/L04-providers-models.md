@@ -515,6 +515,9 @@ connections):
    conversation references them).
 4. On first connect only, enable: models the catalogue marks with `tier ∈ {flagship, balanced,
 fast}` and not deprecated, at most 6; OpenRouter enables none (the user picks); local enables all.
+   The first connect is the first sync that runs while C is `connected` (§4.1); a sync before
+   that (OpenRouter lists without a key, Ollama answers before its credential is added) writes the
+   rows disabled and does not use it up, and the first connected sync enables them as above.
 5. Emit `provider.models_synced`. Sync is idempotent: a second run with the same inputs changes
    nothing and emits no change event.
 
