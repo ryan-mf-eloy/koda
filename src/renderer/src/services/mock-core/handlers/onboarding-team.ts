@@ -2,6 +2,7 @@ import type { Agent, StarterAgent } from '@koda/contracts/entities/agent';
 import { fail, record, result, str } from '../kernel';
 import { newAgent } from '../seed';
 import { openDm } from './conversations';
+import { uniqueName } from './names';
 import type { MockContext, MockHandlers } from './types';
 
 /**
@@ -53,22 +54,6 @@ const STARTERS: readonly (StarterAgent & { description: string })[] = [
     description: 'Turns data into numbers, charts and plain conclusions.',
   },
 ];
-
-const NAME_MAX = 32;
-
-/** L10 §2 `name_key`: trimmed, accents folded, lower-case. */
-function nameKey(name: string): string {
-  return name.trim().normalize('NFKD').replace(/\p{M}/gu, '').normalize('NFC').toLowerCase();
-}
-
-/** Name clashes get ` 2`, ` 3`, … (L10 §5.10), cut to the name limit. */
-function uniqueName(base: string, taken: string[]): string {
-  const keys = new Set(taken.map(nameKey));
-  const fit = (suffix: string) => `${base.slice(0, NAME_MAX - suffix.length).trimEnd()}${suffix}`;
-  let candidate = fit('');
-  for (let n = 2; keys.has(nameKey(candidate)); n += 1) candidate = fit(` ${n}`);
-  return candidate;
-}
 
 interface Pick {
   id: string;

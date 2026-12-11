@@ -42,8 +42,8 @@ function applyPatch(ctx: MockContext, agent: Agent, patch: Record<string, unknow
   for (const key of SCALARS)
     if (patch[key] !== undefined) target[key] = structuredClone(patch[key]);
   if (typeof patch.instructions === 'string' && patch.instructions !== agent.instructions) {
-    next.instructions = patch.instructions;
-    next.instructionsVersion += 1;
+    next.instructions = patch.instructions.trim();
+    next.instructionsVersion = ctx.state.writeVersion(agent, next.instructions, 'user');
   }
   if (Array.isArray(patch.tools)) {
     const rows = new Map(next.tools.map((row) => [row.integrationId, row]));

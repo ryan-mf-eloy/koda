@@ -42,7 +42,7 @@ describe('mock Core (L30 §5.2)', () => {
   });
 
   it('answers rpc.not_found for a procedure it does not implement', async () => {
-    expect((await failure(core().client.agents.templates({}))).code).toBe('rpc.not_found');
+    expect((await failure(core().client.audit.list({}))).code).toBe('rpc.not_found');
   });
 
   it('honours idempotency keys: a repeat returns the stored result and applies nothing', async () => {

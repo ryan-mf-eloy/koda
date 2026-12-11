@@ -1,8 +1,13 @@
-import type { Agent as LegacyAgent, Conversation as LegacyConversation } from '@/domain';
-import type { Agent } from '@koda/contracts/entities/agent';
+import type {
+  Agent as LegacyAgent,
+  AgentTemplate as LegacyTemplate,
+  Conversation as LegacyConversation,
+} from '@/domain';
+import type { Agent, AgentTemplate } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { User } from '@koda/contracts/entities/profile';
 import { agents as legacyAgents } from '../../mocks/agents';
+import { savedTemplates } from '../../mocks/templates';
 import { currentUser } from '../../mocks/user';
 import { conversations as legacyConversations } from '../../mocks/workspace';
 import { fixtureId } from './kernel';
@@ -13,6 +18,7 @@ export type MockSeedName = 'default' | 'empty';
 
 export interface MockSeed {
   agents: Agent[];
+  templates: AgentTemplate[];
   conversations: Conversation[];
   profile: User;
 }
@@ -91,6 +97,9 @@ function fromLegacyAgent(agent: LegacyAgent): Agent {
     description: clip(agent.description, 280),
     mascot: { ...agent.mascot, seed: agent.mascot.seed.toLowerCase().replace(/[^a-z0-9-]/g, '-') },
     mood: agent.mood,
+    // Fixture providers are served under contract ids too (`fixtureId('prv', 'anthropic')`).
+    providerId: agent.providerId ? fixtureId('prv', agent.providerId) : null,
+    modelId: agent.modelId || null,
     effort: agent.effort,
     memoryEnabled: agent.memoryEnabled,
     instructions: clip(agent.instructions, 50_000),
@@ -110,6 +119,24 @@ function fromLegacyAgent(agent: LegacyAgent): Agent {
       status: null,
     },
   });
+}
+
+function fromLegacyTemplate(template: LegacyTemplate): AgentTemplate {
+  return {
+    id: fixtureId('tpl', template.id),
+    name: clip(template.name, 48),
+    role: clip(template.role, 40),
+    description: clip(template.description, 280),
+    mascot: template.mascot,
+    skills: template.skills,
+    skillSnapshots: [],
+    savedAt: template.savedAt,
+    providerId: template.providerId ? fixtureId('prv', template.providerId) : null,
+    modelId: template.modelId ?? null,
+    effort: template.effort ?? null,
+    instructions: template.instructions ?? null,
+    tools: template.tools ?? null,
+  };
 }
 
 /** A full contract conversation; `overrides` win. */
@@ -178,9 +205,10 @@ export function buildSeed(name: MockSeedName): MockSeed {
     email: currentUser.email,
     initials: currentUser.initials,
   };
-  if (name === 'empty') return { agents: [], conversations: [], profile };
+  if (name === 'empty') return { agents: [], templates: [], conversations: [], profile };
   return {
     agents: legacyAgents.map(fromLegacyAgent),
+    templates: savedTemplates.map(fromLegacyTemplate),
     conversations: legacyConversations.map(fromLegacyConversation),
     profile,
   };

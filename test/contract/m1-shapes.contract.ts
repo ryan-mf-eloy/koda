@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
@@ -7,6 +8,8 @@ import { LEGS, loadMockCore, type ContractBackend } from './transport';
 const KEY = '01JM0CK0000000000000000077';
 const RUN_KEY = '01JM0CK0000000000000000078';
 const UNKNOWN_AGENT = 'agt_01JM0CK00000000000000000ZZ';
+const PROVIDER = 'prv_01JM0CK0000000000000000099';
+const DRAFT_KEY = '01JM0CK0000000000000000079';
 
 interface Outcome {
   path: string;
@@ -21,7 +24,9 @@ interface Outcome {
  * Each call goes through the validating client, so its input and output are parsed with the real
  * schemas; the outcomes (ok or error code) and the feed topics are compared across legs.
  */
-async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics: string[] }> {
+async function script(
+  client: KodaClient,
+): Promise<{ outcomes: Outcome[]; topics: string[]; folder: string }> {
   const outcomes: Outcome[] = [];
   const step = async <T>(path: string, run: () => Promise<T>): Promise<T | undefined> => {
     try {
@@ -67,6 +72,12 @@ async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics
   await step('settings.setShortcut', () =>
     client.settings.setShortcut({ id: 'new-tab', keys: ['mod', 'J'] }),
   );
+  // Needs main's folder dialog: a headless real Core answers `core.no_host`, the mock (the web
+  // build's stand-in for the dialog) a path. Checked per leg, outside the cross-leg comparison.
+  const folder = await client.app.chooseFolder({ purpose: 'workspace' }).then(
+    (answer) => ('path' in answer.value ? 'path' : 'cancelled'),
+    (error: unknown) => (error as { code?: string }).code ?? 'unknown',
+  );
   await step('profile.get', () => client.profile.get({}));
   await step('profile.update', () => client.profile.update({ name: 'Ana Lima' }));
   await step('onboarding.status', () => client.onboarding.status({}));
@@ -98,6 +109,7 @@ async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics
     await step('agents.update', () =>
       client.agents.update({ id: first.id, rev: 1, patch: { description: 'Stale' } }),
     );
+    await agentExtras(client, step, first.id);
     await step('agents.pause', () => client.agents.pause({ id: first.id }));
     await step('agents.resume', () => client.agents.resume({ id: first.id }));
     await step('agents.resume', () => client.agents.resume({ id: first.id }));
@@ -156,7 +168,108 @@ async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics
     await step('streams.cancel', () => client.streams.cancel({ streamId: 'contract-feed-01' }));
     await feed.return(undefined);
   }
-  return { outcomes, topics: [...new Set(topics)].sort() };
+  return { outcomes, topics: [...new Set(topics)].sort(), folder };
+}
+
+type Step = <T>(path: string, run: () => Promise<T>) => Promise<T | undefined>;
+
+/** A creation form (L10 §3.1) with a chosen connection id, so both legs can create from it. */
+function form(name: string, instructions = 'You review pull requests carefully.'): CreationForm {
+  return {
+    templateId: null,
+    name,
+    role: 'Reviewer',
+    description: '',
+    mascot: { seed: 'contract-seed', shape: 'cloud', hue: 'iris', accessory: 'none' },
+    providerId: PROVIDER,
+    modelId: 'model-1',
+    effort: 'medium',
+    instructions,
+    tools: [{ integrationId: 'github', access: 'read', requiresApproval: true }],
+    skills: [],
+    disabledSkills: [],
+    knowledge: [],
+  };
+}
+
+/** Templates, drafts, create, duplicate and instruction history (L10 §3, §5.1–§5.3, §5.8). */
+async function agentExtras(client: KodaClient, step: Step, id: string): Promise<void> {
+  await step('agents.activity', () => client.agents.activity({ id }));
+  await step('agents.update', () =>
+    client.agents.get({ id }).then((agent) =>
+      client.agents.update({
+        id,
+        rev: agent.rev,
+        patch: { instructions: 'A second version of the instructions.' },
+      }),
+    ),
+  );
+  const versions = await step('agents.instructionVersions', () =>
+    client.agents.instructionVersions({ id }),
+  );
+  const oldest = versions?.at(-1)?.version ?? 1;
+  await step('agents.restoreInstructions', () =>
+    client.agents.restoreInstructions({ id, version: oldest }),
+  );
+  await step('agents.restoreInstructions', () =>
+    client.agents.restoreInstructions({ id, version: 999 }),
+  );
+  await step('agents.validate', () =>
+    client.agents.validate({ step: 'all', form: { ...form(''), instructions: 'short' } }),
+  );
+  await step('agents.draft', () => client.agents.draft({}));
+  const draft = await step('agents.saveDraft', () =>
+    client.agents.saveDraft({ step: 'identity', form: form('Drafted') }),
+  );
+  await step('agents.draft', () => client.agents.draft({}));
+  await step('agents.create', () =>
+    client.agents.create({ form: { ...form('No model'), providerId: '' } }),
+  );
+  const created = await step('agents.create', () =>
+    client.agents.create({
+      form: form('Contract reviewer'),
+      saveAsTemplate: { name: 'Contract template' },
+      ...(draft ? { draftId: draft.value.id } : {}),
+    }),
+  );
+  await step('agents.draft', () => client.agents.draft({}));
+  const discard = await step('agents.saveDraft', () =>
+    client.agents.saveDraft({ step: 'start', form: form('Again'), idempotencyKey: DRAFT_KEY }),
+  );
+  if (discard)
+    await step('agents.discardDraft', () => client.agents.discardDraft({ id: discard.value.id }));
+  if (created) {
+    const copy = await step('agents.duplicate', () =>
+      client.agents.duplicate({ id: created.value.id }),
+    );
+    await step('agents.duplicate', () =>
+      client.agents.duplicate({ id: created.value.id, name: 'Contract reviewer' }),
+    );
+    const saved = await step('agents.saveTemplate', () =>
+      client.agents.saveTemplate({ source: { agentId: created.value.id }, name: 'From agent' }),
+    );
+    await step('agents.saveTemplate', () =>
+      client.agents.saveTemplate({ source: { form: form('Form') }, name: 'From agent' }),
+    );
+    await step('agents.templates', () => client.agents.templates({}));
+    if (saved) {
+      const tpl = saved.value.id;
+      await step('agents.renameTemplate', () =>
+        client.agents.renameTemplate({ id: tpl, name: 'Contract template' }),
+      );
+      await step('agents.renameTemplate', () =>
+        client.agents.renameTemplate({ id: tpl, name: 'Renamed' }),
+      );
+      await step('agents.deleteTemplate', () => client.agents.deleteTemplate({ id: tpl }));
+      await step('agents.deleteTemplate', () => client.agents.deleteTemplate({ id: tpl }));
+      await step('agents.restoreTemplate', () => client.agents.restoreTemplate({ id: tpl }));
+    }
+    // Leave the agent set as the seed made it, so the scenario below sees the same rows.
+    for (const extra of [copy?.value, created.value]) {
+      if (!extra) continue;
+      await client.agents.delete({ id: extra.id, confirmName: extra.name });
+    }
+  }
 }
 
 const results = new Map<string, Awaited<ReturnType<typeof script>>>();
@@ -191,20 +304,38 @@ for (const leg of LEGS) {
         'settings.set settings.unknown_key',
         'agents.get agent.not_found',
         'agents.update db.conflict',
+        'agents.restoreInstructions agent.version_not_found',
+        'agents.create agent.invalid',
+        'agents.duplicate agent.name_taken',
+        'agents.renameTemplate template.name_taken',
+        'agents.deleteTemplate template.not_found',
         'agents.resume agent.invalid_transition',
         'agents.reorder agent.invalid',
         'conversations.create conversation.kind_unsupported',
         'conversations.finish conversation.kind_unsupported',
         'agents.delete agent.confirm_mismatch',
       ]);
-      expect(result.topics).toEqual(['agents', 'conversations', 'profile', 'settings', 'vault']);
+      expect(result.topics).toEqual([
+        'agents',
+        'conversations',
+        'profile',
+        'settings',
+        'templates',
+        'vault',
+      ]);
+      // L26 §3 `app.chooseFolder`: answered by the mock; a Core without main has no dialog.
+      expect(result.folder).toBe(leg.name === 'mock' ? 'path' : 'core.no_host');
     });
   });
 }
 
 describe.skipIf(!LEGS.every((leg) => leg.enabled))('mock and real agree (L28 §5.4)', () => {
   it('L30 AC 2: same outcomes and feed topics on both legs', () => {
-    expect(results.get('mock')).toEqual(results.get('real'));
+    const shared = (leg: string) => {
+      const { folder: _folder, ...rest } = results.get(leg) ?? { folder: '' };
+      return rest;
+    };
+    expect(shared('mock')).toEqual(shared('real'));
   });
 });
 

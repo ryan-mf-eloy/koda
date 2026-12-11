@@ -106,19 +106,19 @@ describe('query cache (L30 §5.6)', () => {
   it('L30 AC 15: a query absent from capabilities is unavailable and issues no request', async () => {
     const h = createHarness();
     await vi.advanceTimersByTimeAsync(0);
-    h.layer.cache.subscribe('agents.templates', {}, noop);
+    h.layer.cache.subscribe('audit.list', {}, noop);
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(h.layer.cache.entry('agents.templates', {}).snapshot.status).toBe('unavailable');
-    expect(h.callsTo('agents.templates')).toHaveLength(0);
+    expect(h.layer.cache.entry('audit.list', {}).snapshot.status).toBe('unavailable');
+    expect(h.callsTo('audit.list')).toHaveLength(0);
   });
 
   it('L30 AC 15: on the desktop target too, before and after the hello arrives', async () => {
     const h = createHarness({ target: 'desktop', closed: true });
-    h.layer.cache.subscribe('agents.templates', {}, noop);
+    h.layer.cache.subscribe('audit.list', {}, noop);
     h.transport.open(h.core.client, 1);
     await vi.advanceTimersByTimeAsync(0);
-    expect(h.layer.cache.entry('agents.templates', {}).snapshot.status).toBe('unavailable');
-    expect(h.callsTo('agents.templates')).toHaveLength(0);
+    expect(h.layer.cache.entry('audit.list', {}).snapshot.status).toBe('unavailable');
+    expect(h.callsTo('audit.list')).toHaveLength(0);
   });
 
   it('a retryable error retries after 0.5, 1 and 2 s, then fails', async () => {

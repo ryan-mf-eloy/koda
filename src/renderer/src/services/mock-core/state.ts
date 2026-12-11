@@ -1,9 +1,17 @@
-import type { Agent } from '@koda/contracts/entities/agent';
+import type {
+  Agent,
+  AgentDraft,
+  AgentTemplate,
+  InstructionVersion,
+} from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { User } from '@koda/contracts/entities/profile';
 import { fail, type MockKernel } from './kernel';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
+
+/** A template row; `deletedAt` (ms) is set by a soft delete. */
+export type MockTemplate = AgentTemplate & { deletedAt: number | null };
 
 /** Everything one mock Core stores, in memory (lost on reload, like the legacy mock). */
 export class MockState {
@@ -22,12 +30,19 @@ export class MockState {
   readonly legacyReview = new Map<string, unknown>();
   /** `onboarding.createTeam` runs: idempotency key → starter id → agent id (L10 §5.10). */
   readonly onboardingRuns = new Map<string, Map<string, string>>();
+  /** Saved templates, newest first; a deleted one keeps `deletedAt` for 24 h (L10 §5.8). */
+  templates: MockTemplate[];
+  /** The one creation draft of this (single) client (L10 §4.2). */
+  draft: AgentDraft | null = null;
+  /** Instruction versions per agent, newest first (L10 §2). */
+  readonly versions = new Map<string, InstructionVersion[]>();
 
   constructor(
     readonly kernel: MockKernel,
     seed: MockSeed,
   ) {
     this.agents = seed.agents;
+    this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)
       this.conversations.set(conversation.id, conversation);
     this.profile = seed.profile;
@@ -51,6 +66,38 @@ export class MockState {
     if (index >= 0) this.agents[index] = stamped;
     else this.agents.push(stamped);
     return this.kernel.change('agents', next.id);
+  }
+
+  /** Records a new instruction version when `text` differs from the current one (L10 §2). */
+  writeVersion(agent: Agent, text: string, author: InstructionVersion['author']): number {
+    const list = this.versionsOf(agent);
+    const current = list.find((row) => row.version === agent.instructionsVersion);
+    if (current && current.text === text) return agent.instructionsVersion;
+    const version = (list[0]?.version ?? 0) + 1;
+    const next = [{ version, author, createdAt: this.kernel.iso(), text }, ...list];
+    // Newest 50 kept, plus version 1.
+    this.versions.set(
+      agent.id,
+      next.filter((row, index) => index < 50 || row.version === 1),
+    );
+    return version;
+  }
+
+  /** The agent's versions, newest first; an agent written without one gets its current text. */
+  versionsOf(agent: Agent): InstructionVersion[] {
+    let list = this.versions.get(agent.id);
+    if (!list) {
+      list = [
+        {
+          version: agent.instructionsVersion,
+          author: 'user',
+          createdAt: agent.createdAt,
+          text: agent.instructions,
+        },
+      ];
+      this.versions.set(agent.id, list);
+    }
+    return list;
   }
 
   conversation(id: string): Conversation {

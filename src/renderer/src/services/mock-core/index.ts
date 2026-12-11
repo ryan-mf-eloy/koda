@@ -8,7 +8,11 @@ import {
 } from '../transport/types';
 import { createMockClient } from './client';
 import { MockFeed } from './feed';
+import { agentCreateHandlers } from './handlers/agent-create';
+import { agentHistoryHandlers } from './handlers/agent-history';
+import { agentTemplateHandlers } from './handlers/agent-templates';
 import { agentHandlers } from './handlers/agents';
+import { appHandlers } from './handlers/app';
 import { conversationHandlers } from './handlers/conversations';
 import { searchHandlers } from './handlers/search';
 import { settingsHandlers } from './handlers/settings';
@@ -82,6 +86,10 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...searchHandlers,
     ...vaultHandlers,
     ...agentHandlers,
+    ...agentCreateHandlers,
+    ...agentHistoryHandlers,
+    ...agentTemplateHandlers,
+    ...appHandlers,
     ...onboardingTeamHandlers,
     ...conversationHandlers,
   };
