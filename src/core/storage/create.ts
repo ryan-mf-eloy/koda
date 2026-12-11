@@ -31,7 +31,7 @@ import type {
 import { registerHandlers } from './handlers';
 import { createReplacementGuard } from './replace-guard';
 import { createJobRunner } from './runner';
-import { scheduleRecurring } from './schedule';
+import { keepRecurringChains, scheduleRecurring } from './schedule';
 import { createKnownSchemas } from './schema-hash';
 import { createStorageService } from './service';
 import { truncateResults } from './wipe';
@@ -171,6 +171,8 @@ export function createStorage(deps: StorageDeps): Storage {
       workspaceFolder,
     },
   });
+
+  keepRecurringChains(jobs, clock);
 
   const service = createStorageService({
     layout,

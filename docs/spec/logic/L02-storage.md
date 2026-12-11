@@ -775,7 +775,9 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   26 h. After writing, daily backups beyond `backup.keep` are deleted, oldest first.
   M1 (P3): the backup runs on the Core thread (no read workers yet, §5.3); a recurring job checks
   every hour and writes the daily backup when the last one is older than 24 h, because the Core
-  has no local time-zone source to find 03:00.
+  has no local time-zone source to find 03:00. Every recurring maintenance job (feed prune,
+  retention, blob GC and reconcile, daily backup) enqueues its next run when it succeeds and also
+  when it ends `failed` or `dead`; a retryable failure backs off on the same row.
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular
   `crash/outbox/` (R65) and the managed runtimes under `<MCP root>/runtime/` (R66, re-downloadable
   and re-verified against their pins, L15 §5.17) are excluded, as are `Crashpad/`, caches, logs and
