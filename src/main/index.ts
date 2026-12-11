@@ -6,7 +6,7 @@ import { askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
 import { hardenSessions } from './hardening';
 import { applyDevCsp, registerAppScheme, serveRenderer } from './protocol';
-import { decideQuit, type QuitTrigger } from './quit-gate';
+import { decideQuit, holdOsShutdown, type QuitTrigger } from './quit-gate';
 import { claimSingleInstance } from './single-instance';
 import { mainStrings, type MainStrings } from './strings';
 import { createMainWindow } from './window';
@@ -109,7 +109,7 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
     powerMonitor.on('lock-screen', () => supervisor.notify('screen.locked'));
     powerMonitor.on('unlock-screen', () => supervisor.notify('screen.unlocked'));
     // OS shutdown: no dialog, a 5 s drain (L01 §5.5).
-    powerMonitor.on('shutdown', () => void gate('os-shutdown'));
+    powerMonitor.on('shutdown', (...args: unknown[]) => holdOsShutdown(args[0], gate));
   });
 
   // Windows logoff/shutdown arrives per window.
