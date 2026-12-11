@@ -52,6 +52,18 @@ describe('saving an agent (L30 §5.9 rows 4, 7)', () => {
     await expect(
       saveAgentEdit({ ...nova, role: 'Stale' }, ['role'], nova.rev),
     ).rejects.toMatchObject({ code: 'db.conflict' });
+    expect(harness.notices).toEqual([{ key: 'common.changed_elsewhere' }]);
+  });
+
+  it('the editor save bar shows a conflict itself: only one notice, the bar (no toast)', async () => {
+    harness.core.state.agent(nova.coreId).rev += 1;
+    await expect(
+      saveAgentEdit({ ...nova, role: 'Stale' }, ['role'], nova.rev, nova, {
+        conflictNotice: false,
+      }),
+    ).rejects.toMatchObject({ code: 'db.conflict' });
+    expect(harness.notices).toEqual([]);
+    expect(harness.toasts).toEqual([]);
   });
 
   it('keeps later-milestone collections in the extras, never in the patch', async () => {

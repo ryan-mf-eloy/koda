@@ -31,7 +31,10 @@ export function SaveBar() {
     const { draft, original } = state;
     setSaving(true);
     try {
-      const saved = await saveAgentEdit(draft, changedKeys(state), rev, original);
+      // The bar shows a conflict itself: no second "changed elsewhere" notice (toast).
+      const saved = await saveAgentEdit(draft, changedKeys(state), rev, original, {
+        conflictNotice: false,
+      });
       const committed = store.getState().commit();
       if (saved) store.getState().rebase({ ...committed, rev: saved.rev, state: saved.state });
       setConflict(false);

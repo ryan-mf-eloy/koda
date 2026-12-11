@@ -112,6 +112,26 @@ describe('runCommand (L30 §4.2, §5.4)', () => {
     expect(h.callsTo('agents.get').length).toBe(before + 1);
   });
 
+  it('a conflict the caller shows itself (conflictNotice: false) refetches without the notice', async () => {
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    h.layer.cache.subscribe('agents.get', { id: nova }, noop);
+    await vi.advanceTimersByTimeAsync(0);
+    const before = h.callsTo('agents.get').length;
+    const { error } = await settle(
+      h.layer.runCommand(
+        'agents.update',
+        { id: nova, rev: 99, patch: { description: 'x' } },
+        { conflictNotice: false },
+      ),
+    );
+    expect(error?.code).toBe('db.conflict');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.notices).toEqual([]);
+    expect(h.toasts).toEqual([]);
+    expect(h.callsTo('agents.get').length).toBe(before + 1);
+  });
+
   it('L30 AC 10: a command whose port closes after sending is resent once after hello, with the same key, and applied once', async () => {
     const h = createHarness({
       client: (core) => delayReplies(core.client, ['agents.pause'], 1_000),

@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CreationForm } from '@koda/contracts/entities/agent';
+import { TAKEN_NAME, validationCases } from '../../../test/fixtures/agent-validation-table';
 import { KodaError } from '../kernel';
 import {
   DEVICE,
@@ -164,62 +164,11 @@ describe('agents.create (L10 §5.2)', () => {
 });
 
 describe('agents.validate (L10 §5.1)', () => {
-  type Expected = Record<string, string>;
-  type Row = [CreationForm, identity: Expected, brain: Expected, abilities: Expected];
-  const STEPS = ['identity', 'brain', 'abilities', 'review', 'all'] as const;
-
-  /**
-   * 40 cases (8 forms × 5 steps), expected errors written out from the §5.1 table: identity owns
-   * name, role, description and mascot; brain owns model and instructions; abilities owns tools;
-   * review and all report every field. "Taken" exists, so a case/accent variant is `nameTaken`.
-   */
-  const TABLE: Row[] = [
-    [validForm(), {}, {}, {}],
-    [validForm({ name: 'taken' }), { name: 'nameTaken' }, {}, {}],
-    [validForm({ name: ' TÁKEN ' }), { name: 'nameTaken' }, {}, {}],
-    [validForm({ name: '', role: '' }), { name: 'nameRequired', role: 'roleRequired' }, {}, {}],
-    [
-      validForm({ name: 'x'.repeat(40), role: 'y'.repeat(41), description: 'z'.repeat(281) }),
-      { name: 'nameLong', role: 'roleLong', description: 'descriptionLong' },
-      {},
-      {},
-    ],
-    [
-      validForm({ providerId: '', modelId: '', instructions: 'too short' }),
-      {},
-      { modelId: 'modelRequired', instructions: 'instructionsShort' },
-      {},
-    ],
-    [
-      validForm({
-        mascot: { seed: 'BAD SEED', shape: 'blob', hue: 'moss', accessory: 'none' },
-      } as unknown as Partial<CreationForm>),
-      { mascot: 'mascotInvalid' },
-      {},
-      {},
-    ],
-    [
-      validForm({
-        instructions: 'i'.repeat(50_001),
-        tools: [
-          { integrationId: 'github', access: 'read', requiresApproval: true },
-          { integrationId: 'github', access: 'write', requiresApproval: false },
-        ],
-      }),
-      {},
-      { instructions: 'instructionsLong' },
-      { tools: 'toolUnknown' },
-    ],
-  ];
-
   it('L10 AC 2: agents.validate returns the §5.1 errors of 40 forms, step by step', async () => {
     h = agentsHarness();
-    await h.service.create({ form: validForm({ name: 'Taken' }) }, LOCAL);
-    const cases = TABLE.flatMap(([form, identity, brain, abilities]) => {
-      const every = { ...identity, ...brain, ...abilities };
-      const byStep = { identity, brain, abilities, review: every, all: every };
-      return STEPS.map((step) => ({ step, form, errors: byStep[step] }));
-    });
+    await h.service.create({ form: validForm({ name: TAKEN_NAME }) }, LOCAL);
+    // The literal table the renderer test runs too (test/fixtures/agent-validation-table.ts).
+    const cases = validationCases(PROVIDER);
     expect(cases).toHaveLength(40);
     for (const { step, form, errors } of cases) {
       expect(await h.service.validate({ step, form }), `${step} ${form.name}`).toEqual({ errors });

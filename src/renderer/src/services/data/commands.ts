@@ -27,6 +27,11 @@ export interface RunCommandOptions<I> {
   optimistic?: (cache: CacheView, input: I) => OptimisticPatch[];
   /** Attach an `idempotencyKey` (default). Ignored for `sensitive` procedures (rule 1). */
   idempotent?: boolean;
+  /**
+   * `false` when the caller shows its own conflict UI (the editor's save bar): on `db.conflict`
+   * the entity is still refetched, but the "Changed elsewhere" notice is not shown twice.
+   */
+  conflictNotice?: boolean;
 }
 
 /** The lifecycle states of §4.2, reported for tests and the dev tools. */
@@ -131,7 +136,7 @@ export class CommandRunner {
         const error = toKodaError(caught);
         const dropped = error.code === 'core.unavailable' && !connection.isReady();
         if (!dropped || resent) {
-          this.fail(path, entity, patches, error);
+          this.fail(path, entity, patches, error, options.conflictNotice !== false);
           throw error;
         }
         this.host.onState?.(path, 'unconfirmed');
@@ -168,12 +173,18 @@ export class CommandRunner {
     this.host.onState?.(path, 'confirmed');
   }
 
-  private fail(path: CommandPath, entity: string, patches: PendingPatch[], error: KodaError): void {
+  private fail(
+    path: CommandPath,
+    entity: string,
+    patches: PendingPatch[],
+    error: KodaError,
+    conflictNotice: boolean,
+  ): void {
     this.rollBack(path, patches);
     const feedback = this.host.feedback();
     if (error.code === 'db.conflict') {
       this.refetchEntity(entity);
-      feedback.notice({ key: DATA_LAYER_KEYS.changedElsewhere });
+      if (conflictNotice) feedback.notice({ key: DATA_LAYER_KEYS.changedElsewhere });
       return;
     }
     if (isValidation(error)) return;

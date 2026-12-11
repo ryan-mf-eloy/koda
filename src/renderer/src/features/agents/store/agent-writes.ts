@@ -52,13 +52,15 @@ function inTurn(
  * `agents.update` with the `rev` the edit started from; memory, knowledge, skills, routines,
  * artifacts and usage go to the extras (a later milestone's, so kept by the web demo only).
  * Resolves the Core's new agent, or undefined when nothing the Core owns changed. Rejects with
- * the command's `KodaError` (`db.conflict` when someone else saved first).
+ * the command's `KodaError` (`db.conflict` when someone else saved first); `conflictNotice: false`
+ * when the caller shows the conflict itself (the editor's save bar), so only one notice shows.
  */
 export async function saveAgentEdit(
   next: AgentView,
   changed: readonly string[],
   rev: number,
   base?: AgentView,
+  { conflictNotice = true }: { conflictNotice?: boolean } = {},
 ): Promise<CoreAgent | undefined> {
   const keys = changed.filter(
     (key) =>
@@ -74,7 +76,7 @@ export async function saveAgentEdit(
   if (Object.keys(extras).length > 0) setAgentExtras(next.coreId, extras);
   if (Object.keys(patch).length === 0) return undefined;
   return inTurn(next.coreId, rev, (current) =>
-    runCommand('agents.update', { id: next.coreId, rev: current, patch }),
+    runCommand('agents.update', { id: next.coreId, rev: current, patch }, { conflictNotice }),
   );
 }
 
