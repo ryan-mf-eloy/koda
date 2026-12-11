@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createEventStore, createKernelMeta } from '../../db';
+import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { createSearch, type SearchService } from '../../search';
+import { fakeAgentDirectory, recordingBus, recordingJobs } from '../testing';
+import { createConversations } from './service';
+
+let t: MigratedTestDb;
+let directory: ReturnType<typeof fakeAgentDirectory>;
+let engine: ReturnType<typeof createConversations>;
+let search: SearchService;
+
+beforeEach(() => {
+  t = migratedTestDb();
+  directory = fakeAgentDirectory(t.db, t.ids);
+  const events = createEventStore({ db: t.db, clock: t.clock, ids: t.ids });
+  engine = createConversations({
+    ...t,
+    events,
+    directory,
+    jobs: recordingJobs(),
+    bus: recordingBus(),
+  });
+  search = createSearch({
+    ...t,
+    meta: createKernelMeta(t),
+    onFeedAppended: (handler) => t.bus.on('feed.appended', handler),
+  });
+  search.register(engine.searchSource);
+  search.start();
+});
+afterEach(() => {
+  search.stop();
+  t.close();
+});
+
+const hits = (q: string) =>
+  search.query({ q }, 'local-desktop').groups.flatMap((g) => g.items.map((i) => i.entityId));
+
+describe('conversations in the search index (L06 §5.19, L25 §2.1)', () => {
+  it('indexes the title, tag and member names, and follows renames', () => {
+    const ada = directory.add('Ada Lovelace');
+    const c = engine.service.openDm(ada).conversation;
+    expect(hits('lovelace')).toEqual([c.id]);
+    engine.service.update({ id: c.id, title: 'Engine notes', tag: 'analytical' }, 'local-desktop');
+    expect(hits('engine')).toEqual([c.id]);
+    expect(hits('analytical')).toEqual([c.id]);
+    // The member name stays a keyword after the title changed.
+    expect(hits('lovelace')).toEqual([c.id]);
+  });
+
+  it('L25 AC 4: hidden run and worker conversations never appear in unscoped results', () => {
+    const ada = directory.add('Ada');
+    engine.service.create({
+      kind: 'session',
+      agentIds: [ada],
+      title: 'Nightly digest run',
+      hidden: true,
+      origin: 'automation',
+    });
+    engine.service.create({
+      kind: 'session',
+      agentIds: [ada],
+      title: 'Nightly digest worker',
+      hidden: true,
+      origin: 'worker',
+    });
+    const visible = engine.service.create({ kind: 'session', agentIds: [ada], title: 'Nightly' });
+    expect(hits('nightly')).toEqual([visible.id]);
+  });
+
+  it('L25 AC 19: after deleting a conversation, a term only it had returns nothing', () => {
+    const ada = directory.add('Ada');
+    const c = engine.service.openDm(ada).conversation;
+    engine.service.update({ id: c.id, title: 'Zebra migration' }, 'local-desktop');
+    expect(hits('zebra')).toEqual([c.id]);
+    engine.service.remove(c.id, 'local-desktop');
+    expect(hits('zebra')).toEqual([]);
+    expect(t.db.conn.prepare('select count(*) from search_docs').pluck().get()).toBe(0);
+    search.rebuild();
+    expect(hits('zebra')).toEqual([]);
+  });
+});

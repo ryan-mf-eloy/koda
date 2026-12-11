@@ -566,6 +566,14 @@ the run `running` and row 33 applies.
 Finish and archive need no non-terminal runs; with `force: true` they stop them first (row 24).
 `finish` on a dm returns `conversation.kind_unsupported`.
 
+A transition this table does not list (finish from `finished` or `archived`, archive of an
+archived conversation, reopen of an active one) is a no-op that returns the conversation
+unchanged. Delete tombstones the row and enqueues a durable `conversations.purge` job (dedup key
+per conversation) that hard-deletes it 30 days later. In M1 a conversation stores only its lead
+member (`agentIds` has exactly one id; more is `rpc.invalid_input` until channels, M5), there is
+at most one visible live `dm` per agent (creating another returns the existing one), and
+`markRead`/`markUnread` change only the read state, not `updatedAt` or the list order.
+
 ### 4.4 Message status
 
 `streaming → complete | stopped | failed | steered(→complete)`; `complete → superseded` (retry);
@@ -822,7 +830,7 @@ conversation.
 | `hidden`                        | set at creation by internal callers; hidden conversations are reachable by deep link (§5.18) and from their owner's screen (L18 run history, L20)                                                                                                                                                     |
 | `status`                        | §4.3; sending to an archived or finished conversation reopens it                                                                                                                                                                                                                                      |
 
-Titles: `dm` = agent name. `channel` = given by the user. `session`, worker and automation
+Titles: `dm` = agent name (set at creation; following a later agent rename is not in M1). `channel` = given by the user. `session`, worker and automation
 conversations start as "New session" and get an auto title (≤ 60 chars, ledger purpose `title`)
 after the first agent reply, unless the user renamed it. The title call uses the `title` role
 through `resolveRole('title', { forModelId: <session's current model> })`, limited to models
@@ -1046,6 +1054,10 @@ conversation title, body: the message's text blocks joined (user and agent text,
 titles; tool output excluded), keywords: author name, parentId: conversation id, hidden: the
 conversation's `hidden`or the message is`deleted`, updatedAt }`, and `null` for a purged or
 deleted message. Messages of mirror sessions are documents like any other (L25 §2.1).
+
+M1: the `conversation` source also declares the change-feed topic it writes (`conversations`) and
+lists its live ids (`entityIds()`) so search can rebuild (L25 §2.1); keywords are the tag and the
+lead agent's name, and `updatedAt` falls back to `updated_at` before the first message.
 
 ## 6. Failure and recovery
 
