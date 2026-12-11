@@ -106,7 +106,10 @@ function build(
     case 'deepseek':
       return createDeepSeek({ baseURL: e.base, apiKey, fetch })(slug);
     case 'openrouter':
-      return createOpenRouter({ baseURL: e.base, apiKey, fetch, compatibility: 'strict' })(slug);
+      // `usage.include` asks for the billed `usage.cost` (L21 §5.3 step 4a, AC 5).
+      return createOpenRouter({ baseURL: e.base, apiKey, fetch, compatibility: 'strict' })(slug, {
+        usage: { include: true },
+      });
     case 'ollama':
       // OpenAI-compatible endpoint (`m2-verify` item 7, breakdown §6 Q14).
       return createOpenAICompatible({
