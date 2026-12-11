@@ -210,6 +210,14 @@ async function script(client: KodaClient, step: Step, hooks: Hooks): Promise<voi
       client.providers.pullProgress({ jobId: pull.value.jobId }),
     );
     if (frames) for await (const _frame of frames) void _frame;
+    // The job has ended, so there is nothing to cancel: the catalogued answer is rpc.not_found.
+    await step('providers.cancelPull', async () => {
+      const code = await client.providers.cancelPull({ jobId: pull.value.jobId }).then(
+        () => 'ok',
+        (error: unknown) => (error as { code?: string }).code ?? String(error),
+      );
+      if (code !== 'rpc.not_found') throw new Error(`cancelled an ended job: ${code}`);
+    });
   }
 }
 
