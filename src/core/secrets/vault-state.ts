@@ -50,6 +50,8 @@ export interface VaultDeps {
   /** HostBridge `os.confirm`: true only on an affirmative native answer (L03 §3). */
   confirm(titleKey: string, detailKey: string): Promise<boolean>;
   scryptCost: ScryptCost;
+  /** Crash injection (tests): `rekey.afterBatch` after each committed re-encryption batch. */
+  fault?: ((point: string) => void) | undefined;
 }
 
 export type PassphraseMethod = { passphrase: string };
@@ -66,6 +68,11 @@ export interface VaultContext {
   wrap(key: Buffer, keyId: string, choice: WrapChoice): Promise<Wrap>;
   recoveryWrap(key: Buffer, keyId: string, passphrase: string): Promise<RecoveryWrap>;
   unwrapPassphrase(row: KeyRow, purpose: WrapPurpose, passphrase: string): Promise<Buffer | null>;
+  /**
+   * Unwraps `row` through `safeStorage`; `null` when it cannot (or the check value differs).
+   * Rethrows `core.no_host` / `core.host_timeout`: main did not answer, no verdict on the key.
+   */
+  unwrapKeychain(row: KeyRow): Promise<Buffer | null>;
   /** Holds `key` as the unlocked key; listeners run after the commit. */
   activate(tx: WriteTx, keyId: string, key: Buffer): void;
   /** Stores a prepared key as the active `vault_keys` row. */
@@ -138,6 +145,25 @@ export function createVaultContext(deps: VaultDeps): VaultContext {
       } finally {
         kek.fill(0);
       }
+    },
+
+    async unwrapKeychain(row) {
+      if (!deps.keyWrapper) return null;
+      let key: Buffer;
+      try {
+        key = Buffer.from(
+          await deps.keyWrapper.unwrap(row.wrappedKey.toString('base64')),
+          'base64',
+        );
+      } catch (error) {
+        if (isHostUnavailable(error)) throw error;
+        return null;
+      }
+      if (key.length !== DATA_KEY_BYTES || !verifyCheckValue(key, row.id, row.checkValue)) {
+        key.fill(0);
+        return null;
+      }
+      return key;
     },
 
     activate(tx, keyId, key) {

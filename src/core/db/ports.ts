@@ -23,6 +23,13 @@ export interface Db {
    */
   setBeforeCommit(hook: ((tx: WriteTx) => void) | undefined): void;
   /**
+   * Runs `fn` once the write transaction in progress has ended, committed or rolled back (after
+   * its `afterCommit` hooks), or at once when none is. For a write that must survive the
+   * caller's rollback, such as an audit event of a refusal raised inside an owner's transaction.
+   * A throw from `fn` is logged, never propagated.
+   */
+  whenIdle(fn: () => void): void;
+  /**
    * `write` with `synchronous=FULL` for this one transaction (L02 §5.3 durability): its commit is
    * on disk when it returns. Only for the unknown-outcome tool calls of L08 §4.1.
    */

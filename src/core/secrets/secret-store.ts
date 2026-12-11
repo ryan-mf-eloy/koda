@@ -67,8 +67,8 @@ export function createSecretStore(deps: StoreDeps) {
   const { db, feed, clock, emit, cipher, redactor } = deps;
 
   /**
-   * `resolve` is a point-of-use port: an owner may call it inside its own transaction. Its small
-   * side writes then join that transaction instead of opening a nested one.
+   * `resolve` is a point-of-use port: an owner may call it inside its own transaction. Its
+   * `last_used_at` write then joins that transaction instead of opening a nested one.
    */
   const sideWrite = (fn: (tx: WriteTx) => void): void => {
     if (db.conn.inTransaction) {
@@ -82,6 +82,15 @@ export function createSecretStore(deps: StoreDeps) {
     } else {
       db.write(fn);
     }
+  };
+
+  /**
+   * A write about a refusal (an audit event): inside an owner's transaction it runs once that
+   * transaction has ended, so the owner's rollback on the very error thrown here cannot undo it.
+   */
+  const refusalWrite = (fn: (tx: WriteTx) => void): void => {
+    if (db.conn.inTransaction) db.whenIdle(() => db.write(fn));
+    else db.write(fn);
   };
 
   const require = (id: string): SecretRow => {
@@ -219,7 +228,7 @@ export function createSecretStore(deps: StoreDeps) {
     if (origins !== null) {
       const target = options.targetOrigin;
       if (target === undefined || !originAllowed(origins, target)) {
-        sideWrite((tx) =>
+        refusalWrite((tx) =>
           emit.emit(tx, 'secret.origin_mismatch', 'system', {
             ...secretPayload(row),
             targetOrigin: (target ?? '').slice(0, 512),

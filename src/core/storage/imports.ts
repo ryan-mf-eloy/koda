@@ -1,7 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import type { ImportReport } from '@koda/contracts/entities/storage';
 import { KodaError, type Clock, type IdGenerator } from '../kernel';
-import { hashEntry, type InspectedArchive } from './archive-inspect';
+import type { InspectedArchive } from './archive-inspect';
 import type { Backups } from './backups';
 import type { StorageLayout } from './layout';
 import type {
@@ -12,7 +13,10 @@ import type {
   ImportSanitizer,
   JobContext,
 } from './ports';
-import { sealNext, stageNext, writeMarker } from './replace';
+import { stageNext, writeMarker } from './replace';
+import type { ReplacementGuard } from './replace-guard';
+import { sealNext } from './seal';
+import { copyWorkspaceEntry } from './workspace-copy';
 import { openZipEntry } from './zip-read';
 
 /** L02 §3: an `archiveId` is bound to the client that inspected and valid 30 min. */
@@ -79,6 +83,8 @@ export interface ImportDeps {
   instanceId: () => string;
   workspaceFolder: () => Promise<string>;
   restart: CoreRestart;
+  /** One replacement at a time (`replace-guard.ts`). */
+  guard: ReplacementGuard;
   fault?: FaultPoint;
 }
 
@@ -102,6 +108,8 @@ export async function runImport(
   stageNext(deps.layout, archive.dbFile);
   try {
     let done = 0;
+    const skipped: ImportReport['disabled'] = [];
+    const agentsRoot = join(await deps.workspaceFolder(), 'agents');
     for (const entry of archive.entries) {
       const blob = BLOB_ENTRY.exec(entry.name);
       if (blob) {
@@ -113,11 +121,13 @@ export async function runImport(
       }
       const file = WORKSPACE_ENTRY.exec(entry.name);
       if (file && !entry.isDirectory) {
-        const dest = join(await deps.workspaceFolder(), 'agents', file[1] ?? '');
-        if (!existsSync(dest)) {
-          mkdirSync(dirname(dest), { recursive: true, mode: 0o755 });
-          await hashEntry(archive.zipPath, entry, dest);
-          if (process.platform !== 'win32') chmodSync(dest, 0o644);
+        const rel = file[1] ?? '';
+        if ((await copyWorkspaceEntry(archive.zipPath, entry, agentsRoot, rel)) === 'outside') {
+          skipped.push({
+            kind: 'workspace_file',
+            id: rel.slice(0, 256),
+            labelKey: 'storage.import.file_skipped',
+          });
         }
       }
       ctx.setProgress({ done: ++done, total: archive.entries.length, phase: 'preparing' });
@@ -127,6 +137,7 @@ export async function runImport(
       source: 'import',
       instanceId: deps.instanceId(),
       sanitizers: deps.sanitizers(),
+      reported: skipped,
     });
   } catch (error) {
     rmSync(deps.layout.next, { force: true });

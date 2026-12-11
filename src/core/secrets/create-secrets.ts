@@ -53,6 +53,8 @@ export interface SecretsDeps {
    * when claimed (`secure_form.expired`) and swept at the next normal boot.
    */
   safeMode?: boolean;
+  /** Crash injection (tests only): `rekey.afterBatch`. Production passes none. */
+  fault?: (point: string) => void;
 }
 
 export interface Secrets {
@@ -98,6 +100,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     keyWrapper: deps.keyWrapper,
     confirm: (titleKey, detailKey) => confirm(titleKey, detailKey),
     scryptCost: deps.scryptCost ?? DEFAULT_SCRYPT_COST,
+    fault: deps.fault,
   });
   const cipher = createSecretCipher({ db, feed, clock, emit, vault, random });
   const storeDeps = { db, feed, clock, ids, emit, vault, cipher, redactor };

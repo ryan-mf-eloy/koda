@@ -632,6 +632,9 @@ A static test (storage-secrets #18) collects every environment variable name tha
 - Layer 2, patterns: PEM private-key blocks, `Authorization:` header values, URL userinfo,
   `sk-…`, `ghp_…`, `github_pat_…`, `glpat-…`, `xox[abprs]-…`, `AKIA[0-9A-Z]{16}`, JWT-shaped tokens;
   replaced with `[redacted:<pattern>]`.
+- Structured values (`redactor.redactValue`: log fields, event payloads) have every string and
+  every object key redacted; a subtree nested deeper than 8 levels is replaced by `[truncated]`,
+  never passed through unredacted.
 - Declared limits: redaction cannot catch transformed secrets (split, reversed, encrypted), nor
   values of secrets beyond the 5 000 primed at unlock until they are used. It is not a boundary;
   §5.4, §5.5, L09 §5.9 and L09 egress controls are.
@@ -875,10 +878,17 @@ metadata addresses.
   Trusting lets tools work there (within L09 scope) and lets `AGENTS.md`/`CLAUDE.md` enter context
   (L07). MCP servers and skills found there are imported **disabled** and need their own review
   (L15, L12); setup scripts need a separate approval (L20). `config_hash` records what was shown; a
-  changed hash re-prompts for the changed items only.
+  changed hash re-prompts for the changed items only. The files are read without following links
+  (a link is listed and its target text hashed, never read) and within limits (1 MiB per file,
+  16 MiB and 2 000 files in all); past a limit the hash is made unique to that trust, so it reads
+  as changed at the next check.
 - Cannot be trusted (`folder.forbidden`): filesystem root, the home directory itself, any path in
   L09's denylist, the Koda data dir, `/etc`, `/usr`, `/System`, `/Library`, `C:\Windows`,
   `C:\Program Files*`. Trusting a folder covers its descendants.
+- A path is tested against the trusted folders as it resolves on disk, never lexically: walked one
+  segment at a time, each existing prefix realpath'd before the next `..` applies, missing
+  segments appended as written; a relative path is never trusted. So `<trusted>/../x` and a link
+  inside a trusted folder that points outside it are not trusted.
 - An import clears every trust (L02 §5.10).
 
 ### 5.14 Row MAC for guardrail-critical rows
@@ -1104,7 +1114,16 @@ Where the sections above leave a choice open for M1, `core/secrets` does the nar
   `rpc.cancelled` when the native confirm answers No; nothing is returned, written or audited.
 - **Unreadable reads.** A read of a row that is not `ok`, or whose AEAD fails under its key, fails
   `vault.unreadable` with `params.status`; an AEAD failure also marks the row `unreadable`
-  (`secret.updated`, `vault` topic).
+  (`secret.updated`, `vault` topic). A row whose key this process does not hold fails
+  `vault.unreadable` and is **not** marked: that is a re-key not finished yet, not a damaged row.
+- **Re-key resume.** Every unlock (boot keychain, retry, passphrase, recovery) also unwraps each
+  `retired` key that a secret still references, with the same means (the keychain for a
+  `safe-storage` wrap, the passphrase or recovery passphrase just entered for a scrypt wrap), then
+  re-encrypts what is still under it in batches of 200 and retires it. A retired key that cannot
+  be unwrapped is left as it is (its rows read `vault.unreadable` without being marked) and tried
+  again at the next unlock. `vault.rekey` and a method change from `unlocked` finish an
+  unfinished re-key first. Re-encryption never moves a readable row to a key it was not sealed
+  under. Crash injection: `rekey.afterBatch` (tests only).
 - **Delete of a held secret.** `secrets.delete` fails `secret.in_use` while the row's owner is a
   `provider`, `account`, `mcp`, `host`, `automation` or `remote`; those owners remove their secrets
   with `deleteOwned` in their own transaction.
@@ -1120,8 +1139,11 @@ Where the sections above leave a choice open for M1, `core/secrets` does the nar
   `secure_form.answered`. An owner's `claimForm` never writes outside the owner's transaction: a
   due form fails `secure_form.expired` and the sweep (every 60 s) expires it.
 - **Redactor priming** at unlock runs inline (the 5 000 most recently used values), not on a
-  worker; `resolve` called inside an owner's transaction joins it for its `last_used_at` and
-  audit writes.
+  worker; `resolve` called inside an owner's transaction joins it for its `last_used_at` write.
+  The writes about a refusal — the `secret.origin_mismatch` audit event, and the `unreadable` mark
+  of an AEAD failure — run once that transaction has ended, committed or rolled back
+  (`Db.whenIdle`), so the owner's rollback on the error thrown cannot undo them, and the error
+  stays the refusal's own (`secret.origin_mismatch`, `vault.unreadable`).
 
 ## 6. Failure and recovery
 

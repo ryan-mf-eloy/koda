@@ -8,13 +8,33 @@ import { createLogger, type Clock } from '../kernel';
  * binary does not embed the table yet (no build step in M1), so it is computed on first use by
  * applying the known migrations up to `head` to an in-memory database, and cached.
  */
+/**
+ * Internal tables SQLite creates on its own (`AUTOINCREMENT`, `ANALYZE`), left out of the hash.
+ * Nothing else is: a name filter such as `like 'sqlite_%'` reads `_` as a wildcard, and a crafted
+ * file can hold any `sqlite_schema` row, even a trigger under a reserved `sqlite_` name (review
+ * M1 #2), so every other object — autoindexes included — is hashed.
+ */
+const SQLITE_INTERNAL_TABLES = [
+  'sqlite_sequence',
+  'sqlite_stat1',
+  'sqlite_stat2',
+  'sqlite_stat3',
+  'sqlite_stat4',
+];
+
 export function schemaHashOf(conn: Database.Database): string {
   const rows = conn
     .prepare(
       `select type, name, tbl_name, sql from sqlite_schema
-       where name not like 'sqlite_%' order by type, name`,
+       where not (type = 'table' and name in (${SQLITE_INTERNAL_TABLES.map(() => '?').join(', ')}))
+       order by type, name`,
     )
-    .all() as { type: string; name: string; tbl_name: string; sql: string | null }[];
+    .all(...SQLITE_INTERNAL_TABLES) as {
+    type: string;
+    name: string;
+    tbl_name: string;
+    sql: string | null;
+  }[];
   const normal = rows.map((r) => [
     r.type,
     r.name,

@@ -32,6 +32,8 @@ export interface ServiceDeps {
   paths: PathGrants | undefined;
   importDeps: ImportDeps;
   wipeDeps: WipeDeps;
+  /** `storage.export` jobs enqueued here from a redeemed grant (`handlers.ts`). */
+  exportGrants: Set<string>;
   /** Last measured `<workspace>/agents` path (stats are synchronous). */
   workspaceAgentsDirSync: () => string;
 }
@@ -94,8 +96,12 @@ export function createStorageService(deps: ServiceDeps): StorageService {
       if (!deps.schemas.isKnown(backup.schemaHead)) {
         throw new KodaError('db.newer_than_app', { params: { appVersion: backup.appVersion } });
       }
+      const { guard } = deps.importDeps;
+      guard.check('restore');
       await confirm(bridge, 'restore', { devices: 0 });
-      await runRestore({ ...deps.importDeps, schemas: deps.schemas }, backup);
+      await guard.run('restore', () =>
+        runRestore({ ...deps.importDeps, schemas: deps.schemas }, backup),
+      );
       return { ok: true };
     },
     async deleteBackup(id) {
@@ -109,7 +115,13 @@ export function createStorageService(deps: ServiceDeps): StorageService {
       checkDestination(layout.root, grant.path);
       await confirm(bridge, 'export');
       disk.assertWritable();
-      return enqueue('storage.export', { dest: grant.path, includeWorkspaceFiles });
+      const { id } = jobs.enqueue({
+        kind: 'storage.export',
+        payload: { dest: grant.path, includeWorkspaceFiles },
+      });
+      deps.exportGrants.add(id);
+      deps.poke();
+      return { jobId: id };
     },
     async inspectImport({ archive, clientId }) {
       const grant = redeem(deps.paths, archive, clientId);
@@ -126,6 +138,7 @@ export function createStorageService(deps: ServiceDeps): StorageService {
     },
     async importData({ archiveId, clientId }) {
       registry.get(archiveId, clientId);
+      deps.importDeps.guard.check('import');
       await confirm(bridge, 'import');
       disk.assertWritable();
       return enqueue('storage.import', { archiveId, clientId });

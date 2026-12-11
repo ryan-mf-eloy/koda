@@ -72,6 +72,23 @@ describe('writer connection', () => {
     ).toThrow();
     expect(calls).toEqual(['committed']);
   });
+
+  it('runs whenIdle hooks once the write ends, committed or rolled back, or at once when idle', () => {
+    const calls: string[] = [];
+    t.db.whenIdle(() => calls.push('idle'));
+    t.db.write((tx) => {
+      t.db.whenIdle(() => calls.push('after commit'));
+      tx.afterCommit(() => calls.push('commit hook'));
+      calls.push('in tx');
+    });
+    expect(() =>
+      t.db.write(() => {
+        t.db.whenIdle(() => t.db.write(() => calls.push('wrote after rollback')));
+        throw new Error('x');
+      }),
+    ).toThrow('x');
+    expect(calls).toEqual(['idle', 'in tx', 'commit hook', 'after commit', 'wrote after rollback']);
+  });
 });
 
 /** Holds `BEGIN IMMEDIATE` on `file` from another thread (a foreign connection) for `ms`. */

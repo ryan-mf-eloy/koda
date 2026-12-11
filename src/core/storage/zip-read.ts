@@ -1,5 +1,5 @@
 import { closeSync, createReadStream, fstatSync, openSync, readSync } from 'node:fs';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { createInflateRaw } from 'node:zlib';
 import { KodaError } from '../kernel';
 
@@ -24,6 +24,11 @@ export interface ZipEntry {
 
 const EOCD_MIN = 22;
 const MAX_COMMENT = 0xffff;
+/**
+ * The central directory is read into memory: 65 535 entries of at most 46 + 3 × 65 535 bytes
+ * could claim gigabytes. 64 MiB holds every directory a Koda export writes (L02 §5.10).
+ */
+export const MAX_DIRECTORY_BYTES = 64 * 1024 * 1024;
 
 function invalid(problem: string, entry?: string): KodaError {
   return new KodaError('export.invalid_archive', {
@@ -58,6 +63,7 @@ export function readZipDirectory(path: string): ZipEntry[] {
     const cdSize = tail.readUInt32LE(at + 12);
     const cdOffset = tail.readUInt32LE(at + 16);
     if (count === 0xffff || cdOffset === 0xffffffff) throw invalid('zip64_unsupported');
+    if (cdSize > MAX_DIRECTORY_BYTES) throw invalid('directory_too_large');
     if (cdOffset + cdSize > size) throw invalid('truncated');
     const cd = readAt(fd, cdOffset, cdSize);
     const entries: ZipEntry[] = [];
@@ -106,5 +112,18 @@ export function openZipEntry(path: string, entry: ZipEntry): Readable {
     return Readable.from([]);
   }
   const raw = createReadStream(path, { start, end: start + entry.compressedSize - 1 });
-  return entry.method === 0 ? raw : raw.pipe(createInflateRaw());
+  const bytes = entry.method === 0 ? raw : raw.pipe(createInflateRaw());
+  return bytes.pipe(capAt(entry));
+}
+
+/** Fails `export.invalid_archive` once more bytes than the entry declares come out (a bomb). */
+function capAt(entry: ZipEntry): Transform {
+  let seen = 0;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      seen += chunk.byteLength;
+      if (seen > entry.size) done(invalid('size_mismatch', entry.name));
+      else done(null, chunk);
+    },
+  });
 }

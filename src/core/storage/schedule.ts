@@ -41,3 +41,22 @@ export function scheduleNext(jobs: Jobs, clock: Clock, kind: RecurringKind, id: 
     priority: -1,
   });
 }
+
+/**
+ * A recurring job that ends `failed` or `dead` would end its chain until the next boot (only a
+ * success re-enqueues it, `scheduleNext`): when one does, its next run is enqueued from here.
+ * A retryable failure keeps its row (`queued`, backing off) and changes nothing.
+ */
+export function keepRecurringChains(jobs: Jobs, clock: Clock): () => void {
+  return jobs.onChange((id) => {
+    const job = jobs.get(id);
+    if (!job || !isRecurring(job.kind)) return;
+    if (job.status !== 'failed' && job.status !== 'dead') return;
+    jobs.enqueue({
+      kind: job.kind,
+      dedupKey: job.kind,
+      runAt: clock.now() + RECURRING[job.kind].everyMs,
+      priority: -1,
+    });
+  });
+}

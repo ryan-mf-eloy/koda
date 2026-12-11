@@ -1,28 +1,25 @@
 import { existsSync, readdirSync, rmSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
-import { WIPE_RESULTS_MAX, type WipeStepResult } from '@koda/contracts/entities/storage';
+import * as z from 'zod';
+import {
+  WIPE_RESULTS_MAX,
+  WipeStepResultSchema,
+  type WipeStepResult,
+} from '@koda/contracts/entities/storage';
 import { EVENT_PAYLOAD_MAX_BYTES } from '@koda/contracts/events';
-import { asKodaError, toIso, type Clock, type Logger } from '../kernel';
+import { KodaError, asKodaError, toIso, type Clock, type Logger } from '../kernel';
 import type { StorageLayout } from './layout';
 import type {
   CoreRestart,
+  FaultPoint,
   StorageBridge,
   SecretsForStorage,
   WipeOutcome,
   WipeParticipants,
 } from './ports';
 import { writeMarker } from './replace';
-
-/** Entries of the data dir a wipe keeps until the restart (L02 §5.1 "Wipe" column). */
-const KEPT = new Set([
-  'koda.db',
-  'koda.db-wal',
-  'koda.db-shm',
-  'koda.lock',
-  'koda.lock.json',
-  'koda.lock-journal',
-  'logs',
-]);
+import type { ReplacementGuard } from './replace-guard';
+import { attempt, deleteDataDirEntries } from './wipe-paths';
 
 /**
  * Fits `results` into the `storage.wiped` payload (L02 §3): at most 256 rows and 16 KiB; failed
@@ -55,30 +52,44 @@ export interface WipeDeps {
   workspaceFolder: () => Promise<string>;
   /** `<OS temp>/koda-<instance8>/` (L02 §5.1), deleted in step 7. */
   runTempRoot: () => string;
-  /** Stops this module's own work (job runner) in step 1. */
-  stopStorage: () => void;
+  /** Stops this module's own work (job runner) in step 1; resolves once a running job returned. */
+  stopStorage: () => Promise<void>;
+  /** One replacement at a time (`replace-guard.ts`). */
+  guard: ReplacementGuard;
   restart: CoreRestart;
+  /** Crash injection (tests): `wipe.afterDeletions`. */
+  fault?: FaultPoint;
 }
 
+/**
+ * Each participant owns its per-item limits (5 s per hook or grant, 10 s per host, §5.11); storage
+ * bounds the whole call, so a participant that never answers cannot hold the wipe.
+ */
+export const WIPE_PARTICIPANT_MAX_MS = 60_000;
+
+/** A participant's outcome, each row checked against the contract (rows are not trusted). */
 async function participant(
+  deps: Pick<WipeDeps, 'clock'>,
   step: string,
   target: string,
   fn: (() => Promise<WipeOutcome>) | undefined,
 ): Promise<WipeStepResult[]> {
   if (!fn) return [];
+  let cancel: (() => void) | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    cancel = deps.clock.setTimer(WIPE_PARTICIPANT_MAX_MS, () =>
+      reject(new KodaError('rpc.timeout', { detail: `${step}:${target}` })),
+    );
+  });
   try {
-    return [...(await fn())];
+    const rows = await Promise.race([fn(), timeout]);
+    const parsed = z.array(WipeStepResultSchema).max(WIPE_RESULTS_MAX).safeParse(rows);
+    if (!parsed.success) return [{ step, target, ok: false, errorKey: 'core.internal' }];
+    return parsed.data;
   } catch (error) {
     return [{ step, target, ok: false, errorKey: asKodaError(error).code }];
-  }
-}
-
-function attempt(step: string, target: string, fn: () => void): WipeStepResult {
-  try {
-    fn();
-    return { step, target, ok: true };
-  } catch (error) {
-    return { step, target, ok: false, errorKey: asKodaError(error).code };
+  } finally {
+    cancel?.();
   }
 }
 
@@ -92,18 +103,31 @@ export async function runWipe(
   deps: WipeDeps,
   options: { alsoWorkspaceFiles: boolean },
 ): Promise<WipeStepResult[]> {
+  // A restore in flight is refused at once; an import runs as a job and is awaited below.
+  if (deps.guard.running() === 'restore') deps.guard.check('wipe');
+  // 1. Stop work: no new job, and the one in flight (an import, an export) returns first.
+  await deps.stopStorage();
+  return deps.guard.run('wipe', () => wipeSteps(deps, options));
+}
+
+async function wipeSteps(
+  deps: WipeDeps,
+  options: { alsoWorkspaceFiles: boolean },
+): Promise<WipeStepResult[]> {
   const { participants: p, layout } = deps;
+  const fault = async (point: string) => deps.fault?.(point);
+  // The commit point comes first: from here a restart finishes the deletions and drops the
+  // database whatever happens below (L02 §5.11 M1).
+  writeMarker(layout, { op: 'wipe', phase: 'started', results: [] });
   const results: WipeStepResult[] = [];
-  // 1. Stop work.
-  deps.stopStorage();
   if (p.stopWork) results.push(attempt('stop', 'work', () => void p.stopWork?.()));
   // 2. Vendor hooks first, then OAuth grants (storage-secrets #21).
-  results.push(...(await participant('revoke', 'vendor-hooks', p.removeVendorHooks)));
-  results.push(...(await participant('revoke', 'mcp', p.mcpRevokeAll)));
-  results.push(...(await participant('revoke', 'integrations', p.integrationsRevokeAll)));
+  results.push(...(await participant(deps, 'revoke', 'vendor-hooks', p.removeVendorHooks)));
+  results.push(...(await participant(deps, 'revoke', 'mcp', p.mcpRevokeAll)));
+  results.push(...(await participant(deps, 'revoke', 'integrations', p.integrationsRevokeAll)));
   // 3. Paired devices. 4. Remote hosts.
-  results.push(...(await participant('devices', 'remote-devices', p.devicesRevokeAll)));
-  results.push(...(await participant('hosts', 'remote-hosts', p.hostsWipeRemoteData)));
+  results.push(...(await participant(deps, 'devices', 'remote-devices', p.devicesRevokeAll)));
+  results.push(...(await participant(deps, 'hosts', 'remote-hosts', p.hostsWipeRemoteData)));
   // 5. Login item and wake timers.
   for (const method of ['loginItem.remove', 'power.cancelAllWakes'] as const) {
     try {
@@ -115,7 +139,7 @@ export async function runWipe(
   }
   // 6. Workspace files, on request.
   if (options.alsoWorkspaceFiles) {
-    results.push(...(await participant('workspace', 'worktrees', p.removeWorktrees)));
+    results.push(...(await participant(deps, 'workspace', 'worktrees', p.removeWorktrees)));
     const agents = join(await deps.workspaceFolder(), 'agents');
     results.push(
       attempt('workspace', 'agents', () => rmSync(agents, { recursive: true, force: true })),
@@ -129,14 +153,7 @@ export async function runWipe(
       deps.logger.warn('vault forget failed', { code: asKodaError(error).code });
     }
   }
-  for (const name of readdirSync(layout.root).sort()) {
-    if (KEPT.has(name)) continue;
-    results.push(
-      attempt('delete', name, () =>
-        rmSync(join(layout.root, name), { recursive: true, force: true }),
-      ),
-    );
-  }
+  results.push(...deleteDataDirEntries(layout.root));
   const today = toIso(deps.clock.now()).slice(0, 10);
   results.push(
     attempt('delete', 'logs', () => {
@@ -155,8 +172,9 @@ export async function runWipe(
   );
   // 8. Fresh database at the restart (new instance.id and data.epoch), with `storage.wiped`.
   results.push({ step: 'database', target: 'koda.db', ok: true });
+  await fault('wipe.afterDeletions');
   const fitted = truncateResults(results);
-  writeMarker(layout, { op: 'wipe', results: fitted });
+  writeMarker(layout, { op: 'wipe', phase: 'done', results: fitted });
   deps.restart.request('wipe');
   return fitted.length <= WIPE_RESULTS_MAX ? fitted : fitted.slice(0, WIPE_RESULTS_MAX);
 }

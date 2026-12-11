@@ -29,8 +29,9 @@ import type {
   WipeParticipants,
 } from './ports';
 import { registerHandlers } from './handlers';
+import { createReplacementGuard } from './replace-guard';
 import { createJobRunner } from './runner';
-import { scheduleRecurring } from './schedule';
+import { keepRecurringChains, scheduleRecurring } from './schedule';
 import { createKnownSchemas } from './schema-hash';
 import { createStorageService } from './service';
 import { truncateResults } from './wipe';
@@ -86,6 +87,7 @@ export interface Storage {
 export function createStorage(deps: StorageDeps): Storage {
   const { db, clock, ids, logger, meta, events } = deps;
   const layout = storageLayout(deps.dataDir);
+  const guard = createReplacementGuard(layout);
   const mutex = createKeyedMutex();
   const disk = createDiskMonitor({ dataDir: deps.dataDir, freeDiskBytes: deps.freeDiskBytes });
   const jobs = createJobs({ db, clock, ids, random: deps.random });
@@ -137,8 +139,10 @@ export function createStorage(deps: StorageDeps): Storage {
     instanceId,
     workspaceFolder,
     restart: deps.restart,
+    guard,
     ...opt('fault', deps.fault),
   };
+  const exportGrants = new Set<string>();
   const runTempRoot = () => join(deps.osTmpDir ?? tmpdir(), `koda-${instanceId().slice(0, 8)}`);
 
   registerHandlers({
@@ -155,6 +159,7 @@ export function createStorage(deps: StorageDeps): Storage {
     importDeps,
     settings: deps.settings,
     projections: deps.projections ?? {},
+    exportGrants,
     exportDeps: {
       db,
       clock,
@@ -166,6 +171,8 @@ export function createStorage(deps: StorageDeps): Storage {
       workspaceFolder,
     },
   });
+
+  keepRecurringChains(jobs, clock);
 
   const service = createStorageService({
     layout,
@@ -191,8 +198,11 @@ export function createStorage(deps: StorageDeps): Storage {
       workspaceFolder,
       runTempRoot,
       stopStorage: () => runner.stop(),
+      guard,
+      ...opt('fault', deps.fault),
       restart: deps.restart,
     },
+    exportGrants,
     workspaceAgentsDirSync: () => workspaceAgents,
   });
 
@@ -235,7 +245,7 @@ export function createStorage(deps: StorageDeps): Storage {
       );
     },
     start: (options = {}) => runner.start({ poll: !(options.safeMode ?? false) }),
-    stop: () => runner.stop(),
+    stop: () => void runner.stop(),
   };
 }
 

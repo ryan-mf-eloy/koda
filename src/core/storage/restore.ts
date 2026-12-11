@@ -2,7 +2,8 @@ import { rmSync } from 'node:fs';
 import { KodaError } from '../kernel';
 import type { BackupFile } from './backups';
 import type { ImportDeps } from './imports';
-import { sealNext, stageNext, writeMarker } from './replace';
+import { stageNext, writeMarker } from './replace';
+import { sealNext } from './seal';
 import type { KnownSchemas } from './schema-hash';
 
 /**

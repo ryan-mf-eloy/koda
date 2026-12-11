@@ -187,15 +187,22 @@ export function createJobs(deps: {
       });
     },
     recoverLeased() {
-      return db.write(
-        () =>
-          c
-            .prepare(
-              `update jobs set status = 'queued', attempts = attempts + 1, updated_at = ?
-               where status = 'leased'`,
-            )
-            .run(clock.now()).changes,
-      );
+      // A lease left by a dead process counts as an attempt; at `max_attempts` it is `dead`, so a
+      // job that kills the process does not run again at every boot (L02 §2.2).
+      return db.write((tx) => {
+        const now = clock.now();
+        const ids = c.prepare("select id from jobs where status = 'leased'").pluck().all();
+        const changes = c
+          .prepare(
+            `update jobs set attempts = attempts + 1, updated_at = @now,
+               status = case when attempts + 1 >= max_attempts then 'dead' else 'queued' end,
+               finished_at = case when attempts + 1 >= max_attempts then @now else null end
+             where status = 'leased'`,
+          )
+          .run({ now }).changes;
+        for (const id of ids) notify(tx, id as string);
+        return changes;
+      });
     },
     prune() {
       const now = clock.now();

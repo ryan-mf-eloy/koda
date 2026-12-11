@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { SECRET_VALUE_MAX_BYTES, type SecretKind } from '@koda/contracts/entities/vault';
-import type { ChangeFeed, Db } from '../db';
+import type { ChangeFeed, Db, WriteTx } from '../db';
 import { KodaError, type Clock } from '../kernel';
 import { open, seal, secretAad, type RandomBytes } from './crypto';
 import { ownerTopic, vaultTopic, distinctEntries, type Emitter } from './emit';
@@ -9,8 +9,8 @@ import type { Vault } from './vault';
 
 /**
  * Per-secret AEAD (L03 §5.1) on top of the vault's keys: sealing a new value under the active key,
- * and reading a row back. A row whose AEAD fails under its own key while the vault is unlocked is
- * set to `unreadable` at that read and announced with `secret.updated` (storage-secrets #19).
+ * and reading a row back. A row whose AEAD fails under its own (held) key while the vault is
+ * unlocked is set to `unreadable` at that read and announced with `secret.updated` (storage-secrets #19).
  */
 
 export interface SealedValue {
@@ -49,13 +49,20 @@ export function createSecretCipher(deps: {
         throw new KodaError('vault.unreadable', { params: { status: row.status } });
       }
       const key = deps.vault.keyFor(row.key_id);
-      const plain = key ? open(key, row, secretAad(row.id, row.key_id, row.kind)) : null;
+      // A key this process does not hold (a re-key not finished yet, L03 §6) says nothing about
+      // the row: it fails without being marked.
+      if (!key) throw new KodaError('vault.unreadable', { params: { status: row.status } });
+      const plain = open(key, row, secretAad(row.id, row.key_id, row.kind));
       if (plain) {
         const value = plain.toString('utf8');
         plain.fill(0);
         return value;
       }
-      deps.db.write((tx) => {
+      // Inside an owner's transaction (`resolve` joins it) the mark is written once that
+      // transaction ends: a nested write would fail, and the owner's rollback would undo it.
+      const mark = (fn: (tx: WriteTx) => void) =>
+        deps.db.conn.inTransaction ? deps.db.whenIdle(() => deps.db.write(fn)) : deps.db.write(fn);
+      mark((tx) => {
         tx.conn
           .prepare(
             "update secrets set status = 'unreadable', rev = rev + 1, updated_at = ? where id = ?",

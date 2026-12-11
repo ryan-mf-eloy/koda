@@ -55,7 +55,7 @@ export function createBlobMaintenance(deps: {
   fault?: FaultPoint;
 }): BlobMaintenance {
   const { db, clock, layout, mutex, backups } = deps;
-  const fault = async (point: string) => deps.fault?.(point);
+  const fault = deps.fault;
   const c = db.conn;
   const refs = c.prepare('select count(*) from blob_refs where blob_id = ?').pluck();
   const row = c.prepare('select zero_ref_since from blobs where id = ?');
@@ -84,9 +84,23 @@ export function createBlobMaintenance(deps: {
           const current = row.get(id) as { zero_ref_since: number | null } | undefined;
           if (!current || current.zero_ref_since === null || refs.get(id) !== 0) return;
           rmSync(blobPath(layout, hex), { force: true });
-          await fault('gc.afterUnlink');
-          db.write(({ conn }) => conn.prepare('delete from blobs where id = ?').run(id));
-          deleted++;
+          // No yield here in production: only an injected fault awaits (review M1 #16).
+          if (fault) await fault('gc.afterUnlink');
+          // Refs are checked again in the delete itself: a ref added since keeps the row, now
+          // without its file (`missing`, as reconcile would find it) instead of failing on the
+          // `ON DELETE RESTRICT` of `blob_refs`.
+          const gone = db.write(({ conn }) => {
+            const removed = conn
+              .prepare(
+                'delete from blobs where id = ? and not exists (select 1 from blob_refs where blob_id = ?)',
+              )
+              .run(id, id).changes;
+            if (removed === 0) {
+              conn.prepare("update blobs set status = 'missing' where id = ?").run(id);
+            }
+            return removed > 0;
+          });
+          if (gone) deleted++;
         });
       }
       return deleted;

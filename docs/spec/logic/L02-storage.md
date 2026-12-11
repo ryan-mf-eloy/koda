@@ -377,7 +377,10 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 ### 4.1 Blob
 
 All transitions that touch the file or the row of one hash run under that hash's in-process mutex
-(§5.6).
+(§5.6). A ref is inserted without that mutex (a plain row write in its owner's transaction), so
+GC's row delete checks the refs again in its own statement: a ref inserted after the file was
+unlinked keeps the row, set `missing` (repaired by the next write of the same bytes), and GC
+never yields between the unlink and that delete outside crash injection.
 
 | State                    | Event                                                                                                    | Next                                                                                                           | Trigger          |
 | ------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -437,7 +440,12 @@ exits to be started again, `CoreHost.restartNormally`, L01 §4.1; a headless Cor
 and the swap happens at its next start). `swapping` runs at the next boot before the
 database is opened: with a marker, it deletes `koda.db-wal`/`-shm`, renames `koda.db.next` over
 `koda.db`, fsyncs the directory and deletes the marker; without one, it deletes any
-`koda.db.next`. "Before the rename" in the table above reads "before the marker" in M1. Crash
+`koda.db.next`. "Before the rename" in the table above reads "before the marker" in M1.
+Restore, import and wipe share `koda.db.next` and the marker, so only one runs at a time: a
+restore or an import fails `db.busy` (not retryable) while another replacement runs or while a
+committed marker waits for the restart; a wipe first stops the job runner and waits for the job
+in flight (an import or export finishes), then runs alone, and may supersede a committed swap.
+A dedicated `storage.busy` code is an open contract addition (§11). Crash
 points are injected through the module's `FaultPoint` (`replace.afterStaging`,
 `replace.afterSealing`, `replace.afterRename`).
 
@@ -490,7 +498,9 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    item named by the `instance.id` this step sets.
 
 Step 3's non-portable kinds are those whose `jobs.portable = 0`; L18 and L22 write no `jobs` rows
-of their own. A static test checks that every table and column named in steps 3–4 and 7–8 exists.
+of their own. `koda.db.next` may be at any head this binary knows (a backup taken before the
+migration that adds `jobs`): each sealing and sanitizing statement runs only when its table
+exists there, and the migrations run at the next boot (M1, P3). A static test checks that every table and column named in steps 3–4 and 7–8 exists.
 
 ## 5. Rules and limits
 
@@ -768,7 +778,9 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   26 h. After writing, daily backups beyond `backup.keep` are deleted, oldest first.
   M1 (P3): the backup runs on the Core thread (no read workers yet, §5.3); a recurring job checks
   every hour and writes the daily backup when the last one is older than 24 h, because the Core
-  has no local time-zone source to find 03:00.
+  has no local time-zone source to find 03:00. Every recurring maintenance job (feed prune,
+  retention, blob GC and reconcile, daily backup) enqueues its next run when it succeeds and also
+  when it ends `failed` or `dead`; a retryable failure backs off on the same row.
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular
   `crash/outbox/` (R65) and the managed runtimes under `<MCP root>/runtime/` (R66, re-downloadable
   and re-verified against their pins, L15 §5.17) are excluded, as are `Crashpad/`, caches, logs and
@@ -826,12 +838,19 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   MIT; reason: bounded memory and no native code). Entries: `manifest.json`
   (`{ format: 1, appVersion, contractVersion, schemaHead, createdAt, counts, entries: { path,
 sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-slug>/…` when
-  `includeWorkspaceFiles`.
+  `includeWorkspaceFiles`. The writer hashes each entry from the bytes it writes and adds
+  `manifest.json` last, built from those hashes, so a file that changes while the export runs
+  cannot leave an archive whose manifest disagrees with its contents (readers find the manifest
+  by name, not position).
   M1 (P3): `yazl`/`yauzl` are not in the dependency set yet, so the module carries a minimal zip
   codec of its own: the writer stores entries uncompressed (data descriptors, UTF-8 names, Unix
   modes; no ZIP64, so an archive over 4 GiB or 65 535 entries fails `export.invalid_archive`), the
   reader walks the central directory and accepts stored and deflated entries. All §5.10 checks
-  apply unchanged.
+  apply unchanged. What an archive declares never bounds what is read: a central directory over
+  64 MiB is refused before it is read, every entry stream fails `export.invalid_archive` once more
+  bytes come out than the entry declares, and `manifest.json` (≤ 16 MiB declared) is held in
+  memory only up to its declared size (problem `manifest_size`). With no ZIP64, the 1 000 000
+  entry limit below is 65 534 in M1.
 - The exported database is built in `tmp/` in three steps (core#36): `VACUUM INTO` a copy; open the
   copy with `PRAGMA secure_delete=ON` and empty these tables: `secrets`, `vault_keys`,
   `idempotency_keys`, `change_feed`, `processes`, `remote_devices`, `remote_pairings`,
@@ -862,6 +881,8 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   first, for both modes,
   writing nothing:
   - entry names: relative, no `..`, no absolute or drive paths, no backslashes, NFC, ≤ 512 bytes;
+    and, since names are written on every platform, no `:`, no control character or `<>"|?*`, no
+    segment ending in a dot or a space, no Windows device name (`CON`, `NUL`, `COM1`, `lpt9.txt`…);
   - entries are regular files or directories only: an entry whose external attributes mark a
     symlink, device, FIFO or socket rejects the archive;
   - ≤ 1 000 000 entries; total uncompressed ≤ min(free disk − 1 GiB, 64 GiB); any entry over 1 MiB
@@ -869,7 +890,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   - every entry's SHA-256 matches the manifest; `db/koda.db` passes `integrity_check`;
   - `schemaHead` known by this binary (older is fine and migrates), else `import.newer_than_app`;
   - the archive's normalised `sqlite_schema` hashes to `KNOWN_MIGRATIONS[schemaHead].schemaHash`,
-    else `import.schema_mismatch` (an archive cannot carry extra triggers, views or tables).
+    else `import.schema_mismatch` (an archive cannot carry extra triggers, views or tables). Every
+    row is hashed except SQLite's own `sqlite_sequence` and `sqlite_stat1`–`4` tables: no name
+    pattern is excluded, since a crafted file can hold an object under any name, a reserved
+    `sqlite_` one included. Every connection that opens an archive's database or `koda.db.next`
+    sets `trusted_schema = OFF`.
 - `storage.import` then runs the replacement of §4.4 with the archive's database as the source;
   in the `sanitizing` step it runs **`import.sanitize`** in `koda.db.next` before the imported data
   ever boots (core#18), because an archive is untrusted input that could otherwise start code:
@@ -927,6 +952,20 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     (storage-secrets #24), so the report names each custom endpoint before a key is typed; the
     report is written to `kernel_meta` `import.lastReport` in the sanitizing transaction.
 
+  **Storage's own part** (M1, P3): an archive need not be one Koda wrote, so the sanitizing
+  transaction also deletes every `trusted_folders` row and the user rows of `media_allowlist`
+  (until L03's registry iterates them, M3), empties again every table and `kernel_meta` key the
+  export step above empties (a crafted archive can carry `vault_keys`, `secrets`,
+  `idempotency_keys`, `device_settings`, `vault.unlockAttempts`, …), and deletes **every** `jobs`
+  row (M1 has no portable job kind; the first one brings an allow-list of kinds whose payloads are
+  re-validated). Each table is touched only where it exists. Each cleared trusted folder
+  (`kind = 'trusted_folder'`, key `storage.import.trust_cleared`), media host (`media_host`,
+  `storage.import.media_removed`), job (`job`, `storage.import.job_removed`) and each emptied
+  table that held rows (`table`, `storage.import.table_emptied`) is a row of the report (at most
+  10 000; `storage.imported.disabledCount` carries the full count). Independently, a
+  `storage.export` job writes a file only when this process enqueued it from a redeemed path
+  grant (`storage.export`); any other row fails `path.grant_invalid`.
+
   Each owner keeps the list of its columns in this step current (static test: every column named
   here exists; and every table carrying a `mac` or `perm_mac` column is in L03's registry, so a new
   covered table cannot be missed).
@@ -936,7 +975,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   rejects the archive; the union is safe because the store is content-addressed, and an aborted
   import leaves row-less files that reconcile removes), and workspace files are copied into the
   workspace folder only where the target path does not exist, never with an executable mode bit
-  (POSIX mode `0644` for files, `0755` for directories; storage-secrets #6). So a crash after the
+  (POSIX mode `0644` for files, `0755` for directories; storage-secrets #6). A target counts as
+  existing even as a dangling link; a file is copied only when the deepest existing parent of its
+  target resolves (realpath) inside the resolved `<workspace>/agents`, checked again after the
+  missing folders are made; any other is skipped and reported (`kind = 'workspace_file'`, key
+  `storage.import.file_skipped`). A copy that fails midway is deleted. So a crash after the
   rename boots a database whose blobs and files are all present.
 - After the swap the Core restarts and the first window shows the report of disabled items (inbox
   item `storage.imported`).
@@ -986,11 +1029,30 @@ the wipe. The command returns after step 8 and the Core restarts.
 The vault's wrapped key is inside the DB, so its deletion makes any leftover ciphertext unusable.
 
 M1 (P3): step 7's deletion of `koda.db` and step 8 happen at the restart boot, not in the running
-Core (the shared connection cannot be closed under the modules, as in §4.4): the command deletes
-every other path, writes the marker `koda.replace.json` `{ op: 'wipe', results }` and returns with
-the `database` row meaning "scheduled". The next boot deletes `koda.db*`, creates the fresh database
-and emits `storage.wiped { results }` from the marker. Steps 2–4 run through optional participant
-ports; a participant that is not composed yet records no row.
+Core (the shared connection cannot be closed under the modules, as in §4.4). Order:
+
+1. after the native confirm, the job runner stops and the job in flight returns (§4.4: one
+   replacement at a time);
+2. the marker `koda.replace.json` `{ op: 'wipe', phase: 'started' }` is written atomically: this is
+   the commit point, so a crash anywhere after it still deletes the database at the next boot;
+3. steps 1–7 run as above, deleting every data-dir path but `koda.db*`, the lock, the marker and
+   the logs;
+4. the marker is rewritten `{ op: 'wipe', phase: 'done', results }` and the command returns with
+   the `database` row meaning "scheduled".
+
+The next boot deletes `koda.db*`, creates the fresh database and emits `storage.wiped { results }`
+from the marker. With a `started` marker it first finishes step 7's deletions and adds the row
+`{ step: 'wipe', target: 'interrupted', ok: false, errorKey: 'storage.wipe.interrupted' }` (the
+revocations of steps 2–4 that did not run are not retried: their remote grants stay until revoked
+at the vendor). The marker's `op` alone decides: a wipe marker whose other fields are damaged is
+still a wipe (a bad `phase` reads as `started`, a missing one — the first M1 format — as `done`;
+bad result rows are dropped).
+
+Steps 2–4 and 6 run through optional participant ports; a participant that is not composed yet
+records no row. Each participant keeps the per-item limits above (5 s per hook or grant, 10 s per
+host); storage bounds each participant call at 60 s (a row with `errorKey = 'rpc.timeout'`) and
+checks every row it returns against the `WipeStepResult` schema (a bad answer becomes one failed
+row, `core.internal`). Crash injection: `wipe.afterDeletions`.
 
 ### 5.12 Disk space and quotas
 

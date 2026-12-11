@@ -171,4 +171,30 @@ describe('secrets.set / list / delete (L03 §3)', () => {
     expect(value).toBe('used-inside-a-tx-value');
     expect(rowOf(idOf(ref)).last_used_at).toBe(t.clock.now());
   });
+
+  it('an origin mismatch inside an owner transaction that rolls back keeps its audit event', async () => {
+    const login = JSON.stringify({ username: 'ada', password: 'p4ssw0rd-long-enough' });
+    const out = await s.api.setSecret(
+      { kind: 'login', label: 'Site', value: login, allowedOrigins: ['https://example.com'] },
+      P,
+    );
+    const error = failure(() =>
+      t.db.write(() => s.store.resolve(out.value.ref, { targetOrigin: 'https://evil.example' })),
+    );
+    expect(error.code).toBe('secret.origin_mismatch');
+    const event = eventRows(t.db).find((e) => e.name === 'secret.origin_mismatch');
+    expect(event?.audit).toBe(1);
+  });
+
+  it('an AEAD failure inside an owner transaction fails vault.unreadable and still marks the row', async () => {
+    const ref = await add('tampered-inside-a-tx-value');
+    const bad = Buffer.from(rowOf(idOf(ref)).ciphertext as Buffer);
+    bad[0] = (bad[0] ?? 0) ^ 0xff;
+    t.db.write((tx) =>
+      tx.conn.prepare('update secrets set ciphertext = ? where id = ?').run(bad, idOf(ref)),
+    );
+    const error = failure(() => t.db.write(() => s.store.resolve(ref)));
+    expect(error.code).toBe('vault.unreadable');
+    expect(rowOf(idOf(ref)).status).toBe('unreadable');
+  });
 });

@@ -81,11 +81,12 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
       polling = options.poll ?? true;
       if (polling) schedule(0);
     },
-    stop() {
+    async stop() {
       started = false;
       stopped = true;
       timer?.();
       timer = undefined;
+      await running?.catch(() => undefined);
     },
   };
 }

@@ -1,71 +1,24 @@
-import type { Buffer } from 'node:buffer';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import { KodaError } from '../kernel';
-import { open, seal, secretAad } from './crypto';
 import { distinctEntries, ownerTopic, vaultTopic } from './emit';
 import { checkStrength, invalidState } from './vault-commands';
+import type { Reencrypt } from './vault-reencrypt';
 import type { VaultContext } from './vault-state';
 
 /**
  * Vault commands that replace the data key (L03 §5.2): `vault.rekey` (new key, secrets
- * re-encrypted in batches of 200, old key retired once unreferenced) and `vault.reset` (new key,
+ * re-encrypted in batches of 200 by `vault-reencrypt.ts`, old key retired once unreferenced) and `vault.reset` (new key,
  * every secret `orphaned`).
  */
 
 type RekeyInput = KodaInputs['vault']['rekey'];
 
-export const REKEY_BATCH = 200;
-
-interface SecretCipherRow {
-  id: string;
-  kind: string;
-  key_id: string;
-  nonce: Buffer;
-  ciphertext: Buffer;
-  status: string;
-}
-
-export function createVaultLifecycle(ctx: VaultContext) {
+export function createVaultLifecycle(ctx: VaultContext, re: Reencrypt) {
   const { deps, rows } = ctx;
 
-  /** Re-encrypts every secret not under `newId`; returns how many values were re-sealed. */
-  function reencryptAll(newId: string, newKey: Buffer): number {
-    const select = deps.db.conn.prepare(
-      'select id, kind, key_id, nonce, ciphertext, status from secrets where key_id <> ? limit ?',
-    );
-    let rewrapped = 0;
-    for (;;) {
-      const batch = select.all(newId, REKEY_BATCH) as SecretCipherRow[];
-      if (batch.length === 0) return rewrapped;
-      deps.db.write((tx) => {
-        const resealed = tx.conn.prepare(
-          'update secrets set nonce = ?, ciphertext = ?, key_id = ? where id = ?',
-        );
-        const moved = tx.conn.prepare(
-          `update secrets set key_id = ?,
-             status = case when status = 'ok' then 'unreadable' else status end where id = ?`,
-        );
-        for (const row of batch) {
-          const oldKey = ctx.keys.get(row.key_id);
-          const plain =
-            row.status === 'ok' && oldKey
-              ? open(oldKey, row, secretAad(row.id, row.key_id, row.kind))
-              : null;
-          if (plain) {
-            const sealed = seal(newKey, plain, secretAad(row.id, newId, row.kind), deps.random);
-            plain.fill(0);
-            resealed.run(sealed.nonce, sealed.ciphertext, newId, row.id);
-            rewrapped += 1;
-          } else {
-            moved.run(newId, row.id);
-          }
-        }
-      });
-    }
-  }
-
   async function rekey(input: RekeyInput, principal: Principal): Promise<number> {
+    re.resume(); // finish an earlier re-key first (L03 §6)
     const row = rows.active();
     const oldKey = row ? ctx.keys.get(row.id) : undefined;
     if (ctx.state !== 'unlocked' || !row || !oldKey) throw new KodaError('vault.locked');
@@ -105,18 +58,12 @@ export function createVaultLifecycle(ctx: VaultContext) {
       ctx.newKey(tx, made);
     });
     ctx.keys.set(made.id, made.key);
-    const rewrapped = reencryptAll(made.id, made.key);
+    const rewrapped = re.reencryptAll(made.id, made.key);
+    re.retire(made.id);
     deps.db.write((tx) => {
-      rows.retireUnused(tx, deps.clock.now());
       deps.emit.emit(tx, 'vault.rekeyed', principal, { keyId: made.id, rewrapped });
       deps.feed.append(tx, [vaultTopic()]);
     });
-    for (const [id, key] of ctx.keys) {
-      if (id !== made.id) {
-        key.fill(0);
-        ctx.keys.delete(id);
-      }
-    }
     return rewrapped;
   }
 

@@ -4,6 +4,7 @@ import { KodaError, seededRandom } from '../kernel';
 import { backoffMs, createJobs, JOB_RETENTION } from './jobs';
 import type { Jobs } from './ports';
 import { createJobRunner } from './runner';
+import { keepRecurringChains, RECURRING } from './schedule';
 
 let t: MigratedTestDb;
 let jobs: Jobs;
@@ -73,6 +74,17 @@ describe('jobs queue (L02 §2.2)', () => {
     expect(jobs.get(id)).toMatchObject({ status: 'queued', attempts: 1 });
   });
 
+  it('L02 AC 25: a job that keeps killing the process goes dead at max_attempts, not round again', () => {
+    const { id } = jobs.enqueue({ kind: 'k', maxAttempts: 2 });
+    jobs.leaseNext();
+    jobs.recoverLeased(); // boot 1: attempts 1
+    jobs.leaseNext();
+    t.clock.advance(5);
+    expect(jobs.recoverLeased()).toBe(1); // boot 2: attempts 2 = max_attempts
+    expect(jobs.get(id)).toMatchObject({ status: 'dead', attempts: 2, finishedAt: t.clock.now() });
+    expect(jobs.leaseNext()).toBeUndefined();
+  });
+
   it('L02 AC 10: prunes done/cancelled jobs after 7 days and failed/dead after 30', () => {
     const done = jobs.enqueue({ kind: 'k' }).id;
     const failed = jobs.enqueue({ kind: 'k' }).id;
@@ -106,6 +118,32 @@ describe('job runner', () => {
       progress: { done: 1, total: 1, phase: 'x' },
     });
     expect(jobs.get(missing)?.status).toBe('failed');
+  });
+
+  it('L02 §5.7: a recurring job that fails for good still schedules its next run (review M1 #15)', async () => {
+    const runner = createJobRunner({ jobs, clock: t.clock, logger: t.logger });
+    keepRecurringChains(jobs, t.clock);
+    let calls = 0;
+    runner.register('feed.prune', () => {
+      calls += 1;
+      throw new KodaError(calls === 1 ? 'db.corrupt' : 'db.busy');
+    });
+    const first = jobs.enqueue({ kind: 'feed.prune', dedupKey: 'feed.prune', priority: -1 }).id;
+    await runner.drain();
+    expect(jobs.get(first)?.status).toBe('failed');
+    const next = t.db.conn
+      .prepare("select id, run_at from jobs where kind = 'feed.prune' and status = 'queued'")
+      .get() as { id: string; run_at: number } | undefined;
+    expect(next?.run_at).toBe(t.clock.now() + RECURRING['feed.prune'].everyMs);
+    // A retryable failure backs off on the same row: no second chain starts.
+    t.clock.advance(RECURRING['feed.prune'].everyMs);
+    await runner.drain();
+    expect(jobs.get(next?.id ?? '')).toMatchObject({ status: 'queued', attempts: 1 });
+    const queued = t.db.conn
+      .prepare("select count(*) from jobs where kind = 'feed.prune' and status = 'queued'")
+      .pluck()
+      .get();
+    expect(queued).toBe(1);
   });
 
   it('notifies listeners after commit', () => {

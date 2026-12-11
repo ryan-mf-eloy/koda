@@ -67,7 +67,10 @@ export interface Jobs {
   /** Retryable errors back off (`min(2^attempts s, 1 h) ± 20 %`) until `max_attempts` → `dead`. */
   fail(id: string, error: KodaError): void;
   cancel(id: string): void;
-  /** Boot: every `leased` row returns to `queued` with `attempts + 1` (L02 §2.2, AC 25). */
+  /**
+   * Boot: every `leased` row returns to `queued` with `attempts + 1`, or `dead` once that reaches
+   * `max_attempts` (L02 §2.2, AC 25).
+   */
   recoverLeased(): number;
   /** Retention (§5.7): done/cancelled after 7 days, failed/dead after 30. */
   prune(): number;
@@ -93,7 +96,8 @@ export interface JobRunner {
    * command: no timer stays armed between drains.
    */
   start(options?: { poll?: boolean }): void;
-  stop(): void;
+  /** Takes no new job; resolves once the job in flight, if any, has returned (L02 §5.11 step 1). */
+  stop(): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------------------------
