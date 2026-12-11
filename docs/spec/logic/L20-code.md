@@ -391,6 +391,12 @@ Renderer detach/attach does not change state.
 | `fetching`     | network error / 5xx                      | `backoff` (30 s doubling to 15 min)          |
 | `unauthorized` | account reconnected                      | `idle`                                       |
 
+Each polled repo registers the L22 `sync_jobs` row `forge:<rep_id>` when its first `forge_sync`
+row is created and removes it with the repo; it sets `running` on `fetching`, `idle` with
+`last_success_at` on 200/304, `failing` with `last_error` (and `network_error`) on `backoff`,
+`unauthorized` or `rate-limited`, `next_due_at` = the earliest `next_poll_at`, and emits
+`sync_job.changed` on each change.
+
 ### 4.5 Explain failure / Fix checks
 
 Explanation: `running` → `done` (summary stored) | `failed` (error key). A new request for the same
@@ -404,8 +410,31 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
 - Every git call is `workspace.exec('git', args, { cwd, env, stdin?, timeoutMs, signal })` (L08
   §5.7) — argv only, no shell, on the project's host. Requires git ≥ 2.39 (checked at `addProject`,
   `git.version_too_old`).
-- Base env: the L03 child env for the git consumer plus `LC_ALL=C`, `GIT_PAGER=cat`,
-  `GIT_EDITOR=true`, and `GIT_OPTIONAL_LOCKS=0` for read-only status/diff polling.
+- **Hardened invocation.** Every call, in trusted and untrusted repos, background poll or user
+  action, prepends L08's hardened `-c` set and environment (defined once in L08 with the git
+  tools; it neutralises `core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, `diff.external`,
+  textconv and `protocol.ext`, and sets `GIT_CONFIG_NOSYSTEM`). L20 requires that set to also cover
+  what its background reads trigger: `filter.<driver>.*` for every driver named in the repo config,
+  `core.alternateRefsCommand`, `safe.bareRepository=explicit`, and to add
+  `-c protocol.file.allow=user` and `--no-recurse-submodules` on clone, fetch, pull and worktree
+  add (§11 asks L08 to include them). The only call that runs repository hooks is the explicit
+  `execute`-class commit of §5.6, which omits the `core.hooksPath` override.
+- **Argument and URL injection** (edge#12). Every user-, agent-, forge- or file-supplied ref,
+  branch, path, remote name and URL goes after `--end-of-options` (refs, remotes, URLs) or `--`
+  (paths) in argv. Independently, any such value that starts with `-`, contains a control
+  character, or fails `git check-ref-format --allow-onelevel` (refs and branch names) is rejected
+  with `git.invalid_ref` before git runs. Clone and fetch URLs are accepted only in the forms
+  `https://host/…`, `ssh://[user@]host[:port]/…` and scp form `user@host:path` (no `::`, no
+  leading `-` in host or path); `ext::`, `file://`, `fd::`, other transports and local paths →
+  `git.url_refused`. The same validation applies to remote URLs read from `.git/config` before
+  Koda fetches or pushes, and to `code.cloneOnHost` (L24b calls this module).
+- Base env: the L03 §5.5 git consumer env plus `LC_ALL=C`, `GIT_PAGER=cat`, `GIT_EDITOR=true`,
+  `GIT_TERMINAL_PROMPT=0`, and `GIT_OPTIONAL_LOCKS=0` for read-only status/diff polling.
+- **SSH remotes** (edge#15): fetch, push and clone to an `ssh://` or scp-form remote always get
+  `SSH_AUTH_SOCK` (when present in the Core's env) and `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, so
+  a key needing a passphrase fails at once instead of hanging; failure maps to
+  `git.ssh_auth_failed` with guidance (load the key into the agent). The agent shell tool never
+  gets the socket (L03).
 - Timeouts: status/diff/log 15 s; fetch/push/clone 120 s (clone 30 min); worktree add 60 s.
   Output limit 32 MiB per call (diff larger → `truncated`).
 - One write lock per worktree inside the Core serialises index-changing commands; a stale
