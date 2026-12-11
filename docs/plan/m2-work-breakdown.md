@@ -600,28 +600,68 @@ fake directory if B is late.
 
 ### 5.2 M2 exit gate
 
+State on 2026-12-11, after the renderer merge (`376cbe0`) and its follow-ups. Each item's
+evidence or the reason it is still open follows it.
+
 - [ ] **BYOK works on its own** (ADR 0003 rule 4), shown by an Electron e2e on the fake provider
       and by the manual real smoke (L28 §5.8, M17): fresh data dir → onboarding with an API key →
       test ok → models synced (≤ 6 enabled) → `defaults.chat` set → starter team created with that
       model and `modelStatus: 'ok'`; no CLI, no subscription path touched.
-- [ ] Custom OpenAI-compatible endpoint without `/models`: the 1-token test writes exactly one
+      _Open._ `e2e/electron/byok.electron.ts` (`a0f0f13`) covers a fresh data dir → a key typed
+      on the providers screen → test ok → 2 models synced and enabled → `defaults.chat` is the
+      flagship, shown on the Defaults tab, with no CLI or subscription path. Missing: the same
+      path through onboarding with the starter team (`modelStatus: 'ok'`), and the manual real
+      smoke, which needs a real key.
+- [x] Custom OpenAI-compatible endpoint without `/models`: the 1-token test writes exactly one
       `usage_events` row with `purpose = 'connection-test'`, `source = 'api'`, a price from the
       catalogue or `cost_micro = null` when unknown.
+      _Evidence:_ `byok.electron.ts` adds the endpoint from "Add provider", drops `/models` in
+      the Base URL field and runs "Test connection"; it asserts the single row, its ids,
+      `calls = 1` and `cost_micro = null` (`e9f9c98`). `providers-network.contract.ts` checks the
+      same row on the real leg.
 - [ ] Contract suite green on both legs for all 27 procedures; `?seed=empty` parity with a fresh
       Core; behaviour cases added for the providers commands.
+      _Open._ Green: `pnpm test:contract` 45 passed, 47 skipped (each skip is a real-leg case);
+      `pnpm test:contract:real` 89 passed, 3 skipped (two real-only cases registered under the
+      mock describe, and the PWA bundle check with no PWA build). All 27 paths are called. The
+      catalogue, model-policy and providers suites run the mock on `seed=empty` against a fresh
+      Core (`477e2e5`). Behaviour cases: `providers-canary.contract.ts` SCENARIOS
+      (addCredential, syncModels, setDefault, removeCredential) and `providers.contract.ts`
+      (401 → `error`, setDefault twice; `ef34c6f`). Missing: `removeCredential` with
+      `provider.in_use` and then `force`.
 - [ ] Canary scan (I2) clean after the providers suite, the onboarding e2e and the smoke run.
+      _Open._ Clean after the providers suite (`providers-canary.contract.ts`: real leg scans
+      every data-dir file and the fake server's requests) and after `byok.electron.ts`. The
+      onboarding e2e on a real Core and the manual smoke run have not run.
 - [ ] Effort UI: every editor and the composer show only the model's levels; `[]` hides the
       control; a model change that rounds shows the toast and saves the effective level.
-- [ ] L30 §5.9 row 18 marked done with the commit; L30 §5.3 row "providers" marked done; ratchet
+      _Open._ Every surface goes through `useModelEfforts` / `resolveModelEffort`
+      (`features/providers/lib/effort.ts`), whose tests cover the levels, `[]` and L04 AC 7; the
+      composer `ModelPicker` has its own test. The agent editors (`ModelSection`, `StepBrain`,
+      `HomeSettingsTab`) have no component test of their own, and the automations
+      `AdvancedFields` shows no effort control.
+- [x] L30 §5.9 row 18 marked done with the commit; L30 §5.3 row "providers" marked done; ratchet
       below 71†.
+      _Evidence:_ both rows read "M2 (done)" (`fd24335`); row 18 also names the reveal and
+      `authView` (`e9f9c98`). The ratchet is 57 (`use-resource.ratchet.json`), the current count,
+      enforced by `use-resource.ratchet.test.ts`; no providers reader calls `useResource` now.
 - [ ] `pnpm e2e` (mock + a11y), web e2e real Core, `e2e:electron` on Linux; branch-health legs
       on macOS and Windows on the milestone commit.
+      _Open._ `pnpm e2e` 145 passed (mock and a11y); `xvfb-run -a pnpm e2e:electron` 4 passed on
+      Linux. There is no web e2e against a real Core yet, and the macOS and Windows legs were not
+      run here.
 - [ ] Every M2 AC of §3 has a passing test named after it.
-- [ ] Every `m2-verify` marker (§5.4) has a `docs/testing/verify-log.md` entry with evidence, or
+      _Open._ Not audited in this pass. On the renderer side, L26 AC 10 has a component test on
+      the mock (`fd47cb6`: 401 → invalid key, timeout → connection error with Retry); R also asks
+      for it in Playwright against a real Core, which does not exist yet.
+- [x] Every `m2-verify` marker (§5.4) has a `docs/testing/verify-log.md` entry with evidence, or
       the document change that corrects the text (L28 §1, §5.9 item 7). L28 §1 lists `m2-verify`.
+      _Evidence:_ `verify-log.md` § M2 has entries for items 1 and 2–8, plus the detail of item 3.
 - [ ] Spec edits made for every §6 decision (L04 §2/§5.3/§5.12/§6/§7, L26 §5.9, L03 §5.11 table
       row for the catalogue consumer, L21 header if `spend` moves).
+      _Open._ Not audited in this pass.
 - [ ] Owed items of `m1-integration-owed.md` listed in §5.5 are closed or re-filed.
+      _Open._ Not audited in this pass.
 
 ### 5.3 Explicitly deferred to M3+
 
