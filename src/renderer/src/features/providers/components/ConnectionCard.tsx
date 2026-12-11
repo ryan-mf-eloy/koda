@@ -140,21 +140,27 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
 export function BaseUrlField({ provider, hint }: { provider: Provider; hint?: string }) {
   const { t } = useTranslation('providers');
   const [draft, setDraft] = useState(provider.baseUrl ?? '');
+  const [error, setError] = useState<string | null>(null);
   const optional = provider.brand !== 'custom';
   return (
     <Field
       label={t('connection.baseUrl')}
-      optional={optional && !hint}
+      optional={optional && !hint && !error}
       optionalLabel={t('common:optional')}
       hint={hint}
+      error={error === null ? undefined : t(error, { ns: 'errors' })}
     >
       <Input
         value={draft}
         placeholder={defaultBaseUrl(provider.brand)}
         spellCheck={false}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setError(null);
+        }}
         onBlur={() => {
-          if (draft.trim() !== (provider.baseUrl ?? '')) void setBaseUrl(provider.id, draft);
+          if (draft.trim() !== (provider.baseUrl ?? ''))
+            void setBaseUrl(provider.id, draft).then(setError);
         }}
         className="font-mono text-xs"
       />

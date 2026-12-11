@@ -58,6 +58,8 @@ export interface Model {
   available: boolean;
   profileSource: ModelProfileSource;
   kind: ModelKind;
+  /** The catalogue or an override marks it deprecated (L04 §2.6); shown as a badge. */
+  deprecated?: boolean;
 }
 
 /** L04 §9.1 item 4: the plan a subscription credential is on. */

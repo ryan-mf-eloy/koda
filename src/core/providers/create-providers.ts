@@ -56,7 +56,7 @@ export interface Providers {
   stop(): void;
   /**
    * Cancels a queued or running model pull (L04 §5.7 "cancellable"); `false` when `jobId` is not
-   * a live pull. The RPC that exposes it is an open contract addition (L04 §11).
+   * a live pull. `providers.cancelPull` exposes it.
    */
   cancelPull(jobId: string): boolean;
   /** Resolves when the background work started so far has finished (tests, drain). */
@@ -86,7 +86,7 @@ export function createProviders(deps: ProvidersDeps): Providers {
   const selection = createSelection(ctx);
   let background: ReturnType<typeof startBackground> | undefined;
   return {
-    facade: createFacade(ctx),
+    facade: createFacade(ctx, pulls),
     directory: createDirectory(ctx),
     selection,
     targets: createModelTargets(ctx, selection),

@@ -53,6 +53,7 @@ export function modelView(input: ModelViewInput): ModelView {
     available: input.available,
     profileSource: input.profileSource,
     kind: profile.kind,
+    deprecated: profile.deprecated,
   };
   if (profile.description !== undefined) view.description = profile.description;
   return view;

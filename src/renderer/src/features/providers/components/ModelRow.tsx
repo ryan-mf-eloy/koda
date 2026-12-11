@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Model, Provider } from '@/domain';
 import { ModelIcon } from '@/design-system/brands';
-import { Switch } from '@/design-system/primitives';
+import { Badge, Switch } from '@/design-system/primitives';
 import { formatContext } from '../lib/models';
 import { setModelEnabled } from '../lib/actions';
 import { useDefaults } from '../lib/data';
@@ -38,6 +38,11 @@ export function ModelRow({ model, provider }: ModelRowProps) {
           >
             {model.name}
           </button>
+          {model.deprecated ? (
+            <Badge size="sm" tone="warning" className="shrink-0">
+              {t('models.deprecated')}
+            </Badge>
+          ) : null}
           {defaultFor.length ? (
             <span className="truncate text-xs text-fg-muted">
               {t('models.defaultFor', {

@@ -55,6 +55,7 @@
     "resetsIn": "resets in {{time}}"
   },
   "models": {
+    "deprecated": "Deprecated",
     "title": "Models",
     "enabledOf": "{{enabled}} of {{total}} enabled",
     "refresh": "Refresh models",
@@ -102,7 +103,9 @@
     "baseUrlHint": "Where the local server is listening. Nothing leaves your machine.",
     "pull": "Pull a model",
     "pullAction": "Pull",
-    "pulling": "Pulling {{name}}"
+    "pulling": "Pulling {{name}}",
+    "cancelPull": "Cancel",
+    "cancelPullLabel": "Cancel pulling {{name}}"
   },
   "detail": {
     "more": "More actions for {{name}}",
@@ -192,6 +195,7 @@
     "connected": "{{name}} connected",
     "openedDocs": "Opened the {{name}} key page in your browser",
     "pulled": "{{name}} is ready",
+    "pullCancelled": "Stopped pulling {{name}}",
     "removed": "{{name}} removed",
     "defaultSet": "Default for {{role}} updated"
   },

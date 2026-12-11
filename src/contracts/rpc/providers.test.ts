@@ -29,6 +29,7 @@ const LOCAL_ONLY = [
   'discoverLocal',
   'pullModel',
   'pullProgress',
+  'cancelPull',
   'setFallback',
   'setModelOverride',
   'setPriceOverride',
@@ -36,9 +37,9 @@ const LOCAL_ONLY = [
 ];
 
 describe('providers.* contract (L04 §3, breakdown §2.2)', () => {
-  it('has the 27 procedures, every one at since 0.3, none sensitive', () => {
-    expect(Object.keys(providersContract)).toHaveLength(27);
-    expect(providerPaths).toHaveLength(27);
+  it('has the 28 procedures (27 at the freeze + cancelPull closing M2), every one at since 0.3, none sensitive', () => {
+    expect(Object.keys(providersContract)).toHaveLength(28);
+    expect(providerPaths).toHaveLength(28);
     for (const path of providerPaths) {
       const m = resolveMeta(meta[path as keyof typeof meta]);
       expect(m.since, path).toBe('0.3');

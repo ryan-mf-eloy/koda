@@ -182,6 +182,7 @@ export class MockProviders {
       available: row.available,
       profileSource: row.profileSource,
       kind: profile.kind,
+      deprecated: profile.deprecated,
     };
   }
 

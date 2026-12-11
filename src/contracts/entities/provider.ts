@@ -175,6 +175,8 @@ export const ModelViewSchema = z.strictObject({
   available: z.boolean(),
   profileSource: ProfileSourceSchema,
   kind: ModelKindSchema,
+  /** The profile's `deprecated` (L04 §2.6): the Models list marks it; a first connect skips it. */
+  deprecated: z.boolean(),
 });
 export type ModelView = z.infer<typeof ModelViewSchema>;
 

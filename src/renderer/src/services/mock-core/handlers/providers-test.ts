@@ -83,6 +83,7 @@ interface PullJob {
   connectionId: string;
   slug: string;
   startedAt: number;
+  cancelled: boolean;
 }
 
 const pulls = new WeakMap<MockContext['state'], Map<string, PullJob>>();
@@ -106,7 +107,12 @@ function pullModel(input: Record<string, unknown>, ctx: MockContext) {
   if (connection.brand !== 'ollama' || credential?.kind !== 'local') fail('provider.not_local');
   const slug = str(input, 'slug').trim();
   const jobId = ctx.kernel.newId('job');
-  jobsOf(ctx).set(jobId, { connectionId: connection.id, slug, startedAt: ctx.kernel.now() });
+  jobsOf(ctx).set(jobId, {
+    connectionId: connection.id,
+    slug,
+    startedAt: ctx.kernel.now(),
+    cancelled: false,
+  });
   return result({ jobId }, ctx.kernel.head);
 }
 
@@ -122,6 +128,20 @@ async function* pullProgress(input: Record<string, unknown>, ctx: MockContext) {
   if (!job) fail('rpc.not_found', jobId);
   for (let step = 1; step <= 3; step += 1) {
     await wait(ctx, MOCK_PULL_STEP_MS);
+    if (job.cancelled) {
+      jobsOf(ctx).delete(jobId);
+      yield {
+        type: 'snapshot' as const,
+        cursor: step,
+        value: {
+          status: 'cancelled' as const,
+          completedBytes: (PULL_BYTES * (step - 1)) / 4,
+          totalBytes: PULL_BYTES,
+        },
+      };
+      yield { type: 'end' as const, reason: 'completed' as const };
+      return;
+    }
     yield {
       type: 'snapshot' as const,
       cursor: step,
@@ -159,4 +179,11 @@ export const providerTestHandlers: MockHandlers = {
   'providers.syncModels': command('providers.syncModels', syncModels),
   'providers.pullModel': command('providers.pullModel', pullModel),
   'providers.pullProgress': (input, ctx) => pullProgress(input, ctx),
+  'providers.cancelPull': command('providers.cancelPull', (input, ctx) => {
+    // As the Core: a live pull only; the stream sees the flag at its next step.
+    const job = jobsOf(ctx).get(str(input, 'jobId'));
+    if (!job || job.cancelled) fail('rpc.not_found', str(input, 'jobId'));
+    job.cancelled = true;
+    return result({ ok: true }, ctx.kernel.head);
+  }),
 };

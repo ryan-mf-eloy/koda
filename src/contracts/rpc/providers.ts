@@ -134,7 +134,10 @@ export const addConnection = oc.input(AddConnectionInputSchema).output(ProviderR
 /**
  * `providers.updateConnection`; `baseUrl: null` goes back to the brand's default,
  * `maxConcurrentRuns: null` to the kind's default — errors: `provider.not_found`,
- * `provider.invalid_url`, `provider.insecure_url`, `provider.name_taken`.
+ * `provider.invalid_url`, `provider.insecure_url`, `provider.name_taken`,
+ * `provider.key_origin_changed` (the base URL moves to another origin while an `api-key`
+ * credential is stored, L04 §7). Any move of the effective base URL makes the connection's
+ * tested credentials `untested` (L04 §4.1).
  */
 export const UpdateConnectionInputSchema = commandInput({
   id: ConnectionIdSchema,
@@ -250,6 +253,14 @@ export const pullProgress = oc
   .input(z.strictObject({ jobId: JobIdSchema, streamId: StreamIdSchema.optional() }))
   .output(eventIterator(PullFrameSchema));
 
+/**
+ * `providers.cancelPull` (L04 §5.7 "cancellable"): cancels a queued or running pull; its progress
+ * stream ends with `cancelled` — errors: `rpc.not_found` (not a live pull).
+ */
+export const cancelPull = oc
+  .input(commandInput({ jobId: JobIdSchema }))
+  .output(commandResult(z.strictObject({ ok: z.literal(true) })));
+
 /** `providers.refreshUsage` (M2 source: OpenRouter `credits` only) — errors: `provider.not_found`. */
 export const refreshUsage = oc
   .input(commandInput({ connectionId: ConnectionIdSchema }))
@@ -334,6 +345,7 @@ export const providersContract = {
   discoverLocal,
   pullModel,
   pullProgress,
+  cancelPull,
   refreshUsage,
   setDefault,
   setFallback,

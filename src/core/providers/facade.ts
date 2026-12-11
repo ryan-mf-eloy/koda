@@ -27,7 +27,7 @@ import {
 } from './credentials';
 import { discoverLocal, type Found } from './discovery';
 import { listModels, setModelEnabled } from './models';
-import { pullModel, pullProgress, type PullFrame } from './pull';
+import { pullModel, pullProgress, type PullControl, type PullFrame } from './pull';
 import { syncModels, targetOf, type SyncCounts } from './sync';
 import { applyOpenRouterKey, windowsOf } from './usage-windows';
 import { credentialView, providerView } from './views';
@@ -115,6 +115,7 @@ export interface ProvidersModuleFacade {
     c: Ctx,
   ): CommandResult<{ jobId: string }>;
   pullProgress(jobId: string, signal: AbortSignal | undefined): AsyncGenerator<PullFrame>;
+  cancelPull(input: { jobId: string }, c: Ctx): CommandResult<{ ok: true }>;
   refreshUsage(input: { connectionId: string }, c: Ctx): Promise<CommandResult<UsageWindowView[]>>;
 }
 
@@ -132,7 +133,7 @@ function afterTest(ctx: ProvidersContext, credentialId: string, result: TestResu
   ctx.background(() => syncModels(ctx, conn.id, 'system'));
 }
 
-export function createFacade(ctx: ProvidersContext): ProvidersModuleFacade {
+export function createFacade(ctx: ProvidersContext, pulls: PullControl): ProvidersModuleFacade {
   return {
     list: () => ctx.store.connections().map((row) => providerView(ctx, row)),
     models: (input) => listModels(ctx, input),
@@ -184,6 +185,11 @@ export function createFacade(ctx: ProvidersContext): ProvidersModuleFacade {
     discoverLocal: () => discoverLocal(ctx),
     pullModel: (input) => pullModel(ctx, input),
     pullProgress: (jobId, signal) => pullProgress(ctx, jobId, signal),
+    /** L04 §5.7: a queued or running pull stops; its stream ends `cancelled`. */
+    cancelPull({ jobId }) {
+      if (!pulls.cancel(jobId)) throw new KodaError('rpc.not_found', { params: { jobId } });
+      return { value: { ok: true }, changeSeq: ctx.feed.head() };
+    },
     /**
      * L04 §5.11 "Refresh": only sources that answer on request help (M2: OpenRouter). A failure
      * keeps what is known (unknown stays unknown) and is logged, not thrown.

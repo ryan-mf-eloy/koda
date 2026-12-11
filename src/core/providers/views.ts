@@ -55,6 +55,7 @@ export function modelView(ctx: ProvidersContext, row: ModelRow): ModelView {
     available: row.available === 1,
     profileSource: row.profile_source as ModelView['profileSource'],
     kind: profile.kind,
+    deprecated: profile.deprecated,
   };
 }
 

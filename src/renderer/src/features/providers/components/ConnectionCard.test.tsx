@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -103,5 +103,20 @@ describe('ConnectionCard on the web mock', () => {
     );
     expect(screen.getByRole('button', { name: 'connection.switchAccount' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'connection.revealKey' })).toBeNull();
+  });
+
+  it('L04 §7: moving a keyed connection to another origin shows key_origin_changed under the field', async () => {
+    show(await row('openai'));
+    await flush();
+    const field = screen.getByRole('textbox', { name: /connection\.baseUrl/ });
+    await user().clear(field);
+    await user().type(field, 'https://elsewhere.example.com/v1');
+    await user().tab();
+    await flush();
+    expect(harness.callsTo('providers.updateConnection')).toHaveLength(1);
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getByRole('alert')).toHaveTextContent('provider.key_origin_changed');
+    // The Core kept the old address: the stored key never follows the edit.
+    expect((await row('openai')).baseUrl).not.toBe('https://elsewhere.example.com/v1');
   });
 });

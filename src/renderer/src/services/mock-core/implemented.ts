@@ -96,6 +96,7 @@ export const MOCK_IMPLEMENTED = {
   'providers.discoverLocal': '0.3',
   'providers.pullModel': '0.3',
   'providers.pullProgress': '0.3',
+  'providers.cancelPull': '0.3',
   'providers.refreshUsage': '0.3',
   'providers.setDefault': '0.3',
   'providers.setFallback': '0.3',

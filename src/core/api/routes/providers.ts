@@ -45,6 +45,7 @@ export interface ProvidersFacade {
   discoverLocal: ProvidersHandler<'discoverLocal'>;
   pullModel: ProvidersHandler<'pullModel'>;
   pullProgress(jobId: string, signal: AbortSignal | undefined): AsyncGenerator<PullFrame>;
+  cancelPull: ProvidersHandler<'cancelPull'>;
   refreshUsage: ProvidersHandler<'refreshUsage'>;
 }
 
@@ -68,6 +69,7 @@ function stubs(os: Implementer) {
     discoverLocal: p.discoverLocal.handler(notImplemented('providers.discoverLocal')),
     pullModel: p.pullModel.handler(notImplemented('providers.pullModel')),
     pullProgress: p.pullProgress.handler(notImplemented('providers.pullProgress')),
+    cancelPull: p.cancelPull.handler(notImplemented('providers.cancelPull')),
     refreshUsage: p.refreshUsage.handler(notImplemented('providers.refreshUsage')),
   };
 }
@@ -106,6 +108,7 @@ export function providersRoutes(os: Implementer, facade: ProvidersFacade | undef
     pullProgress: p.pullProgress.handler(async function* ({ input, signal }) {
       yield* f.pullProgress(input.jobId, signal);
     }),
+    cancelPull: p.cancelPull.handler(({ input, context }) => f.cancelPull(input, context)),
     refreshUsage: p.refreshUsage.handler(({ input, context }) => f.refreshUsage(input, context)),
   };
 }

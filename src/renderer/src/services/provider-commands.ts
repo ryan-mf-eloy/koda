@@ -164,6 +164,11 @@ export async function pullModel(id: string, slug: string): Promise<string> {
   return (await runCommand('providers.pullModel', { connectionId: connectionId(id), slug })).jobId;
 }
 
+/** Stops a queued or running pull (L04 §5.7); its progress stream ends `cancelled`. */
+export async function cancelPull(jobId: string): Promise<void> {
+  await runCommand('providers.cancelPull', { jobId: jobId as `job_${string}` });
+}
+
 /**
  * The effort a model will run at for a saved level (L04 §5.6): `effective` null when the model has
  * no reasoning control; `adjusted` when the saved level was rounded (the `effort.adjusted` toast).

@@ -337,6 +337,7 @@ Principal rules per L00 §4.2. Every command emits a change on topic `providers`
 | `providers.discoverLocal`        | command | —                                                                                                  | `{ found: { brand, baseUrl, models: number }[] }`                                                      | local-only                                                                                                                                                                                                                                              | —                                                                                                                                                  |
 | `providers.pullModel`            | command | `{ connectionId, slug }`                                                                           | `{ jobId }`                                                                                            | local-only                                                                                                                                                                                                                                              | `provider.not_local`                                                                                                                               |
 | `providers.pullProgress`         | stream  | `{ jobId }`                                                                                        | `{ status, completedBytes, totalBytes }`                                                               | local-only                                                                                                                                                                                                                                              | `provider.pull_failed`                                                                                                                             |
+| `providers.cancelPull`           | command | `{ jobId }`                                                                                        | `{ ok }`                                                                                               | local-only                                                                                                                                                                                                                                              | `rpc.not_found` (not a live pull)                                                                                                                  |
 | `providers.refreshCatalogue`     | command | —                                                                                                  | `{ changedModels, newPriceVersions }`                                                                  | local-only                                                                                                                                                                                                                                              | `provider.catalogue_invalid`                                                                                                                       |
 | `providers.refreshUsage`         | command | `{ connectionId }`                                                                                 | `UsageWindow[]`                                                                                        | remote-allowed                                                                                                                                                                                                                                          | — (unknown stays unknown)                                                                                                                          |
 
@@ -663,8 +664,8 @@ Where it applies:
   cancelling its job (the module's `cancelPull(jobId)`, or the job queue's cancel) aborts the
   request and its progress stream at once and leaves the job `cancelled` with no sync; the Core
   stopping (`core.stopping`) aborts a running pull too (its lease is recovered at the next boot).
-  An abort reaches the response body, not only the wait for headers. The RPC for the user's
-  "Cancel" is open (§11).
+  An abort reaches the response body, not only the wait for headers. The user's "Cancel" on the
+  progress row calls `providers.cancelPull { jobId }` (§3).
 - Local models: price rule none, `tier = local`, ledger `source = local`, cost 0 (L21).
 
 ### 5.8 `ModelDefaults`
@@ -1249,9 +1250,8 @@ Every request made of this document is applied: R1, R22, L05 (`oneShot`, the `ru
 `provider_credentials.host_id` and the per-machine system-login index, §2.2), L06, L07, L08, L10
 (`fallback_allow_crossing`, L10 §2), L11, L14, L18 (catalogue rows, L18 §2.6), L23, L24b (R70 (1),
 §5.9 "Host runs"; the bundle mechanics stay in L24b §5.15), L25 (L25 §5.2) and L26 (L26 §5.1 holds
-`providers.testTimeoutSeconds`). Open: `providers.cancelPull { jobId }` (command, local-only,
-output `{ ok }`, error `rpc.not_found` for a job that is not a live pull) so the UI can cancel a pull;
-the Core side exists (§5.7).
+`providers.testTimeoutSeconds`), and `providers.cancelPull { jobId }` (§3, §5.7; closing M2).
+Nothing is open.
 
 ### Contracts (coordinator, at the owning milestone)
 

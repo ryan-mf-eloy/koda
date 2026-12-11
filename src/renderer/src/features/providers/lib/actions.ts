@@ -45,8 +45,24 @@ export const setFallback = (
 export const setDefaultEffort = (effort: ReasoningEffort) =>
   attempt(() => providerCommands.setDefaultEffort(effort));
 
-export const setBaseUrl = (providerId: string, baseUrl: string) =>
-  attempt(() => providerCommands.updateConnection(providerId, { baseUrl: baseUrl.trim() || null }));
+/** Refusals of a base-URL change shown under the field rather than as a toast (L04 §6). */
+const FIELD_ERRORS = new Set(['provider.key_origin_changed']);
+
+/**
+ * Saves a base URL. Answers the error code when the Core refuses the address in a way the field
+ * explains (a saved key bound to the old origin, L04 §7), else null; other refusals are toasts.
+ */
+export async function setBaseUrl(providerId: string, baseUrl: string): Promise<string | null> {
+  try {
+    await providerCommands.updateConnection(providerId, { baseUrl: baseUrl.trim() || null });
+    return null;
+  } catch (error) {
+    const code = errorCode(error);
+    if (code !== undefined && FIELD_ERRORS.has(code)) return code;
+    reportError(error);
+    return null;
+  }
+}
 
 export const syncModels = (providerId: string) =>
   attempt(() => providerCommands.syncModels(providerId));

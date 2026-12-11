@@ -55,6 +55,7 @@
     "resetsIn": "renova em {{time}}"
   },
   "models": {
+    "deprecated": "Descontinuado",
     "title": "Modelos",
     "enabledOf": "{{enabled}} de {{total}} ativos",
     "refresh": "Atualizar modelos",
@@ -102,7 +103,9 @@
     "baseUrlHint": "Onde o servidor local está escutando. Nada sai da sua máquina.",
     "pull": "Baixar um modelo",
     "pullAction": "Baixar",
-    "pulling": "Baixando {{name}}"
+    "pulling": "Baixando {{name}}",
+    "cancelPull": "Cancelar",
+    "cancelPullLabel": "Cancelar o download de {{name}}"
   },
   "detail": {
     "more": "Mais ações para {{name}}",
@@ -192,6 +195,7 @@
     "connected": "{{name}} conectado",
     "openedDocs": "Abrimos a página de chaves do {{name}} no navegador",
     "pulled": "{{name}} está pronto",
+    "pullCancelled": "Download de {{name}} interrompido",
     "removed": "{{name}} removido",
     "defaultSet": "Padrão de {{role}} atualizado"
   },

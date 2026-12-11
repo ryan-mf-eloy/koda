@@ -222,6 +222,7 @@ export const PROCEDURES: Table = {
   'providers.discoverLocal': c,
   'providers.pullModel': c,
   'providers.pullProgress': s,
+  'providers.cancelPull': c,
   'providers.refreshUsage': { ...c, entity: byConnection },
   'providers.setDefault': defaultsCmd,
   'providers.setFallback': defaultsCmd,

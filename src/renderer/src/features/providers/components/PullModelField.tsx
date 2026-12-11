@@ -82,6 +82,18 @@ interface PullSnapshot {
 function PullProgress({ pull, onDone }: { pull: Pull; onDone: () => void }) {
   const { t } = useTranslation('providers');
   const [progress, setProgress] = useState<number | null>(0);
+  const [cancelling, setCancelling] = useState(false);
+
+  // L04 §5.7: the pull stops at once; the stream then ends with `cancelled`.
+  const cancel = async () => {
+    setCancelling(true);
+    try {
+      await providerCommands.cancelPull(pull.jobId);
+    } catch (caught) {
+      setCancelling(false);
+      reportError(caught);
+    }
+  };
 
   useStream(
     'providers.pullProgress',
@@ -91,6 +103,11 @@ function PullProgress({ pull, onDone }: { pull: Pull; onDone: () => void }) {
       const value = frame.value as PullSnapshot;
       if (value.status === 'done') {
         toast({ tone: 'success', title: t('toast.pulled', { name: pull.slug }) });
+        onDone();
+        return;
+      }
+      if (value.status === 'cancelled' && !value.error) {
+        toast({ title: t('toast.pullCancelled', { name: pull.slug }) });
         onDone();
         return;
       }
@@ -110,11 +127,23 @@ function PullProgress({ pull, onDone }: { pull: Pull; onDone: () => void }) {
       className="flex flex-col gap-1.5 rounded-lg border border-line bg-inset px-3 py-2.5"
       aria-live="polite"
     >
-      <div className="flex items-baseline justify-between text-xs">
-        <span className="font-mono">{pull.slug}</span>
-        {progress !== null ? (
-          <span className="text-fg-muted tabular">{Math.round(progress * 100)}%</span>
-        ) : null}
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="min-w-0 truncate font-mono">{pull.slug}</span>
+        <span className="flex items-center gap-2">
+          {progress !== null ? (
+            <span className="text-fg-muted tabular">{Math.round(progress * 100)}%</span>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => void cancel()}
+            loading={cancelling}
+            disabled={cancelling}
+            aria-label={t('local.cancelPullLabel', { name: pull.slug })}
+          >
+            {t('local.cancelPull')}
+          </Button>
+        </span>
       </div>
       <Progress
         value={progress ?? undefined}

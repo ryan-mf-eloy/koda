@@ -72,8 +72,8 @@ describe('contract', () => {
       inbox: 7,
       storage: 15,
       jobs: 1,
-      providers: 27,
+      providers: 28,
     });
-    expect(paths).toHaveLength(134);
+    expect(paths).toHaveLength(135);
   });
 });

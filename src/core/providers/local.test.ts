@@ -137,6 +137,17 @@ describe('pull a model (L04 §5.7)', () => {
     expect(h.providers.cancelPull('job_01JF0000000000000000000099')).toBe(false);
   });
 
+  it('providers.cancelPull answers { ok } for a live pull and rpc.not_found after (L04 §5.7)', async () => {
+    const { jobId, run, signal } = await hangingPull();
+    const local = { principal: 'local-desktop' as const };
+    expect(h.providers.facade.cancelPull({ jobId }, local).value).toEqual({ ok: true });
+    await run;
+    expect(signal.aborted).toBe(true);
+    expect(() => h.providers.facade.cancelPull({ jobId }, local)).toThrow(
+      expect.objectContaining({ code: 'rpc.not_found' }),
+    );
+  });
+
   it('a job cancelled in the queue also stops the running pull (storage cancel path)', async () => {
     const { jobId, run, signal } = await hangingPull();
     h.jobs.port.cancel(jobId);

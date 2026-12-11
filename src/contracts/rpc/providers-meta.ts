@@ -68,6 +68,8 @@ export const providersMeta = {
   },
   'providers.pullModel': { ...local, maxInputBytes: SMALL_INPUT },
   'providers.pullProgress': { kind: 'stream', access: 'local-only', since: SINCE },
+  /** Cancelling a cancelled pull again answers `rpc.not_found`; no state to replay. */
+  'providers.cancelPull': { ...local, maxInputBytes: SMALL_INPUT },
   'providers.refreshUsage': {
     ...remote,
     idempotent: true,

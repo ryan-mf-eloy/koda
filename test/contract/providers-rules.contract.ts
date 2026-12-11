@@ -168,6 +168,12 @@ for (const leg of LEGS) {
       expect(moved.value.fallback.allowCrossing).toBe(false);
     });
 
+    it('providers.cancelPull: a job that is not a live pull is rpc.not_found (L04 §5.7)', async () => {
+      expect(
+        await codeOf(client.providers.cancelPull({ jobId: 'job_01JF0000000000000000000099' })),
+      ).toBe('rpc.not_found');
+    });
+
     it('secrets.list lists a provider key by owner with its hint only; secrets.reveal answers a value or a catalogued refusal (L03 §3)', async () => {
       const openai = await connectedOpenAi();
       const page = await client.secrets.list({
