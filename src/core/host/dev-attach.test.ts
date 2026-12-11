@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/websocket';
-import type { KodaClient } from '@koda/contracts/rpc';
+import type { FeedFrame, KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { openTestCore } from '../api/testing';
 import { createWsServer } from '../api';
@@ -223,4 +223,48 @@ describe('dev attach server', () => {
     stale.send(token);
     expect(await staleCode).toBe(DEV_ATTACH_REFUSED);
   });
+
+  it('L01 AC 16 (websocket): a feed subscriber that stops acknowledging gets resync once its backlog passes 2 000 entries', async () => {
+    const { opened, layout, url } = await start();
+    const append = (entityId: string) =>
+      opened.core.db.write((tx) =>
+        opened.core.feed.append(tx, [{ topic: 'agents', entityId, op: 'upsert' }]),
+      );
+    for (let i = 0; i < 2_000; i++) append(`agt_${i}`);
+    const socket = await connect(url);
+    socket.send(readFileSync(layout.devAttachToken, 'utf8'));
+    const stream = await clientOf(socket).feed.changes({ after: 0, streamId: 'ws-credit-1' });
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    };
+    /** Frames until `until`, advancing the fake clock between waits (coalescing, heartbeats). */
+    const frames = async (until: (got: FeedFrame[]) => boolean): Promise<FeedFrame[]> => {
+      const got: FeedFrame[] = [];
+      let pending = stream.next();
+      for (let step = 0; step < 2_000 && !until(got); step++) {
+        const result = await Promise.race([pending, settle().then(() => undefined)]);
+        if (result === undefined) {
+          opened.clock.advance(50);
+          continue;
+        }
+        if (result.done) break;
+        got.push(result.value);
+        if (!until(got)) pending = stream.next();
+      }
+      return got;
+    };
+    const count = (got: FeedFrame[]) =>
+      got.reduce((sum, f) => sum + (f.type === 'items' ? f.items.length : 0), 0);
+    const sent = await frames((g) => count(g) >= 2_000);
+    expect(count(sent)).toBe(2_000);
+    expect(sent.every((f) => f.type === 'items' && f.items.length <= 500)).toBe(true);
+
+    // The buffer is full: nothing more is sent, and one more change overflows it.
+    const next = frames((g) => g.length >= 1);
+    await settle();
+    append('agt_more');
+    expect(await next).toEqual([{ type: 'resync', head: 2_001 }]);
+    await stream.return?.();
+    socket.close();
+  }, 30_000);
 });
