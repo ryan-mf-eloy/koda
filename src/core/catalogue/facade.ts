@@ -1,0 +1,150 @@
+import type { Id } from '@koda/contracts/ids';
+import type { EffortLevel, ModelProfile } from '@koda/contracts/entities/model';
+import { PriceRuleSchema, type PriceRule } from '@koda/contracts/entities/price';
+import type { ModelView, ProviderBrand } from '@koda/contracts/entities/provider';
+import type { ModelProfilePatch } from '@koda/contracts/rpc/providers';
+import { KodaError, type Clock, type DomainBus } from '../kernel';
+import type { ChangeFeed, CommandResult, Db } from '../db';
+import { resolveEffort } from './effort';
+import { brandOfProvider } from './map-entry';
+import type { UserOverrides } from './overrides';
+import type { MergedProfile, ModelDirectory, ModelRowInfo, ProfileSources } from './ports';
+import type { PriceRuleStore } from './price-rules';
+import type { CatalogueReader } from './reader';
+import type { RefreshOutcome } from './refresh';
+import { modelView } from './views';
+
+/**
+ * The six `providers.*` procedures package A serves (L04 §3; `routes/catalogue.ts`). Commands
+ * write and publish `providers` in one transaction and return `{ value, changeSeq }`.
+ */
+
+export type ProfileResult = ModelProfile & { price: PriceRule | null; sources: ProfileSources };
+
+export interface CatalogueApi {
+  catalogue(input: { brand: ProviderBrand }): ModelView[];
+  profile(input: { modelId: string }): ProfileResult;
+  resolveEffort(input: { modelId: string; effort: EffortLevel }): {
+    effective: EffortLevel | null;
+    adjusted: boolean;
+  };
+  setModelOverride(input: { catalogueKey: string; patch: ModelProfilePatch }): CommandResult<ModelProfile>;
+  setPriceOverride(input: {
+    catalogueKey: string;
+    rule: PriceRule;
+  }): CommandResult<{ id: Id<'prr'>; version: number }>;
+  refreshCatalogue(input: object): Promise<CommandResult<{ changedModels: number; newPriceVersions: number }>>;
+}
+
+const slugOfKey = (key: string) => key.slice(key.indexOf('/') + 1);
+const providerOfKey = (key: string) => key.slice(0, key.indexOf('/'));
+
+/** A row's profile as merged now (overrides and refreshes since its sync show at once). */
+export function rowProfile(reader: CatalogueReader, row: ModelRowInfo): MergedProfile {
+  if (row.catalogueKey === null && !row.reported) {
+    const source = row.profileSource === 'local-server' || row.profileSource === 'runtime' ? row.profileSource : 'inferred';
+    const sources: ProfileSources = {};
+    for (const key of Object.keys(row.profile)) sources[key as keyof ModelProfile] = source;
+    return { profile: row.profile, sources, profileSource: row.profileSource };
+  }
+  return reader.profile({
+    brand: row.brand,
+    catalogueKey: row.catalogueKey,
+    slug: row.slug,
+    local: row.local,
+    ...(row.reported ? { reported: row.reported } : {}),
+  });
+}
+
+export function createCatalogueApi(deps: {
+  db: Db;
+  feed: ChangeFeed;
+  clock: Clock;
+  domainBus: DomainBus;
+  directory: ModelDirectory;
+  reader: CatalogueReader;
+  priceRules: PriceRuleStore;
+  userOverrides: UserOverrides;
+  refresh: () => Promise<RefreshOutcome>;
+}): CatalogueApi {
+  const { db, feed, reader, priceRules, directory } = deps;
+
+  const row = (modelId: string) => {
+    const found = directory.model(modelId);
+    if (!found) throw new KodaError('provider.model_not_found', { params: { modelId } });
+    return found;
+  };
+
+  return {
+    catalogue({ brand }) {
+      const providerId = directory.brandConnection(brand);
+      if (providerId === null) return [];
+      const local = brand === 'ollama';
+      return reader.brandModels(brand).map(({ catalogueKey, slug }) => {
+        const merged = reader.profile({ brand, catalogueKey, slug, local });
+        return modelView({
+          id: `${providerId}:${slug}`,
+          providerId,
+          profile: merged.profile,
+          profileSource: merged.profileSource,
+          price: local ? null : (priceRules.current(catalogueKey)?.rule ?? null),
+          local,
+          enabled: false,
+          available: true,
+        });
+      });
+    },
+    profile({ modelId }) {
+      const found = row(modelId);
+      const merged = rowProfile(reader, found);
+      const price =
+        found.local || found.catalogueKey === null
+          ? null
+          : (priceRules.current(found.catalogueKey)?.rule ?? null);
+      return { ...merged.profile, price, sources: merged.sources };
+    },
+    resolveEffort({ modelId, effort }) {
+      return resolveEffort(effort, rowProfile(reader, row(modelId)).profile.efforts);
+    },
+    setModelOverride({ catalogueKey, patch }) {
+      const request = {
+        brand: brandOfProvider(providerOfKey(catalogueKey)),
+        catalogueKey,
+        slug: slugOfKey(catalogueKey),
+      };
+      const outcome = reader.merge(request, Object.keys(patch).length === 0 ? null : patch);
+      if (!outcome.ok) {
+        throw new KodaError('provider.override_invalid', { detail: outcome.detail });
+      }
+      const changeSeq = db.write((tx) => {
+        deps.userOverrides.put(tx, catalogueKey, patch, deps.clock.now());
+        return feed.append(tx, [{ topic: 'providers', entityId: null, op: 'invalidate' }]);
+      });
+      reader.notify({ reason: 'override', keys: [catalogueKey] });
+      return { value: outcome.profile, changeSeq };
+    },
+    setPriceOverride({ catalogueKey, rule }) {
+      const tiers = rule.tiers ?? [];
+      const ascending = tiers.every((tier, i) => i === 0 || (tiers[i - 1]?.aboveTokens ?? 0) < tier.aboveTokens);
+      if (!ascending || !PriceRuleSchema.safeParse(rule).success) {
+        throw new KodaError('provider.override_invalid', { detail: 'tiers must ascend by aboveTokens' });
+      }
+      const { ref, changeSeq } = db.write((tx) => {
+        const added = priceRules.append(tx, catalogueKey, 'user', rule);
+        tx.afterCommit(() =>
+          deps.domainBus.emit('price_rule.added', { priceRuleId: added.id, version: added.version }),
+        );
+        return {
+          ref: added,
+          changeSeq: feed.append(tx, [{ topic: 'providers', entityId: null, op: 'invalidate' }]),
+        };
+      });
+      reader.notify({ reason: 'override', keys: [catalogueKey] });
+      return { value: ref, changeSeq };
+    },
+    async refreshCatalogue() {
+      const { changedModels, newPriceVersions, changeSeq } = await deps.refresh();
+      return { value: { changedModels, newPriceVersions }, changeSeq };
+    },
+  };
+}
