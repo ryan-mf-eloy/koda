@@ -80,7 +80,7 @@ const UPDATE_FIELDS = [
 
 /**
  * L06 §3.2 `conversations.update`; at least one field. Errors: `conversation.not_found`,
- * `model.unavailable` (L04; not in the M1 catalogue), an `autoCompact` outside 0.50–0.95 fails
+ * `model.unavailable` (L06 §3; thrown once L04 exists, M2), an `autoCompact` outside 0.50–0.95 fails
  * `rpc.invalid_input` here (L07's `context.invalid_threshold` is not in the M1 catalogue).
  */
 export const UpdateInputSchema = commandInput({
