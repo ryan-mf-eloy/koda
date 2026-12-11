@@ -13,6 +13,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts",
+    "dev:core": "electron-vite build --mode development && node scripts/dev-core.mjs",
     "core:info": "electron-vite build && node out/main/core-cli.js",
     "build": "electron-vite build",
     "build:web": "vite build --config vite.web.config.ts",

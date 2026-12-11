@@ -89,6 +89,7 @@ export function openCore(
       startedAt: toIso(clock.now()),
       kind: config.flavour,
       coreVersion: appVersion,
+      devAttach: false,
     });
     // L02 §4.4, §5.11: finish a committed replacement or wipe before the database opens.
     const wiped = applyPendingReplacement(storageLayout(layout.root));

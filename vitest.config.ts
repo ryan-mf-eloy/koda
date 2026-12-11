@@ -6,7 +6,7 @@ const contracts = resolve(import.meta.dirname, 'src/contracts');
 
 /**
  * Projects (RECONCILIATION R13): `web` runs the renderer tests in jsdom; `node` runs the Core and
- * contract-package tests in plain Node, in forked processes because of the native SQLite driver.
+ * contract-package and Electron-main (pure parts) tests in plain Node, in forked processes because of the native SQLite driver.
  * `contract` runs the contract suites of `test/contract/**` (L28 §5.4) the same way; `pnpm test`
  * leaves it out and `pnpm test:contract` runs it.
  */
@@ -31,7 +31,7 @@ export default defineConfig({
           name: 'node',
           root: import.meta.dirname,
           environment: 'node',
-          include: ['src/core/**/*.test.ts', 'src/contracts/**/*.test.ts'],
+          include: ['src/core/**/*.test.ts', 'src/contracts/**/*.test.ts', 'src/main/**/*.test.ts'],
           pool: 'forks',
         },
       },

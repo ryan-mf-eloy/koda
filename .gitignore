@@ -6,6 +6,7 @@ coverage
 test-results
 test-results-electron
 .koda-dev
+.koda-dev-data
 playwright-report
 e2e/__screenshots__
 *.log

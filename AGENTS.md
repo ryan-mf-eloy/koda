@@ -24,6 +24,7 @@ pnpm e2e           # Playwright against the web build (mock transport)
 pnpm e2e:electron  # Electron smoke test: real Core, port handover, reload, Core restart
                    # (Linux: `xvfb-run -a pnpm e2e:electron`; the app runs with --no-sandbox)
 pnpm dev:web       # UI in the browser on mock data
+pnpm dev:core      # headless Core serving dev attach on 127.0.0.1:7317, data in .koda-dev-data/
 pnpm dev           # full Electron app with the real Core
 pnpm core:info     # build, then run the headless Core once (prints system.info; --data-dir D)
 pnpm format        # Prettier

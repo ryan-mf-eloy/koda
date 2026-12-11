@@ -8,6 +8,10 @@ export interface LockInfo {
   startedAt: string;
   kind: 'desktop' | 'headless';
   coreVersion: string;
+  /** Set by `serve --listen`/`--dev-attach` once the listener is up (L01 §2, §5.13). */
+  listen?: { host: string; port: number };
+  /** True only while a dev-attach listener serves this directory (L01 §5.13). */
+  devAttach: boolean;
 }
 
 export interface DataDirLock {

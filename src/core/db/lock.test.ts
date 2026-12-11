@@ -8,7 +8,13 @@ import { acquireDataDirLock, type LockInfo } from './lock';
 
 let dir: ReturnType<typeof tempDir>;
 let layout: DataDirLayout;
-const info: LockInfo = { pid: process.pid, startedAt: 'now', kind: 'headless', coreVersion: 't' };
+const info: LockInfo = {
+  pid: process.pid,
+  startedAt: 'now',
+  kind: 'headless',
+  coreVersion: 't',
+  devAttach: false,
+};
 
 beforeEach(() => {
   dir = tempDir();
