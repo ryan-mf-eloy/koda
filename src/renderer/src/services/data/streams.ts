@@ -64,7 +64,13 @@ export class StreamRegistry {
 
   constructor(private readonly host: StreamHost) {}
 
-  subscribe(path: StreamPath, input: Record<string, unknown>, handler: FrameHandler): () => void {
+  /** `initialCursor` is where a new shared stream starts (the feed: the boot's `changeSeqHead`). */
+  subscribe(
+    path: StreamPath,
+    input: Record<string, unknown>,
+    handler: FrameHandler,
+    initialCursor?: unknown,
+  ): () => void {
     const key = `${path}\u0000${stableJson(input)}`;
     let shared = this.streams.get(key);
     if (!shared) {
@@ -73,7 +79,7 @@ export class StreamRegistry {
         path,
         input,
         handlers: new Set(),
-        cursor: input['after'],
+        cursor: initialCursor ?? input['after'],
         streamId: undefined,
         controller: undefined,
         generation: 0,

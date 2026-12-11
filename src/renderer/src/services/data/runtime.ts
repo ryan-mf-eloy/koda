@@ -1,10 +1,12 @@
 import { ulid } from 'ulid';
 import { KODA_TARGET, pageSearch, readStartupParams } from '../target';
-import { createTransport, selectTransport } from '../transport';
+import { createTransport, selectTransport, shareTransport } from '../transport';
 import { lazyTransport } from '../transport/lazy';
 import { DataLayer } from './data-layer';
 
 let layer: DataLayer | undefined;
+
+shareTransport(() => layer?.transport);
 
 /**
  * This window's data layer, created and started on first use (L30 §5.8 step 2): the transport of

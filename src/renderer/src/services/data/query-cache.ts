@@ -177,6 +177,12 @@ export class QueryCache {
       (error: unknown) => {
         if (seq !== entry.requestSeq) return;
         entry.inflight = false;
+        if (!this.host.isAvailable(entry.path)) {
+          // The hello that arrived meanwhile does not list the procedure (§5.3).
+          entry.status = 'unavailable';
+          this.notify(entry);
+          return;
+        }
         const failure = toKodaError(error);
         const delay = CACHE_LIMITS.retryDelaysMs[entry.attempt];
         if (failure.retryable && delay !== undefined) {

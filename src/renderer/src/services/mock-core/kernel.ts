@@ -49,6 +49,8 @@ export class MockKernel {
   private nextId = 1_000;
   private seq = 0;
   private readonly log: MockChange[] = [];
+  /** Positions at or below this were dropped from the ring. */
+  private prunedTo = 0;
   private readonly changeListeners = new Set<() => void>();
   private readonly idempotent = new Map<string, unknown>();
 
@@ -78,14 +80,21 @@ export class MockKernel {
 
   /** The oldest position a subscriber may resume from without `resync`. */
   get floor(): number {
-    return this.log.length === 0 ? this.seq : (this.log[0]?.seq ?? 1) - 1;
+    return this.prunedTo;
+  }
+
+  /** Drops the log up to `seq` (ring overflow, or a test simulating feed retention). */
+  prune(seq: number): void {
+    const cut = Math.min(seq, this.seq);
+    while (this.log.length > 0 && (this.log[0]?.seq ?? Infinity) <= cut) this.log.shift();
+    this.prunedTo = Math.max(this.prunedTo, cut);
   }
 
   /** Appends one change and returns its `seq` (the command's `changeSeq`). */
   change(topic: string, entityId: string | null, op: MockChange['op'] = 'upsert'): number {
     this.seq += 1;
     this.log.push({ seq: this.seq, topic, entityId, op });
-    if (this.log.length > MOCK_FEED_RING) this.log.splice(0, this.log.length - MOCK_FEED_RING);
+    if (this.log.length > MOCK_FEED_RING) this.prune(this.seq - MOCK_FEED_RING);
     for (const listener of [...this.changeListeners]) listener();
     return this.seq;
   }

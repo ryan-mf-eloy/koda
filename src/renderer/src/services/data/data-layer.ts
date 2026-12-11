@@ -8,7 +8,6 @@ import { procedureCall } from './call';
 import { CommandRunner, type CommandState, type RunCommandOptions } from './commands';
 import { Connection, contractCompatible } from './connection';
 import { commandFeedback } from './feedback';
-import { queryKey } from './keys';
 import { QueryCache } from './query-cache';
 import { StreamRegistry, type FrameHandler, type StreamFrame } from './streams';
 import { topicEntity, type FeedItem } from './topic-match';
@@ -55,7 +54,6 @@ export class DataLayer {
   readonly transport: Transport;
   private lastSeq = 0;
   private booted = false;
-  private readonly bootValues = new Map<string, unknown>();
   private readonly timers: Timers;
   private stopFeed: (() => void) | undefined;
   private stopLink: (() => void) | undefined;
@@ -159,7 +157,6 @@ export class DataLayer {
     }
     this.connection.applyHello(boot.hello, coreEpoch);
     for (const [path, input, value] of bootSeeds(boot)) {
-      this.bootValues.set(queryKey(path, input), value);
       this.cache.seed(path, input, value);
     }
     this.lastSeq = boot.hello.changeSeqHead;
@@ -218,8 +215,11 @@ export class DataLayer {
   private openFeed(): void {
     this.stopFeed?.();
     this.streams.setCursor('feed.changes', FEED_INPUT, this.lastSeq);
-    this.stopFeed = this.streams.subscribe('feed.changes', FEED_INPUT, (frame) =>
-      this.onFeed(frame),
+    this.stopFeed = this.streams.subscribe(
+      'feed.changes',
+      FEED_INPUT,
+      (frame) => this.onFeed(frame),
+      this.lastSeq,
     );
   }
 
@@ -250,14 +250,14 @@ export class DataLayer {
     this.streams.reopenAll();
   }
 
-  /** A query through the cache: waits for `ready`; the boot-seeded keys answer from the boot. */
+  /**
+   * A query through the cache: waits for `ready`, then issues nothing for a procedure the Core
+   * does not serve (the cache turns that into `unavailable`, §5.3).
+   */
   private async query(path: ProcedurePath, input: unknown): Promise<unknown> {
     await this.connection.whenReady();
-    const key = queryKey(path, input);
-    if (this.bootValues.has(key)) {
-      const value = this.bootValues.get(key);
-      this.bootValues.delete(key);
-      return value;
+    if (!this.connection.serves(path)) {
+      throw new KodaError('rpc.not_found', { detail: `${path} is not in capabilities` });
     }
     return this.raw(path, input);
   }

@@ -58,13 +58,22 @@ export async function createTransport(
 }
 
 let legacyIpc: Transport | undefined;
+let sharedTransport: (() => Transport | undefined) | undefined;
+
+/** The data layer registers its transport so `coreClient` reuses it instead of a second port. */
+export function shareTransport(get: () => Transport | undefined): void {
+  sharedTransport = get;
+}
 
 /**
- * The typed Core client when running in Electron, created once per page load; `undefined` in the
- * browser build. Kept for `useCoreInfo` (M0 walking skeleton) until About moves to `useQuery`.
+ * The typed Core client when running in Electron; `undefined` in the browser build. Reuses the
+ * data layer's `ipc` transport once it exists, else opens one per page load. Kept for
+ * `useCoreInfo` (M0 walking skeleton) until About moves to `useQuery`.
  */
 export function coreClient(): KodaClient | undefined {
   if (typeof window === 'undefined' || !window.koda) return undefined;
+  const shared = sharedTransport?.();
+  if (shared?.kind === 'ipc') return shared.client;
   const bridge = window.koda;
   legacyIpc ??= createIpcTransport({ target: window, requestPort: () => bridge.requestPort() });
   return legacyIpc.client;

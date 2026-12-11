@@ -88,16 +88,24 @@ export class MockFeed {
         const last = pending[pending.length - 1];
         if (last) {
           let items = pending.filter(wanted);
-          const room = MOCK_FEED_LIMITS.bufferItems - sub.unacked.length;
-          if (items.length > room) items = coalesce(items);
-          if (items.length > room) {
-            yield { type: 'resync', head: this.kernel.head };
-            return;
-          }
-          for (let i = 0; i < items.length; i += MOCK_FEED_LIMITS.maxItemsPerFrame) {
-            const chunk = items.slice(i, i + MOCK_FEED_LIMITS.maxItemsPerFrame);
+          let coalesced = false;
+          while (items.length > 0) {
+            const room = MOCK_FEED_LIMITS.bufferItems - sub.unacked.length;
+            if (items.length > room && !coalesced) {
+              items = coalesce(items);
+              coalesced = true;
+              continue;
+            }
+            const size = Math.min(items.length, room, MOCK_FEED_LIMITS.maxItemsPerFrame);
+            if (size <= 0) {
+              // Credit exhausted and nothing left to coalesce: the client must refetch.
+              yield { type: 'resync', head: this.kernel.head };
+              return;
+            }
+            const chunk = items.slice(0, size);
+            items = items.slice(size);
             const chunkLast = chunk[chunk.length - 1];
-            if (!chunkLast) continue;
+            if (!chunkLast) break;
             sub.unacked.push(...chunk.map((item) => item.seq));
             yield {
               type: 'items',

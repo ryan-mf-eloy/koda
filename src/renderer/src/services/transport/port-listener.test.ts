@@ -27,7 +27,7 @@ function post(
 const message = (coreEpoch: number) => ({ type: 'koda:core-port', clientId: 'c', coreEpoch });
 
 describe('listenForCorePorts (L30 §10.4)', () => {
-  it('accepts a port from its own window and origin', () => {
+  it('L30 AC 4: accepts a port from its own window and origin', () => {
     const target = fakeWindow();
     const onPort = vi.fn();
     listenForCorePorts(target, onPort);
@@ -36,7 +36,7 @@ describe('listenForCorePorts (L30 §10.4)', () => {
     expect(onPort).toHaveBeenCalledWith({ port, clientId: 'c', coreEpoch: 1 });
   });
 
-  it('ignores other sources, other origins and malformed messages', () => {
+  it('L30 AC 4: ignores other sources, other origins and malformed messages', () => {
     const target = fakeWindow();
     const onPort = vi.fn();
     listenForCorePorts(target, onPort);
@@ -47,7 +47,7 @@ describe('listenForCorePorts (L30 §10.4)', () => {
     expect(onPort).not.toHaveBeenCalled();
   });
 
-  it('closes a port from an older Core epoch and stops when disposed', () => {
+  it('L30 AC 4: closes a port from an older Core epoch and stops when disposed', () => {
     const target = fakeWindow();
     const onPort = vi.fn();
     const stop = listenForCorePorts(target, onPort);

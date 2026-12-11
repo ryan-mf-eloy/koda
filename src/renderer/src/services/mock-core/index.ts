@@ -97,7 +97,12 @@ export function createMockTransport(options: MockCoreOptions = {}): Transport & 
     kind: 'mock',
     client: core.client,
     core,
-    onLink: (listener) => events.on(listener),
+    onLink: (listener) => {
+      const off = events.on(listener);
+      // `?fail=core`: report the link as down, so the connection sits in `reconnecting`.
+      if (!open) queueMicrotask(() => listener({ type: 'close' }));
+      return off;
+    },
     isOpen: () => open,
     reconnect: () => undefined,
     dispose: () => undefined,
