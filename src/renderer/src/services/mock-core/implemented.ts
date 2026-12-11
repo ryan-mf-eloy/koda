@@ -1,0 +1,60 @@
+import type { ProcedurePath } from '../procedures';
+
+/**
+ * Every procedure the mock Core serves, with the contract version it appeared in (`meta[path].since`).
+ * The mock advertises exactly these in `system.hello` `capabilities` (`path@since`); anything else
+ * fails `rpc.not_found` and the data layer shows "Coming soon" (L30 §5.6). The contract suite runs
+ * each of them against the mock and a real Core and checks the `since` values against `meta`
+ * (L28 §5.4).
+ */
+export const MOCK_IMPLEMENTED = {
+  'system.ping': '0.1',
+  'system.hello': '0.2',
+  'system.boot': '0.1',
+  'system.health': '0.2',
+  'system.activity': '0.2',
+  'system.v1.version': '0.2',
+  'system.v1.metrics': '0.2',
+  'feed.changes': '0.1',
+  'streams.ack': '0.2',
+  'streams.cancel': '0.2',
+  'vault.status': '0.2',
+  'settings.all': '0.2',
+  'settings.set': '0.2',
+  'settings.reset': '0.2',
+  'settings.importLegacy': '0.2',
+  'settings.legacyReview': '0.2',
+  'settings.dismissLegacyReview': '0.2',
+  'profile.get': '0.2',
+  'profile.update': '0.2',
+  'onboarding.status': '0.2',
+  'onboarding.complete': '0.2',
+  'agents.list': '0.2',
+  'agents.get': '0.2',
+  'agents.update': '0.2',
+  'agents.pause': '0.2',
+  'agents.resume': '0.2',
+  'agents.archive': '0.2',
+  'agents.unarchive': '0.2',
+  'agents.delete': '0.2',
+  'agents.reorder': '0.2',
+  'conversations.list': '0.2',
+  'conversations.get': '0.2',
+  'conversations.create': '0.2',
+  'conversations.update': '0.2',
+  'conversations.markRead': '0.2',
+  'conversations.markUnread': '0.2',
+  'conversations.finish': '0.2',
+  'conversations.archive': '0.2',
+  'conversations.reopen': '0.2',
+  'conversations.delete': '0.2',
+} as const satisfies Partial<Record<ProcedurePath, string>>;
+
+export type MockPath = keyof typeof MOCK_IMPLEMENTED;
+
+export const MOCK_PATHS = Object.keys(MOCK_IMPLEMENTED) as MockPath[];
+
+/** `system.hello` capabilities of the mock: `path@since` for every implemented procedure. */
+export function mockCapabilities(): string[] {
+  return MOCK_PATHS.map((path) => `${path}@${MOCK_IMPLEMENTED[path]}`);
+}
