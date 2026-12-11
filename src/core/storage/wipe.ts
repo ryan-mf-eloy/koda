@@ -12,6 +12,7 @@ import type {
   WipeParticipants,
 } from './ports';
 import { writeMarker } from './replace';
+import type { ReplacementGuard } from './replace-guard';
 
 /** Entries of the data dir a wipe keeps until the restart (L02 §5.1 "Wipe" column). */
 const KEPT = new Set([
@@ -55,8 +56,10 @@ export interface WipeDeps {
   workspaceFolder: () => Promise<string>;
   /** `<OS temp>/koda-<instance8>/` (L02 §5.1), deleted in step 7. */
   runTempRoot: () => string;
-  /** Stops this module's own work (job runner) in step 1. */
-  stopStorage: () => void;
+  /** Stops this module's own work (job runner) in step 1; resolves once a running job returned. */
+  stopStorage: () => Promise<void>;
+  /** One replacement at a time (`replace-guard.ts`). */
+  guard: ReplacementGuard;
   restart: CoreRestart;
 }
 
@@ -92,10 +95,19 @@ export async function runWipe(
   deps: WipeDeps,
   options: { alsoWorkspaceFiles: boolean },
 ): Promise<WipeStepResult[]> {
+  // A restore in flight is refused at once; an import runs as a job and is awaited below.
+  if (deps.guard.running() === 'restore') deps.guard.check('wipe');
+  // 1. Stop work: no new job, and the one in flight (an import, an export) returns first.
+  await deps.stopStorage();
+  return deps.guard.run('wipe', () => wipeSteps(deps, options));
+}
+
+async function wipeSteps(
+  deps: WipeDeps,
+  options: { alsoWorkspaceFiles: boolean },
+): Promise<WipeStepResult[]> {
   const { participants: p, layout } = deps;
   const results: WipeStepResult[] = [];
-  // 1. Stop work.
-  deps.stopStorage();
   if (p.stopWork) results.push(attempt('stop', 'work', () => void p.stopWork?.()));
   // 2. Vendor hooks first, then OAuth grants (storage-secrets #21).
   results.push(...(await participant('revoke', 'vendor-hooks', p.removeVendorHooks)));

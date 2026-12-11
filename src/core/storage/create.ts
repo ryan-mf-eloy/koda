@@ -29,6 +29,7 @@ import type {
   WipeParticipants,
 } from './ports';
 import { registerHandlers } from './handlers';
+import { createReplacementGuard } from './replace-guard';
 import { createJobRunner } from './runner';
 import { scheduleRecurring } from './schedule';
 import { createKnownSchemas } from './schema-hash';
@@ -86,6 +87,7 @@ export interface Storage {
 export function createStorage(deps: StorageDeps): Storage {
   const { db, clock, ids, logger, meta, events } = deps;
   const layout = storageLayout(deps.dataDir);
+  const guard = createReplacementGuard(layout);
   const mutex = createKeyedMutex();
   const disk = createDiskMonitor({ dataDir: deps.dataDir, freeDiskBytes: deps.freeDiskBytes });
   const jobs = createJobs({ db, clock, ids, random: deps.random });
@@ -137,6 +139,7 @@ export function createStorage(deps: StorageDeps): Storage {
     instanceId,
     workspaceFolder,
     restart: deps.restart,
+    guard,
     ...opt('fault', deps.fault),
   };
   const exportGrants = new Set<string>();
@@ -193,6 +196,7 @@ export function createStorage(deps: StorageDeps): Storage {
       workspaceFolder,
       runTempRoot,
       stopStorage: () => runner.stop(),
+      guard,
       restart: deps.restart,
     },
     exportGrants,
@@ -238,7 +242,7 @@ export function createStorage(deps: StorageDeps): Storage {
       );
     },
     start: (options = {}) => runner.start({ poll: !(options.safeMode ?? false) }),
-    stop: () => runner.stop(),
+    stop: () => void runner.stop(),
   };
 }
 

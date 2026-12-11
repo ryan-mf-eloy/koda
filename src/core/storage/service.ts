@@ -96,8 +96,12 @@ export function createStorageService(deps: ServiceDeps): StorageService {
       if (!deps.schemas.isKnown(backup.schemaHead)) {
         throw new KodaError('db.newer_than_app', { params: { appVersion: backup.appVersion } });
       }
+      const { guard } = deps.importDeps;
+      guard.check('restore');
       await confirm(bridge, 'restore', { devices: 0 });
-      await runRestore({ ...deps.importDeps, schemas: deps.schemas }, backup);
+      await guard.run('restore', () =>
+        runRestore({ ...deps.importDeps, schemas: deps.schemas }, backup),
+      );
       return { ok: true };
     },
     async deleteBackup(id) {
@@ -134,6 +138,7 @@ export function createStorageService(deps: ServiceDeps): StorageService {
     },
     async importData({ archiveId, clientId }) {
       registry.get(archiveId, clientId);
+      deps.importDeps.guard.check('import');
       await confirm(bridge, 'import');
       disk.assertWritable();
       return enqueue('storage.import', { archiveId, clientId });

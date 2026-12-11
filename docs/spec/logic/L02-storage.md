@@ -437,7 +437,12 @@ exits to be started again, `CoreHost.restartNormally`, L01 §4.1; a headless Cor
 and the swap happens at its next start). `swapping` runs at the next boot before the
 database is opened: with a marker, it deletes `koda.db-wal`/`-shm`, renames `koda.db.next` over
 `koda.db`, fsyncs the directory and deletes the marker; without one, it deletes any
-`koda.db.next`. "Before the rename" in the table above reads "before the marker" in M1. Crash
+`koda.db.next`. "Before the rename" in the table above reads "before the marker" in M1.
+Restore, import and wipe share `koda.db.next` and the marker, so only one runs at a time: a
+restore or an import fails `db.busy` (not retryable) while another replacement runs or while a
+committed marker waits for the restart; a wipe first stops the job runner and waits for the job
+in flight (an import or export finishes), then runs alone, and may supersede a committed swap.
+A dedicated `storage.busy` code is an open contract addition (§11). Crash
 points are injected through the module's `FaultPoint` (`replace.afterStaging`,
 `replace.afterSealing`, `replace.afterRename`).
 

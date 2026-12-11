@@ -97,7 +97,7 @@ export function registerHandlers(deps: HandlerDeps): void {
 
   runner.register('storage.import', async (job, ctx) => {
     const archive = deps.registry.get(str(job, 'archiveId'), str(job, 'clientId'));
-    await runImport(deps.importDeps, archive, ctx);
+    await deps.importDeps.guard.run('import', () => runImport(deps.importDeps, archive, ctx));
   });
 
   runner.register('storage.checkIntegrity', (job) => {

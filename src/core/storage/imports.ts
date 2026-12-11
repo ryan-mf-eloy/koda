@@ -13,6 +13,7 @@ import type {
   JobContext,
 } from './ports';
 import { stageNext, writeMarker } from './replace';
+import type { ReplacementGuard } from './replace-guard';
 import { sealNext } from './seal';
 import { openZipEntry } from './zip-read';
 
@@ -80,6 +81,8 @@ export interface ImportDeps {
   instanceId: () => string;
   workspaceFolder: () => Promise<string>;
   restart: CoreRestart;
+  /** One replacement at a time (`replace-guard.ts`). */
+  guard: ReplacementGuard;
   fault?: FaultPoint;
 }
 

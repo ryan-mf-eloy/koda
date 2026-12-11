@@ -93,7 +93,8 @@ export interface JobRunner {
    * command: no timer stays armed between drains.
    */
   start(options?: { poll?: boolean }): void;
-  stop(): void;
+  /** Takes no new job; resolves once the job in flight, if any, has returned (L02 §5.11 step 1). */
+  stop(): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------------------------

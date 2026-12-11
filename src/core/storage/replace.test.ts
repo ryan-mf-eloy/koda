@@ -278,3 +278,81 @@ describe('export → import (L02 §5.10)', () => {
     b.t.close();
   });
 });
+
+describe('one replacement at a time (L02 §4.4; review M1 #7)', () => {
+  /** A fault point that holds the import at `replace.afterStaging` until released. */
+  function gate() {
+    let release!: () => void;
+    let reached!: () => void;
+    const atGate = new Promise<void>((r) => (reached = r));
+    const fault: FaultPoint = (point) => {
+      if (point !== 'replace.afterStaging') return undefined;
+      reached();
+      return new Promise<void>((r) => (release = r));
+    };
+    return { fault, atGate, release: () => release() };
+  }
+
+  /** A source archive, a backup of the target, and an import held at the gate. */
+  async function heldImport() {
+    const src = tempDir();
+    const s = boot(src.path);
+    s.t.core.settings.set('theme', 'dark', 'system');
+    const zip = join(out.path, 'export.zip');
+    const { value: exp } = await s.client.storage.export({ destination: grant(zip) });
+    expect(await finish(s.client, exp.jobId)).toBe('done');
+    s.t.close();
+    src.cleanup();
+
+    const g = gate();
+    const a = boot(data.path, g.fault);
+    const { value: backup } = await a.client.storage.backup({});
+    expect(await finish(a.client, backup.jobId)).toBe('done');
+    const { items } = await a.client.storage.listBackups({});
+    const backupId = items[0]?.id ?? '';
+    const { value: inspected } = await a.client.storage.inspectImport({ archive: grant(zip) });
+    const { value } = await a.client.storage.import({
+      archiveId: inspected.archiveId,
+      confirm: 'replace',
+    });
+    const done = finish(a.client, value.jobId);
+    await g.atGate;
+    return { a, g, backupId, done };
+  }
+
+  it('a restore while an import runs, or while its marker waits, fails db.busy', async () => {
+    const { a, g, backupId, done } = await heldImport();
+    const during = await a.client.storage
+      .restore({ backupId, confirm: 'restore' })
+      .catch((e: unknown) => toKodaError(e));
+    expect(during).toMatchObject({ code: 'db.busy' });
+    g.release();
+    expect(await done).toBe('done');
+    const after = await a.client.storage
+      .restore({ backupId, confirm: 'restore' })
+      .catch((e: unknown) => toKodaError(e));
+    expect(after).toMatchObject({ code: 'db.busy' });
+    expect(a.restarts).toEqual(['import']);
+    a.t.close();
+    const b = boot(data.path);
+    expect(b.t.core.settings.get('theme')).toBe('dark');
+    b.t.close();
+  });
+
+  it('a wipe waits for the import in flight, then supersedes it', async () => {
+    const { a, g, done } = await heldImport();
+    let wiped = false;
+    const wipe = a.client.storage.wipe({ confirm: 'delete-all' }).then(() => (wiped = true));
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    expect(wiped).toBe(false);
+    g.release();
+    await wipe;
+    void done; // the runner stopped: the import's lease is never completed in this process
+    expect(a.restarts).toEqual(['import', 'wipe']);
+    const marker = JSON.parse(readFileSync(storageLayout(data.path).replaceMarker, 'utf8')) as {
+      op: string;
+    };
+    expect(marker.op).toBe('wipe');
+    a.t.close();
+  });
+});
