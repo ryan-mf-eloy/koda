@@ -198,6 +198,15 @@ deterministic. A **fake computer-use model** variant emits `computer` actions wi
   (a) the in-memory mock Core used by the web build (L30 §5.2), wrapped in
   `test/contract/validating-client.ts`, which parses every input and output with the real Zod
   schemas (the mock imports no Zod), and (b) a real Core in a temp dir over the WS transport, connected by dev attach (§5.1).
+- **Starting state.** Shape and behaviour cases start from the same state on both legs, reached
+  through public procedures only (`test/contract/seed.ts`): the mock starts with `?seed=empty`, the
+  real Core with a fresh data dir, and both then run `onboarding.starterTeam` and
+  `onboarding.createTeam` for the three preselected starters (L10 §5.10) under one fixed run key.
+  Scenarios drive the first listed agent that is not the workspace lead (L10 §5.11). A real Core
+  is ready once its `dev-attach.token` file exists (L01 §5.13); a factory that fails stops the
+  Core it spawned. Where the two legs disagree, the owning L-doc decides which side is fixed; where
+  it is silent, the real Core is the reference unless its behaviour is clearly a bug, and the
+  choice is recorded in that L-doc.
 - **Mock scope** (core#43): the mock side runs only on the procedures listed in
   `mock-core/implemented.ts` (L30 §5.2); any other procedure must be absent from the mock's
   `hello.capabilities`. The real-Core side runs on every procedure of a shipped module.

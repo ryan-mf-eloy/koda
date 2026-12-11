@@ -8,6 +8,7 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/websocket';
 import WebSocket from 'ws';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { seedTeam } from './seed';
 import { validatingClient, type ObservedCall } from './validating-client';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -22,7 +23,14 @@ export interface ContractBackend {
   close(): Promise<void>;
 }
 
-export type TransportFactory = () => Promise<ContractBackend>;
+/**
+ * `fresh`: the backend as it starts (the mock's default fixtures, or an empty real Core).
+ * `team`: an empty backend seeded with the onboarding starter team through public procedures
+ * (`seed.ts`), so both legs start from the same state (L28 §5.4).
+ */
+export type BackendState = 'fresh' | 'team';
+
+export type TransportFactory = (state?: BackendState) => Promise<ContractBackend>;
 
 /** What the suites need from `services/mock-core` (declared here: its source is renderer code). */
 interface MockCoreModule {
@@ -43,11 +51,13 @@ export async function loadMockCore(): Promise<MockCoreModule> {
   return (await import(/* @vite-ignore */ path)) as MockCoreModule;
 }
 
-/** (a) The in-memory mock Core of the web build, frozen clock, default seed. */
-export const mockTransport: TransportFactory = async () => {
+/** (a) The in-memory mock Core of the web build, frozen clock; empty when seeded by the suite. */
+export const mockTransport: TransportFactory = async (state = 'fresh') => {
   const mock = await loadMockCore();
-  const core = mock.createMockCore({ params: new URLSearchParams('live=off') });
+  const params = new URLSearchParams(state === 'team' ? 'live=off&seed=empty' : 'live=off');
+  const core = mock.createMockCore({ params });
   const { client, calls } = validatingClient(core.client);
+  if (state === 'team') await seedTeam(client);
   return {
     name: 'mock',
     client,
@@ -84,12 +94,13 @@ async function freePort(): Promise<number> {
 async function waitForFile(path: string, ms: number): Promise<string> {
   const deadline = Date.now() + ms;
   for (;;) {
-    try {
-      return (await readFile(path, 'utf8')).trim();
-    } catch {
-      if (Date.now() > deadline) throw new Error(`timed out waiting for ${path}`);
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    const text = await readFile(path, 'utf8').then(
+      (content) => content.trim(),
+      () => '',
+    );
+    if (text !== '') return text;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${path}`);
+    await new Promise((r) => setTimeout(r, 100));
   }
 }
 
@@ -103,7 +114,19 @@ async function openSocket(url: string, token: string): Promise<WebSocket> {
   return socket;
 }
 
-export const realTransport: TransportFactory = async () => {
+function exited(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((done) => child.once('exit', () => done()));
+}
+
+async function stop(child: ChildProcess, dataDir: string): Promise<void> {
+  const exit = exited(child);
+  child.kill('SIGTERM');
+  await exit;
+  await rm(dataDir, { recursive: true, force: true });
+}
+
+export const realTransport: TransportFactory = async (state = 'fresh') => {
   const dataDir = await mkdtemp(join(tmpdir(), 'koda-contract-'));
   await writeFile(join(dataDir, '.koda-dev'), '');
   const port = await freePort();
@@ -112,22 +135,34 @@ export const realTransport: TransportFactory = async () => {
     [CORE_CLI, 'serve', '--data-dir', dataDir, '--listen', `127.0.0.1:${port}`, '--dev-attach'],
     { stdio: ['ignore', 'ignore', 'inherit'], env: { PATH: process.env['PATH'] ?? '' } },
   );
-  const token = await waitForFile(join(dataDir, 'dev-attach.token'), 20_000);
-  const socket = await openSocket(`ws://127.0.0.1:${port}/rpc`, token);
-  const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
-  const { client, calls } = validatingClient(createORPCClient(link) as KodaClient);
-  return {
-    name: 'real',
-    client,
-    calls,
-    inScope: () => true,
-    close: async () => {
-      socket.close();
-      child.kill('SIGTERM');
-      await new Promise((r) => child.once('exit', r));
-      await rm(dataDir, { recursive: true, force: true });
-    },
-  };
+  let socket: WebSocket | undefined;
+  try {
+    // The Core writes the token once it listens (L01 §5.13): the file is the readiness signal.
+    const token = await waitForFile(join(dataDir, 'dev-attach.token'), 20_000);
+    socket = await openSocket(`ws://127.0.0.1:${port}/rpc`, token);
+    const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
+    const { client, calls } = validatingClient(createORPCClient(link) as KodaClient);
+    if (state === 'team') await seedTeam(client);
+    const open = socket;
+    let closing: Promise<void> | undefined;
+    return {
+      name: 'real',
+      client,
+      calls,
+      inScope: () => true,
+      close: () => {
+        closing ??= (async () => {
+          open.close();
+          await stop(child, dataDir);
+        })();
+        return closing;
+      },
+    };
+  } catch (error) {
+    socket?.close();
+    await stop(child, dataDir);
+    throw error;
+  }
 };
 
 /** The legs a suite runs: the mock always, the real Core when available. */

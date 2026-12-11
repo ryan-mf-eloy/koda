@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { drivenAgent } from './seed';
 import { LEGS, type ContractBackend } from './transport';
 
 const list = JSON.parse(
@@ -35,15 +36,8 @@ async function feedSince(client: KodaClient, after: number): Promise<[string, st
   return out;
 }
 
-async function firstAgent(client: KodaClient) {
-  const page = await client.agents.list({});
-  const agent = page.items[0];
-  if (!agent) throw new Error('the backend has no agent to drive');
-  return client.agents.get({ id: agent.id });
-}
-
 async function dmOf(client: KodaClient) {
-  const agent = await firstAgent(client);
+  const agent = await drivenAgent(client);
   const result = await client.conversations.create({ kind: 'dm', agentIds: [agent.id] });
   return result.value;
 }
@@ -57,7 +51,7 @@ const SCENARIOS: Record<string, (client: KodaClient) => Promise<void>> = {
     expect(await feedSince(client, before)).toEqual([['settings', 'density']]);
   },
   'agents.update': async (client) => {
-    const agent = await firstAgent(client);
+    const agent = await drivenAgent(client);
     const before = await head(client);
     const { value } = await client.agents.update({
       id: agent.id,
@@ -80,19 +74,19 @@ const SCENARIOS: Record<string, (client: KodaClient) => Promise<void>> = {
     expect((await client.conversations.markRead({ id: dm.id })).value.unread).toBe(0);
   },
   'agents.pause': async (client) => {
-    const agent = await firstAgent(client);
+    const agent = await drivenAgent(client);
     expect((await client.agents.pause({ id: agent.id })).value.state).toBe('paused');
     await expect(client.agents.pause({ id: agent.id })).rejects.toMatchObject({
       code: 'agent.invalid_transition',
     });
   },
   'agents.resume': async (client) => {
-    const agent = await firstAgent(client);
+    const agent = await drivenAgent(client);
     await client.agents.pause({ id: agent.id });
     expect((await client.agents.resume({ id: agent.id })).value.state).toBe('active');
   },
   'agents.archive': async (client) => {
-    const agent = await firstAgent(client);
+    const agent = await drivenAgent(client);
     expect((await client.agents.archive({ id: agent.id })).value.state).toBe('archived');
     const archived = await client.agents.list({ state: 'archived' });
     expect(archived.items.map((row) => row.id)).toContain(agent.id);
@@ -130,19 +124,25 @@ describe('behaviour list (L28 §5.4)', () => {
 
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`behaviour cases on the ${leg.name} Core`, () => {
-    let backend: ContractBackend;
+    let backend: ContractBackend | undefined;
+    const ready = (): ContractBackend => {
+      if (!backend) throw new Error(`the ${leg.name} backend did not start`);
+      return backend;
+    };
     beforeEach(async () => {
-      backend = await leg.factory();
+      backend = await leg.factory('team');
     }, 30_000);
     afterEach(async () => {
-      await backend.close();
+      // A factory that failed has already stopped its Core.
+      await backend?.close();
+      backend = undefined;
     });
 
     for (const command of list.commands) {
       it(`L30 AC 2: ${command}`, async () => {
         const scenario = SCENARIOS[command];
         if (!scenario) throw new Error(`no scenario for ${command}`);
-        await scenario(backend.client);
+        await scenario(ready().client);
       });
     }
   });

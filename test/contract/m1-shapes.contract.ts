@@ -14,7 +14,9 @@ interface Outcome {
 }
 
 /**
- * A representative sequence over every M1 procedure the mock implements (L28 §5.4 shape cases).
+ * A representative sequence over every M1 procedure the mock implements (L28 §5.4 shape cases),
+ * on a backend seeded with the starter team (`seed.ts`; `onboarding.starterTeam` and
+ * `onboarding.createTeam` run there).
  * Each call goes through the validating client, so its input and output are parsed with the real
  * schemas; the outcomes (ok or error code) and the feed topics are compared across legs.
  */
@@ -46,7 +48,7 @@ async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics
   await step('vault.status', () => client.vault.status({}));
   const head = hello?.changeSeqHead ?? 0;
 
-  await step('settings.all', () => client.settings.all({}));
+  const all = await step('settings.all', () => client.settings.all({}));
   await step('settings.set', () => client.settings.set({ key: 'theme', value: 'light' }));
   await step('settings.set', () => client.settings.set({ key: 'no.such.key', value: 1 }));
   await step('settings.reset', () => client.settings.reset({ keys: ['theme'] }));
@@ -64,7 +66,9 @@ async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics
 
   const agents = await step('agents.list', () => client.agents.list({}));
   await step('agents.get', () => client.agents.get({ id: UNKNOWN_AGENT }));
-  const first = agents?.items[0];
+  // Drive an agent that is not the workspace lead (L10 §5.11), as `seed.ts` explains.
+  const lead = all?.workspace['workspace.leadAgentId'];
+  const first = agents?.items.find((row) => row.id !== lead);
   if (first) {
     const agent = await step('agents.get', () => client.agents.get({ id: first.id }));
     await step('agents.update', () =>
@@ -80,6 +84,9 @@ async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics
     await step('agents.pause', () => client.agents.pause({ id: first.id }));
     await step('agents.resume', () => client.agents.resume({ id: first.id }));
     await step('agents.resume', () => client.agents.resume({ id: first.id }));
+    const order = (agents?.items ?? []).map((row) => row.id).reverse();
+    await step('agents.reorder', () => client.agents.reorder({ ids: order }));
+    // Not every non-archived agent: refused (L10 §3.2).
     await step('agents.reorder', () => client.agents.reorder({ ids: [first.id] }));
     const dm = await step('conversations.create', () =>
       client.conversations.create({ kind: 'dm', agentIds: [first.id] }),
@@ -138,18 +145,24 @@ const results = new Map<string, Awaited<ReturnType<typeof script>>>();
 
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`M1 shapes on the ${leg.name} Core (L28 §5.4)`, () => {
-    let backend: ContractBackend;
+    let backend: ContractBackend | undefined;
+    const ready = (): ContractBackend => {
+      if (!backend) throw new Error(`the ${leg.name} backend did not start`);
+      return backend;
+    };
     beforeAll(async () => {
-      backend = await leg.factory();
+      backend = await leg.factory('team');
     }, 30_000);
     afterAll(async () => {
-      await backend.close();
+      // A factory that failed has already stopped its Core.
+      await backend?.close();
+      backend = undefined;
     });
 
     it('L30 AC 2: every implemented procedure answers in the contract shapes', async () => {
-      const result = await script(backend.client);
+      const result = await script(ready().client);
       results.set(leg.name, result);
-      const called = new Set(backend.calls.map((call) => call.path));
+      const called = new Set(ready().calls.map((call) => call.path));
       if (leg.name === 'mock') {
         const mock = await loadMockCore();
         for (const path of Object.keys(mock.MOCK_IMPLEMENTED)) {
@@ -161,6 +174,7 @@ for (const leg of LEGS) {
         'agents.get agent.not_found',
         'agents.update db.conflict',
         'agents.resume agent.invalid_transition',
+        'agents.reorder agent.invalid',
         'conversations.create conversation.kind_unsupported',
         'conversations.finish conversation.kind_unsupported',
         'agents.delete agent.confirm_mismatch',
