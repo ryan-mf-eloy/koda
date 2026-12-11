@@ -21,6 +21,7 @@ import { providerConnectionHandlers } from './handlers/providers';
 import { providerModelHandlers } from './handlers/providers-models';
 import { providerTestHandlers } from './handlers/providers-test';
 import { secretHandlers } from './handlers/secrets';
+import { secretRevealHandlers } from './handlers/secrets-reveal';
 import { shortcutHandlers } from './handlers/shortcuts';
 import { vaultHandlers } from './handlers/vault';
 import { newIdentity, systemHandlers, type MockIdentity } from './handlers/system';
@@ -97,6 +98,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...onboardingTeamHandlers,
     ...conversationHandlers,
     ...secretHandlers,
+    ...secretRevealHandlers,
     ...providerConnectionHandlers,
     ...providerTestHandlers,
     ...providerModelHandlers,

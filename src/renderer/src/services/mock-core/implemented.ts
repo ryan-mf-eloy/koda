@@ -73,6 +73,8 @@ export const MOCK_IMPLEMENTED = {
   'secrets.createForm': '0.2',
   'secrets.submitRequested': '0.2',
   'secrets.cancelRequested': '0.2',
+  'secrets.list': '0.2',
+  'secrets.reveal': '0.2',
   // L04 §3, contract 0.3 (M2).
   'providers.list': '0.3',
   'providers.models': '0.3',

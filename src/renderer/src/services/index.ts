@@ -135,3 +135,4 @@ export {
   uniqueLabel,
   type ConnectOutcome,
 } from './provider-connect';
+export { REVEAL_MS, REVEAL_OFFERED, revealCredentialKey } from './secret-reveal';
