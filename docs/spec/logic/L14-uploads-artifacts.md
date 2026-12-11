@@ -4,8 +4,8 @@
 
 This document owns files that move between people, agents and models:
 
-- **Blobs**: the content-addressed store every other module references, with reference counting,
-  garbage collection and quotas.
+- **Blobs**: which owners hold references to L02's content-addressed store, the derivatives
+  computed from blobs, when references are taken and released, and quotas.
 - **Uploads**: files a person attaches (composer, knowledge, skill files): real MIME detection,
   size and count limits, image downscaling, and per-model adaptation of PDFs, images and audio.
 - **Voice**: dictation in the composer and `audio` blocks, through provider transcription and speech
@@ -15,7 +15,7 @@ This document owns files that move between people, agents and models:
   `ArtifactType`s into `ArtifactContent`, opened in the OS, and HTML pages rendered in opaque-origin
   frames.
 
-Not covered: the blob directory location and backup (L02), the custom-protocol registration and CSP
+Not covered: the blob tables, write path, GC job and disk states (L02 §2.2, §5.6, §5.12), the custom-protocol registration and CSP
 plumbing (L03), file and shell tools (L08), how attachments enter the prompt order (L07), model
 capability data (L04), per-agent storage totals and limits (L10 §5.7).
 
@@ -25,22 +25,18 @@ artifact viewer, Home panel Files tab, the Storage section's artifact numbers.
 
 ## 2. Data model
 
-**`blobs`**
+**`blobs`, `blob_refs`** are L02's (§2.2). This module's owner kinds for `blob_refs.owner_kind`:
 
-| Column | Type | Null | Notes |
+| `owner_kind` | `owner_id` | Taken when | Released when |
 | --- | --- | --- | --- |
-| `id` | TEXT PK | no | `blb_<sha256 hex>` |
-| `size_bytes` | INTEGER | no | |
-| `mime` | TEXT | no | sniffed (§5.2) |
-| `created_at` | INTEGER | no | |
-| `zero_ref_since` | INTEGER | yes | set when the last ref is removed; GC candidate |
-
-Files live at `<blobs>/sha256/<hex[0:2]>/<hex[2:4]>/<hex>` (root from L02).
-
-**`blob_refs`** — `blob_id` FK, `owner_type` TEXT (`attachment`\|`derivative`\|`artifact_version`\|
-`knowledge_item`\|`skill_version`\|`template_skill`\|`upload_pending`\|`audio_block`), `owner_id`
-TEXT. PK (`blob_id`, `owner_type`, `owner_id`); index (`owner_type`, `owner_id`). The reference set,
-not a counter, is the truth; `ref_count` is a query.
+| `upload` | `upl_…` (pending) | `uploads.commit` / `fromPaths` | converted to the final owner, or 24 h later |
+| `attachment` | `<message_id>:<ord>` | message sent | message deleted (conversation delete, L06) |
+| `derivative` | `<source_blob_id>:<kind>:<params>` | derivative computed | source blob GC'd, or derivative unused 30 days |
+| `artifact_version` | `<art>:<version>` | version recorded | version pruned or artifact purged |
+| `knowledge_item` | `kno_…` | knowledge upload added (L13) | item removed |
+| `skill_file` | `<skl>:<version>:<path>` | skill version saved (L12) | version pruned or skill purged |
+| `template_skill` | `<tpl>:<name>:<path>` | template saved (L10) | template purged |
+| `audio_block` | `<message_id>:<blockIndex>` | speech generated | message deleted |
 
 **`blob_derivatives`** — `source_blob_id`, `kind` (`model-image`\|`display-image`\|`thumbnail`\|
 `pdf-text`\|`transcript`\|`waveform`), `params` TEXT (e.g. `2048:jpeg:85`), `blob_id`, `meta` JSON
@@ -81,7 +77,7 @@ Indexes: (`agent_id`, `state`, `updated_at DESC`), (`file_key`), (`content_hash`
 `content_hash`, `author` (`agent`\|`external`\|`user`), `run_id` NULL, `created_at`. PK
 (`artifact_id`, `version`).
 
-**`artifact_preview_cache`** — files under `userData/agents/<id>/cache/previews/<art>-<version>.json`
+**Preview cache** — files under the data dir's `cache/agents/<agentId>/previews/<art>-<version>.json`
 (counted as agent cache, L10 §5.7); no table.
 
 ## 3. Contract
@@ -95,15 +91,15 @@ Indexes: (`agent_id`, `state`, `updated_at DESC`), (`file_key`), (`content_hash`
 | `uploads.append` | command | `{ uploadId, offset, bytes }` | `{ received }` | remote-allowed | `upload.offset_mismatch`, `upload.expired` |
 | `uploads.commit` | command | `{ uploadId, sha256 }` | `UploadRef` | remote-allowed | `upload.hash_mismatch`, `upload.expired` |
 | `uploads.cancel` | command | `{ uploadId }` | ok | remote-allowed | — |
-| `blobs.url` | query | `{ blobId, derivative?: 'display-image'\|'thumbnail' }` | `{ url }` (`koda-blob://<token>`, valid 10 min) | remote-allowed (WS clients get an HTTPS URL, L24) | `blob.not_found`, `blob.forbidden` |
-| `storage.summary` | query | `{}` | `{ blobsBytes, artifactsBytes, cacheBytes, workspaceLimitBytes, diskFreeBytes }` | remote-allowed | — |
+| `blobs.url` | query | `{ blobId, derivative?: 'display-image'\|'thumbnail' }` | `{ url }` | remote-allowed | `blob.not_found`, `blob.forbidden` |
 
 `UploadRef` = `{ blobId, name, mime, sizeBytes, width?, height?, durationMs?, pageCount?, flags }`.
-An `UploadRef` is held by a `upload_pending` ref for 24 h; sending the message, adding knowledge or
+An `UploadRef` is held by an `upload` ref for 24 h; sending the message, adding knowledge or
 saving a skill file converts it into the owner's ref.
 
 `blobs.url` checks that the principal can see an owner of the blob (a message in a conversation it
-can read, an artifact of a visible agent).
+can read, an artifact of a visible agent). Desktop URLs are L02's `koda-blob://<id>`; remote clients
+get a signed HTTPS URL (L24).
 
 ### 3.2 Voice
 
@@ -168,25 +164,24 @@ expired uploads are deleted by the GC job.
 
 ### 4.3 Blob
 
-`live` (≥ 1 ref) → `zero-ref` (last ref removed; `zero_ref_since` set) → `live` (new ref) or
-`deleted` (GC after 24 h grace).
+L02 §4.1. This module only adds and removes refs as in §2.
 
 ## 5. Rules and limits
 
 ### 5.1 Blob store
 
-- **Write:** stream into a temp file in the blob root, hashing on the fly; `fsync`; if the target
-  exists, drop the temp (dedupe), else `rename`. Row and refs are written in the same transaction as
-  the owner.
-- **Refs:** every owner adds and removes refs in its own transactions. Deleting an owner removes its
-  refs; a blob whose last ref goes sets `zero_ref_since`.
-- **GC:** daily at 04:10 local (and at boot after 24 h): delete blobs with `zero_ref_since` older
-  than 24 h (file first, then row). Weekly mark-and-sweep: rebuild the reference set from owner
-  tables, fix `blob_refs`, and delete orphan files in the blob dir older than 24 h that have no row.
-- **Quotas:** workspace limit `storage.workspaceLimitBytes` (L26), default unlimited, range 1 GB –
-  10 TB, applied to blobs + artifacts + caches; past it, new uploads fail `upload.quota` and artifact
-  writes fail `storage.workspace_full`. Independently, any write that would leave less than 1 GB free
-  on the volume fails `storage.disk_low`. Per-agent limits are L10's.
+- **Write and GC** are L02 §5.6: streamed hash, dedupe by path, refs in the owner's transaction,
+  24 h grace after the last ref, weekly orphan sweep.
+- **Refs:** every owner kind in §2 adds and removes refs in its own transactions. A weekly
+  reconciliation job (`blobs.reconcile`, L02 `jobs`) rebuilds the expected reference set from the
+  owner tables, inserts missing refs and deletes refs whose owner no longer exists, before L02's
+  sweep runs.
+- **Derivatives** unused for 30 days (no read recorded) drop their `derivative` ref and are
+  recomputed on demand.
+- **Quotas:** the disk states of L02 §5.12 apply (`storage.disk_full` below 500 MiB free). In
+  addition, a workspace limit `storage.workspaceLimitBytes` (L26), default unlimited, range 1 GiB –
+  10 TiB, caps blobs + artifact files + caches; past it, new uploads fail `upload.quota` and
+  artifact writes fail `storage.workspace_full`. Per-agent limits are L10 §5.7.
 
 ### 5.2 MIME detection
 
@@ -353,7 +348,7 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 | Watcher error or overflow | full scan scheduled within 1 min | nothing |
 | Output folder unavailable (unmounted) | artifacts `missing`; reattached when it returns | artifacts hidden; Storage shows the folder error (L10) |
 | Trash unavailable | file left in place; delete reported partial | toast with "Reveal" |
-| Crash between blob write and row | orphan blob file swept by weekly GC | nothing |
+| Crash between blob write and row | orphan file swept by L02's weekly sweep | nothing |
 
 ## 7. Security
 
@@ -380,7 +375,7 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 | Thumbnail content | ≤ 150 ms cached, ≤ 2 s cold | trimmed converter output, cached per version |
 | Artifact list of 2 000 | ≤ 30 ms per page | index (`agent_id`, `state`, `updated_at`) |
 | Watcher event to list update | ≤ 1 s | debounce 500 ms + change feed |
-| Weekly mark-and-sweep of 100 000 blobs | off the Core thread | worker with batched queries |
+| Weekly ref reconciliation of 100 000 blobs | off the Core thread | worker with batched queries |
 
 ## 9. UI mapping
 
@@ -402,9 +397,11 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 
 ## 10. Acceptance criteria
 
-1. Uploading the same file twice stores one blob with two refs; deleting both owners and advancing
-   the fake clock 24 h deletes the blob file.
-2. Weekly mark-and-sweep removes an orphan file with no row and repairs a missing ref row.
+1. Uploading the same file twice and sending it in two messages stores one blob with two
+   `attachment` refs; deleting both conversations and advancing the fake clock 24 h lets L02's GC
+   delete the file.
+2. `blobs.reconcile` inserts a missing ref for a live artifact version and deletes a ref whose
+   message no longer exists.
 3. A PNG renamed to `.pdf` is detected as `image/png` and flagged `extension_mismatch`.
 4. A 101 MB file, an 11th attachment and a 60 MP image are refused with the listed codes.
 5. `uploads.fromPaths` with a forged or reused grant token returns `upload.grant_invalid`.
@@ -429,16 +426,20 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 15. `koda-artifact://` refuses `../` paths and expired tokens.
 16. Deleting artifacts moves files to the trash, returns `freedBytes` equal to their sizes, lowers
     agent storage by that amount, and `restore` puts them back.
-17. Writes that would leave less than 1 GB free fail with `storage.disk_low`.
+17. With the workspace limit reached, an upload fails with `upload.quota` and `create_artifact`
+    with `storage.workspace_full`.
 18. `open` on a file whose hash no longer matches the row triggers a rescan instead of opening.
 
 ## 11. Open contract additions
 
 - L00 §4.1: prefix `upl_` (pending upload).
 - L00 §4.6: topic `artifacts:<agentId>`.
-- L02: blob root path, temp dir on the same volume, ingest worker shared with L13, trash dir for
-  headless.
-- L03: `koda-blob:` and `koda-artifact:` protocol handlers with token maps and the CSP in §5.9;
+- L02: `blob_refs.owner_kind` gains `attachment`, `derivative`, `template_skill`, `audio_block`
+  (and `upload` keeps its meaning for pending uploads); job kind `blobs.reconcile` before the
+  weekly sweep; catalogue entry `uploads` replaced by `uploads_pending` + `message_attachments`;
+  `blob_derivatives` table; ingest worker shared with L13; trash dir for headless.
+- L03: `koda-artifact:` protocol handler with its token map and the CSP in §5.9; `koda-blob:`
+  serving only display/thumbnail derivatives for images and never SVG inline;
   path grant tokens issued by main for picked and dropped files; mic permission for the app origin.
 - L04: model profile fields `inputModalities` including `pdf` (with page and byte caps) and `audio`;
   model kinds `transcription` and `speech`.
@@ -450,6 +451,6 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 - L10: storage counters receive artifact bytes, version blob bytes and untracked output bytes.
 - L21: `purpose` values `transcription`, `speech`.
 - L24: HTTPS blob URLs for remote clients.
-- L26: setting `storage.workspaceLimitBytes`.
+- L26: setting `storage.workspaceLimitBytes` (default unlimited, 1 GiB – 10 TiB).
 - L30: `MessageAttachment.url` from `blobs.url`; `ArtifactContent` image gains `src`; `Artifact`
   gains `currentVersion`.

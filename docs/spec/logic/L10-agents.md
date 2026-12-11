@@ -96,7 +96,7 @@ Index `(agent_id, at DESC)`. Retention: newest 500 per agent and 90 days.
 `saved_at`, `deleted_at` NULL. **`agent_template_skills`** — `template_id` FK CASCADE, `name`,
 `title`, `description`, `instructions`, `files` TEXT JSON (`{path, blobId, sizeBytes}`), `tools`
 JSON. Template skills hold a snapshot so "Use" works after the source agent is gone; their blobs
-hold a reference (L14 §5.1).
+hold a `template_skill` reference (L14 §2).
 
 **`agent_drafts`** — `id` `drf_<ulid>`, `client_id` TEXT (device or window), `step` TEXT, `form` TEXT
 JSON (`CreationForm`), `updated_at`. One open draft per client; expire after 7 days.
@@ -284,7 +284,7 @@ Order (each step idempotent, resumed at boot while `state = 'deleting'`):
 | 7 | Memory (agent scope) | hard delete (L11 §5.8) |
 | 8 | Knowledge items | delete with chunks and vectors (L13 §5.9) |
 | 9 | Own skills | delete; skill blob refs released (L12) |
-| 10 | Artifacts | rows and versions deleted; files on disk moved to the OS trash (L14 §5.9) |
+| 10 | Artifacts | rows and versions deleted; files on disk moved to the OS trash (L14 §5.10) |
 | 11 | Output folder | if it is the default `~/Koda/agents/<slug>` and now contains only empty dirs, moved to the OS trash; a custom folder is left in place |
 | 12 | Cache dir `cache/agents/<id>/` (data dir, L02 §5.1) | removed |
 | 13 | `integration_grants` (L16), account memberships, extra dirs, drafts, activity, usage row | CASCADE / L16 port |

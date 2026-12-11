@@ -66,7 +66,11 @@ Name uniqueness is enforced by the Core (§5.2) because it spans scopes; index
 `tree_hash`, `written_at`. PK (`session_id`, `skill_id`). Lets the Core clean up and detect
 external edits (§5.6).
 
-File bytes live in the blob store (L14 §5.1), referenced by `skill_versions.files[].blobId`.
+File bytes live in the blob store (L02 §5.6), referenced by `skill_versions.files[].blobId` with
+`blob_refs.owner_kind = 'skill_file'` (L14 §2).
+
+L02's data-dir `skills/` folder is not used: skill content lives in the database and blobs, and
+folders exist only as materialised copies (§5.6).
 
 ## 3. Contract
 
@@ -382,7 +386,8 @@ the library original to that agent's `disabledSkills` in the same transaction.
 - L08: add `skill_search` and a required `note` on `revise_skill`; `create_skill` returns `status`;
   the shell tool refuses to run files from an untrusted skill's folder.
 - L09: approval kind `skill.write` with the proposed version as payload; §5.5 table.
-- L14: blob refs with `owner_type = 'skill_version'`; artifact reconciliation ignores
+- L02: drop `skills/<slug>/` from the data-dir layout (content is in the DB and blobs).
+- L14: blob refs with `owner_kind = 'skill_file'`; artifact reconciliation ignores
   `.claude/` and `.agents/` under output folders.
 - L16: `integration.grant_changed` event; "connected account exists" query.
 - L25: inbox kinds `skill.external_edit`, approvals for `skill.write`.

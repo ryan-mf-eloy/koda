@@ -405,11 +405,12 @@ catalogue scope (L16). The user can raise a tool's classes in the review list. L
 - Effective servers of a session = enabled workspace servers ∪ the agent's servers ∪ the project's
   servers (coding sessions in a worktree of that project) ∪ integration servers of accounts the
   agent may use (L16), minus tools the agent's grants turn off.
-- **Deferred loading**: tool definitions come from `mcp_tools` (no process start needed). If a
-  session's MCP tools total ≤ 30 tools and ≤ 6 000 tokens of definitions, they go inline;
-  otherwise the model gets `mcp_tool_search(query)` and `mcp_load_tools(names[])` (BM25 over name,
-  title, description; max 10 loaded per call, 60 per session), or the provider's native deferred
-  tool loading when the model profile declares it (L04, L07).
+- **Deferred loading**: tool definitions come from `mcp_tools` (no process start needed), so
+  searching and loading them never starts a server. MCP and integration tools are "deferrable" in
+  the L08 §5.8 sense: the threshold (≤ 15 000 tokens and ≤ 10 % of the window, else deferred),
+  `tool_search`, the 64-tool cap and LRU eviction are L08's; this module supplies each tool's
+  `token_estimate` (computed once per `def_hash`) and its FTS row (name, title, description).
+  Provider-native deferred loading is used when the model profile declares it (L04, L07).
 - Processes start on the first call that needs them; the call waits for `ready` up to the
   `starting` timeout.
 - **CLI runtimes** (L05) never get raw server configs or secrets. MCP tools reach a CLI session
@@ -576,8 +577,8 @@ UI changes required:
     event (secret scan test).
 12. Refresh is single-flight: 10 concurrent 401s trigger exactly one refresh request.
 13. Removing a server calls the revocation endpoint and the RFC 7592 delete for its DCR client.
-14. With 50 MCP tools in scope the session gets `mcp_tool_search`/`mcp_load_tools` instead of 50
-    inline definitions; with 5 tools they are inline.
+14. With MCP tool definitions above the L08 §5.8 threshold the session gets `tool_search` instead
+    of inline definitions, and loading a found tool does not start its server until it is called.
 15. A CLI runtime session's MCP config contains only the `koda` bridge; an MCP tool called through
     it reaches the fixture server, and no server secret value appears in the CLI's environment.
 16. A form elicitation with a `password` field produces a `form` block with a password input, and
@@ -607,7 +608,8 @@ UI changes required:
    secrets in their env and bypass tool-hash re-consent and per-call logging.
 6. L06: hold reason semantics for pending elicitation and `needs-auth` (`approval` and new
    `auth`), and outcome-unknown handling for MCP calls.
-7. L07: deferred tool search thresholds (§5.9) and the untrusted wrapper for tool descriptions.
+7. L07: the untrusted wrapper for MCP tool descriptions; L07 currently names the bridge
+   `koda-mcp-bridge (L15)` — it is L05's `koda` bridge (§5.9).
 8. L09: risk derivation from MCP annotations (§5.7) and `mcp.appToolCall` principal handling.
 9. L24 / L24b: `mcp.*` principal tags above; stdio servers with `host_id` spawn through the
    `Workspace` port and receive env values per spawn, never stored on the host.
@@ -615,3 +617,4 @@ UI changes required:
 11. L02: replace the L15 rows of its table registry (`mcp_servers` with `command` JSON/`trusted`,
     `mcp_tool_hashes`) with the tables of §2 (`mcp_servers`, `mcp_tools`, `mcp_oauth_clients`,
     `mcp_oauth_grants`, `mcp_registry_cache`, `mcp_elicitations`).
+12. L08: MCP tools feed `tool_search` with `token_estimate` and FTS rows from `mcp_tools`.

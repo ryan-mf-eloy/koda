@@ -280,7 +280,7 @@ docs stay usable). Ingestion also stops with `storage.quota_exceeded` when the a
 ### 5.9 Remove and cascade
 
 `knowledge.remove` sets `deleting`, cancels the item's job, then deletes chunks, FTS rows, vectors
-and docs in batches of 500, releases the upload blob ref (L14 §5.1), deletes a repo clone, and
+and docs in batches of 500, releases the `knowledge_item` blob ref (L14 §2), deletes a repo clone, and
 emits `knowledge.removed`. Agent delete removes all items the same way. Past `sources` blocks keep
 their entries; opening one of a removed item shows "removed".
 

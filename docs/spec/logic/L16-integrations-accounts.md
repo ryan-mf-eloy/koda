@@ -470,3 +470,8 @@ UI changes required:
 9. L03: Secure Form targets `integrations.startConnect.input`; vault refs owned by accounts are
    deleted on disconnect.
 10. L29: Pages workflow publishing `site/oauth/client.json` and the catalogue verification job.
+11. L02: replace its L16 registry rows (`integrations` with `int_` ids, `account_agent_access`,
+    `integration_accounts` with `secret_id`/`scopes` JSON) with §2.2: catalogue state is the bundled
+    file (no `integrations` table; `int_` ids are unused because catalogue ids are stable strings),
+    plus `integration_accounts`, `integration_account_agents`, `integration_grants`,
+    `integration_scope_policy`, `integration_activity`.
