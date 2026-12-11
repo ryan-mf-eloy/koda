@@ -25,46 +25,46 @@ counter bumped on every write.
 
 **`agents`**
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT PK | no | | `agt_<ulid>` |
-| `name` | TEXT | no | | 1–32 chars, trimmed, NFC |
-| `name_key` | TEXT | no | | lower-case, accents folded; UNIQUE among rows where `state != 'deleting'` (partial unique index `ux_agents_name_key`) |
-| `role` | TEXT | no | | 1–40 chars |
-| `description` | TEXT | no | `''` | 0–280 chars |
-| `mascot_seed` | TEXT | no | | 1–64 chars `[a-z0-9-]` |
-| `mascot_shape` | TEXT | no | | `MascotShape` enum (CHECK) |
-| `mascot_hue` | TEXT | no | | `MascotHue` enum (CHECK) |
-| `mascot_accessory` | TEXT | no | `'none'` | `MascotAccessory` enum (CHECK) |
-| `provider_id` | TEXT | yes | | `prv_…` connection (L04); null = no model chosen yet |
-| `model_id` | TEXT | yes | | model profile id (L04) |
-| `effort` | TEXT | no | `'medium'` | stored as chosen; L04 maps/rounds per model |
-| `fallback_provider_id` | TEXT | yes | | |
-| `fallback_model_id` | TEXT | yes | | must differ from (`provider_id`,`model_id`) |
-| `temperature` | REAL | yes | NULL | NULL = provider default; 0.0–2.0 |
-| `max_output_tokens` | INTEGER | yes | NULL | NULL = model default capped at 16 000; 256–model max |
-| `compact_policy` | TEXT | no | `'auto'` | `auto` \| `off` (L07 owns the threshold) |
-| `instructions_version` | INTEGER | no | 1 | FK-like pointer into `agent_instruction_versions` |
-| `memory_enabled` | INTEGER | no | 1 | L11 |
-| `knowledge_auto_inject` | INTEGER | no | 1 | L13 §5.6 |
-| `perm_mode` | TEXT | no | `'ask'` | `PermissionMode`; meaning in L09 |
-| `perm_send` / `perm_spend` / `perm_delete` / `perm_publish` | INTEGER | no | 0 | L09 |
-| `perm_audience` | TEXT | no | `'only-me'` | L09/L24 |
-| `output_dir` | TEXT | no | | absolute path, `~` expanded |
-| `restrict_to_output_dir` | INTEGER | no | 1 | |
-| `storage_limit_bytes` | INTEGER | yes | 5 368 709 120 | NULL = unlimited; else 104 857 600 – 1 099 511 627 776 (100 MiB – 1 TiB, L02 §5.12). Default 5 GiB, as the UI's `defaultStorage`, so a runaway agent cannot fill the disk unnoticed |
-| `cache_cleared_at` | INTEGER | yes | | |
-| `task_limit` | INTEGER | no | 2 | concurrent active runs, 1–8 (enforced by L06) |
-| `max_steps_per_run` | INTEGER | no | 60 | 5–500 (enforced by L09) |
-| `max_run_minutes` | INTEGER | no | 30 | 1–240 (L09) |
-| `daily_budget_micro_usd` | INTEGER | yes | NULL | NULL = none; 10 000–1 000 000 000 (L09) |
-| `state` | TEXT | no | `'active'` | `active` \| `paused` \| `archived` \| `deleting` |
-| `state_before_archive` | TEXT | yes | | `active` \| `paused` |
-| `origin` | TEXT | no | `'created'` | `created` \| `duplicated` \| `template` \| `starter` \| `imported` |
-| `origin_ref` | TEXT | yes | | source agent, template or import id |
-| `sort_key` | INTEGER | no | | team order; new agents get max+1 |
-| `rev` | INTEGER | no | 1 | |
-| `created_at` / `updated_at` | INTEGER | no | | |
+| Column                                                      | Type    | Null | Default       | Notes                                                                                                                                                                               |
+| ----------------------------------------------------------- | ------- | ---- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                        | TEXT PK | no   |               | `agt_<ulid>`                                                                                                                                                                        |
+| `name`                                                      | TEXT    | no   |               | 1–32 chars, trimmed, NFC                                                                                                                                                            |
+| `name_key`                                                  | TEXT    | no   |               | lower-case, accents folded; UNIQUE among rows where `state != 'deleting'` (partial unique index `ux_agents_name_key`)                                                               |
+| `role`                                                      | TEXT    | no   |               | 1–40 chars                                                                                                                                                                          |
+| `description`                                               | TEXT    | no   | `''`          | 0–280 chars                                                                                                                                                                         |
+| `mascot_seed`                                               | TEXT    | no   |               | 1–64 chars `[a-z0-9-]`                                                                                                                                                              |
+| `mascot_shape`                                              | TEXT    | no   |               | `MascotShape` enum (CHECK)                                                                                                                                                          |
+| `mascot_hue`                                                | TEXT    | no   |               | `MascotHue` enum (CHECK)                                                                                                                                                            |
+| `mascot_accessory`                                          | TEXT    | no   | `'none'`      | `MascotAccessory` enum (CHECK)                                                                                                                                                      |
+| `provider_id`                                               | TEXT    | yes  |               | `prv_…` connection (L04); null = no model chosen yet                                                                                                                                |
+| `model_id`                                                  | TEXT    | yes  |               | model profile id (L04)                                                                                                                                                              |
+| `effort`                                                    | TEXT    | no   | `'medium'`    | stored as chosen; L04 maps/rounds per model                                                                                                                                         |
+| `fallback_provider_id`                                      | TEXT    | yes  |               |                                                                                                                                                                                     |
+| `fallback_model_id`                                         | TEXT    | yes  |               | must differ from (`provider_id`,`model_id`)                                                                                                                                         |
+| `temperature`                                               | REAL    | yes  | NULL          | NULL = provider default; 0.0–2.0                                                                                                                                                    |
+| `max_output_tokens`                                         | INTEGER | yes  | NULL          | NULL = model default capped at 16 000; 256–model max                                                                                                                                |
+| `compact_policy`                                            | TEXT    | no   | `'auto'`      | `auto` \| `off` (L07 owns the threshold)                                                                                                                                            |
+| `instructions_version`                                      | INTEGER | no   | 1             | FK-like pointer into `agent_instruction_versions`                                                                                                                                   |
+| `memory_enabled`                                            | INTEGER | no   | 1             | L11                                                                                                                                                                                 |
+| `knowledge_auto_inject`                                     | INTEGER | no   | 1             | L13 §5.6                                                                                                                                                                            |
+| `perm_mode`                                                 | TEXT    | no   | `'ask'`       | `PermissionMode`; meaning in L09                                                                                                                                                    |
+| `perm_send` / `perm_spend` / `perm_delete` / `perm_publish` | INTEGER | no   | 0             | L09                                                                                                                                                                                 |
+| `perm_audience`                                             | TEXT    | no   | `'only-me'`   | L09/L24                                                                                                                                                                             |
+| `output_dir`                                                | TEXT    | no   |               | absolute path, `~` expanded                                                                                                                                                         |
+| `restrict_to_output_dir`                                    | INTEGER | no   | 1             |                                                                                                                                                                                     |
+| `storage_limit_bytes`                                       | INTEGER | yes  | 5 368 709 120 | NULL = unlimited; else 104 857 600 – 1 099 511 627 776 (100 MiB – 1 TiB, L02 §5.12). Default 5 GiB, as the UI's `defaultStorage`, so a runaway agent cannot fill the disk unnoticed |
+| `cache_cleared_at`                                          | INTEGER | yes  |               |                                                                                                                                                                                     |
+| `task_limit`                                                | INTEGER | no   | 2             | concurrent active runs, 1–8 (enforced by L06)                                                                                                                                       |
+| `max_steps_per_run`                                         | INTEGER | no   | 60            | 5–500 (enforced by L09)                                                                                                                                                             |
+| `max_run_minutes`                                           | INTEGER | no   | 30            | 1–240 (L09)                                                                                                                                                                         |
+| `daily_budget_micro_usd`                                    | INTEGER | yes  | NULL          | NULL = none; 10 000–1 000 000 000 (L09)                                                                                                                                             |
+| `state`                                                     | TEXT    | no   | `'active'`    | `active` \| `paused` \| `archived` \| `deleting`                                                                                                                                    |
+| `state_before_archive`                                      | TEXT    | yes  |               | `active` \| `paused`                                                                                                                                                                |
+| `origin`                                                    | TEXT    | no   | `'created'`   | `created` \| `duplicated` \| `template` \| `starter` \| `imported`                                                                                                                  |
+| `origin_ref`                                                | TEXT    | yes  |               | source agent, template or import id                                                                                                                                                 |
+| `sort_key`                                                  | INTEGER | no   |               | team order; new agents get max+1                                                                                                                                                    |
+| `rev`                                                       | INTEGER | no   | 1             |                                                                                                                                                                                     |
+| `created_at` / `updated_at`                                 | INTEGER | no   |               |                                                                                                                                                                                     |
 
 Indexes: `ux_agents_name_key` (partial), `ix_agents_state_sort (state, sort_key)`.
 
@@ -114,17 +114,17 @@ desktop confirms (L24).
 
 ### 3.1 Queries
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `agents.list` | `{ state?: 'active'\|'archived' = 'active', cursor?, limit≤200 = 200 }` | page of `AgentSummary` | remote-allowed | — |
-| `agents.get` | `{ id }` | `Agent` | remote-allowed | `agent.not_found` |
-| `agents.activity` | `{ id, cursor?, limit≤100 = 50 }` | page of `AgentActivity` | remote-allowed | `agent.not_found` |
-| `agents.instructionVersions` | `{ id }` | `{ version, author, createdAt, text }[]` | remote-allowed | `agent.not_found` |
-| `agents.storage` | `{ id, recount?: boolean }` | `AgentStorage` | remote-allowed | `agent.not_found` |
-| `agents.templates` | `{}` | `AgentTemplate[]` newest first (≤200) | remote-allowed | — |
-| `agents.validate` | `{ step: CreationStep \| 'all', form: CreationForm, ignoreId? }` | `{ errors: StepErrors }` | remote-allowed | — |
-| `agents.draft` | `{}` | `{ id, step, form } \| null` (this client's open draft) | remote-allowed | — |
-| `onboarding.starterTeam` | `{}` | `StarterAgent[]` | local-only | — |
+| Name                         | Input                                                                   | Output                                                  | Principal      | Errors            |
+| ---------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------- | -------------- | ----------------- |
+| `agents.list`                | `{ state?: 'active'\|'archived' = 'active', cursor?, limit≤200 = 200 }` | page of `AgentSummary`                                  | remote-allowed | —                 |
+| `agents.get`                 | `{ id }`                                                                | `Agent`                                                 | remote-allowed | `agent.not_found` |
+| `agents.activity`            | `{ id, cursor?, limit≤100 = 50 }`                                       | page of `AgentActivity`                                 | remote-allowed | `agent.not_found` |
+| `agents.instructionVersions` | `{ id }`                                                                | `{ version, author, createdAt, text }[]`                | remote-allowed | `agent.not_found` |
+| `agents.storage`             | `{ id, recount?: boolean }`                                             | `AgentStorage`                                          | remote-allowed | `agent.not_found` |
+| `agents.templates`           | `{}`                                                                    | `AgentTemplate[]` newest first (≤200)                   | remote-allowed | —                 |
+| `agents.validate`            | `{ step: CreationStep \| 'all', form: CreationForm, ignoreId? }`        | `{ errors: StepErrors }`                                | remote-allowed | —                 |
+| `agents.draft`               | `{}`                                                                    | `{ id, step, form } \| null` (this client's open draft) | remote-allowed | —                 |
+| `onboarding.starterTeam`     | `{}`                                                                    | `StarterAgent[]`                                        | local-only     | —                 |
 
 `AgentSummary` = `Agent` without `memory`, `knowledge`, `skills`, `routines`, `artifacts`,
 `recentActivity`, `instructions`, plus `counts: { memory, knowledge, skills, routines, artifacts }`.
@@ -132,27 +132,27 @@ Grid, sidebar, mentions and pickers use it.
 
 ### 3.2 Commands
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `agents.saveDraft` | `{ id?, step, form }` | `{ id }` | remote-allowed | `agent.invalid` (shape only) |
-| `agents.discardDraft` | `{ id }` | ok | remote-allowed | — |
-| `agents.create` | `{ form, draftId?, saveAsTemplate?: { name } }`, idempotencyKey | `Agent` | remote-with-approval | `agent.invalid`, `agent.name_taken`, `agent.limit_reached`, `template.name_taken` |
-| `agents.update` | `{ id, rev, patch: AgentPatch }` | `Agent` | remote-allowed; remote-with-approval when the patch touches `permissions`, `tools`, `extraDirs`, `restrictToOutputDir`, `outputDir` or limits | `agent.not_found`, `db.conflict`, `agent.invalid`, `agent.name_taken`, `storage.invalid_dir` |
-| `agents.restoreInstructions` | `{ id, version }` | `Agent` | remote-allowed | `agent.not_found`, `agent.version_not_found` |
-| `agents.duplicate` | `{ id, name? }` | `Agent` | remote-with-approval | `agent.not_found`, `agent.limit_reached` |
-| `agents.pause` / `agents.resume` | `{ id }` | `Agent` | remote-allowed | `agent.not_found`, `agent.invalid_transition` |
-| `agents.archive` | `{ id, cancelRuns?: boolean }` | `Agent` | remote-allowed | `agent.busy` (active runs and no `cancelRuns`) |
-| `agents.unarchive` | `{ id }` | `Agent` | remote-allowed | `agent.limit_reached`, `agent.invalid_transition` |
-| `agents.delete` | `{ id, confirmName }` | ok | local-only | `agent.confirm_mismatch`, `agent.not_found` |
-| `agents.reorder` | `{ ids: ID[] }` | ok | remote-allowed | `agent.invalid` |
-| `agents.saveTemplate` | `{ source: { agentId } \| { form }, name }` | `AgentTemplate` | remote-allowed | `template.limit_reached`, `template.name_taken` |
-| `agents.renameTemplate` | `{ id, name }` | `AgentTemplate` | remote-allowed | `template.not_found`, `template.name_taken` |
-| `agents.deleteTemplate` / `agents.restoreTemplate` | `{ id }` | ok | remote-allowed | `template.not_found` |
-| `agents.export` | `{ id, include: { memory: boolean = false, knowledgeFiles: boolean = false } }` | `{ path }` (folder written via main's save dialog) | local-only | `export.cancelled`, `export.write_failed` |
-| `agents.importStage` | `{ path }` (folder or `.zip`, chosen in main's open dialog) | `ImportReview` | local-only | `import.invalid`, `import.unsafe_path`, `import.too_large`, `import.version_unsupported` |
-| `agents.importCommit` | `{ importId, name, acceptSkills: string[], trustScripts: string[] }` | `Agent` | local-only | `import.expired`, `agent.name_taken`, `agent.limit_reached` |
-| `agents.importDiscard` | `{ importId }` | ok | local-only | — |
-| `onboarding.createTeam` | `{ starters: { id, name, role }[], providerId?, modelId? }` | `Agent[]` | local-only | `agent.invalid`, `agent.name_taken` |
+| Name                                               | Input                                                                           | Output                                             | Principal                                                                                                                                     | Errors                                                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `agents.saveDraft`                                 | `{ id?, step, form }`                                                           | `{ id }`                                           | remote-allowed                                                                                                                                | `agent.invalid` (shape only)                                                                 |
+| `agents.discardDraft`                              | `{ id }`                                                                        | ok                                                 | remote-allowed                                                                                                                                | —                                                                                            |
+| `agents.create`                                    | `{ form, draftId?, saveAsTemplate?: { name } }`, idempotencyKey                 | `Agent`                                            | remote-with-approval                                                                                                                          | `agent.invalid`, `agent.name_taken`, `agent.limit_reached`, `template.name_taken`            |
+| `agents.update`                                    | `{ id, rev, patch: AgentPatch }`                                                | `Agent`                                            | remote-allowed; remote-with-approval when the patch touches `permissions`, `tools`, `extraDirs`, `restrictToOutputDir`, `outputDir` or limits | `agent.not_found`, `db.conflict`, `agent.invalid`, `agent.name_taken`, `storage.invalid_dir` |
+| `agents.restoreInstructions`                       | `{ id, version }`                                                               | `Agent`                                            | remote-allowed                                                                                                                                | `agent.not_found`, `agent.version_not_found`                                                 |
+| `agents.duplicate`                                 | `{ id, name? }`                                                                 | `Agent`                                            | remote-with-approval                                                                                                                          | `agent.not_found`, `agent.limit_reached`                                                     |
+| `agents.pause` / `agents.resume`                   | `{ id }`                                                                        | `Agent`                                            | remote-allowed                                                                                                                                | `agent.not_found`, `agent.invalid_transition`                                                |
+| `agents.archive`                                   | `{ id, cancelRuns?: boolean }`                                                  | `Agent`                                            | remote-allowed                                                                                                                                | `agent.busy` (active runs and no `cancelRuns`)                                               |
+| `agents.unarchive`                                 | `{ id }`                                                                        | `Agent`                                            | remote-allowed                                                                                                                                | `agent.limit_reached`, `agent.invalid_transition`                                            |
+| `agents.delete`                                    | `{ id, confirmName }`                                                           | ok                                                 | local-only                                                                                                                                    | `agent.confirm_mismatch`, `agent.not_found`                                                  |
+| `agents.reorder`                                   | `{ ids: ID[] }`                                                                 | ok                                                 | remote-allowed                                                                                                                                | `agent.invalid`                                                                              |
+| `agents.saveTemplate`                              | `{ source: { agentId } \| { form }, name }`                                     | `AgentTemplate`                                    | remote-allowed                                                                                                                                | `template.limit_reached`, `template.name_taken`                                              |
+| `agents.renameTemplate`                            | `{ id, name }`                                                                  | `AgentTemplate`                                    | remote-allowed                                                                                                                                | `template.not_found`, `template.name_taken`                                                  |
+| `agents.deleteTemplate` / `agents.restoreTemplate` | `{ id }`                                                                        | ok                                                 | remote-allowed                                                                                                                                | `template.not_found`                                                                         |
+| `agents.export`                                    | `{ id, include: { memory: boolean = false, knowledgeFiles: boolean = false } }` | `{ path }` (folder written via main's save dialog) | local-only                                                                                                                                    | `export.cancelled`, `export.write_failed`                                                    |
+| `agents.importStage`                               | `{ path }` (folder or `.zip`, chosen in main's open dialog)                     | `ImportReview`                                     | local-only                                                                                                                                    | `import.invalid`, `import.unsafe_path`, `import.too_large`, `import.version_unsupported`     |
+| `agents.importCommit`                              | `{ importId, name, acceptSkills: string[], trustScripts: string[] }`            | `Agent`                                            | local-only                                                                                                                                    | `import.expired`, `agent.name_taken`, `agent.limit_reached`                                  |
+| `agents.importDiscard`                             | `{ importId }`                                                                  | ok                                                 | local-only                                                                                                                                    | —                                                                                            |
+| `onboarding.createTeam`                            | `{ starters: { id, name, role }[], providerId?, modelId? }`                     | `Agent[]`                                          | local-only                                                                                                                                    | `agent.invalid`, `agent.name_taken`                                                          |
 
 `AgentPatch` is a partial of the editable fields of the view (`name`, `role`, `description`,
 `mascot`, `providerId`, `modelId`, `effort`, `fallbackModelId`, `temperature`, `maxOutputTokens`,
@@ -163,8 +163,8 @@ applied in one transaction; `instructions` creates a new version only if the tex
 
 ### 3.3 Streams
 
-| Name | Input | Items | Principal |
-| --- | --- | --- | --- |
+| Name          | Input             | Items                                                                              | Principal      |
+| ------------- | ----------------- | ---------------------------------------------------------------------------------- | -------------- |
 | `agents.live` | `{ after?: seq }` | `{ seq, agentId, mood, activity: MessageRef \| null, workingCount, contextUsage }` | remote-allowed |
 
 Emitted only on change, coalesced to at most one item per agent per 250 ms. On subscribe the Core
@@ -185,12 +185,12 @@ Consumed: `run.*`, `approval.*` (L06/L09) for mood, activity and counts; `messag
 
 ### 4.1 Agent lifecycle
 
-| From \ Event | `pause` (user) | `resume` (user) | `archive` (user) | `unarchive` (user) | `delete` (user, local) | cascade done (system) |
-| --- | --- | --- | --- | --- | --- | --- |
-| `active` | `paused` | — | `archived` | — | `deleting` | — |
-| `paused` | — | `active` | `archived` | — | `deleting` | — |
-| `archived` | — | — | — | `state_before_archive` | `deleting` | — |
-| `deleting` | — | — | — | — | — | row removed, tombstone written |
+| From \ Event | `pause` (user) | `resume` (user) | `archive` (user) | `unarchive` (user)     | `delete` (user, local) | cascade done (system)          |
+| ------------ | -------------- | --------------- | ---------------- | ---------------------- | ---------------------- | ------------------------------ |
+| `active`     | `paused`       | —               | `archived`       | —                      | `deleting`             | —                              |
+| `paused`     | —              | `active`        | `archived`       | —                      | `deleting`             | —                              |
+| `archived`   | —              | —               | —                | `state_before_archive` | `deleting`             | —                              |
+| `deleting`   | —              | —               | —                | —                      | —                      | row removed, tombstone written |
 
 "—" returns `agent.invalid_transition`. Effects:
 
@@ -207,15 +207,15 @@ Consumed: `run.*`, `approval.*` (L06/L09) for mood, activity and counts; `messag
 ### 4.2 Creation draft
 
 | From \ Event | `saveDraft` | `create` ok | `discardDraft` | 7 days idle (system) |
-| --- | --- | --- | --- | --- |
-| none | `open` | — | — | — |
-| `open` | `open` | removed | removed | removed |
+| ------------ | ----------- | ----------- | -------------- | -------------------- |
+| none         | `open`      | —           | —              | —                    |
+| `open`       | `open`      | removed     | removed        | removed              |
 
 ### 4.3 Import
 
-| From \ Event | `importCommit` | `importDiscard` | 1 h elapsed (system) |
-| --- | --- | --- | --- |
-| `staged` | `committed` (staging dir removed) | `discarded` | `expired` (staging dir removed) |
+| From \ Event | `importCommit`                    | `importDiscard` | 1 h elapsed (system)            |
+| ------------ | --------------------------------- | --------------- | ------------------------------- |
+| `staged`     | `committed` (staging dir removed) | `discarded`     | `expired` (staging dir removed) |
 
 ### 4.4 Storage status
 
@@ -231,18 +231,18 @@ day) and, on reaching `full`, `storage.quota_exceeded` (once per crossing).
 Validation functions move from `features/agents/lib/creation.ts` into `src/contracts/agents` so the
 renderer and `agents.validate` run the same code. The Core re-validates every write.
 
-| Field | Rule | Error key |
-| --- | --- | --- |
-| name | trimmed 1–32; unique case- and accent-insensitive among non-deleting agents | `nameRequired`, `nameLong`, `nameTaken` |
-| role | trimmed 1–40 | `roleRequired`, `roleLong` |
-| description | ≤ 280 | `descriptionLong` |
-| model | `modelId` exists in an enabled profile of a connected provider (create); may be null only via onboarding "later" | `modelRequired`, `modelUnavailable` |
-| fallback | null, or an enabled model different from the primary | `fallbackSame`, `modelUnavailable` |
-| instructions | trimmed 20–50 000 chars | `instructionsShort`, `instructionsLong` |
-| mascot | enums closed; seed `[a-z0-9-]{1,64}` | `mascotInvalid` |
-| tools | each `integrationId` exists in the catalog (L16); at most one row per integration | `toolUnknown` |
-| outputDir | §5.5 | `dirInvalid`, `dirForbidden`, `dirNotWritable` |
-| limits | ranges in §2 | `limitRange` |
+| Field        | Rule                                                                                                             | Error key                                      |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| name         | trimmed 1–32; unique case- and accent-insensitive among non-deleting agents                                      | `nameRequired`, `nameLong`, `nameTaken`        |
+| role         | trimmed 1–40                                                                                                     | `roleRequired`, `roleLong`                     |
+| description  | ≤ 280                                                                                                            | `descriptionLong`                              |
+| model        | `modelId` exists in an enabled profile of a connected provider (create); may be null only via onboarding "later" | `modelRequired`, `modelUnavailable`            |
+| fallback     | null, or an enabled model different from the primary                                                             | `fallbackSame`, `modelUnavailable`             |
+| instructions | trimmed 20–50 000 chars                                                                                          | `instructionsShort`, `instructionsLong`        |
+| mascot       | enums closed; seed `[a-z0-9-]{1,64}`                                                                             | `mascotInvalid`                                |
+| tools        | each `integrationId` exists in the catalog (L16); at most one row per integration                                | `toolUnknown`                                  |
+| outputDir    | §5.5                                                                                                             | `dirInvalid`, `dirForbidden`, `dirNotWritable` |
+| limits       | ranges in §2                                                                                                     | `limitRange`                                   |
 
 Workspace limits: 200 non-archived agents, 1 000 agents including archived.
 
@@ -273,24 +273,24 @@ tasks. `origin = 'duplicated'`.
 
 Order (each step idempotent, resumed at boot while `state = 'deleting'`):
 
-| # | Target | Action |
-| --- | --- | --- |
-| 1 | Runs of the agent | cancel (L06); pending approvals answered `deny` with reason `agent-deleted` (L09) |
-| 2 | Routines | delete (L18) |
-| 3 | Automations whose target is the agent | disabled, flagged `target-missing`, inbox item (L18) |
-| 4 | Tasks assigned to the agent | unassigned; status unchanged (L17) |
-| 5 | DM conversations (only member) | deleted with their sessions and events (L06) |
-| 6 | Channel membership | removed; past messages keep `agentId`, rendered from `agent_tombstones` |
-| 7 | Memory (agent scope) | hard delete (L11 §5.8) |
-| 8 | Knowledge items | delete with chunks and vectors (L13 §5.9) |
-| 9 | Own skills | delete; skill blob refs released (L12) |
-| 10 | Artifacts | rows and versions deleted; files on disk moved to the OS trash (L14 §5.10) |
-| 11 | Output folder | if it is the default `~/Koda/agents/<slug>` and now contains only empty dirs, moved to the OS trash; a custom folder is left in place |
-| 12 | Cache dir `cache/agents/<id>/` (data dir, L02 §5.1) | removed |
-| 13 | `integration_grants` (L16), account memberships, extra dirs, drafts, activity, usage row | CASCADE / L16 port |
-| 14 | Ledger rows (L21), domain events | kept; they reference the id, resolved through `agent_tombstones` |
-| 15 | Templates saved from the agent | kept (independent copies) |
-| 16 | Agent row | deleted; tombstone written; `agent.deleted` emitted |
+| #   | Target                                                                                   | Action                                                                                                                                |
+| --- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Runs of the agent                                                                        | cancel (L06); pending approvals answered `deny` with reason `agent-deleted` (L09)                                                     |
+| 2   | Routines                                                                                 | delete (L18)                                                                                                                          |
+| 3   | Automations whose target is the agent                                                    | disabled, flagged `target-missing`, inbox item (L18)                                                                                  |
+| 4   | Tasks assigned to the agent                                                              | unassigned; status unchanged (L17)                                                                                                    |
+| 5   | DM conversations (only member)                                                           | deleted with their sessions and events (L06)                                                                                          |
+| 6   | Channel membership                                                                       | removed; past messages keep `agentId`, rendered from `agent_tombstones`                                                               |
+| 7   | Memory (agent scope)                                                                     | hard delete (L11 §5.8)                                                                                                                |
+| 8   | Knowledge items                                                                          | delete with chunks and vectors (L13 §5.9)                                                                                             |
+| 9   | Own skills                                                                               | delete; skill blob refs released (L12)                                                                                                |
+| 10  | Artifacts                                                                                | rows and versions deleted; files on disk moved to the OS trash (L14 §5.10)                                                            |
+| 11  | Output folder                                                                            | if it is the default `~/Koda/agents/<slug>` and now contains only empty dirs, moved to the OS trash; a custom folder is left in place |
+| 12  | Cache dir `cache/agents/<id>/` (data dir, L02 §5.1)                                      | removed                                                                                                                               |
+| 13  | `integration_grants` (L16), account memberships, extra dirs, drafts, activity, usage row | CASCADE / L16 port                                                                                                                    |
+| 14  | Ledger rows (L21), domain events                                                         | kept; they reference the id, resolved through `agent_tombstones`                                                                      |
+| 15  | Templates saved from the agent                                                           | kept (independent copies)                                                                                                             |
+| 16  | Agent row                                                                                | deleted; tombstone written; `agent.deleted` emitted                                                                                   |
 
 The confirm string is compared after trim, case-sensitive, to the stored name.
 
@@ -306,39 +306,39 @@ readable.
 
 ### 5.6 Derived view fields
 
-| `Agent` field | Source |
-| --- | --- |
-| `id`, `name`, `role`, `description`, `mascot`, `providerId`, `modelId`, `effort`, `instructions` (current version), `memoryEnabled`, `createdAt` | `agents` row (+ instruction version) |
-| `tools` | `integration_grants` (L16), one entry per catalogue integration the agent has a row for |
-| `permissions` | `perm_*` columns |
-| `memory` | L11 preview: pinned entries then newest, at most 50 (agent and workspace scope) |
-| `knowledge` | L13: all items of the agent (≤ 200) |
-| `skills` | L12: the agent's own skills (≤ 100) |
-| `disabledSkills` | L12 `agent_disabled_skills` |
-| `routines` | L18: the agent's routines (≤ 50) |
-| `artifacts` | L14 preview: newest 60 present artifacts; full list via `artifacts.list` |
-| `storage` | `agents` storage columns + `storage_usage` (L02) + `agent_extra_dirs` (§5.7) |
-| `mood` | §5.6.1 |
-| `activity` | §5.6.2 |
-| `workingCount` | count of the agent's runs in `running`, `waiting_approval` or `waiting_input` (L06), across all sessions; queued, held and paused runs are excluded |
-| `contextUsage` | `usedTokens / limitTokens` (0–1, 3 decimals) of one session: the agent's session with the most recent active run, else its most recently updated session; 0 when it has none. Numbers from L07's `ContextUsage` projection |
-| `recentActivity` | newest 20 rows of `agent_activity` |
-| `stats` | §5.6.3 |
+| `Agent` field                                                                                                                                    | Source                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `name`, `role`, `description`, `mascot`, `providerId`, `modelId`, `effort`, `instructions` (current version), `memoryEnabled`, `createdAt` | `agents` row (+ instruction version)                                                                                                                                                                                       |
+| `tools`                                                                                                                                          | `integration_grants` (L16), one entry per catalogue integration the agent has a row for                                                                                                                                    |
+| `permissions`                                                                                                                                    | `perm_*` columns                                                                                                                                                                                                           |
+| `memory`                                                                                                                                         | L11 preview: pinned entries then newest, at most 50 (agent and workspace scope)                                                                                                                                            |
+| `knowledge`                                                                                                                                      | L13: all items of the agent (≤ 200)                                                                                                                                                                                        |
+| `skills`                                                                                                                                         | L12: the agent's own skills (≤ 100)                                                                                                                                                                                        |
+| `disabledSkills`                                                                                                                                 | L12 `agent_disabled_skills`                                                                                                                                                                                                |
+| `routines`                                                                                                                                       | L18: the agent's routines (≤ 50)                                                                                                                                                                                           |
+| `artifacts`                                                                                                                                      | L14 preview: newest 60 present artifacts; full list via `artifacts.list`                                                                                                                                                   |
+| `storage`                                                                                                                                        | `agents` storage columns + `storage_usage` (L02) + `agent_extra_dirs` (§5.7)                                                                                                                                               |
+| `mood`                                                                                                                                           | §5.6.1                                                                                                                                                                                                                     |
+| `activity`                                                                                                                                       | §5.6.2                                                                                                                                                                                                                     |
+| `workingCount`                                                                                                                                   | count of the agent's runs in `running`, `waiting_approval` or `waiting_input` (L06), across all sessions; queued, held and paused runs are excluded                                                                        |
+| `contextUsage`                                                                                                                                   | `usedTokens / limitTokens` (0–1, 3 decimals) of one session: the agent's session with the most recent active run, else its most recently updated session; 0 when it has none. Numbers from L07's `ContextUsage` projection |
+| `recentActivity`                                                                                                                                 | newest 20 rows of `agent_activity`                                                                                                                                                                                         |
+| `stats`                                                                                                                                          | §5.6.3                                                                                                                                                                                                                     |
 
 #### 5.6.1 Mood
 
 Evaluated on every relevant run/approval event for the agent; first matching row wins.
 
-| # | Condition | Mood |
-| --- | --- | --- |
-| 1 | `state` is `paused` | `sleeping` |
-| 2 | any run of the agent is `waiting_approval` or `waiting_input` | `waiting` |
-| 3 | any run has an open model step streaming visible text | `speaking` |
-| 4 | any run has an open tool step | `working` |
-| 5 | any run is `running` (model step without visible text: reasoning or first-token wait) | `thinking` |
-| 6 | a run of the agent ended `failed` < 10 min ago and its inbox item is unread | `error` |
-| 7 | a run of the agent ended `completed` < 8 s ago | `success` |
-| 8 | otherwise | `idle` |
+| #   | Condition                                                                             | Mood       |
+| --- | ------------------------------------------------------------------------------------- | ---------- |
+| 1   | `state` is `paused`                                                                   | `sleeping` |
+| 2   | any run of the agent is `waiting_approval` or `waiting_input`                         | `waiting`  |
+| 3   | any run has an open model step streaming visible text                                 | `speaking` |
+| 4   | any run has an open tool step                                                         | `working`  |
+| 5   | any run is `running` (model step without visible text: reasoning or first-token wait) | `thinking` |
+| 6   | a run of the agent ended `failed` < 10 min ago and its inbox item is unread           | `error`    |
+| 7   | a run of the agent ended `completed` < 8 s ago                                        | `success`  |
+| 8   | otherwise                                                                             | `idle`     |
 
 Rows 6 and 7 expire by timer (the Core schedules one re-evaluation). The renderer's
 `ActivitySimulator` is removed from the desktop build and lives only in the mock Core.
@@ -353,37 +353,37 @@ run belongs to a task (overrides `replying`/`thinking`). Null when idle.
 
 #### 5.6.3 Stats (last 7 local days, including today, in the user's time zone)
 
-| Field | Query |
-| --- | --- |
-| `messages` | count of messages authored by the agent (L06 `messages`) |
-| `tasksDone` | count of `task.status_changed` events to a done-category state where the assignee was the agent (L17) |
-| `tokensThisWeek` | sum of `total_tokens` (L21 definition) of ledger rows with `agent_id` = agent, all purposes |
-| `costThisWeekUsd` | sum of `cost_micro_usd` / 1 000 000, ledger rows with known cost |
-| `costPartial` (new) | true when any row in the window has unknown cost (subscription without price, L21) |
-| `tokensByDay` | 7 sums, oldest first |
+| Field               | Query                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `messages`          | count of messages authored by the agent (L06 `messages`)                                              |
+| `tasksDone`         | count of `task.status_changed` events to a done-category state where the assignee was the agent (L17) |
+| `tokensThisWeek`    | sum of `total_tokens` (L21 definition) of ledger rows with `agent_id` = agent, all purposes           |
+| `costThisWeekUsd`   | sum of `cost_micro_usd` / 1 000 000, ledger rows with known cost                                      |
+| `costPartial` (new) | true when any row in the window has unknown cost (subscription without price, L21)                    |
+| `tokensByDay`       | 7 sums, oldest first                                                                                  |
 
 Served by a read-only worker connection (L02); cached per agent for 60 s and invalidated by
 `usage.recorded`.
 
 #### 5.6.4 Activity projection
 
-| Event | `kind` | key |
-| --- | --- | --- |
-| `message.created` (agent author, first of a run) | `message` | `agent.feed.replied` `{ conversation }` |
-| `task.status_changed` (assignee) | `task` | `agent.feed.task_moved` `{ key, status }` |
-| `routine.ran` | `routine` | `agent.feed.routine_ran` `{ routine, outcome }` |
-| `memory.written` | `memory` | `agent.feed.remembered` `{ title }` |
-| `run.failed` | `error` | `agent.feed.run_failed` `{ conversation, code }` |
-| `tool.completed` of class `send`/`publish`/`spend`/`delete` | `tool` | `agent.feed.tool` `{ tool }` |
+| Event                                                       | `kind`    | key                                              |
+| ----------------------------------------------------------- | --------- | ------------------------------------------------ |
+| `message.created` (agent author, first of a run)            | `message` | `agent.feed.replied` `{ conversation }`          |
+| `task.status_changed` (assignee)                            | `task`    | `agent.feed.task_moved` `{ key, status }`        |
+| `routine.ran`                                               | `routine` | `agent.feed.routine_ran` `{ routine, outcome }`  |
+| `memory.written`                                            | `memory`  | `agent.feed.remembered` `{ title }`              |
+| `run.failed`                                                | `error`   | `agent.feed.run_failed` `{ conversation, code }` |
+| `tool.completed` of class `send`/`publish`/`spend`/`delete` | `tool`    | `agent.feed.tool` `{ tool }`                     |
 
 ### 5.7 Storage accounting
 
-| Category | What is counted |
-| --- | --- |
-| `artifacts` | current file sizes of tracked artifacts + their version blobs (L14) + untracked files in the output folder |
-| `knowledge` | blobs of uploaded files referenced by the agent's items (full size per referencing agent) + chunk text + vectors (`dims × 4` bytes per chunk) |
-| `memory` | UTF-8 bytes of the agent's memory rows and revisions + vectors |
-| `cache` | bytes in `cache/agents/<id>/` of the data dir (tool output spill files, artifact preview renders, web fetch cache, repo clones for knowledge, shell logs) |
+| Category    | What is counted                                                                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `artifacts` | current file sizes of tracked artifacts + their version blobs (L14) + untracked files in the output folder                                                |
+| `knowledge` | blobs of uploaded files referenced by the agent's items (full size per referencing agent) + chunk text + vectors (`dims × 4` bytes per chunk)             |
+| `memory`    | UTF-8 bytes of the agent's memory rows and revisions + vectors                                                                                            |
+| `cache`     | bytes in `cache/agents/<id>/` of the data dir (tool output spill files, artifact preview renders, web fetch cache, repo clones for knowledge, shell logs) |
 
 Untracked files in the output folder are counted under `artifacts`. Counters are updated in the
 transaction that changes the underlying data (L02 §5.12). A full recount (`storage.recount`, L02)
@@ -462,16 +462,16 @@ returns `agent.no_model`.
 
 ## 6. Failure and recovery
 
-| Failure | Behaviour | User sees |
-| --- | --- | --- |
-| `rev` mismatch on update | `db.conflict`, nothing written | editor reloads the agent and keeps the draft diff; toast |
-| Crash during delete cascade | resumed at boot from `state = 'deleting'` | agent stays hidden; cascade completes |
-| Crash during create | single transaction; output folder created after commit and retried at boot if missing | nothing or the whole agent |
-| Output folder missing or unwritable later | `storage.dir_unavailable` on writes; folder recreated if the parent exists | Storage section shows the error state; inbox item |
-| Model deleted or provider disconnected | `modelStatus: 'missing' \| 'provider-disconnected'`; runs fail fast with `agent.model_unavailable` unless a fallback is set (L04) | warning on card and editor Model section |
-| Recount worker fails | counters kept; retried next cycle; logged | stale numbers with "counted <time>" |
-| Import staging hits a limit | stage removed, error code | dialog error with the code's message |
-| Trash unavailable (Linux without trash) | files left in place; reported | toast with "Reveal folder" |
+| Failure                                   | Behaviour                                                                                                                         | User sees                                                |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `rev` mismatch on update                  | `db.conflict`, nothing written                                                                                                    | editor reloads the agent and keeps the draft diff; toast |
+| Crash during delete cascade               | resumed at boot from `state = 'deleting'`                                                                                         | agent stays hidden; cascade completes                    |
+| Crash during create                       | single transaction; output folder created after commit and retried at boot if missing                                             | nothing or the whole agent                               |
+| Output folder missing or unwritable later | `storage.dir_unavailable` on writes; folder recreated if the parent exists                                                        | Storage section shows the error state; inbox item        |
+| Model deleted or provider disconnected    | `modelStatus: 'missing' \| 'provider-disconnected'`; runs fail fast with `agent.model_unavailable` unless a fallback is set (L04) | warning on card and editor Model section                 |
+| Recount worker fails                      | counters kept; retried next cycle; logged                                                                                         | stale numbers with "counted <time>"                      |
+| Import staging hits a limit               | stage removed, error code                                                                                                         | dialog error with the code's message                     |
+| Trash unavailable (Linux without trash)   | files left in place; reported                                                                                                     | toast with "Reveal folder"                               |
 
 ## 7. Security
 
@@ -487,33 +487,33 @@ returns `agent.no_model`.
 
 ## 8. Performance
 
-| Operation | Budget (p95, 200 agents) | Technique |
-| --- | --- | --- |
-| `agents.list` | 30 ms | one query + grouped counts; no collections |
-| `agents.get` | 60 ms | parallel port reads; previews capped |
-| `agents.live` fan-out | ≤ 1 item / agent / 250 ms | coalesced in memory from run events |
-| `stats` | 50 ms cold, 1 ms cached | worker read connection, ledger index `(agent_id, at)` (L21) |
-| Recount | off the Core thread | worker with `fs.stat` walk, yields every 500 entries |
-| Delete cascade | ≤ 5 s for 10 000 rows | batched deletes of 500 rows per transaction |
+| Operation             | Budget (p95, 200 agents)  | Technique                                                   |
+| --------------------- | ------------------------- | ----------------------------------------------------------- |
+| `agents.list`         | 30 ms                     | one query + grouped counts; no collections                  |
+| `agents.get`          | 60 ms                     | parallel port reads; previews capped                        |
+| `agents.live` fan-out | ≤ 1 item / agent / 250 ms | coalesced in memory from run events                         |
+| `stats`               | 50 ms cold, 1 ms cached   | worker read connection, ledger index `(agent_id, at)` (L21) |
+| Recount               | off the Core thread       | worker with `fs.stat` walk, yields every 500 entries        |
+| Delete cascade        | ≤ 5 s for 10 000 rows     | batched deletes of 500 rows per transaction                 |
 
 ## 9. UI mapping
 
-| Screen / store | Fed by | UI change required |
-| --- | --- | --- |
-| `agents-store` (`created`, `saved`, `removed`, `paused`) | `agents.list/get/create/update/delete/pause` with optimistic update and rollback (L30) | store becomes a cache of Core results; `paused` derived from `state` |
-| `draft-store` (`AgentDraft` extras) | `fallbackModelId`, `temperature`, `maxOutputTokens`, `autoCompact` become real `Agent` fields | `temperature` is `number \| null` ("Default"); `toDraft` defaults removed |
-| `templates-store` | `agents.templates` + template commands | `remove` → `deleteTemplate`, `restore` → `restoreTemplate` |
-| Create page | `agents.saveDraft` every 1 s of idle, `agents.validate`, `agents.create` | resume an open draft on entry |
-| Editor header Pause, Duplicate, Save as template | commands above | — |
-| Instructions version dropdown | `agents.instructionVersions`, `restoreInstructions` | replaces `instruction-versions.ts` mocks; shows author |
-| Model section | fallback, temperature, max tokens, compact toggle (`auto`/`off`) | — |
-| Overview section | `stats`, `recentActivity`, `agents.activity` | `summary` becomes `{ key, params }`; show "cost partial" hint |
-| Storage section | `storage`, `agents.storage { recount }`, `storage.clearCache` (L02) | — |
-| Danger zone | `memory.clear` (L11), `archive`, `delete` | — |
-| `live-store`, avatars | `agents.live` | `activity` rendered from a message ref |
-| Agents grid | `agents.list` (`AgentSummary`) | add a `modelStatus` warning on cards; new "Archived" filter not required (archived listed in Settings → Agents, L26) |
-| Agent menu | `agents.export`, `agents.importStage/Commit` | new: "Export…" in `⋯`; "Import agent" in the grid header menu with a review dialog |
-| `/welcome` step 3 | `onboarding.starterTeam`, `onboarding.createTeam` | — |
+| Screen / store                                           | Fed by                                                                                        | UI change required                                                                                                   |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `agents-store` (`created`, `saved`, `removed`, `paused`) | `agents.list/get/create/update/delete/pause` with optimistic update and rollback (L30)        | store becomes a cache of Core results; `paused` derived from `state`                                                 |
+| `draft-store` (`AgentDraft` extras)                      | `fallbackModelId`, `temperature`, `maxOutputTokens`, `autoCompact` become real `Agent` fields | `temperature` is `number \| null` ("Default"); `toDraft` defaults removed                                            |
+| `templates-store`                                        | `agents.templates` + template commands                                                        | `remove` → `deleteTemplate`, `restore` → `restoreTemplate`                                                           |
+| Create page                                              | `agents.saveDraft` every 1 s of idle, `agents.validate`, `agents.create`                      | resume an open draft on entry                                                                                        |
+| Editor header Pause, Duplicate, Save as template         | commands above                                                                                | —                                                                                                                    |
+| Instructions version dropdown                            | `agents.instructionVersions`, `restoreInstructions`                                           | replaces `instruction-versions.ts` mocks; shows author                                                               |
+| Model section                                            | fallback, temperature, max tokens, compact toggle (`auto`/`off`)                              | —                                                                                                                    |
+| Overview section                                         | `stats`, `recentActivity`, `agents.activity`                                                  | `summary` becomes `{ key, params }`; show "cost partial" hint                                                        |
+| Storage section                                          | `storage`, `agents.storage { recount }`, `storage.clearCache` (L02)                           | —                                                                                                                    |
+| Danger zone                                              | `memory.clear` (L11), `archive`, `delete`                                                     | —                                                                                                                    |
+| `live-store`, avatars                                    | `agents.live`                                                                                 | `activity` rendered from a message ref                                                                               |
+| Agents grid                                              | `agents.list` (`AgentSummary`)                                                                | add a `modelStatus` warning on cards; new "Archived" filter not required (archived listed in Settings → Agents, L26) |
+| Agent menu                                               | `agents.export`, `agents.importStage/Commit`                                                  | new: "Export…" in `⋯`; "Import agent" in the grid header menu with a review dialog                                   |
+| `/welcome` step 3                                        | `onboarding.starterTeam`, `onboarding.createTeam`                                             | —                                                                                                                    |
 
 ## 10. Acceptance criteria
 

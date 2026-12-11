@@ -35,10 +35,10 @@ Screens served: none directly. Indirectly every screen; visible surfaces are the
 
 L01 owns two kernel tables. Full columns are in L02 §2.2 (the canonical catalogue); summary here.
 
-| Table | Purpose | Key columns |
-| --- | --- | --- |
-| `change_feed` | global monotonic change log for client cache invalidation | `change_seq` PK, `topic`, `entity_id`, `op`, `at` |
-| `idempotency_keys` | results of commands already applied, by key | `key`, `principal`, `procedure`, `result_json` |
+| Table              | Purpose                                                   | Key columns                                       |
+| ------------------ | --------------------------------------------------------- | ------------------------------------------------- |
+| `change_feed`      | global monotonic change log for client cache invalidation | `change_seq` PK, `topic`, `entity_id`, `op`, `at` |
+| `idempotency_keys` | results of commands already applied, by key               | `key`, `principal`, `procedure`, `result_json`    |
 
 Child processes are recorded in L06's `processes` table (L06 §2.6) through the spawn wrapper of
 §5.11. `kernel_meta` (L02) holds `boot.lastShutdown` (`clean | running`), `boot.count`, `boot.lastCrashAt`,
@@ -46,12 +46,12 @@ Child processes are recorded in L06's `processes` table (L06 §2.6) through the 
 
 Files in the data directory owned by L01 (paths in L02 §5.1):
 
-| File | Content | Mode |
-| --- | --- | --- |
-| `koda.lock` | SQLite file held with `locking_mode=EXCLUSIVE`; the OS lock is the data-dir lock | 0600 |
-| `koda.lock.json` | `{ pid, startedAt, kind: 'desktop'\|'headless', coreVersion, listen?: { host, port }, attachToken? }` | 0600 |
-| `logs/core-YYYY-MM-DD.jsonl` | structured Core log, redacted (L03 §5.6) | 0600 |
-| `crash/core-<ts>.json` | last 200 log lines + exit code/signal of a crashed Core, written by main | 0600 |
+| File                         | Content                                                                                               | Mode |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- | ---- |
+| `koda.lock`                  | SQLite file held with `locking_mode=EXCLUSIVE`; the OS lock is the data-dir lock                      | 0600 |
+| `koda.lock.json`             | `{ pid, startedAt, kind: 'desktop'\|'headless', coreVersion, listen?: { host, port }, attachToken? }` | 0600 |
+| `logs/core-YYYY-MM-DD.jsonl` | structured Core log, redacted (L03 §5.6)                                                              | 0600 |
+| `crash/core-<ts>.json`       | last 200 log lines + exit code/signal of a crashed Core, written by main                              | 0600 |
 
 In-memory only: the subscriber table (client id → port, principal, open streams), stream buffers,
 the supervisor state in main.
@@ -60,13 +60,13 @@ the supervisor state in main.
 
 ### 3.1 Channels
 
-| Channel | Ends | Transport | Carries | Principal |
-| --- | --- | --- | --- | --- |
-| Control | main ↔ Core | `utilityProcess` `parentPort` messages | HostBridge protocol (§3.6) | not a client; not reachable from any client |
-| Desktop client | renderer window ↔ Core | `MessageChannelMain` port pair | Koda RPC contract | `local-desktop` (assigned by Core) |
-| Remote client | PWA / browser ↔ Core | WebSocket (TLS, L24) | Koda RPC contract | `device:<dev_id>` from token |
-| Host link | Core ↔ Core | WebSocket over SSH channel (L24b) | Koda RPC contract | `host:<hst_id>` |
-| Dev attach | `dev:web` browser ↔ headless Core on loopback | WebSocket | Koda RPC contract | `local-desktop`, only with `--dev-attach` (§5.13) |
+| Channel        | Ends                                          | Transport                              | Carries                    | Principal                                         |
+| -------------- | --------------------------------------------- | -------------------------------------- | -------------------------- | ------------------------------------------------- |
+| Control        | main ↔ Core                                   | `utilityProcess` `parentPort` messages | HostBridge protocol (§3.6) | not a client; not reachable from any client       |
+| Desktop client | renderer window ↔ Core                        | `MessageChannelMain` port pair         | Koda RPC contract          | `local-desktop` (assigned by Core)                |
+| Remote client  | PWA / browser ↔ Core                          | WebSocket (TLS, L24)                   | Koda RPC contract          | `device:<dev_id>` from token                      |
+| Host link      | Core ↔ Core                                   | WebSocket over SSH channel (L24b)      | Koda RPC contract          | `host:<hst_id>`                                   |
+| Dev attach     | `dev:web` browser ↔ headless Core on loopback | WebSocket                              | Koda RPC contract          | `local-desktop`, only with `--dev-attach` (§5.13) |
 
 Port handover (desktop):
 
@@ -74,11 +74,11 @@ Port handover (desktop):
 2. Main sends `attachClient { clientId, windowId, principal: 'local-desktop' }` to the Core with
    `port1` transferred. The Core binds an oRPC handler to it (`RPCHandler.upgrade(port)`).
 3. Main sends `port2` to the window with `webContents.postMessage('koda:core-port', { clientId,
-   coreEpoch }, [port2])`.
+coreEpoch }, [port2])`.
 4. The preload receives it and forwards it to the page with `window.postMessage({ type:
-   'koda:core-port', clientId, coreEpoch }, location.origin, [port])` (contextBridge cannot transfer
+'koda:core-port', clientId, coreEpoch }, location.origin, [port])` (contextBridge cannot transfer
    ports). The page accepts it only if `event.source === window` and `event.origin ===
-   'app://koda'` (L03 §5.9).
+'app://koda'` (L03 §5.9).
 
 `coreEpoch` is an integer main increments on every Core start; the renderer uses it to know a new
 port replaces the old one (§5.4).
@@ -87,66 +87,66 @@ port replaces the old one (§5.4).
 
 Every procedure in `src/contracts/rpc` is declared with Zod input/output schemas and this metadata:
 
-| Field | Values | Default | Meaning |
-| --- | --- | --- | --- |
-| `kind` | `query \| command \| stream` | — (required) | L00 §4.3 |
-| `access` | `local-only \| remote-allowed \| remote-with-approval` | — (required) | principal rule (§5.9) |
-| `topics` | `(input) => string[]` | `[]` | change-feed topics a query depends on (L30 uses it) |
-| `idempotent` | boolean | `true` for queries, `false` for commands | command may be retried without a key |
-| `sensitive` | boolean | `false` | input/output never logged, never in `detail`, never in traces |
-| `heavy` | boolean | `false` | query runs on a read-only worker connection (L02 §5.3) |
-| `maxInputBytes` | integer | 1 MiB | rejected above with `rpc.payload_too_large` |
-| `timeoutMs` | integer | queries 30 000, commands 60 000, streams none | server-side deadline |
-| `since` | `"<major>.<minor>"` | contract version of introduction | capability check (§5.9) |
+| Field           | Values                                                 | Default                                       | Meaning                                                       |
+| --------------- | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------- |
+| `kind`          | `query \| command \| stream`                           | — (required)                                  | L00 §4.3                                                      |
+| `access`        | `local-only \| remote-allowed \| remote-with-approval` | — (required)                                  | principal rule (§5.9)                                         |
+| `topics`        | `(input) => string[]`                                  | `[]`                                          | change-feed topics a query depends on (L30 uses it)           |
+| `idempotent`    | boolean                                                | `true` for queries, `false` for commands      | command may be retried without a key                          |
+| `sensitive`     | boolean                                                | `false`                                       | input/output never logged, never in `detail`, never in traces |
+| `heavy`         | boolean                                                | `false`                                       | query runs on a read-only worker connection (L02 §5.3)        |
+| `maxInputBytes` | integer                                                | 1 MiB                                         | rejected above with `rpc.payload_too_large`                   |
+| `timeoutMs`     | integer                                                | queries 30 000, commands 60 000, streams none | server-side deadline                                          |
+| `since`         | `"<major>.<minor>"`                                    | contract version of introduction              | capability check (§5.9)                                       |
 
 A contract test fails the build if any procedure lacks `kind` or `access`.
 
 Command responses use one envelope so clients can de-duplicate feed echoes:
 
 ```ts
-type CommandResult<T> = { value: T; changeSeq: number };   // changeSeq = feed head after commit
+type CommandResult<T> = { value: T; changeSeq: number }; // changeSeq = feed head after commit
 ```
 
 ### 3.3 Procedures owned by L01
 
-| Name | Kind | Input | Output | Access | Errors |
-| --- | --- | --- | --- | --- | --- |
-| `system.hello` | query | `{ contractVersion, client: { kind: 'desktop'\|'pwa'\|'host'\|'dev', version } }` | `{ contractVersion, coreVersion, instanceId, coreEpoch, changeSeqHead, capabilities: string[], safeMode: boolean, principal }` | remote-allowed | `contract.incompatible` |
-| `system.boot` | query | `{}` | `{ hello, settings, onboarding, status }`: `hello` as above, `settings` = L26 `settings.all`, `onboarding` = L26 `onboarding.status`, `status` = L22 snapshot; one round trip for first paint (L27) | remote-allowed | — |
-| `system.health` | query | `{}` | `{ state: CoreState, uptimeMs, eventLoopLagMs, dbWriterQueue, activeStreams }` | remote-allowed | — |
-| `system.info` | query | `{}` | `{ coreVersion, contractVersion, dataDir, schemaHead, platform, node, electron?, safeMode }` | local-only | — |
-| `system.activity` | query | `{}` | `Activity` (§5.6) | remote-allowed | — |
-| `system.exportDiagnostics` | command | `{ includeLogsDays: 1..14 = 3 }` | `{ path }` (zip in Downloads, redacted logs, no DB) | local-only | `storage.disk_full` |
-| `system.leaveSafeMode` | command | `{}` | `{ ok: true }` (Core restarts normally) | local-only | — |
-| `feed.changes` | stream | `{ after: number, topics?: string[] }` | frames §3.4 | remote-allowed | `feed.resync` (as frame) |
-| `streams.cancel` | command | `{ streamId }` | `{ ok: true }` | remote-allowed | — |
+| Name                       | Kind    | Input                                                                             | Output                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Access         | Errors                   |
+| -------------------------- | ------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------ |
+| `system.hello`             | query   | `{ contractVersion, client: { kind: 'desktop'\|'pwa'\|'host'\|'dev', version } }` | `{ contractVersion, coreVersion, instanceId, coreEpoch, changeSeqHead, capabilities: string[], safeMode: boolean, principal }`                                                                                                                                                                                                                                                                                                                            | remote-allowed | `contract.incompatible`  |
+| `system.boot`              | query   | `{}`                                                                              | `{ hello, settings, onboarding, status, profile, sidebar }`: `hello` as above, `settings` = L26 `settings.all`, `onboarding` = L26 `onboarding.status`, `status` = L22 snapshot, `profile` = L26 `profile.get`, `sidebar` = `{ agents: first page of L10 agents.list, conversations: first page of L06 conversations.list }`; one round trip for first paint (L27); the renderer seeds its cache with each part under the part's own query key (L30 §5.8) | remote-allowed | —                        |
+| `system.health`            | query   | `{}`                                                                              | `{ state: CoreState, uptimeMs, eventLoopLagMs, dbWriterQueue, activeStreams }`                                                                                                                                                                                                                                                                                                                                                                            | remote-allowed | —                        |
+| `system.info`              | query   | `{}`                                                                              | `{ coreVersion, contractVersion, dataDir, schemaHead, platform, node, electron?, safeMode }`                                                                                                                                                                                                                                                                                                                                                              | local-only     | —                        |
+| `system.activity`          | query   | `{}`                                                                              | `Activity` (§5.6)                                                                                                                                                                                                                                                                                                                                                                                                                                         | remote-allowed | —                        |
+| `system.exportDiagnostics` | command | `{ includeLogsDays: 1..14 = 3 }`                                                  | `{ path }` (zip in Downloads, redacted logs, no DB)                                                                                                                                                                                                                                                                                                                                                                                                       | local-only     | `storage.disk_full`      |
+| `system.leaveSafeMode`     | command | `{}`                                                                              | `{ ok: true }` (Core restarts normally)                                                                                                                                                                                                                                                                                                                                                                                                                   | local-only     | —                        |
+| `feed.changes`             | stream  | `{ after: number, topics?: string[] }`                                            | frames §3.4                                                                                                                                                                                                                                                                                                                                                                                                                                               | remote-allowed | `feed.resync` (as frame) |
+| `streams.cancel`           | command | `{ streamId }`                                                                    | `{ ok: true }`                                                                                                                                                                                                                                                                                                                                                                                                                                            | remote-allowed | —                        |
 
 ### 3.4 Stream frames
 
 All streams (session events L06, status L22, terminal output L20, `feed.changes`) yield the same
 frame union over an oRPC event iterator:
 
-| Frame | Fields | Meaning |
-| --- | --- | --- |
-| `items` | `{ type: 'items', items: T[], cursor }` | one coalesced batch; `cursor` is the resume position |
-| `snapshot` | `{ type: 'snapshot', value: S, cursor }` | full state; client replaces what it holds |
-| `lagged` | `{ type: 'lagged', resumeAfter }` | server dropped the subscriber (§5.7); client re-subscribes with `after: resumeAfter` |
-| `resync` | `{ type: 'resync', head }` | cursor no longer available; client refetches, then subscribes with `after: head` |
-| `heartbeat` | `{ type: 'heartbeat', at }` | every 15 s on idle streams so dead WS links are detected |
-| `end` | `{ type: 'end', reason }` | server closed the stream (`entity-deleted`, `shutdown`, `revoked`) |
+| Frame       | Fields                                   | Meaning                                                                              |
+| ----------- | ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| `items`     | `{ type: 'items', items: T[], cursor }`  | one coalesced batch; `cursor` is the resume position                                 |
+| `snapshot`  | `{ type: 'snapshot', value: S, cursor }` | full state; client replaces what it holds                                            |
+| `lagged`    | `{ type: 'lagged', resumeAfter }`        | server dropped the subscriber (§5.7); client re-subscribes with `after: resumeAfter` |
+| `resync`    | `{ type: 'resync', head }`               | cursor no longer available; client refetches, then subscribes with `after: head`     |
+| `heartbeat` | `{ type: 'heartbeat', at }`              | every 15 s on idle streams so dead WS links are detected                             |
+| `end`       | `{ type: 'end', reason }`                | server closed the stream (`entity-deleted`, `shutdown`, `revoked`)                   |
 
 Change-feed item: `{ seq: number, topic: string, entityId: string | null, op: 'upsert' | 'delete' |
 'invalidate' }`.
 
 ### 3.5 Domain events
 
-| Event | Emitted when | Payload | Audit |
-| --- | --- | --- | --- |
-| `core.started` | Core reaches `ready` | `{ coreVersion, bootMs, safeMode, previousShutdown }` | no |
-| `core.recovered_from_crash` | boot finds `boot.lastShutdown = running` | `{ lastCrashAt }` | no |
-| `core.safe_mode_entered` | Core starts with `--safe-mode` | `{ reason: 'crash-loop' \| 'user' }` | yes |
-| `core.stopping` | shutdown begins | `{ reason }` | no |
-| `client.connected` / `client.disconnected` | a client port or socket attaches / detaches | `{ clientId, principal, kind }` | remote principals only |
+| Event                                      | Emitted when                                | Payload                                               | Audit                  |
+| ------------------------------------------ | ------------------------------------------- | ----------------------------------------------------- | ---------------------- |
+| `core.started`                             | Core reaches `ready`                        | `{ coreVersion, bootMs, safeMode, previousShutdown }` | no                     |
+| `core.recovered_from_crash`                | boot finds `boot.lastShutdown = running`    | `{ lastCrashAt }`                                     | no                     |
+| `core.safe_mode_entered`                   | Core starts with `--safe-mode`              | `{ reason: 'crash-loop' \| 'user' }`                  | yes                    |
+| `core.stopping`                            | shutdown begins                             | `{ reason }`                                          | no                     |
+| `client.connected` / `client.disconnected` | a client port or socket attaches / detaches | `{ clientId, principal, kind }`                       | remote principals only |
 
 L01 consumes `run.*` state changes (L06) to maintain `Activity` (§5.6).
 
@@ -155,26 +155,26 @@ L01 consumes `run.*` state changes (L06) to maintain `Activity` (§5.6).
 Typed in `src/contracts/host-bridge.ts`, validated with Zod at both ends, request/response with
 correlation ids, 10 s timeout unless stated.
 
-| Direction | Message | Purpose |
-| --- | --- | --- |
-| main → Core | `attachClient { clientId, windowId, principal }` + port | §3.1 |
-| main → Core | `detachClient { clientId }` | window closed |
-| main → Core | `ping` → `pong { state, eventLoopLagMs }` | liveness, every 5 s |
-| main → Core | `prepareShutdown { reason: 'quit' \| 'update' \| 'restart' \| 'os-shutdown', deadlineMs }` | §5.5 |
-| main → Core | `suspend` / `resume` | OS sleep (§5.6) |
-| Core → main | `ready { coreEpoch, bootMs, safeMode }` / `fatal { code }` | boot result |
-| Core → main | `activity Activity` | on every change, debounced 250 ms |
-| Core → main | `vault.unwrap { wrapped }` → `{ key }` · `vault.wrap { key }` → `{ wrapped }` · `vault.backend` → `{ backend, asyncAvailable }` | async `safeStorage` (L03 §5.1) |
-| Core → main | `os.setBadge { count }`, `os.pickFolder`, `os.pickFiles`, `os.pickSave`, `os.openExternal`, `os.showItemInFolder`, `os.openPath` | OS services; dialogs have no timeout |
-| Core → main | `os.confirm { titleKey, detailKey, params }` → `{ confirmed }` | native confirmation for reveal, reset, export, import, delete (L03 §3); no timeout |
-| Core → main | `os.clipboardWriteSecret { value, clearAfterMs }` | L03 §5.3 |
-| main → Core | `blobs.resolve`, `media.fetchImage`, `frames.resolve` | serve `koda-blob:`, `koda-img:`, `koda-frame:` protocol requests (L02 §5.6, L03 §5.9) |
-| Core → main | `os.appMetrics` → `ProcessMetric[]` | status bar memory/CPU (L22) |
-| Core → main | `update.state` | updater integration (§5.5) |
-| Core → main | `os.setLoginItem { openAtLogin }`, `os.setThemeSource { source }`, `os.globalShortcut.register/unregister { accelerator, id }` → main → Core `shortcut.fired { id }` | settings effects (L26) |
-| Core → main | `notify.show { id, titleKey, bodyKey, params, route }`, `notify.withdraw { id }`; main → Core `notify.clicked { id }`, `presence { windowId, focused, visibleRoute, lastInputAt }` | OS notifications and presence (L25) |
-| Core → main | `computer.capture { displayId, size }`, `computer.startDriver` (returns a port to the driver utility process), `computer.indicator.show/update/hide`, `computer.registerStopHotkey { accelerator }` | computer use (L23) |
-| main → Core | `feed.changes` / `settings.all` over a bridge-internal client (principal `system`, not reachable by others) | main applies settings whose effect is "main" (L26) |
+| Direction   | Message                                                                                                                                                                                             | Purpose                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| main → Core | `attachClient { clientId, windowId, principal }` + port                                                                                                                                             | §3.1                                                                                  |
+| main → Core | `detachClient { clientId }`                                                                                                                                                                         | window closed                                                                         |
+| main → Core | `ping` → `pong { state, eventLoopLagMs }`                                                                                                                                                           | liveness, every 5 s                                                                   |
+| main → Core | `prepareShutdown { reason: 'quit' \| 'update' \| 'restart' \| 'os-shutdown', deadlineMs }`                                                                                                          | §5.5                                                                                  |
+| main → Core | `suspend` / `resume`                                                                                                                                                                                | OS sleep (§5.6)                                                                       |
+| Core → main | `ready { coreEpoch, bootMs, safeMode }` / `fatal { code }`                                                                                                                                          | boot result                                                                           |
+| Core → main | `activity Activity`                                                                                                                                                                                 | on every change, debounced 250 ms                                                     |
+| Core → main | `vault.unwrap { wrapped }` → `{ key }` · `vault.wrap { key }` → `{ wrapped }` · `vault.backend` → `{ backend, asyncAvailable }`                                                                     | async `safeStorage` (L03 §5.1)                                                        |
+| Core → main | `os.setBadge { count }`, `os.pickFolder`, `os.pickFiles`, `os.pickSave`, `os.openExternal`, `os.showItemInFolder`, `os.openPath`                                                                    | OS services; dialogs have no timeout                                                  |
+| Core → main | `os.confirm { titleKey, detailKey, params }` → `{ confirmed }`                                                                                                                                      | native confirmation for reveal, reset, export, import, delete (L03 §3); no timeout    |
+| Core → main | `os.clipboardWriteSecret { value, clearAfterMs }`                                                                                                                                                   | L03 §5.3                                                                              |
+| main → Core | `blobs.resolve`, `media.fetchImage`, `frames.resolve`                                                                                                                                               | serve `koda-blob:`, `koda-img:`, `koda-frame:` protocol requests (L02 §5.6, L03 §5.9) |
+| Core → main | `os.appMetrics` → `ProcessMetric[]`                                                                                                                                                                 | status bar memory/CPU (L22)                                                           |
+| Core → main | `update.state`                                                                                                                                                                                      | updater integration (§5.5)                                                            |
+| Core → main | `os.setLoginItem { openAtLogin }`, `os.setThemeSource { source }`, `os.globalShortcut.register/unregister { accelerator, id }` → main → Core `shortcut.fired { id }`                                | settings effects (L26)                                                                |
+| Core → main | `notify.show { id, titleKey, bodyKey, params, route }`, `notify.withdraw { id }`; main → Core `notify.clicked { id }`, `presence { windowId, focused, visibleRoute, lastInputAt }`                  | OS notifications and presence (L25)                                                   |
+| Core → main | `computer.capture { displayId, size }`, `computer.startDriver` (returns a port to the driver utility process), `computer.indicator.show/update/hide`, `computer.registerStopHotkey { accelerator }` | computer use (L23)                                                                    |
+| main → Core | `feed.changes` / `settings.all` over a bridge-internal client (principal `system`, not reachable by others)                                                                                         | main applies settings whose effect is "main" (L26)                                    |
 
 Other documents call this channel the **main bridge**. Client-facing procedures such as L26's
 `app.chooseFolder` or `app.revealPath` are Core procedures that use these bridge calls; they are
@@ -187,27 +187,27 @@ not bridge calls themselves. In headless mode every bridge call fails with `core
 States: `idle`, `starting`, `running`, `backoff`, `safe-starting`, `safe-running`, `failed`,
 `stopping`, `stopped`, `blocked` (data dir held by another Core).
 
-| State | Event | Next | Trigger |
-| --- | --- | --- | --- |
-| idle | app ready | starting | main |
-| starting | `ready` received | running | Core |
-| starting | `fatal datadir.locked` | blocked | Core |
-| starting | `fatal db.newer_than_app` / `db.migration_failed` / `db.corrupt` | failed | Core |
-| starting | exit before ready, or no `ready` in 30 s | backoff (crash counted) | OS / timer |
-| running | exit (any code) not requested | backoff (crash counted) | OS |
-| running | 3 consecutive missed pongs (15 s) | backoff (kill `SIGKILL`, crash counted) | timer |
-| running | quit / update / restart requested | stopping | user / updater |
-| backoff | delay elapsed, crashes in last 120 s < 5 | starting | timer |
-| backoff | delay elapsed, crashes in last 120 s ≥ 5 | safe-starting | timer |
-| safe-starting | `ready` | safe-running | Core |
-| safe-starting | exit before ready | failed after 3 safe-mode crashes in 60 s, else backoff | OS |
-| safe-running | exit | failed after 3 safe-mode crashes in 60 s, else safe-starting | OS |
-| safe-running | `system.leaveSafeMode` | stopping → starting (crash history cleared) | user |
-| blocked | user picks "Quit" | stopped | user |
-| blocked | user picks "Retry" | starting | user |
-| failed | user picks "Restart" | starting (history cleared) | user |
-| failed | user picks "Restore backup" | stopping → L02 restore → starting | user |
-| stopping | Core exits or deadline (15 s) passes (`SIGKILL`) | stopped | Core / timer |
+| State         | Event                                                            | Next                                                         | Trigger        |
+| ------------- | ---------------------------------------------------------------- | ------------------------------------------------------------ | -------------- |
+| idle          | app ready                                                        | starting                                                     | main           |
+| starting      | `ready` received                                                 | running                                                      | Core           |
+| starting      | `fatal datadir.locked`                                           | blocked                                                      | Core           |
+| starting      | `fatal db.newer_than_app` / `db.migration_failed` / `db.corrupt` | failed                                                       | Core           |
+| starting      | exit before ready, or no `ready` in 30 s                         | backoff (crash counted)                                      | OS / timer     |
+| running       | exit (any code) not requested                                    | backoff (crash counted)                                      | OS             |
+| running       | 3 consecutive missed pongs (15 s)                                | backoff (kill `SIGKILL`, crash counted)                      | timer          |
+| running       | quit / update / restart requested                                | stopping                                                     | user / updater |
+| backoff       | delay elapsed, crashes in last 120 s < 5                         | starting                                                     | timer          |
+| backoff       | delay elapsed, crashes in last 120 s ≥ 5                         | safe-starting                                                | timer          |
+| safe-starting | `ready`                                                          | safe-running                                                 | Core           |
+| safe-starting | exit before ready                                                | failed after 3 safe-mode crashes in 60 s, else backoff       | OS             |
+| safe-running  | exit                                                             | failed after 3 safe-mode crashes in 60 s, else safe-starting | OS             |
+| safe-running  | `system.leaveSafeMode`                                           | stopping → starting (crash history cleared)                  | user           |
+| blocked       | user picks "Quit"                                                | stopped                                                      | user           |
+| blocked       | user picks "Retry"                                               | starting                                                     | user           |
+| failed        | user picks "Restart"                                             | starting (history cleared)                                   | user           |
+| failed        | user picks "Restore backup"                                      | stopping → L02 restore → starting                            | user           |
+| stopping      | Core exits or deadline (15 s) passes (`SIGKILL`)                 | stopped                                                      | Core / timer   |
 
 Backoff delays: 500 ms, 1 s, 2 s, 4 s, 8 s, 16 s, 30 s (cap), reset after 10 min in `running`.
 On every transition into `running`/`safe-running` main increments `coreEpoch` and hands new ports to
@@ -215,28 +215,28 @@ every open window (§5.4). In `failed`, main shows a native dialog (it cannot re
 
 ### 4.2 Core lifecycle (inside the Core)
 
-| State | Event | Next |
-| --- | --- | --- |
-| `booting` | lock acquired, DB open, migrations done, vault opened, recovery done | `ready` |
-| `booting` | any boot step fails | exits with code (§5.10) |
-| `ready` | `prepareShutdown` | `draining` |
-| `ready` | `suspend` | `suspended` |
-| `suspended` | `resume` | `ready` |
-| `suspended` | `prepareShutdown` | `draining` |
-| `draining` | runs checkpointed or deadline − 3 s reached | `closing` |
-| `closing` | children reaped, WAL checkpointed, DB closed, lock released | exit 0 |
+| State       | Event                                                                | Next                    |
+| ----------- | -------------------------------------------------------------------- | ----------------------- |
+| `booting`   | lock acquired, DB open, migrations done, vault opened, recovery done | `ready`                 |
+| `booting`   | any boot step fails                                                  | exits with code (§5.10) |
+| `ready`     | `prepareShutdown`                                                    | `draining`              |
+| `ready`     | `suspend`                                                            | `suspended`             |
+| `suspended` | `resume`                                                             | `ready`                 |
+| `suspended` | `prepareShutdown`                                                    | `draining`              |
+| `draining`  | runs checkpointed or deadline − 3 s reached                          | `closing`               |
+| `closing`   | children reaped, WAL checkpointed, DB closed, lock released          | exit 0                  |
 
 While `draining`, commands other than those tagged `allowedWhileDraining` (approvals answers,
 `streams.cancel`) fail with `core.shutting_down` (retryable: true).
 
 ### 4.3 Data-dir lock
 
-| State | Event | Next |
-| --- | --- | --- |
-| free | Core opens `koda.lock` and runs `BEGIN EXCLUSIVE` with `busy_timeout=0` | held |
-| free | the exclusive lock fails (`SQLITE_BUSY`) | contended → read `koda.lock.json` → fail `datadir.locked` |
-| held | process exits or crashes | free (released by the OS) |
-| held | clean shutdown | free (explicit `ROLLBACK`, close, delete `koda.lock.json`) |
+| State | Event                                                                   | Next                                                       |
+| ----- | ----------------------------------------------------------------------- | ---------------------------------------------------------- |
+| free  | Core opens `koda.lock` and runs `BEGIN EXCLUSIVE` with `busy_timeout=0` | held                                                       |
+| free  | the exclusive lock fails (`SQLITE_BUSY`)                                | contended → read `koda.lock.json` → fail `datadir.locked`  |
+| held  | process exits or crashes                                                | free (released by the OS)                                  |
+| held  | clean shutdown                                                          | free (explicit `ROLLBACK`, close, delete `koda.lock.json`) |
 
 The OS releases the lock on process death, so there is no stale-lock detection and no pid reuse
 race. `koda.lock.json` is informational only.
@@ -258,19 +258,19 @@ race. `koda.lock.json` is informational only.
 
 ### 5.2 Boot sequence (Core)
 
-| # | Step | Budget (p95, 500 MB DB) | On failure |
-| --- | --- | --- | --- |
-| 1 | parse argv/env, resolve paths (L02 §5.1) | 5 ms | exit 2 |
-| 2 | acquire data-dir lock | 5 ms | exit 3 |
-| 3 | open logger, write `koda.lock.json` | 5 ms | exit 70 |
-| 4 | open writer connection, read `schema_migrations`, refuse newer DB (L02 §5.4) | 30 ms | exit 4 |
-| 5 | if migrations pending: backup + migrate (L02 §5.4); main shows "Updating your data…" after 1 s | not budgeted | exit 5 |
-| 6 | set `boot.lastShutdown = running`, increment `boot.count` | 2 ms | exit 70 |
-| 7 | start opening the vault (L03 §4.1) **in parallel**; `ready` does not wait for it; secret reads await it (≤ 2 s) | — | vault stays `locked`/`unreadable` |
-| 8 | recovery: L06 boot recovery (reap `processes`, runs → `interrupted`), expire job leases (L02 §2.2) | 100 ms | logged, boot continues |
-| 9 | compose modules (`core/api/compose.ts`); reader pool starts lazily after `ready` | 150 ms | exit 70 |
-| 10 | start scheduler, MCP autostart, remote server (skipped in safe mode) | async after ready | per module |
-| 11 | send `ready`; accept client ports | — | — |
+| #   | Step                                                                                                            | Budget (p95, 500 MB DB) | On failure                        |
+| --- | --------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------- |
+| 1   | parse argv/env, resolve paths (L02 §5.1)                                                                        | 5 ms                    | exit 2                            |
+| 2   | acquire data-dir lock                                                                                           | 5 ms                    | exit 3                            |
+| 3   | open logger, write `koda.lock.json`                                                                             | 5 ms                    | exit 70                           |
+| 4   | open writer connection, read `schema_migrations`, refuse newer DB (L02 §5.4)                                    | 30 ms                   | exit 4                            |
+| 5   | if migrations pending: backup + migrate (L02 §5.4); main shows "Updating your data…" after 1 s                  | not budgeted            | exit 5                            |
+| 6   | set `boot.lastShutdown = running`, increment `boot.count`                                                       | 2 ms                    | exit 70                           |
+| 7   | start opening the vault (L03 §4.1) **in parallel**; `ready` does not wait for it; secret reads await it (≤ 2 s) | —                       | vault stays `locked`/`unreadable` |
+| 8   | recovery: L06 boot recovery (reap `processes`, runs → `interrupted`), expire job leases (L02 §2.2)              | 100 ms                  | logged, boot continues            |
+| 9   | compose modules (`core/api/compose.ts`); reader pool starts lazily after `ready`                                | 150 ms                  | exit 70                           |
+| 10  | start scheduler, MCP autostart, remote server (skipped in safe mode)                                            | async after ready       | per module                        |
+| 11  | send `ready`; accept client ports                                                                               | —                       | —                                 |
 
 Total budget from spawn to `ready` without migrations: **≤ 400 ms p95** on the L27 reference
 machine and database (L27 budget B3). Step 10 never blocks `ready`.
@@ -307,16 +307,16 @@ in **≤ 3 s** p95 (500 ms backoff + 400 ms boot + hello + refetch).
 activeComputerUse: boolean, keepAwake: boolean }`; `active = runningRuns + activeTerminals > 0 ||
 activeComputerUse`.
 
-| Trigger | Condition | Behaviour |
-| --- | --- | --- |
-| Last window closed | `active` or any enabled automation/routine | app stays alive in the tray (all OSes); first time per install, OS notification key `shell.still_running` |
-| Last window closed | otherwise | macOS: stays in dock (platform norm); Windows/Linux: quits |
-| Cmd+Q, menu/tray Quit, OS logout | `active` and setting `confirmClose = true` (default) | dialog: **Stop agents and quit** · **Keep running in background** (closes windows, tray stays) · **Cancel** |
-| same | `confirmClose = false` or not `active` | quits (§4.2 drain) |
-| OS shutdown/restart (`session-end`, `before-quit` from OS) | any | no dialog; `prepareShutdown { reason: 'os-shutdown', deadlineMs: 5 000 }` |
-| Update downloaded | not `active` | toast "Update ready · Restart now"; installs on next quit |
-| Update downloaded | `active` | toast "Update ready — installs when agents finish"; `autoInstallOnAppQuit` disabled until `active` is false |
-| "Restart now" clicked | `active` | same dialog as Cmd+Q, with **Stop agents and update** |
+| Trigger                                                    | Condition                                            | Behaviour                                                                                                   |
+| ---------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Last window closed                                         | `active` or any enabled automation/routine           | app stays alive in the tray (all OSes); first time per install, OS notification key `shell.still_running`   |
+| Last window closed                                         | otherwise                                            | macOS: stays in dock (platform norm); Windows/Linux: quits                                                  |
+| Cmd+Q, menu/tray Quit, OS logout                           | `active` and setting `confirmClose = true` (default) | dialog: **Stop agents and quit** · **Keep running in background** (closes windows, tray stays) · **Cancel** |
+| same                                                       | `confirmClose = false` or not `active`               | quits (§4.2 drain)                                                                                          |
+| OS shutdown/restart (`session-end`, `before-quit` from OS) | any                                                  | no dialog; `prepareShutdown { reason: 'os-shutdown', deadlineMs: 5 000 }`                                   |
+| Update downloaded                                          | not `active`                                         | toast "Update ready · Restart now"; installs on next quit                                                   |
+| Update downloaded                                          | `active`                                             | toast "Update ready — installs when agents finish"; `autoInstallOnAppQuit` disabled until `active` is false |
+| "Restart now" clicked                                      | `active`                                             | same dialog as Cmd+Q, with **Stop agents and update**                                                       |
 
 Drain on quit: stop accepting new runs and triggers; ask runtimes to interrupt with reason
 `shutdown` (L05/L06); wait until runs checkpoint or `deadlineMs − 3 000`; mark remaining runs
@@ -339,14 +339,14 @@ lock; exit 0. Default `deadlineMs` 15 000 for quit/update, 5 000 for OS shutdown
 
 ### 5.7 Streams and backpressure
 
-| Limit | Value |
-| --- | --- |
-| Batch coalescing window | 16 ms for session/terminal streams; 50 ms for `feed.changes`; 1 000 ms for status |
-| Max items per frame | 500 |
-| Per-subscriber buffer | 2 000 items or 1 MiB, whichever first |
-| WebSocket `bufferedAmount` pause threshold | 4 MiB |
-| Max concurrent streams per client | 256 |
-| Heartbeat on idle stream | 15 s; client treats 45 s of silence as dead |
+| Limit                                      | Value                                                                             |
+| ------------------------------------------ | --------------------------------------------------------------------------------- |
+| Batch coalescing window                    | 16 ms for session/terminal streams; 50 ms for `feed.changes`; 1 000 ms for status |
+| Max items per frame                        | 500                                                                               |
+| Per-subscriber buffer                      | 2 000 items or 1 MiB, whichever first                                             |
+| WebSocket `bufferedAmount` pause threshold | 4 MiB                                                                             |
+| Max concurrent streams per client          | 256                                                                               |
+| Heartbeat on idle stream                   | 15 s; client treats 45 s of silence as dead                                       |
 
 Overflow policy:
 
@@ -364,21 +364,22 @@ Cancellation: aborting the client iterator (or `streams.cancel`) releases server
 
 - Every command that changes durable state writes, **in the same transaction**, one `change_feed`
   row per affected `(topic, entityId)`; `change_seq` is the SQLite rowid (`INTEGER PRIMARY KEY
-  AUTOINCREMENT`), so it is gap-free in commit order with one writer.
+AUTOINCREMENT`), so it is gap-free in commit order with one writer.
 - Topic grammar: a collection topic (`agents`) or an entity topic `<entity>:<id>`. A row stores the
   collection in `topic` and the id in `entity_id`; subscribers filtering on `agents` receive every
   agent row, subscribers filtering on `agent:<id>` receive rows with that id. Mapping:
 
-| Entity topic | Collection |
-| --- | --- |
-| `agent:<id>` | `agents` |
-| `conversation:<id>` | `conversations` |
-| `task:<id>` | `tasks` |
-| `repo:<id>` | `repos` |
-| `worktree:<id>` | `worktrees` (new collection, see §11) |
+| Entity topic        | Collection                            |
+| ------------------- | ------------------------------------- |
+| `agent:<id>`        | `agents`                              |
+| `conversation:<id>` | `conversations`                       |
+| `task:<id>`         | `tasks`                               |
+| `repo:<id>`         | `repos`                               |
+| `worktree:<id>`     | `worktrees` (new collection, see §11) |
 
-  Collections without entity topics: `automations`, `inbox`, `providers`, `integrations`, `mcp`,
-  `skills`, `hosts`, `settings`, `usage`, `status`, `profile` (L26).
+Collections without entity topics: `automations`, `inbox`, `providers`, `integrations`, `mcp`,
+`skills`, `hosts`, `settings`, `usage`, `status`, `profile` (L26).
+
 - Retention: rows older than 24 h are deleted by the `feed.prune` job every 10 min, but the newest
   50 000 rows are always kept. `after` older than the oldest kept row → `resync { head }`.
 - High-frequency state (token deltas, terminal bytes, status samples, agent live mood) never goes
@@ -393,11 +394,11 @@ Cancellation: aborting the client iterator (or `streams.cancel`) releases server
   scheduler, recovery and sync.
 - Enforcement is one oRPC middleware before input parsing:
 
-| `access` | `local-desktop` | `device:<id>` | `host:<id>` | others |
-| --- | --- | --- | --- | --- |
-| `local-only` | allow | `rpc.forbidden` | `rpc.forbidden` | `rpc.forbidden` |
-| `remote-allowed` | allow | allow if device scope covers module (L24) | allow if host scope covers it (L24b) | `rpc.forbidden` |
-| `remote-with-approval` | allow | creates a desktop approval (L24); runs on approval | same as device | `rpc.forbidden` |
+| `access`               | `local-desktop` | `device:<id>`                                      | `host:<id>`                          | others          |
+| ---------------------- | --------------- | -------------------------------------------------- | ------------------------------------ | --------------- |
+| `local-only`           | allow           | `rpc.forbidden`                                    | `rpc.forbidden`                      | `rpc.forbidden` |
+| `remote-allowed`       | allow           | allow if device scope covers module (L24)          | allow if host scope covers it (L24b) | `rpc.forbidden` |
+| `remote-with-approval` | allow           | creates a desktop approval (L24); runs on approval | same as device                       | `rpc.forbidden` |
 
 - `CONTRACT_VERSION` lives in `src/contracts/version.ts`. Before release (M0–M10) it is
   `0.<minor>.<patch>` and a client requires the same `0.<minor>`; from M11 it is semver and a
@@ -420,7 +421,7 @@ Cancellation: aborting the client iterator (or `streams.cancel`) releases server
   of `Uint8Array` without copy): a hand-rolled envelope over the same ports, keeping the contract
   and schemas unchanged:
   `{ id, t: 'call', path, input } · { id, t: 'ok', output } · { id, t: 'err', error } ·
-  { id, t: 'next', frame } · { id, t: 'done' } · { id, t: 'cancel' }`. Only `services/transports/*`
+{ id, t: 'next', frame } · { id, t: 'done' } · { id, t: 'cancel' }`. Only `services/transports/*`
   and `core/api/server.ts` change.
 - Validation: every input is parsed with its Zod schema in the Core before the handler runs
   (`rpc.invalid_input` with the Zod issue paths in `detail`, values omitted). Outputs are validated
@@ -458,14 +459,14 @@ Closing a window detaches its client; the Core keeps running.
 Distributed as a Node 24 ESM package with prebuilt native modules (L29); it does not run from the
 Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 
-| Command | Purpose |
-| --- | --- |
-| `koda-core serve [--data-dir D] [--listen 127.0.0.1:7317] [--safe-mode] [--dev-attach] [--log-level info]` | run the Core |
-| `koda-core vault init \| change-passphrase \| rekey` | vault management (L03 §5.1) |
-| `koda-core migrate --dry-run` | list pending migrations |
-| `koda-core backup [--to FILE]` | online backup (L02 §5.8) |
-| `koda-core doctor` | integrity check, lock status, vault state |
-| `koda-core version` | versions and contract version |
+| Command                                                                                                    | Purpose                                   |
+| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `koda-core serve [--data-dir D] [--listen 127.0.0.1:7317] [--safe-mode] [--dev-attach] [--log-level info]` | run the Core                              |
+| `koda-core vault init \| change-passphrase \| rekey`                                                       | vault management (L03 §5.1)               |
+| `koda-core migrate --dry-run`                                                                              | list pending migrations                   |
+| `koda-core backup [--to FILE]`                                                                             | online backup (L02 §5.8)                  |
+| `koda-core doctor`                                                                                         | integrity check, lock status, vault state |
+| `koda-core version`                                                                                        | versions and contract version             |
 
 - Data dir default: `$XDG_DATA_HOME/koda-core` (Linux), `~/Library/Application Support/koda-core`
   (macOS), `%LOCALAPPDATA%\koda-core` (Windows); override with `--data-dir` or `KODA_DATA_DIR`.
@@ -483,21 +484,21 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 
 ## 6. Failure and recovery
 
-| Failure | Detection | User sees | Recovery |
-| --- | --- | --- | --- |
-| Core crash | `exit` event | banner "Reconnecting…" after 1 s; dismissed on hello | §4.1 backoff, §5.4 resubscribe; runs recovered by L06 |
-| Core hang | 3 missed pongs | same | SIGKILL, counted as crash |
-| Crash loop (5 in 120 s) | supervisor | safe-mode banner | §5.3 |
-| Safe mode also crashes 3× in 60 s | supervisor | native dialog: Restart · Restore backup · Open logs · Quit | user choice |
-| Data dir locked | boot step 2 | "data folder in use" dialog | Quit / Retry |
-| DB newer than app | boot step 4 | native dialog with the version that wrote it | install newer Koda; nothing written |
-| Migration failed | boot step 5 | native dialog: Restore backup and quit · Open logs | L02 §5.4 |
-| Renderer reload | port closed | nothing (reload) | new port, hello, resubscribe |
-| Port message too large | adapter | toast `rpc.payload_too_large` | caller uses blobs |
-| Stream subscriber too slow | §5.7 | nothing; brief catch-up | `lagged` / `resync` |
-| Main crash | Core sees `parentPort` close | — | Core drains with 5 s deadline and exits; next launch recovers |
-| OS sleep mid-run | `suspend` | nothing | §5.6 |
-| Child reaping fails (permission) | boot step 8 | inbox item `core.orphan_process { pid }` | user can kill from Activity popover |
+| Failure                           | Detection                    | User sees                                                  | Recovery                                                      |
+| --------------------------------- | ---------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------- |
+| Core crash                        | `exit` event                 | banner "Reconnecting…" after 1 s; dismissed on hello       | §4.1 backoff, §5.4 resubscribe; runs recovered by L06         |
+| Core hang                         | 3 missed pongs               | same                                                       | SIGKILL, counted as crash                                     |
+| Crash loop (5 in 120 s)           | supervisor                   | safe-mode banner                                           | §5.3                                                          |
+| Safe mode also crashes 3× in 60 s | supervisor                   | native dialog: Restart · Restore backup · Open logs · Quit | user choice                                                   |
+| Data dir locked                   | boot step 2                  | "data folder in use" dialog                                | Quit / Retry                                                  |
+| DB newer than app                 | boot step 4                  | native dialog with the version that wrote it               | install newer Koda; nothing written                           |
+| Migration failed                  | boot step 5                  | native dialog: Restore backup and quit · Open logs         | L02 §5.4                                                      |
+| Renderer reload                   | port closed                  | nothing (reload)                                           | new port, hello, resubscribe                                  |
+| Port message too large            | adapter                      | toast `rpc.payload_too_large`                              | caller uses blobs                                             |
+| Stream subscriber too slow        | §5.7                         | nothing; brief catch-up                                    | `lagged` / `resync`                                           |
+| Main crash                        | Core sees `parentPort` close | —                                                          | Core drains with 5 s deadline and exits; next launch recovers |
+| OS sleep mid-run                  | `suspend`                    | nothing                                                    | §5.6                                                          |
+| Child reaping fails (permission)  | boot step 8                  | inbox item `core.orphan_process { pid }`                   | user can kill from Activity popover                           |
 
 ## 7. Security
 
@@ -513,28 +514,28 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 
 ## 8. Performance
 
-| Budget | Target | Technique |
-| --- | --- | --- |
-| Spawn → `ready` (no migration) | ≤ 400 ms p95 (L27 B3) | lazy module init, vault in parallel, readers pool after ready |
-| Trivial query round trip over MessagePort | ≤ 2 ms p95 | no output validation in production, structured clone |
-| Command commit → feed item at subscriber | ≤ 20 ms p95 | in-transaction feed rows, 50 ms coalescing window upper bound 70 ms |
-| Core crash → resubscribed | ≤ 3 s p95 | §5.4 |
-| Event-loop lag on Core thread | ≤ 50 ms p99 under load | short write transactions (L02 §5.3), heavy queries on workers |
-| Idle Core | ≤ 1 % CPU, ≤ 200 MB RSS | no polling; timers only for scheduler and heartbeats |
-| Drain on quit | ≤ 15 s hard | §5.5 |
+| Budget                                    | Target                  | Technique                                                           |
+| ----------------------------------------- | ----------------------- | ------------------------------------------------------------------- |
+| Spawn → `ready` (no migration)            | ≤ 400 ms p95 (L27 B3)   | lazy module init, vault in parallel, readers pool after ready       |
+| Trivial query round trip over MessagePort | ≤ 2 ms p95              | no output validation in production, structured clone                |
+| Command commit → feed item at subscriber  | ≤ 20 ms p95             | in-transaction feed rows, 50 ms coalescing window upper bound 70 ms |
+| Core crash → resubscribed                 | ≤ 3 s p95               | §5.4                                                                |
+| Event-loop lag on Core thread             | ≤ 50 ms p99 under load  | short write transactions (L02 §5.3), heavy queries on workers       |
+| Idle Core                                 | ≤ 1 % CPU, ≤ 200 MB RSS | no polling; timers only for scheduler and heartbeats                |
+| Drain on quit                             | ≤ 15 s hard             | §5.5                                                                |
 
 ## 9. UI mapping
 
-| UI | Change |
-| --- | --- |
-| `src/main/index.ts` | becomes the supervisor: single-instance lock, `app://` protocol (L03), Core spawn via `utilityProcess.fork(join(import.meta.dirname, 'core.js'), argv, { serviceName: 'Koda Core', stdio: 'pipe' })`, port handover, tray, quit/update gate, power blocker |
-| `src/preload/index.ts`, `api.d.ts` | `KodaBridge` becomes `{ platform, versions: { app, electron, chrome } }`; the preload forwards `koda:core-port` to the page (§3.1). No other API. |
-| Settings → General "Confirm before closing with running agents" | drives §5.5 (setting `confirmClose`, L26) |
-| Settings → General "Launch at login" | §5.6 |
-| Settings → About "Check for updates" | real updater states (L29) and the update gate |
-| Shell | new banners: "Reconnecting…" (`shell.reconnecting`), safe mode (`shell.safe_mode`) |
-| Status bar memory popover | per-process list from `os.appMetrics` + Core children (L22) |
-| `features/statusbar` agents count | from `system.activity` / status stream (L22) |
+| UI                                                              | Change                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main/index.ts`                                             | becomes the supervisor: single-instance lock, `app://` protocol (L03), Core spawn via `utilityProcess.fork(join(import.meta.dirname, 'core.js'), argv, { serviceName: 'Koda Core', stdio: 'pipe' })`, port handover, tray, quit/update gate, power blocker |
+| `src/preload/index.ts`, `api.d.ts`                              | `KodaBridge` becomes `{ platform, versions: { app, electron, chrome } }`; the preload forwards `koda:core-port` to the page (§3.1). No other API.                                                                                                          |
+| Settings → General "Confirm before closing with running agents" | drives §5.5 (setting `confirmClose`, L26)                                                                                                                                                                                                                  |
+| Settings → General "Launch at login"                            | §5.6                                                                                                                                                                                                                                                       |
+| Settings → About "Check for updates"                            | real updater states (L29) and the update gate                                                                                                                                                                                                              |
+| Shell                                                           | new banners: "Reconnecting…" (`shell.reconnecting`), safe mode (`shell.safe_mode`)                                                                                                                                                                         |
+| Status bar memory popover                                       | per-process list from `os.appMetrics` + Core children (L22)                                                                                                                                                                                                |
+| `features/statusbar` agents count                               | from `system.activity` / status stream (L22)                                                                                                                                                                                                               |
 
 ## 10. Acceptance criteria
 

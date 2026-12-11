@@ -29,64 +29,64 @@ Pipelines (list and detail), Terminal, Settings → Git (profiles and global git
 
 ### 2.1 `repos` (projects)
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT PK | no | | `rep_<ulid>` |
-| `host_id` | TEXT | yes | | `hst_…`; null = this machine |
-| `path` | TEXT | no | | realpath of the main worktree on its host |
-| `name` / `owner` | TEXT | no | | from the forge remote, else folder name / `local` |
-| `forge` | TEXT | no | `'local'` | `github` \| `gitlab` \| `local` (= `Repo.host`) |
-| `forge_base_url` | TEXT | yes | | `https://github.com`, GHES or GitLab instance URL |
-| `forge_project_id` | TEXT | yes | | GitHub `owner/name`, GitLab numeric project id |
-| `remote_name` | TEXT | no | `'origin'` | remote used for fetch/push/forge mapping |
-| `object_format` | TEXT | no | | `sha1` \| `sha256` |
-| `default_branch` | TEXT | no | | from forge, else `origin/HEAD`, else current branch |
-| `git_profile_id` | TEXT | yes | | FK `git_profiles.id` ON DELETE SET NULL; null = follow the default |
-| `reviewer_agent_id` | TEXT | yes | | FK agents ON DELETE SET NULL (§5.11) |
-| `ci_agent_id` | TEXT | yes | | FK agents ON DELETE SET NULL (§5.11) |
-| `trust` | TEXT | no | `'untrusted'` | `untrusted` \| `trusted` |
-| `trusted_at` | INTEGER | yes | | |
-| `setup_script_hash_ok` / `archive_script_hash_ok` | TEXT | yes | | sha256 of the approved `.koda/worktree.json` script lists |
-| `last_fetch_at` | INTEGER | yes | | |
-| `created_at` / `updated_at` | INTEGER | no | | |
+| Column                                            | Type    | Null | Default       | Notes                                                              |
+| ------------------------------------------------- | ------- | ---- | ------------- | ------------------------------------------------------------------ |
+| `id`                                              | TEXT PK | no   |               | `rep_<ulid>`                                                       |
+| `host_id`                                         | TEXT    | yes  |               | `hst_…`; null = this machine                                       |
+| `path`                                            | TEXT    | no   |               | realpath of the main worktree on its host                          |
+| `name` / `owner`                                  | TEXT    | no   |               | from the forge remote, else folder name / `local`                  |
+| `forge`                                           | TEXT    | no   | `'local'`     | `github` \| `gitlab` \| `local` (= `Repo.host`)                    |
+| `forge_base_url`                                  | TEXT    | yes  |               | `https://github.com`, GHES or GitLab instance URL                  |
+| `forge_project_id`                                | TEXT    | yes  |               | GitHub `owner/name`, GitLab numeric project id                     |
+| `remote_name`                                     | TEXT    | no   | `'origin'`    | remote used for fetch/push/forge mapping                           |
+| `object_format`                                   | TEXT    | no   |               | `sha1` \| `sha256`                                                 |
+| `default_branch`                                  | TEXT    | no   |               | from forge, else `origin/HEAD`, else current branch                |
+| `git_profile_id`                                  | TEXT    | yes  |               | FK `git_profiles.id` ON DELETE SET NULL; null = follow the default |
+| `reviewer_agent_id`                               | TEXT    | yes  |               | FK agents ON DELETE SET NULL (§5.11)                               |
+| `ci_agent_id`                                     | TEXT    | yes  |               | FK agents ON DELETE SET NULL (§5.11)                               |
+| `trust`                                           | TEXT    | no   | `'untrusted'` | `untrusted` \| `trusted`                                           |
+| `trusted_at`                                      | INTEGER | yes  |               |                                                                    |
+| `setup_script_hash_ok` / `archive_script_hash_ok` | TEXT    | yes  |               | sha256 of the approved `.koda/worktree.json` script lists          |
+| `last_fetch_at`                                   | INTEGER | yes  |               |                                                                    |
+| `created_at` / `updated_at`                       | INTEGER | no   |               |                                                                    |
 
 Indexes: `UNIQUE(IFNULL(host_id,''), path)`, `(forge, forge_project_id)`.
 
 ### 2.2 `worktrees`
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT PK | no | | `wtr_<ulid>` |
-| `repo_id` | TEXT | no | | FK ON DELETE CASCADE |
-| `name` | TEXT | no | | unique per repo, `^[a-z0-9][a-z0-9._-]{0,63}$` |
-| `path` | TEXT | no | | realpath; primary = `repos.path` |
-| `branch` / `base_branch` | TEXT | no | | |
-| `base_sha` | TEXT | yes | | 40 or 64 hex chars (§5.2) |
-| `is_primary` | INTEGER | no | 0 | exactly one per repo (partial unique index) |
-| `origin_kind` | TEXT | no | `'ref'` | `ref` \| `issue` \| `pull` \| `primary` |
-| `origin_issue_number` / `origin_pull_number` | INTEGER | yes | | |
-| `state` | TEXT | no | `'creating'` | §4.2 |
-| `setup_state` | TEXT | no | `'none'` | `none` \| `running` \| `done` \| `failed` \| `skipped` |
-| `added` / `removed` | INTEGER | no | 0 | cached `+/−` vs merge-base (§5.5) |
-| `status_cache` | TEXT | no | `'idle'` | `Worktree.status`, derived (§5.15) |
-| `archived_at` | INTEGER | yes | | |
-| `created_at` / `updated_at` | INTEGER | no | | |
+| Column                                       | Type    | Null | Default      | Notes                                                  |
+| -------------------------------------------- | ------- | ---- | ------------ | ------------------------------------------------------ |
+| `id`                                         | TEXT PK | no   |              | `wtr_<ulid>`                                           |
+| `repo_id`                                    | TEXT    | no   |              | FK ON DELETE CASCADE                                   |
+| `name`                                       | TEXT    | no   |              | unique per repo, `^[a-z0-9][a-z0-9._-]{0,63}$`         |
+| `path`                                       | TEXT    | no   |              | realpath; primary = `repos.path`                       |
+| `branch` / `base_branch`                     | TEXT    | no   |              |                                                        |
+| `base_sha`                                   | TEXT    | yes  |              | 40 or 64 hex chars (§5.2)                              |
+| `is_primary`                                 | INTEGER | no   | 0            | exactly one per repo (partial unique index)            |
+| `origin_kind`                                | TEXT    | no   | `'ref'`      | `ref` \| `issue` \| `pull` \| `primary`                |
+| `origin_issue_number` / `origin_pull_number` | INTEGER | yes  |              |                                                        |
+| `state`                                      | TEXT    | no   | `'creating'` | §4.2                                                   |
+| `setup_state`                                | TEXT    | no   | `'none'`     | `none` \| `running` \| `done` \| `failed` \| `skipped` |
+| `added` / `removed`                          | INTEGER | no   | 0            | cached `+/−` vs merge-base (§5.5)                      |
+| `status_cache`                               | TEXT    | no   | `'idle'`     | `Worktree.status`, derived (§5.15)                     |
+| `archived_at`                                | INTEGER | yes  |              |                                                        |
+| `created_at` / `updated_at`                  | INTEGER | no   |              |                                                        |
 
 Indexes: `UNIQUE(repo_id, name)`, `UNIQUE(repo_id) WHERE is_primary = 1`, `(repo_id, state)`.
 
 ### 2.3 `git_profiles`
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT PK | no | | `gpr_<ulid>` |
-| `label` | TEXT | no | | unique case-insensitively (`UNIQUE(lower(label))`) |
-| `provider` | TEXT | no | | `github` \| `gitlab` \| `local` (`bitbucket` refused, §5.16) |
-| `integration_account_id` | TEXT | yes | | `acc_…`; deliberately no FK, so a removed account's id stays and the UI shows "needs sign-in" (L16 §5.7) |
-| `author_name` / `author_email` | TEXT | no | | |
-| `signing_kind` | TEXT | no | `'none'` | `none` \| `ssh` \| `gpg` |
-| `signing_key` | TEXT | yes | | SSH: public key path or `key::ssh-…` literal; GPG: key id or fingerprint. Never private material |
-| `is_default` | INTEGER | no | 0 | `UNIQUE(is_default) WHERE is_default = 1` |
-| `created_at` / `updated_at` | INTEGER | no | | |
+| Column                         | Type    | Null | Default  | Notes                                                                                                    |
+| ------------------------------ | ------- | ---- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `id`                           | TEXT PK | no   |          | `gpr_<ulid>`                                                                                             |
+| `label`                        | TEXT    | no   |          | unique case-insensitively (`UNIQUE(lower(label))`)                                                       |
+| `provider`                     | TEXT    | no   |          | `github` \| `gitlab` \| `local` (`bitbucket` refused, §5.16)                                             |
+| `integration_account_id`       | TEXT    | yes  |          | `acc_…`; deliberately no FK, so a removed account's id stays and the UI shows "needs sign-in" (L16 §5.7) |
+| `author_name` / `author_email` | TEXT    | no   |          |                                                                                                          |
+| `signing_kind`                 | TEXT    | no   | `'none'` | `none` \| `ssh` \| `gpg`                                                                                 |
+| `signing_key`                  | TEXT    | yes  |          | SSH: public key path or `key::ssh-…` literal; GPG: key id or fingerprint. Never private material         |
+| `is_default`                   | INTEGER | no   | 0        | `UNIQUE(is_default) WHERE is_default = 1`                                                                |
+| `created_at` / `updated_at`    | INTEGER | no   |          |                                                                                                          |
 
 `GitProfile.integrationId` is the account's `integration_id`; `handle` is the account's handle,
 both joined at read time.
@@ -95,16 +95,16 @@ both joined at read time.
 
 `review_notes` — notes on a worktree diff or a PR diff that are not (yet) forge comments.
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `id` | TEXT PK | no | `rvn_<ulid>` |
-| `scope` | TEXT | no | `wtr_…` or `pr:<rep_id>#<number>` |
-| `path` / `line` / `side` | TEXT / INTEGER / TEXT | no | `side` = `old` \| `new` |
-| `commit_sha` | TEXT | yes | blob context the note was written on |
-| `body` | TEXT | no | markdown, ≤ 20 000 chars |
-| `author_kind` / `author_agent_id` | TEXT / TEXT | no / yes | `human` \| `agent` |
-| `sent_at` / `sent_session_id` | INTEGER / TEXT | yes | set by "Send to agent" |
-| `created_at` | INTEGER | no | |
+| Column                            | Type                  | Null     | Notes                                |
+| --------------------------------- | --------------------- | -------- | ------------------------------------ |
+| `id`                              | TEXT PK               | no       | `rvn_<ulid>`                         |
+| `scope`                           | TEXT                  | no       | `wtr_…` or `pr:<rep_id>#<number>`    |
+| `path` / `line` / `side`          | TEXT / INTEGER / TEXT | no       | `side` = `old` \| `new`              |
+| `commit_sha`                      | TEXT                  | yes      | blob context the note was written on |
+| `body`                            | TEXT                  | no       | markdown, ≤ 20 000 chars             |
+| `author_kind` / `author_agent_id` | TEXT / TEXT           | no / yes | `human` \| `agent`                   |
+| `sent_at` / `sent_session_id`     | INTEGER / TEXT        | yes      | set by "Send to agent"               |
+| `created_at`                      | INTEGER               | no       |                                      |
 
 Index `(scope, path)`.
 
@@ -119,17 +119,17 @@ job_id))`.
 
 `forge_objects` — normalised forge data, one row per object, replaced on each successful fetch.
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `repo_id` | TEXT | no | FK ON DELETE CASCADE |
-| `kind` | TEXT | no | `pull` \| `pull_files` \| `pull_timeline` \| `checks` \| `pipeline` \| `job` \| `issue` \| `issue_comments` |
-| `key` | TEXT | no | `412`, `412@<head sha>`, pipeline id, job id … |
-| `state` | TEXT | yes | open/draft/merged/closed or run status, for list filters |
-| `head_sha` | TEXT | yes | |
-| `sort_at` | INTEGER | no | `updatedAt` / `startedAt` for ordering |
-| `payload_json` | TEXT | no | view-DTO fragment |
-| `etag` / `last_modified` | TEXT | yes | conditional request validators |
-| `fetched_at` | INTEGER | no | |
+| Column                   | Type    | Null | Notes                                                                                                       |
+| ------------------------ | ------- | ---- | ----------------------------------------------------------------------------------------------------------- |
+| `repo_id`                | TEXT    | no   | FK ON DELETE CASCADE                                                                                        |
+| `kind`                   | TEXT    | no   | `pull` \| `pull_files` \| `pull_timeline` \| `checks` \| `pipeline` \| `job` \| `issue` \| `issue_comments` |
+| `key`                    | TEXT    | no   | `412`, `412@<head sha>`, pipeline id, job id …                                                              |
+| `state`                  | TEXT    | yes  | open/draft/merged/closed or run status, for list filters                                                    |
+| `head_sha`               | TEXT    | yes  |                                                                                                             |
+| `sort_at`                | INTEGER | no   | `updatedAt` / `startedAt` for ordering                                                                      |
+| `payload_json`           | TEXT    | no   | view-DTO fragment                                                                                           |
+| `etag` / `last_modified` | TEXT    | yes  | conditional request validators                                                                              |
+| `fetched_at`             | INTEGER | no   |                                                                                                             |
 
 `PRIMARY KEY(repo_id, kind, key)`, index `(repo_id, kind, state, sort_at DESC)`.
 
@@ -139,20 +139,20 @@ INTEGER, PRIMARY KEY(repo_id, resource))` — one row per polled list or object.
 
 ### 2.6 `terminals`
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `id` | TEXT PK | no | `trm_<ulid>` |
-| `repo_id` / `worktree_id` | TEXT | yes | where it was opened |
-| `host_id` | TEXT | yes | |
-| `title` | TEXT | no | user-editable; default `<shell> · <n>` |
-| `cwd` | TEXT | no | |
-| `shell` | TEXT | no | argv[0] |
-| `kind` | TEXT | no | `user` \| `setup` \| `archive` |
-| `state` | TEXT | no | `starting` \| `running` \| `exited` |
-| `exit_code` | INTEGER | yes | |
-| `scrollback_blob_id` | TEXT | yes | last 2 000 lines saved on exit or Core shutdown |
-| `cols` / `rows` | INTEGER | no | |
-| `created_at` / `last_output_at` | INTEGER | no / yes | |
+| Column                          | Type    | Null     | Notes                                           |
+| ------------------------------- | ------- | -------- | ----------------------------------------------- |
+| `id`                            | TEXT PK | no       | `trm_<ulid>`                                    |
+| `repo_id` / `worktree_id`       | TEXT    | yes      | where it was opened                             |
+| `host_id`                       | TEXT    | yes      |                                                 |
+| `title`                         | TEXT    | no       | user-editable; default `<shell> · <n>`          |
+| `cwd`                           | TEXT    | no       |                                                 |
+| `shell`                         | TEXT    | no       | argv[0]                                         |
+| `kind`                          | TEXT    | no       | `user` \| `setup` \| `archive`                  |
+| `state`                         | TEXT    | no       | `starting` \| `running` \| `exited`             |
+| `exit_code`                     | INTEGER | yes      |                                                 |
+| `scrollback_blob_id`            | TEXT    | yes      | last 2 000 lines saved on exit or Core shutdown |
+| `cols` / `rows`                 | INTEGER | no       |                                                 |
+| `created_at` / `last_output_at` | INTEGER | no / yes |                                                 |
 
 Live PTY handles, output sequence numbers and detected ports are in memory only.
 
@@ -163,93 +163,93 @@ Principal shorthand: **L** local-only, **R** remote-allowed, **A** remote-with-a
 
 ### 3.1 Queries
 
-| Name | Input | Output | P | Errors |
-| --- | --- | --- | --- | --- |
-| `code.listHosts` | `{}` | `Host[]` (this machine + L24b hosts) | R | |
-| `code.listRepos` | `{ cursor?, limit≤100 }` | page of `Repo` (worktrees embedded, ≤ 50 per repo) | R | |
-| `code.getRepo` | `{ repoId }` | `Repo` + `settings: { reviewerAgentId, ciAgentId, trust, forgeStatus }` | R | |
-| `code.sourceControl` | `{ worktreeId }` | `SourceControlState` without `diffs` (§9) | R | `git.not_a_repository` |
-| `code.diff` | `{ worktreeId, path, staged, contextLines? = 3 }` | `DiffFile` (+ `binary`, `truncated`) | R | `git.path_not_changed` |
-| `code.log` | `{ worktreeId, cursor?, limit≤100 }` | page of `{ sha, message, author, at }` | R | |
-| `code.listNotes` | `{ scope }` | `DiffNote[]` | R | |
-| `code.listPulls` | `{ repoId, state: 'open'\|'draft'\|'merged'\|'closed', cursor? }` | page of `PullRequest` summaries (no `files`, ≤ 3 `comments`) | R | `forge.unavailable` |
-| `code.getPull` | `{ repoId, number }` | `PullRequest` without `files`; `comments` first page | R | `forge.not_found` |
-| `code.pullFiles` | `{ repoId, number, cursor? }` | page of `{ path, status, added, removed }` | R | |
-| `code.pullDiff` | `{ repoId, number, path }` | `DiffFile` | R | |
-| `code.pullTimeline` | `{ repoId, number, cursor? }` | page of `ReviewComment` (threads with replies) | R | |
-| `code.listIssues` | `{ repoId, state?, cursor? }` | page of `Issue` (comments omitted) | R | |
-| `code.getIssue` | `{ repoId, number }` | `Issue` with first 50 comments | R | |
-| `code.listPipelines` | `{ repoId, branch?, cursor? }` | page of `Pipeline` (jobs without logs) | R | |
-| `code.getPipeline` | `{ repoId, pipelineId }` | `Pipeline` (job `log` = last 64 KiB tail when available) | R | |
-| `code.listTerminals` | `{ worktreeId? }` | `TerminalView[]` | R | |
-| `code.listGitProfiles` | `{}` | `GitProfile[]` + `usage: Record<id, number>` + per profile `accountState` | R | |
-| `code.forgeStatus` | `{ repoId }` | `{ account?, state: 'ok'\|'no-account'\|'expired'\|'rate-limited'\|'offline', resetAt? }` | R | |
+| Name                   | Input                                                             | Output                                                                                    | P   | Errors                 |
+| ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --- | ---------------------- |
+| `code.listHosts`       | `{}`                                                              | `Host[]` (this machine + L24b hosts)                                                      | R   |                        |
+| `code.listRepos`       | `{ cursor?, limit≤100 }`                                          | page of `Repo` (worktrees embedded, ≤ 50 per repo)                                        | R   |                        |
+| `code.getRepo`         | `{ repoId }`                                                      | `Repo` + `settings: { reviewerAgentId, ciAgentId, trust, forgeStatus }`                   | R   |                        |
+| `code.sourceControl`   | `{ worktreeId }`                                                  | `SourceControlState` without `diffs` (§9)                                                 | R   | `git.not_a_repository` |
+| `code.diff`            | `{ worktreeId, path, staged, contextLines? = 3 }`                 | `DiffFile` (+ `binary`, `truncated`)                                                      | R   | `git.path_not_changed` |
+| `code.log`             | `{ worktreeId, cursor?, limit≤100 }`                              | page of `{ sha, message, author, at }`                                                    | R   |                        |
+| `code.listNotes`       | `{ scope }`                                                       | `DiffNote[]`                                                                              | R   |                        |
+| `code.listPulls`       | `{ repoId, state: 'open'\|'draft'\|'merged'\|'closed', cursor? }` | page of `PullRequest` summaries (no `files`, ≤ 3 `comments`)                              | R   | `forge.unavailable`    |
+| `code.getPull`         | `{ repoId, number }`                                              | `PullRequest` without `files`; `comments` first page                                      | R   | `forge.not_found`      |
+| `code.pullFiles`       | `{ repoId, number, cursor? }`                                     | page of `{ path, status, added, removed }`                                                | R   |                        |
+| `code.pullDiff`        | `{ repoId, number, path }`                                        | `DiffFile`                                                                                | R   |                        |
+| `code.pullTimeline`    | `{ repoId, number, cursor? }`                                     | page of `ReviewComment` (threads with replies)                                            | R   |                        |
+| `code.listIssues`      | `{ repoId, state?, cursor? }`                                     | page of `Issue` (comments omitted)                                                        | R   |                        |
+| `code.getIssue`        | `{ repoId, number }`                                              | `Issue` with first 50 comments                                                            | R   |                        |
+| `code.listPipelines`   | `{ repoId, branch?, cursor? }`                                    | page of `Pipeline` (jobs without logs)                                                    | R   |                        |
+| `code.getPipeline`     | `{ repoId, pipelineId }`                                          | `Pipeline` (job `log` = last 64 KiB tail when available)                                  | R   |                        |
+| `code.listTerminals`   | `{ worktreeId? }`                                                 | `TerminalView[]`                                                                          | R   |                        |
+| `code.listGitProfiles` | `{}`                                                              | `GitProfile[]` + `usage: Record<id, number>` + per profile `accountState`                 | R   |                        |
+| `code.forgeStatus`     | `{ repoId }`                                                      | `{ account?, state: 'ok'\|'no-account'\|'expired'\|'rate-limited'\|'offline', resetAt? }` | R   |                        |
 
 ### 3.2 Commands — projects, worktrees, git
 
-| Name | Input | Output | P | Errors |
-| --- | --- | --- | --- | --- |
-| `code.addProject` | `{ hostId?, path }` or `{ hostId?, cloneUrl, into }` | `Repo` (untrusted) | L | `git.not_a_repository`, `git.version_too_old`, `code.path_denied`, `git.clone_failed` |
-| `code.trustProject` | `{ repoId }` | `Repo` | L | |
-| `code.removeProject` | `{ repoId }` | `{ ok }` — forgets it; never deletes files | L | `code.worktrees_active` |
-| `code.updateProject` | `{ repoId, gitProfileId?: ID\|null, reviewerAgentId?, ciAgentId?, remoteName? }` | `Repo` | gitProfile/agents: A; remote: L | `git.profile_incompatible` |
-| `code.createWorktree` | `{ repoId, from: {ref} \| {issue: number} \| {pull: number}, name?, agentId? }` | `Worktree` (state `creating`) | A | `worktree.name_taken`, `git.ref_not_found`, `worktree.limit` |
-| `code.removeWorktree` | `{ worktreeId, force?, deleteBranch? }` | `{ ok }` | A | `worktree.dirty`, `worktree.primary`, `worktree.sessions_running` |
-| `code.approveScripts` | `{ repoId, setupHash?, archiveHash? }` | `Repo` | L | `code.hash_stale` |
-| `code.runWorktreeScript` | `{ worktreeId, kind: 'setup'\|'archive' }` | `{ terminalId }` | A | `code.script_not_approved` |
-| `code.fetch` | `{ repoId }` | `{ ok }` | R | `git.auth_failed`, `git.network` |
-| `code.stage` / `code.unstage` | `{ worktreeId, paths[] }` (≤ 5 000) | `SourceControlState` | R | `git.index_locked` |
-| `code.discard` | `{ worktreeId, paths[] }` | `SourceControlState` | A | |
-| `code.commit` | `{ worktreeId, message, amend?, push?, idempotencyKey }` | `{ sha, state }` | A | `git.nothing_staged`, `git.empty_message`, `git.hook_failed`, `git.signing_failed`, `git.identity_missing` |
-| `code.stash` | `{ worktreeId, message? }` | `SourceControlState` | A | |
-| `code.push` | `{ worktreeId, forceWithLease?, idempotencyKey }` | `{ ok, upstream }` | A | `git.auth_failed`, `git.rejected_non_fast_forward`, `git.protected_branch`, `git.profile_incompatible` |
-| `code.checkpoint` | `{ worktreeId, sessionId }` | `{ ref, sha }` (§5.6) | system / L06 only | |
-| `code.addNote` / `code.deleteNote` | `{ scope, path, line, side, body }` / `{ id }` | `DiffNote` / `{ ok }` | R | |
-| `code.sendNotes` | `{ scope, noteIds[] }` | `{ sessionId }` | R | `code.no_session` (none to send to and no agent) |
+| Name                               | Input                                                                            | Output                                     | P                               | Errors                                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `code.addProject`                  | `{ hostId?, path }` or `{ hostId?, cloneUrl, into }`                             | `Repo` (untrusted)                         | L                               | `git.not_a_repository`, `git.version_too_old`, `code.path_denied`, `git.clone_failed`                      |
+| `code.trustProject`                | `{ repoId }`                                                                     | `Repo`                                     | L                               |                                                                                                            |
+| `code.removeProject`               | `{ repoId }`                                                                     | `{ ok }` — forgets it; never deletes files | L                               | `code.worktrees_active`                                                                                    |
+| `code.updateProject`               | `{ repoId, gitProfileId?: ID\|null, reviewerAgentId?, ciAgentId?, remoteName? }` | `Repo`                                     | gitProfile/agents: A; remote: L | `git.profile_incompatible`                                                                                 |
+| `code.createWorktree`              | `{ repoId, from: {ref} \| {issue: number} \| {pull: number}, name?, agentId? }`  | `Worktree` (state `creating`)              | A                               | `worktree.name_taken`, `git.ref_not_found`, `worktree.limit`                                               |
+| `code.removeWorktree`              | `{ worktreeId, force?, deleteBranch? }`                                          | `{ ok }`                                   | A                               | `worktree.dirty`, `worktree.primary`, `worktree.sessions_running`                                          |
+| `code.approveScripts`              | `{ repoId, setupHash?, archiveHash? }`                                           | `Repo`                                     | L                               | `code.hash_stale`                                                                                          |
+| `code.runWorktreeScript`           | `{ worktreeId, kind: 'setup'\|'archive' }`                                       | `{ terminalId }`                           | A                               | `code.script_not_approved`                                                                                 |
+| `code.fetch`                       | `{ repoId }`                                                                     | `{ ok }`                                   | R                               | `git.auth_failed`, `git.network`                                                                           |
+| `code.stage` / `code.unstage`      | `{ worktreeId, paths[] }` (≤ 5 000)                                              | `SourceControlState`                       | R                               | `git.index_locked`                                                                                         |
+| `code.discard`                     | `{ worktreeId, paths[] }`                                                        | `SourceControlState`                       | A                               |                                                                                                            |
+| `code.commit`                      | `{ worktreeId, message, amend?, push?, idempotencyKey }`                         | `{ sha, state }`                           | A                               | `git.nothing_staged`, `git.empty_message`, `git.hook_failed`, `git.signing_failed`, `git.identity_missing` |
+| `code.stash`                       | `{ worktreeId, message? }`                                                       | `SourceControlState`                       | A                               |                                                                                                            |
+| `code.push`                        | `{ worktreeId, forceWithLease?, idempotencyKey }`                                | `{ ok, upstream }`                         | A                               | `git.auth_failed`, `git.rejected_non_fast_forward`, `git.protected_branch`, `git.profile_incompatible`     |
+| `code.checkpoint`                  | `{ worktreeId, sessionId }`                                                      | `{ ref, sha }` (§5.6)                      | system / L06 only               |                                                                                                            |
+| `code.addNote` / `code.deleteNote` | `{ scope, path, line, side, body }` / `{ id }`                                   | `DiffNote` / `{ ok }`                      | R                               |                                                                                                            |
+| `code.sendNotes`                   | `{ scope, noteIds[] }`                                                           | `{ sessionId }`                            | R                               | `code.no_session` (none to send to and no agent)                                                           |
 
 ### 3.3 Commands — Git profiles
 
-| Name | Input | Output | P | Errors |
-| --- | --- | --- | --- | --- |
-| `code.createGitProfile` | `GitProfileInput` | `GitProfile` (first becomes default) | L | `profile.invalid` with `issues: GitProfileIssue[]` (same rules as `validateProfile`) |
-| `code.updateGitProfile` | `{ id, patch }` | `GitProfile` | L | same |
-| `code.setDefaultGitProfile` | `{ id }` | `GitProfile[]` | L | |
-| `code.removeGitProfile` | `{ id, moveTo? }` | `GitProfile[]` + moved repo ids | L | |
-| `code.restoreGitProfiles` | `{ snapshotToken }` (Undo within 30 s) | `GitProfile[]` | L | `profile.undo_expired` |
+| Name                        | Input                                  | Output                               | P   | Errors                                                                               |
+| --------------------------- | -------------------------------------- | ------------------------------------ | --- | ------------------------------------------------------------------------------------ |
+| `code.createGitProfile`     | `GitProfileInput`                      | `GitProfile` (first becomes default) | L   | `profile.invalid` with `issues: GitProfileIssue[]` (same rules as `validateProfile`) |
+| `code.updateGitProfile`     | `{ id, patch }`                        | `GitProfile`                         | L   | same                                                                                 |
+| `code.setDefaultGitProfile` | `{ id }`                               | `GitProfile[]`                       | L   |                                                                                      |
+| `code.removeGitProfile`     | `{ id, moveTo? }`                      | `GitProfile[]` + moved repo ids      | L   |                                                                                      |
+| `code.restoreGitProfiles`   | `{ snapshotToken }` (Undo within 30 s) | `GitProfile[]`                       | L   | `profile.undo_expired`                                                               |
 
 ### 3.4 Commands — forge
 
-| Name | Input | Output | P | Errors |
-| --- | --- | --- | --- | --- |
-| `code.createPull` | `{ worktreeId, title, body, draft?, base? }` | `PullRequest` | A | `forge.*`, `git.not_pushed` |
-| `code.updatePull` | `{ repoId, number, title?, body?, ready? }` | `PullRequest` | A | |
-| `code.submitReview` | `{ repoId, number, action: 'comment'\|'approve'\|'request-changes', body?, notes?: noteIds[] }` | `PullRequest` | A | `forge.cannot_review_own` |
-| `code.addReviewComment` | `{ repoId, number, path, line, side, body }` | `ReviewComment` | A | `forge.line_outdated` |
-| `code.replyThread` | `{ repoId, number, threadId, body }` | `ReviewComment` | A | |
-| `code.resolveThread` | `{ repoId, number, threadId, resolved }` | `ReviewComment` | A | |
-| `code.sendCommentsToAgent` | `{ repoId, number, commentIds[] }` | `{ sessionId }` | R | `code.no_session` |
-| `code.requestReview` | `{ repoId, number, reviewer: {login} \| {agentId} }` | `PullRequest` | A | |
-| `code.merge` | `{ repoId, number, method: 'squash'\|'merge'\|'rebase', expectedHeadSha, deleteBranch? }` | `PullRequest` | A | `forge.not_mergeable`, `forge.method_not_allowed`, `forge.head_changed` |
-| `code.setAutoMerge` | `{ repoId, number, enabled, method }` | `PullRequest` | A | `forge.auto_merge_disabled` |
-| `code.rerunChecks` | `{ repoId, ids: string[], failedOnly? }` (check, job or pipeline ids) | `{ ok }` | A | `forge.action_unsupported` |
-| `code.cancelPipeline` | `{ repoId, pipelineId }` | `{ ok }` | A | |
-| `code.dispatchWorkflow` | `{ repoId, workflow, ref, inputs? }` | `{ ok }` | A | `forge.action_unsupported` |
-| `code.fixChecks` | `{ repoId, number?, pipelineId?, checkIds[], agentId? }` | `{ sessionId, runId }` | A | `code.no_agent` |
-| `code.explainFailure` | `{ repoId, pipelineId, jobId? }` | `{ explanationId }` | R | `code.no_agent`, `forge.log_unavailable` |
-| `code.assignIssue` | `{ repoId, number, agentId }` | `{ taskId, worktreeId }` | A | |
-| `code.refreshForge` | `{ repoId, resource? }` | `{ ok }` | R | |
+| Name                       | Input                                                                                           | Output                   | P   | Errors                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------ | --- | ----------------------------------------------------------------------- |
+| `code.createPull`          | `{ worktreeId, title, body, draft?, base? }`                                                    | `PullRequest`            | A   | `forge.*`, `git.not_pushed`                                             |
+| `code.updatePull`          | `{ repoId, number, title?, body?, ready? }`                                                     | `PullRequest`            | A   |                                                                         |
+| `code.submitReview`        | `{ repoId, number, action: 'comment'\|'approve'\|'request-changes', body?, notes?: noteIds[] }` | `PullRequest`            | A   | `forge.cannot_review_own`                                               |
+| `code.addReviewComment`    | `{ repoId, number, path, line, side, body }`                                                    | `ReviewComment`          | A   | `forge.line_outdated`                                                   |
+| `code.replyThread`         | `{ repoId, number, threadId, body }`                                                            | `ReviewComment`          | A   |                                                                         |
+| `code.resolveThread`       | `{ repoId, number, threadId, resolved }`                                                        | `ReviewComment`          | A   |                                                                         |
+| `code.sendCommentsToAgent` | `{ repoId, number, commentIds[] }`                                                              | `{ sessionId }`          | R   | `code.no_session`                                                       |
+| `code.requestReview`       | `{ repoId, number, reviewer: {login} \| {agentId} }`                                            | `PullRequest`            | A   |                                                                         |
+| `code.merge`               | `{ repoId, number, method: 'squash'\|'merge'\|'rebase', expectedHeadSha, deleteBranch? }`       | `PullRequest`            | A   | `forge.not_mergeable`, `forge.method_not_allowed`, `forge.head_changed` |
+| `code.setAutoMerge`        | `{ repoId, number, enabled, method }`                                                           | `PullRequest`            | A   | `forge.auto_merge_disabled`                                             |
+| `code.rerunChecks`         | `{ repoId, ids: string[], failedOnly? }` (check, job or pipeline ids)                           | `{ ok }`                 | A   | `forge.action_unsupported`                                              |
+| `code.cancelPipeline`      | `{ repoId, pipelineId }`                                                                        | `{ ok }`                 | A   |                                                                         |
+| `code.dispatchWorkflow`    | `{ repoId, workflow, ref, inputs? }`                                                            | `{ ok }`                 | A   | `forge.action_unsupported`                                              |
+| `code.fixChecks`           | `{ repoId, number?, pipelineId?, checkIds[], agentId? }`                                        | `{ sessionId, runId }`   | A   | `code.no_agent`                                                         |
+| `code.explainFailure`      | `{ repoId, pipelineId, jobId? }`                                                                | `{ explanationId }`      | R   | `code.no_agent`, `forge.log_unavailable`                                |
+| `code.assignIssue`         | `{ repoId, number, agentId }`                                                                   | `{ taskId, worktreeId }` | A   |                                                                         |
+| `code.refreshForge`        | `{ repoId, resource? }`                                                                         | `{ ok }`                 | R   |                                                                         |
 
 ### 3.5 Commands and streams — terminals
 
-| Name | Input | Output | P | Errors |
-| --- | --- | --- | --- | --- |
-| `code.createTerminal` | `{ worktreeId? , repoId?, cwd?, cols, rows }` | `TerminalView` | A | `terminal.limit`, `terminal.spawn_failed` |
-| `code.writeTerminal` | `{ id, data }` (≤ 64 KiB UTF-8) | `{ ok }` | A (approval once per device per terminal, valid 8 h, L24) | `terminal.exited` |
-| `code.resizeTerminal` | `{ id, cols 2–1000, rows 1–500 }` | `{ ok }` | R | |
-| `code.renameTerminal` / `code.killTerminal` / `code.closeTerminal` | `{ id, title? }` | `{ ok }` | R / A / R | |
-| stream `code.attachTerminal` | `{ id, after?: seq }` | first `{ kind: 'snapshot', seq, data }` (serialised screen + scrollback) then `{ kind: 'output', seq, data }`, `{ kind: 'exit', code }` | R | |
-| stream `code.jobLog` | `{ repoId, jobId, after?: byteOffset }` | `{ offset, text }` chunks; `{ done }` | R | `forge.log_unavailable` |
-| stream `code.explanation` | `{ explanationId }` | `{ state, summaryDelta? }` | R | |
+| Name                                                               | Input                                         | Output                                                                                                                                  | P                                                         | Errors                                    |
+| ------------------------------------------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------- |
+| `code.createTerminal`                                              | `{ worktreeId? , repoId?, cwd?, cols, rows }` | `TerminalView`                                                                                                                          | A                                                         | `terminal.limit`, `terminal.spawn_failed` |
+| `code.writeTerminal`                                               | `{ id, data }` (≤ 64 KiB UTF-8)               | `{ ok }`                                                                                                                                | A (approval once per device per terminal, valid 8 h, L24) | `terminal.exited`                         |
+| `code.resizeTerminal`                                              | `{ id, cols 2–1000, rows 1–500 }`             | `{ ok }`                                                                                                                                | R                                                         |                                           |
+| `code.renameTerminal` / `code.killTerminal` / `code.closeTerminal` | `{ id, title? }`                              | `{ ok }`                                                                                                                                | R / A / R                                                 |                                           |
+| stream `code.attachTerminal`                                       | `{ id, after?: seq }`                         | first `{ kind: 'snapshot', seq, data }` (serialised screen + scrollback) then `{ kind: 'output', seq, data }`, `{ kind: 'exit', code }` | R                                                         |                                           |
+| stream `code.jobLog`                                               | `{ repoId, jobId, after?: byteOffset }`       | `{ offset, text }` chunks; `{ done }`                                                                                                   | R                                                         | `forge.log_unavailable`                   |
+| stream `code.explanation`                                          | `{ explanationId }`                           | `{ state, summaryDelta? }`                                                                                                              | R                                                         |                                           |
 
 ### 3.6 Events
 
@@ -267,29 +267,29 @@ status), `host.online`/`host.offline`, `agent.deleted`.
 
 ### 4.1 Project trust
 
-| State | Event | Next | Who |
-| --- | --- | --- | --- |
-| — | `addProject` | `untrusted` | local-desktop |
-| `untrusted` | `trustProject` (dialog lists hooks dir, `.koda/worktree.json` scripts, fsmonitor config) | `trusted` | local-desktop |
-| `untrusted` | anything that would run repo code (commit with hooks, setup script, agent session) | refused `code.untrusted` | — |
-| any | `removeProject` | removed | local-desktop |
+| State       | Event                                                                                    | Next                     | Who           |
+| ----------- | ---------------------------------------------------------------------------------------- | ------------------------ | ------------- |
+| —           | `addProject`                                                                             | `untrusted`              | local-desktop |
+| `untrusted` | `trustProject` (dialog lists hooks dir, `.koda/worktree.json` scripts, fsmonitor config) | `trusted`                | local-desktop |
+| `untrusted` | anything that would run repo code (commit with hooks, setup script, agent session)       | refused `code.untrusted` | —             |
+| any         | `removeProject`                                                                          | removed                  | local-desktop |
 
 Untrusted repos are read with `-c core.fsmonitor= -c core.hooksPath=<empty dir> -c
 core.sshCommand= -c protocol.ext.allow=never`; trusted repos run with the user's git config.
 
 ### 4.2 Worktree
 
-| State | Event | Next |
-| --- | --- | --- |
-| `creating` | fetch base (≤ 60 s; offline → local ref + warning) and `git worktree add` ok | `copying` |
-| `creating` | git error | `failed` (row kept 24 h with error, then deleted) |
-| `copying` | shared files copied (§5.4) | `setup` if an approved setup script exists, else `ready` |
-| `setup` | script exit 0 / non-zero / 30 min timeout | `ready` / `ready` + `setup_state=failed` (inbox) / same |
-| `ready` | `removeWorktree` | `archiving` (archive script, ≤ 5 min) → `removing` |
-| `removing` | `git worktree remove` ok | removed (row deleted) |
-| `removing` | dirty without `force` | `ready` + `worktree.dirty` |
-| `ready` | directory missing on disk at scan | `missing` (sidebar shows it; actions: Recreate or Forget) |
-| `missing` | Recreate / Forget | `creating` / removed |
+| State      | Event                                                                        | Next                                                      |
+| ---------- | ---------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `creating` | fetch base (≤ 60 s; offline → local ref + warning) and `git worktree add` ok | `copying`                                                 |
+| `creating` | git error                                                                    | `failed` (row kept 24 h with error, then deleted)         |
+| `copying`  | shared files copied (§5.4)                                                   | `setup` if an approved setup script exists, else `ready`  |
+| `setup`    | script exit 0 / non-zero / 30 min timeout                                    | `ready` / `ready` + `setup_state=failed` (inbox) / same   |
+| `ready`    | `removeWorktree`                                                             | `archiving` (archive script, ≤ 5 min) → `removing`        |
+| `removing` | `git worktree remove` ok                                                     | removed (row deleted)                                     |
+| `removing` | dirty without `force`                                                        | `ready` + `worktree.dirty`                                |
+| `ready`    | directory missing on disk at scan                                            | `missing` (sidebar shows it; actions: Recreate or Forget) |
+| `missing`  | Recreate / Forget                                                            | `creating` / removed                                      |
 
 The commit button stage is not stored: it is `commitStage()` from `features/code/lib/commit-flow.ts`
 evaluated on Core data (`stagedCount`, `unstagedCount`, `ahead`, `hasPullRequest`, `pushed` = branch
@@ -303,14 +303,14 @@ shutdown: `running` → `exited` with `exit_code = null` and saved scrollback.
 
 ### 4.4 Forge sync per resource
 
-| State | Event | Next |
-| --- | --- | --- |
-| `idle` | `next_poll_at` reached or `refreshForge` | `fetching` |
-| `fetching` | 200 / 304 | `idle` (interval per §5.12) |
-| `fetching` | 401 | `unauthorized` (account → `expired` via L16) |
-| `fetching` | 403/429 rate limit or `retry-after` | `rate-limited` until reset / retry-after |
-| `fetching` | network error / 5xx | `backoff` (30 s doubling to 15 min) |
-| `unauthorized` | account reconnected | `idle` |
+| State          | Event                                    | Next                                         |
+| -------------- | ---------------------------------------- | -------------------------------------------- |
+| `idle`         | `next_poll_at` reached or `refreshForge` | `fetching`                                   |
+| `fetching`     | 200 / 304                                | `idle` (interval per §5.12)                  |
+| `fetching`     | 401                                      | `unauthorized` (account → `expired` via L16) |
+| `fetching`     | 403/429 rate limit or `retry-after`      | `rate-limited` until reset / retry-after     |
+| `fetching`     | network error / 5xx                      | `backoff` (30 s doubling to 15 min)          |
+| `unauthorized` | account reconnected                      | `idle`                                       |
 
 ### 4.5 Explain failure / Fix checks
 
@@ -335,20 +335,20 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
 
 Command map:
 
-| Operation | argv (after `git`) |
-| --- | --- |
-| object format | `rev-parse --show-object-format` |
-| status | `status --porcelain=v2 -z --branch --untracked-files=all --find-renames` |
-| diff (unstaged / staged) | `diff [--cached] --no-color --no-ext-diff --no-textconv --find-renames -U<n> -z -- <path>` |
-| numstat for `+/−` | `diff --numstat -z <merge-base>` + untracked line counts (files ≤ 1 MiB) |
-| log | `log -n <k> --format=%H%x00%s%x00%an%x00%aI%x1e <rev>` |
-| stage / unstage | `add -- <paths>` / `restore --staged -- <paths>` |
-| discard tracked | `restore --worktree --source=HEAD -- <paths>` |
-| commit | `[signing flags] commit -F - [--amend]` with `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env from the profile |
-| push | `push -u <remote> HEAD:refs/heads/<branch> [--force-with-lease=<branch>:<sha>]` |
-| worktree add | `worktree add [-b <branch>] <path> <start>` |
-| worktree remove / prune | `worktree remove [--force] <path>` / `worktree prune` |
-| PR head | GitHub `fetch <remote> pull/<n>/head:<branch>`; GitLab `fetch <remote> merge-requests/<n>/head:<branch>` |
+| Operation                | argv (after `git`)                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- |
+| object format            | `rev-parse --show-object-format`                                                                         |
+| status                   | `status --porcelain=v2 -z --branch --untracked-files=all --find-renames`                                 |
+| diff (unstaged / staged) | `diff [--cached] --no-color --no-ext-diff --no-textconv --find-renames -U<n> -z -- <path>`               |
+| numstat for `+/−`        | `diff --numstat -z <merge-base>` + untracked line counts (files ≤ 1 MiB)                                 |
+| log                      | `log -n <k> --format=%H%x00%s%x00%an%x00%aI%x1e <rev>`                                                   |
+| stage / unstage          | `add -- <paths>` / `restore --staged -- <paths>`                                                         |
+| discard tracked          | `restore --worktree --source=HEAD -- <paths>`                                                            |
+| commit                   | `[signing flags] commit -F - [--amend]` with `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env from the profile       |
+| push                     | `push -u <remote> HEAD:refs/heads/<branch> [--force-with-lease=<branch>:<sha>]`                          |
+| worktree add             | `worktree add [-b <branch>] <path> <start>`                                                              |
+| worktree remove / prune  | `worktree remove [--force] <path>` / `worktree prune`                                                    |
+| PR head                  | GitHub `fetch <remote> pull/<n>/head:<branch>`; GitLab `fetch <remote> merge-requests/<n>/head:<branch>` |
 
 ### 5.2 Object IDs (SHA-1 and SHA-256)
 
@@ -427,7 +427,7 @@ Command map:
   the profile on every commit (the L03 git consumer list), never written to the repo config.
 - Signing: SSH → `-c gpg.format=ssh -c user.signingkey=<key> -c commit.gpgsign=true` (uses the
   user's `ssh-keygen`/agent); GPG → `-c gpg.format=openpgp -c user.signingkey=<id> -c
-  commit.gpgsign=true` (user's gpg-agent and pinentry). Failure → `git.signing_failed` with the
+commit.gpgsign=true` (user's gpg-agent and pinentry). Failure → `git.signing_failed` with the
   tool's stderr in `detail`. Koda never holds private keys.
 - Co-author: with `settings.coAuthor = true` (default), commits made inside an agent run append
   `Co-authored-by: <Agent name> (Koda) <<agent slug>@agents.koda.invalid>`.
@@ -450,7 +450,7 @@ Command map:
   `ls-remote` before anything is retried.
 - **Checkpoint** (for L06 rewind): writes the working tree including untracked files to a commit
   using a temporary index (`GIT_INDEX_FILE`), `commit-tree` on HEAD, and `update-ref
-  refs/koda/checkpoints/<session>/<n>`; never touches the branch, the user's index or the stash.
+refs/koda/checkpoints/<session>/<n>`; never touches the branch, the user's index or the stash.
   Refs older than 30 days or beyond 200 per session are deleted. The `checkpoints` rows that point
   at these refs belong to L06.
 
@@ -542,12 +542,12 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 
 ### 5.12 Polling, ETags and rate limits
 
-| Resource | Interval when visible | Background |
-| --- | --- | --- |
-| Checks / pipeline of the shown PR or pipeline while running | 10 s | 60 s while a session's worktree has a running pipeline |
-| PR list, issue list, pipeline list of the shown repo | 60 s | 5 min for repos with open Koda PRs, else none |
-| Single PR detail / timeline | 30 s | none |
-| `git fetch` | — | `settings.autoFetch` (`off`, `5m`, `15m` default, `60m`) |
+| Resource                                                    | Interval when visible | Background                                               |
+| ----------------------------------------------------------- | --------------------- | -------------------------------------------------------- |
+| Checks / pipeline of the shown PR or pipeline while running | 10 s                  | 60 s while a session's worktree has a running pipeline   |
+| PR list, issue list, pipeline list of the shown repo        | 60 s                  | 5 min for repos with open Koda PRs, else none            |
+| Single PR detail / timeline                                 | 30 s                  | none                                                     |
+| `git fetch`                                                 | —                     | `settings.autoFetch` (`off`, `5m`, `15m` default, `60m`) |
 
 - Every GET sends `If-None-Match`/`If-Modified-Since` from `forge_objects`; 304 keeps the cached
   payload (GitHub does not count 304s against the rate limit).
@@ -604,57 +604,57 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 
 ### 5.16 External trackers and providers in the types
 
-| Value | Decision | Reason |
-| --- | --- | --- |
-| `Issue.source` / `Task.source` `github`, `gitlab` | native (this document) | deterministic REST connectors |
-| `linear`, `jira` | **via MCP for agents; hidden from Issues and never set as a task `source`** | the remote MCP servers (L16) are tool surfaces, not a bulk-sync API; a task an agent creates from a Linear/Jira issue is a Koda task with a `url` link |
-| `GitProvider 'bitbucket'` | **hidden** in the profile service picker; refused by `createGitProfile` | no Bitbucket connector (L16 cut table) |
-| `Host.kind 'cloud'` | not produced (L24b) | no Koda cloud |
+| Value                                             | Decision                                                                    | Reason                                                                                                                                                 |
+| ------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Issue.source` / `Task.source` `github`, `gitlab` | native (this document)                                                      | deterministic REST connectors                                                                                                                          |
+| `linear`, `jira`                                  | **via MCP for agents; hidden from Issues and never set as a task `source`** | the remote MCP servers (L16) are tool surfaces, not a bulk-sync API; a task an agent creates from a Linear/Jira issue is a Koda task with a `url` link |
+| `GitProvider 'bitbucket'`                         | **hidden** in the profile service picker; refused by `createGitProfile`     | no Bitbucket connector (L16 cut table)                                                                                                                 |
+| `Host.kind 'cloud'`                               | not produced (L24b)                                                         | no Koda cloud                                                                                                                                          |
 
 ### 5.17 Limits summary
 
-| Item | Value |
-| --- | --- |
-| Projects | 200 |
-| Paths per stage/unstage call | 5 000 |
-| Diff per file | 1 MiB / 5 000 changed lines, then truncated |
-| Changes listed per worktree | 10 000 (more → `truncated` flag on the state) |
-| Review note body | 20 000 chars |
-| PR list page | 30 |
-| Job log in view / stream | 64 KiB tail / 10 MiB |
+| Item                         | Value                                         |
+| ---------------------------- | --------------------------------------------- |
+| Projects                     | 200                                           |
+| Paths per stage/unstage call | 5 000                                         |
+| Diff per file                | 1 MiB / 5 000 changed lines, then truncated   |
+| Changes listed per worktree  | 10 000 (more → `truncated` flag on the state) |
+| Review note body             | 20 000 chars                                  |
+| PR list page                 | 30                                            |
+| Job log in view / stream     | 64 KiB tail / 10 MiB                          |
 
 ## 6. Failure and recovery
 
-| Failure | User sees | Retry |
-| --- | --- | --- |
-| git missing or < 2.39 | "Install git 2.39 or newer" on add | after install |
-| Untrusted repo action | trust dialog | after trusting |
-| Fetch offline at worktree creation | worktree created from the local ref, warning toast | next fetch |
-| Push rejected (non-fast-forward) | `git.rejected_non_fast_forward` with "Pull and retry" guidance; no automatic force | user |
-| Push auth fails | `git.auth_failed`; the account is checked (L16) and may become `expired` | after reconnect |
-| Hook failed on commit | `git.hook_failed` with stderr tail in a log dialog | user |
-| Signing failed | `git.signing_failed` (e.g. pinentry needed) | user |
-| Forge 401 | tabs show "Sign in again" (deep link to the account, L16) | after reconnect |
-| Rate limited | header chip "GitHub limit — resets 14:32"; cached data shown | automatic at reset |
-| Merge refused (head changed / not mergeable) | merge box returns to its computed state with the error | user |
-| Host offline | project rows dimmed, git/terminal actions disabled, runs `held:offline` | on reconnect |
-| Worktree folder deleted outside Koda | `missing` state | Recreate / Forget |
-| Core crash during a run's commit/push | commit: state reread from git; push: outcome unknown → `ls-remote` check, then confirm (L06) | user |
-| PTY spawn fails | terminal `exited` with `terminal.spawn_failed` | Restart |
+| Failure                                      | User sees                                                                                    | Retry              |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------ |
+| git missing or < 2.39                        | "Install git 2.39 or newer" on add                                                           | after install      |
+| Untrusted repo action                        | trust dialog                                                                                 | after trusting     |
+| Fetch offline at worktree creation           | worktree created from the local ref, warning toast                                           | next fetch         |
+| Push rejected (non-fast-forward)             | `git.rejected_non_fast_forward` with "Pull and retry" guidance; no automatic force           | user               |
+| Push auth fails                              | `git.auth_failed`; the account is checked (L16) and may become `expired`                     | after reconnect    |
+| Hook failed on commit                        | `git.hook_failed` with stderr tail in a log dialog                                           | user               |
+| Signing failed                               | `git.signing_failed` (e.g. pinentry needed)                                                  | user               |
+| Forge 401                                    | tabs show "Sign in again" (deep link to the account, L16)                                    | after reconnect    |
+| Rate limited                                 | header chip "GitHub limit — resets 14:32"; cached data shown                                 | automatic at reset |
+| Merge refused (head changed / not mergeable) | merge box returns to its computed state with the error                                       | user               |
+| Host offline                                 | project rows dimmed, git/terminal actions disabled, runs `held:offline`                      | on reconnect       |
+| Worktree folder deleted outside Koda         | `missing` state                                                                              | Recreate / Forget  |
+| Core crash during a run's commit/push        | commit: state reread from git; push: outcome unknown → `ls-remote` check, then confirm (L06) | user               |
+| PTY spawn fails                              | terminal `exited` with `terminal.spawn_failed`                                               | Restart            |
 
 ## 7. Security
 
-| Threat | Control |
-| --- | --- |
-| Code execution from an untrusted repo (`core.fsmonitor`, hooks, `.koda/worktree.json`) | trust gate; neutralised config for untrusted reads; script hash approval (§4.1, §5.4) |
-| Token leakage through git | one-time askpass channel; never in argv/config/env (except the stated agentless-host case) |
-| Agent pushing or merging without consent | `publish` class → L09 decision; merge and force push always ask in `ask`/`auto-edit` modes |
-| Prompt injection via PR comments, issue bodies, CI logs | delivered as untrusted quoted content; taint per L09 |
-| Path traversal in shared-file lists | entries resolved and kept inside the repo root |
-| Remote device typing into a terminal | `writeTerminal` needs per-device approval (L24) |
-| Port scan abuse | only ports of Koda's own process trees are reported |
-| Discard as data loss | untracked files go to trash, kept 7 days on hosts |
-| Self-approval | refused (§5.8) |
+| Threat                                                                                 | Control                                                                                    |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Code execution from an untrusted repo (`core.fsmonitor`, hooks, `.koda/worktree.json`) | trust gate; neutralised config for untrusted reads; script hash approval (§4.1, §5.4)      |
+| Token leakage through git                                                              | one-time askpass channel; never in argv/config/env (except the stated agentless-host case) |
+| Agent pushing or merging without consent                                               | `publish` class → L09 decision; merge and force push always ask in `ask`/`auto-edit` modes |
+| Prompt injection via PR comments, issue bodies, CI logs                                | delivered as untrusted quoted content; taint per L09                                       |
+| Path traversal in shared-file lists                                                    | entries resolved and kept inside the repo root                                             |
+| Remote device typing into a terminal                                                   | `writeTerminal` needs per-device approval (L24)                                            |
+| Port scan abuse                                                                        | only ports of Koda's own process trees are reported                                        |
+| Discard as data loss                                                                   | untracked files go to trash, kept 7 days on hosts                                          |
+| Self-approval                                                                          | refused (§5.8)                                                                             |
 
 ## 8. Performance
 
@@ -669,22 +669,22 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 
 ## 9. UI mapping
 
-| UI | Source |
-| --- | --- |
-| `services.code.hosts/repos/repo` | `code.listHosts`, `code.listRepos`, `code.getRepo` |
-| `services.code.gitProfiles` + `shared/git-profiles` store | `code.listGitProfiles` and profile commands (pure rules in `lib.ts` stay and are reused by the Core) |
-| `useRepoGitProfile` / header picker | `code.updateProject({ gitProfileId })`; Undo = a second call with the previous value |
-| `services.code.sourceControl` | `code.sourceControl` + `code.diff` per file |
-| `changes-store` staging/discard/commit/push/createPr | `code.stage`, `unstage`, `discard`, `commit`, `push`, `createPull`; `commitStage()` fed from Core state; `nextSha` and simulated commits removed |
-| Notes (`addNote`, `deleteNote`, `sendNote`) | `code.addNote`, `deleteNote`, `sendNotes` |
-| `services.code.pullRequests/pullRequest` | `code.listPulls`, `getPull`, `pullFiles`, `pullDiff`, `pullTimeline` |
-| `review-store` merge/review/replies/resolve/requested | `code.merge`, `setAutoMerge`, `submitReview`, `replyThread`, `resolveThread`, `requestReview` |
-| `review-store.rerun/cancel` (simulated timers) | `code.rerunChecks`, `code.cancelPipeline` |
-| `review-store.assign` (issues) | `code.assignIssue` |
-| `services.code.issues/issue`, `pipelines/pipeline` | the matching queries; `use-streamed-log` → `code.jobLog` |
-| `ExplainFailure`, `CheckRow` "Fix with", `ConversationTab` "Ask to review" | `code.explanation` stream, `code.fixChecks`, `code.requestReview({agentId})` |
-| `services.code.terminals` | `code.listTerminals` + `code.attachTerminal` |
-| Settings → Git rows | branch prefix, auto-fetch, worktree path, co-author, draft PRs: values from L26, effects here |
+| UI                                                                         | Source                                                                                                                                           |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `services.code.hosts/repos/repo`                                           | `code.listHosts`, `code.listRepos`, `code.getRepo`                                                                                               |
+| `services.code.gitProfiles` + `shared/git-profiles` store                  | `code.listGitProfiles` and profile commands (pure rules in `lib.ts` stay and are reused by the Core)                                             |
+| `useRepoGitProfile` / header picker                                        | `code.updateProject({ gitProfileId })`; Undo = a second call with the previous value                                                             |
+| `services.code.sourceControl`                                              | `code.sourceControl` + `code.diff` per file                                                                                                      |
+| `changes-store` staging/discard/commit/push/createPr                       | `code.stage`, `unstage`, `discard`, `commit`, `push`, `createPull`; `commitStage()` fed from Core state; `nextSha` and simulated commits removed |
+| Notes (`addNote`, `deleteNote`, `sendNote`)                                | `code.addNote`, `deleteNote`, `sendNotes`                                                                                                        |
+| `services.code.pullRequests/pullRequest`                                   | `code.listPulls`, `getPull`, `pullFiles`, `pullDiff`, `pullTimeline`                                                                             |
+| `review-store` merge/review/replies/resolve/requested                      | `code.merge`, `setAutoMerge`, `submitReview`, `replyThread`, `resolveThread`, `requestReview`                                                    |
+| `review-store.rerun/cancel` (simulated timers)                             | `code.rerunChecks`, `code.cancelPipeline`                                                                                                        |
+| `review-store.assign` (issues)                                             | `code.assignIssue`                                                                                                                               |
+| `services.code.issues/issue`, `pipelines/pipeline`                         | the matching queries; `use-streamed-log` → `code.jobLog`                                                                                         |
+| `ExplainFailure`, `CheckRow` "Fix with", `ConversationTab` "Ask to review" | `code.explanation` stream, `code.fixChecks`, `code.requestReview({agentId})`                                                                     |
+| `services.code.terminals`                                                  | `code.listTerminals` + `code.attachTerminal`                                                                                                     |
+| Settings → Git rows                                                        | branch prefix, auto-fetch, worktree path, co-author, draft PRs: values from L26, effects here                                                    |
 
 UI changes required:
 
@@ -694,7 +694,7 @@ UI changes required:
 2. `PullRequest.files` is removed from list/detail payloads; the Files tab pages `code.pullFiles`
    and loads `code.pullDiff` per file; `comments` pages through `code.pullTimeline`.
 3. `TerminalSession.lines` is replaced by a byte stream: `TerminalView = { id, title, cwd, kind,
-   state, exitCode?, hostId? }`; `TerminalViewport` renders with `@xterm/xterm` (coordinator adds the
+state, exitCode?, hostId? }`; `TerminalViewport` renders with `@xterm/xterm` (coordinator adds the
    dependency) and supports input, resize, split and clear (clear is client-side).
 4. Hard-coded `bolt`, `juno`, `rune` in `PipelineDetail`, `ExplainFailure`, `ConversationTab`,
    `CheckRow` and `CiCard` read the project's `ciAgentId` / `reviewerAgentId` / fix agent (§5.9,

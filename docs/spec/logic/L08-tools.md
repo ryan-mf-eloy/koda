@@ -31,99 +31,99 @@ All tables live in `koda.db` (L02). `tool_calls` is the source of truth for tool
 
 Native rows are upserted at boot from code; MCP and integration rows are written by L15/L16.
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `name` | TEXT | no | — | PK. Model-visible name, `^[a-z][a-z0-9_]{0,63}$` (see §5.1) |
-| `origin` | TEXT | no | — | `native` \| `mcp` \| `integration` \| `runtime` |
-| `origin_ref` | TEXT | yes | NULL | `mcp_…` or `int_…`; NULL for native. Index |
-| `group_key` | TEXT | no | — | `files` `shell` `web` `ui` `memory` `knowledge` `skills` `artifacts` `tasks` `delegation` `channel` `secrets` `routines` `git` `forge` `browser` `computer` `meta` `mcp` `integration` |
-| `description` | TEXT | no | — | Model-facing English, ≤ 1,024 chars |
-| `input_schema` | TEXT | no | — | JSON Schema 2020-12 generated from Zod |
-| `output_schema` | TEXT | yes | NULL | JSON Schema when the tool has structured output |
-| `classes` | TEXT | no | — | JSON array of L00 §4.9 classes declared by code/catalogue; `[]` = inert |
-| `dynamic_classes` | INTEGER | no | 0 | 1 when classes are computed per call (shell, write_file, git_push, browser) |
-| `classes_override` | TEXT | yes | NULL | User override (§3.2 `tools.setOverride`) |
-| `taints` | INTEGER | no | 0 | 1 when results contain third-party content (§5.5) |
-| `persistence` | TEXT | yes | NULL | `memory` \| `skill` \| `routine` \| `instructions` — protected writes (L09 §5.15) |
-| `deferred_default` | INTEGER | no | 0 | 1 = loaded only via tool search when deferral applies (§5.8) |
-| `timeout_ms` | INTEGER | no | — | Default timeout |
-| `timeout_max_ms` | INTEGER | no | — | Ceiling a call may request |
-| `max_result_tokens` | INTEGER | no | 8000 | §5.4 |
-| `concurrency` | TEXT | no | `serial` | `parallel` \| `serial` (§5.3) |
-| `enabled` | INTEGER | no | 1 | User switch |
-| `definition_hash` | TEXT | no | — | sha256 of name+description+schemas; L15 re-consent and cache key |
-| `token_estimate` | INTEGER | no | — | Tokens the definition costs in context (L07) |
-| `updated_at` | INTEGER | no | — | UTC ms |
+| Column              | Type    | Null | Default  | Notes                                                                                                                                                                                  |
+| ------------------- | ------- | ---- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`              | TEXT    | no   | —        | PK. Model-visible name, `^[a-z][a-z0-9_]{0,63}$` (see §5.1)                                                                                                                            |
+| `origin`            | TEXT    | no   | —        | `native` \| `mcp` \| `integration` \| `runtime`                                                                                                                                        |
+| `origin_ref`        | TEXT    | yes  | NULL     | `mcp_…` or `int_…`; NULL for native. Index                                                                                                                                             |
+| `group_key`         | TEXT    | no   | —        | `files` `shell` `web` `ui` `memory` `knowledge` `skills` `artifacts` `tasks` `delegation` `channel` `secrets` `routines` `git` `forge` `browser` `computer` `meta` `mcp` `integration` |
+| `description`       | TEXT    | no   | —        | Model-facing English, ≤ 1,024 chars                                                                                                                                                    |
+| `input_schema`      | TEXT    | no   | —        | JSON Schema 2020-12 generated from Zod                                                                                                                                                 |
+| `output_schema`     | TEXT    | yes  | NULL     | JSON Schema when the tool has structured output                                                                                                                                        |
+| `classes`           | TEXT    | no   | —        | JSON array of L00 §4.9 classes declared by code/catalogue; `[]` = inert                                                                                                                |
+| `dynamic_classes`   | INTEGER | no   | 0        | 1 when classes are computed per call (shell, write_file, git_push, browser)                                                                                                            |
+| `classes_override`  | TEXT    | yes  | NULL     | User override (§3.2 `tools.setOverride`)                                                                                                                                               |
+| `taints`            | INTEGER | no   | 0        | 1 when results contain third-party content (§5.5)                                                                                                                                      |
+| `persistence`       | TEXT    | yes  | NULL     | `memory` \| `skill` \| `routine` \| `instructions` — protected writes (L09 §5.15)                                                                                                      |
+| `deferred_default`  | INTEGER | no   | 0        | 1 = loaded only via tool search when deferral applies (§5.8)                                                                                                                           |
+| `timeout_ms`        | INTEGER | no   | —        | Default timeout                                                                                                                                                                        |
+| `timeout_max_ms`    | INTEGER | no   | —        | Ceiling a call may request                                                                                                                                                             |
+| `max_result_tokens` | INTEGER | no   | 8000     | §5.4                                                                                                                                                                                   |
+| `concurrency`       | TEXT    | no   | `serial` | `parallel` \| `serial` (§5.3)                                                                                                                                                          |
+| `enabled`           | INTEGER | no   | 1        | User switch                                                                                                                                                                            |
+| `definition_hash`   | TEXT    | no   | —        | sha256 of name+description+schemas; L15 re-consent and cache key                                                                                                                       |
+| `token_estimate`    | INTEGER | no   | —        | Tokens the definition costs in context (L07)                                                                                                                                           |
+| `updated_at`        | INTEGER | no   | —        | UTC ms                                                                                                                                                                                 |
 
 Indexes: `(origin, origin_ref)`. FTS5 table `tool_definitions_fts(name, description)` for tool
 search, kept in sync by triggers.
 
 ### 2.2 `tool_calls` — one row per model tool call
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `step_id` | TEXT | no | — | PK, FK `steps.id` (L06). Also the idempotency key |
-| `run_id` | TEXT | no | — | FK `runs.id`. Index |
-| `session_id` | TEXT | no | — | FK `sessions.id` |
-| `agent_id` | TEXT | no | — | FK `agents.id` |
-| `host_id` | TEXT | yes | NULL | Execution target (L00 §4.8) |
-| `tool_name` | TEXT | no | — | Not an FK: definitions can disappear (MCP server removed) |
-| `provider_call_id` | TEXT | yes | NULL | Id the provider gave the call |
-| `args_json` | TEXT | no | — | Redacted canonical args (L03), ≤ 64 KB; larger args go to `args_blob` |
-| `args_blob` | TEXT | yes | NULL | `blb_…` |
-| `args_digest` | TEXT | no | — | sha256 of canonical args (loop detection, rules audit) |
-| `classes` | TEXT | no | — | Effective classes for this call (JSON) |
-| `status` | TEXT | no | `pending` | §4.1 |
-| `decision` | TEXT | yes | NULL | `allow` \| `ask` \| `deny` (L09) |
-| `decision_reason` | TEXT | yes | NULL | L09 reason code |
-| `approval_id` | TEXT | yes | NULL | FK `approvals.id` |
-| `target` | TEXT | yes | NULL | Path, command, URL or query shown in the row (redacted, ≤ 512 chars) |
-| `view_kind` | TEXT | no | — | `ToolCall.kind` or `block` (§9.1) |
-| `requested_at` | INTEGER | no | — | |
-| `started_at` | INTEGER | yes | NULL | Set with `tool.started` |
-| `ended_at` | INTEGER | yes | NULL | |
-| `exit_code` | INTEGER | yes | NULL | Shell only |
-| `error_code` | TEXT | yes | NULL | `KodaError.code` |
-| `result_preview` | TEXT | yes | NULL | ≤ 2,000 chars, ANSI-stripped, redacted |
-| `result_blob` | TEXT | yes | NULL | Full output when truncated |
-| `result_bytes` | INTEGER | yes | NULL | |
-| `truncated` | INTEGER | no | 0 | |
-| `untrusted` | INTEGER | no | 0 | Result was wrapped as untrusted |
-| `added` | INTEGER | yes | NULL | Lines added (edit/write) |
-| `removed` | INTEGER | yes | NULL | Lines removed |
+| Column             | Type    | Null | Default   | Notes                                                                 |
+| ------------------ | ------- | ---- | --------- | --------------------------------------------------------------------- |
+| `step_id`          | TEXT    | no   | —         | PK, FK `steps.id` (L06). Also the idempotency key                     |
+| `run_id`           | TEXT    | no   | —         | FK `runs.id`. Index                                                   |
+| `session_id`       | TEXT    | no   | —         | FK `sessions.id`                                                      |
+| `agent_id`         | TEXT    | no   | —         | FK `agents.id`                                                        |
+| `host_id`          | TEXT    | yes  | NULL      | Execution target (L00 §4.8)                                           |
+| `tool_name`        | TEXT    | no   | —         | Not an FK: definitions can disappear (MCP server removed)             |
+| `provider_call_id` | TEXT    | yes  | NULL      | Id the provider gave the call                                         |
+| `args_json`        | TEXT    | no   | —         | Redacted canonical args (L03), ≤ 64 KB; larger args go to `args_blob` |
+| `args_blob`        | TEXT    | yes  | NULL      | `blb_…`                                                               |
+| `args_digest`      | TEXT    | no   | —         | sha256 of canonical args (loop detection, rules audit)                |
+| `classes`          | TEXT    | no   | —         | Effective classes for this call (JSON)                                |
+| `status`           | TEXT    | no   | `pending` | §4.1                                                                  |
+| `decision`         | TEXT    | yes  | NULL      | `allow` \| `ask` \| `deny` (L09)                                      |
+| `decision_reason`  | TEXT    | yes  | NULL      | L09 reason code                                                       |
+| `approval_id`      | TEXT    | yes  | NULL      | FK `approvals.id`                                                     |
+| `target`           | TEXT    | yes  | NULL      | Path, command, URL or query shown in the row (redacted, ≤ 512 chars)  |
+| `view_kind`        | TEXT    | no   | —         | `ToolCall.kind` or `block` (§9.1)                                     |
+| `requested_at`     | INTEGER | no   | —         |                                                                       |
+| `started_at`       | INTEGER | yes  | NULL      | Set with `tool.started`                                               |
+| `ended_at`         | INTEGER | yes  | NULL      |                                                                       |
+| `exit_code`        | INTEGER | yes  | NULL      | Shell only                                                            |
+| `error_code`       | TEXT    | yes  | NULL      | `KodaError.code`                                                      |
+| `result_preview`   | TEXT    | yes  | NULL      | ≤ 2,000 chars, ANSI-stripped, redacted                                |
+| `result_blob`      | TEXT    | yes  | NULL      | Full output when truncated                                            |
+| `result_bytes`     | INTEGER | yes  | NULL      |                                                                       |
+| `truncated`        | INTEGER | no   | 0         |                                                                       |
+| `untrusted`        | INTEGER | no   | 0         | Result was wrapped as untrusted                                       |
+| `added`            | INTEGER | yes  | NULL      | Lines added (edit/write)                                              |
+| `removed`          | INTEGER | yes  | NULL      | Lines removed                                                         |
 
 Indexes: `(session_id, requested_at)`, `(run_id)`, `(tool_name, requested_at)`, partial index on
 `status` where `status IN ('pending','awaiting_approval','running')`.
 
 ### 2.3 `shell_jobs` — background processes
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT | no | — | PK `job_…` |
-| `session_id` | TEXT | no | — | FK. Index `(session_id, status)` |
-| `step_id` | TEXT | no | — | FK `tool_calls.step_id` that started it |
-| `host_id` | TEXT | yes | NULL | |
-| `command` | TEXT | no | — | Redacted |
-| `cwd` | TEXT | no | — | Realpath |
-| `pid` | INTEGER | yes | NULL | Also recorded in the L06 pid table |
-| `pgid` | INTEGER | yes | NULL | Process group (POSIX) or Job Object handle id (Windows) |
-| `pty` | INTEGER | no | 0 | |
-| `status` | TEXT | no | `running` | §4.2 |
-| `exit_code` | INTEGER | yes | NULL | |
-| `started_at` | INTEGER | no | — | |
-| `ended_at` | INTEGER | yes | NULL | |
-| `expires_at` | INTEGER | no | — | started + lifetime (§5.6) |
-| `output_path` | TEXT | no | — | Ring file under `<dataDir>/jobs/<id>.log` |
-| `output_bytes` | INTEGER | no | 0 | Total written (ring keeps the last 4 MB) |
+| Column         | Type    | Null | Default   | Notes                                                   |
+| -------------- | ------- | ---- | --------- | ------------------------------------------------------- |
+| `id`           | TEXT    | no   | —         | PK `job_…`                                              |
+| `session_id`   | TEXT    | no   | —         | FK. Index `(session_id, status)`                        |
+| `step_id`      | TEXT    | no   | —         | FK `tool_calls.step_id` that started it                 |
+| `host_id`      | TEXT    | yes  | NULL      |                                                         |
+| `command`      | TEXT    | no   | —         | Redacted                                                |
+| `cwd`          | TEXT    | no   | —         | Realpath                                                |
+| `pid`          | INTEGER | yes  | NULL      | Also recorded in the L06 pid table                      |
+| `pgid`         | INTEGER | yes  | NULL      | Process group (POSIX) or Job Object handle id (Windows) |
+| `pty`          | INTEGER | no   | 0         |                                                         |
+| `status`       | TEXT    | no   | `running` | §4.2                                                    |
+| `exit_code`    | INTEGER | yes  | NULL      |                                                         |
+| `started_at`   | INTEGER | no   | —         |                                                         |
+| `ended_at`     | INTEGER | yes  | NULL      |                                                         |
+| `expires_at`   | INTEGER | no   | —         | started + lifetime (§5.6)                               |
+| `output_path`  | TEXT    | no   | —         | Ring file under `<dataDir>/jobs/<id>.log`               |
+| `output_bytes` | INTEGER | no   | 0         | Total written (ring keeps the last 4 MB)                |
 
 ### 2.4 `session_tools` — deferred tools loaded into a session
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `session_id` | TEXT | no | — | PK part, FK |
-| `tool_name` | TEXT | no | — | PK part |
-| `loaded_at` | INTEGER | no | — | |
-| `last_used_at` | INTEGER | no | — | LRU eviction (§5.8) |
+| Column         | Type    | Null | Default | Notes               |
+| -------------- | ------- | ---- | ------- | ------------------- |
+| `session_id`   | TEXT    | no   | —       | PK part, FK         |
+| `tool_name`    | TEXT    | no   | —       | PK part             |
+| `loaded_at`    | INTEGER | no   | —       |                     |
+| `last_used_at` | INTEGER | no   | —       | LRU eviction (§5.8) |
 
 Projections: `ToolCall` and `work` blocks (L06 message projection), `AgentActivity` rows of kind
 `tool`, `IntegrationActivity`, `ContextUsage` tool categories and `deferred`.
@@ -132,23 +132,23 @@ Projections: `ToolCall` and `work` blocks (L06 message projection), `AgentActivi
 
 ### 3.1 Queries
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `tools.list` | `{ agentId?, origin?, query?, cursor?, limit≤100 }` | Page of `ToolDefinitionView { name, titleKey, description, origin, originRef, classes, effectiveClasses, taints, deferred, enabled, tokenEstimate }` | remote-allowed | — |
-| `tools.get` | `{ name }` | `ToolDefinitionView` + `inputSchema` | remote-allowed | `tool.not_found` |
-| `tools.forSession` | `{ sessionId }` | `{ loaded: string[], deferred: DeferredContext[] }` | remote-allowed | `session.not_found` |
-| `toolCalls.get` | `{ stepId }` | `ToolCallDetail { stepId, toolName, args (redacted), classes, status, decision, decisionReason, approvalId, target, preview, truncated, resultBytes, timings, exitCode, errorCode }` | remote-allowed | `tool.call_not_found` |
-| `toolCalls.output` | `{ stepId, offset, limit≤262144 }` | `{ text, nextOffset, totalBytes }` | remote-allowed | `tool.call_not_found` |
-| `jobs.list` | `{ sessionId, cursor? }` | Page of `ShellJobView` | remote-allowed | — |
+| Name               | Input                                               | Output                                                                                                                                                                               | Principal      | Errors                |
+| ------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | --------------------- |
+| `tools.list`       | `{ agentId?, origin?, query?, cursor?, limit≤100 }` | Page of `ToolDefinitionView { name, titleKey, description, origin, originRef, classes, effectiveClasses, taints, deferred, enabled, tokenEstimate }`                                 | remote-allowed | —                     |
+| `tools.get`        | `{ name }`                                          | `ToolDefinitionView` + `inputSchema`                                                                                                                                                 | remote-allowed | `tool.not_found`      |
+| `tools.forSession` | `{ sessionId }`                                     | `{ loaded: string[], deferred: DeferredContext[] }`                                                                                                                                  | remote-allowed | `session.not_found`   |
+| `toolCalls.get`    | `{ stepId }`                                        | `ToolCallDetail { stepId, toolName, args (redacted), classes, status, decision, decisionReason, approvalId, target, preview, truncated, resultBytes, timings, exitCode, errorCode }` | remote-allowed | `tool.call_not_found` |
+| `toolCalls.output` | `{ stepId, offset, limit≤262144 }`                  | `{ text, nextOffset, totalBytes }`                                                                                                                                                   | remote-allowed | `tool.call_not_found` |
+| `jobs.list`        | `{ sessionId, cursor? }`                            | Page of `ShellJobView`                                                                                                                                                               | remote-allowed | —                     |
 
 ### 3.2 Commands
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `tools.setOverride` | `{ name, enabled?, classes?, deferred? }` | `ToolDefinitionView` | local-only | `tool.not_found`, `tool.override_narrows_native` |
-| `jobs.kill` | `{ jobId }` | `{ ok }` | remote-allowed | `tool.job_not_found` |
-| `toolInputs.submitForm` | `{ sessionId, blockId, values }` | `{ ok }` | remote-allowed | `tool.input_not_pending`, `tool.input_invalid`, `tool.input_already_answered` |
-| `toolInputs.choose` | `{ sessionId, blockId, optionId }` | `{ ok }` | remote-allowed | `tool.input_not_pending`, `tool.input_already_answered` |
+| Name                    | Input                                     | Output               | Principal      | Errors                                                                        |
+| ----------------------- | ----------------------------------------- | -------------------- | -------------- | ----------------------------------------------------------------------------- |
+| `tools.setOverride`     | `{ name, enabled?, classes?, deferred? }` | `ToolDefinitionView` | local-only     | `tool.not_found`, `tool.override_narrows_native`                              |
+| `jobs.kill`             | `{ jobId }`                               | `{ ok }`             | remote-allowed | `tool.job_not_found`                                                          |
+| `toolInputs.submitForm` | `{ sessionId, blockId, values }`          | `{ ok }`             | remote-allowed | `tool.input_not_pending`, `tool.input_invalid`, `tool.input_already_answered` |
+| `toolInputs.choose`     | `{ sessionId, blockId, optionId }`        | `{ ok }`             | remote-allowed | `tool.input_not_pending`, `tool.input_already_answered`                       |
 
 `tools.setOverride` may add classes to any tool and may remove classes only from `mcp`/`integration`
 tools whose classes came from heuristics (§5.2), never from native or catalogue-declared tools.
@@ -157,8 +157,8 @@ tools whose classes came from heuristics (§5.2), never from native or catalogue
 
 ### 3.3 Streams
 
-| Name | Input | Output | Principal |
-| --- | --- | --- | --- |
+| Name          | Input                          | Output                                                 | Principal      |
+| ------------- | ------------------------------ | ------------------------------------------------------ | -------------- |
 | `jobs.output` | `{ jobId, after: byteOffset }` | chunks `{ offset, text }`, then `{ exited, exitCode }` | remote-allowed |
 
 Live output of a foreground shell call travels on `sessions.events` (L06) as ephemeral
@@ -178,39 +178,39 @@ Consumed: `run.cancelled`, `run.interrupted` (abort in-flight calls), `guardrail
 
 ### 4.1 Tool call (`tool_calls.status`)
 
-| State | Event | Next | Triggered by |
-| --- | --- | --- | --- |
-| `pending` | input invalid / unknown tool | `failed` | engine |
-| `pending` | decision `allow` | `running` | guardrails |
-| `pending` | decision `ask` | `awaiting_approval` | guardrails |
-| `pending` | decision `deny` | `denied` | guardrails |
-| `awaiting_approval` | approval allowed | `running` | user (local or device) |
-| `awaiting_approval` | approval denied / expired / superseded | `denied` | user or system |
-| `awaiting_approval` | run stopped or kill switch | `cancelled` | user, system |
-| `running` | result | `done` | executor |
-| `running` | error or timeout | `failed` | executor |
-| `running` | run stopped, steer that aborts, kill switch | `cancelled` | user, system |
-| `running` | Core crash detected at boot | `unknown` (classes `send spend delete publish execute`) or `failed` (others) | system (L06) |
-| `unknown` | user confirms "it ran" / "it did not run" | `done` / `failed` | user |
+| State               | Event                                       | Next                                                                         | Triggered by           |
+| ------------------- | ------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------- |
+| `pending`           | input invalid / unknown tool                | `failed`                                                                     | engine                 |
+| `pending`           | decision `allow`                            | `running`                                                                    | guardrails             |
+| `pending`           | decision `ask`                              | `awaiting_approval`                                                          | guardrails             |
+| `pending`           | decision `deny`                             | `denied`                                                                     | guardrails             |
+| `awaiting_approval` | approval allowed                            | `running`                                                                    | user (local or device) |
+| `awaiting_approval` | approval denied / expired / superseded      | `denied`                                                                     | user or system         |
+| `awaiting_approval` | run stopped or kill switch                  | `cancelled`                                                                  | user, system           |
+| `running`           | result                                      | `done`                                                                       | executor               |
+| `running`           | error or timeout                            | `failed`                                                                     | executor               |
+| `running`           | run stopped, steer that aborts, kill switch | `cancelled`                                                                  | user, system           |
+| `running`           | Core crash detected at boot                 | `unknown` (classes `send spend delete publish execute`) or `failed` (others) | system (L06)           |
+| `unknown`           | user confirms "it ran" / "it did not run"   | `done` / `failed`                                                            | user                   |
 
 Terminal: `done`, `failed`, `denied`, `cancelled`. `unknown` is never retried automatically (L06).
 `tool.started` is written in the same transaction that sets `running`, before any side effect.
 
 ### 4.2 Shell job (`shell_jobs.status`)
 
-| State | Event | Next | Triggered by |
-| --- | --- | --- | --- |
-| `running` | process exits | `exited` | executor |
+| State     | Event                                                                        | Next     | Triggered by        |
+| --------- | ---------------------------------------------------------------------------- | -------- | ------------------- |
+| `running` | process exits                                                                | `exited` | executor            |
 | `running` | `job_kill` / `jobs.kill` / lifetime reached / session archived / kill switch | `killed` | agent, user, system |
-| `running` | Core restarts and the pid is gone or reaped | `lost` | system |
+| `running` | Core restarts and the pid is gone or reaped                                  | `lost`   | system              |
 
 ### 4.3 Agent input (`ask_user`, `request_decision`)
 
-| State | Event | Next | Triggered by |
-| --- | --- | --- | --- |
-| `pending` | answered | `answered` | user (local or device) |
-| `pending` | expiry (§5.9) | `expired` | system |
-| `pending` | run stopped / new user message supersedes (L06 steer) | `cancelled` | user |
+| State     | Event                                                 | Next        | Triggered by           |
+| --------- | ----------------------------------------------------- | ----------- | ---------------------- |
+| `pending` | answered                                              | `answered`  | user (local or device) |
+| `pending` | expiry (§5.9)                                         | `expired`   | system                 |
+| `pending` | run stopped / new user message supersedes (L06 steer) | `cancelled` | user                   |
 
 The first answer wins: the update is `WHERE state = 'pending'`; a later answer gets
 `tool.input_already_answered`.
@@ -223,17 +223,26 @@ A tool is declared in code as:
 
 ```ts
 interface ToolSpec<I, O> {
-  name: string; group: GroupKey; origin: 'native' | 'mcp' | 'integration' | 'runtime';
-  description: string;                       // model-facing English
-  input: ZodType<I>; output?: ZodType<O>;
+  name: string;
+  group: GroupKey;
+  origin: 'native' | 'mcp' | 'integration' | 'runtime';
+  description: string; // model-facing English
+  input: ZodType<I>;
+  output?: ZodType<O>;
   classes: RiskClass[] | ((input: I, ctx: ToolCtx) => Promise<RiskClass[]>);
   taints: boolean | ((input: I) => boolean);
   persistence?: 'memory' | 'skill' | 'routine' | 'instructions';
   timeout: { defaultMs: number; maxMs: number };
-  maxResultTokens: number; concurrency: 'parallel' | 'serial'; deferred: boolean;
-  view: { kind: ToolCallKind | 'block'; labelKey: string; activityKey: string;
-          target?: (input: I) => string };
-  available: (ctx: AvailabilityCtx) => boolean;  // model capability, runtime, session kind, feature flag
+  maxResultTokens: number;
+  concurrency: 'parallel' | 'serial';
+  deferred: boolean;
+  view: {
+    kind: ToolCallKind | 'block';
+    labelKey: string;
+    activityKey: string;
+    target?: (input: I) => string;
+  };
+  available: (ctx: AvailabilityCtx) => boolean; // model capability, runtime, session kind, feature flag
   execute: (input: I, ctx: ToolCtx) => Promise<ToolResult<O>>;
 }
 ```
@@ -284,15 +293,15 @@ Model-facing results and error texts are fixed English templates; they are never
 
 ### 5.4 Result truncation
 
-| Rule | Value |
-| --- | --- |
-| Default `max_result_tokens` | 8,000 (range 1,000–32,000, per tool) |
-| Token estimate | provider tokenizer when available (L04), else `ceil(chars / 3.5)` |
-| Over the limit | full text → blob (`blb_…`, L14); the model gets the head 70 % and tail 30 % of the budget joined by `[… <n> bytes omitted. Full output: <blb_id>. Use read_tool_output to page through it. …]` |
-| `read_file` | returns whole lines up to the limit plus `next_offset` instead of head/tail |
-| Max stored result | 64 MB per call; beyond, the tail is dropped and `lost_bytes` is recorded |
-| Preview for the UI | first 2,000 chars, ANSI escapes stripped |
-| Images in results | up to 5 per result, downscaled per L14; models without vision get `[image omitted: the model cannot see images]` |
+| Rule                        | Value                                                                                                                                                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Default `max_result_tokens` | 8,000 (range 1,000–32,000, per tool)                                                                                                                                                           |
+| Token estimate              | provider tokenizer when available (L04), else `ceil(chars / 3.5)`                                                                                                                              |
+| Over the limit              | full text → blob (`blb_…`, L14); the model gets the head 70 % and tail 30 % of the budget joined by `[… <n> bytes omitted. Full output: <blb_id>. Use read_tool_output to page through it. …]` |
+| `read_file`                 | returns whole lines up to the limit plus `next_offset` instead of head/tail                                                                                                                    |
+| Max stored result           | 64 MB per call; beyond, the tail is dropped and `lost_bytes` is recorded                                                                                                                       |
+| Preview for the UI          | first 2,000 chars, ANSI escapes stripped                                                                                                                                                       |
+| Images in results           | up to 5 per result, downscaled per L14; models without vision get `[image omitted: the model cannot see images]`                                                                               |
 
 ### 5.5 Untrusted output
 
@@ -314,17 +323,17 @@ wrapped; files outside every scope root are.
 
 ### 5.6 Timeouts and process limits
 
-| Tool group | Default | Max a call may request |
-| --- | --- | --- |
-| files | 30 s | 120 s |
-| shell (foreground) | 120 s | 600 s |
-| shell (background job lifetime) | 8 h | 24 h |
-| web_fetch / link resolution | 30 s | 60 s |
-| web_search | 20 s | 30 s |
-| git (local) | 60 s | 300 s |
-| forge / integration / MCP | 60 s | 300 s |
-| browser action | 30 s | 120 s |
-| ask_user / request_decision / request_secret | no tool timeout; expiry per §5.9 | — |
+| Tool group                                   | Default                          | Max a call may request |
+| -------------------------------------------- | -------------------------------- | ---------------------- |
+| files                                        | 30 s                             | 120 s                  |
+| shell (foreground)                           | 120 s                            | 600 s                  |
+| shell (background job lifetime)              | 8 h                              | 24 h                   |
+| web_fetch / link resolution                  | 30 s                             | 60 s                   |
+| web_search                                   | 20 s                             | 30 s                   |
+| git (local)                                  | 60 s                             | 300 s                  |
+| forge / integration / MCP                    | 60 s                             | 300 s                  |
+| browser action                               | 30 s                             | 120 s                  |
+| ask_user / request_decision / request_secret | no tool timeout; expiry per §5.9 | —                      |
 
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), 5 s grace, SIGKILL;
 result `tool.timeout` with the output so far. Background jobs: max 8 running per session and 32 per
@@ -338,24 +347,24 @@ File, shell and git tools never touch `fs` or `child_process` directly. They cal
 ```ts
 interface Workspace {
   readonly target: 'local' | `host:${string}`;
-  realpath(p: string): Promise<string>;                       // deepest existing ancestor + rest
+  realpath(p: string): Promise<string>; // deepest existing ancestor + rest
   stat(p: string): Promise<Stat | null>;
   readFile(p: string, range?: { offset: number; length: number }): Promise<Uint8Array>;
   listDir(p: string, opts: { depth: number; hidden: boolean; limit: number }): Promise<Entry[]>;
-  search(opts: SearchOpts): AsyncIterable<Match>;             // ripgrep
+  search(opts: SearchOpts): AsyncIterable<Match>; // ripgrep
   writeFileAtomic(p: string, data: Uint8Array, opts: { expectMtimeMs?: number }): Promise<Stat>;
   moveToTrash(p: string, runId: string): Promise<{ trashPath: string }>;
   move(from: string, to: string): Promise<void>;
-  spawn(argv: string[], opts: SpawnOpts): Promise<ProcessHandle>;  // pipes or PTY, own process group
+  spawn(argv: string[], opts: SpawnOpts): Promise<ProcessHandle>; // pipes or PTY, own process group
   exec(file: string, args: string[], opts: ExecOpts): Promise<ExecResult>; // no shell (git)
 }
 ```
 
-| Implementation | Used when | Notes |
-| --- | --- | --- |
-| `LocalWorkspace` | `hostId` null | `node:fs`, bundled ripgrep (`@vscode/ripgrep`), `node-pty`, process groups / Job Objects |
-| `SshWorkspace` | host in agentless mode (L24b) | SFTP for files, exec channels for processes, host's `rg` or a `grep -rn` fallback |
-| remote Core | host in remote-Core mode (L24b) | the tool executes inside the remote Core's `LocalWorkspace`; this Core only relays |
+| Implementation   | Used when                       | Notes                                                                                    |
+| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `LocalWorkspace` | `hostId` null                   | `node:fs`, bundled ripgrep (`@vscode/ripgrep`), `node-pty`, process groups / Job Objects |
+| `SshWorkspace`   | host in agentless mode (L24b)   | SFTP for files, exec channels for processes, host's `rg` or a `grep -rn` fallback        |
+| remote Core      | host in remote-Core mode (L24b) | the tool executes inside the remote Core's `LocalWorkspace`; this Core only relays       |
 
 Every path the port receives was already checked by L09 §5.9 (scope, denylist, realpath, TOCTOU);
 `writeFileAtomic` writes a temp file in the same directory and renames it, re-verifying the parent
@@ -380,40 +389,40 @@ kept 7 days (range 1–30) for undo.
 
 ### 5.9 Agent inputs
 
-| Rule | Value |
-| --- | --- |
-| Pending agent inputs per run | max 4; a fifth call returns `tool.too_many_pending_inputs` |
-| Expiry, attended run | none |
-| Expiry, unattended run (L09 §5.14) | 24 h (range 10 min–7 d), then the tool returns `{ answered: false, reason: 'expired' }` and the run continues |
-| Superseded | a new user message in the conversation cancels pending inputs of that run; the tool returns `reason: 'superseded'` |
+| Rule                               | Value                                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Pending agent inputs per run       | max 4; a fifth call returns `tool.too_many_pending_inputs`                                                         |
+| Expiry, attended run               | none                                                                                                               |
+| Expiry, unattended run (L09 §5.14) | 24 h (range 10 min–7 d), then the tool returns `{ answered: false, reason: 'expired' }` and the run continues      |
+| Superseded                         | a new user message in the conversation cancels pending inputs of that run; the tool returns `reason: 'superseded'` |
 
 ### 5.10 Native tool catalogue
 
-Classes in *italics* are added at call time. "Taint" = result wrapped as untrusted. Owning
+Classes in _italics_ are added at call time. "Taint" = result wrapped as untrusted. Owning
 documents define semantics; this table fixes the signatures. All paths are resolved against the
 session's working root (worktree for coding sessions, else the agent's `outputDir`).
 
 **Files** (group `files`; via `Workspace`)
 
-| Tool | Input | Output | Classes | Notes |
-| --- | --- | --- | --- | --- |
-| `read_file` | `{ path, offset_line?=1, limit_lines?=2000 }` | `{ path, content, total_lines, next_offset?, mime, sha256 }` | read | Binary: images become image parts; PDF/Office are extracted per L14; other binary → `tool.binary_file` |
-| `list_dir` | `{ path, depth?=1 (1–5), include_hidden?=false, glob? }` | `{ entries[{ name, kind, size, mtime }], truncated }` | read | Max 1,000 entries; `.gitignore` respected |
-| `search_files` | `{ pattern, mode?='content'\|'names', path?, glob?, case_sensitive?=false, context_lines?=0 (0–5), max_results?=200 (1–1000) }` | `{ matches[{ path, line?, text? }], truncated }` | read | Regex via ripgrep; `names` mode matches globs on paths |
-| `write_file` | `{ path, content, create_dirs?=false }` | `{ path, bytes, created }` | write | Overwriting a file requires a `read_file` of it in this session after its current mtime, else `tool.stale_file`. Max 10 MB |
-| `edit_file` | `{ path, edits[{ old_string, new_string, replace_all?=false }] (1–50) }` | `{ path, added, removed, diff }` | write | Each `old_string` must match exactly once unless `replace_all`, else `tool.edit_not_unique` / `tool.edit_no_match`; edits apply atomically |
-| `move_path` | `{ from, to, overwrite?=false }` | `{ from, to }` | write | Both ends checked against write scope |
-| `delete_path` | `{ path, recursive?=false }` | `{ path, trashed, count }` | write, delete | Moves to trash (§5.7) |
-| `read_tool_output` | `{ ref (blb_ or step id), offset?=0, limit_bytes?=32000 }` | `{ text, next_offset? }` | read | Pages a truncated result |
+| Tool               | Input                                                                                                                           | Output                                                       | Classes       | Notes                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `read_file`        | `{ path, offset_line?=1, limit_lines?=2000 }`                                                                                   | `{ path, content, total_lines, next_offset?, mime, sha256 }` | read          | Binary: images become image parts; PDF/Office are extracted per L14; other binary → `tool.binary_file`                                     |
+| `list_dir`         | `{ path, depth?=1 (1–5), include_hidden?=false, glob? }`                                                                        | `{ entries[{ name, kind, size, mtime }], truncated }`        | read          | Max 1,000 entries; `.gitignore` respected                                                                                                  |
+| `search_files`     | `{ pattern, mode?='content'\|'names', path?, glob?, case_sensitive?=false, context_lines?=0 (0–5), max_results?=200 (1–1000) }` | `{ matches[{ path, line?, text? }], truncated }`             | read          | Regex via ripgrep; `names` mode matches globs on paths                                                                                     |
+| `write_file`       | `{ path, content, create_dirs?=false }`                                                                                         | `{ path, bytes, created }`                                   | write         | Overwriting a file requires a `read_file` of it in this session after its current mtime, else `tool.stale_file`. Max 10 MB                 |
+| `edit_file`        | `{ path, edits[{ old_string, new_string, replace_all?=false }] (1–50) }`                                                        | `{ path, added, removed, diff }`                             | write         | Each `old_string` must match exactly once unless `replace_all`, else `tool.edit_not_unique` / `tool.edit_no_match`; edits apply atomically |
+| `move_path`        | `{ from, to, overwrite?=false }`                                                                                                | `{ from, to }`                                               | write         | Both ends checked against write scope                                                                                                      |
+| `delete_path`      | `{ path, recursive?=false }`                                                                                                    | `{ path, trashed, count }`                                   | write, delete | Moves to trash (§5.7)                                                                                                                      |
+| `read_tool_output` | `{ ref (blb_ or step id), offset?=0, limit_bytes?=32000 }`                                                                      | `{ text, next_offset? }`                                     | read          | Pages a truncated result                                                                                                                   |
 
 **Shell** (group `shell`)
 
-| Tool | Input | Output | Classes | Notes |
-| --- | --- | --- | --- | --- |
-| `shell` | `{ command, cwd?, timeout_ms?, background?=false, tty?=false, stdin?, env? }` | `{ exit_code, output, duration_ms, timed_out, job_id? }` | *execute* or *read* (L09 §5.7.3), *network*, *write* for redirects | `env` takes non-secret pairs; `secret://` refs only via user-bound env (L03) |
-| `job_output` | `{ job_id, since_offset? }` | `{ text, next_offset, running, exit_code? }` | read | |
-| `job_kill` | `{ job_id }` | `{ killed }` | execute | |
-| `job_list` | `{}` | `{ jobs[{ job_id, command, running, started_at }] }` | read | |
+| Tool         | Input                                                                         | Output                                                   | Classes                                                            | Notes                                                                        |
+| ------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `shell`      | `{ command, cwd?, timeout_ms?, background?=false, tty?=false, stdin?, env? }` | `{ exit_code, output, duration_ms, timed_out, job_id? }` | _execute_ or _read_ (L09 §5.7.3), _network_, _write_ for redirects | `env` takes non-secret pairs; `secret://` refs only via user-bound env (L03) |
+| `job_output` | `{ job_id, since_offset? }`                                                   | `{ text, next_offset, running, exit_code? }`             | read                                                               |                                                                              |
+| `job_kill`   | `{ job_id }`                                                                  | `{ killed }`                                             | execute                                                            |                                                                              |
+| `job_list`   | `{}`                                                                          | `{ jobs[{ job_id, command, running, started_at }] }`     | read                                                               |                                                                              |
 
 Shell behaviour: POSIX runs `/bin/bash -c` (or `/bin/sh -c` when bash is absent), Windows runs
 `pwsh -NoProfile -NonInteractive -Command` (or `powershell.exe`). Default is pipes with merged
@@ -427,22 +436,22 @@ escapes are stripped from what the model sees.
 
 **Web** (group `web`)
 
-| Tool | Input | Output | Classes | Notes |
-| --- | --- | --- | --- | --- |
-| `web_fetch` | `{ url, format?='markdown'\|'text', max_bytes?=10485760 }` | `{ url (final), status, content_type, title?, content }` | read, network; taint | http/https only; SSRF guard per hop (L03); 5 redirects; HTML → Markdown (defuddle + turndown); PDF → text (unpdf); other binary → `tool.unsupported_content`; no cookies; 15-min per-session cache |
-| `web_search` | `{ query, max_results?=8 (1–20), site?, recency_days? }` | `{ results[{ title, url, site, snippet, published_at? }] }` | read, network; taint | Backend order: the model's provider-native search when its profile has it (L04; per-request fee to L21), else a connected search integration (L16), else not exposed |
+| Tool         | Input                                                      | Output                                                      | Classes              | Notes                                                                                                                                                                                              |
+| ------------ | ---------------------------------------------------------- | ----------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web_fetch`  | `{ url, format?='markdown'\|'text', max_bytes?=10485760 }` | `{ url (final), status, content_type, title?, content }`    | read, network; taint | http/https only; SSRF guard per hop (L03); 5 redirects; HTML → Markdown (defuddle + turndown); PDF → text (unpdf); other binary → `tool.unsupported_content`; no cookies; 15-min per-session cache |
+| `web_search` | `{ query, max_results?=8 (1–20), site?, recency_days? }`   | `{ results[{ title, url, site, snippet, published_at? }] }` | read, network; taint | Backend order: the model's provider-native search when its profile has it (L04; per-request fee to L21), else a connected search integration (L16), else not exposed                               |
 
 Every URL returned by `web_search` and every URL the user wrote in the conversation is recorded as
-a *seen host* for the run (used by L09 §5.15).
+a _seen host_ for the run (used by L09 §5.15).
 
 **UI** (group `ui`; inert: no class)
 
-| Tool | Input | Output | Block |
-| --- | --- | --- | --- |
-| `ask_user` | `{ title, description?, fields: FormField[] (1–12), submit_label? }` | `{ answered: true, values } \| { answered: false, reason }` | `form` (id `frm_…`) |
-| `request_decision` | `{ title, description?, details?[{ label, value }] (≤8), options[{ id, label, description?, tone?, recommended? }] (2–6) }` | `{ answered: true, option_id } \| { answered: false, reason }` | `decision` (id `dec_…`) |
-| `update_plan` | `{ title, steps[{ label, status }] (1–20) }` | `{ ok }` | `plan`; one plan block per run, replaced in place on every call |
-| `render_block` | `{ block: RenderableBlock }` (§5.11) | `{ ok, block_index }` | the given block |
+| Tool               | Input                                                                                                                       | Output                                                         | Block                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
+| `ask_user`         | `{ title, description?, fields: FormField[] (1–12), submit_label? }`                                                        | `{ answered: true, values } \| { answered: false, reason }`    | `form` (id `frm_…`)                                             |
+| `request_decision` | `{ title, description?, details?[{ label, value }] (≤8), options[{ id, label, description?, tone?, recommended? }] (2–6) }` | `{ answered: true, option_id } \| { answered: false, reason }` | `decision` (id `dec_…`)                                         |
+| `update_plan`      | `{ title, steps[{ label, status }] (1–20) }`                                                                                | `{ ok }`                                                       | `plan`; one plan block per run, replaced in place on every call |
+| `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | the given block                                                 |
 
 `ask_user` refuses fields whose id or label suggests a credential (`password`, `token`, `secret`,
 `api key`, case-insensitive) with `tool.use_request_secret`. `request_decision` is the agent asking a
@@ -450,71 +459,71 @@ question; it is not an approval and never grants a permission.
 
 **Memory, knowledge, skills** (semantics in L11, L13, L12)
 
-| Tool | Input | Output | Classes |
-| --- | --- | --- | --- |
-| `remember` | `{ title, content, kind, scope?='agent'\|'workspace', pinned?=false }` | `{ memory_id }` → `memory` block | write; persistence `memory` |
-| `memory_search` | `{ query, kind?, scope?, limit?=8 (1–20) }` | `{ items[{ memory_id, title, content, kind, scope }] }` | read |
-| `forget_memory` | `{ memory_id }` | `{ ok }` | write; persistence `memory` |
-| `knowledge_search` | `{ query, item_ids?, limit?=8 (1–20) }` | `{ snippets[{ item_id, title, location, text, score }] }` | read; taint when the item is a link or connected source |
-| `load_skill` | `{ name }` | `{ instructions, files[{ name, size }] }` | read |
-| `read_skill_file` | `{ name, file }` | `{ content }` | read |
-| `create_skill` | `{ name, title, description, instructions, files?[{ name, content }], tools? }` | `{ skill_id }` | write; persistence `skill` |
-| `revise_skill` | `{ name, title?, description?, instructions?, files_upsert?, files_delete? }` | `{ skill_id, version }` | write; persistence `skill` |
+| Tool               | Input                                                                           | Output                                                    | Classes                                                 |
+| ------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------- |
+| `remember`         | `{ title, content, kind, scope?='agent'\|'workspace', pinned?=false }`          | `{ memory_id }` → `memory` block                          | write; persistence `memory`                             |
+| `memory_search`    | `{ query, kind?, scope?, limit?=8 (1–20) }`                                     | `{ items[{ memory_id, title, content, kind, scope }] }`   | read                                                    |
+| `forget_memory`    | `{ memory_id }`                                                                 | `{ ok }`                                                  | write; persistence `memory`                             |
+| `knowledge_search` | `{ query, item_ids?, limit?=8 (1–20) }`                                         | `{ snippets[{ item_id, title, location, text, score }] }` | read; taint when the item is a link or connected source |
+| `load_skill`       | `{ name }`                                                                      | `{ instructions, files[{ name, size }] }`                 | read                                                    |
+| `read_skill_file`  | `{ name, file }`                                                                | `{ content }`                                             | read                                                    |
+| `create_skill`     | `{ name, title, description, instructions, files?[{ name, content }], tools? }` | `{ skill_id }`                                            | write; persistence `skill`                              |
+| `revise_skill`     | `{ name, title?, description?, instructions?, files_upsert?, files_delete? }`   | `{ skill_id, version }`                                   | write; persistence `skill`                              |
 
 **Artifacts, tasks, delegation, secrets, routines**
 
-| Tool | Input | Output | Classes | Owner |
-| --- | --- | --- | --- | --- |
-| `create_artifact` | `{ title, type: ArtifactType, path (relative to outputDir), content? \| from_path?, summary }` | `{ artifact_id, version }` → `artifact` block | write | L14 |
-| `task_create` | `{ title, description?, priority?, assignee_agent_id?, labels?, due_at?, parent_task_id? }` | `{ task_id, key }` → `task` block | write | L17 |
-| `task_update` | `{ task_id, title?, description?, state_id?, priority?, assignee_agent_id?, labels?, due_at?, subtasks? }` | `{ task_id }` | write | L17 |
-| `task_comment` | `{ task_id, text }` | `{ event_id }` | write | L17 |
-| `task_list` / `task_get` | `{ filter?, cursor? }` / `{ task_id }` | tasks | read | L17 |
-| `delegate` | `{ agent_id?, instruction, wait?=true, model? }` | `{ session_id, result? }` → `worker` blocks | inert (budgets and L19 limits apply) | L19 |
-| `channel_assign` / `channel_transfer` / `channel_reply` / `channel_result` / `channel_cancel` | per L19 | per L19 | inert | L19 |
-| `request_secret` | `{ name, purpose, host? }` | `{ secret_ref: 'secret://sec_…' }` → `form` block with one `secret` field | inert; answer is local-only | L03 |
-| `routine_list` | `{}` | routines | read | L18 |
-| `routine_create` / `routine_update` | `{ name, instruction, trigger }` / `{ routine_id, … }` | `{ routine_id }` | write; persistence `routine` | L18 |
-| `routine_delete` | `{ routine_id }` | `{ ok }` | write; persistence `routine` | L18 |
-| `routine_run_now` | `{ routine_id }` | `{ run_id }` | write | L18 |
+| Tool                                                                                          | Input                                                                                                      | Output                                                                    | Classes                              | Owner |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------ | ----- |
+| `create_artifact`                                                                             | `{ title, type: ArtifactType, path (relative to outputDir), content? \| from_path?, summary }`             | `{ artifact_id, version }` → `artifact` block                             | write                                | L14   |
+| `task_create`                                                                                 | `{ title, description?, priority?, assignee_agent_id?, labels?, due_at?, parent_task_id? }`                | `{ task_id, key }` → `task` block                                         | write                                | L17   |
+| `task_update`                                                                                 | `{ task_id, title?, description?, state_id?, priority?, assignee_agent_id?, labels?, due_at?, subtasks? }` | `{ task_id }`                                                             | write                                | L17   |
+| `task_comment`                                                                                | `{ task_id, text }`                                                                                        | `{ event_id }`                                                            | write                                | L17   |
+| `task_list` / `task_get`                                                                      | `{ filter?, cursor? }` / `{ task_id }`                                                                     | tasks                                                                     | read                                 | L17   |
+| `delegate`                                                                                    | `{ agent_id?, instruction, wait?=true, model? }`                                                           | `{ session_id, result? }` → `worker` blocks                               | inert (budgets and L19 limits apply) | L19   |
+| `channel_assign` / `channel_transfer` / `channel_reply` / `channel_result` / `channel_cancel` | per L19                                                                                                    | per L19                                                                   | inert                                | L19   |
+| `request_secret`                                                                              | `{ name, purpose, host? }`                                                                                 | `{ secret_ref: 'secret://sec_…' }` → `form` block with one `secret` field | inert; answer is local-only          | L03   |
+| `routine_list`                                                                                | `{}`                                                                                                       | routines                                                                  | read                                 | L18   |
+| `routine_create` / `routine_update`                                                           | `{ name, instruction, trigger }` / `{ routine_id, … }`                                                     | `{ routine_id }`                                                          | write; persistence `routine`         | L18   |
+| `routine_delete`                                                                              | `{ routine_id }`                                                                                           | `{ ok }`                                                                  | write; persistence `routine`         | L18   |
+| `routine_run_now`                                                                             | `{ routine_id }`                                                                                           | `{ run_id }`                                                              | write                                | L18   |
 
 **Git and forge** (L20; git runs with `Workspace.exec`, never through a shell)
 
-| Tool | Classes |
-| --- | --- |
-| `git_status {}`, `git_diff { path?, staged? }`, `git_log { limit?=20 (1–200), path? }`, `git_show { rev }` | read |
-| `git_branch { name, from? }`, `git_switch { name }`, `git_commit { message, paths?, all? }`, `git_stash { action }` | write |
-| `git_fetch { remote? }`, `git_pull { remote?, branch? }` | write, network |
-| `git_push { remote?, branch?, force?=false, set_upstream? }` | write, network; *delete* when `force`; *publish* when the target is the default or a protected branch |
-| `pr_list { state? }`, `pr_get { number }`, `pr_diff { number }` | read, network; taint |
-| `pr_create { title, body, base, head, draft?=true }` | network, send → `pull-request` block |
-| `pr_comment { number, body, path?, line? }`, `pr_review { number, event, body }`, `pr_reply { thread_id, body }` | network, send |
-| `pr_merge { number, method?='squash' }` | network, publish |
-| `ci_list { ref? }`, `ci_logs { pipeline_id, job_id? }` | read, network; taint → `ci` block |
-| `ci_rerun { pipeline_id, failed_only?=true }`, `ci_cancel { pipeline_id }` | network, write |
-| `ci_dispatch { workflow, ref, inputs? }` | network, execute |
-| `issue_list { state?, labels? }`, `issue_get { number }` | read, network; taint → `issue` block |
-| `issue_create { title, body, labels? }`, `issue_comment { number, body }` | network, send |
-| `issue_close { number }` | network, write |
+| Tool                                                                                                                | Classes                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `git_status {}`, `git_diff { path?, staged? }`, `git_log { limit?=20 (1–200), path? }`, `git_show { rev }`          | read                                                                                                  |
+| `git_branch { name, from? }`, `git_switch { name }`, `git_commit { message, paths?, all? }`, `git_stash { action }` | write                                                                                                 |
+| `git_fetch { remote? }`, `git_pull { remote?, branch? }`                                                            | write, network                                                                                        |
+| `git_push { remote?, branch?, force?=false, set_upstream? }`                                                        | write, network; _delete_ when `force`; _publish_ when the target is the default or a protected branch |
+| `pr_list { state? }`, `pr_get { number }`, `pr_diff { number }`                                                     | read, network; taint                                                                                  |
+| `pr_create { title, body, base, head, draft?=true }`                                                                | network, send → `pull-request` block                                                                  |
+| `pr_comment { number, body, path?, line? }`, `pr_review { number, event, body }`, `pr_reply { thread_id, body }`    | network, send                                                                                         |
+| `pr_merge { number, method?='squash' }`                                                                             | network, publish                                                                                      |
+| `ci_list { ref? }`, `ci_logs { pipeline_id, job_id? }`                                                              | read, network; taint → `ci` block                                                                     |
+| `ci_rerun { pipeline_id, failed_only?=true }`, `ci_cancel { pipeline_id }`                                          | network, write                                                                                        |
+| `ci_dispatch { workflow, ref, inputs? }`                                                                            | network, execute                                                                                      |
+| `issue_list { state?, labels? }`, `issue_get { number }`                                                            | read, network; taint → `issue` block                                                                  |
+| `issue_create { title, body, labels? }`, `issue_comment { number, body }`                                           | network, send                                                                                         |
+| `issue_close { number }`                                                                                            | network, write                                                                                        |
 
 **Browser and computer** (semantics, profiles and take-over in L23)
 
-| Tool | Classes |
-| --- | --- |
-| `browser_open { url, profile? }`, `browser_snapshot {}`, `browser_screenshot {}` | read, network; taint |
-| `browser_click { ref }`, `browser_type { ref, text, submit?=false }`, `browser_select { ref, values }`, `browser_scroll { direction, amount? }`, `browser_back {}` | computer; *send* / *spend* / *publish* when L23 classifies the target form |
-| `browser_fill_secret { ref, secret_ref }` | computer (value never enters the transcript) |
-| `browser_take_over { reason }` | inert; waits for "I'm done" (L23) |
-| `computer { action, coordinate?, text?, keys?, scroll? }` (screenshot, click, double_click, type, key, scroll, move, drag, zoom, wait) | computer; screenshot alone is read |
+| Tool                                                                                                                                                               | Classes                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `browser_open { url, profile? }`, `browser_snapshot {}`, `browser_screenshot {}`                                                                                   | read, network; taint                                                       |
+| `browser_click { ref }`, `browser_type { ref, text, submit?=false }`, `browser_select { ref, values }`, `browser_scroll { direction, amount? }`, `browser_back {}` | computer; _send_ / _spend_ / _publish_ when L23 classifies the target form |
+| `browser_fill_secret { ref, secret_ref }`                                                                                                                          | computer (value never enters the transcript)                               |
+| `browser_take_over { reason }`                                                                                                                                     | inert; waits for "I'm done" (L23)                                          |
+| `computer { action, coordinate?, text?, keys?, scroll? }` (screenshot, click, double_click, type, key, scroll, move, drag, zoom, wait)                             | computer; screenshot alone is read                                         |
 
 When the model's profile has a provider-native computer tool (L04, L23), `computer` is presented in
 that native shape and mapped onto the same executor and classes.
 
 **Meta**
 
-| Tool | Input | Output | Classes |
-| --- | --- | --- | --- |
-| `tool_search` | `{ query, limit?=5 (1–10) }` | `{ tools[{ name, description }] }` | inert |
+| Tool          | Input                        | Output                             | Classes |
+| ------------- | ---------------------------- | ---------------------------------- | ------- |
+| `tool_search` | `{ query, limit?=5 (1–10) }` | `{ tools[{ name, description }] }` | inert   |
 
 There is **no tool** that changes an agent's instructions, permissions, mode, grants, guardrail
 rules, egress list, budgets, integration accounts or the kill switch. Those are user commands only.
@@ -522,21 +531,21 @@ rules, egress list, budgets, integration accounts or the kill switch. Those are 
 ### 5.11 `render_block`
 
 `RenderableBlock` is the union of these `MessageBlock` shapes (`domain/chat.ts`), with the Core
-filling the fields marked *Core*:
+filling the fields marked _Core_:
 
-| Block | Model supplies | Core fills / checks | Limits |
-| --- | --- | --- | --- |
-| `cards` | title?, layout, cards[{ id, title, description?, meta?, image?, visual?, action? }] | images fetched to blobs | ≤ 24 cards |
-| `list` | title?, items[…], limit? | — | ≤ 200 items |
-| `stats` | title?, items[{ label, value, delta?, trend?, hint? }] | — | ≤ 8 items, trend ≤ 60 values |
-| `table` | columns, rows, caption? | every row has `columns.length` cells | ≤ 50 columns, ≤ 1,000 rows, cell ≤ 2,000 chars |
-| `chart` | title, description?, chart, stacked?, series, labels, unit?, format? | every series has `labels.length` values | ≤ 12 series, ≤ 500 labels |
-| `link` | url, layout? | *Core*: site, title, description, image, favicon, brand, author, publishedAt, video | — |
-| `links` | urls[] | *Core*: one `LinkPreview` per url | ≤ 20 |
-| `images` | images[{ source, alt }] where source is a path in scope, `art_…`, `blb_…` or an https URL | *Core*: `id`, `src` (`koda-blob://`), `width`, `height`, `video` | ≤ 12, each ≤ 10 MB |
-| `audio` | title, source (path, `art_…`, `blb_…`), transcript? | *Core*: `durationSeconds`, 64-bar `waveform` | ≤ 100 MB |
-| `sources` | sources[{ title, url }] | *Core*: site, favicon, brand | ≤ 30 |
-| `file` | source (path in scope or `art_…`) | *Core*: name, sizeBytes, mime | — |
+| Block     | Model supplies                                                                            | Core fills / checks                                                                 | Limits                                         |
+| --------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `cards`   | title?, layout, cards[{ id, title, description?, meta?, image?, visual?, action? }]       | images fetched to blobs                                                             | ≤ 24 cards                                     |
+| `list`    | title?, items[…], limit?                                                                  | —                                                                                   | ≤ 200 items                                    |
+| `stats`   | title?, items[{ label, value, delta?, trend?, hint? }]                                    | —                                                                                   | ≤ 8 items, trend ≤ 60 values                   |
+| `table`   | columns, rows, caption?                                                                   | every row has `columns.length` cells                                                | ≤ 50 columns, ≤ 1,000 rows, cell ≤ 2,000 chars |
+| `chart`   | title, description?, chart, stacked?, series, labels, unit?, format?                      | every series has `labels.length` values                                             | ≤ 12 series, ≤ 500 labels                      |
+| `link`    | url, layout?                                                                              | _Core_: site, title, description, image, favicon, brand, author, publishedAt, video | —                                              |
+| `links`   | urls[]                                                                                    | _Core_: one `LinkPreview` per url                                                   | ≤ 20                                           |
+| `images`  | images[{ source, alt }] where source is a path in scope, `art_…`, `blb_…` or an https URL | _Core_: `id`, `src` (`koda-blob://`), `width`, `height`, `video`                    | ≤ 12, each ≤ 10 MB                             |
+| `audio`   | title, source (path, `art_…`, `blb_…`), transcript?                                       | _Core_: `durationSeconds`, 64-bar `waveform`                                        | ≤ 100 MB                                       |
+| `sources` | sources[{ title, url }]                                                                   | _Core_: site, favicon, brand                                                        | ≤ 30                                           |
+| `file`    | source (path in scope or `art_…`)                                                         | _Core_: name, sizeBytes, mime                                                       | —                                              |
 
 Rules: remote resources (link previews, `og:image`, images, favicons) are fetched **once, at tool
 time**, through the L03 SSRF guard and the L09 §5.15 egress-after-taint rule, stored as blobs and
@@ -551,18 +560,18 @@ run's final message listing the URLs fetched and knowledge items cited in the ru
 
 ## 6. Failure and recovery
 
-| Failure | What the model gets | What the user sees | Retry |
-| --- | --- | --- | --- |
-| Unknown tool / invalid input | error with closest names / issues | nothing extra (row `failed` only when visible) | model may retry |
-| Guardrail deny | `guardrail.denied` + reason | row failed, "Denied: <reason>" | no |
-| Approval denied / expired | `guardrail.denied` reason `user_denied` / `approval_expired` | decision block resolved; on expiry the run is held (L09 §5.8) | user retries from the inbox |
-| Timeout | `tool.timeout` + partial output | row failed "Timed out after 120 s" | model decides |
-| Workspace host offline | `tool.host_offline` | run held `offline` (L06) | resumes on reconnect |
-| MCP server down / integration expired | `tool.unavailable` | row failed; integration needs-attention (L16) | no automatic retry |
-| Stale or ambiguous edit | `tool.stale_file`, `tool.edit_not_unique`, `tool.edit_no_match` | row failed with reason | model re-reads and retries |
-| Disk full / storage limit | `guardrail.storage_full` | agent Storage shows "full" | after the user frees space |
-| Core crash mid-call | L06 marks `unknown` or `failed` | "Outcome unknown — did it run?" for side-effecting classes | never automatic |
-| Result > 64 MB | truncated result with `lost_bytes` | row shows "output truncated" | — |
+| Failure                               | What the model gets                                             | What the user sees                                            | Retry                       |
+| ------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------- |
+| Unknown tool / invalid input          | error with closest names / issues                               | nothing extra (row `failed` only when visible)                | model may retry             |
+| Guardrail deny                        | `guardrail.denied` + reason                                     | row failed, "Denied: <reason>"                                | no                          |
+| Approval denied / expired             | `guardrail.denied` reason `user_denied` / `approval_expired`    | decision block resolved; on expiry the run is held (L09 §5.8) | user retries from the inbox |
+| Timeout                               | `tool.timeout` + partial output                                 | row failed "Timed out after 120 s"                            | model decides               |
+| Workspace host offline                | `tool.host_offline`                                             | run held `offline` (L06)                                      | resumes on reconnect        |
+| MCP server down / integration expired | `tool.unavailable`                                              | row failed; integration needs-attention (L16)                 | no automatic retry          |
+| Stale or ambiguous edit               | `tool.stale_file`, `tool.edit_not_unique`, `tool.edit_no_match` | row failed with reason                                        | model re-reads and retries  |
+| Disk full / storage limit             | `guardrail.storage_full`                                        | agent Storage shows "full"                                    | after the user frees space  |
+| Core crash mid-call                   | L06 marks `unknown` or `failed`                                 | "Outcome unknown — did it run?" for side-effecting classes    | never automatic             |
+| Result > 64 MB                        | truncated result with `lost_bytes`                              | row shows "output truncated"                                  | —                           |
 
 ## 7. Security
 
@@ -580,32 +589,32 @@ run's final message listing the URLs fetched and knowledge items cited in the ru
 
 ## 8. Performance
 
-| Budget | Target | Technique |
-| --- | --- | --- |
-| Pipeline overhead per call (excluding execution) | < 5 ms p95 | in-memory registry, precompiled Zod, compiled L09 rules |
-| `read_file` 1 MB local | < 50 ms | ranged reads |
-| `search_files` on 100k files | < 2 s | ripgrep, `.gitignore`, result cap |
-| Live shell output to UI | ≤ 50 ms coalescing, ≤ 20 events/s per call | ephemeral deltas, not persisted |
-| Definition token estimates | computed once per `definition_hash` | cached column |
-| Tool search | < 20 ms for 5,000 definitions | FTS5 |
-| Persisted writes per call | 2 transactions (start, end) | approval and audit rows share them (L09 §5.17) |
+| Budget                                           | Target                                     | Technique                                               |
+| ------------------------------------------------ | ------------------------------------------ | ------------------------------------------------------- |
+| Pipeline overhead per call (excluding execution) | < 5 ms p95                                 | in-memory registry, precompiled Zod, compiled L09 rules |
+| `read_file` 1 MB local                           | < 50 ms                                    | ranged reads                                            |
+| `search_files` on 100k files                     | < 2 s                                      | ripgrep, `.gitignore`, result cap                       |
+| Live shell output to UI                          | ≤ 50 ms coalescing, ≤ 20 events/s per call | ephemeral deltas, not persisted                         |
+| Definition token estimates                       | computed once per `definition_hash`        | cached column                                           |
+| Tool search                                      | < 20 ms for 5,000 definitions              | FTS5                                                    |
+| Persisted writes per call                        | 2 transactions (start, end)                | approval and audit rows share them (L09 §5.17)          |
 
 ## 9. UI mapping
 
 ### 9.1 `ToolCall` rows and `work` blocks
 
-| Tool(s) | `ToolCall.kind` | `labelKey` (translated to `label`) | `target` | extra |
-| --- | --- | --- | --- | --- |
-| reasoning step (L06) | `think` | `tool.label.thought` | first 80 chars of the summary | `output` = visible reasoning summary when the provider returns one |
-| `read_file`, `list_dir`, `read_skill_file`, `read_tool_output` | `read` | `tool.label.read` | path | |
-| `search_files`, `memory_search`, `knowledge_search`, `tool_search` | `search` | `tool.label.searched` | pattern / query | |
-| `write_file` (new file) | `create` | `tool.label.created` | path | `added` |
-| `write_file` (existing), `edit_file`, `move_path` | `edit` | `tool.label.edited` | path | `added`, `removed` |
-| `delete_path` | `delete` | `tool.label.deleted` | path | |
-| `shell`, `job_*`, `git_*` | `run` | `tool.label.ran` / `tool.label.running` | command (redacted) | `output` = preview |
-| `web_fetch`, `web_search`, `browser_open` | `web` | `tool.label.fetched` / `tool.label.searched_web` | URL / query | |
-| every other tool (MCP, integration, forge, browser actions, routines, tasks) | `tool` | `tool.label.used` with `{ tool }` | short arg summary | |
-| UI tools, `remember`, `create_artifact`, `delegate`, `channel_*`, `request_secret` | — (`view_kind = block`) | — | — | produce their block instead of a row |
+| Tool(s)                                                                            | `ToolCall.kind`         | `labelKey` (translated to `label`)               | `target`                      | extra                                                              |
+| ---------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------ | ----------------------------- | ------------------------------------------------------------------ |
+| reasoning step (L06)                                                               | `think`                 | `tool.label.thought`                             | first 80 chars of the summary | `output` = visible reasoning summary when the provider returns one |
+| `read_file`, `list_dir`, `read_skill_file`, `read_tool_output`                     | `read`                  | `tool.label.read`                                | path                          |                                                                    |
+| `search_files`, `memory_search`, `knowledge_search`, `tool_search`                 | `search`                | `tool.label.searched`                            | pattern / query               |                                                                    |
+| `write_file` (new file)                                                            | `create`                | `tool.label.created`                             | path                          | `added`                                                            |
+| `write_file` (existing), `edit_file`, `move_path`                                  | `edit`                  | `tool.label.edited`                              | path                          | `added`, `removed`                                                 |
+| `delete_path`                                                                      | `delete`                | `tool.label.deleted`                             | path                          |                                                                    |
+| `shell`, `job_*`, `git_*`                                                          | `run`                   | `tool.label.ran` / `tool.label.running`          | command (redacted)            | `output` = preview                                                 |
+| `web_fetch`, `web_search`, `browser_open`                                          | `web`                   | `tool.label.fetched` / `tool.label.searched_web` | URL / query                   |                                                                    |
+| every other tool (MCP, integration, forge, browser actions, routines, tasks)       | `tool`                  | `tool.label.used` with `{ tool }`                | short arg summary             |                                                                    |
+| UI tools, `remember`, `create_artifact`, `delegate`, `channel_*`, `request_secret` | — (`view_kind = block`) | —                                                | —                             | produce their block instead of a row                               |
 
 Status mapping: `running`/`awaiting_approval` → `running`; `done` → `done`; `failed`, `denied`,
 `cancelled`, `unknown` → `failed` with `output` = the translated reason.

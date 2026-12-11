@@ -27,16 +27,16 @@ artifact viewer, Home panel Files tab, the Storage section's artifact numbers.
 
 **`blobs`, `blob_refs`** are L02's (§2.2). This module's owner kinds for `blob_refs.owner_kind`:
 
-| `owner_kind` | `owner_id` | Taken when | Released when |
-| --- | --- | --- | --- |
-| `upload` | `upl_…` (pending) | `uploads.commit` / `fromPaths` | converted to the final owner, or 24 h later |
-| `attachment` | `<message_id>:<ord>` | message sent | message deleted (conversation delete, L06) |
-| `derivative` | `<source_blob_id>:<kind>:<params>` | derivative computed | source blob GC'd, or derivative unused 30 days |
-| `artifact_version` | `<art>:<version>` | version recorded | version pruned or artifact purged |
-| `knowledge_item` | `kno_…` | knowledge upload added (L13) | item removed |
-| `skill_file` | `<skl>:<version>:<path>` | skill version saved (L12) | version pruned or skill purged |
-| `template_skill` | `<tpl>:<name>:<path>` | template saved (L10) | template purged |
-| `audio_block` | `<message_id>:<blockIndex>` | speech generated | message deleted |
+| `owner_kind`       | `owner_id`                         | Taken when                     | Released when                                  |
+| ------------------ | ---------------------------------- | ------------------------------ | ---------------------------------------------- |
+| `upload`           | `upl_…` (pending)                  | `uploads.commit` / `fromPaths` | converted to the final owner, or 24 h later    |
+| `attachment`       | `<message_id>:<ord>`               | message sent                   | message deleted (conversation delete, L06)     |
+| `derivative`       | `<source_blob_id>:<kind>:<params>` | derivative computed            | source blob GC'd, or derivative unused 30 days |
+| `artifact_version` | `<art>:<version>`                  | version recorded               | version pruned or artifact purged              |
+| `knowledge_item`   | `kno_…`                            | knowledge upload added (L13)   | item removed                                   |
+| `skill_file`       | `<skl>:<version>:<path>`           | skill version saved (L12)      | version pruned or skill purged                 |
+| `template_skill`   | `<tpl>:<name>:<path>`              | template saved (L10)           | template purged                                |
+| `audio_block`      | `<message_id>:<blockIndex>`        | speech generated               | message deleted                                |
 
 **`blob_derivatives`** — `source_blob_id`, `kind` (`model-image`\|`display-image`\|`thumbnail`\|
 `pdf-text`\|`transcript`\|`waveform`), `params` TEXT (e.g. `2048:jpeg:85`), `blob_id`, `meta` JSON
@@ -51,25 +51,25 @@ artifact viewer, Home panel Files tab, the Storage section's artifact numbers.
 
 **`artifacts`**
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT PK | no | | `art_<ulid>` |
-| `agent_id` | TEXT FK→agents | no | | |
-| `title` | TEXT | no | | file name shown (basename) |
-| `path` | TEXT | no | | absolute path; UNIQUE among `state = 'present'` |
-| `type` / `kind` / `source` / `extension` | TEXT | no | | §5.8 |
-| `summary` | TEXT | no | `''` | from `create_artifact` or the first 200 chars of extracted text |
-| `size_bytes` | INTEGER | no | | current file |
-| `content_hash` | TEXT | no | | sha256 of the current file |
-| `file_key` | TEXT | yes | | `dev:ino` (POSIX) or volume serial + file id (Windows) |
-| `mtime_ms` | INTEGER | no | | |
-| `current_version` | INTEGER | no | 1 | |
-| `origin_kind` / `origin_id` / `origin_label` | TEXT | yes | | `conversation`\|`task`, id, label at creation (`#launch`, `KODA-44`) |
-| `run_id` | TEXT | yes | | run that created it |
-| `transparent` | INTEGER | yes | | images |
-| `state` | TEXT | no | `'present'` | `present` \| `missing` \| `deleted` |
-| `state_changed_at` | INTEGER | no | | |
-| `created_at` / `updated_at` | INTEGER | no | | |
+| Column                                       | Type           | Null | Default     | Notes                                                                |
+| -------------------------------------------- | -------------- | ---- | ----------- | -------------------------------------------------------------------- |
+| `id`                                         | TEXT PK        | no   |             | `art_<ulid>`                                                         |
+| `agent_id`                                   | TEXT FK→agents | no   |             |                                                                      |
+| `title`                                      | TEXT           | no   |             | file name shown (basename)                                           |
+| `path`                                       | TEXT           | no   |             | absolute path; UNIQUE among `state = 'present'`                      |
+| `type` / `kind` / `source` / `extension`     | TEXT           | no   |             | §5.8                                                                 |
+| `summary`                                    | TEXT           | no   | `''`        | from `create_artifact` or the first 200 chars of extracted text      |
+| `size_bytes`                                 | INTEGER        | no   |             | current file                                                         |
+| `content_hash`                               | TEXT           | no   |             | sha256 of the current file                                           |
+| `file_key`                                   | TEXT           | yes  |             | `dev:ino` (POSIX) or volume serial + file id (Windows)               |
+| `mtime_ms`                                   | INTEGER        | no   |             |                                                                      |
+| `current_version`                            | INTEGER        | no   | 1           |                                                                      |
+| `origin_kind` / `origin_id` / `origin_label` | TEXT           | yes  |             | `conversation`\|`task`, id, label at creation (`#launch`, `KODA-44`) |
+| `run_id`                                     | TEXT           | yes  |             | run that created it                                                  |
+| `transparent`                                | INTEGER        | yes  |             | images                                                               |
+| `state`                                      | TEXT           | no   | `'present'` | `present` \| `missing` \| `deleted`                                  |
+| `state_changed_at`                           | INTEGER        | no   |             |                                                                      |
+| `created_at` / `updated_at`                  | INTEGER        | no   |             |                                                                      |
 
 Indexes: (`agent_id`, `state`, `updated_at DESC`), (`file_key`), (`content_hash`).
 
@@ -84,14 +84,14 @@ Indexes: (`agent_id`, `state`, `updated_at DESC`), (`file_key`), (`content_hash`
 
 ### 3.1 Uploads and blobs
 
-| Name | Kind | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- | --- |
-| `uploads.fromPaths` | command | `{ grants: PathGrant[] }` (tokens issued by main for files the user picked or dropped) | `UploadRef[]` | local-only | `upload.grant_invalid`, `upload.too_large`, `upload.not_found` |
-| `uploads.begin` | command | `{ name, size, sha256? }` | `{ uploadId, chunkBytes: 1 048 576 }` | remote-allowed | `upload.too_large`, `upload.quota` |
-| `uploads.append` | command | `{ uploadId, offset, bytes }` | `{ received }` | remote-allowed | `upload.offset_mismatch`, `upload.expired` |
-| `uploads.commit` | command | `{ uploadId, sha256 }` | `UploadRef` | remote-allowed | `upload.hash_mismatch`, `upload.expired` |
-| `uploads.cancel` | command | `{ uploadId }` | ok | remote-allowed | — |
-| `blobs.url` | query | `{ blobId, derivative?: 'display-image'\|'thumbnail' }` | `{ url }` | remote-allowed | `blob.not_found`, `blob.forbidden` |
+| Name                | Kind    | Input                                                                                  | Output                                | Principal      | Errors                                                         |
+| ------------------- | ------- | -------------------------------------------------------------------------------------- | ------------------------------------- | -------------- | -------------------------------------------------------------- |
+| `uploads.fromPaths` | command | `{ grants: PathGrant[] }` (tokens issued by main for files the user picked or dropped) | `UploadRef[]`                         | local-only     | `upload.grant_invalid`, `upload.too_large`, `upload.not_found` |
+| `uploads.begin`     | command | `{ name, size, sha256? }`                                                              | `{ uploadId, chunkBytes: 1 048 576 }` | remote-allowed | `upload.too_large`, `upload.quota`                             |
+| `uploads.append`    | command | `{ uploadId, offset, bytes }`                                                          | `{ received }`                        | remote-allowed | `upload.offset_mismatch`, `upload.expired`                     |
+| `uploads.commit`    | command | `{ uploadId, sha256 }`                                                                 | `UploadRef`                           | remote-allowed | `upload.hash_mismatch`, `upload.expired`                       |
+| `uploads.cancel`    | command | `{ uploadId }`                                                                         | ok                                    | remote-allowed | —                                                              |
+| `blobs.url`         | query   | `{ blobId, derivative?: 'display-image'\|'thumbnail' }`                                | `{ url }`                             | remote-allowed | `blob.not_found`, `blob.forbidden`                             |
 
 `UploadRef` = `{ blobId, name, mime, sizeBytes, width?, height?, durationMs?, pageCount?, flags }`.
 An `UploadRef` is held by an `upload` ref for 24 h; sending the message, adding knowledge or
@@ -103,28 +103,28 @@ get a signed HTTPS URL (L24).
 
 ### 3.2 Voice
 
-| Name | Kind | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- | --- |
-| `voice.capabilities` | query | `{ agentId? }` | `{ dictation: boolean, speech: boolean, via?: { providerId, model } }` | remote-allowed | — |
-| `voice.transcribe` | command | `{ upload: UploadRef, language? }` | `{ text, durationMs }` | remote-allowed | `voice.unavailable`, `voice.too_long`, `provider.*` |
-| `voice.speak` | command | `{ messageId, blockIndex?, voice? }` | `{ audioBlock }` (appended to the message) | remote-allowed | `voice.unavailable`, `voice.too_long` |
+| Name                 | Kind    | Input                                | Output                                                                 | Principal      | Errors                                              |
+| -------------------- | ------- | ------------------------------------ | ---------------------------------------------------------------------- | -------------- | --------------------------------------------------- |
+| `voice.capabilities` | query   | `{ agentId? }`                       | `{ dictation: boolean, speech: boolean, via?: { providerId, model } }` | remote-allowed | —                                                   |
+| `voice.transcribe`   | command | `{ upload: UploadRef, language? }`   | `{ text, durationMs }`                                                 | remote-allowed | `voice.unavailable`, `voice.too_long`, `provider.*` |
+| `voice.speak`        | command | `{ messageId, blockIndex?, voice? }` | `{ audioBlock }` (appended to the message)                             | remote-allowed | `voice.unavailable`, `voice.too_long`               |
 
 ### 3.3 Artifacts
 
-| Name | Kind | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- | --- |
-| `artifacts.list` | query | `{ agentId, type?, query?, sort?: ArtifactSort, cursor?, limit≤200 = 100 }` | page of `Artifact` (`state = 'present'`) | remote-allowed | `agent.not_found` |
-| `artifacts.get` | query | `{ id }` | `Artifact & { versions }` | remote-allowed | `artifact.not_found` |
-| `artifacts.content` | query | `{ id, version?, purpose: 'thumbnail'\|'viewer' }` | `ArtifactContent \| null` | remote-allowed | `artifact.not_found` |
-| `artifacts.frameUrl` | query | `{ id, version? }` (type `page`) | `{ url }` (`koda-artifact://<token>/<entry>`, 10 min) | local-only | `artifact.not_page` |
-| `artifacts.open` | command | `{ id }` | ok | local-only | `artifact.missing`, `artifact.path_forbidden` |
-| `artifacts.reveal` | command | `{ id }` | ok | local-only | `artifact.missing` |
-| `artifacts.download` | command | `{ id, version? }` | desktop: `{ path }` via save dialog; remote: `{ url }` | remote-allowed | `artifact.not_found` |
-| `artifacts.rename` | command | `{ id, title }` | `Artifact` | remote-allowed | `artifact.name_invalid`, `artifact.name_taken` |
-| `artifacts.delete` | command | `{ ids: ID[] }` (≤ 500) | `{ freedBytes }` | remote-allowed | — |
-| `artifacts.restore` | command | `{ ids: ID[] }` | `Artifact[]` | remote-allowed | `artifact.restore_conflict` (path now taken) |
-| `artifacts.restoreVersion` | command | `{ id, version }` | `Artifact` | remote-allowed | `artifact.not_found` |
-| `artifacts.rescan` | command | `{ agentId }` | `{ added, changed, missing }` | remote-allowed | — |
+| Name                       | Kind    | Input                                                                       | Output                                                 | Principal      | Errors                                         |
+| -------------------------- | ------- | --------------------------------------------------------------------------- | ------------------------------------------------------ | -------------- | ---------------------------------------------- |
+| `artifacts.list`           | query   | `{ agentId, type?, query?, sort?: ArtifactSort, cursor?, limit≤200 = 100 }` | page of `Artifact` (`state = 'present'`)               | remote-allowed | `agent.not_found`                              |
+| `artifacts.get`            | query   | `{ id }`                                                                    | `Artifact & { versions }`                              | remote-allowed | `artifact.not_found`                           |
+| `artifacts.content`        | query   | `{ id, version?, purpose: 'thumbnail'\|'viewer' }`                          | `ArtifactContent \| null`                              | remote-allowed | `artifact.not_found`                           |
+| `artifacts.frameUrl`       | query   | `{ id, version? }` (type `page`)                                            | `{ url }` (`koda-artifact://<token>/<entry>`, 10 min)  | local-only     | `artifact.not_page`                            |
+| `artifacts.open`           | command | `{ id }`                                                                    | ok                                                     | local-only     | `artifact.missing`, `artifact.path_forbidden`  |
+| `artifacts.reveal`         | command | `{ id }`                                                                    | ok                                                     | local-only     | `artifact.missing`                             |
+| `artifacts.download`       | command | `{ id, version? }`                                                          | desktop: `{ path }` via save dialog; remote: `{ url }` | remote-allowed | `artifact.not_found`                           |
+| `artifacts.rename`         | command | `{ id, title }`                                                             | `Artifact`                                             | remote-allowed | `artifact.name_invalid`, `artifact.name_taken` |
+| `artifacts.delete`         | command | `{ ids: ID[] }` (≤ 500)                                                     | `{ freedBytes }`                                       | remote-allowed | —                                              |
+| `artifacts.restore`        | command | `{ ids: ID[] }`                                                             | `Artifact[]`                                           | remote-allowed | `artifact.restore_conflict` (path now taken)   |
+| `artifacts.restoreVersion` | command | `{ id, version }`                                                           | `Artifact`                                             | remote-allowed | `artifact.not_found`                           |
+| `artifacts.rescan`         | command | `{ agentId }`                                                               | `{ added, changed, missing }`                          | remote-allowed | —                                              |
 
 The Artifacts "New" menu asks the agent to start a file: the renderer composes the request in the
 user's language and calls `sessions.send` on the agent's DM (L06); no artifact command is involved.
@@ -148,11 +148,11 @@ Change-feed topic `artifacts:<agentId>`. Consumed: `run.completed` (CLI-runtime 
 
 ### 4.1 Artifact
 
-| From \ Event | content change (agent or external) | rename/move inside watched folders | file gone (watcher/scan) | `delete` (user) | `restore` | 30 days in `missing`/`deleted` (system) |
-| --- | --- | --- | --- | --- | --- | --- |
-| `present` | `present`, version+1 | `present`, path updated | `missing` | `deleted` (file to OS trash) | — | — |
-| `missing` | `present` (same `file_key` or hash reappears) | `present` | — | `deleted` | — | purged |
-| `deleted` | — | — | — | — | `present` (last version written back) | purged; version blob refs released |
+| From \ Event | content change (agent or external)            | rename/move inside watched folders | file gone (watcher/scan) | `delete` (user)              | `restore`                             | 30 days in `missing`/`deleted` (system) |
+| ------------ | --------------------------------------------- | ---------------------------------- | ------------------------ | ---------------------------- | ------------------------------------- | --------------------------------------- |
+| `present`    | `present`, version+1                          | `present`, path updated            | `missing`                | `deleted` (file to OS trash) | —                                     | —                                       |
+| `missing`    | `present` (same `file_key` or hash reappears) | `present`                          | —                        | `deleted`                    | —                                     | purged                                  |
+| `deleted`    | —                                             | —                                  | —                        | —                            | `present` (last version written back) | purged; version blob refs released      |
 
 `missing` and `deleted` artifacts are hidden from lists and counted in no storage category except
 their version blobs.
@@ -196,31 +196,31 @@ auto-opened.
 
 ### 5.3 Upload limits
 
-| Limit | Value |
-| --- | --- |
-| File size | 100 MB |
-| Attachments per message | 10 |
-| Total per message | 200 MB |
-| Image decode | ≤ 50 megapixels (larger: `upload.image_too_large`) |
-| Audio for transcription | ≤ 25 MB and ≤ 10 min |
-| Pending uploads per principal | 20 |
+| Limit                         | Value                                              |
+| ----------------------------- | -------------------------------------------------- |
+| File size                     | 100 MB                                             |
+| Attachments per message       | 10                                                 |
+| Total per message             | 200 MB                                             |
+| Image decode                  | ≤ 50 megapixels (larger: `upload.image_too_large`) |
+| Audio for transcription       | ≤ 25 MB and ≤ 10 min                               |
+| Pending uploads per principal | 20                                                 |
 
 ### 5.4 Per-model adaptation
 
 At context assembly (L07 asks, this module answers), each attachment becomes one of:
 
-| Attachment | Model capability (L04 profile) | Sent as |
-| --- | --- | --- |
-| Image | vision | `model-image` derivative: long edge ≤ 2 048 px, ≤ 5 MB, JPEG q85 (PNG when transparent), EXIF stripped, auto-rotated; ≤ 20 images per request (older ones become text placeholders) |
-| Image | no vision | text placeholder `[image <name>, <w>×<h>]`; the composer warns before sending (§9) |
-| PDF | native PDF input, ≤ 100 pages and ≤ 32 MB | the PDF |
-| PDF | otherwise | `pdf-text` derivative (L13 converter), up to 20 000 tokens inline, then a note that `read_attachment` reads more pages |
-| Audio | audio input | the audio (≤ 25 MB) |
-| Audio | no audio input, transcription available | `transcript` derivative as text |
-| Audio | neither | placeholder `[audio <name>, <duration>]` |
-| DOCX/PPTX/XLSX/ODF, HTML | any | Markdown via the L13 converters, ≤ 20 000 tokens inline |
-| Text, code, CSV, JSON | any | inline text ≤ 100 000 chars, then truncated with a `read_attachment` note |
-| Video, archives, binaries | any | placeholder with name, type and size |
+| Attachment                | Model capability (L04 profile)            | Sent as                                                                                                                                                                             |
+| ------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Image                     | vision                                    | `model-image` derivative: long edge ≤ 2 048 px, ≤ 5 MB, JPEG q85 (PNG when transparent), EXIF stripped, auto-rotated; ≤ 20 images per request (older ones become text placeholders) |
+| Image                     | no vision                                 | text placeholder `[image <name>, <w>×<h>]`; the composer warns before sending (§9)                                                                                                  |
+| PDF                       | native PDF input, ≤ 100 pages and ≤ 32 MB | the PDF                                                                                                                                                                             |
+| PDF                       | otherwise                                 | `pdf-text` derivative (L13 converter), up to 20 000 tokens inline, then a note that `read_attachment` reads more pages                                                              |
+| Audio                     | audio input                               | the audio (≤ 25 MB)                                                                                                                                                                 |
+| Audio                     | no audio input, transcription available   | `transcript` derivative as text                                                                                                                                                     |
+| Audio                     | neither                                   | placeholder `[audio <name>, <duration>]`                                                                                                                                            |
+| DOCX/PPTX/XLSX/ODF, HTML  | any                                       | Markdown via the L13 converters, ≤ 20 000 tokens inline                                                                                                                             |
+| Text, code, CSV, JSON     | any                                       | inline text ≤ 100 000 chars, then truncated with a `read_attachment` note                                                                                                           |
+| Video, archives, binaries | any                                       | placeholder with name, type and size                                                                                                                                                |
 
 Derivatives are computed once per `(blob, kind, params)` in a worker and cached as blobs. Images use
 `sharp` (prebuilt libvips). The original blob is always kept; the display rendition
@@ -240,7 +240,7 @@ Derivatives are computed once per `(blob, kind, params)` in a worker and cached 
 - **Speech:** `voice.speak` (from a message's `⋯` "Read aloud", and the agent tool `render` with an
   audio block) calls a provider speech model (L04 kind `speech`), requesting WAV/PCM so the Core can
   compute the waveform (64 peaks) and duration; the result is an `audio` block `{ title,
-  durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call ≤ 4 000 chars.
+durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call ≤ 4 000 chars.
   `purpose = 'speech'`. Hidden when no speech model is connected.
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
   renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
@@ -283,17 +283,17 @@ Registration (`create_artifact`, write tools, CLI-runtime scan after each run, w
 
 ### 5.8 Type, source and preview converters
 
-| `type` | Extensions (sniffed MIME confirms) | `source` | `kind` (coarse) | Converter → `ArtifactContent` |
-| --- | --- | --- | --- | --- |
-| `sheet` | xlsx, xlsm, xls → microsoft; csv, tsv, ods → plain; gsheet → google | as listed | `sheet` | xlsx/xlsm via `exceljs`: ≤ 10 sheets, ≤ 1 000 rows × 50 cols each, numbers kept as numbers, `formats` from number formats (`%` → percent; currency symbol or `[$` → currency; `0`/`#,##0` → integer); csv/tsv via `papaparse`; xls and ods: `null` (Download only) |
-| `pdf` | pdf | plain | `document` | `unpdf` text per page → `p` blocks (lines grouped into paragraphs), ≤ 200 pages |
-| `document` | docx → microsoft; odt, rtf → plain; gdoc → google | | `document` | docx: `mammoth` → HTML → blocks (`h1`, `h2` for h2–h6, `p`, `list`, `table`), pages split at explicit page breaks or every 3 000 chars; odt via `officeparser` → `p` blocks; rtf: `null` |
-| `markdown` | md, markdown, mdx | plain | `document` | raw text ≤ 1 MB |
-| `slides` | pptx → microsoft; odp → plain; gslides → google | | `slides` | pptx: unzip + parse slide XML: title placeholder → `title`, body paragraphs → `bullets`, ≤ 200 slides; odp: `null` |
-| `code` | ts, tsx, js, jsx, mjs, py, rb, go, rs, java, kt, swift, c, h, cpp, cs, php, sh, sql, json, yaml, yml, toml, xml, css, scss, txt, … (list in `src/contracts/artifacts/code-languages.ts`) | plain | `code` | `{ language, code }`, ≤ 512 KB / 10 000 lines (truncated, flag `truncated`) |
-| `page` | html, htm | plain | `page` | `{ url: <file name>, title: <title>, blocks }` from `defuddle` text (thumbnail and fallback) + live frame (§5.9) |
-| `image` | png, jpg, jpeg, gif, webp, avif, svg, heic | plain | `image` | `{ width, height, transparent, hue, src }`: `src` = `display-image` URL; `hue` = dominant hue 0–360 of the rendition (tint while loading); svg rasterised by `sharp` with external references disabled |
-| `chart` | `*.chart.json` (Koda chart spec written by `create_artifact` type `chart`) | plain | `image` | validated `{ title?, labels (≤ 200), series (≤ 12, values numbers) }` → `{ labels, series }` |
+| `type`     | Extensions (sniffed MIME confirms)                                                                                                                                                       | `source`  | `kind` (coarse) | Converter → `ArtifactContent`                                                                                                                                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sheet`    | xlsx, xlsm, xls → microsoft; csv, tsv, ods → plain; gsheet → google                                                                                                                      | as listed | `sheet`         | xlsx/xlsm via `exceljs`: ≤ 10 sheets, ≤ 1 000 rows × 50 cols each, numbers kept as numbers, `formats` from number formats (`%` → percent; currency symbol or `[$` → currency; `0`/`#,##0` → integer); csv/tsv via `papaparse`; xls and ods: `null` (Download only) |
+| `pdf`      | pdf                                                                                                                                                                                      | plain     | `document`      | `unpdf` text per page → `p` blocks (lines grouped into paragraphs), ≤ 200 pages                                                                                                                                                                                    |
+| `document` | docx → microsoft; odt, rtf → plain; gdoc → google                                                                                                                                        |           | `document`      | docx: `mammoth` → HTML → blocks (`h1`, `h2` for h2–h6, `p`, `list`, `table`), pages split at explicit page breaks or every 3 000 chars; odt via `officeparser` → `p` blocks; rtf: `null`                                                                           |
+| `markdown` | md, markdown, mdx                                                                                                                                                                        | plain     | `document`      | raw text ≤ 1 MB                                                                                                                                                                                                                                                    |
+| `slides`   | pptx → microsoft; odp → plain; gslides → google                                                                                                                                          |           | `slides`        | pptx: unzip + parse slide XML: title placeholder → `title`, body paragraphs → `bullets`, ≤ 200 slides; odp: `null`                                                                                                                                                 |
+| `code`     | ts, tsx, js, jsx, mjs, py, rb, go, rs, java, kt, swift, c, h, cpp, cs, php, sh, sql, json, yaml, yml, toml, xml, css, scss, txt, … (list in `src/contracts/artifacts/code-languages.ts`) | plain     | `code`          | `{ language, code }`, ≤ 512 KB / 10 000 lines (truncated, flag `truncated`)                                                                                                                                                                                        |
+| `page`     | html, htm                                                                                                                                                                                | plain     | `page`          | `{ url: <file name>, title: <title>, blocks }` from `defuddle` text (thumbnail and fallback) + live frame (§5.9)                                                                                                                                                   |
+| `image`    | png, jpg, jpeg, gif, webp, avif, svg, heic                                                                                                                                               | plain     | `image`         | `{ width, height, transparent, hue, src }`: `src` = `display-image` URL; `hue` = dominant hue 0–360 of the rendition (tint while loading); svg rasterised by `sharp` with external references disabled                                                             |
+| `chart`    | `*.chart.json` (Koda chart spec written by `create_artifact` type `chart`)                                                                                                               | plain     | `image`         | validated `{ title?, labels (≤ 200), series (≤ 12, values numbers) }` → `{ labels, series }`                                                                                                                                                                       |
 
 Google shortcut files (`.gdoc`, `.gsheet`, `.gslides`) hold only a URL: their content is `null`
 and "Open" opens that URL in the browser (Google Drive has no connector, L13 §5.1).
@@ -338,17 +338,17 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 
 ## 6. Failure and recovery
 
-| Failure | Behaviour | User sees |
-| --- | --- | --- |
-| Upload interrupted | `append` resumes from `received`; expires after 1 h | composer chip with Retry |
-| Hash mismatch on commit | upload discarded | `upload.hash_mismatch`; Retry |
-| Image too large / undecodable | refused at upload | chip error with the code's message |
-| Transcription fails | `voice.transcribe` error; audio blob kept 24 h for retry | inline error under the recording bar with Retry |
-| Converter timeout or crash | `null` content; worker restarted | "Can't preview" with Download |
-| Watcher error or overflow | full scan scheduled within 1 min | nothing |
-| Output folder unavailable (unmounted) | artifacts `missing`; reattached when it returns | artifacts hidden; Storage shows the folder error (L10) |
-| Trash unavailable | file left in place; delete reported partial | toast with "Reveal" |
-| Crash between blob write and row | orphan file swept by L02's weekly sweep | nothing |
+| Failure                               | Behaviour                                                | User sees                                              |
+| ------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------ |
+| Upload interrupted                    | `append` resumes from `received`; expires after 1 h      | composer chip with Retry                               |
+| Hash mismatch on commit               | upload discarded                                         | `upload.hash_mismatch`; Retry                          |
+| Image too large / undecodable         | refused at upload                                        | chip error with the code's message                     |
+| Transcription fails                   | `voice.transcribe` error; audio blob kept 24 h for retry | inline error under the recording bar with Retry        |
+| Converter timeout or crash            | `null` content; worker restarted                         | "Can't preview" with Download                          |
+| Watcher error or overflow             | full scan scheduled within 1 min                         | nothing                                                |
+| Output folder unavailable (unmounted) | artifacts `missing`; reattached when it returns          | artifacts hidden; Storage shows the folder error (L10) |
+| Trash unavailable                     | file left in place; delete reported partial              | toast with "Reveal"                                    |
+| Crash between blob write and row      | orphan file swept by L02's weekly sweep                  | nothing                                                |
 
 ## 7. Security
 
@@ -368,30 +368,30 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 
 ## 8. Performance
 
-| Operation | Budget | Technique |
-| --- | --- | --- |
-| Attach a 20 MB file from disk | ≤ 300 ms to `UploadRef` | streamed hash + rename, no extra copy |
-| Model image derivative | ≤ 400 ms for a 12 MP photo | `sharp` in a worker, cached |
-| Thumbnail content | ≤ 150 ms cached, ≤ 2 s cold | trimmed converter output, cached per version |
-| Artifact list of 2 000 | ≤ 30 ms per page | index (`agent_id`, `state`, `updated_at`) |
-| Watcher event to list update | ≤ 1 s | debounce 500 ms + change feed |
-| Weekly ref reconciliation of 100 000 blobs | off the Core thread | worker with batched queries |
+| Operation                                  | Budget                      | Technique                                    |
+| ------------------------------------------ | --------------------------- | -------------------------------------------- |
+| Attach a 20 MB file from disk              | ≤ 300 ms to `UploadRef`     | streamed hash + rename, no extra copy        |
+| Model image derivative                     | ≤ 400 ms for a 12 MP photo  | `sharp` in a worker, cached                  |
+| Thumbnail content                          | ≤ 150 ms cached, ≤ 2 s cold | trimmed converter output, cached per version |
+| Artifact list of 2 000                     | ≤ 30 ms per page            | index (`agent_id`, `state`, `updated_at`)    |
+| Watcher event to list update               | ≤ 1 s                       | debounce 500 ms + change feed                |
+| Weekly ref reconciliation of 100 000 blobs | off the Core thread         | worker with batched queries                  |
 
 ## 9. UI mapping
 
-| Screen / type | Fed by | UI change required |
-| --- | --- | --- |
-| Composer attachments (`filesToAttachments`, object URLs) | `uploads.fromPaths` (desktop), `uploads.begin/append/commit` (remote) | chips show upload progress and errors; `MessageAttachment.url` becomes a `koda-blob://` URL; warning "This model can't see images/PDFs; they will be sent as text" when §5.4 degrades |
-| Voice button and recording bar | `voice.capabilities`, `voice.transcribe` | button hidden when `dictation` is false; the simulated envelope is replaced by real input levels |
-| `AudioBlock` | `audio` block with `blobId` | plays the blob instead of a timer |
-| "Read aloud" (new, message `⋯`) | `voice.speak` | shown only when `speech` is true |
-| Artifacts section, toolbar, bulk delete | `artifacts.list`, `delete`, `restore` | list paged; `queryArtifacts` refines the loaded page; Undo calls `restore` |
-| Thumbnails (`ArtifactThumbnail`) and viewer | `artifacts.content { purpose }` | `image` content gains `src`; `ImageView`/`ImageArt` draw the real image and use `hue` only as a placeholder tint |
-| `WebPageView` | `artifacts.frameUrl` | renders the sandboxed iframe inside the browser frame; blocks remain the fallback |
-| `PdfView` | `pdf` content | — (page images via pdf.js are a later improvement, not required) |
-| Viewer actions: open, reveal, download, rename, delete, open in conversation/task | commands in §3.3; `originPath` | — |
-| `artifact` chat block | `artifacts.get` | — |
-| Storage section artifacts number | L10 §5.7 | — |
+| Screen / type                                                                     | Fed by                                                                | UI change required                                                                                                                                                                    |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Composer attachments (`filesToAttachments`, object URLs)                          | `uploads.fromPaths` (desktop), `uploads.begin/append/commit` (remote) | chips show upload progress and errors; `MessageAttachment.url` becomes a `koda-blob://` URL; warning "This model can't see images/PDFs; they will be sent as text" when §5.4 degrades |
+| Voice button and recording bar                                                    | `voice.capabilities`, `voice.transcribe`                              | button hidden when `dictation` is false; the simulated envelope is replaced by real input levels                                                                                      |
+| `AudioBlock`                                                                      | `audio` block with `blobId`                                           | plays the blob instead of a timer                                                                                                                                                     |
+| "Read aloud" (new, message `⋯`)                                                   | `voice.speak`                                                         | shown only when `speech` is true                                                                                                                                                      |
+| Artifacts section, toolbar, bulk delete                                           | `artifacts.list`, `delete`, `restore`                                 | list paged; `queryArtifacts` refines the loaded page; Undo calls `restore`                                                                                                            |
+| Thumbnails (`ArtifactThumbnail`) and viewer                                       | `artifacts.content { purpose }`                                       | `image` content gains `src`; `ImageView`/`ImageArt` draw the real image and use `hue` only as a placeholder tint                                                                      |
+| `WebPageView`                                                                     | `artifacts.frameUrl`                                                  | renders the sandboxed iframe inside the browser frame; blocks remain the fallback                                                                                                     |
+| `PdfView`                                                                         | `pdf` content                                                         | — (page images via pdf.js are a later improvement, not required)                                                                                                                      |
+| Viewer actions: open, reveal, download, rename, delete, open in conversation/task | commands in §3.3; `originPath`                                        | —                                                                                                                                                                                     |
+| `artifact` chat block                                                             | `artifacts.get`                                                       | —                                                                                                                                                                                     |
+| Storage section artifacts number                                                  | L10 §5.7                                                              | —                                                                                                                                                                                     |
 
 `Artifact` keeps its fields; the view adds `currentVersion` and `versions` count.
 

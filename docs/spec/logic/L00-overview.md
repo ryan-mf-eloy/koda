@@ -66,12 +66,23 @@ modules; implementations are wired together in `core/api/compose.ts`.
 
 ### 4.1 Identifiers and time
 
-- IDs are **ULIDs** with a type prefix: `agt_`, `cnv_` (conversation), `ses_` (session), `run_`,
-  `stp_` (step), `msg_`, `tsk_`, `aut_` (automation), `rtn_` (routine), `skl_`, `mem_`, `kno_`
-  (knowledge item), `art_`, `blb_` (blob, = sha256), `prv_` (provider connection), `int_`
-  (integration), `acc_` (integration account), `mcp_`, `rep_` (repo/project), `wtr_` (worktree),
-  `hst_` (host), `dev_` (paired device), `apr_` (approval), `evt_`, `sec_` (secret).
+- IDs are **ULIDs** with a type prefix. The registry (a prefix is defined once, here):
+
+  | Area          | Prefixes                                                                                                                                                                                                                                |
+  | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Agents        | `agt_` agent, `tpl_` template, `drf_` creation draft, `imp_` import staging                                                                                                                                                             |
+  | Conversations | `cnv_` conversation, `ses_` session, `run_` run, `stp_` step, `msg_` message, `apr_` approval, `chk_` checkpoint, `cmp_` compaction, `frm_` form request, `dec_` decision request, `sfm_` secure form, `prc_` process, `shj_` shell job |
+  | Work          | `tsk_` task, `sub_` subtask, `tev_` task event, `wfs_` workflow state, `lbl_` label, `aut_` automation, `rtn_` routine, `arn_` automation run, `inb_` inbox item, `evt_` event                                                          |
+  | Knowledge     | `skl_` skill, `mem_` memory, `ems_` embedding space, `kno_` knowledge item, `art_` artifact, `upl_` pending upload, `blb_` blob (= sha256)                                                                                              |
+  | Providers     | `prv_` provider connection, `crd_` credential, `prr_` price rule, `acp_` ACP agent definition, `use_` usage event, `bud_` budget, `rul_` rule                                                                                           |
+  | Integrations  | `acc_` account, `iac_` integration activity, `mcp_` MCP server, `oac_` OAuth client, `ogr_` OAuth grant, `eli_` elicitation                                                                                                             |
+  | Code          | `rep_` repo, `wtr_` worktree, `gpr_` Git profile, `trm_` terminal, `rvn_` review note, `pxp_` pipeline explanation                                                                                                                      |
+  | Machines      | `hst_` host (`hst_local` = this machine), `pfw_` port forward, `dev_` paired device, `pai_` pairing, `bpr_` browser profile, `cus_` computer session                                                                                    |
+  | Kernel        | `sec_` secret, `vk_` vault key, `job_` durable job, `usr_` profile (`usr_local`)                                                                                                                                                        |
+
+  Integrations are identified by their stable catalogue key (`github`, `slack`), not by a ULID.
   Task keys shown to people are `KODA-<n>` (workspace-wide counter), separate from the ID.
+
 - Timestamps are stored as UTC milliseconds (`INTEGER`) and exposed as ISO-8601 strings. Schedules
   carry an IANA time zone. The Core takes time only from `kernel/clock` (fakeable in tests).
 - Money is stored in **micro-USD integers**; token counts are integers. Formatting is a UI concern.
@@ -133,8 +144,13 @@ free text. The locale used in an agent's system prompt is the user's language pr
 - **Session events** are the per-session log (L06), with a per-session monotonic `seq`.
 - **Change feed**: every command bumps a global monotonic `changeSeq` and records
   `(changeSeq, topic, entityId, op)`. Topics are `agents`, `agent:<id>`, `conversations`,
-  `conversation:<id>`, `tasks`, `task:<id>`, `automations`, `inbox`, `providers`, `integrations`,
-  `mcp`, `skills`, `repos`, `repo:<id>`, `worktree:<id>`, `hosts`, `settings`, `usage`, `status`.
+  `conversation:<id>`, `tasks`, `task:<id>`, `workflow`, `automations`, `automation:<id>`, `inbox`,
+  `providers`, `integrations`, `integration:<id>`, `mcp`, `skills`, `templates`, `tools`,
+  `guardrails`, `memory:agent:<id>`, `memory:workspace`, `knowledge:<agentId>`,
+  `artifacts:<agentId>`, `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`,
+  `terminal:<id>`, `jobs:<sessionId>`, `hosts`, `host:<id>`, `devices`, `remote`, `computer`,
+  `settings`, `profile`, `usage`, `status`, `app`. A topic is a collection name or
+  `<entity>:<id>`. Commands return `{ value, changeSeq }` so a client can ignore its own echo.
   Clients subscribe with `after: changeSeq`; if the feed no longer holds that position the Core
   answers `resync` and the client refetches.
 
@@ -192,6 +208,27 @@ grants × rules × principal × taint.
 | **Device**              | a paired remote client that controls this Koda                                                                                                                     |
 | **Ledger**              | the append-only record of every model call's tokens and cost                                                                                                       |
 | **Taint**               | a mark on a run that has read untrusted content; raises the bar for sensitive actions                                                                              |
+
+### 5.1 Hold reasons
+
+| Reason                | The run waits because                                                  |
+| --------------------- | ---------------------------------------------------------------------- |
+| `agent-busy`          | the agent's own `taskLimit` is full                                    |
+| `task-limit`          | a global, provider-connection or host concurrency limit is full        |
+| `channel-limit`       | the channel's active-assignment limit is full                          |
+| `usage-limit`         | the provider or plan reported a usage limit; resumes at its reset time |
+| `budget`              | a run, agent-day or workspace-month budget is reached                  |
+| `offline`             | the network or the run's host is unreachable                           |
+| `credentials`         | a credential the run needs is missing, expired or locked               |
+| `runtime-unavailable` | the agent CLI is missing, signed out or disabled                       |
+| `agent-paused`        | the user paused the agent                                              |
+| `approval-expired`    | an approval timed out; it was denied and the run waits for the user    |
+| `worktree-busy`       | another run holds the worktree                                         |
+| `computer-busy`       | another session controls the screen or browser profile                 |
+| `storage`             | the disk is full or the ledger could not be written                    |
+
+Waiting on a person (approval, form, sign-in, elicitation) is a run **state**
+(`waiting_approval`, `waiting_input`), not a hold.
 
 ## 6. Document template
 

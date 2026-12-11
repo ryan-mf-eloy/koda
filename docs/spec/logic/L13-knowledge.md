@@ -21,30 +21,30 @@ of `ContextUsage`, the storage `knowledge` category.
 
 **`knowledge_items`** — what the user added (one row per list entry in the UI)
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT PK | no | | `kno_<ulid>` |
-| `agent_id` | TEXT FK→agents ON DELETE CASCADE | no | | |
-| `kind` | TEXT | no | | `file` \| `link` \| `folder` \| `repo` (view kind) |
-| `origin` | TEXT | no | | `upload` \| `url` \| `local-folder` \| `git` \| `connector` |
-| `name` | TEXT | no | | display name, ≤ 200 |
-| `location` | TEXT | no | | file: original path or `upload:<name>`; link: URL; folder: absolute path; repo: path or clone URL; connector: the tool's home URL |
-| `source_brand` | TEXT | yes | | `KnowledgeSourceBrand` when `origin = 'connector'` |
-| `source_account_id` | TEXT | yes | | `acc_…` (L16) |
-| `source_selection` | TEXT JSON | yes | | picked folders/pages/repos `{ externalId, name }[]` |
-| `blob_id` | TEXT | yes | | upload: `blb_…` |
-| `size_bytes` | INTEGER | yes | | raw bytes of everything fetched |
-| `doc_count` | INTEGER | no | 0 | documents indexed (= `itemCount` for connectors) |
-| `status` | TEXT | no | `'queued'` | §4.1 |
-| `stage` | TEXT | yes | | `fetching` \| `converting` \| `chunking` \| `embedding` |
-| `progress` | REAL | yes | | 0–1 |
-| `error_code` | TEXT | yes | | message key |
-| `warning_codes` | TEXT JSON | yes | | e.g. `["knowledge.no_text_layer"]` |
-| `skipped_count` | INTEGER | no | 0 | unsupported or oversized documents skipped |
-| `etag` / `last_modified` | TEXT | yes | | links |
-| `sync_cursor` | TEXT | yes | | repo HEAD commit |
-| `last_synced_at` / `next_sync_at` | INTEGER | yes | | |
-| `added_at` / `updated_at` | INTEGER | no | | |
+| Column                            | Type                             | Null | Default    | Notes                                                                                                                             |
+| --------------------------------- | -------------------------------- | ---- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                              | TEXT PK                          | no   |            | `kno_<ulid>`                                                                                                                      |
+| `agent_id`                        | TEXT FK→agents ON DELETE CASCADE | no   |            |                                                                                                                                   |
+| `kind`                            | TEXT                             | no   |            | `file` \| `link` \| `folder` \| `repo` (view kind)                                                                                |
+| `origin`                          | TEXT                             | no   |            | `upload` \| `url` \| `local-folder` \| `git` \| `connector`                                                                       |
+| `name`                            | TEXT                             | no   |            | display name, ≤ 200                                                                                                               |
+| `location`                        | TEXT                             | no   |            | file: original path or `upload:<name>`; link: URL; folder: absolute path; repo: path or clone URL; connector: the tool's home URL |
+| `source_brand`                    | TEXT                             | yes  |            | `KnowledgeSourceBrand` when `origin = 'connector'`                                                                                |
+| `source_account_id`               | TEXT                             | yes  |            | `acc_…` (L16)                                                                                                                     |
+| `source_selection`                | TEXT JSON                        | yes  |            | picked folders/pages/repos `{ externalId, name }[]`                                                                               |
+| `blob_id`                         | TEXT                             | yes  |            | upload: `blb_…`                                                                                                                   |
+| `size_bytes`                      | INTEGER                          | yes  |            | raw bytes of everything fetched                                                                                                   |
+| `doc_count`                       | INTEGER                          | no   | 0          | documents indexed (= `itemCount` for connectors)                                                                                  |
+| `status`                          | TEXT                             | no   | `'queued'` | §4.1                                                                                                                              |
+| `stage`                           | TEXT                             | yes  |            | `fetching` \| `converting` \| `chunking` \| `embedding`                                                                           |
+| `progress`                        | REAL                             | yes  |            | 0–1                                                                                                                               |
+| `error_code`                      | TEXT                             | yes  |            | message key                                                                                                                       |
+| `warning_codes`                   | TEXT JSON                        | yes  |            | e.g. `["knowledge.no_text_layer"]`                                                                                                |
+| `skipped_count`                   | INTEGER                          | no   | 0          | unsupported or oversized documents skipped                                                                                        |
+| `etag` / `last_modified`          | TEXT                             | yes  |            | links                                                                                                                             |
+| `sync_cursor`                     | TEXT                             | yes  |            | repo HEAD commit                                                                                                                  |
+| `last_synced_at` / `next_sync_at` | INTEGER                          | yes  |            |                                                                                                                                   |
+| `added_at` / `updated_at`         | INTEGER                          | no   |            |                                                                                                                                   |
 
 Index `(agent_id, added_at)`, `(status, next_sync_at)`.
 
@@ -77,35 +77,35 @@ payload `{ itemId }`, `dedup_key = 'knowledge:<itemId>'` (one open job per item)
 
 ### 3.1 Queries
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `knowledge.list` | `{ agentId }` | `KnowledgeItem[]` (≤ 200, `addedAt` order) | remote-allowed | `agent.not_found` |
-| `knowledge.get` | `{ id }` | `KnowledgeItem & { docs: page, warnings, skipped, lastSyncedAt, nextSyncAt }` | remote-allowed | `knowledge.not_found` |
-| `knowledge.docs` | `{ id, cursor?, limit≤200 }` | page of `{ title, externalId, status, skipReason, sizeBytes }` | remote-allowed | — |
-| `knowledge.sourceBrowse` | `{ brand, accountId, parentId? }` | `{ entries: { externalId, name, kind: 'folder'\|'page'\|'repo'\|'file', itemCount? }[] }` | local-only | `integration.not_connected`, `knowledge.source_hidden` |
-| `knowledge.sources` | `{}` | `{ brand, mode: 'native'\|'mcp'\|'hidden', connected: boolean, accountIds }[]` | remote-allowed | — |
-| `knowledge.chunk` | `{ itemId, chunk: number }` | `{ title, headingPath, text, url? }` (for citation preview) | remote-allowed | `knowledge.not_found` |
+| Name                     | Input                             | Output                                                                                    | Principal      | Errors                                                 |
+| ------------------------ | --------------------------------- | ----------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------ |
+| `knowledge.list`         | `{ agentId }`                     | `KnowledgeItem[]` (≤ 200, `addedAt` order)                                                | remote-allowed | `agent.not_found`                                      |
+| `knowledge.get`          | `{ id }`                          | `KnowledgeItem & { docs: page, warnings, skipped, lastSyncedAt, nextSyncAt }`             | remote-allowed | `knowledge.not_found`                                  |
+| `knowledge.docs`         | `{ id, cursor?, limit≤200 }`      | page of `{ title, externalId, status, skipReason, sizeBytes }`                            | remote-allowed | —                                                      |
+| `knowledge.sourceBrowse` | `{ brand, accountId, parentId? }` | `{ entries: { externalId, name, kind: 'folder'\|'page'\|'repo'\|'file', itemCount? }[] }` | local-only     | `integration.not_connected`, `knowledge.source_hidden` |
+| `knowledge.sources`      | `{}`                              | `{ brand, mode: 'native'\|'mcp'\|'hidden', connected: boolean, accountIds }[]`            | remote-allowed | —                                                      |
+| `knowledge.chunk`        | `{ itemId, chunk: number }`       | `{ title, headingPath, text, url? }` (for citation preview)                               | remote-allowed | `knowledge.not_found`                                  |
 
 ### 3.2 Commands
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `knowledge.addFiles` | `{ agentId, uploads: UploadRef[] }` (L14) | `KnowledgeItem[]` | remote-allowed | `knowledge.limit_reached`, `knowledge.unsupported_type`, `knowledge.too_large`, `storage.quota_exceeded` |
-| `knowledge.addLink` | `{ agentId, url }` | `KnowledgeItem` | remote-allowed | `knowledge.invalid_url`, `knowledge.duplicate` |
-| `knowledge.addFolder` | `{ agentId, path, include?: string[] }` (path from main's folder dialog) | `KnowledgeItem` | local-only | `storage.invalid_dir`, `knowledge.too_large` |
-| `knowledge.addRepo` | `{ agentId, source: { path } \| { url, accountId? }, ref? }` | `KnowledgeItem` | local-only for `path`; remote-with-approval for `url` | `knowledge.repo_invalid` |
-| `knowledge.connect` | `{ agentId, brand, accountId, selection: { externalId, name }[] }` | `KnowledgeItem` | remote-with-approval | `knowledge.source_hidden`, `integration.not_connected` |
-| `knowledge.updateSelection` | `{ id, selection }` | `KnowledgeItem` | remote-with-approval | — |
-| `knowledge.retry` | `{ id }` | `KnowledgeItem` | remote-allowed | `knowledge.not_failed` |
-| `knowledge.syncNow` | `{ id }` | `KnowledgeItem` | remote-allowed | `knowledge.busy` |
-| `knowledge.remove` | `{ ids: ID[] }` | ok | remote-allowed | — |
+| Name                        | Input                                                                    | Output            | Principal                                             | Errors                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------ | ----------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `knowledge.addFiles`        | `{ agentId, uploads: UploadRef[] }` (L14)                                | `KnowledgeItem[]` | remote-allowed                                        | `knowledge.limit_reached`, `knowledge.unsupported_type`, `knowledge.too_large`, `storage.quota_exceeded` |
+| `knowledge.addLink`         | `{ agentId, url }`                                                       | `KnowledgeItem`   | remote-allowed                                        | `knowledge.invalid_url`, `knowledge.duplicate`                                                           |
+| `knowledge.addFolder`       | `{ agentId, path, include?: string[] }` (path from main's folder dialog) | `KnowledgeItem`   | local-only                                            | `storage.invalid_dir`, `knowledge.too_large`                                                             |
+| `knowledge.addRepo`         | `{ agentId, source: { path } \| { url, accountId? }, ref? }`             | `KnowledgeItem`   | local-only for `path`; remote-with-approval for `url` | `knowledge.repo_invalid`                                                                                 |
+| `knowledge.connect`         | `{ agentId, brand, accountId, selection: { externalId, name }[] }`       | `KnowledgeItem`   | remote-with-approval                                  | `knowledge.source_hidden`, `integration.not_connected`                                                   |
+| `knowledge.updateSelection` | `{ id, selection }`                                                      | `KnowledgeItem`   | remote-with-approval                                  | —                                                                                                        |
+| `knowledge.retry`           | `{ id }`                                                                 | `KnowledgeItem`   | remote-allowed                                        | `knowledge.not_failed`                                                                                   |
+| `knowledge.syncNow`         | `{ id }`                                                                 | `KnowledgeItem`   | remote-allowed                                        | `knowledge.busy`                                                                                         |
+| `knowledge.remove`          | `{ ids: ID[] }`                                                          | ok                | remote-allowed                                        | —                                                                                                        |
 
 The creation form's knowledge (L10 §5.2) calls the same paths inside `agents.create`.
 
 ### 3.3 Tool (semantics; schema in L08)
 
-| Tool | Input | Result | Risk |
-| --- | --- | --- | --- |
+| Tool               | Input                                          | Result                                                                                 | Risk                   |
+| ------------------ | ---------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
 | `knowledge_search` | `{ query, limit = 8 (1–20), item_ids?: ID[] }` | `{ snippets: { ref: 'k<n>', item_id, title, location, heading_path, text, score }[] }` | `read`, taints the run |
 
 ### 3.4 Streams
@@ -124,14 +124,14 @@ Consumed: `agent.deleted`, `agent.duplicated` (copy items, §5.3), `embedding.sp
 
 ### 4.1 Item status
 
-| From \ Event | job leased | stage done | all docs indexed | fatal error / attempts exhausted | `retry` | `syncNow` / daily timer | `remove` |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `queued` | `indexing` (stage `fetching`) | | | | | | `deleting` |
-| `indexing` | | next stage | `indexed` | `failed` | — | — (coalesced) | `deleting` |
-| `indexed` | | | | | — | `syncing` | `deleting` |
-| `syncing` | | next stage | `indexed` | `indexed` + warning `knowledge.sync_failed` (old index kept) | — | — | `deleting` |
-| `failed` | | | | | `queued` | — | `deleting` |
-| `deleting` | | | | | | | removed |
+| From \ Event | job leased                    | stage done | all docs indexed | fatal error / attempts exhausted                             | `retry`  | `syncNow` / daily timer | `remove`   |
+| ------------ | ----------------------------- | ---------- | ---------------- | ------------------------------------------------------------ | -------- | ----------------------- | ---------- |
+| `queued`     | `indexing` (stage `fetching`) |            |                  |                                                              |          |                         | `deleting` |
+| `indexing`   |                               | next stage | `indexed`        | `failed`                                                     | —        | — (coalesced)           | `deleting` |
+| `indexed`    |                               |            |                  |                                                              | —        | `syncing`               | `deleting` |
+| `syncing`    |                               | next stage | `indexed`        | `indexed` + warning `knowledge.sync_failed` (old index kept) | —        | —                       | `deleting` |
+| `failed`     |                               |            |                  |                                                              | `queued` | —                       | `deleting` |
+| `deleting`   |                               |            |                  |                                                              |          |                         | removed    |
 
 View mapping: `queued`, `indexing` → `indexing` with `progress`; `syncing` → `indexed` (the old
 index serves queries; a quiet "Syncing" line in the row, UI change); `failed` → `failed`.
@@ -145,15 +145,15 @@ limits) fail immediately.
 
 ### 5.1 Sources and connectors
 
-| Brand | Decision | Mechanism | Reason |
-| --- | --- | --- | --- |
-| `github` | native | git over HTTPS with the L16 GitHub account (or a local clone), file tree at a ref | GitHub is a native connector (L16, L20); git gives exact diffs for re-index |
-| `notion` | via MCP | the L16 Notion account's remote MCP connection (L15): the vendor's search tool to browse, its fetch tool per picked page and its child pages | L16 connects Notion only through its MCP server; picked page ids make enumeration deterministic |
-| `confluence` | via MCP | the L16 Confluence account's Atlassian MCP connection: CQL search to browse, page fetch per picked page and its descendants | same as Notion |
-| `google-drive` | hidden | — | L16 cuts Google Drive (restricted scopes need verification and a yearly assessment for a shipped client) |
-| `dropbox` | hidden | — | no vendor MCP and no native connector in M4–M5 (L16) |
-| `onedrive` | hidden | — | Microsoft Graph needs an app registration and, in work tenants, admin consent; no no-backend path |
-| `sharepoint` | hidden | — | same as OneDrive |
+| Brand          | Decision | Mechanism                                                                                                                                    | Reason                                                                                                   |
+| -------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `github`       | native   | git over HTTPS with the L16 GitHub account (or a local clone), file tree at a ref                                                            | GitHub is a native connector (L16, L20); git gives exact diffs for re-index                              |
+| `notion`       | via MCP  | the L16 Notion account's remote MCP connection (L15): the vendor's search tool to browse, its fetch tool per picked page and its child pages | L16 connects Notion only through its MCP server; picked page ids make enumeration deterministic          |
+| `confluence`   | via MCP  | the L16 Confluence account's Atlassian MCP connection: CQL search to browse, page fetch per picked page and its descendants                  | same as Notion                                                                                           |
+| `google-drive` | hidden   | —                                                                                                                                            | L16 cuts Google Drive (restricted scopes need verification and a yearly assessment for a shipped client) |
+| `dropbox`      | hidden   | —                                                                                                                                            | no vendor MCP and no native connector in M4–M5 (L16)                                                     |
+| `onedrive`     | hidden   | —                                                                                                                                            | Microsoft Graph needs an app registration and, in work tenants, admin consent; no no-backend path        |
+| `sharepoint`   | hidden   | —                                                                                                                                            | same as OneDrive                                                                                         |
 
 **Via MCP** sources answer finding 30 this way: the selection is a list of explicit page ids (not a
 search), so enumeration is "each picked page plus the descendants the fetch tool returns", capped at
@@ -190,19 +190,20 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      Tool calls are rate-limited to 3 per second per account.
 2. **Convert to Markdown.**
 
-   | Input | Converter | Notes |
-   | --- | --- | --- |
-   | PDF | `unpdf` text per page | pages without a text layer add `knowledge.no_text_layer`; no OCR in v1; a PDF with no text fails `knowledge.empty` |
-   | DOCX | `mammoth` → HTML → `turndown` | |
-   | PPTX, XLSX, ODT, ODP, ODS | `officeparser` | sheets as Markdown tables, ≤ 2 000 rows per sheet |
-   | HTML, links | `defuddle` (with `linkedom`) → `turndown` | main content only; title from the page |
-   | Markdown, text | as is | |
-   | Code (by extension, L14 §5.8 list) | fenced block with language | |
-   | CSV/TSV | Markdown table, ≤ 2 000 rows | |
-   | JSON, YAML, TOML, XML | fenced block | ≤ 1 MB |
-   | Images, audio, video, archives, binaries | skipped | single upload refused with `knowledge.unsupported_type` |
+   | Input                                    | Converter                                 | Notes                                                                                                              |
+   | ---------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+   | PDF                                      | `unpdf` text per page                     | pages without a text layer add `knowledge.no_text_layer`; no OCR in v1; a PDF with no text fails `knowledge.empty` |
+   | DOCX                                     | `mammoth` → HTML → `turndown`             |                                                                                                                    |
+   | PPTX, XLSX, ODT, ODP, ODS                | `officeparser`                            | sheets as Markdown tables, ≤ 2 000 rows per sheet                                                                  |
+   | HTML, links                              | `defuddle` (with `linkedom`) → `turndown` | main content only; title from the page                                                                             |
+   | Markdown, text                           | as is                                     |                                                                                                                    |
+   | Code (by extension, L14 §5.8 list)       | fenced block with language                |                                                                                                                    |
+   | CSV/TSV                                  | Markdown table, ≤ 2 000 rows              |                                                                                                                    |
+   | JSON, YAML, TOML, XML                    | fenced block                              | ≤ 1 MB                                                                                                             |
+   | Images, audio, video, archives, binaries | skipped                                   | single upload refused with `knowledge.unsupported_type`                                                            |
 
    MIME comes from content sniffing (L14 §5.2), never from the extension alone.
+
 3. **Chunk** (structure-aware): split the Markdown by headings, then paragraphs, then sentences,
    never inside a fenced code block or table row; target 600 tokens, min 400, max 800; overlap 12 %
    (about 70 tokens) taken from the previous chunk's tail; each chunk carries its heading path.
@@ -261,17 +262,17 @@ consulted, not a claim about correctness.
 
 ### 5.8 Limits
 
-| Limit | Value |
-| --- | --- |
-| Items per agent | 200 |
-| Uploaded file | 100 MB |
-| Link body | 10 MB |
-| Folder | 5 000 files, 2 GB, files > 20 MB skipped |
-| Repo | 5 000 indexed files, files > 1 MB skipped |
-| Connector selection | 2 000 documents per item |
-| Chunks per agent / workspace | 100 000 / 500 000 |
-| `knowledge_search` calls | 20 per run |
-| Auto-injected context | 6 chunks, 4 000 tokens (L07) |
+| Limit                        | Value                                     |
+| ---------------------------- | ----------------------------------------- |
+| Items per agent              | 200                                       |
+| Uploaded file                | 100 MB                                    |
+| Link body                    | 10 MB                                     |
+| Folder                       | 5 000 files, 2 GB, files > 20 MB skipped  |
+| Repo                         | 5 000 indexed files, files > 1 MB skipped |
+| Connector selection          | 2 000 documents per item                  |
+| Chunks per agent / workspace | 100 000 / 500 000                         |
+| `knowledge_search` calls     | 20 per run                                |
+| Auto-injected context        | 6 chunks, 4 000 tokens (L07)              |
 
 Limits hit during ingestion stop the item at the limit with warning `knowledge.truncated` (indexed
 docs stay usable). Ingestion also stops with `storage.quota_exceeded` when the agent's storage is
@@ -286,15 +287,15 @@ their entries; opening one of a removed item shows "removed".
 
 ## 6. Failure and recovery
 
-| Failure | Behaviour | User sees |
-| --- | --- | --- |
-| Network error / 429 / 5xx | retry with backoff (§4.1) | progress pauses; after 5 attempts `failed` with Retry |
-| 401/403 on a connector or private repo | item `failed` `integration.account_expired`; sync paused for that account | row failed; inbox item to reconnect (L16) |
-| Converter throws or times out (60 s per doc) | doc `failed`; item continues | item indexed with warning "N files skipped" |
-| Embedding fails | chunks saved without vectors; re-embed queue retries; FTS still serves | item `indexed` |
-| Crash mid-ingest | the job lease expires (L02: 60 s, returned to `queued` at boot); job resumes; written batches are kept and deduped by hash | progress continues |
-| Folder moved or deleted | sync fails `knowledge.location_missing`; old index kept | row failed with Retry |
-| Embedding space rebuild | backfill re-embeds all chunks (L11 §5.9) | items stay `indexed` |
+| Failure                                      | Behaviour                                                                                                                  | User sees                                             |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Network error / 429 / 5xx                    | retry with backoff (§4.1)                                                                                                  | progress pauses; after 5 attempts `failed` with Retry |
+| 401/403 on a connector or private repo       | item `failed` `integration.account_expired`; sync paused for that account                                                  | row failed; inbox item to reconnect (L16)             |
+| Converter throws or times out (60 s per doc) | doc `failed`; item continues                                                                                               | item indexed with warning "N files skipped"           |
+| Embedding fails                              | chunks saved without vectors; re-embed queue retries; FTS still serves                                                     | item `indexed`                                        |
+| Crash mid-ingest                             | the job lease expires (L02: 60 s, returned to `queued` at boot); job resumes; written batches are kept and deduped by hash | progress continues                                    |
+| Folder moved or deleted                      | sync fails `knowledge.location_missing`; old index kept                                                                    | row failed with Retry                                 |
+| Embedding space rebuild                      | backfill re-embeds all chunks (L11 §5.9)                                                                                   | items stay `indexed`                                  |
 
 ## 7. Security
 
@@ -314,26 +315,26 @@ their entries; opening one of a removed item shows "removed".
 
 ## 8. Performance
 
-| Operation | Budget | Technique |
-| --- | --- | --- |
-| Ingest 100-page PDF | ≤ 30 s with the local model on a 4-core laptop | worker parse, 64-chunk embedding batches |
-| `knowledge_search` | ≤ 60 ms p95 at 100 000 chunks per agent | worker read connection; FTS + partitioned `vec0` |
-| Core thread stall from ingestion | ≤ 8 ms per write transaction | ≤ 500-row batches, yield between batches |
-| Re-sync of an unchanged 5 000-file folder | ≤ 3 s | stat-only comparison |
+| Operation                                 | Budget                                         | Technique                                        |
+| ----------------------------------------- | ---------------------------------------------- | ------------------------------------------------ |
+| Ingest 100-page PDF                       | ≤ 30 s with the local model on a 4-core laptop | worker parse, 64-chunk embedding batches         |
+| `knowledge_search`                        | ≤ 60 ms p95 at 100 000 chunks per agent        | worker read connection; FTS + partitioned `vec0` |
+| Core thread stall from ingestion          | ≤ 8 ms per write transaction                   | ≤ 500-row batches, yield between batches         |
+| Re-sync of an unchanged 5 000-file folder | ≤ 3 s                                          | stat-only comparison                             |
 
 ## 9. UI mapping
 
-| Screen / type | Fed by | UI change required |
-| --- | --- | --- |
-| `KnowledgeBlock` add file / link | `knowledge.addFiles`, `addLink` (uploads via L14) | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress |
-| Source tiles | `knowledge.sources` | `knowledgeSources` keeps only non-hidden brands (GitHub, Notion, Confluence at launch); tiles for unconnected sources open the integration connect flow |
-| `ConnectSourceDialog` | `knowledge.sourceBrowse`, `knowledge.connect` | real entries instead of `sourcePicks`; item counts from the source |
-| Row status / Retry / remove | status mapping §4.1, `retry`, `remove` | row shows warnings ("12 files skipped", "no text layer") and "Syncing…" during `syncing` |
-| New: folder and repo add | `addFolder`, `addRepo` | "Add folder" and "Add repository" actions in the block (desktop only) |
-| Model or Knowledge section | `agents.update { knowledgeAutoInject }` | new switch "Use knowledge automatically" |
-| Chat `sources` block | §5.7 | handle `koda://knowledge/…` URLs; entries gain `ref` |
-| `ContextUsage.knowledge` | L07 from §5.6 and tool results | — |
-| Storage meter | L10 §5.7 | — |
+| Screen / type                    | Fed by                                            | UI change required                                                                                                                                      |
+| -------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KnowledgeBlock` add file / link | `knowledge.addFiles`, `addLink` (uploads via L14) | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress    |
+| Source tiles                     | `knowledge.sources`                               | `knowledgeSources` keeps only non-hidden brands (GitHub, Notion, Confluence at launch); tiles for unconnected sources open the integration connect flow |
+| `ConnectSourceDialog`            | `knowledge.sourceBrowse`, `knowledge.connect`     | real entries instead of `sourcePicks`; item counts from the source                                                                                      |
+| Row status / Retry / remove      | status mapping §4.1, `retry`, `remove`            | row shows warnings ("12 files skipped", "no text layer") and "Syncing…" during `syncing`                                                                |
+| New: folder and repo add         | `addFolder`, `addRepo`                            | "Add folder" and "Add repository" actions in the block (desktop only)                                                                                   |
+| Model or Knowledge section       | `agents.update { knowledgeAutoInject }`           | new switch "Use knowledge automatically"                                                                                                                |
+| Chat `sources` block             | §5.7                                              | handle `koda://knowledge/…` URLs; entries gain `ref`                                                                                                    |
+| `ContextUsage.knowledge`         | L07 from §5.6 and tool results                    | —                                                                                                                                                       |
+| Storage meter                    | L10 §5.7                                          | —                                                                                                                                                       |
 
 `KnowledgeItem` gains `warnings?: MessageRef[]`, `skippedCount?`, `lastSyncedAt?`, `syncing?`.
 

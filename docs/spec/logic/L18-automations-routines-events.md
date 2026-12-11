@@ -24,89 +24,89 @@ inbox items of kind `automation` and `failed`.
 
 ### 1.1 Routines versus automations
 
-| Aspect | Routine | Automation |
-| --- | --- | --- |
-| Owner | one agent (`owner_kind = 'agent'`) | workspace (`owner_kind = 'workspace'`) |
-| ID | `rtn_` | `aut_` |
-| Destination | fixed: the agent's DM | conversation, inbox or none |
-| Model | the agent's | override or the agent's |
-| Max run time | 10 min, fixed | 2–60 min, default 10 |
-| Skip if unchanged | off, fixed | user choice |
-| History shown | last/next run only; 50 runs kept | full list, paged; 1,000 runs kept |
-| Agent deleted | routines deleted | automation paused, reason `agent-missing` |
-| Agent duplicated (L10) | routines copied disabled | not copied |
-| Everything else | same engine, same limits, same permission cap | |
+| Aspect                 | Routine                                       | Automation                                |
+| ---------------------- | --------------------------------------------- | ----------------------------------------- |
+| Owner                  | one agent (`owner_kind = 'agent'`)            | workspace (`owner_kind = 'workspace'`)    |
+| ID                     | `rtn_`                                        | `aut_`                                    |
+| Destination            | fixed: the agent's DM                         | conversation, inbox or none               |
+| Model                  | the agent's                                   | override or the agent's                   |
+| Max run time           | 10 min, fixed                                 | 2–60 min, default 10                      |
+| Skip if unchanged      | off, fixed                                    | user choice                               |
+| History shown          | last/next run only; 50 runs kept              | full list, paged; 1,000 runs kept         |
+| Agent deleted          | routines deleted                              | automation paused, reason `agent-missing` |
+| Agent duplicated (L10) | routines copied disabled                      | not copied                                |
+| Everything else        | same engine, same limits, same permission cap |                                           |
 
 ## 2. Data model
 
 ### 2.1 `automations` (routines and automations)
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT | no | | PK, `aut_` or `rtn_` |
-| `owner_kind` | TEXT | no | | `workspace·agent` |
-| `agent_id` | TEXT | yes | | FK `agents.id` ON DELETE SET NULL (routines deleted by L10 cascade) |
-| `name` | TEXT | no | | 1–80 chars |
-| `description` | TEXT | no | `''` | ≤ 500 |
-| `prompt` | TEXT | no | | 1–20,000 chars; token syntax of `prompt-tokens.ts` |
-| `trigger_kind` | TEXT | no | | `schedule·event·webhook` |
-| `trigger_label` | TEXT | no | `''` | client-supplied chip text, stored verbatim, ≤ 80 |
-| `cron` | TEXT | yes | | 5 fields; required for `schedule` |
-| `tz` | TEXT | yes | | IANA zone; required for `schedule` |
-| `missed_policy` | TEXT | no | `'run-once'` | `skip·run-once·catch-up` |
-| `catch_up_max` | INTEGER | no | `3` | 1–10, used by `catch-up` |
-| `overlap` | TEXT | no | schedule `'skip'`, else `'queue'` | `skip·queue` |
-| `event_source` | TEXT | yes | | `github·gitlab·koda` |
-| `event_account_id` | TEXT | yes | | FK `integration_accounts.id`; null = default account |
-| `event_name` | TEXT | yes | | e.g. `issues.opened` |
-| `filter` | TEXT | no | `''` | §5.6, ≤ 512 chars |
-| `webhook_token` | TEXT | yes | | 32 random bytes base64url; UNIQUE |
-| `webhook_secret_ref` | TEXT | yes | | `secret://sec_…` (L03) |
-| `webhook_scheme` | TEXT | no | `'koda'` | `koda·standard·github` (§5.5) |
-| `precheck_argv` | TEXT | yes | | JSON array, ≤ 16 items |
-| `precheck_cwd` | TEXT | yes | | absolute path within the agent's allowed dirs |
-| `skip_if_unchanged` | INTEGER | no | 0 | |
-| `destination_kind` | TEXT | no | `'inbox'` | `conversation·inbox·none` |
-| `destination_conversation_id` | TEXT | yes | | FK ON DELETE SET NULL → falls back to inbox |
-| `destination_label` | TEXT | no | `''` | client-supplied |
-| `model_id` | TEXT | yes | | null = agent's model |
-| `max_run_seconds` | INTEGER | no | 600 | 120–3,600 |
-| `max_runs_per_hour` | INTEGER | no | 20 | 1–200 |
-| `host_id` | TEXT | yes | | execution target |
-| `run_conversation_id` | TEXT | yes | | hidden conversation holding run sessions (§5.8) |
-| `enabled` | INTEGER | no | 1 | |
-| `paused_reason` | TEXT | yes | | `user·failures·agent-missing·integration·secret` |
-| `consecutive_failures` | INTEGER | no | 0 | |
-| `last_scheduled_at` | INTEGER | yes | | watermark: never fire at or before it |
-| `next_run_at` | INTEGER | yes | | projection for schedules |
-| `last_fingerprint` | TEXT | yes | | sha256 for skip-if-unchanged |
-| `created_at`, `updated_at` | INTEGER | no | | |
+| Column                        | Type    | Null | Default                           | Notes                                                               |
+| ----------------------------- | ------- | ---- | --------------------------------- | ------------------------------------------------------------------- |
+| `id`                          | TEXT    | no   |                                   | PK, `aut_` or `rtn_`                                                |
+| `owner_kind`                  | TEXT    | no   |                                   | `workspace·agent`                                                   |
+| `agent_id`                    | TEXT    | yes  |                                   | FK `agents.id` ON DELETE SET NULL (routines deleted by L10 cascade) |
+| `name`                        | TEXT    | no   |                                   | 1–80 chars                                                          |
+| `description`                 | TEXT    | no   | `''`                              | ≤ 500                                                               |
+| `prompt`                      | TEXT    | no   |                                   | 1–20,000 chars; token syntax of `prompt-tokens.ts`                  |
+| `trigger_kind`                | TEXT    | no   |                                   | `schedule·event·webhook`                                            |
+| `trigger_label`               | TEXT    | no   | `''`                              | client-supplied chip text, stored verbatim, ≤ 80                    |
+| `cron`                        | TEXT    | yes  |                                   | 5 fields; required for `schedule`                                   |
+| `tz`                          | TEXT    | yes  |                                   | IANA zone; required for `schedule`                                  |
+| `missed_policy`               | TEXT    | no   | `'run-once'`                      | `skip·run-once·catch-up`                                            |
+| `catch_up_max`                | INTEGER | no   | `3`                               | 1–10, used by `catch-up`                                            |
+| `overlap`                     | TEXT    | no   | schedule `'skip'`, else `'queue'` | `skip·queue`                                                        |
+| `event_source`                | TEXT    | yes  |                                   | `github·gitlab·koda`                                                |
+| `event_account_id`            | TEXT    | yes  |                                   | FK `integration_accounts.id`; null = default account                |
+| `event_name`                  | TEXT    | yes  |                                   | e.g. `issues.opened`                                                |
+| `filter`                      | TEXT    | no   | `''`                              | §5.6, ≤ 512 chars                                                   |
+| `webhook_token`               | TEXT    | yes  |                                   | 32 random bytes base64url; UNIQUE                                   |
+| `webhook_secret_ref`          | TEXT    | yes  |                                   | `secret://sec_…` (L03)                                              |
+| `webhook_scheme`              | TEXT    | no   | `'koda'`                          | `koda·standard·github` (§5.5)                                       |
+| `precheck_argv`               | TEXT    | yes  |                                   | JSON array, ≤ 16 items                                              |
+| `precheck_cwd`                | TEXT    | yes  |                                   | absolute path within the agent's allowed dirs                       |
+| `skip_if_unchanged`           | INTEGER | no   | 0                                 |                                                                     |
+| `destination_kind`            | TEXT    | no   | `'inbox'`                         | `conversation·inbox·none`                                           |
+| `destination_conversation_id` | TEXT    | yes  |                                   | FK ON DELETE SET NULL → falls back to inbox                         |
+| `destination_label`           | TEXT    | no   | `''`                              | client-supplied                                                     |
+| `model_id`                    | TEXT    | yes  |                                   | null = agent's model                                                |
+| `max_run_seconds`             | INTEGER | no   | 600                               | 120–3,600                                                           |
+| `max_runs_per_hour`           | INTEGER | no   | 20                                | 1–200                                                               |
+| `host_id`                     | TEXT    | yes  |                                   | execution target                                                    |
+| `run_conversation_id`         | TEXT    | yes  |                                   | hidden conversation holding run sessions (§5.8)                     |
+| `enabled`                     | INTEGER | no   | 1                                 |                                                                     |
+| `paused_reason`               | TEXT    | yes  |                                   | `user·failures·agent-missing·integration·secret`                    |
+| `consecutive_failures`        | INTEGER | no   | 0                                 |                                                                     |
+| `last_scheduled_at`           | INTEGER | yes  |                                   | watermark: never fire at or before it                               |
+| `next_run_at`                 | INTEGER | yes  |                                   | projection for schedules                                            |
+| `last_fingerprint`            | TEXT    | yes  |                                   | sha256 for skip-if-unchanged                                        |
+| `created_at`, `updated_at`    | INTEGER | no   |                                   |                                                                     |
 
 Indexes: `(enabled, next_run_at)`, `(event_source, event_name)` where enabled, `(agent_id)`,
 `(owner_kind)`. Limits: 500 automations, 20 routines per agent.
 
 ### 2.2 `automation_runs`
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `id` | TEXT | no | PK, `arn_` |
-| `automation_id` | TEXT | no | FK CASCADE |
-| `cause` | TEXT | no | `schedule·event·webhook·manual·test·catch-up` |
-| `scheduled_at` | INTEGER | yes | schedule occurrence |
-| `trigger_ref` | TEXT | yes | event `evt_` id or webhook delivery id |
-| `status` | TEXT | no | §4.2 |
-| `skip_reason` | TEXT | yes | `precheck·unchanged·no-update·overlap·missed·rate-limit·loop` |
-| `missed_count` | INTEGER | yes | for `missed` skips |
-| `created_at` | INTEGER | no | |
-| `started_at`, `ended_at` | INTEGER | yes | |
-| `session_id`, `run_id` | TEXT | yes | L06 |
-| `summary` | TEXT | yes | ≤ 280 chars, model text |
-| `output_message_id` | TEXT | yes | delivered message (destination conversation) |
-| `inbox_item_id` | TEXT | yes | |
-| `error` | TEXT | yes | JSON `KodaError` without `detail` |
-| `payload_blob` | TEXT | yes | `blb_` of the trigger payload (event or webhook body) |
-| `fingerprint` | TEXT | yes | |
-| `chain_depth` | INTEGER | no | 0 for schedule, webhook, manual |
+| Column                   | Type    | Null | Notes                                                         |
+| ------------------------ | ------- | ---- | ------------------------------------------------------------- |
+| `id`                     | TEXT    | no   | PK, `arn_`                                                    |
+| `automation_id`          | TEXT    | no   | FK CASCADE                                                    |
+| `cause`                  | TEXT    | no   | `schedule·event·webhook·manual·test·catch-up`                 |
+| `scheduled_at`           | INTEGER | yes  | schedule occurrence                                           |
+| `trigger_ref`            | TEXT    | yes  | event `evt_` id or webhook delivery id                        |
+| `status`                 | TEXT    | no   | §4.2                                                          |
+| `skip_reason`            | TEXT    | yes  | `precheck·unchanged·no-update·overlap·missed·rate-limit·loop` |
+| `missed_count`           | INTEGER | yes  | for `missed` skips                                            |
+| `created_at`             | INTEGER | no   |                                                               |
+| `started_at`, `ended_at` | INTEGER | yes  |                                                               |
+| `session_id`, `run_id`   | TEXT    | yes  | L06                                                           |
+| `summary`                | TEXT    | yes  | ≤ 280 chars, model text                                       |
+| `output_message_id`      | TEXT    | yes  | delivered message (destination conversation)                  |
+| `inbox_item_id`          | TEXT    | yes  |                                                               |
+| `error`                  | TEXT    | yes  | JSON `KodaError` without `detail`                             |
+| `payload_blob`           | TEXT    | yes  | `blb_` of the trigger payload (event or webhook body)         |
+| `fingerprint`            | TEXT    | yes  |                                                               |
+| `chain_depth`            | INTEGER | no   | 0 for schedule, webhook, manual                               |
 
 Constraints: UNIQUE `(automation_id, scheduled_at)` where `scheduled_at` not null; UNIQUE
 `(automation_id, trigger_ref)` where `trigger_ref` not null. Index `(automation_id, created_at
@@ -115,25 +115,25 @@ are summed from the L21 ledger by `automation_run_id`.
 
 ### 2.3 Webhooks and polling
 
-| Table | Columns | Keys |
-| --- | --- | --- |
-| `webhook_deliveries` | `automation_id`, `delivery_id` TEXT, `received_at` INTEGER, `outcome` TEXT `accepted·duplicate·rejected·filtered`, `status_code` INTEGER, `size` INTEGER | PK `(automation_id, delivery_id)`; kept 7 days |
-| `event_polls` | `source` TEXT, `account_id` TEXT, `resource` TEXT (e.g. `repo:<rep_id>`), `etag` TEXT, `last_modified` TEXT, `watermark` TEXT, `next_poll_at` INTEGER, `failures` INTEGER | PK `(source, account_id, resource)` |
+| Table                | Columns                                                                                                                                                                   | Keys                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `webhook_deliveries` | `automation_id`, `delivery_id` TEXT, `received_at` INTEGER, `outcome` TEXT `accepted·duplicate·rejected·filtered`, `status_code` INTEGER, `size` INTEGER                  | PK `(automation_id, delivery_id)`; kept 7 days |
+| `event_polls`        | `source` TEXT, `account_id` TEXT, `resource` TEXT (e.g. `repo:<rep_id>`), `etag` TEXT, `last_modified` TEXT, `watermark` TEXT, `next_poll_at` INTEGER, `failures` INTEGER | PK `(source, account_id, resource)`            |
 
 ### 2.4 `events` (domain events)
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `seq` | INTEGER | no | PK AUTOINCREMENT, global order |
-| `id` | TEXT | no | UNIQUE, `evt_` |
-| `name` | TEXT | no | catalogue name (§2.6) |
-| `v` | INTEGER | no | payload version |
-| `at` | INTEGER | no | |
-| `principal` | TEXT | no | L00 §4.2 |
-| `agent_id`, `conversation_id`, `task_id`, `automation_id`, `run_id` | TEXT | yes | denormalised refs for indexes |
-| `causation_id` | TEXT | yes | event that caused this one |
-| `chain_depth` | INTEGER | no | automation chain depth (§5.12) |
-| `payload` | TEXT | no | JSON, ≤ 16 KB; larger parts go to blobs |
+| Column                                                              | Type    | Null | Notes                                   |
+| ------------------------------------------------------------------- | ------- | ---- | --------------------------------------- |
+| `seq`                                                               | INTEGER | no   | PK AUTOINCREMENT, global order          |
+| `id`                                                                | TEXT    | no   | UNIQUE, `evt_`                          |
+| `name`                                                              | TEXT    | no   | catalogue name (§2.6)                   |
+| `v`                                                                 | INTEGER | no   | payload version                         |
+| `at`                                                                | INTEGER | no   |                                         |
+| `principal`                                                         | TEXT    | no   | L00 §4.2                                |
+| `agent_id`, `conversation_id`, `task_id`, `automation_id`, `run_id` | TEXT    | yes  | denormalised refs for indexes           |
+| `causation_id`                                                      | TEXT    | yes  | event that caused this one              |
+| `chain_depth`                                                       | INTEGER | no   | automation chain depth (§5.12)          |
+| `payload`                                                           | TEXT    | no   | JSON, ≤ 16 KB; larger parts go to blobs |
 
 Indexes: `(name, seq)`, `(agent_id, seq)`, `(task_id, seq)`, `(at)`. Retention: 90 days or
 1,000,000 rows, whichever is smaller, and never past the slowest consumer's cursor.
@@ -148,24 +148,24 @@ Indexes: `(name, seq)`, `(agent_id, seq)`, `(task_id, seq)`, `(at)`. Retention: 
 
 Payload fields are ids, enums and numbers; text is model output or a message key (L00 §4.5).
 
-| Event | Producer | Payload (besides refs) | Consumers |
-| --- | --- | --- | --- |
-| `run.started` / `run.completed` / `run.failed` / `run.cancelled` | L06 | `{ runId, sessionId, purpose, parentRunId?, error? }` | task-rules, inbox, activity, triggers |
-| `run.waiting` / `run.resumed` / `run.held` | L06 | `{ runId, wait: approval·input, reason? }` | task-rules, inbox |
-| `approval.requested` / `approval.resolved` / `approval.expired` | L09 | `{ approvalId, runId, title, options, answeredBy? }` | inbox, notifications |
-| `message.mentioned_user` | L06 | `{ messageId, conversationId }` | inbox, notifications |
-| `task.created` / `task.updated` / `task.status_changed` / `task.assigned` / `task.commented` / `task.run_linked` | L17 | see L17 §3.5 | triggers, activity, search |
-| `worker.started` / `worker.finished` / `worker.failed` / `worker.cancelled` | L19 | `{ workerRunId, rootRunId, agentId }` | activity |
-| `automation.run_started` / `automation.run_finished` / `automation.run_failed` / `automation.run_skipped` / `automation.paused` | L18 | `{ automationId, automationRunId, status, reason? }` | inbox, activity, triggers |
-| `git.branch_created`, `pr.opened`, `pr.ready_for_review`, `pr.review_requested`, `pr.review_submitted`, `pr.updated`, `checks.completed`, `pr.merged`, `pr.closed`, `issue.opened`, `issue.updated`, `release.published`, `pipeline.failed` | L20 | forge ids, numbers, state enums, head SHA | task-dev, task-rules, triggers, inbox (`review`) |
-| `integration.account_expired` / `integration.account_error` | L16 | `{ integrationId, accountId }` | inbox, triggers (pause) |
-| `mcp.server_failed` | L15 | `{ serverId, code }` | inbox |
-| `provider.auth_failed`, `usage.limit_reached`, `budget.exceeded` | L04, L21, L09 | `{ providerId?, scope }` | inbox, notifications |
-| `knowledge.index_failed` | L13 | `{ itemId }` | inbox |
-| `host.offline` | L24b | `{ hostId }` | inbox |
-| `webhook.received` | L18 | `{ automationId, deliveryId, size }` | triggers (internal) |
-| `agent.deleted` | L10 | `{ agentId }` | triggers (pause), L19 membership |
-| `channel.member_added` / `channel.member_removed` / `channel.lead_changed` | L19 | `{ conversationId, agentId }` | activity |
+| Event                                                                                                                                                                                                                                       | Producer      | Payload (besides refs)                                | Consumers                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ----------------------------------------------------- | ------------------------------------------------ |
+| `run.started` / `run.completed` / `run.failed` / `run.cancelled`                                                                                                                                                                            | L06           | `{ runId, sessionId, purpose, parentRunId?, error? }` | task-rules, inbox, activity, triggers            |
+| `run.waiting` / `run.resumed` / `run.held`                                                                                                                                                                                                  | L06           | `{ runId, wait: approval·input, reason? }`            | task-rules, inbox                                |
+| `approval.requested` / `approval.resolved` / `approval.expired`                                                                                                                                                                             | L09           | `{ approvalId, runId, title, options, answeredBy? }`  | inbox, notifications                             |
+| `message.mentioned_user`                                                                                                                                                                                                                    | L06           | `{ messageId, conversationId }`                       | inbox, notifications                             |
+| `task.created` / `task.updated` / `task.status_changed` / `task.assigned` / `task.commented` / `task.run_linked`                                                                                                                            | L17           | see L17 §3.5                                          | triggers, activity, search                       |
+| `worker.started` / `worker.finished` / `worker.failed` / `worker.cancelled`                                                                                                                                                                 | L19           | `{ workerRunId, rootRunId, agentId }`                 | activity                                         |
+| `automation.run_started` / `automation.run_finished` / `automation.run_failed` / `automation.run_skipped` / `automation.paused`                                                                                                             | L18           | `{ automationId, automationRunId, status, reason? }`  | inbox, activity, triggers                        |
+| `git.branch_created`, `pr.opened`, `pr.ready_for_review`, `pr.review_requested`, `pr.review_submitted`, `pr.updated`, `checks.completed`, `pr.merged`, `pr.closed`, `issue.opened`, `issue.updated`, `release.published`, `pipeline.failed` | L20           | forge ids, numbers, state enums, head SHA             | task-dev, task-rules, triggers, inbox (`review`) |
+| `integration.account_expired` / `integration.account_error`                                                                                                                                                                                 | L16           | `{ integrationId, accountId }`                        | inbox, triggers (pause)                          |
+| `mcp.server_failed`                                                                                                                                                                                                                         | L15           | `{ serverId, code }`                                  | inbox                                            |
+| `provider.auth_failed`, `usage.limit_reached`, `budget.exceeded`                                                                                                                                                                            | L04, L21, L09 | `{ providerId?, scope }`                              | inbox, notifications                             |
+| `knowledge.index_failed`                                                                                                                                                                                                                    | L13           | `{ itemId }`                                          | inbox                                            |
+| `host.offline`                                                                                                                                                                                                                              | L24b          | `{ hostId }`                                          | inbox                                            |
+| `webhook.received`                                                                                                                                                                                                                          | L18           | `{ automationId, deliveryId, size }`                  | triggers (internal)                              |
+| `agent.deleted`                                                                                                                                                                                                                             | L10           | `{ agentId }`                                         | triggers (pause), L19 membership                 |
+| `channel.member_added` / `channel.member_removed` / `channel.lead_changed`                                                                                                                                                                  | L19           | `{ conversationId, agentId }`                         | activity                                         |
 
 ## 3. Contract
 
@@ -173,16 +173,16 @@ Principal rules: R = `remote-allowed`, A = `remote-with-approval`, L = `local-on
 
 ### 3.1 Queries
 
-| Name | Input | Output | Rule |
-| --- | --- | --- | --- |
-| `automations.list` | `{ tab?: all·scheduled·event·paused, cursor?, limit? (≤ 200) }` | page of `Automation` (each with its 50 newest runs) | R |
-| `automations.get` | `{ id }` | `Automation` + `{ webhook?, pausedReason?, schedule? }` | R |
-| `automations.runs` | `{ id, cursor?, limit? (≤ 100) }` | page of `AutomationRun` | R |
-| `automations.overview` | `{}` | `{ active, runsThisWeek, successRate? }` | R |
-| `automations.upcoming` | `{ count? (1–20, default 5) }` | `{ automationId, at }[]` | R |
-| `automations.eventCatalog` | `{}` | `{ source, events: { name, fields[] }[] }[]` (connected sources only, plus `koda`) | R |
-| `automations.previewSchedule` | `{ cron, tz, count? (≤ 10) }` | `{ next: iso[], valid }` | R |
-| `routines.list` | `{ agentId }` | `Routine[]` | R |
+| Name                          | Input                                                           | Output                                                                             | Rule |
+| ----------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---- |
+| `automations.list`            | `{ tab?: all·scheduled·event·paused, cursor?, limit? (≤ 200) }` | page of `Automation` (each with its 50 newest runs)                                | R    |
+| `automations.get`             | `{ id }`                                                        | `Automation` + `{ webhook?, pausedReason?, schedule? }`                            | R    |
+| `automations.runs`            | `{ id, cursor?, limit? (≤ 100) }`                               | page of `AutomationRun`                                                            | R    |
+| `automations.overview`        | `{}`                                                            | `{ active, runsThisWeek, successRate? }`                                           | R    |
+| `automations.upcoming`        | `{ count? (1–20, default 5) }`                                  | `{ automationId, at }[]`                                                           | R    |
+| `automations.eventCatalog`    | `{}`                                                            | `{ source, events: { name, fields[] }[] }[]` (connected sources only, plus `koda`) | R    |
+| `automations.previewSchedule` | `{ cron, tz, count? (≤ 10) }`                                   | `{ next: iso[], valid }`                                                           | R    |
+| `routines.list`               | `{ agentId }`                                                   | `Routine[]`                                                                        | R    |
 
 `AutomationRun` maps: `status` from §4.2 (with `queued` and `cancelled` added to the union),
 `durationSeconds` = `ended_at − started_at` (live for running), `tokens` and `costUsd` from the
@@ -191,21 +191,21 @@ ledger (micro-USD ÷ 1,000,000), `summary` from the run or the skip reason key.
 
 ### 3.2 Commands
 
-| Name | Input | Rule | Errors |
-| --- | --- | --- | --- |
-| `automations.create` / `routines.create` | the draft: name, description, agentId, prompt, trigger `{ kind, cron, tz, missed, catchUpMax, overlap, source, accountId, event, filter, scheme }`, destination, modelId, maxRunSeconds, skipIfUnchanged, precheck? | R | `automation.invalid_cron`, `automation.invalid_tz`, `automation.unknown_event`, `automation.invalid_filter`, `automation.limit_reached` |
-| `automations.update` / `routines.update` | `{ id, patch }` | R | same |
-| `automations.setEnabled` | `{ id, enabled }` | R | `automation.agent_missing` |
-| `automations.duplicate` | `{ id, name }` (copy is disabled, new webhook token and secret) | R | |
-| `automations.delete` / `routines.delete` | `{ id }` | A | |
-| `automations.runNow` | `{ id, payload? (≤ 64 KB JSON, event/webhook only) }` | R | `automation.already_running`, `automation.rate_limited`, `automation.disabled_agent` |
-| `automations.test` | `{ id }`: a run with cause `test`, destination forced to none, last stored payload or the catalogue sample | R | same |
-| `automations.cancelRun` | `{ runId }` | R | `automation.run_not_active` |
-| `automations.setPrecheck` | `{ id, argv: string[]·null, cwd? }` | L | `automation.precheck_invalid` |
-| `automations.revealWebhookSecret` | `{ id }` → `{ secret }` | L | per L03 reveal rules |
-| `automations.rotateWebhookSecret` | `{ id }` | L | |
-| `automations.setWebhookSecret` | `{ id, secret (write-only, 16–256 chars), scheme }` (use the sender's own secret) | L | |
-| `automations.sendTestDelivery` | `{ id }`: signs a sample body and posts it to the local listener | L | |
+| Name                                     | Input                                                                                                                                                                                                               | Rule | Errors                                                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `automations.create` / `routines.create` | the draft: name, description, agentId, prompt, trigger `{ kind, cron, tz, missed, catchUpMax, overlap, source, accountId, event, filter, scheme }`, destination, modelId, maxRunSeconds, skipIfUnchanged, precheck? | R    | `automation.invalid_cron`, `automation.invalid_tz`, `automation.unknown_event`, `automation.invalid_filter`, `automation.limit_reached` |
+| `automations.update` / `routines.update` | `{ id, patch }`                                                                                                                                                                                                     | R    | same                                                                                                                                    |
+| `automations.setEnabled`                 | `{ id, enabled }`                                                                                                                                                                                                   | R    | `automation.agent_missing`                                                                                                              |
+| `automations.duplicate`                  | `{ id, name }` (copy is disabled, new webhook token and secret)                                                                                                                                                     | R    |                                                                                                                                         |
+| `automations.delete` / `routines.delete` | `{ id }`                                                                                                                                                                                                            | A    |                                                                                                                                         |
+| `automations.runNow`                     | `{ id, payload? (≤ 64 KB JSON, event/webhook only) }`                                                                                                                                                               | R    | `automation.already_running`, `automation.rate_limited`, `automation.disabled_agent`                                                    |
+| `automations.test`                       | `{ id }`: a run with cause `test`, destination forced to none, last stored payload or the catalogue sample                                                                                                          | R    | same                                                                                                                                    |
+| `automations.cancelRun`                  | `{ runId }`                                                                                                                                                                                                         | R    | `automation.run_not_active`                                                                                                             |
+| `automations.setPrecheck`                | `{ id, argv: string[]·null, cwd? }`                                                                                                                                                                                 | L    | `automation.precheck_invalid`                                                                                                           |
+| `automations.revealWebhookSecret`        | `{ id }` → `{ secret }`                                                                                                                                                                                             | L    | per L03 reveal rules                                                                                                                    |
+| `automations.rotateWebhookSecret`        | `{ id }`                                                                                                                                                                                                            | L    |                                                                                                                                         |
+| `automations.setWebhookSecret`           | `{ id, secret (write-only, 16–256 chars), scheme }` (use the sender's own secret)                                                                                                                                   | L    |                                                                                                                                         |
+| `automations.sendTestDelivery`           | `{ id }`: signs a sample body and posts it to the local listener                                                                                                                                                    | L    |                                                                                                                                         |
 
 ### 3.3 Streams
 
@@ -221,57 +221,58 @@ Emits `automation.*` and `webhook.received` (§2.6). Consumes the whole catalogu
 
 ### 4.1 Automation
 
-| State | Event | Next | Who |
-| --- | --- | --- | --- |
-| enabled | toggle off | paused (`user`) | user (local, device) |
-| enabled | `consecutive_failures` reaches 5 (range 2–20 via `autoPauseAfter`) | paused (`failures`) + inbox `failed` | system |
-| enabled | agent deleted | paused (`agent-missing`) | system |
-| enabled | event account expired or disconnected | paused (`integration`) | system |
-| enabled | webhook secret unreadable (L03 recovery) | paused (`secret`) | system |
-| paused (any) | toggle on, cause resolved | enabled; `consecutive_failures = 0`; `next_run_at` recomputed from now (no missed-run replay for the paused period) | user |
-| paused (`agent-missing`) | toggle on with no agent | refused `automation.agent_missing` | |
-| any | delete | gone; active run cancelled; history deleted | user (approval when remote) |
+| State                    | Event                                                              | Next                                                                                                                | Who                         |
+| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| enabled                  | toggle off                                                         | paused (`user`)                                                                                                     | user (local, device)        |
+| enabled                  | `consecutive_failures` reaches 5 (range 2–20 via `autoPauseAfter`) | paused (`failures`) + inbox `failed`                                                                                | system                      |
+| enabled                  | agent deleted                                                      | paused (`agent-missing`)                                                                                            | system                      |
+| enabled                  | event account expired or disconnected                              | paused (`integration`)                                                                                              | system                      |
+| enabled                  | webhook secret unreadable (L03 recovery)                           | paused (`secret`)                                                                                                   | system                      |
+| paused (any)             | toggle on, cause resolved                                          | enabled; `consecutive_failures = 0`; `next_run_at` recomputed from now (no missed-run replay for the paused period) | user                        |
+| paused (`agent-missing`) | toggle on with no agent                                            | refused `automation.agent_missing`                                                                                  |                             |
+| any                      | delete                                                             | gone; active run cancelled; history deleted                                                                         | user (approval when remote) |
 
 ### 4.2 Automation run
 
-| State | Event | Next |
-| --- | --- | --- |
-| — | trigger accepted | `queued` |
-| `queued` | overlap `skip` and a run is active | `skipped` (`overlap`) |
-| `queued` | hourly limit reached | `skipped` (`rate-limit`) |
-| `queued` | precheck configured | `prechecking` |
-| `prechecking` | exit 0 | `running` (or `skipped` `unchanged` when fingerprint equals the last) |
-| `prechecking` | exit 1 | `skipped` (`precheck`) |
-| `prechecking` | other exit, timeout 60 s, spawn error | `failed` (`automation.precheck_failed`) |
-| `queued` | no precheck | `running` |
-| `running` | L06 run `completed`, output starts with `[[no-update]]` | `skipped` (`no-update`), nothing delivered |
-| `running` | L06 run `completed` | `success`, result delivered (§5.8) |
-| `running` | L06 run `failed`, or `max_run_seconds` exceeded | `failed` |
-| `running` | L06 run `held` (approval expired, budget, offline) | stays `running`; the hold is shown in the run row |
-| `queued`·`prechecking`·`running` | cancel by user | `cancelled` |
-| `queued`·`running` | Core restart | resumed per L06 recovery; `prechecking` restarts the precheck |
+| State                            | Event                                                   | Next                                                                  |
+| -------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------- |
+| —                                | trigger accepted                                        | `queued`                                                              |
+| `queued`                         | overlap `skip` and a run is active                      | `skipped` (`overlap`)                                                 |
+| `queued`                         | hourly limit reached                                    | `skipped` (`rate-limit`)                                              |
+| `queued`                         | precheck configured                                     | `prechecking`                                                         |
+| `prechecking`                    | exit 0                                                  | `running` (or `skipped` `unchanged` when fingerprint equals the last) |
+| `prechecking`                    | exit 1                                                  | `skipped` (`precheck`)                                                |
+| `prechecking`                    | other exit, timeout 60 s, spawn error                   | `failed` (`automation.precheck_failed`)                               |
+| `queued`                         | no precheck                                             | `running`                                                             |
+| `running`                        | L06 run `completed`, output starts with `[[no-update]]` | `skipped` (`no-update`), nothing delivered                            |
+| `running`                        | L06 run `completed`                                     | `success`, result delivered (§5.8)                                    |
+| `running`                        | L06 run `failed`, or `max_run_seconds` exceeded         | `failed`                                                              |
+| `running`                        | L06 run `held` (approval expired, budget, offline)      | stays `running`; the hold is shown in the run row                     |
+| `queued`·`prechecking`·`running` | cancel by user                                          | `cancelled`                                                           |
+| `queued`·`running`               | Core restart                                            | resumed per L06 recovery; `prechecking` restarts the precheck         |
 
 `success`, `failed`, `skipped`, `cancelled` are terminal. Success resets `consecutive_failures`;
 `failed` increments it; skips and cancels leave it.
 
 ### 4.3 Webhook delivery
 
-| Step | Check | Failure response |
-| --- | --- | --- |
-| 1 | method `POST`, path `/hooks/<token>` known and enabled | 404 (same for unknown, disabled, deleted) |
-| 2 | `Content-Length` ≤ body limit; streamed count ≤ limit | 413 |
-| 3 | `Content-Type` `application/json` (charset utf-8) | 415 |
-| 4 | signature valid for the scheme (§5.5), constant-time compare | 401 |
-| 5 | timestamp within ±300 s (schemes with a timestamp) | 401 |
-| 6 | delivery id not seen in 7 days | 200 `{ duplicate: true }` |
-| 7 | JSON parses, depth ≤ 32 | 400 |
-| 8 | per-automation rate ≤ 60 deliveries/min | 429 with `Retry-After` |
-| 9 | filter matches | 202, recorded `filtered`, no run |
-| 10 | all passed | 202 `{ accepted: true, runId }` after the delivery row and queued run commit |
+| Step | Check                                                        | Failure response                                                             |
+| ---- | ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| 1    | method `POST`, path `/hooks/<token>` known and enabled       | 404 (same for unknown, disabled, deleted)                                    |
+| 2    | `Content-Length` ≤ body limit; streamed count ≤ limit        | 413                                                                          |
+| 3    | `Content-Type` `application/json` (charset utf-8)            | 415                                                                          |
+| 4    | signature valid for the scheme (§5.5), constant-time compare | 401                                                                          |
+| 5    | timestamp within ±300 s (schemes with a timestamp)           | 401                                                                          |
+| 6    | delivery id not seen in 7 days                               | 200 `{ duplicate: true }`                                                    |
+| 7    | JSON parses, depth ≤ 32                                      | 400                                                                          |
+| 8    | per-automation rate ≤ 60 deliveries/min                      | 429 with `Retry-After`                                                       |
+| 9    | filter matches                                               | 202, recorded `filtered`, no run                                             |
+| 10   | all passed                                                   | 202 `{ accepted: true, runId }` after the delivery row and queued run commit |
 
 ## 5. Rules and limits
 
 ### 5.1 Scheduler
+
 `croner` 11 computes occurrences with the automation's `tz`. One timer is armed for the smallest
 `next_run_at`; at most one timer exists. Firing an occurrence `T`: in one transaction, `INSERT OR
 IGNORE` an `automation_runs` row `(automation_id, scheduled_at = T)`, set `last_scheduled_at = T`
@@ -282,17 +283,19 @@ ranges, lists, ranges and steps; no seconds field; minimum interval 5 minutes (`
 the UI's (`hourly`, `daily`, `weekdays`, `weekly`, `custom`).
 
 ### 5.2 Missed runs
+
 On boot, on resume from sleep, and after a clock jump, the scheduler lists occurrences in
 `(last_scheduled_at, now − 120 s]`, ignoring those older than 7 days. Occurrences up to 120 s late
 are on time and fire normally.
 
-| Policy | Effect |
-| --- | --- |
-| `skip` | one `skipped` run (`missed`, `missed_count = n`, `scheduled_at` = the latest) |
-| `run-once` (default) | the latest missed occurrence runs (cause `catch-up`); the rest are one `skipped` row |
-| `catch-up(n)` | the latest `min(n, missed)` occurrences run in order, subject to overlap; the rest one `skipped` row |
+| Policy               | Effect                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------- |
+| `skip`               | one `skipped` run (`missed`, `missed_count = n`, `scheduled_at` = the latest)                        |
+| `run-once` (default) | the latest missed occurrence runs (cause `catch-up`); the rest are one `skipped` row                 |
+| `catch-up(n)`        | the latest `min(n, missed)` occurrences run in order, subject to overlap; the rest one `skipped` row |
 
 ### 5.3 DST and clock jumps
+
 - Spring-forward gap: a wall time that does not exist fires once at the first valid instant after
   the gap (02:30 → 03:00).
 - Fall-back repeat: schedules with a fixed hour fire once, at the first occurrence (dedup on local
@@ -303,6 +306,7 @@ are on time and fire normally.
   any automation (each carries its own `tz`).
 
 ### 5.4 App closed, asleep, background
+
 Nothing fires while the Core is not running or the machine sleeps; missed-run rules apply on return.
 Koda never schedules OS wake timers (reason: per-OS privileged APIs, and a laptop lid must win).
 When at least one enabled schedule exists, closing the last window keeps Koda in the tray (L01);
@@ -312,6 +316,7 @@ When at least one enabled schedule exists, closing the last window keeps Koda in
 7 days that had a scheduled occurrence.
 
 ### 5.5 Webhook listener
+
 A separate HTTP/1.1 server in the Core, not the remote API server (L24): bound to `127.0.0.1`,
 default port 47823 (1024–65535), off until the first webhook automation exists. URL:
 `<base>/hooks/<webhook_token>`, where `<base>` is the public base URL set in Settings → Remote
@@ -319,17 +324,18 @@ default port 47823 (1024–65535), off until the first webhook automation exists
 `http://127.0.0.1:<port>` with `reachability: 'local'`. The token makes the URL unguessable; the
 secret authenticates the body. Signature schemes:
 
-| Scheme | Headers | Signed bytes | Replay window |
-| --- | --- | --- | --- |
-| `koda` (Stripe-compatible) | `Koda-Signature: t=<unix>,v1=<hex>`, `Koda-Delivery: <id>` | `${t}.${rawBody}` | ±300 s |
-| `standard` (Standard Webhooks) | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>` | `${id}.${ts}.${rawBody}` | ±300 s |
-| `github` | `X-Hub-Signature-256: sha256=<hex>`, `X-GitHub-Delivery` | raw body | none: delivery-id dedup only (declared weaker) |
+| Scheme                         | Headers                                                             | Signed bytes             | Replay window                                  |
+| ------------------------------ | ------------------------------------------------------------------- | ------------------------ | ---------------------------------------------- |
+| `koda` (Stripe-compatible)     | `Koda-Signature: t=<unix>,v1=<hex>`, `Koda-Delivery: <id>`          | `${t}.${rawBody}`        | ±300 s                                         |
+| `standard` (Standard Webhooks) | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>` | `${id}.${ts}.${rawBody}` | ±300 s                                         |
+| `github`                       | `X-Hub-Signature-256: sha256=<hex>`, `X-GitHub-Delivery`            | raw body                 | none: delivery-id dedup only (declared weaker) |
 
 All use HMAC-SHA256 with the vault secret (32 random bytes by default). A delivery without an id
 gets `sha256(rawBody)` as its id. Body limit 256 KiB (1 KiB–1 MiB). Headers limit 16 KiB, request
 timeout 10 s, 64 concurrent connections. Responses carry no Koda version or detail.
 
 ### 5.6 Filters
+
 Grammar: clauses separated by spaces, all must match. A clause is `[!]<path>:<value>`; `<path>` is
 a field alias of the event (`label`, `branch`, `author`, `repo`, `action`, `status`, `base`,
 listed per event in `eventCatalog`) or a JSON Pointer (RFC 6901, starting with `/`) into the raw
@@ -339,6 +345,7 @@ clauses, 512 chars; parse errors reject the save with `automation.invalid_filter
 column. Filters apply to event and webhook triggers.
 
 ### 5.7 Event triggers
+
 - `koda` source: `task.created`, `task.status_changed`, `task.assigned`, `run.failed`,
   `automation.run_failed`, `integration.account_expired`.
 - `github`, `gitlab`: from L20's forge sync, which polls with `If-None-Match` (ETag) and
@@ -355,6 +362,7 @@ column. Filters apply to event and webhook triggers.
   never runs twice.
 
 ### 5.8 Run execution, session and delivery
+
 Each run is a new session (L06, `purpose = 'automation'`) in the automation's hidden run
 conversation (created on first run, not listed in the sidebar). The first input is the prompt
 after variable expansion plus a handoff note: the previous run's summary and final message, ≤ 8,000
@@ -365,17 +373,18 @@ values are inserted inside untrusted-data delimiters and the run starts tainted 
 tokens make those agents available as delegation targets for the run (L19); `@/skill` preloads
 the skill (L12). On `success`:
 
-| Destination | Delivery |
-| --- | --- |
+| Destination    | Delivery                                                                                                                                                 |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `conversation` | a message by the agent in that conversation with the final blocks and a link to the run; a non-member agent joins it with an `agent-joined` notice (L19) |
-| `inbox` | inbox item kind `automation`, coalesced per automation (L25) |
-| `none` | nothing; history only |
-| routine | a message in the agent's DM |
+| `inbox`        | inbox item kind `automation`, coalesced per automation (L25)                                                                                             |
+| `none`         | nothing; history only                                                                                                                                    |
+| routine        | a message in the agent's DM                                                                                                                              |
 
 `summary` = first line of the final text, ≤ 280 chars. A failed run always yields an inbox `failed`
 item (coalesced per automation), whatever the destination.
 
 ### 5.9 Unattended permissions
+
 Schedule, event, webhook, catch-up and Run-now runs are unattended. They run with
 `min(agent.mode, 'auto-edit')`, never `full-access`; `send`, `spend`, `delete`, `publish` and
 `computer` always ask; approvals reach the inbox and paired devices; an expired approval (24 h,
@@ -384,12 +393,14 @@ command), run under the L09 sandbox with the scrubbed env, 60 s, no network unle
 egress list allows it. The policy itself is owned by L09.
 
 ### 5.10 Limits
+
 Per automation: `max_runs_per_hour` (default 20, 1–200). Workspace: 100 runs per hour across all
 automations and routines (10–300, setting `automations.maxRunsPerHour`). Queue depth with overlap
 `queue`: 3 waiting runs; more are skipped (`overlap`). Rate-limited skips in one hour collapse into
 one row with `missed_count`. Run history: 1,000 per automation, 50 per routine, oldest pruned.
 
 ### 5.11 Event bus and persistence
+
 Producers call `events.emit` inside their own write transaction, so the event and the state change
 commit together; the in-process bus delivers after commit. Each durable consumer handles events in
 `seq` order, writes its effects and its cursor in one transaction, and is idempotent by `seq`. At
@@ -397,22 +408,23 @@ boot every consumer catches up from its cursor before live delivery starts. Payl
 upcasters in `contracts/events` lift old versions on read. Pruning runs daily at low priority.
 
 ### 5.12 Loops
+
 An automation never triggers on its own events. Events caused by automation runs carry
 `chain_depth + 1`; a trigger whose event has depth ≥ 3 is skipped (`loop`).
 
 ## 6. Failure and recovery
 
-| Failure | Behaviour | User sees |
-| --- | --- | --- |
-| Invalid cron/tz on load (data damage) | automation paused (`user`), error logged | Paused tab |
-| Agent's provider unavailable | run `failed` `provider.*`; counts toward auto-pause | run row error, inbox `failed` |
-| Run exceeds max time | L06 cancel; `failed` `automation.timeout` | |
-| Destination conversation deleted | delivered to inbox instead; destination reset | |
-| Listener port in use | next 10 ports tried; if none, webhook automations show `reachability: 'local'` and an inbox `failed` item `automation.listener_failed` | |
-| Poll 401/403 | L16 marks account; automations paused `integration` | inbox `failed` |
-| Poll 5xx / network | backoff; no runs lost (watermark not advanced) | nothing |
-| Crash mid-run | L06 recovery; run stays linked | run resumes or ends `failed` `run.interrupted` |
-| Consumer throws | the event stays unacknowledged; retried 5 times with backoff, then skipped with an error log and a `consumer_errors` counter | status bar diagnostics (L22) |
+| Failure                               | Behaviour                                                                                                                              | User sees                                      |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Invalid cron/tz on load (data damage) | automation paused (`user`), error logged                                                                                               | Paused tab                                     |
+| Agent's provider unavailable          | run `failed` `provider.*`; counts toward auto-pause                                                                                    | run row error, inbox `failed`                  |
+| Run exceeds max time                  | L06 cancel; `failed` `automation.timeout`                                                                                              |                                                |
+| Destination conversation deleted      | delivered to inbox instead; destination reset                                                                                          |                                                |
+| Listener port in use                  | next 10 ports tried; if none, webhook automations show `reachability: 'local'` and an inbox `failed` item `automation.listener_failed` |                                                |
+| Poll 401/403                          | L16 marks account; automations paused `integration`                                                                                    | inbox `failed`                                 |
+| Poll 5xx / network                    | backoff; no runs lost (watermark not advanced)                                                                                         | nothing                                        |
+| Crash mid-run                         | L06 recovery; run stays linked                                                                                                         | run resumes or ends `failed` `run.interrupted` |
+| Consumer throws                       | the event stays unacknowledged; retried 5 times with backoff, then skipped with an error log and a `consumer_errors` counter           | status bar diagnostics (L22)                   |
 
 ## 7. Security
 
@@ -429,28 +441,28 @@ An automation never triggers on its own events. Events caused by automation runs
 
 ## 8. Performance
 
-| Item | Budget |
-| --- | --- |
-| Idle scheduler | 1 timer, 0 wakeups between occurrences besides the 60 s clock check |
-| Fire to `queued` row | ≤ 10 ms |
-| Webhook verify + commit + 202 | ≤ 50 ms p95 at 256 KiB |
-| Event emit overhead | ≤ 0.2 ms inside the producer transaction |
-| Consumer lag at 100 events/s | ≤ 1 s |
-| `automations.list` (500 automations) | ≤ 60 ms; runs per automation fetched with one windowed query |
+| Item                                 | Budget                                                              |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| Idle scheduler                       | 1 timer, 0 wakeups between occurrences besides the 60 s clock check |
+| Fire to `queued` row                 | ≤ 10 ms                                                             |
+| Webhook verify + commit + 202        | ≤ 50 ms p95 at 256 KiB                                              |
+| Event emit overhead                  | ≤ 0.2 ms inside the producer transaction                            |
+| Consumer lag at 100 events/s         | ≤ 1 s                                                               |
+| `automations.list` (500 automations) | ≤ 60 ms; runs per automation fetched with one windowed query        |
 
 ## 9. UI mapping
 
-| UI | Fed by | Change required |
-| --- | --- | --- |
-| `useAutomationsStore` | `automations.*` queries and commands; topics `automations`, `automation:<id>` | `runNow` calls the Core; `extras` (tz, filter, model, max time, skip, conversation) become automation fields |
-| `AutomationStats`, `UpcomingStrip` | `automations.overview`, `automations.upcoming` | stop computing from local runs |
-| `ScheduleFields`, `ScheduleSentence` | `previewSchedule` | timezone list extends to every IANA zone; add missed-run and overlap selects under Advanced |
-| `EventFields` | `eventCatalog` | sources from the Core; remove the hard-coded `eventSources`; account picker when an integration has several accounts |
-| `WebhookFields` | `webhook`, `revealWebhookSecret`, `rotateWebhookSecret`, `setWebhookSecret` | the mock `hooks.koda.dev` URL and `webhookFor` are removed; show reachability hint; add scheme select, filter field, "Use sender's secret", "Send test" |
-| `AdvancedFields` | precheck, max time (2–60 min), model | add "Check before running" command field (desktop only) |
-| `RunsPanel`, `RunItem`, `RunStatusGlyph` | `automations.runs`, L06 session events | statuses `queued` and `cancelled`; skip reason keys; "Open conversation" goes to `/chat/<run conversation>?session=<id>` |
-| Automation row, detail header | `pausedReason` | show the reason for automatic pauses |
-| Agent Routines cards | `routines.*` | same engine; Run now enabled |
+| UI                                       | Fed by                                                                        | Change required                                                                                                                                         |
+| ---------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useAutomationsStore`                    | `automations.*` queries and commands; topics `automations`, `automation:<id>` | `runNow` calls the Core; `extras` (tz, filter, model, max time, skip, conversation) become automation fields                                            |
+| `AutomationStats`, `UpcomingStrip`       | `automations.overview`, `automations.upcoming`                                | stop computing from local runs                                                                                                                          |
+| `ScheduleFields`, `ScheduleSentence`     | `previewSchedule`                                                             | timezone list extends to every IANA zone; add missed-run and overlap selects under Advanced                                                             |
+| `EventFields`                            | `eventCatalog`                                                                | sources from the Core; remove the hard-coded `eventSources`; account picker when an integration has several accounts                                    |
+| `WebhookFields`                          | `webhook`, `revealWebhookSecret`, `rotateWebhookSecret`, `setWebhookSecret`   | the mock `hooks.koda.dev` URL and `webhookFor` are removed; show reachability hint; add scheme select, filter field, "Use sender's secret", "Send test" |
+| `AdvancedFields`                         | precheck, max time (2–60 min), model                                          | add "Check before running" command field (desktop only)                                                                                                 |
+| `RunsPanel`, `RunItem`, `RunStatusGlyph` | `automations.runs`, L06 session events                                        | statuses `queued` and `cancelled`; skip reason keys; "Open conversation" goes to `/chat/<run conversation>?session=<id>`                                |
+| Automation row, detail header            | `pausedReason`                                                                | show the reason for automatic pauses                                                                                                                    |
+| Agent Routines cards                     | `routines.*`                                                                  | same engine; Run now enabled                                                                                                                            |
 
 Domain changes: `RoutineTrigger.schedule` gains `tz`, `missed`, `catchUpMax`, `overlap`;
 `RoutineTrigger.event` gains `accountId?`, `filter`; `RoutineTrigger.webhook` gains `filter`,
@@ -513,7 +525,7 @@ gains `pausedReason?`, `modelId?`, `maxRunSeconds`, `skipIfUnchanged`, `precheck
 - L10: event `agent.deleted`; duplicate copies routines disabled.
 - L16: account events `integration.account_expired`/`error`; account picker data for triggers.
 - L20: forge sync exposes an `EventSource` port (`poll(resource, etag) → { events, etag,
-  nextPollAfter }`) and the events listed in §5.7.
+nextPollAfter }`) and the events listed in §5.7.
 - L21: ledger column `automation_run_id`; purpose `precheck` is not used (prechecks make no model
   call); purpose `automation` for runs.
 - L24: Settings → Remote "Public base URL" used for webhook URLs; relay forwarding of

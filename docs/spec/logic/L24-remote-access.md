@@ -22,60 +22,60 @@ devices, relay), the pairing dialog with QR code, the remote PWA (the same rende
 
 ### 2.1 `remote_devices`
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT | no | — | PK, `dev_` |
-| `name` | TEXT | no | — | user-editable, 1–60 chars, from the device's report ("Pixel 9 · Chrome") |
-| `platform` | TEXT | no | — | `ios` \| `android` \| `macos` \| `windows` \| `linux` \| `other` |
-| `public_key` | BLOB | no | — | device static X25519 public key, 32 bytes; unique |
-| `token_hash` | BLOB | no | — | SHA-256 of the 32-byte bearer token; unique index |
-| `scopes` | TEXT | no | — | JSON array, §5.6 |
-| `state` | TEXT | no | `'active'` | §4.3 |
-| `failed_auth_count` | INTEGER | no | 0 | consecutive failures |
-| `paired_at` | INTEGER | no | — | |
-| `last_seen_at` | INTEGER | yes | NULL | |
-| `last_ip` | TEXT | yes | NULL | shown in the device row; kept only as the last value |
-| `revoked_at` | INTEGER | yes | NULL | |
-| `expires_at` | INTEGER | yes | NULL | NULL = no expiry; user may set 1–365 days |
+| Column              | Type    | Null | Default    | Notes                                                                    |
+| ------------------- | ------- | ---- | ---------- | ------------------------------------------------------------------------ |
+| `id`                | TEXT    | no   | —          | PK, `dev_`                                                               |
+| `name`              | TEXT    | no   | —          | user-editable, 1–60 chars, from the device's report ("Pixel 9 · Chrome") |
+| `platform`          | TEXT    | no   | —          | `ios` \| `android` \| `macos` \| `windows` \| `linux` \| `other`         |
+| `public_key`        | BLOB    | no   | —          | device static X25519 public key, 32 bytes; unique                        |
+| `token_hash`        | BLOB    | no   | —          | SHA-256 of the 32-byte bearer token; unique index                        |
+| `scopes`            | TEXT    | no   | —          | JSON array, §5.6                                                         |
+| `state`             | TEXT    | no   | `'active'` | §4.3                                                                     |
+| `failed_auth_count` | INTEGER | no   | 0          | consecutive failures                                                     |
+| `paired_at`         | INTEGER | no   | —          |                                                                          |
+| `last_seen_at`      | INTEGER | yes  | NULL       |                                                                          |
+| `last_ip`           | TEXT    | yes  | NULL       | shown in the device row; kept only as the last value                     |
+| `revoked_at`        | INTEGER | yes  | NULL       |                                                                          |
+| `expires_at`        | INTEGER | yes  | NULL       | NULL = no expiry; user may set 1–365 days                                |
 
 ### 2.2 `remote_pairings`
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT | no | — | PK, `pai_` |
-| `token_hash` | BLOB | no | — | SHA-256 of the one-time pairing token; unique |
-| `state` | TEXT | no | `'open'` | §4.2 |
-| `claimed_public_key` | BLOB | yes | NULL | device key presented on claim |
-| `claimed_name` | TEXT | yes | NULL | |
-| `sas` | TEXT | yes | NULL | 6-digit short authentication string, §5.4 |
-| `device_id` | TEXT | yes | NULL | FK `remote_devices.id`, set on approval |
-| `created_at` | INTEGER | no | — | |
-| `expires_at` | INTEGER | no | — | `created_at + 5 min` |
+| Column               | Type    | Null | Default  | Notes                                         |
+| -------------------- | ------- | ---- | -------- | --------------------------------------------- |
+| `id`                 | TEXT    | no   | —        | PK, `pai_`                                    |
+| `token_hash`         | BLOB    | no   | —        | SHA-256 of the one-time pairing token; unique |
+| `state`              | TEXT    | no   | `'open'` | §4.2                                          |
+| `claimed_public_key` | BLOB    | yes  | NULL     | device key presented on claim                 |
+| `claimed_name`       | TEXT    | yes  | NULL     |                                               |
+| `sas`                | TEXT    | yes  | NULL     | 6-digit short authentication string, §5.4     |
+| `device_id`          | TEXT    | yes  | NULL     | FK `remote_devices.id`, set on approval       |
+| `created_at`         | INTEGER | no   | —        |                                               |
+| `expires_at`         | INTEGER | no   | —        | `created_at + 5 min`                          |
 
 Rows older than 24 h are deleted by the daily job.
 
 ### 2.3 `remote_push_subscriptions`
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `device_id` | TEXT | no | — | PK, FK `remote_devices.id` ON DELETE CASCADE |
-| `endpoint` | TEXT | no | — | Web Push endpoint URL |
-| `p256dh` | BLOB | no | — | subscription key |
-| `auth` | BLOB | no | — | subscription secret |
-| `created_at` | INTEGER | no | — | |
-| `last_ok_at` | INTEGER | yes | NULL | |
-| `fail_count` | INTEGER | no | 0 | 410/404 from the push service deletes the row |
+| Column       | Type    | Null | Default | Notes                                         |
+| ------------ | ------- | ---- | ------- | --------------------------------------------- |
+| `device_id`  | TEXT    | no   | —       | PK, FK `remote_devices.id` ON DELETE CASCADE  |
+| `endpoint`   | TEXT    | no   | —       | Web Push endpoint URL                         |
+| `p256dh`     | BLOB    | no   | —       | subscription key                              |
+| `auth`       | BLOB    | no   | —       | subscription secret                           |
+| `created_at` | INTEGER | no   | —       |                                               |
+| `last_ok_at` | INTEGER | yes  | NULL    |                                               |
+| `fail_count` | INTEGER | no   | 0       | 410/404 from the push service deletes the row |
 
 ### 2.4 `remote_blocks`
 
 In-memory counters are authoritative for rate limits; blocks are persisted so a restart does not
 lift them.
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `subject` | TEXT | no | — | PK; `ip:<addr>` or `pairing` (global) |
-| `until` | INTEGER | no | — | |
-| `reason` | TEXT | no | — | `auth_failures` \| `pairing_failures` |
+| Column    | Type    | Null | Default | Notes                                 |
+| --------- | ------- | ---- | ------- | ------------------------------------- |
+| `subject` | TEXT    | no   | —       | PK; `ip:<addr>` or `pairing` (global) |
+| `until`   | INTEGER | no   | —       |                                       |
+| `reason`  | TEXT    | no   | —       | `auth_failures` \| `pairing_failures` |
 
 ### 2.5 Vault entries (L03)
 
@@ -84,39 +84,39 @@ signed mode), `remote.vapid_private_key` (Web Push), `remote.relay_room_secret`.
 
 ### 2.6 Settings keys (stored by L26)
 
-| Key | Type | Default | Range |
-| --- | --- | --- | --- |
-| `remote.enabled` | bool | `false` | — |
-| `remote.bind` | enum | `loopback` | `loopback` \| `tailscale` \| `lan` (all interfaces) |
-| `remote.port` | int | 7319 | 1024–65535 |
-| `remote.tls` | enum | `none` | `none` (loopback only) \| `tailscale` \| `tunnel` \| `self-signed` |
-| `remote.publicOrigin` | string | — | `https://host[:port]`; required for `tunnel` |
-| `remote.relay.enabled` | bool | `false` | — |
-| `remote.relay.url` | string | — | `wss://` URL of a relay the user runs |
-| `remote.escalateAfterMinutes` | int | 3 | 0–60 (0 = push immediately) |
-| `remote.idleSeconds` | int | 60 | 15–600, desktop idle time before escalation |
+| Key                           | Type   | Default    | Range                                                              |
+| ----------------------------- | ------ | ---------- | ------------------------------------------------------------------ |
+| `remote.enabled`              | bool   | `false`    | —                                                                  |
+| `remote.bind`                 | enum   | `loopback` | `loopback` \| `tailscale` \| `lan` (all interfaces)                |
+| `remote.port`                 | int    | 7319       | 1024–65535                                                         |
+| `remote.tls`                  | enum   | `none`     | `none` (loopback only) \| `tailscale` \| `tunnel` \| `self-signed` |
+| `remote.publicOrigin`         | string | —          | `https://host[:port]`; required for `tunnel`                       |
+| `remote.relay.enabled`        | bool   | `false`    | —                                                                  |
+| `remote.relay.url`            | string | —          | `wss://` URL of a relay the user runs                              |
+| `remote.escalateAfterMinutes` | int    | 3          | 0–60 (0 = push immediately)                                        |
+| `remote.idleSeconds`          | int    | 60         | 15–600, desktop idle time before escalation                        |
 
 ## 3. Contract
 
 ### 3.1 Procedures
 
-| Name | Shape | Input → Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `remote.status` | query | `{}` → `{ enabled, state, urls: string[], tls: {mode, fingerprint?, expiresAt?}, relay: {state}, connections: number }` | remote-allowed | — |
-| `remote.configure` | command | partial settings §2.6 → status | local-only | `remote.tls_required`, `remote.port_in_use`, `remote.tailscale_unavailable`, `remote.invalid_origin` |
-| `remote.enable` / `remote.disable` | command | `{}` → status | local-only | as above |
-| `remote.pairing.start` | command | `{ scopes, expiresInDays? }` → `{ pairingId, qr: string, url, expiresAt }` | local-only | `remote.disabled`, `remote.pairing_locked` |
-| `remote.pairing.claim` | command (unauthenticated, over the encrypted channel) | `{ token, devicePublicKey, name, platform }` → `{ pairingId, sas }` | `pairing` pseudo-principal, only this procedure | `remote.pairing_invalid`, `remote.pairing_expired`, `remote.rate_limited` |
-| `remote.pairing.approve` | command | `{ pairingId, sasConfirmed: true, scopes }` → `DeviceView` | local-only | `remote.pairing_invalid` |
-| `remote.pairing.reject` | command | `{ pairingId }` → `{ ok }` | local-only | — |
-| `remote.pairing.result` | stream | `{ pairingId }` → `{ state, deviceId?, token? }` — the token is sent once, to the claiming connection only | `pairing` | — |
-| `remote.devices.list` | query | `{}` → `DeviceView[]` | remote-allowed (scope `manage`) | — |
-| `remote.devices.update` | command | `{ id, name?, scopes?, expiresAt? }` → view | local-only | `remote.device_not_found` |
-| `remote.devices.revoke` | command | `{ id }` → `{ ok }` | local-only; a device may revoke **itself** remotely | `remote.device_not_found` |
-| `remote.devices.unsuspend` | command | `{ id }` → view | local-only | — |
-| `remote.push.subscribe` | command | `{ endpoint, p256dh, auth }` → `{ ok }`; also returns the VAPID public key via `remote.status` | remote-allowed (any active device, for itself) | `remote.push_invalid` |
-| `remote.push.unsubscribe` | command | `{}` → `{ ok }` | remote-allowed (self) | — |
-| `remote.push.test` | command | `{ deviceId }` → `{ delivered: boolean }` | local-only | — |
+| Name                               | Shape                                                 | Input → Output                                                                                                          | Principal                                           | Errors                                                                                               |
+| ---------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `remote.status`                    | query                                                 | `{}` → `{ enabled, state, urls: string[], tls: {mode, fingerprint?, expiresAt?}, relay: {state}, connections: number }` | remote-allowed                                      | —                                                                                                    |
+| `remote.configure`                 | command                                               | partial settings §2.6 → status                                                                                          | local-only                                          | `remote.tls_required`, `remote.port_in_use`, `remote.tailscale_unavailable`, `remote.invalid_origin` |
+| `remote.enable` / `remote.disable` | command                                               | `{}` → status                                                                                                           | local-only                                          | as above                                                                                             |
+| `remote.pairing.start`             | command                                               | `{ scopes, expiresInDays? }` → `{ pairingId, qr: string, url, expiresAt }`                                              | local-only                                          | `remote.disabled`, `remote.pairing_locked`                                                           |
+| `remote.pairing.claim`             | command (unauthenticated, over the encrypted channel) | `{ token, devicePublicKey, name, platform }` → `{ pairingId, sas }`                                                     | `pairing` pseudo-principal, only this procedure     | `remote.pairing_invalid`, `remote.pairing_expired`, `remote.rate_limited`                            |
+| `remote.pairing.approve`           | command                                               | `{ pairingId, sasConfirmed: true, scopes }` → `DeviceView`                                                              | local-only                                          | `remote.pairing_invalid`                                                                             |
+| `remote.pairing.reject`            | command                                               | `{ pairingId }` → `{ ok }`                                                                                              | local-only                                          | —                                                                                                    |
+| `remote.pairing.result`            | stream                                                | `{ pairingId }` → `{ state, deviceId?, token? }` — the token is sent once, to the claiming connection only              | `pairing`                                           | —                                                                                                    |
+| `remote.devices.list`              | query                                                 | `{}` → `DeviceView[]`                                                                                                   | remote-allowed (scope `manage`)                     | —                                                                                                    |
+| `remote.devices.update`            | command                                               | `{ id, name?, scopes?, expiresAt? }` → view                                                                             | local-only                                          | `remote.device_not_found`                                                                            |
+| `remote.devices.revoke`            | command                                               | `{ id }` → `{ ok }`                                                                                                     | local-only; a device may revoke **itself** remotely | `remote.device_not_found`                                                                            |
+| `remote.devices.unsuspend`         | command                                               | `{ id }` → view                                                                                                         | local-only                                          | —                                                                                                    |
+| `remote.push.subscribe`            | command                                               | `{ endpoint, p256dh, auth }` → `{ ok }`; also returns the VAPID public key via `remote.status`                          | remote-allowed (any active device, for itself)      | `remote.push_invalid`                                                                                |
+| `remote.push.unsubscribe`          | command                                               | `{}` → `{ ok }`                                                                                                         | remote-allowed (self)                               | —                                                                                                    |
+| `remote.push.test`                 | command                                               | `{ deviceId }` → `{ delivered: boolean }`                                                                               | local-only                                          | —                                                                                                    |
 
 `DeviceView = { id, name, platform, scopes, state, pairedAt, lastSeenAt, lastIp, expiresAt,
 current: boolean }`.
@@ -134,16 +134,16 @@ Emitted: `remote.server_started`, `remote.server_stopped`, `remote.pairing_start
 Every procedure in `src/contracts/rpc` carries one tag (L00 §4.2). The dispatcher checks it
 before the handler runs; the check is table-driven and covered by a matrix test (§10).
 
-| Tag | Device behaviour |
-| --- | --- |
-| `local-only` | rejected with `remote.local_only` for every `device:` principal, whatever its scopes |
-| `remote-allowed` | allowed when the device holds the scope the procedure names (default `read` for queries, `chat` for session commands) |
+| Tag                    | Device behaviour                                                                                                                                                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local-only`           | rejected with `remote.local_only` for every `device:` principal, whatever its scopes                                                                                                                                                                                 |
+| `remote-allowed`       | allowed when the device holds the scope the procedure names (default `read` for queries, `chat` for session commands)                                                                                                                                                |
 | `remote-with-approval` | the call is parked: an approval (L09) is created describing the exact call; it runs after a "yes" from `local-desktop` or from the same device through an explicit confirm card. A device answer requires scope `approve`. Expiry 10 min → `remote.approval_expired` |
 
 Assignments decided here (other documents tag their own procedures; these are binding minimums):
 
-| Never remote (`local-only`) | Remote with approval | Remote allowed |
-| --- | --- | --- |
+| Never remote (`local-only`)                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Remote with approval                                                                                                                                                                                                | Remote allowed                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | reveal or export a secret; add/replace provider keys and integration credentials (except a Secure Form a run requested); vault backup/restore/re-key; `remote.*` configuration, pairing, device scope changes; hosts create/update/host-key confirm (L24b); folder trust (L20); Settings → Privacy (export, delete all, clear memory); backup restore; update install; app quit; MCP server create/enable (stdio commands); agent import; desktop computer-use session start (L23) | starting a run in `full-access` mode; git push, merge, PR close (L20); deleting agents, tasks, automations, conversations; "Run now" on an automation; writing to a terminal; enabling an integration grant `write` | reading everything else; sending messages, steer, stop, pause, resume; answering approvals and `form` blocks (scope `approve`); creating tasks; Secure Form submission for a pending request (scope `approve`); `computer.stop`; live frames and terminal output (scope `observe`) |
 
 Whether a `device:` principal may message a given agent is decided by that agent's `audience`
@@ -153,35 +153,35 @@ Whether a `device:` principal may message a given agent is decided by that agent
 
 ### 4.1 Server
 
-| State \ Event | enable | listening | bind/TLS error | disable | cert renewed | cert expired |
-| --- | --- | --- | --- | --- | --- | --- |
-| `off` | `starting` | — | — | — | — | — |
-| `starting` | — | `listening` | `error` | `off` | — | — |
-| `listening` | — | — | `error` | `stopping` | `listening` (hot swap) | `error` |
-| `error` | `starting` (retry) | — | — | `off` | — | — |
-| `stopping` | — | — | — | `off` (after connections close, ≤ 2 s) | — | — |
+| State \ Event | enable             | listening   | bind/TLS error | disable                                | cert renewed           | cert expired |
+| ------------- | ------------------ | ----------- | -------------- | -------------------------------------- | ---------------------- | ------------ |
+| `off`         | `starting`         | —           | —              | —                                      | —                      | —            |
+| `starting`    | —                  | `listening` | `error`        | `off`                                  | —                      | —            |
+| `listening`   | —                  | —           | `error`        | `stopping`                             | `listening` (hot swap) | `error`      |
+| `error`       | `starting` (retry) | —           | —              | `off`                                  | —                      | —            |
+| `stopping`    | —                  | —           | —              | `off` (after connections close, ≤ 2 s) | —                      | —            |
 
 Triggers: enable/disable — `local-desktop`; the rest — `system`. On Core boot, `remote.enabled`
 true → `starting`.
 
 ### 4.2 Pairing
 
-| State \ Event | claim (valid token) | SAS approved | rejected | 5 min elapse | claim with bad token |
-| --- | --- | --- | --- | --- | --- |
-| `open` | `claimed` | — | `rejected` | `expired` | `open` (counts a failure) |
-| `claimed` | — (second claim → `remote.pairing_invalid`) | `approved` | `rejected` | `expired` | — |
-| `approved`, `rejected`, `expired` | terminal | | | | |
+| State \ Event                     | claim (valid token)                         | SAS approved | rejected   | 5 min elapse | claim with bad token      |
+| --------------------------------- | ------------------------------------------- | ------------ | ---------- | ------------ | ------------------------- |
+| `open`                            | `claimed`                                   | —            | `rejected` | `expired`    | `open` (counts a failure) |
+| `claimed`                         | — (second claim → `remote.pairing_invalid`) | `approved`   | `rejected` | `expired`    | —                         |
+| `approved`, `rejected`, `expired` | terminal                                    |              |            |              |                           |
 
 Claim — the device over the wire (`pairing` principal); approve/reject — `local-desktop` only.
 Only one pairing may be `open` or `claimed` at a time; starting another expires the previous.
 
 ### 4.3 Device
 
-| State \ Event | auth ok | 5 consecutive auth failures | user unsuspend | revoke | `expires_at` passes |
-| --- | --- | --- | --- | --- | --- |
-| `active` | `active` (counter reset) | `suspended` | — | `revoked` | `revoked` |
-| `suspended` | rejected | — | `active` | `revoked` | `revoked` |
-| `revoked` | rejected (terminal) | — | — | — | — |
+| State \ Event | auth ok                  | 5 consecutive auth failures | user unsuspend | revoke    | `expires_at` passes |
+| ------------- | ------------------------ | --------------------------- | -------------- | --------- | ------------------- |
+| `active`      | `active` (counter reset) | `suspended`                 | —              | `revoked` | `revoked`           |
+| `suspended`   | rejected                 | —                           | `active`       | `revoked` | `revoked`           |
+| `revoked`     | rejected (terminal)      | —                           | —              | —         | —                   |
 
 Revoke closes the device's open connections within 1 s and deletes its push subscription.
 
@@ -204,6 +204,7 @@ Any check failure closes with WebSocket code 4401 (auth) or 4403 (policy) and no
 
 Valid combinations: `loopback`+`none`, `loopback`+`tunnel`, `loopback`+`self-signed`,
 `tailscale`+`tailscale`, `lan`+`self-signed`. Anything else is rejected by `remote.configure`.
+
 - **Refusal rule:** any non-loopback bind without TLS is refused with `remote.tls_required`. No
   setting, flag or environment variable overrides it.
 - The same server serves the PWA shell (static files of the web build, immutable, hashed names)
@@ -212,12 +213,12 @@ Valid combinations: `loopback`+`none`, `loopback`+`tunnel`, `loopback`+`self-sig
 
 ### 5.2 TLS modes
 
-| Mode | Certificate | Shell trust | Notes |
-| --- | --- | --- | --- |
-| `tailscale` | `tailscale cert <machine>.<tailnet>.ts.net` via the local `tailscale` CLI; files in `userData/remote/tls/` | public CA (Let's Encrypt) | renewed when < 30 days remain, checked daily; hot-swapped |
-| `tunnel` | the user's tunnel (Cloudflare Tunnel, ngrok…) terminates TLS; Koda listens on loopback HTTP | tunnel's public CA | `publicOrigin` required; the tunnel provider sees plaintext TLS-wise and **serves the shell** (§7) |
-| `self-signed` | ECDSA P-256 leaf generated by the Core, 397 days, SANs = bound IPs and `<hostname>.local` | the user compares the SHA-256 fingerprint shown in the QR page and on the desktop with the one the browser shows | advanced; browsers refuse service workers on such origins, so the PWA cannot be installed or receive push in this mode |
-| `none` | — | — | loopback only (for a browser on the same machine and for development) |
+| Mode          | Certificate                                                                                                | Shell trust                                                                                                      | Notes                                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `tailscale`   | `tailscale cert <machine>.<tailnet>.ts.net` via the local `tailscale` CLI; files in `userData/remote/tls/` | public CA (Let's Encrypt)                                                                                        | renewed when < 30 days remain, checked daily; hot-swapped                                                              |
+| `tunnel`      | the user's tunnel (Cloudflare Tunnel, ngrok…) terminates TLS; Koda listens on loopback HTTP                | tunnel's public CA                                                                                               | `publicOrigin` required; the tunnel provider sees plaintext TLS-wise and **serves the shell** (§7)                     |
+| `self-signed` | ECDSA P-256 leaf generated by the Core, 397 days, SANs = bound IPs and `<hostname>.local`                  | the user compares the SHA-256 fingerprint shown in the QR page and on the desktop with the one the browser shows | advanced; browsers refuse service workers on such origins, so the PWA cannot be installed or receive push in this mode |
+| `none`        | —                                                                                                          | —                                                                                                                | loopback only (for a browser on the same machine and for development)                                                  |
 
 ### 5.3 Request checks (every HTTP request and WebSocket upgrade)
 
@@ -273,28 +274,28 @@ Valid combinations: `loopback`+`none`, `loopback`+`tunnel`, `loopback`+`self-sig
 
 ### 5.6 Device scopes
 
-| Scope | Grants |
-| --- | --- |
-| `read` | all `remote-allowed` queries and streams except those needing `observe` |
-| `chat` | send, steer, stop, pause, resume, fork, take-over done, create tasks |
-| `approve` | answer approvals, `form` blocks and Secure Forms; confirm `remote-with-approval` calls |
-| `manage` | `remote-allowed` commands that create or edit agents, automations, tasks, settings rows that are not `local-only` |
-| `observe` | live computer-use frames (L23), terminal output streams (L20) |
+| Scope     | Grants                                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `read`    | all `remote-allowed` queries and streams except those needing `observe`                                           |
+| `chat`    | send, steer, stop, pause, resume, fork, take-over done, create tasks                                              |
+| `approve` | answer approvals, `form` blocks and Secure Forms; confirm `remote-with-approval` calls                            |
+| `manage`  | `remote-allowed` commands that create or edit agents, automations, tasks, settings rows that are not `local-only` |
+| `observe` | live computer-use frames (L23), terminal output streams (L20)                                                     |
 
 A device without `approve` sees approvals read-only with "Answer on your computer".
 
 ### 5.7 Rate limits and lockout
 
-| Subject | Limit | On exceed |
-| --- | --- | --- |
-| Pairing claims per IP | 5 / min | `remote.rate_limited` |
-| Failed pairing claims, global | 20 / hour | all pairing disabled (`remote.pairing_locked`) until the user starts a new pairing on the desktop |
-| Failed auth per IP | 10 / 10 min | IP blocked 15 min (`remote_blocks`) |
-| Consecutive failed auth per device | 5 | device `suspended` |
-| Concurrent connections | 8 total, 3 per device | new connection refused (4429) |
-| Inbound frames per connection | 50 / s sustained, burst 200 | connection closed |
-| Frame size | 1 MiB; uploads chunked at 256 KiB | connection closed |
-| Unauthenticated connection lifetime | 5 s | closed |
+| Subject                             | Limit                             | On exceed                                                                                         |
+| ----------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Pairing claims per IP               | 5 / min                           | `remote.rate_limited`                                                                             |
+| Failed pairing claims, global       | 20 / hour                         | all pairing disabled (`remote.pairing_locked`) until the user starts a new pairing on the desktop |
+| Failed auth per IP                  | 10 / 10 min                       | IP blocked 15 min (`remote_blocks`)                                                               |
+| Consecutive failed auth per device  | 5                                 | device `suspended`                                                                                |
+| Concurrent connections              | 8 total, 3 per device             | new connection refused (4429)                                                                     |
+| Inbound frames per connection       | 50 / s sustained, burst 200       | connection closed                                                                                 |
+| Frame size                          | 1 MiB; uploads chunked at 256 KiB | connection closed                                                                                 |
+| Unauthenticated connection lifetime | 5 s                               | closed                                                                                            |
 
 ### 5.8 The blind relay (`packages/relay`)
 
@@ -336,35 +337,35 @@ A device without `approve` sees approvals read-only with "Answer on your compute
 
 ## 6. Failure and recovery
 
-| Failure | User sees | Recovery |
-| --- | --- | --- |
-| Port in use | Settings error `remote.port_in_use` | pick another port |
-| `tailscale` CLI missing or logged out | `remote.tailscale_unavailable` with install/sign-in hint | retry on change |
-| Tailscale cert fetch fails | server `error`, status bar remote item amber | daily retry; existing cert used until expiry |
-| Cert expired | server `error`; devices show "certificate expired" | renew or switch mode |
-| Relay unreachable | Settings relay row "offline"; direct path still works | reconnect with backoff 1 s → 60 s, ±20 % jitter |
-| Device token rejected | PWA shows "This device was removed. Pair again." and wipes its keys | re-pair |
-| Device suspended | PWA shows "Unlock this device on your computer" | `remote.devices.unsuspend` |
-| Core restarts | PWA reconnects, resubscribes with `after: changeSeq` (L01); `resync` → refetch | automatic |
-| Push endpoint returns 404/410 | subscription deleted | PWA resubscribes on next open |
-| Clock skew on the device | not relevant: no timestamps are trusted from devices | — |
+| Failure                               | User sees                                                                      | Recovery                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------- |
+| Port in use                           | Settings error `remote.port_in_use`                                            | pick another port                               |
+| `tailscale` CLI missing or logged out | `remote.tailscale_unavailable` with install/sign-in hint                       | retry on change                                 |
+| Tailscale cert fetch fails            | server `error`, status bar remote item amber                                   | daily retry; existing cert used until expiry    |
+| Cert expired                          | server `error`; devices show "certificate expired"                             | renew or switch mode                            |
+| Relay unreachable                     | Settings relay row "offline"; direct path still works                          | reconnect with backoff 1 s → 60 s, ±20 % jitter |
+| Device token rejected                 | PWA shows "This device was removed. Pair again." and wipes its keys            | re-pair                                         |
+| Device suspended                      | PWA shows "Unlock this device on your computer"                                | `remote.devices.unsuspend`                      |
+| Core restarts                         | PWA reconnects, resubscribes with `after: changeSeq` (L01); `resync` → refetch | automatic                                       |
+| Push endpoint returns 404/410         | subscription deleted                                                           | PWA resubscribes on next open                   |
+| Clock skew on the device              | not relevant: no timestamps are trusted from devices                           | —                                               |
 
 ## 7. Security — threat model
 
-| Adversary / threat | Control | Residual risk |
-| --- | --- | --- |
-| Any web page in the user's browser calls `localhost:7319` | Origin allow-list, no CORS, bearer token over encrypted channel | none known |
-| DNS rebinding to a LAN IP | Host allow-list (`421`) | none known |
-| Attacker on the LAN/Wi-Fi | TLS required off loopback; encrypted channel; device token | self-signed mode relies on the user's fingerprint check |
-| Attacker brute-forces pairing tokens | 256-bit token, 5-min lifetime, single use, rate limit, global lockout, SAS confirmation on desktop | none known |
-| Stolen phone | revoke from desktop; optional device expiry; device cannot reveal secrets or change remote settings | until revoked, the thief can chat and approve within scopes |
-| Malicious relay operator | E2E encryption with keys from the QR; relay never serves code | traffic analysis (timing, sizes) |
-| Tunnel provider | TLS to the provider; E2E protects data from passive logging | an active provider can modify the shell it serves and defeat E2E — stated in the UI when `tunnel` is chosen |
-| Compromised device JS (XSS) | strict CSP, no `unsafe-inline`, no third-party code, Markdown sanitised (L03) | — |
-| Remote privilege escalation through RPC | per-procedure tags checked before handlers; matrix test | — |
-| Secret exfiltration via remote | `local-only` for reveal/export; Secure Form values flow device → vault only | — |
-| Push service learns content | payload is a count only, encrypted | push service sees timing |
-| Replay of captured frames | per-direction counters, ephemeral keys | — |
+| Adversary / threat                                        | Control                                                                                             | Residual risk                                                                                               |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Any web page in the user's browser calls `localhost:7319` | Origin allow-list, no CORS, bearer token over encrypted channel                                     | none known                                                                                                  |
+| DNS rebinding to a LAN IP                                 | Host allow-list (`421`)                                                                             | none known                                                                                                  |
+| Attacker on the LAN/Wi-Fi                                 | TLS required off loopback; encrypted channel; device token                                          | self-signed mode relies on the user's fingerprint check                                                     |
+| Attacker brute-forces pairing tokens                      | 256-bit token, 5-min lifetime, single use, rate limit, global lockout, SAS confirmation on desktop  | none known                                                                                                  |
+| Stolen phone                                              | revoke from desktop; optional device expiry; device cannot reveal secrets or change remote settings | until revoked, the thief can chat and approve within scopes                                                 |
+| Malicious relay operator                                  | E2E encryption with keys from the QR; relay never serves code                                       | traffic analysis (timing, sizes)                                                                            |
+| Tunnel provider                                           | TLS to the provider; E2E protects data from passive logging                                         | an active provider can modify the shell it serves and defeat E2E — stated in the UI when `tunnel` is chosen |
+| Compromised device JS (XSS)                               | strict CSP, no `unsafe-inline`, no third-party code, Markdown sanitised (L03)                       | —                                                                                                           |
+| Remote privilege escalation through RPC                   | per-procedure tags checked before handlers; matrix test                                             | —                                                                                                           |
+| Secret exfiltration via remote                            | `local-only` for reveal/export; Secure Form values flow device → vault only                         | —                                                                                                           |
+| Push service learns content                               | payload is a count only, encrypted                                                                  | push service sees timing                                                                                    |
+| Replay of captured frames                                 | per-direction counters, ephemeral keys                                                              | —                                                                                                           |
 
 ## 8. Performance
 
@@ -377,14 +378,14 @@ A device without `approve` sees approvals read-only with "Answer on your compute
 
 ## 9. UI mapping
 
-| UI | Feed / change |
-| --- | --- |
-| **New** Settings → Remote access | `remote.status`, `remote.configure`, `remote.enable/disable`; rows: Allow remote access (switch), Reach this Koda via (Tailscale / Tunnel / Local network (self-signed) / This computer only), Port, Public address (tunnel), Certificate (fingerprint, expiry), Relay (switch + URL + state), Escalate to phone after (minutes) |
-| **New** Settings → Remote access → Devices | `remote.devices.list`; each row: name, platform icon, scopes, last seen, IP, ⋯ menu (Rename, Change access, Revoke) |
-| **New** pairing dialog | QR (rendered by the renderer from `qr` string), expiry countdown, then SAS digits with Allow/Deny and scope checkboxes |
-| Remote PWA | same renderer bundle; transport `ws` (L30); sidebar user menu "Sign out" = revoke this device (L26) |
-| Approvals | `decision` blocks and inbox show "Answered on <device>" |
-| Status bar | **new** remote item (antenna glyph) only when enabled: `N devices`, amber on error; popover lists connected devices |
+| UI                                         | Feed / change                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **New** Settings → Remote access           | `remote.status`, `remote.configure`, `remote.enable/disable`; rows: Allow remote access (switch), Reach this Koda via (Tailscale / Tunnel / Local network (self-signed) / This computer only), Port, Public address (tunnel), Certificate (fingerprint, expiry), Relay (switch + URL + state), Escalate to phone after (minutes) |
+| **New** Settings → Remote access → Devices | `remote.devices.list`; each row: name, platform icon, scopes, last seen, IP, ⋯ menu (Rename, Change access, Revoke)                                                                                                                                                                                                              |
+| **New** pairing dialog                     | QR (rendered by the renderer from `qr` string), expiry countdown, then SAS digits with Allow/Deny and scope checkboxes                                                                                                                                                                                                           |
+| Remote PWA                                 | same renderer bundle; transport `ws` (L30); sidebar user menu "Sign out" = revoke this device (L26)                                                                                                                                                                                                                              |
+| Approvals                                  | `decision` blocks and inbox show "Answered on <device>"                                                                                                                                                                                                                                                                          |
+| Status bar                                 | **new** remote item (antenna glyph) only when enabled: `N devices`, amber on error; popover lists connected devices                                                                                                                                                                                                              |
 
 ## 10. Acceptance criteria
 

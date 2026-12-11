@@ -19,27 +19,27 @@ Screens served: the editor's Memory section, the editor preview ("memory" line),
 
 **`memories`**
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT PK | no | | `mem_<ulid>` |
-| `rowid` | INTEGER | no | | implicit; key for FTS and vector tables |
-| `scope` | TEXT | no | | `agent` \| `workspace` (CHECK) |
-| `agent_id` | TEXT FK→agents ON DELETE CASCADE | yes | | required when `scope = 'agent'`, NULL otherwise (CHECK) |
-| `kind` | TEXT | no | | `fact` \| `preference` \| `project` \| `feedback`; workspace scope allows `fact` \| `preference` only |
-| `title` | TEXT | no | | 1–120 chars |
-| `content` | TEXT | no | | 1–4 000 chars |
-| `source` | TEXT | no | | `user` \| `agent` |
-| `pinned` | INTEGER | no | 0 | |
-| `status` | TEXT | no | `'active'` | `pending` \| `active` \| `rejected` |
-| `content_hash` | TEXT | no | | sha256 of normalised `kind + title + content` (§5.4) |
-| `tainted` | INTEGER | no | 0 | written by a tainted run |
-| `author_agent_id` | TEXT | yes | | agent that wrote it (also for workspace scope) |
-| `run_id`, `session_id`, `conversation_id`, `message_id` | TEXT | yes | | provenance (agent writes) |
-| `approval_id` | TEXT | yes | | `apr_…` when the write needed approval |
-| `use_count` | INTEGER | no | 0 | times retrieved into a context |
-| `last_used_at` | INTEGER | yes | | |
-| `consolidated_at` | INTEGER | yes | | |
-| `created_at` / `updated_at` | INTEGER | no | | |
+| Column                                                  | Type                             | Null | Default    | Notes                                                                                                 |
+| ------------------------------------------------------- | -------------------------------- | ---- | ---------- | ----------------------------------------------------------------------------------------------------- |
+| `id`                                                    | TEXT PK                          | no   |            | `mem_<ulid>`                                                                                          |
+| `rowid`                                                 | INTEGER                          | no   |            | implicit; key for FTS and vector tables                                                               |
+| `scope`                                                 | TEXT                             | no   |            | `agent` \| `workspace` (CHECK)                                                                        |
+| `agent_id`                                              | TEXT FK→agents ON DELETE CASCADE | yes  |            | required when `scope = 'agent'`, NULL otherwise (CHECK)                                               |
+| `kind`                                                  | TEXT                             | no   |            | `fact` \| `preference` \| `project` \| `feedback`; workspace scope allows `fact` \| `preference` only |
+| `title`                                                 | TEXT                             | no   |            | 1–120 chars                                                                                           |
+| `content`                                               | TEXT                             | no   |            | 1–4 000 chars                                                                                         |
+| `source`                                                | TEXT                             | no   |            | `user` \| `agent`                                                                                     |
+| `pinned`                                                | INTEGER                          | no   | 0          |                                                                                                       |
+| `status`                                                | TEXT                             | no   | `'active'` | `pending` \| `active` \| `rejected`                                                                   |
+| `content_hash`                                          | TEXT                             | no   |            | sha256 of normalised `kind + title + content` (§5.4)                                                  |
+| `tainted`                                               | INTEGER                          | no   | 0          | written by a tainted run                                                                              |
+| `author_agent_id`                                       | TEXT                             | yes  |            | agent that wrote it (also for workspace scope)                                                        |
+| `run_id`, `session_id`, `conversation_id`, `message_id` | TEXT                             | yes  |            | provenance (agent writes)                                                                             |
+| `approval_id`                                           | TEXT                             | yes  |            | `apr_…` when the write needed approval                                                                |
+| `use_count`                                             | INTEGER                          | no   | 0          | times retrieved into a context                                                                        |
+| `last_used_at`                                          | INTEGER                          | yes  |            |                                                                                                       |
+| `consolidated_at`                                       | INTEGER                          | yes  |            |                                                                                                       |
+| `created_at` / `updated_at`                             | INTEGER                          | no   |            |                                                                                                       |
 
 Indexes: `ix_mem_agent (agent_id, status, pinned DESC, updated_at DESC)`,
 `ix_mem_ws (scope, status, pinned DESC, updated_at DESC)`,
@@ -54,17 +54,17 @@ days, max 20 per entry.
 
 **`embedding_spaces`** (shared with L13)
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | TEXT PK | `ems_<ulid>` |
-| `kind` | TEXT | `local` \| `provider` |
-| `provider_id` | TEXT NULL | `prv_…` when `kind = 'provider'` |
-| `model` | TEXT | e.g. `intfloat/multilingual-e5-small@q8`, `text-embedding-3-small` |
-| `model_revision` | TEXT | local: file sha256; provider: API model id + date first used |
-| `dimensions` | INTEGER | 128–3 072 |
-| `normalized` | INTEGER | vectors are L2-normalised before storage (always 1) |
-| `state` | TEXT | `building` \| `active` \| `retired` |
-| `created_at`, `activated_at`, `retired_at` | INTEGER | |
+| Column                                     | Type      | Notes                                                              |
+| ------------------------------------------ | --------- | ------------------------------------------------------------------ |
+| `id`                                       | TEXT PK   | `ems_<ulid>`                                                       |
+| `kind`                                     | TEXT      | `local` \| `provider`                                              |
+| `provider_id`                              | TEXT NULL | `prv_…` when `kind = 'provider'`                                   |
+| `model`                                    | TEXT      | e.g. `intfloat/multilingual-e5-small@q8`, `text-embedding-3-small` |
+| `model_revision`                           | TEXT      | local: file sha256; provider: API model id + date first used       |
+| `dimensions`                               | INTEGER   | 128–3 072                                                          |
+| `normalized`                               | INTEGER   | vectors are L2-normalised before storage (always 1)                |
+| `state`                                    | TEXT      | `building` \| `active` \| `retired`                                |
+| `created_at`, `activated_at`, `retired_at` | INTEGER   |                                                                    |
 
 At most one `active` and one `building` space at a time.
 
@@ -77,27 +77,27 @@ Projection: the `memory` preview inside the `Agent` view (L10 §5.6).
 
 ### 3.1 Queries
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `memory.list` | `{ agentId?, scope: 'agent'\|'workspace'\|'both' = 'both', kind?, query?, status?: 'active'\|'pending' = 'active', cursor?, limit≤100 = 50 }` | page of `MemoryEntry` (pinned first, then `updatedAt` desc; with `query`, FTS rank) | remote-allowed | `agent.not_found` |
-| `memory.get` | `{ id }` | `MemoryEntry & { provenance, revisions }` | remote-allowed | `memory.not_found` |
-| `memory.counts` | `{ agentId }` | `Record<kind\|'all', number>` + `pinned`, `pending` | remote-allowed | — |
-| `memory.embeddingStatus` | `{}` | `{ active: EmbeddingSpaceInfo \| null, building: { progress } \| null, mode: 'hybrid'\|'text-only' }` | remote-allowed | — |
+| Name                     | Input                                                                                                                                         | Output                                                                                                | Principal      | Errors             |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------- | ------------------ |
+| `memory.list`            | `{ agentId?, scope: 'agent'\|'workspace'\|'both' = 'both', kind?, query?, status?: 'active'\|'pending' = 'active', cursor?, limit≤100 = 50 }` | page of `MemoryEntry` (pinned first, then `updatedAt` desc; with `query`, FTS rank)                   | remote-allowed | `agent.not_found`  |
+| `memory.get`             | `{ id }`                                                                                                                                      | `MemoryEntry & { provenance, revisions }`                                                             | remote-allowed | `memory.not_found` |
+| `memory.counts`          | `{ agentId }`                                                                                                                                 | `Record<kind\|'all', number>` + `pinned`, `pending`                                                   | remote-allowed | —                  |
+| `memory.embeddingStatus` | `{}`                                                                                                                                          | `{ active: EmbeddingSpaceInfo \| null, building: { progress } \| null, mode: 'hybrid'\|'text-only' }` | remote-allowed | —                  |
 
 `MemoryEntry` gains `scope`, `status`, `tainted` and `provenance?: { conversationId, messageId,
 agentId }` (UI change, §9).
 
 ### 3.2 Commands
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `memory.create` | `{ scope, agentId?, kind, title, content, pinned? }` | `MemoryEntry` | remote-allowed | `memory.invalid`, `memory.limit_reached`, `memory.pin_limit`, `memory.duplicate` (returns existing id in params) |
-| `memory.update` | `{ id, patch: { title?, content?, kind?, pinned? } }` | `MemoryEntry` | remote-allowed | `memory.not_found`, `memory.invalid`, `memory.pin_limit` |
-| `memory.delete` (forget) | `{ ids: ID[] }` (≤ 200) | ok | remote-allowed | `memory.not_found` |
-| `memory.clear` | `{ agentId, confirmName }` | `{ deleted }` | local-only | `agent.confirm_mismatch` |
-| `memory.restoreRevision` | `{ id, rev }` | `MemoryEntry` | remote-allowed | `memory.not_found` |
-| `memory.consolidateNow` | `{ agentId }` | `{ merged, removed }` | remote-allowed | `memory.busy` |
-| `memory.setEmbeddingModel` | `{ kind: 'local' } \| { kind: 'provider', providerId, model } \| { kind: 'none' }` | `EmbeddingSpaceInfo` | local-only | `provider.not_connected`, `embedding.model_unsupported` |
+| Name                       | Input                                                                              | Output                | Principal      | Errors                                                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------- | --------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `memory.create`            | `{ scope, agentId?, kind, title, content, pinned? }`                               | `MemoryEntry`         | remote-allowed | `memory.invalid`, `memory.limit_reached`, `memory.pin_limit`, `memory.duplicate` (returns existing id in params) |
+| `memory.update`            | `{ id, patch: { title?, content?, kind?, pinned? } }`                              | `MemoryEntry`         | remote-allowed | `memory.not_found`, `memory.invalid`, `memory.pin_limit`                                                         |
+| `memory.delete` (forget)   | `{ ids: ID[] }` (≤ 200)                                                            | ok                    | remote-allowed | `memory.not_found`                                                                                               |
+| `memory.clear`             | `{ agentId, confirmName }`                                                         | `{ deleted }`         | local-only     | `agent.confirm_mismatch`                                                                                         |
+| `memory.restoreRevision`   | `{ id, rev }`                                                                      | `MemoryEntry`         | remote-allowed | `memory.not_found`                                                                                               |
+| `memory.consolidateNow`    | `{ agentId }`                                                                      | `{ merged, removed }` | remote-allowed | `memory.busy`                                                                                                    |
+| `memory.setEmbeddingModel` | `{ kind: 'local' } \| { kind: 'provider', providerId, model } \| { kind: 'none' }` | `EmbeddingSpaceInfo`  | local-only     | `provider.not_connected`, `embedding.model_unsupported`                                                          |
 
 Approving or rejecting a pending write is an approval answer (L09 `approvals.answer`); this
 document defines what each answer does (§4.1).
@@ -106,11 +106,11 @@ Enabling or disabling memory is `agents.update { memoryEnabled }` (L10).
 
 ### 3.3 Tools (semantics; schemas registered in L08)
 
-| Tool | Input | Result | Risk class |
-| --- | --- | --- | --- |
-| `remember` | `{ title, content, kind, scope: 'agent'\|'workspace' = 'agent' }` | `{ memory_id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate' }` | `write` |
-| `memory_search` | `{ query, limit = 8 (1–20), kind?, scope? }` | `{ items: { memory_id, title, content, kind, scope, updatedAt }[] }` | `read` |
-| `forget_memory` | `{ memory_id }` | `{ status: 'deleted'\|'pending_approval' }` | `delete` |
+| Tool            | Input                                                             | Result                                                                       | Risk class |
+| --------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------- |
+| `remember`      | `{ title, content, kind, scope: 'agent'\|'workspace' = 'agent' }` | `{ memory_id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate' }` | `write`    |
+| `memory_search` | `{ query, limit = 8 (1–20), kind?, scope? }`                      | `{ items: { memory_id, title, content, kind, scope, updatedAt }[] }`         | `read`     |
+| `forget_memory` | `{ memory_id }`                                                   | `{ status: 'deleted'\|'pending_approval' }`                                  | `delete`   |
 
 Agents cannot pin, unpin or edit user-authored entries: pinned memory is injected into every
 future prompt, so only a person decides what is pinned.
@@ -131,14 +131,14 @@ Consumed: `approval.answered` (pending writes), `agent.deleted` (cascade), `prov
 
 ### 4.1 Memory entry
 
-| From \ Event | approve (user) | reject (user) | approval expires (system) | update (user) | delete/forget | consolidation merge (system) |
-| --- | --- | --- | --- | --- | --- | --- |
-| (new, untainted agent write to own agent scope) | → `active` directly | | | | | |
-| (new agent write needing approval) | → `pending` | | | | | |
-| (new user write) | → `active` directly | | | | | |
-| `pending` | `active` | `rejected` | `rejected` | `pending` (user may edit before approving) | removed | — |
-| `active` | — | — | — | `active` (+ revision) | removed | `active` (survivor, + revision) or removed (merged source) |
-| `rejected` | — | — | — | — | removed | — |
+| From \ Event                                    | approve (user)      | reject (user) | approval expires (system) | update (user)                              | delete/forget | consolidation merge (system)                               |
+| ----------------------------------------------- | ------------------- | ------------- | ------------------------- | ------------------------------------------ | ------------- | ---------------------------------------------------------- |
+| (new, untainted agent write to own agent scope) | → `active` directly |               |                           |                                            |               |                                                            |
+| (new agent write needing approval)              | → `pending`         |               |                           |                                            |               |                                                            |
+| (new user write)                                | → `active` directly |               |                           |                                            |               |                                                            |
+| `pending`                                       | `active`            | `rejected`    | `rejected`                | `pending` (user may edit before approving) | removed       | —                                                          |
+| `active`                                        | —                   | —             | —                         | `active` (+ revision)                      | removed       | `active` (survivor, + revision) or removed (merged source) |
+| `rejected`                                      | —                   | —             | —                         | —                                          | removed       | —                                                          |
 
 `rejected` rows are purged after 7 days; they exist so the same proposal is not asked again
 (`ux_mem_hash` blocks the duplicate and the tool returns `duplicate`). Pending entries are never
@@ -146,26 +146,26 @@ retrieved, injected or counted in limits other than the pending cap.
 
 ### 4.2 Embedding space
 
-| From \ Event | `setEmbeddingModel` (user) | backfill complete (system) | backfill fails 3× (system) | newer space activated |
-| --- | --- | --- | --- | --- |
-| none | `building` | — | — | — |
-| `building` | old `building` dropped, new `building` | `active` | dropped; previous stays `active` | — |
-| `active` | (new space `building`) | — | — | `retired` (tables dropped after 24 h) |
+| From \ Event | `setEmbeddingModel` (user)             | backfill complete (system) | backfill fails 3× (system)       | newer space activated                 |
+| ------------ | -------------------------------------- | -------------------------- | -------------------------------- | ------------------------------------- |
+| none         | `building`                             | —                          | —                                | —                                     |
+| `building`   | old `building` dropped, new `building` | `active`                   | dropped; previous stays `active` | —                                     |
+| `active`     | (new space `building`)                 | —                          | —                                | `retired` (tables dropped after 24 h) |
 
 ## 5. Rules and limits
 
 ### 5.1 Limits
 
-| Limit | Value |
-| --- | --- |
-| Active entries per agent (agent scope) | 2 000 |
-| Active workspace entries | 500 |
-| Pinned per agent / workspace | 20 / 20 |
-| Pending entries per agent | 50 (further proposals return `memory.limit_reached`) |
-| Agent writes (`remember` + `forget_memory`) | 20 per run, 200 per agent per day |
-| Title / content | 120 / 4 000 chars |
-| Pinned memory in context | 2 000 tokens agent + 1 000 tokens workspace |
-| Recalled memory in context | 5 entries, ≤ 1 000 tokens |
+| Limit                                       | Value                                                |
+| ------------------------------------------- | ---------------------------------------------------- |
+| Active entries per agent (agent scope)      | 2 000                                                |
+| Active workspace entries                    | 500                                                  |
+| Pinned per agent / workspace                | 20 / 20                                              |
+| Pending entries per agent                   | 50 (further proposals return `memory.limit_reached`) |
+| Agent writes (`remember` + `forget_memory`) | 20 per run, 200 per agent per day                    |
+| Title / content                             | 120 / 4 000 chars                                    |
+| Pinned memory in context                    | 2 000 tokens agent + 1 000 tokens workspace          |
+| Recalled memory in context                  | 5 entries, ≤ 1 000 tokens                            |
 
 When pinned entries exceed the token budget, the most recently updated fit first; the rest are
 reported in `ContextUsage` as dropped (L07) and the Memory section shows a warning.
@@ -180,14 +180,15 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
    `duplicate` with the existing id; bump `updated_at`; no new row.
 3. Decide approval (L09 asks; this table is the memory policy L09 applies):
 
-   | Scope | Run tainted? | Decision |
-   | --- | --- | --- |
-   | `agent` | no | allow → `active` |
-   | `agent` | yes | ask → `pending` (approval kind `memory.write`) |
-   | `workspace` | any | ask → `pending` (always, finding 15) |
+   | Scope       | Run tainted? | Decision                                       |
+   | ----------- | ------------ | ---------------------------------------------- |
+   | `agent`     | no           | allow → `active`                               |
+   | `agent`     | yes          | ask → `pending` (approval kind `memory.write`) |
+   | `workspace` | any          | ask → `pending` (always, finding 15)           |
 
    Unattended runs (routines, automations, webhooks) follow the same table; their approvals
    expire per L09 and expiry means `rejected`.
+
 4. Near-duplicate check when an embedding space is active: cosine ≥ 0.92 against active entries of
    the same scope, agent and kind. If the match is `source = 'agent'` and untainted, the write
    **updates** that entry (old text to `memory_revisions`, `changed_by = agent`) and returns
@@ -196,7 +197,7 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
 5. Insert with provenance (`run_id`, `session_id`, `conversation_id`, `message_id` of the assistant
    message being produced), `tainted` from the run, `author_agent_id`.
 6. Append a `memory` block to the assistant message (L06): `{ type: 'memory', text: title,
-   memoryId, status: 'saved'|'updated'|'pending' }`. A pending write also shows the `decision`
+memoryId, status: 'saved'|'updated'|'pending' }`. A pending write also shows the `decision`
    block and inbox item from L09.
 
 `forget_memory` on an agent-authored entry of the agent's own scope deletes it (untainted) or asks
@@ -296,14 +297,14 @@ applies meanwhile. Vectors are never compared across spaces.
 
 ## 6. Failure and recovery
 
-| Failure | Behaviour | User sees |
-| --- | --- | --- |
-| Embedding fails for one write | row saved, vector missing; a retry queue re-embeds every 10 min (max 6 tries) | nothing; FTS still finds it |
-| Model download fails | retried with backoff 1 min → 1 h; `text-only` mode | Settings shows the error and "Retry" |
-| Approval never answered | expires per L09 → `rejected` | inbox item closes as expired |
-| Consolidation model call fails | cluster skipped; job continues; logged | nothing |
-| Crash mid-backfill | `building` space resumes from the last batch checkpoint at boot | progress continues |
-| FTS/vector out of sync (detected by integrity job weekly) | rebuild FTS from `memories`; re-embed missing vectors | nothing |
+| Failure                                                   | Behaviour                                                                     | User sees                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------ |
+| Embedding fails for one write                             | row saved, vector missing; a retry queue re-embeds every 10 min (max 6 tries) | nothing; FTS still finds it          |
+| Model download fails                                      | retried with backoff 1 min → 1 h; `text-only` mode                            | Settings shows the error and "Retry" |
+| Approval never answered                                   | expires per L09 → `rejected`                                                  | inbox item closes as expired         |
+| Consolidation model call fails                            | cluster skipped; job continues; logged                                        | nothing                              |
+| Crash mid-backfill                                        | `building` space resumes from the last batch checkpoint at boot               | progress continues                   |
+| FTS/vector out of sync (detected by integrity job weekly) | rebuild FTS from `memories`; re-embed missing vectors                         | nothing                              |
 
 ## 7. Security
 
@@ -321,26 +322,26 @@ applies meanwhile. Vectors are never compared across spaces.
 
 ## 8. Performance
 
-| Operation | Budget (p95) | Technique |
-| --- | --- | --- |
-| Recall at run start | 40 ms with a warm model | FTS + KNN on a read-only worker connection; query embedding in the embedder worker (≈ 10 ms for e5-small) |
-| `memory.list` page | 20 ms | index `ix_mem_agent` |
-| `remember` | 30 ms + embedding (async) | insert synchronous, vector written by the worker after commit |
-| Backfill | ≥ 200 texts/s local on a 4-core laptop | batches of 64, yields between batches |
-| KNN on 2 500 vectors × 384 | < 5 ms | `vec0` partitioned by `agent_key` |
+| Operation                  | Budget (p95)                           | Technique                                                                                                 |
+| -------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Recall at run start        | 40 ms with a warm model                | FTS + KNN on a read-only worker connection; query embedding in the embedder worker (≈ 10 ms for e5-small) |
+| `memory.list` page         | 20 ms                                  | index `ix_mem_agent`                                                                                      |
+| `remember`                 | 30 ms + embedding (async)              | insert synchronous, vector written by the worker after commit                                             |
+| Backfill                   | ≥ 200 texts/s local on a 4-core laptop | batches of 64, yields between batches                                                                     |
+| KNN on 2 500 vectors × 384 | < 5 ms                                 | `vec0` partitioned by `agent_key`                                                                         |
 
 ## 9. UI mapping
 
-| Screen / type | Fed by | UI change required |
-| --- | --- | --- |
-| Memory section list, search, kind filter | `memory.list`, `memory.counts` | paged list instead of `agent.memory`; `filterMemory` stays for the visible page; a "Shared" badge and group for `scope: 'workspace'`; "Pending approval" group with Approve/Reject (answers the approval) |
-| Add/edit dialog, pin, delete | `memory.create/update/delete` | scope choice ("Only {agent}" / "Every agent") limited to fact/preference for workspace |
-| Master toggle | `agents.update { memoryEnabled }` | — |
-| Entry detail | `memory.get` provenance | "Saved from <conversation>" link; revision list with Restore |
-| Danger zone Reset memory | `memory.clear` | count comes from `memory.counts` |
-| Chat `memory` block | L06 block with `memoryId`, `status` | shows saved / updated / pending / forgotten |
-| `ContextUsage.memory` | L07 from §5.5 | — |
-| Settings → Memory and knowledge | `memory.embeddingStatus`, `setEmbeddingModel` | new rows: embedding model, download progress, consolidation switch (L26) |
+| Screen / type                            | Fed by                                        | UI change required                                                                                                                                                                                        |
+| ---------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Memory section list, search, kind filter | `memory.list`, `memory.counts`                | paged list instead of `agent.memory`; `filterMemory` stays for the visible page; a "Shared" badge and group for `scope: 'workspace'`; "Pending approval" group with Approve/Reject (answers the approval) |
+| Add/edit dialog, pin, delete             | `memory.create/update/delete`                 | scope choice ("Only {agent}" / "Every agent") limited to fact/preference for workspace                                                                                                                    |
+| Master toggle                            | `agents.update { memoryEnabled }`             | —                                                                                                                                                                                                         |
+| Entry detail                             | `memory.get` provenance                       | "Saved from <conversation>" link; revision list with Restore                                                                                                                                              |
+| Danger zone Reset memory                 | `memory.clear`                                | count comes from `memory.counts`                                                                                                                                                                          |
+| Chat `memory` block                      | L06 block with `memoryId`, `status`           | shows saved / updated / pending / forgotten                                                                                                                                                               |
+| `ContextUsage.memory`                    | L07 from §5.5                                 | —                                                                                                                                                                                                         |
+| Settings → Memory and knowledge          | `memory.embeddingStatus`, `setEmbeddingModel` | new rows: embedding model, download progress, consolidation switch (L26)                                                                                                                                  |
 
 `lib/memory.ts` (`filterMemory`, `countByKind`) stays for client-side refinement of loaded pages.
 

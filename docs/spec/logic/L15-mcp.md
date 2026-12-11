@@ -36,59 +36,59 @@ All tables live in `koda.db` (L02). Times are UTC ms. JSON columns are `TEXT CHE
 
 ### 2.1 `mcp_servers`
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT PK | no | | `mcp_<ulid>` |
-| `name` | TEXT | no | | `^[a-z0-9][a-z0-9_-]{0,39}$`; unique per (`scope_kind`, `scope_id`) |
-| `transport` | TEXT | no | | `stdio` \| `http` |
-| `origin` | TEXT | no | `'user'` | `user` \| `registry` \| `import` \| `integration` |
-| `integration_account_id` | TEXT | yes | | FK `integration_accounts.id` ON DELETE CASCADE (L16); set only when `origin='integration'` |
-| `scope_kind` | TEXT | no | `'workspace'` | `workspace` \| `agent` \| `project` |
-| `scope_id` | TEXT | yes | | `agt_…` or `rep_…`; null for workspace |
-| `host_id` | TEXT | yes | | `hst_…` for stdio servers that run on a remote host; null = local |
-| `launch_kind` | TEXT | yes | | stdio only: `npm` \| `pypi` \| `oci` \| `binary` |
-| `package_name` | TEXT | yes | | npm / PyPI name or OCI image repository |
-| `package_version` | TEXT | yes | | exact version; never a range or `latest` |
-| `package_integrity` | TEXT | yes | | npm `sha512-…`, PyPI wheel sha256, OCI `sha256:` digest |
-| `command` | TEXT | yes | | stdio `binary` only: absolute path, resolved at save time |
-| `args_json` | TEXT | no | `'[]'` | argv after the command/package; strings only |
-| `cwd` | TEXT | yes | | absolute; null = server data dir (§5.3) |
-| `env_json` | TEXT | no | `'[]'` | `[{ key, ref }]`, `ref` = `secret://sec_…` (L03); never a value |
-| `url` | TEXT | yes | | http only; `https:` (or `http:` on loopback) |
-| `headers_json` | TEXT | no | `'[]'` | `[{ name, ref }]` static auth headers held as secret refs |
-| `auth_kind` | TEXT | no | `'none'` | `none` \| `oauth` \| `headers` |
-| `sandbox` | INTEGER | no | 0 | 1 = run under sandbox-runtime (§5.4) |
-| `sandbox_hosts_json` | TEXT | no | `'[]'` | egress allow-list when sandboxed |
-| `run_install_scripts` | INTEGER | no | 0 | npm lifecycle scripts allowed |
-| `enabled` | INTEGER | no | 0 | user switch; imported and new servers start at 0 |
-| `config_hash` | TEXT | no | | sha256 of the canonical launch config (§5.2) |
-| `consented_hash` | TEXT | yes | | `config_hash` the user approved; mismatch = needs consent |
-| `auto_accept_tool_changes` | INTEGER | no | 0 | §5.6 |
-| `call_timeout_ms` | INTEGER | no | 120000 | range 5 000 – 1 800 000 |
-| `idle_stop_ms` | INTEGER | no | 900000 | 0 = never; range 60 000 – 7 200 000 |
-| `registry_ref` | TEXT | yes | | registry server name + version it came from |
-| `import_source` | TEXT | yes | | `claude-user` \| `claude-project` \| `claude-desktop` \| `codex` \| `cursor-user` \| `cursor-project` |
-| `created_at` / `updated_at` | INTEGER | no | | |
+| Column                      | Type    | Null | Default       | Notes                                                                                                 |
+| --------------------------- | ------- | ---- | ------------- | ----------------------------------------------------------------------------------------------------- |
+| `id`                        | TEXT PK | no   |               | `mcp_<ulid>`                                                                                          |
+| `name`                      | TEXT    | no   |               | `^[a-z0-9][a-z0-9_-]{0,39}$`; unique per (`scope_kind`, `scope_id`)                                   |
+| `transport`                 | TEXT    | no   |               | `stdio` \| `http`                                                                                     |
+| `origin`                    | TEXT    | no   | `'user'`      | `user` \| `registry` \| `import` \| `integration`                                                     |
+| `integration_account_id`    | TEXT    | yes  |               | FK `integration_accounts.id` ON DELETE CASCADE (L16); set only when `origin='integration'`            |
+| `scope_kind`                | TEXT    | no   | `'workspace'` | `workspace` \| `agent` \| `project`                                                                   |
+| `scope_id`                  | TEXT    | yes  |               | `agt_…` or `rep_…`; null for workspace                                                                |
+| `host_id`                   | TEXT    | yes  |               | `hst_…` for stdio servers that run on a remote host; null = local                                     |
+| `launch_kind`               | TEXT    | yes  |               | stdio only: `npm` \| `pypi` \| `oci` \| `binary`                                                      |
+| `package_name`              | TEXT    | yes  |               | npm / PyPI name or OCI image repository                                                               |
+| `package_version`           | TEXT    | yes  |               | exact version; never a range or `latest`                                                              |
+| `package_integrity`         | TEXT    | yes  |               | npm `sha512-…`, PyPI wheel sha256, OCI `sha256:` digest                                               |
+| `command`                   | TEXT    | yes  |               | stdio `binary` only: absolute path, resolved at save time                                             |
+| `args_json`                 | TEXT    | no   | `'[]'`        | argv after the command/package; strings only                                                          |
+| `cwd`                       | TEXT    | yes  |               | absolute; null = server data dir (§5.3)                                                               |
+| `env_json`                  | TEXT    | no   | `'[]'`        | `[{ key, ref }]`, `ref` = `secret://sec_…` (L03); never a value                                       |
+| `url`                       | TEXT    | yes  |               | http only; `https:` (or `http:` on loopback)                                                          |
+| `headers_json`              | TEXT    | no   | `'[]'`        | `[{ name, ref }]` static auth headers held as secret refs                                             |
+| `auth_kind`                 | TEXT    | no   | `'none'`      | `none` \| `oauth` \| `headers`                                                                        |
+| `sandbox`                   | INTEGER | no   | 0             | 1 = run under sandbox-runtime (§5.4)                                                                  |
+| `sandbox_hosts_json`        | TEXT    | no   | `'[]'`        | egress allow-list when sandboxed                                                                      |
+| `run_install_scripts`       | INTEGER | no   | 0             | npm lifecycle scripts allowed                                                                         |
+| `enabled`                   | INTEGER | no   | 0             | user switch; imported and new servers start at 0                                                      |
+| `config_hash`               | TEXT    | no   |               | sha256 of the canonical launch config (§5.2)                                                          |
+| `consented_hash`            | TEXT    | yes  |               | `config_hash` the user approved; mismatch = needs consent                                             |
+| `auto_accept_tool_changes`  | INTEGER | no   | 0             | §5.6                                                                                                  |
+| `call_timeout_ms`           | INTEGER | no   | 120000        | range 5 000 – 1 800 000                                                                               |
+| `idle_stop_ms`              | INTEGER | no   | 900000        | 0 = never; range 60 000 – 7 200 000                                                                   |
+| `registry_ref`              | TEXT    | yes  |               | registry server name + version it came from                                                           |
+| `import_source`             | TEXT    | yes  |               | `claude-user` \| `claude-project` \| `claude-desktop` \| `codex` \| `cursor-user` \| `cursor-project` |
+| `created_at` / `updated_at` | INTEGER | no   |               |                                                                                                       |
 
 Indexes: `UNIQUE(scope_kind, IFNULL(scope_id,''), name)`, `(integration_account_id)`, `(enabled)`.
 
 ### 2.2 `mcp_tools`
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `server_id` | TEXT | no | FK `mcp_servers.id` ON DELETE CASCADE |
-| `name` | TEXT | no | server's tool name; PK (`server_id`, `name`) |
-| `exposed_name` | TEXT | no | namespaced name (§5.5); UNIQUE per `server_id` |
-| `title` / `description` | TEXT | yes | as served, stored verbatim (untrusted) |
-| `input_schema_json` / `output_schema_json` | TEXT | no / yes | |
-| `annotations_json` | TEXT | yes | `readOnlyHint`, `destructiveHint`, `openWorldHint`, `idempotentHint` |
-| `def_hash` | TEXT | no | sha256 of the canonical definition (§5.6) |
-| `approved_hash` | TEXT | yes | hash the user approved; null = never approved |
-| `state` | TEXT | no | `pending` \| `approved` \| `changed` \| `rejected` \| `removed` |
-| `user_enabled` | INTEGER | no | default 1; per-tool switch |
-| `risk_json` | TEXT | no | risk classes derived per §5.7 |
-| `ui_resource_uri` | TEXT | yes | MCP Apps `ui://` resource linked to the tool |
-| `seen_at` | INTEGER | no | last `tools/list` that returned it |
+| Column                                     | Type    | Null     | Notes                                                                |
+| ------------------------------------------ | ------- | -------- | -------------------------------------------------------------------- |
+| `server_id`                                | TEXT    | no       | FK `mcp_servers.id` ON DELETE CASCADE                                |
+| `name`                                     | TEXT    | no       | server's tool name; PK (`server_id`, `name`)                         |
+| `exposed_name`                             | TEXT    | no       | namespaced name (§5.5); UNIQUE per `server_id`                       |
+| `title` / `description`                    | TEXT    | yes      | as served, stored verbatim (untrusted)                               |
+| `input_schema_json` / `output_schema_json` | TEXT    | no / yes |                                                                      |
+| `annotations_json`                         | TEXT    | yes      | `readOnlyHint`, `destructiveHint`, `openWorldHint`, `idempotentHint` |
+| `def_hash`                                 | TEXT    | no       | sha256 of the canonical definition (§5.6)                            |
+| `approved_hash`                            | TEXT    | yes      | hash the user approved; null = never approved                        |
+| `state`                                    | TEXT    | no       | `pending` \| `approved` \| `changed` \| `rejected` \| `removed`      |
+| `user_enabled`                             | INTEGER | no       | default 1; per-tool switch                                           |
+| `risk_json`                                | TEXT    | no       | risk classes derived per §5.7                                        |
+| `ui_resource_uri`                          | TEXT    | yes      | MCP Apps `ui://` resource linked to the tool                         |
+| `seen_at`                                  | INTEGER | no       | last `tools/list` that returned it                                   |
 
 Index `(server_id, state)`. Rows with `state='removed'` are kept 30 days for audit, then deleted.
 
@@ -97,43 +97,43 @@ Index `(server_id, state)`. Rows with `state='removed'` are kept 30 days for aud
 `mcp_oauth_clients` — one registration per authorization server issuer and registration method;
 shared by every server and account that uses that issuer.
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `id` | TEXT PK | no | `oac_<ulid>` |
-| `issuer` | TEXT | no | AS `issuer` from metadata |
-| `method` | TEXT | no | `cimd` \| `preregistered` \| `dcr` \| `byo` |
-| `client_id` | TEXT | no | CIMD URL, catalogue id, DCR-issued id or user's id |
-| `client_secret_ref` | TEXT | yes | `secret://…`; only `byo` confidential clients |
-| `registration_access_token_ref` | TEXT | yes | RFC 7592 token from DCR |
-| `registration_client_uri` | TEXT | yes | RFC 7592 management URI |
-| `redirect_uris_json` | TEXT | no | as registered |
-| `created_at` | INTEGER | no | |
+| Column                          | Type    | Null | Notes                                              |
+| ------------------------------- | ------- | ---- | -------------------------------------------------- |
+| `id`                            | TEXT PK | no   | `oac_<ulid>`                                       |
+| `issuer`                        | TEXT    | no   | AS `issuer` from metadata                          |
+| `method`                        | TEXT    | no   | `cimd` \| `preregistered` \| `dcr` \| `byo`        |
+| `client_id`                     | TEXT    | no   | CIMD URL, catalogue id, DCR-issued id or user's id |
+| `client_secret_ref`             | TEXT    | yes  | `secret://…`; only `byo` confidential clients      |
+| `registration_access_token_ref` | TEXT    | yes  | RFC 7592 token from DCR                            |
+| `registration_client_uri`       | TEXT    | yes  | RFC 7592 management URI                            |
+| `redirect_uris_json`            | TEXT    | no   | as registered                                      |
+| `created_at`                    | INTEGER | no   |                                                    |
 
 `UNIQUE(issuer, method, client_id)`.
 
 `mcp_oauth_grants` — one row per (server, account) token set.
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `id` | TEXT PK | no | `ogr_<ulid>` |
-| `server_id` | TEXT | yes | FK `mcp_servers`, for user-added HTTP servers |
-| `integration_account_id` | TEXT | yes | FK, for integrations (L16); exactly one of the two is set |
-| `client_id` | TEXT | no | FK `mcp_oauth_clients.id` |
-| `resource` | TEXT | no | canonical resource URI sent as `resource` |
-| `issuer` | TEXT | no | |
-| `access_token_ref` / `refresh_token_ref` | TEXT | no / yes | vault refs |
-| `token_type` | TEXT | no | `Bearer` (others refused) |
-| `scope` | TEXT | yes | space-separated scopes actually granted |
-| `expires_at` | INTEGER | yes | null = server gave no `expires_in` |
-| `status` | TEXT | no | `valid` \| `refreshing` \| `expired` \| `revoked` |
-| `updated_at` | INTEGER | no | |
+| Column                                   | Type    | Null     | Notes                                                     |
+| ---------------------------------------- | ------- | -------- | --------------------------------------------------------- |
+| `id`                                     | TEXT PK | no       | `ogr_<ulid>`                                              |
+| `server_id`                              | TEXT    | yes      | FK `mcp_servers`, for user-added HTTP servers             |
+| `integration_account_id`                 | TEXT    | yes      | FK, for integrations (L16); exactly one of the two is set |
+| `client_id`                              | TEXT    | no       | FK `mcp_oauth_clients.id`                                 |
+| `resource`                               | TEXT    | no       | canonical resource URI sent as `resource`                 |
+| `issuer`                                 | TEXT    | no       |                                                           |
+| `access_token_ref` / `refresh_token_ref` | TEXT    | no / yes | vault refs                                                |
+| `token_type`                             | TEXT    | no       | `Bearer` (others refused)                                 |
+| `scope`                                  | TEXT    | yes      | space-separated scopes actually granted                   |
+| `expires_at`                             | INTEGER | yes      | null = server gave no `expires_in`                        |
+| `status`                                 | TEXT    | no       | `valid` \| `refreshing` \| `expired` \| `revoked`         |
+| `updated_at`                             | INTEGER | no       |                                                           |
 
 ### 2.4 Other tables
 
 - `mcp_registry_cache(server_name TEXT, version TEXT, payload_json TEXT, fetched_at INTEGER,
-  PRIMARY KEY(server_name, version))` — the registry listing, refreshed per §5.10.
+PRIMARY KEY(server_name, version))` — the registry listing, refreshed per §5.10.
 - `mcp_elicitations(id TEXT PK 'eli_', server_id, session_id, run_id, mode TEXT 'form'|'url',
-  schema_json, state TEXT, created_at, answered_at)` — the content of answers is not stored; the
+schema_json, state TEXT, created_at, answered_at)` — the content of answers is not stored; the
   session log keeps only `submitted: true` and non-secret fields (§5.11).
 - Server logs are files, not rows: `userData/logs/mcp/<server_id>.log`, ring of 3 × 1 MiB, lines
   redacted by L03 before write.
@@ -148,43 +148,43 @@ reveal a credential is `local-only`. Starting an already-consented server is `re
 
 ### 3.1 Queries
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `mcp.listServers` | `{ scope?: {kind, id?}, cursor?, limit≤100 }` | page of `McpServer` | remote-allowed | — |
-| `mcp.getServer` | `{ id }` | `McpServer` + `config` (args, env keys with `set: boolean`, url, sandbox) | remote-allowed | `mcp.not_found` |
-| `mcp.listTools` | `{ serverId }` | `McpToolView[]` (name, exposedName, title, description, state, enabled, risk, changedFields?) | remote-allowed | `mcp.not_found` |
-| `mcp.listResources` | `{ serverId, cursor? }` | page of `{ uri, name, mimeType, size? }` | remote-allowed | `mcp.not_running`, `mcp.auth_required` |
-| `mcp.listPrompts` | `{ serverId }` | `{ name, title, arguments[] }[]` | remote-allowed | same |
-| `mcp.searchRegistry` | `{ query, cursor? }` | page of `RegistryEntry` (§5.10) | remote-allowed | `mcp.registry_unreachable` |
-| `mcp.scanImports` | `{}` | `ImportCandidate[]` (§5.12) | local-only | `mcp.import_parse_failed` (per file, non-fatal) |
+| Name                 | Input                                         | Output                                                                                        | Principal      | Errors                                          |
+| -------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------- | ----------------------------------------------- |
+| `mcp.listServers`    | `{ scope?: {kind, id?}, cursor?, limit≤100 }` | page of `McpServer`                                                                           | remote-allowed | —                                               |
+| `mcp.getServer`      | `{ id }`                                      | `McpServer` + `config` (args, env keys with `set: boolean`, url, sandbox)                     | remote-allowed | `mcp.not_found`                                 |
+| `mcp.listTools`      | `{ serverId }`                                | `McpToolView[]` (name, exposedName, title, description, state, enabled, risk, changedFields?) | remote-allowed | `mcp.not_found`                                 |
+| `mcp.listResources`  | `{ serverId, cursor? }`                       | page of `{ uri, name, mimeType, size? }`                                                      | remote-allowed | `mcp.not_running`, `mcp.auth_required`          |
+| `mcp.listPrompts`    | `{ serverId }`                                | `{ name, title, arguments[] }[]`                                                              | remote-allowed | same                                            |
+| `mcp.searchRegistry` | `{ query, cursor? }`                          | page of `RegistryEntry` (§5.10)                                                               | remote-allowed | `mcp.registry_unreachable`                      |
+| `mcp.scanImports`    | `{}`                                          | `ImportCandidate[]` (§5.12)                                                                   | local-only     | `mcp.import_parse_failed` (per file, non-fatal) |
 
 ### 3.2 Commands
 
-| Name | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `mcp.createServer` | `McpServerDraft` (name, transport, scope, launch, args, env `{key,value}[]`, url, headers, sandbox) | `McpServer` (disabled, needs consent) | local-only | `mcp.name_taken`, `mcp.invalid_config`, `mcp.shell_refused`, `mcp.shim_refused`, `mcp.unpinned` |
-| `mcp.updateServer` | `{ id, patch }` (env values write-only; omitted value keeps the secret) | `McpServer` | local-only | as above |
-| `mcp.removeServer` | `{ id }` | `{ ok }` — stops, revokes grants (§5.8), deletes secrets | local-only | `mcp.not_found` |
-| `mcp.consent` | `{ id, configHash }` | `McpServer` | local-only | `mcp.hash_stale` |
-| `mcp.setEnabled` | `{ id, enabled }` | `McpServer` | enabling: local-only; disabling: remote-allowed | `mcp.consent_required` |
-| `mcp.start` / `mcp.stop` / `mcp.restart` | `{ id }` | `McpServer` | remote-allowed | `mcp.consent_required`, `mcp.runtime_missing`, `mcp.spawn_failed`, `mcp.initialize_timeout` |
-| `mcp.testDraft` | `McpServerDraft` | `{ ok: true, tools: {name, description}[], latencyMs, protocolVersion } \| { ok: false, error: KodaError, logTail: string[] }` | local-only | — (failure is the result) |
-| `mcp.reviewTools` | `{ serverId, approve: string[], reject: string[] }` | `McpToolView[]` | local-only | `mcp.hash_stale` |
-| `mcp.setToolEnabled` | `{ serverId, name, enabled }` | `McpToolView` | remote-allowed when disabling; local-only when enabling | |
-| `mcp.startAuth` | `{ serverId }` or `{ accountDraft }` (L16) | `{ flowId }` | local-only | `mcp.oauth_*` (§6) |
-| `mcp.cancelAuth` | `{ flowId }` | `{ ok }` | local-only | |
-| `mcp.readResource` | `{ serverId, uri, sessionId? }` | `{ blobId?, text?, mimeType }` (attaches to a session when given) | remote-allowed | `mcp.resource_too_large` |
-| `mcp.getPrompt` | `{ serverId, name, args }` | `{ messages }` inserted into the composer | remote-allowed | |
-| `mcp.applyImport` | `{ candidates: { id, include: boolean, importSecrets: boolean, pinVersion?: string }[] }` | `McpServer[]` (all disabled) | local-only | `mcp.unpinned` |
-| `mcp.respondElicitation` | `{ id, action: 'accept'\|'decline'\|'cancel', values? }` | `{ ok }` | remote-allowed | `mcp.elicitation_expired` |
-| `mcp.appToolCall` | `{ frameToken, tool, args }` (from an MCP App frame, §5.13) | tool result | local-desktop and devices viewing the frame | `guardrail.*` |
+| Name                                     | Input                                                                                               | Output                                                                                                                         | Principal                                               | Errors                                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `mcp.createServer`                       | `McpServerDraft` (name, transport, scope, launch, args, env `{key,value}[]`, url, headers, sandbox) | `McpServer` (disabled, needs consent)                                                                                          | local-only                                              | `mcp.name_taken`, `mcp.invalid_config`, `mcp.shell_refused`, `mcp.shim_refused`, `mcp.unpinned` |
+| `mcp.updateServer`                       | `{ id, patch }` (env values write-only; omitted value keeps the secret)                             | `McpServer`                                                                                                                    | local-only                                              | as above                                                                                        |
+| `mcp.removeServer`                       | `{ id }`                                                                                            | `{ ok }` — stops, revokes grants (§5.8), deletes secrets                                                                       | local-only                                              | `mcp.not_found`                                                                                 |
+| `mcp.consent`                            | `{ id, configHash }`                                                                                | `McpServer`                                                                                                                    | local-only                                              | `mcp.hash_stale`                                                                                |
+| `mcp.setEnabled`                         | `{ id, enabled }`                                                                                   | `McpServer`                                                                                                                    | enabling: local-only; disabling: remote-allowed         | `mcp.consent_required`                                                                          |
+| `mcp.start` / `mcp.stop` / `mcp.restart` | `{ id }`                                                                                            | `McpServer`                                                                                                                    | remote-allowed                                          | `mcp.consent_required`, `mcp.runtime_missing`, `mcp.spawn_failed`, `mcp.initialize_timeout`     |
+| `mcp.testDraft`                          | `McpServerDraft`                                                                                    | `{ ok: true, tools: {name, description}[], latencyMs, protocolVersion } \| { ok: false, error: KodaError, logTail: string[] }` | local-only                                              | — (failure is the result)                                                                       |
+| `mcp.reviewTools`                        | `{ serverId, approve: string[], reject: string[] }`                                                 | `McpToolView[]`                                                                                                                | local-only                                              | `mcp.hash_stale`                                                                                |
+| `mcp.setToolEnabled`                     | `{ serverId, name, enabled }`                                                                       | `McpToolView`                                                                                                                  | remote-allowed when disabling; local-only when enabling |                                                                                                 |
+| `mcp.startAuth`                          | `{ serverId }` or `{ accountDraft }` (L16)                                                          | `{ flowId }`                                                                                                                   | local-only                                              | `mcp.oauth_*` (§6)                                                                              |
+| `mcp.cancelAuth`                         | `{ flowId }`                                                                                        | `{ ok }`                                                                                                                       | local-only                                              |                                                                                                 |
+| `mcp.readResource`                       | `{ serverId, uri, sessionId? }`                                                                     | `{ blobId?, text?, mimeType }` (attaches to a session when given)                                                              | remote-allowed                                          | `mcp.resource_too_large`                                                                        |
+| `mcp.getPrompt`                          | `{ serverId, name, args }`                                                                          | `{ messages }` inserted into the composer                                                                                      | remote-allowed                                          |                                                                                                 |
+| `mcp.applyImport`                        | `{ candidates: { id, include: boolean, importSecrets: boolean, pinVersion?: string }[] }`           | `McpServer[]` (all disabled)                                                                                                   | local-only                                              | `mcp.unpinned`                                                                                  |
+| `mcp.respondElicitation`                 | `{ id, action: 'accept'\|'decline'\|'cancel', values? }`                                            | `{ ok }`                                                                                                                       | remote-allowed                                          | `mcp.elicitation_expired`                                                                       |
+| `mcp.appToolCall`                        | `{ frameToken, tool, args }` (from an MCP App frame, §5.13)                                         | tool result                                                                                                                    | local-desktop and devices viewing the frame             | `guardrail.*`                                                                                   |
 
 ### 3.3 Streams
 
-| Name | Input | Items | Principal |
-| --- | --- | --- | --- |
-| `mcp.logs` | `{ serverId, after? }` | `{ seq, at, level: 'info'\|'warn'\|'error', source: 'koda'\|'stderr'\|'protocol', text }` (redacted) | remote-allowed |
-| `mcp.authFlow` | `{ flowId }` | `{ state }` per §4.4 | local-only |
+| Name           | Input                  | Items                                                                                                | Principal      |
+| -------------- | ---------------------- | ---------------------------------------------------------------------------------------------------- | -------------- |
+| `mcp.logs`     | `{ serverId, after? }` | `{ seq, at, level: 'info'\|'warn'\|'error', source: 'koda'\|'stderr'\|'protocol', text }` (redacted) | remote-allowed |
+| `mcp.authFlow` | `{ flowId }`           | `{ state }` per §4.4                                                                                 | local-only     |
 
 ### 3.4 Events
 
@@ -199,15 +199,15 @@ Emitted (persisted in `events`, topic `mcp` in the change feed): `mcp.server_add
 
 ### 4.1 Server configuration
 
-| State | Event | Next | Who |
-| --- | --- | --- | --- |
-| — | create / import / registry install | `needs-consent` (enabled = 0) | local-desktop |
-| `needs-consent` | `mcp.consent` with current hash | `consented` | local-desktop |
-| `consented` | `setEnabled(true)` | `enabled` | local-desktop |
-| `enabled` | `setEnabled(false)` | `consented` | local-desktop, device |
-| `enabled` / `consented` | update that changes `config_hash` | `needs-consent` (process stopped) | local-desktop |
-| `enabled` / `consented` | update that keeps `config_hash` (name, timeouts) | same | local-desktop |
-| any | remove | deleted | local-desktop |
+| State                   | Event                                            | Next                              | Who                   |
+| ----------------------- | ------------------------------------------------ | --------------------------------- | --------------------- |
+| —                       | create / import / registry install               | `needs-consent` (enabled = 0)     | local-desktop         |
+| `needs-consent`         | `mcp.consent` with current hash                  | `consented`                       | local-desktop         |
+| `consented`             | `setEnabled(true)`                               | `enabled`                         | local-desktop         |
+| `enabled`               | `setEnabled(false)`                              | `consented`                       | local-desktop, device |
+| `enabled` / `consented` | update that changes `config_hash`                | `needs-consent` (process stopped) | local-desktop         |
+| `enabled` / `consented` | update that keeps `config_hash` (name, timeouts) | same                              | local-desktop         |
+| any                     | remove                                           | deleted                           | local-desktop         |
 
 `config_hash` covers: transport, launch kind, package name/version/integrity, command, args, cwd,
 env keys (not values), url origin + path, header names, sandbox flag and hosts,
@@ -215,20 +215,20 @@ env keys (not values), url origin + path, header names, sandbox flag and hosts,
 
 ### 4.2 Runtime (per server, per execution target, per account for integration servers)
 
-| State | Event | Next |
-| --- | --- | --- |
-| `stopped` | start (explicit or first use by a session) | `installing` if package missing, else `starting` |
-| `installing` | install ok / fail | `starting` / `failed` |
-| `starting` | `initialize` ok + `tools/list` done | `ready` |
-| `starting` | spawn error, exit, or no `initialize` in 30 s (60 s on the first start after install) | `backoff` |
-| `starting` (http) | 401 / `WWW-Authenticate` | `needs-auth` |
-| `ready` | idle for `idle_stop_ms` | `stopped` |
-| `ready` | process exit, 3 missed pings, transport error | `backoff` |
-| `ready` | stop / disable / config change / kill switch | `stopping` → `stopped` |
-| `backoff` | timer fires | `starting` |
-| `backoff` | 5th failure within 10 min | `failed` (event `mcp.server_failed`, inbox item) |
-| `needs-auth` | auth flow completes | `starting` |
-| `failed` | start / restart (user) | `starting` (failure counter reset) |
+| State             | Event                                                                                 | Next                                             |
+| ----------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `stopped`         | start (explicit or first use by a session)                                            | `installing` if package missing, else `starting` |
+| `installing`      | install ok / fail                                                                     | `starting` / `failed`                            |
+| `starting`        | `initialize` ok + `tools/list` done                                                   | `ready`                                          |
+| `starting`        | spawn error, exit, or no `initialize` in 30 s (60 s on the first start after install) | `backoff`                                        |
+| `starting` (http) | 401 / `WWW-Authenticate`                                                              | `needs-auth`                                     |
+| `ready`           | idle for `idle_stop_ms`                                                               | `stopped`                                        |
+| `ready`           | process exit, 3 missed pings, transport error                                         | `backoff`                                        |
+| `ready`           | stop / disable / config change / kill switch                                          | `stopping` → `stopped`                           |
+| `backoff`         | timer fires                                                                           | `starting`                                       |
+| `backoff`         | 5th failure within 10 min                                                             | `failed` (event `mcp.server_failed`, inbox item) |
+| `needs-auth`      | auth flow completes                                                                   | `starting`                                       |
+| `failed`          | start / restart (user)                                                                | `starting` (failure counter reset)               |
 
 Backoff delays: 1 s, 2 s, 4 s, 8 s, then 60 s cap, each ±20 % jitter. Stop sends MCP shutdown
 (close stdin), waits 3 s, SIGTERM to the process group, 2 s, SIGKILL (Windows: Job Object
@@ -236,28 +236,28 @@ terminate).
 
 ### 4.3 Tool definition
 
-| State | Event | Next | Exposed to agents |
-| --- | --- | --- | --- |
-| — | first seen, server consented in the same dialog that listed it | `approved` | yes |
-| — | first seen later | `pending` | no |
-| `pending` | review approve / reject | `approved` / `rejected` | yes / no |
-| `approved` | `def_hash` differs from `approved_hash` | `changed` (or `approved` when `auto_accept_tool_changes=1`, logged) | no |
-| `changed` | review approve / reject | `approved` / `rejected` | yes / no |
-| any | absent from `tools/list` | `removed` | no |
-| `removed` | reappears with same hash as `approved_hash` | `approved` | yes |
-| `removed` | reappears with another hash | `pending` | no |
+| State      | Event                                                          | Next                                                                | Exposed to agents |
+| ---------- | -------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------- |
+| —          | first seen, server consented in the same dialog that listed it | `approved`                                                          | yes               |
+| —          | first seen later                                               | `pending`                                                           | no                |
+| `pending`  | review approve / reject                                        | `approved` / `rejected`                                             | yes / no          |
+| `approved` | `def_hash` differs from `approved_hash`                        | `changed` (or `approved` when `auto_accept_tool_changes=1`, logged) | no                |
+| `changed`  | review approve / reject                                        | `approved` / `rejected`                                             | yes / no          |
+| any        | absent from `tools/list`                                       | `removed`                                                           | no                |
+| `removed`  | reappears with same hash as `approved_hash`                    | `approved`                                                          | yes               |
+| `removed`  | reappears with another hash                                    | `pending`                                                           | no                |
 
 ### 4.4 OAuth flow (`mcp.authFlow`)
 
-| State | Event | Next |
-| --- | --- | --- |
-| `discovering` | PRM + AS metadata fetched and validated | `registering` |
-| `registering` | client available (CIMD / pre-registered / DCR / BYO) | `awaiting-browser` |
-| `registering` | no method available | `needs-client` (UI asks for a BYO client id) → `registering` |
-| `awaiting-browser` | callback with valid `state` and `iss` | `exchanging` |
-| `awaiting-browser` | `error=access_denied` / 10 min timeout / cancel | `denied` / `timed-out` / `cancelled` (terminal) |
-| `exchanging` | token response valid (§5.8) | `completed` (terminal) |
-| `exchanging` | invalid response | `failed` (terminal, error code) |
+| State              | Event                                                | Next                                                         |
+| ------------------ | ---------------------------------------------------- | ------------------------------------------------------------ |
+| `discovering`      | PRM + AS metadata fetched and validated              | `registering`                                                |
+| `registering`      | client available (CIMD / pre-registered / DCR / BYO) | `awaiting-browser`                                           |
+| `registering`      | no method available                                  | `needs-client` (UI asks for a BYO client id) → `registering` |
+| `awaiting-browser` | callback with valid `state` and `iss`                | `exchanging`                                                 |
+| `awaiting-browser` | `error=access_denied` / 10 min timeout / cancel      | `denied` / `timed-out` / `cancelled` (terminal)              |
+| `exchanging`       | token response valid (§5.8)                          | `completed` (terminal)                                       |
+| `exchanging`       | invalid response                                     | `failed` (terminal, error code)                              |
 
 Grant status: `valid` → (`expires_at` − 5 min or a 401) → `refreshing` → `valid` | `expired`;
 `revoked` on removal. `expired` raises `mcp.auth_required` (inbox "needs you").
@@ -275,25 +275,23 @@ semantics: it never auto-answers.
 1. `spawn(file, argv, { shell: false })`. The draft's command line is split by the UI into command
    and args; the Core never joins them into a string.
 2. Refused commands (`mcp.shell_refused`): basename in `sh bash zsh fish dash ksh csh tcsh cmd
-   cmd.exe powershell powershell.exe pwsh pwsh.exe` or args containing `-c`/`/c` after such a
+cmd.exe powershell powershell.exe pwsh pwsh.exe` or args containing `-c`/`/c` after such a
    command. Imports that contain them are listed with a red "runs a shell" mark and cannot be
    enabled until the user rewrites them.
 3. Windows `.cmd`/`.bat` shims are refused (`mcp.shim_refused`): `npx`, `uvx`, `docker` are handled
    by launch kinds below, so no shim is needed.
 4. Launch kinds:
 
-| Kind | Install (once, into `userData/mcp/pkgs/<kind>/<name>@<version>/`) | Run |
-| --- | --- | --- |
-| `npm` | user's `npm` (≥ 9) `install --prefix <dir> --ignore-scripts --no-audit --no-fund <name>@<version>`; check the registry `dist.integrity` of the top package against the stored value; keep `package-lock.json` hash | `node <bin path from package.json>` using the user's `node` ≥ 20, else Electron's Node with `ELECTRON_RUN_AS_NODE=1` |
-| `pypi` | none (uv caches) | `uvx --no-config --from <name>==<version> <entry>` (user's `uv` ≥ 0.4) |
-| `oci` | `docker pull <repo>@sha256:<digest>` | `docker run --rm -i --network <none\|bridge> <repo>@sha256:<digest> <args>` |
-| `binary` | none | absolute path, sha256 of the file recorded in `package_integrity` at consent; a different hash at start → `needs-consent` |
+| Kind     | Install (once, into `userData/mcp/pkgs/<kind>/<name>@<version>/`)                                                                                                                                                  | Run                                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `npm`    | user's `npm` (≥ 9) `install --prefix <dir> --ignore-scripts --no-audit --no-fund <name>@<version>`; check the registry `dist.integrity` of the top package against the stored value; keep `package-lock.json` hash | `node <bin path from package.json>` using the user's `node` ≥ 20, else Electron's Node with `ELECTRON_RUN_AS_NODE=1`      |
+| `pypi`   | none (uv caches)                                                                                                                                                                                                   | `uvx --no-config --from <name>==<version> <entry>` (user's `uv` ≥ 0.4)                                                    |
+| `oci`    | `docker pull <repo>@sha256:<digest>`                                                                                                                                                                               | `docker run --rm -i --network <none\|bridge> <repo>@sha256:<digest> <args>`                                               |
+| `binary` | none                                                                                                                                                                                                               | absolute path, sha256 of the file recorded in `package_integrity` at consent; a different hash at start → `needs-consent` |
 
-   Missing `npm`/`node`/`uv`/`docker` → `mcp.runtime_missing` with the tool name as param.
-5. Unpinned input (`npx -y pkg`, `pkg@latest`, `uvx pkg`, an image tag without digest) is resolved
-   once at review time to the current exact version and digest, shown to the user, and stored.
-   Koda never resolves a version at launch.
-6. `run_install_scripts=1` removes `--ignore-scripts` and is part of the consent hash.
+Missing `npm`/`node`/`uv`/`docker` → `mcp.runtime_missing` with the tool name as param. 5. Unpinned input (`npx -y pkg`, `pkg@latest`, `uvx pkg`, an image tag without digest) is resolved
+once at review time to the current exact version and digest, shown to the user, and stored.
+Koda never resolves a version at launch. 6. `run_install_scripts=1` removes `--ignore-scripts` and is part of the consent hash.
 
 ### 5.2 Consent
 
@@ -469,51 +467,51 @@ secrets, no session data beyond the tool result that created them.
 
 ### 5.14 Limits
 
-| Item | Default | Range |
-| --- | --- | --- |
-| Servers per workspace | 100 | fixed |
-| Tools per server exposed | 200 | fixed; more → first 200 by name, warning |
-| Tool result size inline | 256 KiB | larger → blob pointer (L08) |
-| `tools/list` / `resources/read` timeout | 15 s / 30 s | fixed |
-| Tool call timeout | 120 s | 5 s – 30 min per server |
-| Concurrent calls per server | 8 | 1 – 32 |
-| Ping interval while `ready` | 30 s (stdio), 60 s (http) | fixed |
-| Log ring per server | 3 × 1 MiB | fixed |
+| Item                                    | Default                   | Range                                    |
+| --------------------------------------- | ------------------------- | ---------------------------------------- |
+| Servers per workspace                   | 100                       | fixed                                    |
+| Tools per server exposed                | 200                       | fixed; more → first 200 by name, warning |
+| Tool result size inline                 | 256 KiB                   | larger → blob pointer (L08)              |
+| `tools/list` / `resources/read` timeout | 15 s / 30 s               | fixed                                    |
+| Tool call timeout                       | 120 s                     | 5 s – 30 min per server                  |
+| Concurrent calls per server             | 8                         | 1 – 32                                   |
+| Ping interval while `ready`             | 30 s (stdio), 60 s (http) | fixed                                    |
+| Log ring per server                     | 3 × 1 MiB                 | fixed                                    |
 
 ## 6. Failure and recovery
 
-| Failure | What the user sees | Retry |
-| --- | --- | --- |
-| Package install fails (network, integrity mismatch) | row `error` "Install failed" + View log | manual; integrity mismatch never retried |
-| Runtime missing | row `error` with the missing tool name and a docs link | after the user installs and presses Start |
-| Spawn fails / exits before initialize | `error` + log tail | backoff §4.2 |
-| Crash loop | `failed`, inbox item | manual |
-| Tool call timeout | tool result `mcp.tool_timeout` in the run; MCP `notifications/cancelled` sent | model decides; never auto-retried for non-`read` tools |
-| 401 during use | grant refresh; if refresh fails → `needs-auth`, run holds with an inbox item | after reconnect |
-| Tool changed mid-run | the changed tool disappears from the next step; a running call completes | after review |
-| Host offline (remote stdio) | server `stopped` with reason `host-offline`; runs needing it hold (`offline`) | on host reconnect |
-| Core crash | children reaped at boot (L01); servers return to `stopped` and restart on demand | automatic on first use |
-| Registry down | cached list with age | next search |
-| Elicitation unanswered | after 10 min the server receives `cancel` | none |
+| Failure                                             | What the user sees                                                               | Retry                                                  |
+| --------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Package install fails (network, integrity mismatch) | row `error` "Install failed" + View log                                          | manual; integrity mismatch never retried               |
+| Runtime missing                                     | row `error` with the missing tool name and a docs link                           | after the user installs and presses Start              |
+| Spawn fails / exits before initialize               | `error` + log tail                                                               | backoff §4.2                                           |
+| Crash loop                                          | `failed`, inbox item                                                             | manual                                                 |
+| Tool call timeout                                   | tool result `mcp.tool_timeout` in the run; MCP `notifications/cancelled` sent    | model decides; never auto-retried for non-`read` tools |
+| 401 during use                                      | grant refresh; if refresh fails → `needs-auth`, run holds with an inbox item     | after reconnect                                        |
+| Tool changed mid-run                                | the changed tool disappears from the next step; a running call completes         | after review                                           |
+| Host offline (remote stdio)                         | server `stopped` with reason `host-offline`; runs needing it hold (`offline`)    | on host reconnect                                      |
+| Core crash                                          | children reaped at boot (L01); servers return to `stopped` and restart on demand | automatic on first use                                 |
+| Registry down                                       | cached list with age                                                             | next search                                            |
+| Elicitation unanswered                              | after 10 min the server receives `cancel`                                        | none                                                   |
 
 Outcome-unknown rule (L06): an MCP call of class `send`/`spend`/`delete`/`publish`/`execute`
 interrupted by a crash is never re-sent automatically.
 
 ## 7. Security
 
-| Threat | Control |
-| --- | --- |
-| Launch-time code substitution (`npx` latest) | exact versions with integrity; binary hash; re-consent on change (§5.1, §5.2) |
-| Imported configs running arbitrary commands | import disabled by default, review screen, shell/shim refusal (§5.12) |
-| Rug-pull: tool text changes after consent | definition hashing and re-consent (§5.6) |
-| Prompt injection via tool descriptions/results/resources | untrusted delimiters, taint, sensitive actions confirm (L07, L09) |
-| Secret theft by a server or the model | minimal env (§5.3), secrets only as refs, redaction, no token passthrough (§5.8) |
-| Token sent to the wrong server / mix-up | resource-bound use, PRM resource check, `iss` check, JWT `aud` check |
-| Malicious authorization redirect | loopback only, single-use listener, `state`, PKCE |
-| MCP App exfiltration | opaque random origin, CSP `default-src 'none'`, no same-origin, allow-listed `connect-src` (§5.13) |
-| Server reading user files | roots limited to the session dir; optional sandbox; L03 file denylist |
-| Remote device adding a server | create/update/consent/import are `local-only` |
-| CLI runtimes bypassing guardrails | bridge server only (§5.9) |
+| Threat                                                   | Control                                                                                            |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Launch-time code substitution (`npx` latest)             | exact versions with integrity; binary hash; re-consent on change (§5.1, §5.2)                      |
+| Imported configs running arbitrary commands              | import disabled by default, review screen, shell/shim refusal (§5.12)                              |
+| Rug-pull: tool text changes after consent                | definition hashing and re-consent (§5.6)                                                           |
+| Prompt injection via tool descriptions/results/resources | untrusted delimiters, taint, sensitive actions confirm (L07, L09)                                  |
+| Secret theft by a server or the model                    | minimal env (§5.3), secrets only as refs, redaction, no token passthrough (§5.8)                   |
+| Token sent to the wrong server / mix-up                  | resource-bound use, PRM resource check, `iss` check, JWT `aud` check                               |
+| Malicious authorization redirect                         | loopback only, single-use listener, `state`, PKCE                                                  |
+| MCP App exfiltration                                     | opaque random origin, CSP `default-src 'none'`, no same-origin, allow-listed `connect-src` (§5.13) |
+| Server reading user files                                | roots limited to the session dir; optional sandbox; L03 file denylist                              |
+| Remote device adding a server                            | create/update/consent/import are `local-only`                                                      |
+| CLI runtimes bypassing guardrails                        | bridge server only (§5.9)                                                                          |
 
 ## 8. Performance
 
@@ -525,17 +523,17 @@ interrupted by a crash is never re-sent automatically.
 
 ## 9. UI mapping
 
-| UI | Source |
-| --- | --- |
-| `services.integrations.mcpServers()` / `useIntegrations.mcpServers` | `mcp.listServers` (all scopes, paged; the page loads all ≤ 100) |
-| `McpServer.status` | `running` = `ready`; `stopped` = `stopped`/disabled; `error` = `backoff`/`failed`/`needs-auth`/install error |
-| `McpServer.toolCount`, `tools` | approved + enabled tools; names are server names (not exposed names) |
-| `McpServer.error` | becomes a message `{ key, params }` (L00 §4.5) |
-| `McpServer.endpoint` | `npm:<name>@<version> <args>`, `uvx <name>==<version>`, `docker <repo>@sha256:<12>`, path, or URL |
-| `McpServer.env` | `{ key, set: boolean }[]`; values never leave the Core |
-| `toggleMcp` / `restartMcp` / `removeMcp` / `addMcp` | `mcp.setEnabled`, `mcp.restart`, `mcp.removeServer`, `mcp.createServer` |
-| `simulateMcpTest` | `mcp.testDraft` |
-| `buildMcpLog` / `McpLogDialog` | `mcp.logs` stream |
+| UI                                                                  | Source                                                                                                       |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `services.integrations.mcpServers()` / `useIntegrations.mcpServers` | `mcp.listServers` (all scopes, paged; the page loads all ≤ 100)                                              |
+| `McpServer.status`                                                  | `running` = `ready`; `stopped` = `stopped`/disabled; `error` = `backoff`/`failed`/`needs-auth`/install error |
+| `McpServer.toolCount`, `tools`                                      | approved + enabled tools; names are server names (not exposed names)                                         |
+| `McpServer.error`                                                   | becomes a message `{ key, params }` (L00 §4.5)                                                               |
+| `McpServer.endpoint`                                                | `npm:<name>@<version> <args>`, `uvx <name>==<version>`, `docker <repo>@sha256:<12>`, path, or URL            |
+| `McpServer.env`                                                     | `{ key, set: boolean }[]`; values never leave the Core                                                       |
+| `toggleMcp` / `restartMcp` / `removeMcp` / `addMcp`                 | `mcp.setEnabled`, `mcp.restart`, `mcp.removeServer`, `mcp.createServer`                                      |
+| `simulateMcpTest`                                                   | `mcp.testDraft`                                                                                              |
+| `buildMcpLog` / `McpLogDialog`                                      | `mcp.logs` stream                                                                                            |
 
 UI changes required:
 
@@ -596,7 +594,7 @@ UI changes required:
 1. L00 §4.1: ID prefixes `oac_` (OAuth client registration), `ogr_` (OAuth grant), `eli_`
    (elicitation).
 2. L00 / chat types: new `MessageBlock` `{ type: 'mcp-app'; serverId; resourceUri; frameBlobId;
-   toolCallId? }`.
+toolCallId? }`.
 3. L01: child-process table must accept MCP servers with process-group/Job Object kill and a
    `kind='mcp'` tag; Main must register the `koda-frame:` protocol and expose `openExternal` and
    the loopback port bind to the Core.

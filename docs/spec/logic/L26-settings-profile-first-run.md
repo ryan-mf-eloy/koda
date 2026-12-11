@@ -21,24 +21,24 @@ theme, language, shortcuts, sign out), the status bar (reads `usageDisplay`, `st
 
 ### 2.1 `settings` — workspace scope
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `key` | TEXT | no | — | PK; dotted name from the registry (§5.1) |
-| `value` | TEXT | no | — | JSON, validated by the key's Zod schema |
-| `updated_at` | INTEGER | no | — | |
-| `updated_by` | TEXT | no | — | principal |
+| Column       | Type    | Null | Default | Notes                                    |
+| ------------ | ------- | ---- | ------- | ---------------------------------------- |
+| `key`        | TEXT    | no   | —       | PK; dotted name from the registry (§5.1) |
+| `value`      | TEXT    | no   | —       | JSON, validated by the key's Zod schema  |
+| `updated_at` | INTEGER | no   | —       |                                          |
+| `updated_by` | TEXT    | no   | —       | principal                                |
 
 A key without a row has its registry default. Rows are written only when the value differs from
 the default, so changing a default in a release reaches users who never touched it.
 
 ### 2.2 `device_settings` — per device
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `principal` | TEXT | no | — | `local-desktop` or `device:<dev_id>`; FK-like (device rows deleted on revoke) |
-| `key` | TEXT | no | — | registry key with scope `device` |
-| `value` | TEXT | no | — | JSON |
-| `updated_at` | INTEGER | no | — | |
+| Column       | Type    | Null | Default | Notes                                                                         |
+| ------------ | ------- | ---- | ------- | ----------------------------------------------------------------------------- |
+| `principal`  | TEXT    | no   | —       | `local-desktop` or `device:<dev_id>`; FK-like (device rows deleted on revoke) |
+| `key`        | TEXT    | no   | —       | registry key with scope `device`                                              |
+| `value`      | TEXT    | no   | —       | JSON                                                                          |
+| `updated_at` | INTEGER | no   | —       |                                                                               |
 
 PK `(principal, key)`. A paired phone keeps its own theme, density and shortcuts.
 
@@ -46,13 +46,13 @@ PK `(principal, key)`. A paired phone keeps its own theme, density and shortcuts
 
 Exactly one row.
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT | no | `'usr_local'` | PK; constant |
-| `name` | TEXT | no | — | 1–80 chars |
-| `email` | TEXT | yes | NULL | ≤ 254 chars, `local@domain` shape |
-| `avatar_blob` | TEXT | yes | NULL | `blb_`; PNG, square, ≤ 512 px, ≤ 1 MB |
-| `created_at`, `updated_at` | INTEGER | no | — | |
+| Column                     | Type    | Null | Default       | Notes                                 |
+| -------------------------- | ------- | ---- | ------------- | ------------------------------------- |
+| `id`                       | TEXT    | no   | `'usr_local'` | PK; constant                          |
+| `name`                     | TEXT    | no   | —             | 1–80 chars                            |
+| `email`                    | TEXT    | yes  | NULL          | ≤ 254 chars, `local@domain` shape     |
+| `avatar_blob`              | TEXT    | yes  | NULL          | `blb_`; PNG, square, ≤ 512 px, ≤ 1 MB |
+| `created_at`, `updated_at` | INTEGER | no   | —             |                                       |
 
 `User.initials` is derived: first letter of the first and last words of `name`, upper-cased by the
 locale; one word → its first two letters; empty → `?`.
@@ -65,38 +65,38 @@ right theme and language. The Core is the source of truth; on mismatch the Core 
 
 ## 3. Contract
 
-| Name | Shape | Input → Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `settings.all` | query | `{}` → `{ workspace: Record<key, value>, device: Record<key, value>, registryVersion }` (device = the caller's) | remote-allowed | — |
-| `settings.set` | command | `{ key, value, idempotencyKey? }` → `{ key, value }` | per key (§5.1 column *Policy*) | `settings.unknown_key`, `settings.invalid_value`, `settings.forbidden`, `settings.precondition` |
-| `settings.reset` | command | `{ keys?: string[] }` (absent = every key of the caller's device scope) → `{ reset: string[] }` | local-only for workspace keys; remote-allowed for the caller's device keys | — |
-| `settings.importLegacy` | command | `{ preferences?: unknown, settings?: unknown }` → `{ imported: string[], ignored: string[] }` — one-time import of the `koda.preferences` / `koda.settings` localStorage stores | local-only | `settings.already_imported` |
-| `settings.shortcuts` | query | `{}` → `Shortcut[]` (catalog merged with the caller's overrides) | remote-allowed | — |
-| `settings.setShortcut` | command | `{ id, keys: string[] \| null }` (`null` = default, `[]` = unassigned) → `{ shortcut, conflicts: ID[] }` | remote-allowed (own device) | `shortcut.reserved`, `shortcut.invalid`, `shortcut.conflict` (unless `replace: true`) |
-| `profile.get` | query | `{}` → `User & { avatarUrl?: string }` (replaces `session.user()`) | remote-allowed | — |
-| `profile.update` | command | `{ name?, email? }` → `User` | local-only | `profile.invalid_name`, `profile.invalid_email` |
-| `profile.setAvatar` | command | `{ uploadId }` (L14) → `User` | local-only | `profile.avatar_invalid` |
-| `profile.clearAvatar` | command | `{}` → `User` | local-only | — |
-| `onboarding.status` | query | `{}` → `{ firstRun: boolean, completedAt?, skipped?: boolean }` | local-only | — |
-| `onboarding.complete` | command | `{ skipped: boolean, idempotencyKey }` → `{ landing: { kind: 'conversation', id } \| { kind: 'route', path } }` | local-only | — |
-| `app.about` | query | `{}` → `{ version, commit, buildDate, channel, electron, chromium, node, os, arch, contractVersion, schemaVersion, dataDir, logsDir, crashDir }` | remote-allowed (only `version`, `contractVersion` to devices) | — |
-| `app.storageStats` | query | `{}` → `{ dataDir, totalBytes, dbBytes, blobBytes, browserProfilesBytes }` (computed by L02) | local-only | — |
-| `app.revealPath` | command | `{ which: 'data' \| 'logs' \| 'crashes' \| 'workspace' }` → `{ ok }` (main opens the OS file manager) | local-only | — |
-| `app.chooseFolder` | command | `{ purpose: 'workspace' \| 'worktrees' \| 'export' }` → `{ path } \| { cancelled: true }` (main shows the OS dialog) | local-only | — |
+| Name                    | Shape   | Input → Output                                                                                                                                                                  | Principal                                                                  | Errors                                                                                          |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `settings.all`          | query   | `{}` → `{ workspace: Record<key, value>, device: Record<key, value>, registryVersion }` (device = the caller's)                                                                 | remote-allowed                                                             | —                                                                                               |
+| `settings.set`          | command | `{ key, value, idempotencyKey? }` → `{ key, value }`                                                                                                                            | per key (§5.1 column _Policy_)                                             | `settings.unknown_key`, `settings.invalid_value`, `settings.forbidden`, `settings.precondition` |
+| `settings.reset`        | command | `{ keys?: string[] }` (absent = every key of the caller's device scope) → `{ reset: string[] }`                                                                                 | local-only for workspace keys; remote-allowed for the caller's device keys | —                                                                                               |
+| `settings.importLegacy` | command | `{ preferences?: unknown, settings?: unknown }` → `{ imported: string[], ignored: string[] }` — one-time import of the `koda.preferences` / `koda.settings` localStorage stores | local-only                                                                 | `settings.already_imported`                                                                     |
+| `settings.shortcuts`    | query   | `{}` → `Shortcut[]` (catalog merged with the caller's overrides)                                                                                                                | remote-allowed                                                             | —                                                                                               |
+| `settings.setShortcut`  | command | `{ id, keys: string[] \| null }` (`null` = default, `[]` = unassigned) → `{ shortcut, conflicts: ID[] }`                                                                        | remote-allowed (own device)                                                | `shortcut.reserved`, `shortcut.invalid`, `shortcut.conflict` (unless `replace: true`)           |
+| `profile.get`           | query   | `{}` → `User & { avatarUrl?: string }` (replaces `session.user()`)                                                                                                              | remote-allowed                                                             | —                                                                                               |
+| `profile.update`        | command | `{ name?, email? }` → `User`                                                                                                                                                    | local-only                                                                 | `profile.invalid_name`, `profile.invalid_email`                                                 |
+| `profile.setAvatar`     | command | `{ uploadId }` (L14) → `User`                                                                                                                                                   | local-only                                                                 | `profile.avatar_invalid`                                                                        |
+| `profile.clearAvatar`   | command | `{}` → `User`                                                                                                                                                                   | local-only                                                                 | —                                                                                               |
+| `onboarding.status`     | query   | `{}` → `{ firstRun: boolean, completedAt?, skipped?: boolean }`                                                                                                                 | local-only                                                                 | —                                                                                               |
+| `onboarding.complete`   | command | `{ skipped: boolean, idempotencyKey }` → `{ landing: { kind: 'conversation', id } \| { kind: 'route', path } }`                                                                 | local-only                                                                 | —                                                                                               |
+| `app.about`             | query   | `{}` → `{ version, commit, buildDate, channel, electron, chromium, node, os, arch, contractVersion, schemaVersion, dataDir, logsDir, crashDir }`                                | remote-allowed (only `version`, `contractVersion` to devices)              | —                                                                                               |
+| `app.storageStats`      | query   | `{}` → `{ dataDir, totalBytes, dbBytes, blobBytes, browserProfilesBytes }` (computed by L02)                                                                                    | local-only                                                                 | —                                                                                               |
+| `app.revealPath`        | command | `{ which: 'data' \| 'logs' \| 'crashes' \| 'workspace' }` → `{ ok }` (main opens the OS file manager)                                                                           | local-only                                                                 | —                                                                                               |
+| `app.chooseFolder`      | command | `{ purpose: 'workspace' \| 'worktrees' \| 'export' }` → `{ path } \| { cancelled: true }` (main shows the OS dialog)                                                            | local-only                                                                 | —                                                                                               |
 
 Domain events: `settings.changed { key, scope, principal }` (change-feed topic `settings`),
 `profile.changed` (topic `profile`), `onboarding.completed { skipped }`. Main subscribes to
-`settings` and applies the keys whose *Effect* says "main".
+`settings` and applies the keys whose _Effect_ says "main".
 
 ## 4. State machines
 
 ### 4.1 First run
 
-| State \ Event | Core boot, DB new | Core boot, `onboarding.completedAt` set | step change | `complete(skipped:false)` | `complete(skipped:true)` | app quits mid-flow |
-| --- | --- | --- | --- | --- | --- | --- |
-| `fresh` | `onboarding` | — | — | — | — | — |
-| `onboarding` | — | — | `onboarding` (renderer-only state) | `done` | `done` | `onboarding` (restarts at step 1; anything already saved stays) |
-| `done` | — | `done` | — | idempotent → same landing | idempotent | — |
+| State \ Event | Core boot, DB new | Core boot, `onboarding.completedAt` set | step change                        | `complete(skipped:false)` | `complete(skipped:true)` | app quits mid-flow                                              |
+| ------------- | ----------------- | --------------------------------------- | ---------------------------------- | ------------------------- | ------------------------ | --------------------------------------------------------------- |
+| `fresh`       | `onboarding`      | —                                       | —                                  | —                         | —                        | —                                                               |
+| `onboarding`  | —                 | —                                       | `onboarding` (renderer-only state) | `done`                    | `done`                   | `onboarding` (restarts at step 1; anything already saved stays) |
+| `done`        | —                 | `done`                                  | —                                  | idempotent → same landing | idempotent               | —                                                               |
 
 `firstRun` is true while `onboarding.completedAt` is unset. A database restored from backup
 carries its own value. Onboarding is never shown again automatically after `done`.
@@ -116,56 +116,56 @@ local-only, `R` = remote-allowed (scope `manage` for `W`, any device for its own
 
 **Preferences type (`Preferences` + `AppPreferences`)**
 
-| Key | UI row | Scope | Type / default / range | Policy | Effect |
-| --- | --- | --- | --- | --- | --- |
-| `theme` | Appearance → Theme; user menu | D | `dark \| light \| system`, default `system` (the mock's `dark` ignores the OS choice) | R | renderer applies class; `system` follows `prefers-color-scheme` live; main sets `nativeTheme.themeSource` for the local desktop |
-| `density` | Appearance → Density | D | `comfortable \| compact`, `comfortable` | R | renderer |
-| `locale` | Language → Language; onboarding step 4; user menu | W | `en \| pt-BR`; first-run default from `app.getPreferredSystemLanguages()[0]` (`pt*` → `pt-BR`, else `en`) | R | renderer i18n immediately; main rebuilds menus, tray and notification texts; Core uses it for new agents' system-prompt locale (L00 §4.5); running turns are not changed |
-| `reduceMotion` | Appearance → Reduce motion | D | bool; first-run default = OS reduced-motion setting | R | renderer |
-| `animateMascots` | Appearance → Animate agents | D | bool, `true` | R | renderer; forced off while `reduceMotion` |
-| `usageDisplay` | Appearance → Usage shown as | D | `used \| remaining`, `used` | R | status bar, Models page (L22) |
-| `statusBarDetail` | Appearance → Status bar detail | D | `compact \| detailed`, `detailed` | R | status bar (L22) |
-| `sendWith` | General → Send messages with | D | `enter \| mod-enter`, `enter` | R | composer; the shortcut catalog's `send`/`newline` follow it |
-| `notifications.needsYou` / `.finished` / `.failed` / `.mentions` | Notifications → events | W | bool, all `true` | R | L25 OS notifications and inbox badges; inbox items are always created |
-| `notifications.sounds` | Notifications → Sounds | W | bool, `false` | R | L25 plays the chime in the renderer of the focused window or via main |
-| `telemetry` | Privacy → Send anonymous usage data | W | bool, `false` | L | L29 crash reporting on/off immediately (§5.6) |
-| `fontSize` | Appearance → Interface font size | D | int 12–15, 13 | R | renderer (`fontScaleVars`) |
-| `chatWidth` | Appearance → Chat width | D | `narrow \| comfortable \| wide`, `comfortable` | R | renderer |
+| Key                                                              | UI row                                            | Scope | Type / default / range                                                                                    | Policy | Effect                                                                                                                                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `theme`                                                          | Appearance → Theme; user menu                     | D     | `dark \| light \| system`, default `system` (the mock's `dark` ignores the OS choice)                     | R      | renderer applies class; `system` follows `prefers-color-scheme` live; main sets `nativeTheme.themeSource` for the local desktop                                          |
+| `density`                                                        | Appearance → Density                              | D     | `comfortable \| compact`, `comfortable`                                                                   | R      | renderer                                                                                                                                                                 |
+| `locale`                                                         | Language → Language; onboarding step 4; user menu | W     | `en \| pt-BR`; first-run default from `app.getPreferredSystemLanguages()[0]` (`pt*` → `pt-BR`, else `en`) | R      | renderer i18n immediately; main rebuilds menus, tray and notification texts; Core uses it for new agents' system-prompt locale (L00 §4.5); running turns are not changed |
+| `reduceMotion`                                                   | Appearance → Reduce motion                        | D     | bool; first-run default = OS reduced-motion setting                                                       | R      | renderer                                                                                                                                                                 |
+| `animateMascots`                                                 | Appearance → Animate agents                       | D     | bool, `true`                                                                                              | R      | renderer; forced off while `reduceMotion`                                                                                                                                |
+| `usageDisplay`                                                   | Appearance → Usage shown as                       | D     | `used \| remaining`, `used`                                                                               | R      | status bar, Models page (L22)                                                                                                                                            |
+| `statusBarDetail`                                                | Appearance → Status bar detail                    | D     | `compact \| detailed`, `detailed`                                                                         | R      | status bar (L22)                                                                                                                                                         |
+| `sendWith`                                                       | General → Send messages with                      | D     | `enter \| mod-enter`, `enter`                                                                             | R      | composer; the shortcut catalog's `send`/`newline` follow it                                                                                                              |
+| `notifications.needsYou` / `.finished` / `.failed` / `.mentions` | Notifications → events                            | W     | bool, all `true`                                                                                          | R      | L25 OS notifications and inbox badges; inbox items are always created                                                                                                    |
+| `notifications.sounds`                                           | Notifications → Sounds                            | W     | bool, `false`                                                                                             | R      | L25 plays the chime in the renderer of the focused window or via main                                                                                                    |
+| `telemetry`                                                      | Privacy → Send anonymous usage data               | W     | bool, `false`                                                                                             | L      | L29 crash reporting on/off immediately (§5.6)                                                                                                                            |
+| `fontSize`                                                       | Appearance → Interface font size                  | D     | int 12–15, 13                                                                                             | R      | renderer (`fontScaleVars`)                                                                                                                                               |
+| `chatWidth`                                                      | Appearance → Chat width                           | D     | `narrow \| comfortable \| wide`, `comfortable`                                                            | R      | renderer                                                                                                                                                                 |
 
 **Rows of `docs/spec/13-settings.md` not in `Preferences` (today in `settings-store.ts`)**
 
-| Key | UI row | Scope | Type / default / range | Policy | Effect |
-| --- | --- | --- | --- | --- | --- |
-| `launchAtLogin` | General → Launch at login | W (this machine) | bool, **`false`** | L | main: §5.7. Default changed from the mock's `true`: macOS reports every new login item to the user, so Koda adds one only when asked |
-| `landingPage` | General → Default landing page | D | `last \| inbox \| chat \| tasks \| agents`, `last` | R | renderer; `last` restores `nav.lastRoute` (D, written on navigation, debounced 1 s) |
-| `confirmClose` | General → Confirm before closing | W | bool, `true` | L | main quit gate when runs are active (L01) |
-| `permissionMode` | General → Default permission mode | W | `ask \| auto-edit \| plan \| full-access`, `ask` | L | default mode of agents created afterwards (L10); existing agents unchanged; unattended caps still apply (L09) |
-| `workspaceFolder` | General → Workspace folder | W | absolute path, default `~/Koda` | L | root of agents' output folders and exports (L10, L14); §5.8 |
-| `dateFormat` | Language → Date format | D | `auto \| dmy \| mdy \| ymd`, `auto` | R | renderer formatters; `auto` = locale's |
-| `timeFormat` | Language → Time format | D | `12h \| 24h`; default from the locale (`en` → `12h`, `pt-BR` → `24h`) | R | renderer formatters |
-| `timezone` | Language → Timezone | W | `auto` or IANA name validated against `Intl.supportedValuesOf('timeZone')`, `auto` | R | Core resolves `auto` from the OS at boot and every 10 min; default tz for new schedules (L18); day boundaries of "Today" (L22) and reports (L21); existing schedules keep their own tz |
-| `doNotDisturb` | Notifications → Do not disturb | W | bool, `false` | R | L25 suppresses OS notifications and sounds; L24 suppresses pushes; inbox and badge continue |
-| `dndFrom`, `dndTo` | same row | W | `HH:00`, `22:00` / `08:00`; a window crossing midnight is allowed; equal values = all day | R | as above, in `timezone` |
-| `badge` | Notifications → Badge the app icon | W | bool, `true` | R | main `app.setBadgeCount(needsYou)` (macOS, Linux Unity), Windows overlay icon |
-| `shortcuts.overrides` | Shortcuts | D | `Record<id, string[]>`, `{}` | R | §5.4 |
-| `git.branchPrefix` | Git → Default branch prefix | W | `^[A-Za-z0-9._/-]{0,32}$`, `koda/` | R | L20 |
-| `git.autoFetch` | Git → Auto-fetch interval | W | `off \| 5m \| 15m \| 60m`, `15m` | R | L20 |
-| `git.worktreePath` | Git → Create worktrees in | W | absolute path, `~/Koda/worktrees` | L | L20 (new worktrees only) |
-| `git.coAuthor` | Git → Co-author agent commits | W | bool, `true` | R | L20 |
-| `git.draftPrs` | Git → Open pull requests as draft | W | bool, `true` | R | L20 |
-| `storeLocally` | Privacy → Store conversations locally | — | **removed** | — | every conversation is always stored locally; there is no other place. The row becomes **Data folder**: real path, size from `app.storageStats`, "Reveal" |
-| (Git profiles) | Git → Profiles | — | stored by L20 (`git_profiles`) | — | — |
-| (Providers, Integrations) | summary rows | — | read-only views of L04, L16 | — | — |
+| Key                       | UI row                                | Scope            | Type / default / range                                                                    | Policy | Effect                                                                                                                                                                                 |
+| ------------------------- | ------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `launchAtLogin`           | General → Launch at login             | W (this machine) | bool, **`false`**                                                                         | L      | main: §5.7. Default changed from the mock's `true`: macOS reports every new login item to the user, so Koda adds one only when asked                                                   |
+| `landingPage`             | General → Default landing page        | D                | `last \| inbox \| chat \| tasks \| agents`, `last`                                        | R      | renderer; `last` restores `nav.lastRoute` (D, written on navigation, debounced 1 s)                                                                                                    |
+| `confirmClose`            | General → Confirm before closing      | W                | bool, `true`                                                                              | L      | main quit gate when runs are active (L01)                                                                                                                                              |
+| `permissionMode`          | General → Default permission mode     | W                | `ask \| auto-edit \| plan \| full-access`, `ask`                                          | L      | default mode of agents created afterwards (L10); existing agents unchanged; unattended caps still apply (L09)                                                                          |
+| `workspaceFolder`         | General → Workspace folder            | W                | absolute path, default `~/Koda`                                                           | L      | root of agents' output folders and exports (L10, L14); §5.8                                                                                                                            |
+| `dateFormat`              | Language → Date format                | D                | `auto \| dmy \| mdy \| ymd`, `auto`                                                       | R      | renderer formatters; `auto` = locale's                                                                                                                                                 |
+| `timeFormat`              | Language → Time format                | D                | `12h \| 24h`; default from the locale (`en` → `12h`, `pt-BR` → `24h`)                     | R      | renderer formatters                                                                                                                                                                    |
+| `timezone`                | Language → Timezone                   | W                | `auto` or IANA name validated against `Intl.supportedValuesOf('timeZone')`, `auto`        | R      | Core resolves `auto` from the OS at boot and every 10 min; default tz for new schedules (L18); day boundaries of "Today" (L22) and reports (L21); existing schedules keep their own tz |
+| `doNotDisturb`            | Notifications → Do not disturb        | W                | bool, `false`                                                                             | R      | L25 suppresses OS notifications and sounds; L24 suppresses pushes; inbox and badge continue                                                                                            |
+| `dndFrom`, `dndTo`        | same row                              | W                | `HH:00`, `22:00` / `08:00`; a window crossing midnight is allowed; equal values = all day | R      | as above, in `timezone`                                                                                                                                                                |
+| `badge`                   | Notifications → Badge the app icon    | W                | bool, `true`                                                                              | R      | main `app.setBadgeCount(needsYou)` (macOS, Linux Unity), Windows overlay icon                                                                                                          |
+| `shortcuts.overrides`     | Shortcuts                             | D                | `Record<id, string[]>`, `{}`                                                              | R      | §5.4                                                                                                                                                                                   |
+| `git.branchPrefix`        | Git → Default branch prefix           | W                | `^[A-Za-z0-9._/-]{0,32}$`, `koda/`                                                        | R      | L20                                                                                                                                                                                    |
+| `git.autoFetch`           | Git → Auto-fetch interval             | W                | `off \| 5m \| 15m \| 60m`, `15m`                                                          | R      | L20                                                                                                                                                                                    |
+| `git.worktreePath`        | Git → Create worktrees in             | W                | absolute path, `~/Koda/worktrees`                                                         | L      | L20 (new worktrees only)                                                                                                                                                               |
+| `git.coAuthor`            | Git → Co-author agent commits         | W                | bool, `true`                                                                              | R      | L20                                                                                                                                                                                    |
+| `git.draftPrs`            | Git → Open pull requests as draft     | W                | bool, `true`                                                                              | R      | L20                                                                                                                                                                                    |
+| `storeLocally`            | Privacy → Store conversations locally | —                | **removed**                                                                               | —      | every conversation is always stored locally; there is no other place. The row becomes **Data folder**: real path, size from `app.storageStats`, "Reveal"                               |
+| (Git profiles)            | Git → Profiles                        | —                | stored by L20 (`git_profiles`)                                                            | —      | —                                                                                                                                                                                      |
+| (Providers, Integrations) | summary rows                          | —                | read-only views of L04, L16                                                               | —      | —                                                                                                                                                                                      |
 
 **New rows added by this document**
 
-| Key | UI row | Scope | Type / default / range | Policy | Effect |
-| --- | --- | --- | --- | --- | --- |
-| `updates.auto` | About → Install updates automatically | W | bool, `true` | L | L29: download in background, install on quit |
-| `updates.channel` | About → Update channel | W | `stable \| beta`, `stable` | L | L29 |
-| `backup.auto` | Privacy → Automatic backups | W | bool, `true` | L | L02 daily backup |
-| `backup.keep` | same group | W | int 1–30, 7 | L | L02 retention |
-| `onboarding.completedAt`, `onboarding.skipped` | — | W | ms / bool | system | §4.1 |
+| Key                                            | UI row                                | Scope | Type / default / range     | Policy | Effect                                       |
+| ---------------------------------------------- | ------------------------------------- | ----- | -------------------------- | ------ | -------------------------------------------- |
+| `updates.auto`                                 | About → Install updates automatically | W     | bool, `true`               | L      | L29: download in background, install on quit |
+| `updates.channel`                              | About → Update channel                | W     | `stable \| beta`, `stable` | L      | L29                                          |
+| `backup.auto`                                  | Privacy → Automatic backups           | W     | bool, `true`               | L      | L02 daily backup                             |
+| `backup.keep`                                  | same group                            | W     | int 1–30, 7                | L      | L02 retention                                |
+| `onboarding.completedAt`, `onboarding.skipped` | —                                     | W     | ms / bool                  | system | §4.1                                         |
 
 Keys owned by other documents but stored here: `computer.*` (L23 §2.4), `remote.*` (L24 §2.6).
 
@@ -197,11 +197,11 @@ L10) · `git` · `hosts` (new, L24b) · `remote` (new, L24) · `privacy` (+ grou
 ### 5.4 Shortcuts
 
 - The catalog (today `mocks/settings.ts`) moves to `src/contracts/shortcuts.ts`: `{ id, group,
-  labelKey, keys, context: 'any' | 'chat' | 'code' | 'composer', scope: 'app' | 'global' }`.
+labelKey, keys, context: 'any' | 'chat' | 'code' | 'composer', scope: 'app' | 'global' }`.
   Labels become i18n keys. Two new entries: `stop-computer-use` (global, default per L23) and
   `show-koda` (global, unassigned by default).
 - Key grammar: modifiers `mod ctrl alt shift` plus one key from `A–Z 0–9 F1–F12 enter esc tab
-  space up down left right [ ] , . / \ ; ' \` - = @`. `mod` = Cmd on macOS, Ctrl elsewhere.
+space up down left right [ ] , . / \ ; ' \` - = @`. `mod` = Cmd on macOS, Ctrl elsewhere.
 - A binding without a modifier is accepted only in contexts `chat`/`composer` and only for `esc`,
   `enter`, `up`, `/`, `@` (the catalog's own).
 - Reserved (refused with `shortcut.reserved`): `mod+Q`, `mod+C/V/X/Z/A`, `mod+shift+Z`, macOS
@@ -241,11 +241,11 @@ L10) · `git` · `hosts` (new, L24b) · `remote` (new, L24) · `privacy` (+ grou
 
 ### 5.7 Login item
 
-| Platform | Mechanism | Started how |
-| --- | --- | --- |
-| macOS | `app.setLoginItemSettings({ openAtLogin, type: 'mainAppService' })` | hidden to the tray (`--hidden`) |
-| Windows | `app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] })` | hidden to the tray |
-| Linux | write/remove `~/.config/autostart/dev.koda.app.desktop` with `Exec=<AppImage or binary> --hidden` | hidden to the tray |
+| Platform | Mechanism                                                                                         | Started how                     |
+| -------- | ------------------------------------------------------------------------------------------------- | ------------------------------- |
+| macOS    | `app.setLoginItemSettings({ openAtLogin, type: 'mainAppService' })`                               | hidden to the tray (`--hidden`) |
+| Windows  | `app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] })`                                   | hidden to the tray              |
+| Linux    | write/remove `~/.config/autostart/dev.koda.app.desktop` with `Exec=<AppImage or binary> --hidden` | hidden to the tray              |
 
 Main re-reads the OS state at boot; if the user removed the login item in the OS, the setting is
 updated to `false`. When the user creates the first schedule-triggered automation or routine and
@@ -261,14 +261,14 @@ with progress, and updates L10/L14 paths in one transaction per agent.
 
 ### 5.9 Onboarding flow
 
-| Step | Real behaviour |
-| --- | --- |
-| 1 Welcome | static; hero mascot is the first starter's mascot |
+| Step              | Real behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 Welcome         | static; hero mascot is the first starter's mascot                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 2 Connect a model | Anthropic, OpenAI, Google, xAI: the key field is a **Secure Form** field (L03); "Test" calls `providers.test({ draft: { brand, kind: 'api-key', secretFormId } })` (L04, 20 s timeout). `ok` → `providers.addConnection` + `providers.addCredential({ secretFormId })` and the card shows "Connected · N models". Auth errors → `invalid`; network/timeout → a new `error` state with Retry. For brands whose CLI runtime L04/L05 detects as signed in (e.g. `claude`, `codex`), the card also offers "Use my subscription" which adds that connection after L05's session probe. Ollama: `providers.discoverLocal` → found → add `local` connection; not found → "Ollama isn't running" with a link. Other: base URL + optional key → `custom` connection, same test. "I'll do this later" continues with nothing connected |
-| 3 Pick teammates | `onboarding.starterTeam` / `onboarding.createTeam` (L10) when leaving the step forward; idempotent per onboarding run; going back and changing picks archives agents created by this run that were deselected |
-| 4 Make it yours | `settings.set('theme')` (device) and `settings.set('locale')` immediately |
-| 5 Ready | "Open Koda" → `onboarding.complete({ skipped: false })` → the Core creates (or reuses) a DM with the `lead` starter if created, else with the first created agent, and returns it as landing; with no agents the landing is `/agents` |
-| Skip (any step) | `onboarding.complete({ skipped: true })`; whatever was already saved stays; landing per `landingPage` |
+| 3 Pick teammates  | `onboarding.starterTeam` / `onboarding.createTeam` (L10) when leaving the step forward; idempotent per onboarding run; going back and changing picks archives agents created by this run that were deselected                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 4 Make it yours   | `settings.set('theme')` (device) and `settings.set('locale')` immediately                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 5 Ready           | "Open Koda" → `onboarding.complete({ skipped: false })` → the Core creates (or reuses) a DM with the `lead` starter if created, else with the first created agent, and returns it as landing; with no agents the landing is `/agents`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Skip (any step)   | `onboarding.complete({ skipped: true })`; whatever was already saved stays; landing per `landingPage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 The renderer replaces the constant `FIRST_CHAT = '/chat/launch'` with the returned landing.
 
@@ -287,16 +287,16 @@ The renderer replaces the constant `FIRST_CHAT = '/chat/launch'` with the return
 
 ## 6. Failure and recovery
 
-| Failure | User sees | Recovery |
-| --- | --- | --- |
-| `settings.set` rejected | value rolls back; toast with the message key | — |
-| Core unavailable at boot | boot-cache theme/locale; settings page shows skeletons | L01 supervisor |
-| Login item cannot be set (sandboxed Linux, read-only autostart dir) | row error "Couldn't change the login item" | value stays false |
-| Global shortcut taken | row warning | rebind |
-| Workspace folder not writable | inline error under the row | — |
-| Onboarding test fails | `invalid` / `error` with Retry | — |
-| Onboarding interrupted | restarts at step 1 next launch; providers and agents created stay; createTeam idempotency prevents duplicates | — |
-| Legacy import finds invalid values | ignored keys listed in the dev log; defaults used | — |
+| Failure                                                             | User sees                                                                                                     | Recovery          |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `settings.set` rejected                                             | value rolls back; toast with the message key                                                                  | —                 |
+| Core unavailable at boot                                            | boot-cache theme/locale; settings page shows skeletons                                                        | L01 supervisor    |
+| Login item cannot be set (sandboxed Linux, read-only autostart dir) | row error "Couldn't change the login item"                                                                    | value stays false |
+| Global shortcut taken                                               | row warning                                                                                                   | rebind            |
+| Workspace folder not writable                                       | inline error under the row                                                                                    | —                 |
+| Onboarding test fails                                               | `invalid` / `error` with Retry                                                                                | —                 |
+| Onboarding interrupted                                              | restarts at step 1 next launch; providers and agents created stay; createTeam idempotency prevents duplicates | —                 |
+| Legacy import finds invalid values                                  | ignored keys listed in the dev log; defaults used                                                             | —                 |
 
 ## 7. Security
 
@@ -321,19 +321,19 @@ The renderer replaces the constant `FIRST_CHAT = '/chat/launch'` with the return
 
 ## 9. UI mapping
 
-| UI | Feed / change required |
-| --- | --- |
-| `usePreferences` (`shared/preferences`) | becomes a projection of `settings.all` (device + workspace keys) with optimistic writes via `settings.set`; `persist` to `koda.preferences` removed after the one-time `settings.importLegacy`; boot cache added |
-| `useSettingsStore` (`features/settings/lib/settings-store.ts`) | same; `storeLocally` removed; keys renamed `branchPrefix → git.branchPrefix` etc. in the store adapter only |
-| `GeneralSection` | Workspace folder "Change" opens `app.chooseFolder` (the mock cycles fixed paths today); move dialog §5.8 |
-| `PrivacySection` | storage path and size from `app.storageStats` (the mock hard-codes 486 MB); Export/Clear/Delete wired; "features" line removed; Backups group added |
-| `AboutSection` | real update states and details; repo URL constant; logs/crash folder rows; Update channel and auto-update rows |
-| `ShortcutsSection` | `settings.shortcuts` / `settings.setShortcut`; reserved and conflict errors |
-| **New** `ProfileSection` | `profile.get/update/setAvatar/clearAvatar` (route `/settings/profile` already used by the user menu) |
-| Sidebar `UserMenu` | name/email/avatar from `profile.get`; "Sign out" → "Quit Koda" on desktop, device revoke on remote |
-| Onboarding (`onboarding-reducer.ts`, `KeyForm`, `ConnectStep`, `OnboardingPage`) | `key` → `secretFormId`; `KeyStatus` gains `error`; test via `providers.test`; Other shows a base-URL field; "Use my subscription" button when detected; landing from `onboarding.complete` |
-| App start | route to `/welcome` when `onboarding.status.firstRun` |
-| `services.session.user()` / `shortcuts()` | replaced by `profile.get` / `settings.shortcuts` |
+| UI                                                                               | Feed / change required                                                                                                                                                                                           |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `usePreferences` (`shared/preferences`)                                          | becomes a projection of `settings.all` (device + workspace keys) with optimistic writes via `settings.set`; `persist` to `koda.preferences` removed after the one-time `settings.importLegacy`; boot cache added |
+| `useSettingsStore` (`features/settings/lib/settings-store.ts`)                   | same; `storeLocally` removed; keys renamed `branchPrefix → git.branchPrefix` etc. in the store adapter only                                                                                                      |
+| `GeneralSection`                                                                 | Workspace folder "Change" opens `app.chooseFolder` (the mock cycles fixed paths today); move dialog §5.8                                                                                                         |
+| `PrivacySection`                                                                 | storage path and size from `app.storageStats` (the mock hard-codes 486 MB); Export/Clear/Delete wired; "features" line removed; Backups group added                                                              |
+| `AboutSection`                                                                   | real update states and details; repo URL constant; logs/crash folder rows; Update channel and auto-update rows                                                                                                   |
+| `ShortcutsSection`                                                               | `settings.shortcuts` / `settings.setShortcut`; reserved and conflict errors                                                                                                                                      |
+| **New** `ProfileSection`                                                         | `profile.get/update/setAvatar/clearAvatar` (route `/settings/profile` already used by the user menu)                                                                                                             |
+| Sidebar `UserMenu`                                                               | name/email/avatar from `profile.get`; "Sign out" → "Quit Koda" on desktop, device revoke on remote                                                                                                               |
+| Onboarding (`onboarding-reducer.ts`, `KeyForm`, `ConnectStep`, `OnboardingPage`) | `key` → `secretFormId`; `KeyStatus` gains `error`; test via `providers.test`; Other shows a base-URL field; "Use my subscription" button when detected; landing from `onboarding.complete`                       |
+| App start                                                                        | route to `/welcome` when `onboarding.status.firstRun`                                                                                                                                                            |
+| `services.session.user()` / `shortcuts()`                                        | replaced by `profile.get` / `settings.shortcuts`                                                                                                                                                                 |
 
 ## 10. Acceptance criteria
 

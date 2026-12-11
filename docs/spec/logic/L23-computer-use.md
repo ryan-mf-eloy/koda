@@ -28,17 +28,17 @@ All tables in `koda.db` (L02). IDs and times per L00 §4.1.
 
 ### 2.1 `browser_profiles`
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT | no | — | PK, `bpr_` |
-| `name` | TEXT | no | — | unique (case-insensitive), 1–60 chars |
-| `kind` | TEXT | no | — | `shared` \| `agent` \| `named` |
-| `agent_id` | TEXT | yes | NULL | FK `agents.id` ON DELETE CASCADE; set only for `kind='agent'`; unique |
-| `dir` | TEXT | no | — | absolute path `userData/browser-profiles/<id>` |
-| `engine` | TEXT | no | `'playwright-chromium'` | `playwright-chromium` \| `chrome` \| `msedge` |
-| `size_bytes` | INTEGER | no | 0 | refreshed on context close |
-| `created_at` | INTEGER | no | — | |
-| `last_used_at` | INTEGER | yes | NULL | |
+| Column         | Type    | Null | Default                 | Notes                                                                 |
+| -------------- | ------- | ---- | ----------------------- | --------------------------------------------------------------------- |
+| `id`           | TEXT    | no   | —                       | PK, `bpr_`                                                            |
+| `name`         | TEXT    | no   | —                       | unique (case-insensitive), 1–60 chars                                 |
+| `kind`         | TEXT    | no   | —                       | `shared` \| `agent` \| `named`                                        |
+| `agent_id`     | TEXT    | yes  | NULL                    | FK `agents.id` ON DELETE CASCADE; set only for `kind='agent'`; unique |
+| `dir`          | TEXT    | no   | —                       | absolute path `userData/browser-profiles/<id>`                        |
+| `engine`       | TEXT    | no   | `'playwright-chromium'` | `playwright-chromium` \| `chrome` \| `msedge`                         |
+| `size_bytes`   | INTEGER | no   | 0                       | refreshed on context close                                            |
+| `created_at`   | INTEGER | no   | —                       |                                                                       |
+| `last_used_at` | INTEGER | yes  | NULL                    |                                                                       |
 
 Index: `UNIQUE(kind) WHERE kind='shared'` (exactly one shared profile, seeded at first boot).
 
@@ -46,24 +46,24 @@ Index: `UNIQUE(kind) WHERE kind='shared'` (exactly one shared profile, seeded at
 
 One row per contiguous use of a browser context or the desktop by one run.
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT | no | — | PK, `cmp_` |
-| `kind` | TEXT | no | — | `browser` \| `desktop` |
-| `run_id` | TEXT | no | — | FK `runs.id`; index |
-| `session_id` | TEXT | no | — | FK `sessions.id`; index |
-| `agent_id` | TEXT | no | — | FK `agents.id` |
-| `profile_id` | TEXT | yes | NULL | FK `browser_profiles.id`; browser only |
-| `display_id` | TEXT | yes | NULL | desktop only; OS display id |
-| `driver` | TEXT | no | — | `native:anthropic` \| `native:openai` \| `generic` \| `playwright` |
-| `state` | TEXT | no | `'starting'` | §4.1 |
-| `end_reason` | TEXT | yes | NULL | `completed` \| `stopped_by_user` \| `hotkey` \| `user_input` \| `timeout` \| `action_limit` \| `failed` \| `run_ended` |
-| `grants` | TEXT | no | `'[]'` | JSON array of action classes granted "for this session" (§5.6) |
-| `action_count` | INTEGER | no | 0 | |
-| `frame_count` | INTEGER | no | 0 | screenshots stored |
-| `frame_bytes` | INTEGER | no | 0 | |
-| `started_at` | INTEGER | no | — | |
-| `ended_at` | INTEGER | yes | NULL | |
+| Column         | Type    | Null | Default      | Notes                                                                                                                  |
+| -------------- | ------- | ---- | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `id`           | TEXT    | no   | —            | PK, `cmp_`                                                                                                             |
+| `kind`         | TEXT    | no   | —            | `browser` \| `desktop`                                                                                                 |
+| `run_id`       | TEXT    | no   | —            | FK `runs.id`; index                                                                                                    |
+| `session_id`   | TEXT    | no   | —            | FK `sessions.id`; index                                                                                                |
+| `agent_id`     | TEXT    | no   | —            | FK `agents.id`                                                                                                         |
+| `profile_id`   | TEXT    | yes  | NULL         | FK `browser_profiles.id`; browser only                                                                                 |
+| `display_id`   | TEXT    | yes  | NULL         | desktop only; OS display id                                                                                            |
+| `driver`       | TEXT    | no   | —            | `native:anthropic` \| `native:openai` \| `generic` \| `playwright`                                                     |
+| `state`        | TEXT    | no   | `'starting'` | §4.1                                                                                                                   |
+| `end_reason`   | TEXT    | yes  | NULL         | `completed` \| `stopped_by_user` \| `hotkey` \| `user_input` \| `timeout` \| `action_limit` \| `failed` \| `run_ended` |
+| `grants`       | TEXT    | no   | `'[]'`       | JSON array of action classes granted "for this session" (§5.6)                                                         |
+| `action_count` | INTEGER | no   | 0            |                                                                                                                        |
+| `frame_count`  | INTEGER | no   | 0            | screenshots stored                                                                                                     |
+| `frame_bytes`  | INTEGER | no   | 0            |                                                                                                                        |
+| `started_at`   | INTEGER | no   | —            |                                                                                                                        |
+| `ended_at`     | INTEGER | yes  | NULL         |                                                                                                                        |
 
 Index: `(state) WHERE state NOT IN ('ended')` — the live set.
 
@@ -71,14 +71,14 @@ Index: `(state) WHERE state NOT IN ('ended')` — the live set.
 
 Every action is a session event so the session can be replayed and audited. Payload version 1.
 
-| Event | Payload |
-| --- | --- |
-| `computer.started` | `{ computerSessionId, kind, driver, profileId?, display?: {id, widthPx, heightPx, scale} }` |
-| `computer.action` | `{ computerSessionId, n, class, action, params, result: 'ok'\|'denied'\|'error', errorCode?, beforeFrame?: blb_, afterFrame?: blb_, durationMs }` |
-| `computer.takeover_requested` | `{ computerSessionId, reasonKey, url? }` |
-| `computer.takeover_ended` | `{ computerSessionId, by: principal, afterFrame: blb_ }` |
-| `computer.paused` / `computer.resumed` | `{ computerSessionId, cause }` |
-| `computer.ended` | `{ computerSessionId, reason }` |
+| Event                                  | Payload                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `computer.started`                     | `{ computerSessionId, kind, driver, profileId?, display?: {id, widthPx, heightPx, scale} }`                                                       |
+| `computer.action`                      | `{ computerSessionId, n, class, action, params, result: 'ok'\|'denied'\|'error', errorCode?, beforeFrame?: blb_, afterFrame?: blb_, durationMs }` |
+| `computer.takeover_requested`          | `{ computerSessionId, reasonKey, url? }`                                                                                                          |
+| `computer.takeover_ended`              | `{ computerSessionId, by: principal, afterFrame: blb_ }`                                                                                          |
+| `computer.paused` / `computer.resumed` | `{ computerSessionId, cause }`                                                                                                                    |
+| `computer.ended`                       | `{ computerSessionId, reason }`                                                                                                                   |
 
 `params` never contains secret values: a vault fill records `{ ref, credentialId, field }`; a typed
 string is recorded in full only when it came from the model (it is already in the transcript).
@@ -86,54 +86,54 @@ Frames are blobs (`blb_`, WebP quality 80) referenced from the event; L14 refcou
 
 ### 2.4 Settings keys (stored by L26)
 
-| Key | Type | Default | Range |
-| --- | --- | --- | --- |
-| `computer.browser.enabled` | bool | `true` | — |
-| `computer.browser.headless` | bool | `false` | — |
-| `computer.browser.engine` | enum | `playwright-chromium` | `playwright-chromium`, `chrome`, `msedge` |
-| `computer.desktop.enabled` | bool | `false` | — |
-| `computer.frames.retentionDays` | int | 30 | 1–365, or 0 = keep while the conversation exists |
-| `computer.stopHotkey` | accelerator | macOS `Control+Option+Command+K`, others `Control+Alt+Shift+K` | any accelerator with ≥ 2 modifiers |
+| Key                             | Type        | Default                                                        | Range                                            |
+| ------------------------------- | ----------- | -------------------------------------------------------------- | ------------------------------------------------ |
+| `computer.browser.enabled`      | bool        | `true`                                                         | —                                                |
+| `computer.browser.headless`     | bool        | `false`                                                        | —                                                |
+| `computer.browser.engine`       | enum        | `playwright-chromium`                                          | `playwright-chromium`, `chrome`, `msedge`        |
+| `computer.desktop.enabled`      | bool        | `false`                                                        | —                                                |
+| `computer.frames.retentionDays` | int         | 30                                                             | 1–365, or 0 = keep while the conversation exists |
+| `computer.stopHotkey`           | accelerator | macOS `Control+Option+Command+K`, others `Control+Alt+Shift+K` | any accelerator with ≥ 2 modifiers               |
 
 ## 3. Contract
 
 ### 3.1 Queries, commands and streams
 
-| Name | Shape | Input → Output | Principal | Errors |
-| --- | --- | --- | --- | --- |
-| `computer.status` | query | `{}` → `{ browser: {enabled, engineInstalled, installing?: {pct}}, desktop: {enabled, experimental: true, platformSupport, permissions: {screen, accessibility}, hotkeyRegistered}, live: ComputerSessionView[] }` | remote-allowed | — |
-| `computer.sessions.list` | query | `{ conversationId?, runId?, cursor? }` → page of `ComputerSessionView` | remote-allowed | — |
-| `computer.sessions.frames` | query | `{ computerSessionId, cursor? }` → page of `{ n, at, action, frame: blb_ }` | remote-allowed (scope `observe`, L24) | `computer.not_found` |
-| `computer.live` | stream | `{ computerSessionId }` → `{ frame: blb_, at }` at ≤ 2 fps | remote-allowed (scope `observe`) | `computer.not_found`, `computer.ended` |
-| `computer.stop` | command | `{ computerSessionId? }` (absent = stop all) → `{ stopped: number }` | remote-allowed | — |
-| `computer.takeover.done` | command | `{ computerSessionId }` → `ComputerSessionView` | remote-allowed | `computer.not_taken_over` |
-| `computer.resume` | command | `{ computerSessionId }` (after a pause) → view | local-only | `computer.not_paused` |
-| `computer.permissions.check` | command | `{}` → `{ screen, accessibility }` each `granted \| denied \| not-determined \| restricted \| unsupported` | local-only | — |
-| `computer.permissions.request` | command | `{ kind: 'screen' \| 'accessibility' }` → `{ openedSettings: boolean, relaunchRequired: boolean }` | local-only | — |
-| `computer.browser.install` | command | `{}` → `{ ok: true }`, progress on change feed topic `computer` | local-only | `computer.install_failed` |
-| `browser.profiles.list` | query | `{}` → `BrowserProfileView[]` | remote-allowed | — |
-| `browser.profiles.create` | command | `{ name }` → view | local-only | `browser.profile_name_taken` |
-| `browser.profiles.rename` | command | `{ id, name }` → view | local-only | `browser.profile_name_taken`, `browser.profile_builtin` |
-| `browser.profiles.clearData` | command | `{ id }` → view | local-only | `browser.profile_in_use` |
-| `browser.profiles.delete` | command | `{ id }` → `{ ok }` | local-only | `browser.profile_in_use`, `browser.profile_builtin` |
+| Name                           | Shape   | Input → Output                                                                                                                                                                                                     | Principal                             | Errors                                                  |
+| ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- | ------------------------------------------------------- |
+| `computer.status`              | query   | `{}` → `{ browser: {enabled, engineInstalled, installing?: {pct}}, desktop: {enabled, experimental: true, platformSupport, permissions: {screen, accessibility}, hotkeyRegistered}, live: ComputerSessionView[] }` | remote-allowed                        | —                                                       |
+| `computer.sessions.list`       | query   | `{ conversationId?, runId?, cursor? }` → page of `ComputerSessionView`                                                                                                                                             | remote-allowed                        | —                                                       |
+| `computer.sessions.frames`     | query   | `{ computerSessionId, cursor? }` → page of `{ n, at, action, frame: blb_ }`                                                                                                                                        | remote-allowed (scope `observe`, L24) | `computer.not_found`                                    |
+| `computer.live`                | stream  | `{ computerSessionId }` → `{ frame: blb_, at }` at ≤ 2 fps                                                                                                                                                         | remote-allowed (scope `observe`)      | `computer.not_found`, `computer.ended`                  |
+| `computer.stop`                | command | `{ computerSessionId? }` (absent = stop all) → `{ stopped: number }`                                                                                                                                               | remote-allowed                        | —                                                       |
+| `computer.takeover.done`       | command | `{ computerSessionId }` → `ComputerSessionView`                                                                                                                                                                    | remote-allowed                        | `computer.not_taken_over`                               |
+| `computer.resume`              | command | `{ computerSessionId }` (after a pause) → view                                                                                                                                                                     | local-only                            | `computer.not_paused`                                   |
+| `computer.permissions.check`   | command | `{}` → `{ screen, accessibility }` each `granted \| denied \| not-determined \| restricted \| unsupported`                                                                                                         | local-only                            | —                                                       |
+| `computer.permissions.request` | command | `{ kind: 'screen' \| 'accessibility' }` → `{ openedSettings: boolean, relaunchRequired: boolean }`                                                                                                                 | local-only                            | —                                                       |
+| `computer.browser.install`     | command | `{}` → `{ ok: true }`, progress on change feed topic `computer`                                                                                                                                                    | local-only                            | `computer.install_failed`                               |
+| `browser.profiles.list`        | query   | `{}` → `BrowserProfileView[]`                                                                                                                                                                                      | remote-allowed                        | —                                                       |
+| `browser.profiles.create`      | command | `{ name }` → view                                                                                                                                                                                                  | local-only                            | `browser.profile_name_taken`                            |
+| `browser.profiles.rename`      | command | `{ id, name }` → view                                                                                                                                                                                              | local-only                            | `browser.profile_name_taken`, `browser.profile_builtin` |
+| `browser.profiles.clearData`   | command | `{ id }` → view                                                                                                                                                                                                    | local-only                            | `browser.profile_in_use`                                |
+| `browser.profiles.delete`      | command | `{ id }` → `{ ok }`                                                                                                                                                                                                | local-only                            | `browser.profile_in_use`, `browser.profile_builtin`     |
 
 ### 3.2 Tools (registered in L08; risk classes per L00 §4.9)
 
 Browser tools (driver `playwright`):
 
-| Tool | Action class | Risk classes |
-| --- | --- | --- |
-| `browser_navigate { url }` | `navigate` | `network` |
-| `browser_snapshot {}` → ARIA snapshot with element refs | `observe` | `read` |
-| `browser_screenshot { fullPage? }` | `observe` | `read` |
-| `browser_extract { ref? }` → Markdown | `observe` | `read` |
-| `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll` | `pointer` | `computer` (+ escalation §5.5) |
-| `browser_type { ref, text, submit? }`, `browser_press { keys }` | `keyboard` | `computer` (+ escalation §5.5) |
-| `browser_fill_credential { ref, credentialId, field }` | `credential` | `computer`, `send` |
-| `browser_upload { ref, uploadId \| artifactId }` | `upload` | `computer`, `send` |
-| `browser_download { ref }` → `art_` | `download` | `write` |
-| `browser_tabs { op: list \| open \| switch \| close }` | `navigate` | `network` |
-| `browser_request_takeover { reasonKey, message }` | `takeover` | — |
+| Tool                                                                                         | Action class | Risk classes                   |
+| -------------------------------------------------------------------------------------------- | ------------ | ------------------------------ |
+| `browser_navigate { url }`                                                                   | `navigate`   | `network`                      |
+| `browser_snapshot {}` → ARIA snapshot with element refs                                      | `observe`    | `read`                         |
+| `browser_screenshot { fullPage? }`                                                           | `observe`    | `read`                         |
+| `browser_extract { ref? }` → Markdown                                                        | `observe`    | `read`                         |
+| `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll` | `pointer`    | `computer` (+ escalation §5.5) |
+| `browser_type { ref, text, submit? }`, `browser_press { keys }`                              | `keyboard`   | `computer` (+ escalation §5.5) |
+| `browser_fill_credential { ref, credentialId, field }`                                       | `credential` | `computer`, `send`             |
+| `browser_upload { ref, uploadId \| artifactId }`                                             | `upload`     | `computer`, `send`             |
+| `browser_download { ref }` → `art_`                                                          | `download`   | `write`                        |
+| `browser_tabs { op: list \| open \| switch \| close }`                                       | `navigate`   | `network`                      |
+| `browser_request_takeover { reasonKey, message }`                                            | `takeover`   | —                              |
 
 Desktop tools: when the active model profile has `computerUse` set (L04), the provider-native
 tool is declared (`computer_toolset_20260801` for Claude 5.x; `{ type: 'computer' }` on the OpenAI
@@ -155,13 +155,13 @@ Emitted: `computer.session_started`, `computer.session_ended`, `computer.takeove
 
 ### 4.1 Computer session
 
-| State \ Event | `ready` | `action` | `needs_approval` | `approved` | `denied` | `takeover_requested` | `takeover_done` | `user_input` / `display_changed` | `resume` | `stop` / hotkey | `limit` | `run_ended` | `error` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `starting` | `active` | — | `awaiting_approval` | — | `ended` | — | — | — | — | `ended` | — | `ended` | `ended` |
-| `active` | — | `active` | `awaiting_approval` | — | — | `taken_over` | — | `paused` | — | `ended` | `ended` | `ended` | `ended` |
-| `awaiting_approval` | — | — | — | `active` | `active` (tool gets `denied`) | — | — | — | — | `ended` | `ended` | `ended` | — |
-| `taken_over` | — | rejected | — | — | — | — | `active` | — | — | `ended` | `ended` (timeout) | `ended` | — |
-| `paused` | — | rejected | — | — | — | — | — | — | `active` | `ended` | `ended` | `ended` | — |
+| State \ Event       | `ready`  | `action` | `needs_approval`    | `approved` | `denied`                      | `takeover_requested` | `takeover_done` | `user_input` / `display_changed` | `resume` | `stop` / hotkey | `limit`           | `run_ended` | `error` |
+| ------------------- | -------- | -------- | ------------------- | ---------- | ----------------------------- | -------------------- | --------------- | -------------------------------- | -------- | --------------- | ----------------- | ----------- | ------- |
+| `starting`          | `active` | —        | `awaiting_approval` | —          | `ended`                       | —                    | —               | —                                | —        | `ended`         | —                 | `ended`     | `ended` |
+| `active`            | —        | `active` | `awaiting_approval` | —          | —                             | `taken_over`         | —               | `paused`                         | —        | `ended`         | `ended`           | `ended`     | `ended` |
+| `awaiting_approval` | —        | —        | —                   | `active`   | `active` (tool gets `denied`) | —                    | —               | —                                | —        | `ended`         | `ended`           | `ended`     | —       |
+| `taken_over`        | —        | rejected | —                   | —          | —                             | —                    | `active`        | —                                | —        | `ended`         | `ended` (timeout) | `ended`     | —       |
+| `paused`            | —        | rejected | —                   | —          | —                             | —                    | —               | —                                | `active` | `ended`         | `ended`           | `ended`     | —       |
 
 `—` means the event cannot occur in that state and is ignored; "rejected" means the agent's tool
 call returns `computer.taken_over` or `computer.paused`.
@@ -184,7 +184,7 @@ being stopped. `ended` is terminal. While `awaiting_approval` or `taken_over`, t
 
 - Library: `playwright` 1.66.0, imported only inside `core/computer`. The Core launches the browser
   with `chromium.launchPersistentContext(profile.dir, { headless, channel?, viewport: 1280×800,
-  acceptDownloads: true, downloadsPath: <agent output dir>/downloads })`.
+acceptDownloads: true, downloadsPath: <agent output dir>/downloads })`.
 - Engine: Playwright's Chromium is **not** in the installer; it is downloaded on first use into
   `userData/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`) with progress shown in chat and Settings.
   Reason: it adds ~170 MB per platform to every download for a feature many users never open.
@@ -205,11 +205,11 @@ being stopped. `ended` is terminal. While `awaiting_approval` or `taken_over`, t
 
 ### 5.2 Profiles
 
-| Kind | Created | Used by | Deletable |
-| --- | --- | --- | --- |
-| `shared` | seeded at first boot, name "Shared" | agents whose setting is `shared` (the default) | no; "Clear data" allowed |
-| `agent` | lazily, on the agent's first browser use when its setting is `own` | that agent only | deleted with the agent |
-| `named` | by the user | agents that pick it in Permissions | yes, when not in use |
+| Kind     | Created                                                            | Used by                                        | Deletable                |
+| -------- | ------------------------------------------------------------------ | ---------------------------------------------- | ------------------------ |
+| `shared` | seeded at first boot, name "Shared"                                | agents whose setting is `shared` (the default) | no; "Clear data" allowed |
+| `agent`  | lazily, on the agent's first browser use when its setting is `own` | that agent only                                | deleted with the agent   |
+| `named`  | by the user                                                        | agents that pick it in Permissions             | yes, when not in use     |
 
 The agent setting is `browserProfile: 'shared' | 'own' | <bpr_id>` (L10 addition, §11). Clearing
 data deletes the folder and recreates it empty; cookies and sign-ins are lost.
@@ -234,7 +234,7 @@ data deletes the folder and recreates it empty; cookies and sign-ins are lost.
 ### 5.4 Desktop input driver
 
 - Interface `InputDriver { displays(); cursor(); move(p); click(p, button, count); down/up(button);
-  drag(from, to); scroll(p, dx, dy); type(text, perCharDelayMs); key(chord) }` in
+drag(from, to); scroll(p, dx, dy); type(text, perCharDelayMs); key(chord) }` in
   `core/computer/ports.ts`. Implementations: `RobotJsDriver` (`robotjs` 0.9.1, MIT, published Aug
   2026), and `FakeInputDriver` for tests. Reason for robotjs over `@nut-tree-fork/nut-js`: it is the
   more recently published package; the M0 spike may swap it behind the interface without touching
@@ -243,35 +243,35 @@ data deletes the folder and recreates it empty; cookies and sign-ins are lost.
   the Core's request and connects with a MessagePort. A native crash kills only that process; the
   session ends with `failed` and the run receives a tool error.
 - Screenshots on desktop are taken by main with `desktopCapturer.getSources({ types: ['screen'],
-  thumbnailSize: physical size })` over the main bridge (L01), because the Core does not import
+thumbnailSize: physical size })` over the main bridge (L01), because the Core does not import
   Electron.
 - Typing: ≤ 2,000 characters per `type` call; 8 ms between characters (range 0–50).
 - Platform support:
 
-| Platform | Desktop use | Reason |
-| --- | --- | --- |
-| macOS 13+ | experimental | needs Screen Recording + Accessibility |
+| Platform              | Desktop use  | Reason                                                                                                |
+| --------------------- | ------------ | ----------------------------------------------------------------------------------------------------- |
+| macOS 13+             | experimental | needs Screen Recording + Accessibility                                                                |
 | Windows 10 22H2+ / 11 | experimental | no permission prompts; UIPI blocks input to elevated windows (reported as `computer.target_elevated`) |
-| Linux X11 | experimental | — |
-| Linux Wayland | unsupported | no portable input injection; `platformSupport: 'wayland-unsupported'` |
+| Linux X11             | experimental | —                                                                                                     |
+| Linux Wayland         | unsupported  | no portable input injection; `platformSupport: 'wayland-unsupported'`                                 |
 
 ### 5.5 Approvals per action class
 
 Decided by L09 with these computer-specific inputs:
 
-| Class | Browser default | Desktop default | "Allow for this session" offered |
-| --- | --- | --- | --- |
-| session start | no prompt | **always asks**, in every mode including `full-access` | n/a (one approval starts it) |
-| `observe` | allow | allow after start | — |
-| `navigate` | per L09 `network` and egress | n/a | yes |
-| `pointer`, `keyboard` | ask on first use per registrable domain, unless mode is `auto-edit`/`full-access` and the run is untainted | ask on first use | yes (browser: per domain) |
-| `credential`, `upload` | always ask | n/a | no |
-| `system` | n/a | always ask | no |
-| `download` | allow into the output dir | n/a | — |
+| Class                  | Browser default                                                                                            | Desktop default                                        | "Allow for this session" offered |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------- |
+| session start          | no prompt                                                                                                  | **always asks**, in every mode including `full-access` | n/a (one approval starts it)     |
+| `observe`              | allow                                                                                                      | allow after start                                      | —                                |
+| `navigate`             | per L09 `network` and egress                                                                               | n/a                                                    | yes                              |
+| `pointer`, `keyboard`  | ask on first use per registrable domain, unless mode is `auto-edit`/`full-access` and the run is untainted | ask on first use                                       | yes (browser: per domain)        |
+| `credential`, `upload` | always ask                                                                                                 | n/a                                                    | no                               |
+| `system`               | n/a                                                                                                        | always ask                                             | no                               |
+| `download`             | allow into the output dir                                                                                  | n/a                                                    | —                                |
 
 Escalation: before a `pointer` or `keyboard` action the target's accessible name and role (browser)
-are matched against a word list per locale (en, pt-BR: *buy, pay, order, purchase, checkout,
-send, submit, post, publish, delete, remove, comprar, pagar, enviar, publicar, excluir, apagar…*).
+are matched against a word list per locale (en, pt-BR: _buy, pay, order, purchase, checkout,
+send, submit, post, publish, delete, remove, comprar, pagar, enviar, publicar, excluir, apagar…_).
 A match adds `spend`, `send`, `publish` or `delete` to the action and L09 evaluates it with the
 agent's flags (`canSpendMoney`, `canSendMessages`, `canPublish`, `canDeleteFiles`). This is a
 best-effort filter, shown in the UI as such; it is not a security boundary. On desktop there is no
@@ -328,14 +328,14 @@ and the `open`/`launch` actions of the generic tool. The list lives in `core/com
 ### 5.9 Vault fill
 
 - Credentials are vault entries of kind `login` (L03 addition, §11): `{ username, password,
-  totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` from
+totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` from
   `request_secret`/the agent's granted credentials list.
 - `browser_fill_credential` checks the page's top-level origin against `origins` (exact scheme +
   host + port; `*.` subdomain wildcard allowed when the user wrote it). Mismatch →
   `browser.credential_origin_mismatch`, nothing is filled.
 - The Core resolves the value and calls `locator.fill()` directly; the value never enters the model
   context, a tool result, an event, a log or a frame. Frames captured after a fill pass `mask:
-  [locator]` for every filled element until the next navigation. TOTP codes are generated in the
+[locator]` for every filled element until the next navigation. TOTP codes are generated in the
   Core (RFC 6238, 30 s, 6 digits) and filled the same way.
 - Every fill asks (Allow once / Deny); "Always allow" is offered only per credential × origin.
 
@@ -349,31 +349,31 @@ and the `open`/`launch` actions of the generic tool. The list lives in `core/com
 
 ## 6. Failure and recovery
 
-| Failure | User sees | Recovery |
-| --- | --- | --- |
-| Browser engine missing / download fails | card "Installing browser… 42 %" / error with Retry | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s |
-| Browser crashes | tool error `browser.crashed` to the model; chat notice | next browser tool relaunches the context once per run; second crash fails the session |
-| Profile locked by a stray Chromium | `browser.profile_locked` | boot reaper kills pid-table orphans; otherwise ask the user to close it |
-| macOS permission missing | permissions card with "Open System Settings"; needs-you item | `computer.permissions.request`; after Screen Recording is granted the card says "Relaunch Koda" (macOS applies it only after relaunch) |
-| Driver process dies | session `failed`, run gets tool error | driver restarted on next session start; 3 deaths in 10 min disable desktop use until relaunch |
-| Hotkey taken | Settings row warning; desktop start refused | user rebinds |
-| Display change | session `paused` | Resume or Stop |
-| Core crash mid-session | on boot (L06 recovery) open sessions are set `ended/failed`; pending `pointer`/`keyboard`/`credential` calls are "outcome unknown" and require confirmation, never replayed | — |
-| Model returns out-of-bounds coordinates 3 times in a row | session ends `failed` | run continues without computer use |
+| Failure                                                  | User sees                                                                                                                                                                   | Recovery                                                                                                                               |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser engine missing / download fails                  | card "Installing browser… 42 %" / error with Retry                                                                                                                          | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s                                                                  |
+| Browser crashes                                          | tool error `browser.crashed` to the model; chat notice                                                                                                                      | next browser tool relaunches the context once per run; second crash fails the session                                                  |
+| Profile locked by a stray Chromium                       | `browser.profile_locked`                                                                                                                                                    | boot reaper kills pid-table orphans; otherwise ask the user to close it                                                                |
+| macOS permission missing                                 | permissions card with "Open System Settings"; needs-you item                                                                                                                | `computer.permissions.request`; after Screen Recording is granted the card says "Relaunch Koda" (macOS applies it only after relaunch) |
+| Driver process dies                                      | session `failed`, run gets tool error                                                                                                                                       | driver restarted on next session start; 3 deaths in 10 min disable desktop use until relaunch                                          |
+| Hotkey taken                                             | Settings row warning; desktop start refused                                                                                                                                 | user rebinds                                                                                                                           |
+| Display change                                           | session `paused`                                                                                                                                                            | Resume or Stop                                                                                                                         |
+| Core crash mid-session                                   | on boot (L06 recovery) open sessions are set `ended/failed`; pending `pointer`/`keyboard`/`credential` calls are "outcome unknown" and require confirmation, never replayed | —                                                                                                                                      |
+| Model returns out-of-bounds coordinates 3 times in a row | session ends `failed`                                                                                                                                                       | run continues without computer use                                                                                                     |
 
 ## 7. Security
 
-| Threat | Control |
-| --- | --- |
-| Prompt injection from a web page drives clicks or purchases | taint (L09), per-domain first-use approval, escalation word list, agent flags, unattended cap |
-| Phishing page receives a vault credential | origin binding of `login` entries; ask on every fill |
-| Secrets leak through screenshots | masking of filled fields; password inputs are already masked by the browser; frames never leave the machine except to the model provider that ran the action |
-| Agent operates the desktop without the user knowing | session-start approval local-only; indicator always visible and excluded from capture; tray state |
-| User cannot stop it | global hotkey required to start; indicator Stop; physical-input pause; `computer.stop` from paired devices |
-| Agent quits apps or locks the screen | `system` class always asks |
-| Agent reads Koda's own windows (approvals) and clicks "Allow" | Koda windows are excluded from capture via content protection and pointer actions inside Koda's window bounds are refused (`computer.self_target`) |
-| Browser reaches the LAN or local admin panels | private-address navigation guard |
-| Profiles hold session cookies | profiles live under `userData` (file-tool denylist, L03); not exported; "Clear data" |
+| Threat                                                        | Control                                                                                                                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Prompt injection from a web page drives clicks or purchases   | taint (L09), per-domain first-use approval, escalation word list, agent flags, unattended cap                                                                |
+| Phishing page receives a vault credential                     | origin binding of `login` entries; ask on every fill                                                                                                         |
+| Secrets leak through screenshots                              | masking of filled fields; password inputs are already masked by the browser; frames never leave the machine except to the model provider that ran the action |
+| Agent operates the desktop without the user knowing           | session-start approval local-only; indicator always visible and excluded from capture; tray state                                                            |
+| User cannot stop it                                           | global hotkey required to start; indicator Stop; physical-input pause; `computer.stop` from paired devices                                                   |
+| Agent quits apps or locks the screen                          | `system` class always asks                                                                                                                                   |
+| Agent reads Koda's own windows (approvals) and clicks "Allow" | Koda windows are excluded from capture via content protection and pointer actions inside Koda's window bounds are refused (`computer.self_target`)           |
+| Browser reaches the LAN or local admin panels                 | private-address navigation guard                                                                                                                             |
+| Profiles hold session cookies                                 | profiles live under `userData` (file-tool denylist, L03); not exported; "Clear data"                                                                         |
 
 ## 8. Performance
 
@@ -385,16 +385,16 @@ and the `open`/`launch` actions of the generic tool. The list lives in `core/com
 
 ## 9. UI mapping
 
-| UI | Change |
-| --- | --- |
-| Chat `work` block | browser/computer tool calls appear as `ToolCall`s with action class and a frame thumbnail |
-| Chat | **new** block `computer` `{ computerSessionId, kind, state, agentId, lastFrame? }` with Watch, Stop, I'm done (take-over), Resume (paused) — a `MessageBlock` addition (§11) |
-| Chat `decision` block | used for session-start, per-class and credential approvals; options Allow once / Allow for this session / Deny |
-| Agent editor → Permissions | **new** "Browser profile" select (Shared / Own / named profiles) |
-| Settings → General | **new** group "Computer use": browser on/off, engine, headless, desktop use (Experimental badge), permission status rows with "Open System Settings", stop hotkey (shortcut recorder), frame retention, browser profiles list (rename, clear data, delete) |
-| Settings → Shortcuts | row "Stop computer use" (global) |
-| Status bar Agents popover | running agent line shows "controlling the screen" / "using the browser" |
-| Inbox | needs-you items for take-over and missing permissions |
+| UI                         | Change                                                                                                                                                                                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat `work` block          | browser/computer tool calls appear as `ToolCall`s with action class and a frame thumbnail                                                                                                                                                                  |
+| Chat                       | **new** block `computer` `{ computerSessionId, kind, state, agentId, lastFrame? }` with Watch, Stop, I'm done (take-over), Resume (paused) — a `MessageBlock` addition (§11)                                                                               |
+| Chat `decision` block      | used for session-start, per-class and credential approvals; options Allow once / Allow for this session / Deny                                                                                                                                             |
+| Agent editor → Permissions | **new** "Browser profile" select (Shared / Own / named profiles)                                                                                                                                                                                           |
+| Settings → General         | **new** group "Computer use": browser on/off, engine, headless, desktop use (Experimental badge), permission status rows with "Open System Settings", stop hotkey (shortcut recorder), frame retention, browser profiles list (rename, clear data, delete) |
+| Settings → Shortcuts       | row "Stop computer use" (global)                                                                                                                                                                                                                           |
+| Status bar Agents popover  | running agent line shows "controlling the screen" / "using the browser"                                                                                                                                                                                    |
+| Inbox                      | needs-you items for take-over and missing permissions                                                                                                                                                                                                      |
 
 ## 10. Acceptance criteria
 
@@ -444,7 +444,7 @@ and the `open`/`launch` actions of the generic tool. The list lives in `core/com
 - L10: `Agent.permissions.browserProfile: 'shared' | 'own' | ID` (default `shared`).
 - L06: session event types in §2.3 and the `computer` `MessageBlock` variant in §9.
 - L09: action classes `observe | navigate | pointer | keyboard | credential | upload | download |
-  takeover | system` as sub-classes of risk class `computer`, the escalation word list hook, and
+takeover | system` as sub-classes of risk class `computer`, the escalation word list hook, and
   "approval answerable only by `local-desktop`" as an approval property.
 - L01: main bridge calls `computer.capture(displayId, size)`, `computer.startDriver()` (returns a
   MessagePort to the driver utility process), `computer.indicator.show/update/hide`,

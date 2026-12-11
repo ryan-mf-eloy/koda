@@ -18,7 +18,7 @@ Read before changing anything:
 ```bash
 pnpm install
 pnpm check         # typecheck + lint + unit tests — must pass before you say work is done
-pnpm test          # unit tests only (Vitest: `web` project in jsdom, `core` project in Node)
+pnpm test          # unit tests only (Vitest: `web` project in jsdom, `node` project for Core and contracts)
 pnpm e2e           # Playwright against the web build (mock transport)
 pnpm dev:web       # UI in the browser on mock data
 pnpm dev           # full Electron app with the real Core

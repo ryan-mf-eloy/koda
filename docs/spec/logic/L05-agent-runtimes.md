@@ -9,7 +9,7 @@ A **runtime** executes an agent's turns. L05 specifies:
 - the single `AgentRuntime` interface and the normalised `RuntimeEvent` stream every runtime emits;
 - the **native** runtime: Koda's own loop over Vercel AI SDK 7;
 - the **external** runtimes: generic **ACP**, the user's official **`claude`** CLI, **`codex
-  app-server`**, the **Copilot SDK**, and **Grok Build** over ACP;
+app-server`**, the **Copilot SDK**, and **Grok Build** over ACP;
 - CLI detection, the per-session **auth probe** (installed ≠ signed in), models and efforts reported
   by each CLI, multi-account through isolated config directories, permission-mode mapping;
 - the per-runtime **enforcement matrix**: which guardrails Koda mediates, which it cannot guarantee,
@@ -29,45 +29,45 @@ entries, CLI install/sign-in state), Settings → Labs (runtime flags and disclo
 
 ### 2.1 `runtime_installs` (projection of detection; rebuildable)
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `kind` | TEXT PK | no | | `claude-cli` \| `codex` \| `copilot` \| `grok` \| `acp:<agent id>` |
-| `path` | TEXT | yes | null | absolute realpath of the binary; null = not found |
-| `path_source` | TEXT | no | `'auto'` | `auto` \| `user` |
-| `version` | TEXT | yes | null | parsed semver |
-| `supported` | INTEGER | no | 0 | 1 if `version ≥ min_version` (§5.2) |
-| `features_json` | TEXT | no | `'{}'` | detected flags (`effortFlag`, `authStatusCmd`, `permissionPromptTool`…) |
-| `detected_at` | INTEGER | no | | ms |
+| Column          | Type    | Null | Default  | Notes                                                                   |
+| --------------- | ------- | ---- | -------- | ----------------------------------------------------------------------- |
+| `kind`          | TEXT PK | no   |          | `claude-cli` \| `codex` \| `copilot` \| `grok` \| `acp:<agent id>`      |
+| `path`          | TEXT    | yes  | null     | absolute realpath of the binary; null = not found                       |
+| `path_source`   | TEXT    | no   | `'auto'` | `auto` \| `user`                                                        |
+| `version`       | TEXT    | yes  | null     | parsed semver                                                           |
+| `supported`     | INTEGER | no   | 0        | 1 if `version ≥ min_version` (§5.2)                                     |
+| `features_json` | TEXT    | no   | `'{}'`   | detected flags (`effortFlag`, `authStatusCmd`, `permissionPromptTool`…) |
+| `detected_at`   | INTEGER | no   |          | ms                                                                      |
 
 ### 2.2 `acp_agents` (user-defined or registry ACP agents)
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | TEXT PK | no | | `acp_…` (§11) |
-| `connection_id` | TEXT | no | | FK `provider_connections.id` ON DELETE CASCADE (brand `acp` or `xai` for Grok Build) |
-| `registry_id` | TEXT | yes | null | id in the ACP registry, null for hand-added |
-| `name` | TEXT | no | | |
-| `command` | TEXT | no | | executable, resolved to an absolute path at save |
-| `args_json` | TEXT | no | `'[]'` | argv, never passed through a shell |
-| `env_json` | TEXT | no | `'[]'` | `{ key, secretRef? , value? }[]`; secret values are `secret://` refs (L03) |
-| `trusted_at` | INTEGER | yes | null | null = never launched; first launch needs the user's confirmation of command + env |
-| `created_at` | INTEGER | no | | |
+| Column          | Type    | Null | Default | Notes                                                                                |
+| --------------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------ |
+| `id`            | TEXT PK | no   |         | `acp_…` (§11)                                                                        |
+| `connection_id` | TEXT    | no   |         | FK `provider_connections.id` ON DELETE CASCADE (brand `acp` or `xai` for Grok Build) |
+| `registry_id`   | TEXT    | yes  | null    | id in the ACP registry, null for hand-added                                          |
+| `name`          | TEXT    | no   |         |                                                                                      |
+| `command`       | TEXT    | no   |         | executable, resolved to an absolute path at save                                     |
+| `args_json`     | TEXT    | no   | `'[]'`  | argv, never passed through a shell                                                   |
+| `env_json`      | TEXT    | no   | `'[]'`  | `{ key, secretRef? , value? }[]`; secret values are `secret://` refs (L03)           |
+| `trusted_at`    | INTEGER | yes  | null    | null = never launched; first launch needs the user's confirmation of command + env   |
+| `created_at`    | INTEGER | no   |         |                                                                                      |
 
 ### 2.3 `runtime_sessions`
 
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `session_id` | TEXT PK | no | | `ses_…` (L06), FK ON DELETE CASCADE |
-| `runtime` | TEXT | no | | `native` \| `claude-cli` \| `codex` \| `copilot` \| `acp` |
-| `credential_id` | TEXT | yes | null | FK `provider_credentials` (L04) |
-| `external_id` | TEXT | yes | null | claude session uuid, codex thread id, Copilot session id, ACP `sessionId` |
-| `cwd` | TEXT | no | | realpath; worktree or agent output dir |
-| `model_slug` | TEXT | yes | null | last model the runtime confirmed |
-| `permission_mode` | TEXT | no | | Koda mode at start (L09) |
-| `native_mode` | TEXT | yes | null | the runtime's own mode/policy value actually used |
-| `guarantee_level` | TEXT | no | | `full` \| `partial` \| `minimal` (§5.9) |
-| `resumable` | INTEGER | no | 0 | runtime advertised resume/load for this session |
-| `created_at` / `updated_at` | INTEGER | no | | |
+| Column                      | Type    | Null | Default | Notes                                                                     |
+| --------------------------- | ------- | ---- | ------- | ------------------------------------------------------------------------- |
+| `session_id`                | TEXT PK | no   |         | `ses_…` (L06), FK ON DELETE CASCADE                                       |
+| `runtime`                   | TEXT    | no   |         | `native` \| `claude-cli` \| `codex` \| `copilot` \| `acp`                 |
+| `credential_id`             | TEXT    | yes  | null    | FK `provider_credentials` (L04)                                           |
+| `external_id`               | TEXT    | yes  | null    | claude session uuid, codex thread id, Copilot session id, ACP `sessionId` |
+| `cwd`                       | TEXT    | no   |         | realpath; worktree or agent output dir                                    |
+| `model_slug`                | TEXT    | yes  | null    | last model the runtime confirmed                                          |
+| `permission_mode`           | TEXT    | no   |         | Koda mode at start (L09)                                                  |
+| `native_mode`               | TEXT    | yes  | null    | the runtime's own mode/policy value actually used                         |
+| `guarantee_level`           | TEXT    | no   |         | `full` \| `partial` \| `minimal` (§5.9)                                   |
+| `resumable`                 | INTEGER | no   | 0       | runtime advertised resume/load for this session                           |
+| `created_at` / `updated_at` | INTEGER | no   |         |                                                                           |
 
 ### 2.4 `runtime_disclosures`
 
@@ -92,29 +92,37 @@ type RuntimeKind = 'native' | 'claude-cli' | 'codex' | 'copilot' | 'acp';
 interface AgentRuntime {
   readonly kind: RuntimeKind;
   capabilities(ctx: { credentialId: ID | null }): Promise<RuntimeCapabilities>;
-  start(input: StartInput): Promise<RuntimeHandle>;          // new or resumed session
-  send(h: RuntimeHandle, turn: TurnInput): Promise<void>;     // begins a turn; events follow
+  start(input: StartInput): Promise<RuntimeHandle>; // new or resumed session
+  send(h: RuntimeHandle, turn: TurnInput): Promise<void>; // begins a turn; events follow
   steer(h: RuntimeHandle, message: TurnInput): Promise<'injected' | 'queued'>;
   interrupt(h: RuntimeHandle, reason: InterruptReason): Promise<void>;
-  resume(h: RuntimeHandle): Promise<void>;                    // reattach after restart
+  resume(h: RuntimeHandle): Promise<void>; // reattach after restart
   compact(h: RuntimeHandle): Promise<'started' | 'unsupported'>;
-  dispose(h: RuntimeHandle): Promise<void>;                   // ends process/session, idempotent
+  dispose(h: RuntimeHandle): Promise<void>; // ends process/session, idempotent
   events(h: RuntimeHandle): AsyncIterable<RuntimeEvent>;
 }
 interface StartInput {
-  sessionId: ID; agentId: ID; credentialId: ID | null; cwd: string; hostId: ID | null;
+  sessionId: ID;
+  agentId: ID;
+  credentialId: ID | null;
+  cwd: string;
+  hostId: ID | null;
   model: { slug: string; effort: EffortLevel | null };
-  permissionMode: PermissionMode;      // L09 mode, possibly capped for unattended runs
-  instructions: string;                // assembled by L07 (CLI runtimes get it as appended system prompt)
-  mcpServers: McpLaunchSpec[];         // L15, already resolved and consented
+  permissionMode: PermissionMode; // L09 mode, possibly capped for unattended runs
+  instructions: string; // assembled by L07 (CLI runtimes get it as appended system prompt)
+  mcpServers: McpLaunchSpec[]; // L15, already resolved and consented
   resumeExternalId?: string;
 }
 interface RuntimeCapabilities {
-  steer: 'native' | 'queue';  resume: boolean;  compact: boolean;
-  models: ModelProfile[];     permissionModes: PermissionMode[];
-  enforcement: EnforcementRow[];    // §5.9, for the UI
+  steer: 'native' | 'queue';
+  resume: boolean;
+  compact: boolean;
+  models: ModelProfile[];
+  permissionModes: PermissionMode[];
+  enforcement: EnforcementRow[]; // §5.9, for the UI
 }
-type InterruptReason = 'user' | 'budget' | 'loop-limit' | 'shutdown' | 'kill-switch' | 'approval-expired';
+type InterruptReason =
+  'user' | 'budget' | 'loop-limit' | 'shutdown' | 'kill-switch' | 'approval-expired';
 ```
 
 `TurnInput` = user text + attachments (L14) + optional `effort` / `model` change for this turn.
@@ -123,41 +131,41 @@ type InterruptReason = 'user' | 'budget' | 'loop-limit' | 'shutdown' | 'kill-swi
 
 Every runtime emits only these; L06 maps them 1:1 to session events.
 
-| Event | Payload | Native source | External source (examples) |
-| --- | --- | --- | --- |
-| `turn.started` | `{ turnId, model, effort }` | loop | claude `system/init`; codex `turn/started`; ACP prompt sent |
-| `text.delta` | `{ blockId, text }` | AI SDK `text-delta` | claude `stream_event` text deltas; codex `item/agentMessage/delta`; ACP `agent_message_chunk` |
-| `reasoning.delta` | `{ blockId, text }` | `reasoning-delta` | claude thinking delta; codex reasoning delta; ACP `agent_thought_chunk` |
-| `tool.requested` | `{ callId, tool, input, riskClasses }` | model tool call | claude PreToolUse hook; codex approval request; Copilot permission handler; ACP `session/request_permission` / `tool_call` |
-| `tool.started` | `{ callId }` | L08 | claude `tool_use`; codex `item/started`; ACP `tool_call` status `in_progress` |
-| `tool.output` | `{ callId, chunk }` | L08 | codex command output delta; ACP `tool_call_update` content |
-| `tool.completed` | `{ callId, status: 'ok' \| 'error' \| 'denied', resultRef }` | L08 | claude `tool_result`; codex `item/completed`; ACP `tool_call_update` completed/failed |
-| `plan.updated` | `{ items }` | `update_plan` tool | codex `turn/plan/updated`; ACP `plan`; claude `TodoWrite` |
-| `file.changed` | `{ path, diffRef }` | L08 | codex `fileChange` item; claude Edit/Write result; ACP diff content |
-| `input.requested` | `{ requestId, schema }` | `ask_user` | ACP elicitation; codex user-input request |
-| `usage.reported` | `{ modelSlug, usage, costMicro?, estimated }` | AI SDK `usage` per step | claude `result.usage` + `modelUsage` + `total_cost_usd`; codex `thread/tokenUsage/updated`; Copilot usage event |
-| `rate_limit.reported` | `{ windows: { key, used, resetsAt }[] }` | — | claude `rate_limit_event`; codex `account/rateLimits/updated` |
-| `context.reported` | `{ usedTokens, limitTokens }` | L07 | codex token usage `modelContextWindow`; ACP `usage_update` if present |
-| `compaction.started` / `.completed` | `{ beforeTokens?, afterTokens? }` | L07 | claude `compact_boundary`; codex `contextCompaction` item |
-| `model.changed` | `{ slug, effort }` | — | claude init; codex `thread/started`; ACP `current_model_update` / config option update |
-| `turn.completed` | `{ turnId, stopReason: 'end' \| 'max-steps' \| 'interrupted' \| 'refusal' \| 'error' }` | loop | claude `result`; codex `turn/completed`; ACP prompt response `stopReason` |
-| `runtime.error` | `KodaError` | — | process exit, protocol error, auth error |
+| Event                               | Payload                                                                                 | Native source           | External source (examples)                                                                                                 |
+| ----------------------------------- | --------------------------------------------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `turn.started`                      | `{ turnId, model, effort }`                                                             | loop                    | claude `system/init`; codex `turn/started`; ACP prompt sent                                                                |
+| `text.delta`                        | `{ blockId, text }`                                                                     | AI SDK `text-delta`     | claude `stream_event` text deltas; codex `item/agentMessage/delta`; ACP `agent_message_chunk`                              |
+| `reasoning.delta`                   | `{ blockId, text }`                                                                     | `reasoning-delta`       | claude thinking delta; codex reasoning delta; ACP `agent_thought_chunk`                                                    |
+| `tool.requested`                    | `{ callId, tool, input, riskClasses }`                                                  | model tool call         | claude PreToolUse hook; codex approval request; Copilot permission handler; ACP `session/request_permission` / `tool_call` |
+| `tool.started`                      | `{ callId }`                                                                            | L08                     | claude `tool_use`; codex `item/started`; ACP `tool_call` status `in_progress`                                              |
+| `tool.output`                       | `{ callId, chunk }`                                                                     | L08                     | codex command output delta; ACP `tool_call_update` content                                                                 |
+| `tool.completed`                    | `{ callId, status: 'ok' \| 'error' \| 'denied', resultRef }`                            | L08                     | claude `tool_result`; codex `item/completed`; ACP `tool_call_update` completed/failed                                      |
+| `plan.updated`                      | `{ items }`                                                                             | `update_plan` tool      | codex `turn/plan/updated`; ACP `plan`; claude `TodoWrite`                                                                  |
+| `file.changed`                      | `{ path, diffRef }`                                                                     | L08                     | codex `fileChange` item; claude Edit/Write result; ACP diff content                                                        |
+| `input.requested`                   | `{ requestId, schema }`                                                                 | `ask_user`              | ACP elicitation; codex user-input request                                                                                  |
+| `usage.reported`                    | `{ modelSlug, usage, costMicro?, estimated }`                                           | AI SDK `usage` per step | claude `result.usage` + `modelUsage` + `total_cost_usd`; codex `thread/tokenUsage/updated`; Copilot usage event            |
+| `rate_limit.reported`               | `{ windows: { key, used, resetsAt }[] }`                                                | —                       | claude `rate_limit_event`; codex `account/rateLimits/updated`                                                              |
+| `context.reported`                  | `{ usedTokens, limitTokens }`                                                           | L07                     | codex token usage `modelContextWindow`; ACP `usage_update` if present                                                      |
+| `compaction.started` / `.completed` | `{ beforeTokens?, afterTokens? }`                                                       | L07                     | claude `compact_boundary`; codex `contextCompaction` item                                                                  |
+| `model.changed`                     | `{ slug, effort }`                                                                      | —                       | claude init; codex `thread/started`; ACP `current_model_update` / config option update                                     |
+| `turn.completed`                    | `{ turnId, stopReason: 'end' \| 'max-steps' \| 'interrupted' \| 'refusal' \| 'error' }` | loop                    | claude `result`; codex `turn/completed`; ACP prompt response `stopReason`                                                  |
+| `runtime.error`                     | `KodaError`                                                                             | —                       | process exit, protocol error, auth error                                                                                   |
 
 Unknown vendor messages are logged (redacted, sampled) and dropped; they never reach the transcript.
 
 ### 3.3 RPC
 
-| Name | Kind | Input | Output | Principal | Errors |
-| --- | --- | --- | --- | --- | --- |
-| `runtimes.list` | query | — | `{ kind, installed, version, supported, flagEnabled, disclosureAccepted, credentials: { id, label, status }[] }[]` | remote-allowed | — |
-| `runtimes.detect` | command | `{ kind? }` | same as list | local-only | — |
-| `runtimes.setPath` | command | `{ kind, path }` | entry | local-only | `runtime.not_executable`, `runtime.version_unsupported` |
-| `runtimes.setFlag` | command | `{ kind, enabled, disclosureVersion? }` | entry | local-only | `runtime.disclosure_required`, `runtime.blocked_by_policy` |
-| `runtimes.signIn` | command | `{ credentialId }` | `{ terminalId }` (PTY running the CLI's own login, L20) | local-only | `runtime.not_installed` |
-| `runtimes.probe` | command | `{ credentialId }` | `{ signedIn: boolean, account?: string, plan?: string, models: number }` | remote-allowed | `runtime.*` |
-| `runtimes.capabilities` | query | `{ agentId }` or `{ credentialId }` | `RuntimeCapabilities` | remote-allowed | — |
-| `runtimes.addAcpAgent` | command | `{ connectionId?, registryId? , name, command, args, env }` | `AcpAgent` | local-only | `runtime.not_executable` |
-| `runtimes.trustAcpAgent` | command | `{ id }` | `AcpAgent` | local-only | — |
+| Name                     | Kind    | Input                                                       | Output                                                                                                             | Principal      | Errors                                                     |
+| ------------------------ | ------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------- | ---------------------------------------------------------- |
+| `runtimes.list`          | query   | —                                                           | `{ kind, installed, version, supported, flagEnabled, disclosureAccepted, credentials: { id, label, status }[] }[]` | remote-allowed | —                                                          |
+| `runtimes.detect`        | command | `{ kind? }`                                                 | same as list                                                                                                       | local-only     | —                                                          |
+| `runtimes.setPath`       | command | `{ kind, path }`                                            | entry                                                                                                              | local-only     | `runtime.not_executable`, `runtime.version_unsupported`    |
+| `runtimes.setFlag`       | command | `{ kind, enabled, disclosureVersion? }`                     | entry                                                                                                              | local-only     | `runtime.disclosure_required`, `runtime.blocked_by_policy` |
+| `runtimes.signIn`        | command | `{ credentialId }`                                          | `{ terminalId }` (PTY running the CLI's own login, L20)                                                            | local-only     | `runtime.not_installed`                                    |
+| `runtimes.probe`         | command | `{ credentialId }`                                          | `{ signedIn: boolean, account?: string, plan?: string, models: number }`                                           | remote-allowed | `runtime.*`                                                |
+| `runtimes.capabilities`  | query   | `{ agentId }` or `{ credentialId }`                         | `RuntimeCapabilities`                                                                                              | remote-allowed | —                                                          |
+| `runtimes.addAcpAgent`   | command | `{ connectionId?, registryId? , name, command, args, env }` | `AcpAgent`                                                                                                         | local-only     | `runtime.not_executable`                                   |
+| `runtimes.trustAcpAgent` | command | `{ id }`                                                    | `AcpAgent`                                                                                                         | local-only     | —                                                          |
 
 Domain events: `runtime.detected`, `runtime.auth_changed { credentialId, signedIn }`,
 `runtime.process_exited { sessionId, code, signal }`, `runtime.killed { sessionId, reason }`,
@@ -167,15 +175,15 @@ Domain events: `runtime.detected`, `runtime.auth_changed { credentialId, signedI
 
 ### 4.1 Runtime handle (one per session while active)
 
-| State \ Event | `start` ok | `start` fails | `send` | turn completed | `interrupt` | ack within 5 s | no ack 5 s | process exits | `dispose` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `starting` | `idle` | `failed` | queued | — | `stopping` | — | — | `failed` | `disposed` |
-| `idle` | — | — | `busy` | — | `idle` | — | — | `exited` | `disposed` |
-| `busy` | — | — | queued (L06) | `idle` | `stopping` | — | — | `failed` | `stopping` |
-| `stopping` | — | — | refused | `idle` | — | `idle` | `killing` | `exited` | `disposed` |
-| `killing` | — | — | refused | — | — | — | SIGKILL after 5 s more | `exited` | `disposed` |
-| `exited` | — | — | restart → `starting` (resume) | — | — | — | — | — | `disposed` |
-| `failed` | — | — | — | — | — | — | — | — | `disposed` |
+| State \ Event | `start` ok | `start` fails | `send`                        | turn completed | `interrupt` | ack within 5 s | no ack 5 s             | process exits | `dispose`  |
+| ------------- | ---------- | ------------- | ----------------------------- | -------------- | ----------- | -------------- | ---------------------- | ------------- | ---------- |
+| `starting`    | `idle`     | `failed`      | queued                        | —              | `stopping`  | —              | —                      | `failed`      | `disposed` |
+| `idle`        | —          | —             | `busy`                        | —              | `idle`      | —              | —                      | `exited`      | `disposed` |
+| `busy`        | —          | —             | queued (L06)                  | `idle`         | `stopping`  | —              | —                      | `failed`      | `stopping` |
+| `stopping`    | —          | —             | refused                       | `idle`         | —           | `idle`         | `killing`              | `exited`      | `disposed` |
+| `killing`     | —          | —             | refused                       | —              | —           | —              | SIGKILL after 5 s more | `exited`      | `disposed` |
+| `exited`      | —          | —             | restart → `starting` (resume) | —              | —           | —              | —                      | —             | `disposed` |
+| `failed`      | —          | —             | —                             | —              | —           | —              | —                      | —             | `disposed` |
 
 Triggers: `start`/`send`/`dispose` from L06 (user or `system`); `interrupt` from the user, L09
 (budget, loop limit, kill-switch, approval expiry) or shutdown. `killing` sends SIGTERM to the
@@ -184,12 +192,12 @@ process group (Windows: Job Object terminate), then SIGKILL. Idle CLI processes 
 
 ### 4.2 CLI auth state (per `cli` credential, mirrors L04 §4.1)
 
-| State \ Event | probe ok | probe auth error | probe other error | runtime reports auth error | user signs in (PTY exits 0) | CLI uninstalled |
-| --- | --- | --- | --- | --- | --- | --- |
-| `untested` | `ok` | `signed-out` | `error` | `signed-out` | probe | `error` (`runtime.not_installed`) |
-| `ok` | `ok` | `signed-out` | `ok` | `signed-out` | probe | `error` |
-| `signed-out` | `ok` | `signed-out` | `signed-out` | `signed-out` | probe | `error` |
-| `error` | `ok` | `signed-out` | `error` | `signed-out` | probe | `error` |
+| State \ Event | probe ok | probe auth error | probe other error | runtime reports auth error | user signs in (PTY exits 0) | CLI uninstalled                   |
+| ------------- | -------- | ---------------- | ----------------- | -------------------------- | --------------------------- | --------------------------------- |
+| `untested`    | `ok`     | `signed-out`     | `error`           | `signed-out`               | probe                       | `error` (`runtime.not_installed`) |
+| `ok`          | `ok`     | `signed-out`     | `ok`              | `signed-out`               | probe                       | `error`                           |
+| `signed-out`  | `ok`     | `signed-out`     | `signed-out`      | `signed-out`               | probe                       | `error`                           |
+| `error`       | `ok`     | `signed-out`     | `error`           | `signed-out`               | probe                       | `error`                           |
 
 ## 5. Rules and limits
 
@@ -218,16 +226,16 @@ continues in a new session of the same conversation with the handoff.
 
 ### 5.3 CLI detection
 
-| Kind | Binary | Version command | Minimum version | Extra detection |
-| --- | --- | --- | --- | --- |
-| `claude-cli` | `claude` | `claude --version` | pinned in `resources/runtimes.json` (M6 spike sets it) | `claude --help` → `--effort`, `--permission-prompt-tool`, `--include-partial-messages`, `auth status` |
-| `codex` | `codex` | `codex --version` | idem | `codex app-server --help` exists |
-| `copilot` | `copilot` (spawned by `@github/copilot-sdk`) | `copilot --version` | idem | SDK handshake |
-| `grok` | `grok` (Grok Build) | `grok --version` | idem | ACP launch args from the ACP registry entry |
-| `acp:<id>` | user command | none required | — | ACP `initialize` response (`protocolVersion`, `agentCapabilities`, `authMethods`) |
+| Kind         | Binary                                       | Version command     | Minimum version                                        | Extra detection                                                                                       |
+| ------------ | -------------------------------------------- | ------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `claude-cli` | `claude`                                     | `claude --version`  | pinned in `resources/runtimes.json` (M6 spike sets it) | `claude --help` → `--effort`, `--permission-prompt-tool`, `--include-partial-messages`, `auth status` |
+| `codex`      | `codex`                                      | `codex --version`   | idem                                                   | `codex app-server --help` exists                                                                      |
+| `copilot`    | `copilot` (spawned by `@github/copilot-sdk`) | `copilot --version` | idem                                                   | SDK handshake                                                                                         |
+| `grok`       | `grok` (Grok Build)                          | `grok --version`    | idem                                                   | ACP launch args from the ACP registry entry                                                           |
+| `acp:<id>`   | user command                                 | none required       | —                                                      | ACP `initialize` response (`protocolVersion`, `agentCapabilities`, `authMethods`)                     |
 
 - Search order: user path → `PATH` from the user's login shell (read once with `$SHELL -ilc 'echo
-  $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, `~/.claude/local`,
+$PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, `~/.claude/local`,
   `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, `%APPDATA%\npm`,
   `%LOCALAPPDATA%\Programs`).
 - Each candidate: realpath, must be a regular executable file not inside `userData`; run the version
@@ -242,12 +250,12 @@ continues in a new session of the same conversation with the handoff.
 
 ### 5.4 Auth probe (installed ≠ signed in)
 
-| Runtime | Probe (in order; first conclusive wins) | Never |
-| --- | --- | --- |
-| `claude-cli` | 1. `claude auth status` (if detected) exit code; 2. a one-turn session: `-p "Reply with OK"`, cheapest model alias, tools disabled, `--max-turns 1` | read `~/.claude/.credentials.json`, the keychain item, or call Anthropic endpoints with its token |
-| `codex` | `account/read` on a short-lived `codex app-server` (no model call) | read `auth.json` |
-| `copilot` | SDK auth status call | read the CLI's token store |
-| `grok`, `acp` | ACP `initialize`; if `authMethods` is non-empty, `session/new` on a temp dir and observe `auth_required` | invoke an auth method other than the ones in §5.11 |
+| Runtime       | Probe (in order; first conclusive wins)                                                                                                             | Never                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `claude-cli`  | 1. `claude auth status` (if detected) exit code; 2. a one-turn session: `-p "Reply with OK"`, cheapest model alias, tools disabled, `--max-turns 1` | read `~/.claude/.credentials.json`, the keychain item, or call Anthropic endpoints with its token |
+| `codex`       | `account/read` on a short-lived `codex app-server` (no model call)                                                                                  | read `auth.json`                                                                                  |
+| `copilot`     | SDK auth status call                                                                                                                                | read the CLI's token store                                                                        |
+| `grok`, `acp` | ACP `initialize`; if `authMethods` is non-empty, `session/new` on a temp dir and observe `auth_required`                                            | invoke an auth method other than the ones in §5.11                                                |
 
 - Runs on credential creation, on "Test connection", on the first session per boot per credential,
   and after any `runtime.error` with an auth code. Result cached 24 h. A model call made by a probe
@@ -274,10 +282,11 @@ continues in a new session of the same conversation with the handoff.
 
 **`claude-cli`** (drives the user's official `claude` binary; never the Agent SDK with subscription
 credentials):
+
 - Spawn: `claude -p --input-format stream-json --output-format stream-json --verbose
-  --include-partial-messages --model <slug|alias> [--effort <level>] --permission-mode <§5.7>
-  --permission-prompt-tool mcp__koda__approve --mcp-config <file> --strict-mcp-config --settings
-  <file> --append-system-prompt <file> [--resume <uuid> | --session-id <uuid>]`, cwd = session cwd.
+--include-partial-messages --model <slug|alias> [--effort <level>] --permission-mode <§5.7>
+--permission-prompt-tool mcp__koda__approve --mcp-config <file> --strict-mcp-config --settings
+<file> --append-system-prompt <file> [--resume <uuid> | --session-id <uuid>]`, cwd = session cwd.
 - `--mcp-config` contains the consented MCP servers (L15) plus Koda's loopback **bridge** server
   (`koda`: tool `approve`, and Koda tools the agent may use such as `ask_user`, `render`,
   `remember`), authenticated by a per-session random token in a header.
@@ -294,6 +303,7 @@ credentials):
 - Compact: sends `/compact` as a user message; reports `compact_boundary`.
 
 **`codex`** (`codex app-server`, JSON-RPC 2.0 over stdio):
+
 - `initialize` → `thread/start { model, cwd, approvalPolicy, sandbox, baseInstructions? }` or
   `thread/resume { threadId }` → `turn/start { input, effort }`; `turn/interrupt`.
 - Server requests `item/commandExecution/requestApproval` and `item/fileChange/requestApproval` are
@@ -306,6 +316,7 @@ credentials):
   opens the URL the CLI returns.
 
 **`copilot`** (`@github/copilot-sdk`, which spawns the user's `copilot` CLI in server mode):
+
 - `createSession({ model, workingDirectory, mcpServers, systemMessage: append })`, `send`, `abort`;
   the SDK `onPermissionRequest` handler is answered by L09 for every request kind (shell, write,
   read, url, mcp).
@@ -313,6 +324,7 @@ credentials):
 - Auth is the SDK's GitHub device flow or the CLI's existing login.
 
 **`acp`** (generic; `@agentclientprotocol/sdk`, client side):
+
 - `initialize` advertising client capabilities `fs.readTextFile`, `fs.writeTextFile`, `terminal`
   (all implemented by Koda through L08 with L09 checks); `session/new { cwd, mcpServers }` or
   `session/load`; `session/prompt`; `session/cancel`.
@@ -330,12 +342,12 @@ runtime `acp`.
 Koda modes come from L09. "Not offered" means the mode is disabled in the UI for that runtime with
 the reason.
 
-| Koda mode | `claude-cli` | `codex` (approvalPolicy · sandbox) | `copilot` | `acp` generic / Grok |
-| --- | --- | --- | --- | --- |
-| `plan` | `plan` | `on-request` · `read-only` | handler denies write/shell | agent mode named `plan` if offered, else not offered |
-| `ask` | `default` + hook `ask` for every non-read class | `untrusted` · `workspace-write` | handler asks for every request | agent default mode; Koda answers every `request_permission` by asking |
-| `auto-edit` | `acceptEdits` + hook asks for `execute`/`network`/`send`… | `on-request` · `workspace-write` | handler allows `write` in scope, asks the rest | agent mode named `acceptEdits`/`auto` if offered, else not offered |
-| `full-access` | `acceptEdits` + hook allows everything L09 does not hard-deny | `never` · `workspace-write` | handler allows all not hard-denied | **not offered** (Koda cannot see what the agent does without asking) |
+| Koda mode     | `claude-cli`                                                  | `codex` (approvalPolicy · sandbox) | `copilot`                                      | `acp` generic / Grok                                                  |
+| ------------- | ------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------- |
+| `plan`        | `plan`                                                        | `on-request` · `read-only`         | handler denies write/shell                     | agent mode named `plan` if offered, else not offered                  |
+| `ask`         | `default` + hook `ask` for every non-read class               | `untrusted` · `workspace-write`    | handler asks for every request                 | agent default mode; Koda answers every `request_permission` by asking |
+| `auto-edit`   | `acceptEdits` + hook asks for `execute`/`network`/`send`…     | `on-request` · `workspace-write`   | handler allows `write` in scope, asks the rest | agent mode named `acceptEdits`/`auto` if offered, else not offered    |
+| `full-access` | `acceptEdits` + hook allows everything L09 does not hard-deny | `never` · `workspace-write`        | handler allows all not hard-denied             | **not offered** (Koda cannot see what the agent does without asking)  |
 
 Koda never passes `bypassPermissions`, `--dangerously-skip-permissions`, `danger-full-access` or
 `--allow-all-tools`. Unattended runs (L18) are capped at `auto-edit` on every runtime and at `ask`
@@ -355,20 +367,20 @@ Legend: **M** mediated by Koda before the action happens · **O** enforced by th
 OS-level sandbox, configured by Koda · **A** detected after the fact; Koda interrupts or kills ·
 **N** not guaranteed.
 
-| Guardrail (L09) | native | claude-cli (isolated dir) | codex | copilot | acp generic / Grok |
-| --- | --- | --- | --- | --- | --- |
-| Per-tool approval by risk class | M | M (PreToolUse hook on every tool) | M for commands and file changes the policy escalates; N for in-sandbox commands under `on-request` | M (permission handler on every request) | M only for calls the agent sends to `request_permission`; N otherwise |
-| Directory scope for file tools | M (realpath, symlink, TOCTOU checks) | M for Read/Write/Edit/Glob/Grep inputs via hook; N for Bash side effects | O for writes (workspace-write roots); N for reads | M for `read`/`write` requests; N for shell side effects | M only via client `fs/*`; N otherwise |
-| File denylist (`userData`, `~/.ssh`, CLI configs) | M | M for file tools; N for Bash | N for reads, O for writes outside roots | M for file requests; N for shell | M via client `fs/*` only |
-| Process sandbox | M (sandbox-runtime where available) | O when Claude Code's sandbox setting is on (Koda sets it in `--settings` on macOS/Linux) | O (Seatbelt/Landlock) | N | N |
-| Network egress allow-list | M | M for WebFetch/WebSearch via hook domain check; N for Bash network | O on/off only (sandbox network off unless the agent has `network` grant) | M for `url` requests; N for shell | N |
-| Taint: sensitive action after untrusted content asks | M | M (hook sees later calls; Koda sees tool results in the stream) | A (approvals only for escalations) | M | N |
-| Loop limits (steps, duration, same call repeated) | M | A (interrupt on the counted events) | A | A | A |
-| Budgets (run, agent-day, workspace-month) | M (checked before each call) | A → hard kill | A → hard kill | A → hard kill | A → hard kill, only if the agent reports usage; else N |
-| Secret redaction | M (before storage and display; model input via L03) | display and storage only; N for what the CLI sends to its model | same | same | same |
-| Clean child env | M | M | M | M | M |
-| MCP servers limited to consented ones | M | M (`--strict-mcp-config`) | M (isolated `CODEX_HOME`) | M (session `mcpServers`) | M (`session/new.mcpServers`); N for servers the agent loads itself |
-| Kill-switch (L09) | M | A → hard kill | A → hard kill | A → hard kill | A → hard kill |
+| Guardrail (L09)                                      | native                                              | claude-cli (isolated dir)                                                                | codex                                                                                              | copilot                                                 | acp generic / Grok                                                    |
+| ---------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------- |
+| Per-tool approval by risk class                      | M                                                   | M (PreToolUse hook on every tool)                                                        | M for commands and file changes the policy escalates; N for in-sandbox commands under `on-request` | M (permission handler on every request)                 | M only for calls the agent sends to `request_permission`; N otherwise |
+| Directory scope for file tools                       | M (realpath, symlink, TOCTOU checks)                | M for Read/Write/Edit/Glob/Grep inputs via hook; N for Bash side effects                 | O for writes (workspace-write roots); N for reads                                                  | M for `read`/`write` requests; N for shell side effects | M only via client `fs/*`; N otherwise                                 |
+| File denylist (`userData`, `~/.ssh`, CLI configs)    | M                                                   | M for file tools; N for Bash                                                             | N for reads, O for writes outside roots                                                            | M for file requests; N for shell                        | M via client `fs/*` only                                              |
+| Process sandbox                                      | M (sandbox-runtime where available)                 | O when Claude Code's sandbox setting is on (Koda sets it in `--settings` on macOS/Linux) | O (Seatbelt/Landlock)                                                                              | N                                                       | N                                                                     |
+| Network egress allow-list                            | M                                                   | M for WebFetch/WebSearch via hook domain check; N for Bash network                       | O on/off only (sandbox network off unless the agent has `network` grant)                           | M for `url` requests; N for shell                       | N                                                                     |
+| Taint: sensitive action after untrusted content asks | M                                                   | M (hook sees later calls; Koda sees tool results in the stream)                          | A (approvals only for escalations)                                                                 | M                                                       | N                                                                     |
+| Loop limits (steps, duration, same call repeated)    | M                                                   | A (interrupt on the counted events)                                                      | A                                                                                                  | A                                                       | A                                                                     |
+| Budgets (run, agent-day, workspace-month)            | M (checked before each call)                        | A → hard kill                                                                            | A → hard kill                                                                                      | A → hard kill                                           | A → hard kill, only if the agent reports usage; else N                |
+| Secret redaction                                     | M (before storage and display; model input via L03) | display and storage only; N for what the CLI sends to its model                          | same                                                                                               | same                                                    | same                                                                  |
+| Clean child env                                      | M                                                   | M                                                                                        | M                                                                                                  | M                                                       | M                                                                     |
+| MCP servers limited to consented ones                | M                                                   | M (`--strict-mcp-config`)                                                                | M (isolated `CODEX_HOME`)                                                                          | M (session `mcpServers`)                                | M (`session/new.mcpServers`); N for servers the agent loads itself    |
+| Kill-switch (L09)                                    | M                                                   | A → hard kill                                                                            | A → hard kill                                                                                      | A → hard kill                                           | A → hard kill                                                         |
 
 With the **system login** (no isolated dir) every M in the `claude-cli` and `codex` columns that
 depends on config degrades to "M unless your own CLI config overrides it", and the UI says so.
@@ -389,13 +401,13 @@ Modes marked "not offered" in §5.7 are disabled with the reason.
 
 ### 5.10 Feature flags and disclosure
 
-| Flag (L26 settings) | Default | Requires |
-| --- | --- | --- |
-| `runtimes.claudeCli` | off | disclosure accepted, CLI supported |
-| `runtimes.codex` | off | same |
-| `runtimes.copilot` | off | same |
-| `runtimes.grokBuild` | off | same |
-| `runtimes.acpGeneric` | off | same |
+| Flag (L26 settings)   | Default | Requires                           |
+| --------------------- | ------- | ---------------------------------- |
+| `runtimes.claudeCli`  | off     | disclosure accepted, CLI supported |
+| `runtimes.codex`      | off     | same                               |
+| `runtimes.copilot`    | off     | same                               |
+| `runtimes.grokBuild`  | off     | same                               |
+| `runtimes.acpGeneric` | off     | same                               |
 
 - Flags live in Settings → Labs. Turning one on shows the disclosure (keys
   `runtime.disclosure.<kind>.*`): Koda starts your installed CLI and does not sign in for you or read
@@ -409,41 +421,41 @@ Modes marked "not offered" in §5.7 are disabled with the reason.
 
 ### 5.11 Terms of use per vendor (summary of ADR 0002; revalidated at M6 and every release)
 
-| Vendor | Allowed in Koda | Not allowed |
-| --- | --- | --- |
-| Anthropic | API keys (native); driving the user's unmodified `claude` binary signed in by the user | Koda OAuth to Claude.ai, reading/storing/proxying subscription tokens, using the Agent SDK with subscription credentials |
-| OpenAI | API keys; `codex app-server` with the CLI's own ChatGPT sign-in | pooling one account's usage for others |
-| GitHub | Copilot SDK with the user's GitHub sign-in | — |
-| xAI | API keys; Grok Build CLI over ACP with its own login | — (no general policy found; re-check at M6) |
-| Google | API keys only (Gemini API, Vertex) | Gemini CLI or Antigravity CLI with Google sign-in; for ACP agents from Google, Koda hides `oauth-personal`/Google-login auth methods and launches them only with a vault API key in `GEMINI_API_KEY` |
+| Vendor    | Allowed in Koda                                                                        | Not allowed                                                                                                                                                                                          |
+| --------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic | API keys (native); driving the user's unmodified `claude` binary signed in by the user | Koda OAuth to Claude.ai, reading/storing/proxying subscription tokens, using the Agent SDK with subscription credentials                                                                             |
+| OpenAI    | API keys; `codex app-server` with the CLI's own ChatGPT sign-in                        | pooling one account's usage for others                                                                                                                                                               |
+| GitHub    | Copilot SDK with the user's GitHub sign-in                                             | —                                                                                                                                                                                                    |
+| xAI       | API keys; Grok Build CLI over ACP with its own login                                   | — (no general policy found; re-check at M6)                                                                                                                                                          |
+| Google    | API keys only (Gemini API, Vertex)                                                     | Gemini CLI or Antigravity CLI with Google sign-in; for ACP agents from Google, Koda hides `oauth-personal`/Google-login auth methods and launches them only with a vault API key in `GEMINI_API_KEY` |
 
 ### 5.12 Limits
 
-| Item | Default | Range |
-| --- | --- | --- |
-| concurrent CLI processes | 8 | 1–32 |
-| idle CLI process lifetime | 10 min | 1–60 min |
-| interrupt ack wait before SIGTERM | 5 s | 1–30 s |
-| SIGTERM → SIGKILL | 5 s | 1–30 s |
-| per-turn duration cap without usage reports | 30 min | 1–240 min |
-| stdout line from a CLI | 8 MB | fixed; longer lines fail the session with `runtime.protocol_error` |
-| version / detection command timeout | 5 s | fixed |
+| Item                                        | Default | Range                                                              |
+| ------------------------------------------- | ------- | ------------------------------------------------------------------ |
+| concurrent CLI processes                    | 8       | 1–32                                                               |
+| idle CLI process lifetime                   | 10 min  | 1–60 min                                                           |
+| interrupt ack wait before SIGTERM           | 5 s     | 1–30 s                                                             |
+| SIGTERM → SIGKILL                           | 5 s     | 1–30 s                                                             |
+| per-turn duration cap without usage reports | 30 min  | 1–240 min                                                          |
+| stdout line from a CLI                      | 8 MB    | fixed; longer lines fail the session with `runtime.protocol_error` |
+| version / detection command timeout         | 5 s     | fixed                                                              |
 
 ## 6. Failure and recovery
 
-| Code | Cause | Retryable | User sees | Recovery |
-| --- | --- | --- | --- | --- |
-| `runtime.not_installed` | binary missing | no | "Install {CLI} to use this agent" + link | detection reruns; fallback (L04) |
-| `runtime.version_unsupported` | below `minVersion` | no | "Update {CLI} to {version}" | — |
-| `runtime.blocked_by_policy` | `blocked: true` | no | inbox item | API key route |
-| `runtime.disclosure_required` | flag on without acceptance | no | disclosure dialog | — |
-| `provider.cli_signed_out` | probe or session auth error | no | "Sign in to {CLI}" | `runtimes.signIn`; fallback |
-| `runtime.process_exited` | crash, OOM, signal | yes (once) | chat notice "The CLI stopped" | restart with resume if `resumable`, else fail the run (L06) |
-| `runtime.protocol_error` | malformed JSON, unknown required message, oversize line | no | "{CLI} sent something Koda doesn't understand" | session failed; detail logged redacted |
-| `runtime.start_timeout` | no init within 30 s | yes (once) | — | retry, then fail |
-| `runtime.hook_unreachable` | `koda-hook` cannot reach the bridge | no | — | the hook **denies** (fail closed); turn continues with the denial |
-| `runtime.killed` | budget, loop, kill-switch, shutdown | no | reason notice | run held or cancelled (L06) |
-| `runtime.not_executable` | path not a regular executable | no | field error | — |
+| Code                          | Cause                                                   | Retryable  | User sees                                      | Recovery                                                          |
+| ----------------------------- | ------------------------------------------------------- | ---------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| `runtime.not_installed`       | binary missing                                          | no         | "Install {CLI} to use this agent" + link       | detection reruns; fallback (L04)                                  |
+| `runtime.version_unsupported` | below `minVersion`                                      | no         | "Update {CLI} to {version}"                    | —                                                                 |
+| `runtime.blocked_by_policy`   | `blocked: true`                                         | no         | inbox item                                     | API key route                                                     |
+| `runtime.disclosure_required` | flag on without acceptance                              | no         | disclosure dialog                              | —                                                                 |
+| `provider.cli_signed_out`     | probe or session auth error                             | no         | "Sign in to {CLI}"                             | `runtimes.signIn`; fallback                                       |
+| `runtime.process_exited`      | crash, OOM, signal                                      | yes (once) | chat notice "The CLI stopped"                  | restart with resume if `resumable`, else fail the run (L06)       |
+| `runtime.protocol_error`      | malformed JSON, unknown required message, oversize line | no         | "{CLI} sent something Koda doesn't understand" | session failed; detail logged redacted                            |
+| `runtime.start_timeout`       | no init within 30 s                                     | yes (once) | —                                              | retry, then fail                                                  |
+| `runtime.hook_unreachable`    | `koda-hook` cannot reach the bridge                     | no         | —                                              | the hook **denies** (fail closed); turn continues with the denial |
+| `runtime.killed`              | budget, loop, kill-switch, shutdown                     | no         | reason notice                                  | run held or cancelled (L06)                                       |
+| `runtime.not_executable`      | path not a regular executable                           | no         | field error                                    | —                                                                 |
 
 At boot, L06 reaps orphan CLI process groups from the pid table and marks their runs `interrupted`;
 `resume` reattaches with `--resume`, `thread/resume` or `session/load` when supported.
