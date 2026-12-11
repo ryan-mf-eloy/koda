@@ -5,6 +5,7 @@ import { tempDir } from '../../kernel/testing';
 import { runVaultCli } from '../compose';
 import { createInProcessClient, fakeOsUser, openTestCore } from '../testing';
 import { accessLoaders, idOf } from './access';
+import { coreRestart } from './storage';
 
 /**
  * The ports `compose` wires between modules (M1 breakdown §2.5): each case crosses at least two
@@ -166,6 +167,18 @@ describe('koda-core vault (L01 §5.13, L03 §5.1)', () => {
     await expect(runVaultCli(t.core, ['vault', 'rotate'], io)).rejects.toMatchObject({
       code: 'core.invalid_config',
     });
+  });
+});
+
+describe('CoreRestart (L02 §4.4, §5.11)', () => {
+  it('asks the supervisor to restart the Core; headless it only logs', () => {
+    const t = openTestCore();
+    cleanups.push(t.close);
+    let restarts = 0;
+    coreRestart({ restartNormally: () => void (restarts += 1) }, t.logger).request('wipe');
+    expect(restarts).toBe(1);
+    coreRestart(undefined, t.logger).request('restore');
+    expect(t.sink.records.some((r) => r.msg.startsWith('no supervisor'))).toBe(true);
   });
 });
 

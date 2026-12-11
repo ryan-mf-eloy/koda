@@ -3,7 +3,9 @@ import { MIGRATIONS, defaultFreeDiskBytes } from '../../db';
 import type { Secrets } from '../../secrets';
 import type { SearchService } from '../../search';
 import { createStorage, storageSettings, type CoreRestart, type Storage } from '../../storage';
+import type { Logger } from '../../kernel';
 import { noHostBridge } from '../port-defaults';
+import type { CoreHost } from '../ports';
 import type { Late } from './late';
 import type { Kernel } from './types';
 
@@ -12,13 +14,12 @@ import type { Kernel } from './types';
  * supervisor, the Core drains and asks to be started again (`CoreHost.restartNormally`); headless,
  * the change waits for the next `koda-core` start, and the request is logged.
  */
-function coreRestart(k: Kernel): CoreRestart {
-  const host = k.ports.host;
+export function coreRestart(host: CoreHost | undefined, logger: Logger): CoreRestart {
   return {
     request(reason) {
-      k.logger.info('core restart requested', { reason });
+      logger.info('core restart requested', { reason });
       if (host) host.restartNormally();
-      else k.logger.warn('no supervisor: the change applies at the next start', { reason });
+      else logger.warn('no supervisor: the change applies at the next start', { reason });
     },
   };
 }
@@ -60,7 +61,7 @@ export function buildStorage(
         deps.search.get().rebuild();
       },
     },
-    restart: coreRestart(k),
+    restart: coreRestart(ports.host, k.logger),
     // Wipe participants (L02 §5.11 steps 2–4, 6) and import sanitizers arrive with their owners
     // (M3 runs and hooks, M5 MCP and integrations, M6 worktrees, M10 devices and hosts).
     ...overrides.storage,

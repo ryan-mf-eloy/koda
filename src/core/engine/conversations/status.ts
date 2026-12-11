@@ -94,9 +94,15 @@ export function remove(
  * only member is its lead (`conversation_members` is M7), so every live DM led by the agent goes;
  * each is purged after the retention like a `conversations.delete`. Returns how many.
  */
-export function deleteDms(ctx: ConversationsContext, agentId: string, principal: Principal): number {
+export function deleteDms(
+  ctx: ConversationsContext,
+  agentId: string,
+  principal: Principal,
+): number {
   const ids = ctx.db.conn
-    .prepare("select id from conversations where kind = 'dm' and lead_agent_id = ? and deleted_at is null")
+    .prepare(
+      "select id from conversations where kind = 'dm' and lead_agent_id = ? and deleted_at is null",
+    )
     .pluck()
     .all(agentId) as string[];
   for (const id of ids) remove(ctx, id, principal);
