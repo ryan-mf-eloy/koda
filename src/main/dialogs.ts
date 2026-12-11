@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserWindow, dialog } from 'electron';
 import type { KodaErrorData } from '@koda/contracts/errors';
+import { isHeadlessCoreHolder, psProbe, type LockHolder } from './process-identity';
 import { QUIT_BUTTONS, type QuitAnswer } from './quit-gate';
 import type { MainStrings } from './strings';
 
@@ -80,7 +81,7 @@ export function supervisorUi(
           strings.t('shell.blocked.stopConfirm', { pid: holder.pid }),
           [strings.t('shell.blocked.stop'), strings.t('shell.quit.cancel')],
         );
-        if (confirmed === 0 && stopHeadlessCore(actions.dataDir, holder.pid)) {
+        if (confirmed === 0 && (await stopHeadlessCore(actions.dataDir, holder.pid))) {
           await lockReleased(actions.dataDir);
         }
         actions.retry();
@@ -90,17 +91,14 @@ export function supervisorUi(
 }
 
 /**
- * SIGTERM to the headless Core holding the data dir, which drains (§5.5). The pid comes from
- * `koda.lock.json` and must still be the one recorded there with kind `headless`: while the lock is
- * held that file names its live holder. The start-time check of L01 §5.1 is not implemented.
+ * SIGTERM to the headless Core holding the data dir, which drains (§5.5). Sent only when the pid
+ * of `koda.lock.json` is still that headless Core: kind `headless`, a process start time that fits
+ * the lock's `startedAt`, and the headless Core's command line (L01 §5.1, `process-identity.ts`).
  */
-function stopHeadlessCore(dataDir: string, pid: number): boolean {
+async function stopHeadlessCore(dataDir: string, pid: number): Promise<boolean> {
   try {
-    const info = JSON.parse(readFileSync(join(dataDir, 'koda.lock.json'), 'utf8')) as {
-      pid?: unknown;
-      kind?: unknown;
-    };
-    if (info.pid !== pid || info.kind !== 'headless') return false;
+    const info = JSON.parse(readFileSync(join(dataDir, 'koda.lock.json'), 'utf8')) as LockHolder;
+    if (!(await isHeadlessCoreHolder(info, pid, psProbe()))) return false;
     process.kill(pid, 'SIGTERM');
     return true;
   } catch {
