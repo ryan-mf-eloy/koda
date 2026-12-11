@@ -20,6 +20,28 @@ export function viewChanges(base: AgentView, next: AgentView): string[] {
   );
 }
 
+/** The newest `rev` this window's own saves got back, per agent. */
+const ownRevs = new Map<string, number>();
+/** Saves of one agent run one after the other, so quick edits never trip over their own `rev`. */
+const chains = new Map<string, Promise<unknown>>();
+
+function inTurn(
+  coreId: string,
+  rev: number,
+  send: (rev: number) => Promise<CoreAgent | undefined>,
+): Promise<CoreAgent | undefined> {
+  const previous = chains.get(coreId) ?? Promise.resolve();
+  const next = previous
+    .catch(() => undefined)
+    .then(() => send(Math.max(rev, ownRevs.get(coreId) ?? 0)))
+    .then((saved) => {
+      if (saved) ownRevs.set(coreId, saved.rev);
+      return saved;
+    });
+  chains.set(coreId, next);
+  return next;
+}
+
 /**
  * Saves an edit of an agent (L30 §5.9 rows 4, 7, 8): the keys the Core owns go to
  * `agents.update` with the `rev` the edit started from; memory, knowledge, skills, routines,
@@ -46,7 +68,9 @@ export async function saveAgentEdit(
   }
   if (Object.keys(extras).length > 0) setAgentExtras(next.coreId, extras);
   if (Object.keys(patch).length === 0) return undefined;
-  return runCommand('agents.update', { id: next.coreId, rev, patch });
+  return inTurn(next.coreId, rev, (current) =>
+    runCommand('agents.update', { id: next.coreId, rev: current, patch }),
+  );
 }
 
 /** An edit that applies at once (home panel switches, skills, files): the diff is saved. */

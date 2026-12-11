@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button, ConfirmDialog, toast } from '@/design-system/primitives';
-import { useAgentsStore } from '../store/agents-store';
+import { runCommand } from '@/services';
 import { useDraft } from '../store/draft-context';
 import { DeleteAgentDialog } from './DeleteAgentDialog';
 import { SectionFrame } from './SectionFrame';
@@ -33,7 +33,6 @@ export function DangerSection() {
   const navigate = useNavigate();
   const draft = useDraft((state) => state.draft);
   const set = useDraft((state) => state.set);
-  const remove = useAgentsStore((state) => state.remove);
   const [dialog, setDialog] = useState<'reset' | 'archive' | 'delete' | null>(null);
 
   return (
@@ -101,9 +100,11 @@ export function DangerSection() {
         cancelLabel={t('common:actions.cancel')}
         tone="neutral"
         onConfirm={() => {
-          remove(draft.id);
-          toast({ title: t('danger.archived', { name: draft.name }) });
-          navigate('/agents');
+          // `agents.archive` (L10 §4.1); a refusal (lead of a channel, busy) is toasted for us.
+          void runCommand('agents.archive', { id: draft.coreId }).then(() => {
+            toast({ title: t('danger.archived', { name: draft.name }) });
+            void navigate('/agents');
+          }, () => undefined);
         }}
       />
       <DeleteAgentDialog

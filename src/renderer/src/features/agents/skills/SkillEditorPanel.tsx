@@ -1,7 +1,8 @@
 import { CopyPlus, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Agent, Skill } from '@/domain';
+import type { Skill } from '@/domain';
+import type { AgentView } from '@/services';
 import {
   Button,
   ConfirmDialog,
@@ -24,7 +25,7 @@ import { useSkillMeta } from './use-skill-meta';
 export interface SkillEditorPanelProps {
   target: SkillEditorTarget;
   open: boolean;
-  agents: Agent[];
+  agents: AgentView[];
   disableFor?: DisableForAgent;
 }
 

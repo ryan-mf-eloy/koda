@@ -1,10 +1,12 @@
-import { create } from 'zustand';
+import type { Agent as CoreAgent, AgentTemplate as CoreTemplate } from '@koda/contracts/entities/agent';
 import type { AgentTemplate } from '@/domain';
-import { services } from '@/services';
-import type { TemplateInput } from '../lib/creation';
+import { runCommand, toCoreForm, toTemplateView, type FormLike } from '@/services';
 
-/** Longest template name we keep. */
+/** Longest template name (L10 §2). */
 export const TEMPLATE_NAME_MAX = 48;
+
+/** The `agents.templates` input every reader shares (one cache entry). */
+export const TEMPLATES_INPUT = {} as const;
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -22,69 +24,59 @@ export function uniqueTemplateName(
   return candidate;
 }
 
-/** Newest first; ties keep their order. */
-const newestFirst = (templates: AgentTemplate[]) =>
-  [...templates].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+type TemplateId = CoreTemplate['id'];
 
-let counter = 0;
-const newTemplateId = () => `tpl-${Date.now().toString(36)}-${(counter++).toString(36)}`;
+/** Applies `update` to the cached `agents.templates` list while the command runs. */
+const patchList = (update: (rows: CoreTemplate[]) => CoreTemplate[]) => () => [
+  {
+    path: 'agents.templates' as const,
+    input: TEMPLATES_INPUT,
+    update: (previous: unknown) => update(previous as CoreTemplate[]),
+  },
+];
 
 /**
- * The user's saved templates for the session: served ones plus local saves, renames and deletes
- * (mock phase). Always newest first; names are unique.
+ * Saves a template (`agents.saveTemplate`, L10 §5.8, L30 §5.9 row 10): from a saved agent, or
+ * from a form (what is on screen, unsaved edits included). The Core numbers a taken name.
  */
-interface TemplatesState {
-  status: 'idle' | 'loading' | 'ready';
-  templates: AgentTemplate[];
-  load: () => Promise<void>;
-  /** Saves a new template; a taken name gets a number (`Reviewer 2`). */
-  save: (input: TemplateInput) => AgentTemplate;
-  /** Renames; empty names are ignored and taken ones get a number. */
-  rename: (id: string, name: string) => void;
-  remove: (id: string) => void;
-  /** Puts a removed template back (undo). */
-  restore: (template: AgentTemplate) => void;
+export async function saveTemplate(
+  source: { agentId: string } | { form: FormLike },
+  name: string,
+): Promise<AgentTemplate> {
+  const row = await runCommand('agents.saveTemplate', {
+    source:
+      'form' in source
+        ? { form: toCoreForm(source.form) }
+        : { agentId: source.agentId as CoreAgent['id'] },
+    name: name.trim().slice(0, TEMPLATE_NAME_MAX),
+  });
+  return toTemplateView(row);
 }
 
-export const useTemplatesStore = create<TemplatesState>((set, get) => ({
-  status: 'idle',
-  templates: [],
-  load: async () => {
-    if (get().status !== 'idle') return;
-    set({ status: 'loading' });
-    const served = await services.agents.templates();
-    // Keep anything saved while loading.
-    set((state) => ({
-      status: 'ready',
-      templates: newestFirst([
-        ...state.templates,
-        ...served.filter((item) => !state.templates.some((own) => own.id === item.id)),
-      ]),
-    }));
-  },
-  save: (input) => {
-    const templates = get().templates;
-    const template: AgentTemplate = {
-      ...input,
-      id: newTemplateId(),
-      name: uniqueTemplateName(input.name.trim() || input.role.trim() || 'Template', templates),
-    };
-    set({ templates: newestFirst([template, ...templates]) });
-    return template;
-  },
-  rename: (id, name) => {
-    if (!name.trim()) return;
-    set((state) => ({
-      templates: state.templates.map((item) =>
-        item.id === id ? { ...item, name: uniqueTemplateName(name, state.templates, id) } : item,
+/** Renames a template; empty names are ignored (`template.name_taken` rejects a taken one). */
+export async function renameTemplate(id: string, name: string): Promise<void> {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  await runCommand(
+    'agents.renameTemplate',
+    { id: id as TemplateId, name: trimmed },
+    {
+      optimistic: patchList((rows) =>
+        rows.map((row) => (row.id === id ? { ...row, name: trimmed } : row)),
       ),
-    }));
-  },
-  remove: (id) => set((state) => ({ templates: state.templates.filter((item) => item.id !== id) })),
-  restore: (template) =>
-    set((state) =>
-      state.templates.some((item) => item.id === template.id)
-        ? state
-        : { templates: newestFirst([...state.templates, template]) },
-    ),
-}));
+    },
+  );
+}
+
+/** Soft-deletes a template; `restoreTemplate` brings it back within 24 h (undo). */
+export async function deleteTemplate(id: string): Promise<void> {
+  await runCommand(
+    'agents.deleteTemplate',
+    { id: id as TemplateId },
+    { optimistic: patchList((rows) => rows.filter((row) => row.id !== id)) },
+  );
+}
+
+export async function restoreTemplate(id: string): Promise<void> {
+  await runCommand('agents.restoreTemplate', { id: id as TemplateId });
+}

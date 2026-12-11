@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button, Dialog, Field, Input, toast } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
-import { useAgentsStore } from '../store/agents-store';
+import { runCommand } from '@/services';
 import { useDraft } from '../store/draft-context';
 
 export interface DeleteAgentDialogProps {
@@ -15,7 +15,6 @@ export interface DeleteAgentDialogProps {
 export function DeleteAgentDialog({ open, onOpenChange }: DeleteAgentDialogProps) {
   const { t } = useTranslation('agents');
   const agent = useDraft((state) => state.original);
-  const remove = useAgentsStore((state) => state.remove);
   const navigate = useNavigate();
   const [typed, setTyped] = useState('');
   const matches = typed.trim() === agent.name;
@@ -25,12 +24,15 @@ export function DeleteAgentDialog({ open, onOpenChange }: DeleteAgentDialogProps
     onOpenChange(next);
   };
 
+  // `agents.delete` (L10 §5.4) checks the typed name again; a refusal is toasted for us.
   const confirm = () => {
     if (!matches) return;
-    remove(agent.id);
-    close(false);
-    toast({ tone: 'success', title: t('danger.deleted', { name: agent.name }) });
-    navigate('/agents');
+    const typedName = typed;
+    void runCommand('agents.delete', { id: agent.coreId, confirmName: typedName }).then(() => {
+      close(false);
+      toast({ tone: 'success', title: t('danger.deleted', { name: agent.name }) });
+      void navigate('/agents');
+    }, () => undefined);
   };
 
   return (

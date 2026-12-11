@@ -6,7 +6,6 @@ import { Button, EmptyState } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
 import { services, useResource } from '@/services';
-import { useAgentsStore } from '../store/agents-store';
 import { useAgentList } from '../store/use-agents';
 import { AgentCard } from './AgentCard';
 import { AgentCardSkeleton } from './AgentCardSkeleton';
@@ -18,7 +17,6 @@ export function AgentGrid() {
   const { t } = useTranslation('agents');
   const agents = useAgentList();
   const models = useResource(() => services.providers.models(), []);
-  const paused = useAgentsStore((state) => state.paused);
   const container = useVariants(gridStagger);
   const item = useVariants(listItem);
 
@@ -62,7 +60,7 @@ export function AgentGrid() {
           <AgentCard
             agent={agent}
             modelName={modelName(agent.modelId)}
-            paused={paused.includes(agent.id)}
+            paused={agent.state === 'paused'}
           />
         </motion.div>
       ))}

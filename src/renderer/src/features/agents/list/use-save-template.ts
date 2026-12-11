@@ -2,16 +2,22 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { AgentTemplate } from '@/domain';
 import { toast } from '@/design-system/primitives';
-import type { TemplateInput } from '../lib/creation';
-import { useTemplatesStore } from '../store/templates-store';
+import type { FormLike } from '@/services';
+import { saveTemplate } from '../store/templates-store';
 
-/** Saves a template and confirms with a toast that opens the Templates tab. */
-export function useSaveTemplate(): (input: TemplateInput) => AgentTemplate {
+/**
+ * Saves a template (`agents.saveTemplate`) and confirms with a toast that opens the Templates tab.
+ * Resolves undefined when the Core refused it (the data layer already said why).
+ */
+export function useSaveTemplate(): (
+  source: { agentId: string } | { form: FormLike },
+  name: string,
+) => Promise<AgentTemplate | undefined> {
   const { t } = useTranslation('agents');
   const navigate = useNavigate();
-  const save = useTemplatesStore((state) => state.save);
-  return (input) => {
-    const template = save(input);
+  return async (source, name) => {
+    const template = await saveTemplate(source, name).catch(() => undefined);
+    if (!template) return undefined;
     toast({
       tone: 'success',
       title: t('templates.savedToast', { name: template.name }),

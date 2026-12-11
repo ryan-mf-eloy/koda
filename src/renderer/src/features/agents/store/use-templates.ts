@@ -1,21 +1,18 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { AgentTemplate } from '@/domain';
-import type { Resource } from '@/services';
-import { useTemplatesStore } from './templates-store';
+import { toTemplateView, useQuery, type Resource } from '@/services';
+import { TEMPLATES_INPUT } from './templates-store';
 
-/** The user's saved templates, newest first; loads them on first use. */
+/** The user's saved templates (`agents.templates`, L30 §5.9 row 10), newest first. */
 export function useTemplates(): Resource<AgentTemplate[]> {
-  const status = useTemplatesStore((state) => state.status);
-  const templates = useTemplatesStore((state) => state.templates);
-  const load = useTemplatesStore((state) => state.load);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  return useMemo<Resource<AgentTemplate[]>>(
-    () =>
-      status === 'ready'
-        ? { status: 'ready', data: templates, error: undefined }
-        : { status: 'loading', data: undefined, error: undefined },
-    [status, templates],
-  );
+  const { status, data, error } = useQuery('agents.templates', TEMPLATES_INPUT);
+  return useMemo<Resource<AgentTemplate[]>>(() => {
+    if (status === 'ready' && data) {
+      const views = data.map(toTemplateView);
+      views.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+      return { status: 'ready', data: views, error: undefined };
+    }
+    if (status === 'error' && error) return { status: 'error', data: undefined, error };
+    return { status: 'loading', data: undefined, error: undefined };
+  }, [status, data, error]);
 }

@@ -8,7 +8,7 @@ import { Button, ConfirmDialog, EmptyState, Skeleton, toast } from '@/design-sys
 import { Mascot } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
 import { services, useResource } from '@/services';
-import { useTemplatesStore } from '../store/templates-store';
+import { deleteTemplate, renameTemplate, restoreTemplate } from '../store/templates-store';
 import { useTemplates } from '../store/use-templates';
 import { TemplateCard } from './TemplateCard';
 import { TemplateNameDialog } from './TemplateNameDialog';
@@ -21,9 +21,6 @@ export function TemplateGallery() {
   const { t } = useTranslation('agents');
   const templates = useTemplates();
   const models = useResource(() => services.providers.models(), []);
-  const rename = useTemplatesStore((state) => state.rename);
-  const remove = useTemplatesStore((state) => state.remove);
-  const restore = useTemplatesStore((state) => state.restore);
   // The target outlives `open` so dialogs keep their text while they animate out.
   const [target, setTarget] = useState<AgentTemplate | null>(null);
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
@@ -48,12 +45,14 @@ export function TemplateGallery() {
   const confirmDelete = () => {
     if (!target) return;
     const removed = target;
-    remove(removed.id);
-    toast({
-      tone: 'success',
-      title: t('templates.deleted', { name: removed.name }),
-      action: { label: t('common:actions.undo'), onClick: () => restore(removed) },
-    });
+    const undo = () => void restoreTemplate(removed.id).catch(() => undefined);
+    const done = () =>
+      toast({
+        tone: 'success',
+        title: t('templates.deleted', { name: removed.name }),
+        action: { label: t('common:actions.undo'), onClick: undo },
+      });
+    void deleteTemplate(removed.id).then(done, () => undefined);
   };
 
   const modelName = (id: string | undefined) =>
@@ -106,7 +105,9 @@ export function TemplateGallery() {
         initialName={target?.name ?? ''}
         ignoreId={target?.id}
         confirmLabel={t('common:actions.rename')}
-        onSubmit={(name) => target && rename(target.id, name)}
+        onSubmit={(name) => {
+          if (target) void renameTemplate(target.id, name).catch(() => undefined);
+        }}
       />
       <ConfirmDialog
         open={dialog === 'delete'}

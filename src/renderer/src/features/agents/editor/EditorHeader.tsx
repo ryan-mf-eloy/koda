@@ -13,15 +13,14 @@ import {
 } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
 import { useAgentLive } from '@/shared/agents';
-import { agentToTemplate } from '../lib/creation';
 import { moodTone } from '../lib/moods';
 import { ownSkills } from '../lib/skills';
 import { TemplateNameDialog } from '../list/TemplateNameDialog';
 import { useSaveTemplate } from '../list/use-save-template';
 import type { EditorSection } from '../lib/sections';
-import { agentIdFor, useAgentsStore } from '../store/agents-store';
+import { legacyEntityId, runCommand, type FormLike } from '@/services';
 import { useDraft } from '../store/draft-context';
-import { useAgentList } from '../store/use-agents';
+import type { AgentDraft } from '../store/draft-store';
 import { DeleteAgentDialog } from '../sections/DeleteAgentDialog';
 import { useSkillLibrary } from '../skills/use-skill-library';
 import { InlineName } from './InlineName';
@@ -37,10 +36,8 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
   const draft = useDraft((state) => state.draft);
   const original = useDraft((state) => state.original);
   const setField = useDraft((state) => state.set);
-  const agents = useAgentList();
-  const create = useAgentsStore((state) => state.create);
-  const paused = useAgentsStore((state) => state.paused.includes(original.id));
-  const togglePaused = useAgentsStore((state) => state.togglePaused);
+  const apply = useDraft((state) => state.apply);
+  const paused = original.state === 'paused';
   // What the agent is doing now (by its saved id), with the draft's record as the fallback.
   const live = useAgentLive({ ...draft, id: original.id });
   const [deleting, setDeleting] = useState(false);
@@ -50,27 +47,28 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
 
   // Saves what is on screen, unsaved edits included: the user is looking at it.
   const saveAsTemplate = (name: string) => {
-    const skills = ownSkills(library.skills, original.id).map((skill) => skill.name);
-    saveTemplate({
-      ...agentToTemplate(draft, new Date().toISOString(), skills),
-      name,
-    });
+    void saveTemplate({ form: draftForm(draft, ownSkills(library.skills, original.id)) }, name);
   };
 
-  const duplicate = () => {
-    const ids = (agents.data ?? []).map((agent) => agent.id);
-    const name = t('editor.copyName', { name: draft.name });
-    const id = agentIdFor(name, ids);
-    create({
-      ...draft,
-      id,
-      name,
-      mood: 'idle',
-      mascot: { ...draft.mascot, seed: id },
-      createdAt: new Date().toISOString(),
+  // `agents.duplicate` (L10 §5.3) copies the saved agent; the Core picks the "copy" name.
+  const duplicate = async () => {
+    const copy = await runCommand('agents.duplicate', { id: original.coreId }).catch(
+      () => undefined,
+    );
+    if (!copy) return;
+    toast({ tone: 'success', title: t('editor.duplicated', { name: copy.name }) });
+    void navigate(`/agents/${legacyEntityId(copy.id)}?section=identity`);
+  };
+
+  // Pause and resume apply at once: the new state and `rev` join the saved copy, edits are kept.
+  const togglePaused = async () => {
+    const path = paused ? 'agents.resume' : 'agents.pause';
+    const next = await runCommand(path, { id: original.coreId }).catch(() => undefined);
+    if (!next) return;
+    apply((agent) => ({ ...agent, state: next.state, rev: next.rev }));
+    toast({
+      title: t(paused ? 'editor.resumed' : 'editor.pausedToast', { name: draft.name }),
     });
-    toast({ tone: 'success', title: t('editor.duplicated', { name }) });
-    navigate(`/agents/${id}?section=identity`);
   };
 
   return (
@@ -107,7 +105,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           size="sm"
           variant="ghost"
           icon={<Copy strokeWidth={1.75} />}
-          onClick={duplicate}
+          onClick={() => void duplicate()}
           aria-label={t('common:actions.duplicate')}
         >
           {/* Icon only when the window is narrow, so the name keeps its room. */}
@@ -129,12 +127,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           </MenuItem>
           <MenuItem
             icon={paused ? <Play strokeWidth={1.75} /> : <Pause strokeWidth={1.75} />}
-            onSelect={() => {
-              togglePaused(original.id);
-              toast({
-                title: t(paused ? 'editor.resumed' : 'editor.pausedToast', { name: draft.name }),
-              });
-            }}
+            onSelect={() => void togglePaused()}
           >
             {paused ? t('common:actions.resume') : t('common:actions.pause')}
           </MenuItem>
@@ -160,4 +153,23 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
       />
     </header>
   );
+}
+
+/** The editor's draft as a creation form, for "Save as template" (what is on screen). */
+function draftForm(draft: AgentDraft, skills: FormLike['skills']): FormLike {
+  return {
+    templateId: null,
+    name: draft.name,
+    role: draft.role,
+    description: draft.description,
+    mascot: draft.mascot,
+    providerId: draft.providerId,
+    modelId: draft.modelId,
+    effort: draft.effort,
+    instructions: draft.instructions,
+    tools: draft.tools,
+    skills,
+    disabledSkills: draft.disabledSkills,
+    knowledge: draft.knowledge,
+  };
 }
