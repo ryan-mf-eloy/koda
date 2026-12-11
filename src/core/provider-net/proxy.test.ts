@@ -186,3 +186,29 @@ describe('timers and aborts cover DNS and the tunnel set-up (L04 §5.10)', () =>
     expect(upstream.peers).toEqual([]);
   });
 });
+
+describe('HTTP funnel: a proxy Koda cannot use (finding: silent direct fallback)', () => {
+  it.each([
+    ['an https:// proxy', 'https://127.0.0.1:3128'],
+    ['a proxy URL that does not parse', 'not a url'],
+  ])('fails with %s instead of going direct', async (_label, httpsProxy) => {
+    const t = testFunnel({
+      userHosts: [TEST_TLS.host],
+      resolver: () => Promise.resolve(['127.0.0.1']),
+      proxy: { httpsProxy },
+      ca: TEST_TLS.cert,
+    });
+    const url = `https://${TEST_TLS.host}:${upstream.port}`;
+    const error = await failure(
+      t.funnel.send(
+        { url: `${url}/v1/chat`, method: 'POST', body: '{}' },
+        policy({ auth: { ref: CANARY_REF, style: 'bearer', origin: url } }),
+      ),
+    );
+    expect(error.code).toBe('provider.unreachable');
+    expect(error.detail).toBe('unsupported proxy');
+    await settleSockets();
+    expect(upstream.requests).toEqual([]);
+    expect(upstream.peers).toEqual([]);
+  });
+});

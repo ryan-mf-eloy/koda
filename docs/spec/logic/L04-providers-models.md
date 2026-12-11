@@ -940,7 +940,8 @@ with `active = 0` and flipped in one transaction after validation.
   literal). TLS runs inside that tunnel, end to end with the vendor, and its certificate is checked
   against the vendor's host name; the request is written only to that TLS socket (never to a
   second, direct connection), and a tunnel or handshake failure fails the call
-  `provider.unreachable`.
+  `provider.unreachable`. A proxy Koda cannot use (not an `http://` URL, or not a URL at all)
+  fails `https` calls `provider.unreachable` (detail `unsupported proxy`); they never go direct.
 - Catalogue and price data are untrusted input: Zod-validated, size-capped, numbers bounded
   (prices ≤ $10,000/MTok, context ≤ 100M); profile text (`description`) is rendered as plain text.
 - Provider error bodies pass the secret redactor before storage (L03). Only the first 64 KiB of a

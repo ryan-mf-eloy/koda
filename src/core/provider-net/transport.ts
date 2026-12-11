@@ -64,12 +64,17 @@ function proxyFor(raw: RawRequest, config: ProxyConfig): URL | undefined {
   if (raw.url.protocol !== 'https:' || !config.httpsProxy) return undefined;
   if (raw.pinned.trust === 'discovery') return undefined;
   if (bypassesProxy(raw.pinned.host, config.noProxy)) return undefined;
+  // A proxy we cannot speak to (not `http://`, or not a URL) fails the request: going direct
+  // would bypass the network the user configured (L04 §7).
+  let proxy: URL | undefined;
   try {
-    const proxy = new URL(config.httpsProxy);
-    return proxy.protocol === 'http:' ? proxy : undefined;
+    proxy = new URL(config.httpsProxy);
   } catch {
-    return undefined;
+    proxy = undefined;
   }
+  if (proxy?.protocol !== 'http:')
+    throw new KodaError('provider.unreachable', { detail: 'unsupported proxy' });
+  return proxy;
 }
 
 function cancelled(): KodaError {
