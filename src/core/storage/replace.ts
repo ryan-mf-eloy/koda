@@ -108,6 +108,7 @@ export function stageNext(layout: StorageLayout, source: string): void {
   fsyncFile(layout.next);
   const conn = new Database(layout.next, { fileMustExist: true });
   try {
+    conn.pragma('trusted_schema = OFF');
     const result = conn.pragma('integrity_check', { simple: true });
     if (result !== 'ok') throw new KodaError('db.corrupt', { detail: 'staged database' });
   } catch (error) {
@@ -146,6 +147,7 @@ export function sealNext(
 ): ImportReport {
   const conn = new Database(layout.next, { fileMustExist: true });
   try {
+    conn.pragma('trusted_schema = OFF');
     conn.pragma('foreign_keys = ON');
     conn.pragma('journal_mode = DELETE');
     const now = deps.clock.now();

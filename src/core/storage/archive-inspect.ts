@@ -137,6 +137,7 @@ export async function inspectArchive(args: {
     let conn: Database.Database;
     try {
       conn = new Database(dbFile, { readonly: true, fileMustExist: true });
+      conn.pragma('trusted_schema = OFF'); // an archive is untrusted input (L02 §5.2)
     } catch {
       throw invalid(['database_unreadable']);
     }

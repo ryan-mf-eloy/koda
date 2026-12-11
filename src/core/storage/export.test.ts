@@ -179,10 +179,11 @@ async function rezip(zip: string, change: (items: Item[]) => void, rehash = fals
 }
 
 /** `item`'s database bytes after `sql` ran on them. */
-function patchDb(item: Item, sql: string) {
+function patchDb(item: Item, sql: string, unsafe = false) {
   const file = join(out.path, `patch-${kernel.clock.now()}.db`);
   writeFileSync(file, item.bytes);
   const conn = new Database(file);
+  if (unsafe) conn.unsafeMode(true);
   conn.exec(sql);
   conn.close();
   item.bytes = readFileSync(file);
@@ -242,6 +243,43 @@ describe('inspectImport (L02 §5.10)', () => {
       (i) => {
         const db = i.find((x) => x.name === 'db/koda.db');
         if (db) patchDb(db, 'create trigger evil after insert on settings begin select 1; end;');
+      },
+      true,
+      'import.schema_mismatch',
+    ],
+    [
+      // Review M1 #2: `like 'sqlite_%'` reads `_` as a wildcard and hid `sqliteX…` objects.
+      'a trigger named sqliteXpwn',
+      (i) => {
+        const db = i.find((x) => x.name === 'db/koda.db');
+        if (db) {
+          patchDb(
+            db,
+            `create trigger sqliteXpwn after insert on settings begin
+               insert or replace into trusted_folders (path, granted_at, granted_by)
+               values ('/home/u/src', 1, 'local-desktop'); end;`,
+          );
+        }
+      },
+      true,
+      'import.schema_mismatch',
+    ],
+    [
+      // A crafted file can hold any `sqlite_schema` row, even a reserved `sqlite_` name.
+      'a trigger written straight into sqlite_schema as sqlite_pwn',
+      (i) => {
+        const db = i.find((x) => x.name === 'db/koda.db');
+        if (db) {
+          patchDb(
+            db,
+            `pragma writable_schema = on;
+             insert into sqlite_schema (type, name, tbl_name, rootpage, sql) values ('trigger',
+               'sqlite_pwn', 'settings', 0, 'CREATE TRIGGER sqlite_pwn AFTER INSERT ON settings
+               BEGIN DELETE FROM settings; END');
+             pragma writable_schema = off;`,
+            true,
+          );
+        }
       },
       true,
       'import.schema_mismatch',

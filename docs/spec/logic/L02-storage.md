@@ -869,7 +869,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   - every entry's SHA-256 matches the manifest; `db/koda.db` passes `integrity_check`;
   - `schemaHead` known by this binary (older is fine and migrates), else `import.newer_than_app`;
   - the archive's normalised `sqlite_schema` hashes to `KNOWN_MIGRATIONS[schemaHead].schemaHash`,
-    else `import.schema_mismatch` (an archive cannot carry extra triggers, views or tables).
+    else `import.schema_mismatch` (an archive cannot carry extra triggers, views or tables). Every
+    row is hashed except SQLite's own `sqlite_sequence` and `sqlite_stat1`–`4` tables: no name
+    pattern is excluded, since a crafted file can hold an object under any name, a reserved
+    `sqlite_` one included. Every connection that opens an archive's database or `koda.db.next`
+    sets `trusted_schema = OFF`.
 - `storage.import` then runs the replacement of §4.4 with the archive's database as the source;
   in the `sanitizing` step it runs **`import.sanitize`** in `koda.db.next` before the imported data
   ever boots (core#18), because an archive is untrusted input that could otherwise start code:

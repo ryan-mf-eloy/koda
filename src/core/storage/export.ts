@@ -46,7 +46,8 @@ export const EXPORT_REMOVED_META_KEYS = [
 export function tablesOf(conn: Database.Database): string[] {
   return conn
     .prepare(
-      "select name from sqlite_schema where type = 'table' and name not like 'sqlite_%' order by name",
+      // `_` is a LIKE wildcard: escaped, so only SQLite's own `sqlite_` tables are left out.
+      "select name from sqlite_schema where type = 'table' and name not like 'sqlite\\_%' escape '\\' order by name",
     )
     .pluck()
     .all() as string[];
@@ -72,6 +73,7 @@ export function buildExportDb(db: Db, dir: string, extraTables: readonly string[
   db.conn.prepare('VACUUM INTO ?').run(file);
   const conn = new Database(file);
   try {
+    conn.pragma('trusted_schema = OFF');
     conn.pragma('journal_mode = DELETE');
     conn.pragma('secure_delete = ON');
     const present = new Set(tablesOf(conn));
