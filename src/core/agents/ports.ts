@@ -211,7 +211,8 @@ export interface IntegrationGrants {
 /** The L26 settings this module reads, and the lead it writes in its own transactions (§5.11). */
 export interface AgentSettings {
   permissionMode(): PermissionMode;
-  agentLocale(): Locale;
+  /** L26 `agentLocale` (its default is the pinned first-run locale, so it may be async). */
+  agentLocale(): MaybePromise<Locale>;
   /** `workspaceFolder` when set, else null (= `~/Koda`). */
   workspaceFolder(): string | null;
   /** Raw `workspace.leadAgentId` value. */

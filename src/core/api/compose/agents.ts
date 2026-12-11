@@ -34,10 +34,17 @@ export function buildAgents(
     logger: k.logger,
     dataDir: k.opened.layout.root,
     fs: nodeAgentFs(() => ports.osUser.info().then((user) => user.homeDir)),
-    // Reads stay on the settings table (sync, registry-validated); the lead goes through L26's
-    // setter inside the agents transaction (§5.11).
+    // Sync reads stay on the settings table (registry-validated); `agentLocale` goes through L26
+    // (its default is the pinned first-run locale) and the lead through L26's setter inside the
+    // agents transaction (§5.11).
     settings: {
-      ...settingsOverDb({ db: k.db, feed: k.feed, settings: k.settings, clock: k.clock }),
+      ...settingsOverDb({
+        db: k.db,
+        feed: k.feed,
+        settings: k.settings,
+        clock: k.clock,
+        agentLocale: () => deps.settings.settings.get('agentLocale'),
+      }),
       setLeadAgentId: (tx, agentId, principal) =>
         deps.settings.setLeadAgentId(tx, agentId, principal),
     },

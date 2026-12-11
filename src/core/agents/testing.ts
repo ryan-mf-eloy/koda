@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CreationForm } from '@koda/contracts/entities/agent';
+import { LocaleSchema } from '@koda/contracts/entities/settings';
 import type { Principal } from '@koda/contracts/principal';
 import {
   MIGRATIONS,
@@ -158,7 +159,14 @@ export function agentsHarness(options: HarnessOptions = {}) {
     logger: kernel.logger,
     dataDir,
     fs: nodeAgentFs(() => Promise.resolve(home)),
-    settings: settingsOverDb({ db, feed, settings: rawSettings, clock: kernel.clock }),
+    settings: settingsOverDb({
+      db,
+      feed,
+      settings: rawSettings,
+      clock: kernel.clock,
+      // The fake L26: a stored row, else `en` (no pinned first-run locale in this harness).
+      agentLocale: () => LocaleSchema.catch('en').parse(rawSettings.get('agentLocale')),
+    }),
     conversations: conversations.port,
     runs,
     catalog: options.catalog ?? unknownModels,

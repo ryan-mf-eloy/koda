@@ -1,6 +1,5 @@
 import * as z from 'zod';
 import { PermissionModeSchema } from '@koda/contracts/entities/common';
-import { LocaleSchema } from '@koda/contracts/entities/settings';
 import { AgentIdSchema } from '@koda/contracts/entities/agent';
 import type { ChangeFeed, Db, SettingsRepository } from '../db';
 import type {
@@ -61,17 +60,19 @@ function read<S extends z.ZodType>(
 }
 
 /**
- * The settings this module reads and the lead it writes, over the raw `settings` table, until the
- * L26 module (P5) offers a typed port with a transaction-scoped write. Values the registry schema
- * refuses read as the registry default; no row = default (L26 §5.1).
+ * The settings this module reads synchronously and the lead it writes, over the raw `settings`
+ * table. Values the registry schema refuses read as the registry default; no row = default (L26
+ * §5.1). `agentLocale` has a machine-dependent default (the pinned first-run locale), so it is not
+ * read here: the caller passes L26's own resolution.
  */
 export function settingsOverDb(deps: {
   db: Db;
   feed: ChangeFeed;
   settings: SettingsRepository;
   clock: { now(): number };
+  agentLocale: AgentSettings['agentLocale'];
 }): AgentSettings {
-  const { db, feed, settings, clock } = deps;
+  const { db, feed, settings, clock, agentLocale } = deps;
   const upsert = db.conn.prepare(
     `insert into settings (key, value, updated_at, updated_by) values (?, ?, ?, ?)
      on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at,
@@ -79,7 +80,7 @@ export function settingsOverDb(deps: {
   );
   return {
     permissionMode: () => read(settings, 'permissionMode', PermissionModeSchema) ?? 'ask',
-    agentLocale: () => read(settings, 'agentLocale', LocaleSchema) ?? 'en',
+    agentLocale,
     workspaceFolder: () => read(settings, 'workspaceFolder', z.string().min(1)) ?? null,
     leadAgentId: () => read(settings, 'workspace.leadAgentId', AgentIdSchema) ?? null,
     setLeadAgentId(tx, agentId, principal) {

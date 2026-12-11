@@ -81,6 +81,7 @@ export async function createTeam(ctx: AgentsContext, input: Input, call: CallCon
     input.providerId && input.modelId
       ? { providerId: input.providerId, modelId: input.modelId }
       : ctx.catalog.defaultChat();
+  const locale = await ctx.settings.agentLocale();
   const existing = recorded(ctx, run);
   const planned = await plan(ctx, input, existing);
   const selected = new Set<string>(input.starters.map((s) => s.id));
@@ -93,7 +94,6 @@ export async function createTeam(ctx: AgentsContext, input: Input, call: CallCon
     ctx,
     planned.length + reactivated.length - deselected.filter(([, id]) => live(id)).length,
   );
-  const locale = ctx.settings.agentLocale();
 
   const changeSeq = ctx.db.write((tx) => {
     for (const [, id] of deselected) {
