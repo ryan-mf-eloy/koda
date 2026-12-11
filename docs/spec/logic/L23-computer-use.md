@@ -538,7 +538,5 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 
 ## 11. Open contract additions
 
-- L08 §5.10: the browser catalogue lacks tools this document specifies: `browser_extract { ref? }`,
-  `browser_hover { ref }`, `browser_press { keys }`, `browser_upload { ref, uploadId | artifactId }`,
-  `browser_download { ref }`, `browser_tabs { op }`, and the `field` argument of
-  `browser_fill_secret` for `login` entries (§3.2, §5.9). Owner: L08.
+None. The request to L08 (§3.2 browser tools and the `field` argument of `browser_fill_secret`) is
+satisfied by L08 §5.10.

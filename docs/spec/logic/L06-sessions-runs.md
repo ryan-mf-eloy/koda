@@ -99,33 +99,33 @@ L05's `runtime_sessions`, keyed `(session_id, agent_id)`; L06 has no table of it
 
 `runs`:
 
-| Column                                                                              | Type        | Null | Default    | FK / index                                                                                                             |
-| ----------------------------------------------------------------------------------- | ----------- | ---- | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `id`                                                                                | TEXT        | no   | —          | PK, `run_`                                                                                                             |
-| `session_id`, `conversation_id`, `agent_id`                                         | TEXT        | no   | —          | FKs; index `(agent_id, status)`                                                                                        |
-| `status`                                                                            | TEXT        | no   | `'queued'` | §4.1; partial index where non-terminal                                                                                 |
-| `hold_reason`                                                                       | TEXT        | yes  | null       | L00 §5.1; §4.2                                                                                                         |
-| `hold_until`                                                                        | INTEGER     | yes  | null       | known clear time (usage reset)                                                                                         |
-| `resume_to`                                                                         | TEXT        | yes  | null       | state a `paused` run returns to                                                                                        |
-| `pause_requested`                                                                   | INTEGER     | no   | 0          | pause at next step boundary                                                                                            |
-| `trigger`                                                                           | TEXT        | no   | —          | `user` \| `retry` \| `task` \| `automation` \| `routine` \| `channel` \| `delegate` \| `recovery`                      |
-| `initiating_principal`                                                              | TEXT        | no   | —          | L00 §4.2: who started the run                                                                                          |
-| `instruction_source`                                                                | TEXT        | no   | `'owner'`  | `owner` \| `agent` \| `external`; set at enqueue per L09 §5.6 (and L17 for agent-created tasks)                        |
-| `unattended`                                                                        | INTEGER     | no   | 0          | set at enqueue by the rule of L09 §5.14; drives L09 expiry and the dispatch order (§5.4)                               |
-| `input_message_id`                                                                  | TEXT        | yes  | null       | FK `messages.id`                                                                                                       |
-| `queue_ord`                                                                         | INTEGER     | no   | —          | FIFO position in the session; index `(session_id, queue_ord)`                                                          |
-| `runtime`, `model_id`, `provider_connection_id`, `effort`, `permission_mode`        | TEXT        | no   | —          | snapshot at dispatch                                                                                                   |
-| `host_id`                                                                           | TEXT        | yes  | null       | execution target (L00 §4.8); set on mirrored runs (§5.17)                                                              |
-| `retry_of_run_id` / `parent_run_id`                                                 | TEXT        | yes  | null       | FK `runs.id`                                                                                                           |
-| `root_run_id`                                                                       | TEXT        | no   | own id     | top of the delegation tree (L19, L21 roll-up); index                                                                   |
-| `depth`                                                                             | INTEGER     | no   | 0          | 0 for a root run; worker depth per L19                                                                                 |
-| `chain_depth`                                                                       | INTEGER     | no   | 0          | task-chain depth for runs started by agent-created tasks (L17)                                                         |
-| `task_id` / `automation_run_id`                                                     | TEXT        | yes  | null       | FKs (L17, L18), indexed                                                                                                |
-| `steps_count`                                                                       | INTEGER     | no   | 0          |                                                                                                                        |
-| `recovery_count`                                                                    | INTEGER     | no   | 0          | times boot recovery found this run `running` after a crash (§6.1)                                                      |
-| `error_code` / `error_params`                                                       | TEXT / JSON | yes  | null       | `KodaError` code + params; also the cancel reason (`run.stopped`, `automation.timeout`, `automation.stalled` (L18), …) |
-| `boot_id`                                                                           | TEXT        | yes  | null       | boot id of the Core start that dispatched it (L01 §2)                                                                  |
-| `queued_at`, `started_at`, `ended_at`, `interrupted_at`, `held_since`, `updated_at` | INTEGER     | —    | —          |                                                                                                                        |
+| Column                                                                              | Type        | Null | Default    | FK / index                                                                                                                  |
+| ----------------------------------------------------------------------------------- | ----------- | ---- | ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                                                | TEXT        | no   | —          | PK, `run_`                                                                                                                  |
+| `session_id`, `conversation_id`, `agent_id`                                         | TEXT        | no   | —          | FKs; index `(agent_id, status)`                                                                                             |
+| `status`                                                                            | TEXT        | no   | `'queued'` | §4.1; partial index where non-terminal                                                                                      |
+| `hold_reason`                                                                       | TEXT        | yes  | null       | L00 §5.1; §4.2                                                                                                              |
+| `hold_until`                                                                        | INTEGER     | yes  | null       | known clear time (usage reset)                                                                                              |
+| `resume_to`                                                                         | TEXT        | yes  | null       | state a `paused` run returns to                                                                                             |
+| `pause_requested`                                                                   | INTEGER     | no   | 0          | pause at next step boundary                                                                                                 |
+| `trigger`                                                                           | TEXT        | no   | —          | `user` \| `retry` \| `task` \| `automation` \| `routine` \| `channel` \| `delegate` \| `recovery`                           |
+| `initiating_principal`                                                              | TEXT        | no   | —          | L00 §4.2: who started the run                                                                                               |
+| `instruction_source`                                                                | TEXT        | no   | `'owner'`  | `owner` \| `agent` \| `external`; set at enqueue per L09 §5.6 (and L17 for agent-created tasks)                             |
+| `unattended`                                                                        | INTEGER     | no   | 0          | set at enqueue by the rule of L09 §5.14; drives L09 expiry and the dispatch order (§5.4)                                    |
+| `input_message_id`                                                                  | TEXT        | yes  | null       | FK `messages.id`                                                                                                            |
+| `queue_ord`                                                                         | INTEGER     | no   | —          | FIFO position in the session; index `(session_id, queue_ord)`                                                               |
+| `runtime`, `model_id`, `provider_connection_id`, `effort`, `permission_mode`        | TEXT        | no   | —          | snapshot at dispatch                                                                                                        |
+| `host_id`                                                                           | TEXT        | yes  | null       | execution target (L00 §4.8); set on mirrored runs (§5.17)                                                                   |
+| `retry_of_run_id` / `parent_run_id`                                                 | TEXT        | yes  | null       | FK `runs.id`                                                                                                                |
+| `root_run_id`                                                                       | TEXT        | no   | own id     | top of the delegation tree (L19, L21 roll-up); index                                                                        |
+| `depth`                                                                             | INTEGER     | no   | 0          | 0 for a root run; worker depth per L19                                                                                      |
+| `chain_depth`                                                                       | INTEGER     | no   | 0          | task-chain depth for runs started by agent-created tasks (L17)                                                              |
+| `task_id` / `automation_run_id`                                                     | TEXT        | yes  | null       | FKs (L17, L18), indexed                                                                                                     |
+| `steps_count`                                                                       | INTEGER     | no   | 0          |                                                                                                                             |
+| `recovery_count`                                                                    | INTEGER     | no   | 0          | times boot recovery found this run `running` after a crash (§6.1)                                                           |
+| `error_code` / `error_params`                                                       | TEXT / JSON | yes  | null       | `KodaError` code + params; also the cancel reason (`run.user_stopped`, `automation.timeout`, `automation.stalled` (L18), …) |
+| `boot_id`                                                                           | TEXT        | yes  | null       | boot id of the Core start that dispatched it (L01 §2)                                                                       |
+| `queued_at`, `started_at`, `ended_at`, `interrupted_at`, `held_since`, `updated_at` | INTEGER     | —    | —          |                                                                                                                             |
 
 `steps` (one per model call or tool call). L08 owns the tool-call lifecycle (`tool_calls`, keyed by
 the same `step_id`, L08 §2.2, §4.1); `steps` keeps only what every step has (core#4):
@@ -239,7 +239,14 @@ messages as today); with `sessionId` it returns that session's messages (deep li
 
 Internal port `RunRegistry` (Core only): `rootsInUse(agentId) → { runId, roots: string[] }[]`, the
 working roots of the agent's non-terminal runs, which L10 checks before moving or removing an output
-or extra dir.
+or extra dir; and `pathsHeldOpen(agentId) → string[]`, the realpaths of files that the agent's
+non-terminal runs hold open (open file-tool handles, running shell jobs' working files the L08
+executor tracks, uploads being read), which L10's "Clear cache" (L10 §5.7) skips.
+
+Internal port `SessionEventsRead` (Core only): `toolFinished(runId) → { stepId, toolName, classes,
+at }[]`, the run's `tool.finished` session events in `seq` order, each with the risk classes of its
+`tool_calls` row (L08 §2.2). L10's activity projection (L10 §5.6.4) reads it on `run.completed`,
+`run.failed` and `run.cancelled`; it reads committed rows only and is idempotent.
 
 ### 3.2 Commands
 
@@ -341,7 +348,12 @@ answered, retried or continued; L17), `run.completed`, `run.failed`, `run.cancel
 `message.created` (agent replies only, at the final snapshot; the search consumer's final-message
 hook, L25), `message.mentioned_user` (an agent message whose text mentions the user by name or
 `@you`; L25), `message.deleted`, `conversation.created`, `conversation.archived`,
-`conversation.deleted` (on tombstone; L25 removes search rows). A pause is the session event
+`conversation.deleted` (on tombstone; L25 removes search rows). Bus-only domain event (not
+persisted): `conversation.updated` `{ conversationId, kind, changed }`, emitted after the commit of
+any change to the conversation's title, model (`modelId`, `providerConnectionId`, `effort`, by
+`conversations.update` or `conversations.switchModel`), `permissionMode`, `autoCompact`, or
+archived state (`archive`, `finish`, `reopen`); `changed` lists the fields that changed among
+`title`, `model`, `mode`, `autoCompact`, `archived` (L07 recomputes context limits from it). A pause is the session event
 `run.state_changed` with `to = 'paused'`, not a domain event. Consumed: `approval.requested`,
 `approval.resolved`, `approval.expired`, `budget.exceeded`, `budget.changed`,
 `guardrails.kill_engaged` (L09); `host.status_changed` (L24b); `usage_window.reset` (L04);
@@ -547,7 +559,7 @@ while the kill switch is engaged.
 - **Aborted calls** (any reason: stop, kill switch, graceful quit, OS shutdown, timeout): a call
   in L08's unknown set (L08 §4.1) whose executor had started (`tool_calls` `running`) becomes
   `unknown`, never `cancelled` (core#7); other aborted calls become `cancelled`
-  (shown as failed rows with reason `run.stopped`). An `unknown` call of a cancelled run still gets
+  (shown as failed rows with reason `run.user_stopped`). An `unknown` call of a cancelled run still gets
   its decision block; the answer is recorded and given to the next run of the session as the
   synthetic result.
 
@@ -1087,6 +1099,13 @@ Every criterion runs on `linux-ci` unless tagged (core#42).
 46. Hidden conversations are absent from `conversations.list` unless `includeHidden`; `?session=`
     and `?message=` deep links resolve through `messages.list { sessionId }` and `messages.around`.
 47. A cursor beyond `last_seq` (after a fake restore) receives `resync`.
+48. `conversations.update({ title })`, `conversations.switchModel`, `conversations.update({
+autoCompact })` and `conversations.archive` each emit one bus `conversation.updated` after commit
+    with `changed` = `['title']`, `['model']`, `['autoCompact']` and `['archived']`; a `pinned`
+    change emits none; no `conversation.updated` row is written to `events`.
+49. `SessionEventsRead.toolFinished(runId)` returns the run's `tool.finished` events in order with
+    the classes of their `tool_calls` rows; `RunRegistry.pathsHeldOpen(agentId)` lists a file a
+    running fake tool of that agent holds open and is empty once the run ends.
 
 ## 11. Open contract additions
 

@@ -514,6 +514,5 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
 
 ## 11. Open contract additions
 
-- Documents still using a setting name other than §5.1's (R42): L17 §5.5 "the `branchPrefix`
-  setting" → `git.branchPrefix`; L25 §5.12 and §10 #15 bare `badge` → `notifications.badge`; L07
-  §5.2 `{locale}` is filled from `agentLocale`. Owners: L17, L25, L07.
+None. The setting-name requests to L17 (`git.branchPrefix`), L25 (`notifications.badge`) and L07
+(`agentLocale`) are satisfied (R42).

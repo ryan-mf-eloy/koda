@@ -67,6 +67,12 @@ reads another module's tables.
 Removal deletes by `(kind, entity_id)` and, for a conversation or repo, every row whose `parent_id`
 is that entity, in the consumer's transaction, so a deleted transcript stops matching at once.
 
+**Mirrored sessions** (remote-Core hosts, L24b §5.16) are indexed exactly like local ones: their
+conversations and messages enter `search_docs` through the same events and the same L06
+`SearchSource.document`, and results open the desktop's mirror. Host-origin content is searchable
+text only; search never executes or follows anything in it, and its snippets are plain text with
+match ranges, like every other snippet (§3).
+
 ### 2.2 `inbox_items`
 
 | Column                                                                | Type    | Null | Default | Notes                                                                |
@@ -396,9 +402,9 @@ the projection and returns starts a new episode (`pending_since`, §5.13) and ma
 
 ### 5.12 Badge
 
-`badge` on: count = `needsYou.count.count`, updated on every `needs_you.changed`. macOS and Linux
-(Unity) use `app.setBadgeCount`; Windows uses a taskbar overlay icon with the number up to 9 and
-`9+`. `badge` off: count 0.
+`notifications.badge` on: count = `needsYou.count.count`, updated on every `needs_you.changed`.
+macOS and Linux (Unity) use `app.setBadgeCount`; Windows uses a taskbar overlay icon with the
+number up to 9 and `9+`. `notifications.badge` off: count 0.
 
 ### 5.13 Needs-you projection
 
@@ -505,7 +511,7 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
     not; reading or snoozing the item changes neither `needsYou.count` nor the badge.
 14. Snoozing a pending decision for 7 days returns `until` = the approval's `expires_at`; the item
     stays in `needsYou.count`.
-15. The badge equals `needsYou.count.count` and becomes 0 when `badge` is off.
+15. The badge equals `needsYou.count.count` and becomes 0 when `notifications.badge` is off.
 16. Turning off `notifications.finished` still creates `finished` items but no OS notifications for
     them.
 17. Inbox items store keys, not sentences: no persisted `title_key` row contains spaces.
@@ -527,6 +533,8 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
     inside the do-not-disturb window nothing is pushed.
 25. A `local-desktop` approval listed for a `device:` principal carries no options, and
     `approvals.answer` from that device is refused by L09.
+26. A message appended to a mirror session by the fake host link is found by `search.query` and
+    opens the mirror conversation; deleting that conversation removes its rows.
 
 ## 11. Open contract additions
 

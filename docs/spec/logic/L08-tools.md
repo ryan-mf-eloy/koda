@@ -666,13 +666,16 @@ the code panel are not guarded tools (L20).
 
 **Browser and computer** (semantics, profiles, action sub-classes and take-over in L23)
 
-| Tool                                                                                                                                                               | Classes                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `browser_open { url, profile? }`, `browser_snapshot {}`, `browser_screenshot {}`                                                                                   | read, network; taint                                                                                               |
-| `browser_click { ref }`, `browser_type { ref, text, submit?=false }`, `browser_select { ref, values }`, `browser_scroll { direction, amount? }`, `browser_back {}` | computer; _send_ / _spend_ / _publish_ when L23 classifies the target form                                         |
-| `browser_fill_secret { ref, secret_ref }`                                                                                                                          | computer; `acceptsSecretRefs` on `secret_ref`, destination = the page's origin (value never enters the transcript) |
-| `browser_take_over { reason }`                                                                                                                                     | inert; waits for "I'm done" (L23)                                                                                  |
-| `computer { action, coordinate?, text?, keys?, scroll? }` (screenshot, click, double_click, type, key, scroll, move, drag, zoom, wait)                             | computer; screenshot alone is read                                                                                 |
+| Tool                                                                                                                                                                                                                  | Classes                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `browser_open { url, profile? }`, `browser_snapshot {}`, `browser_screenshot { fullPage? }`, `browser_extract { ref? }` (→ Markdown)                                                                                  | read, network; taint                                                                                                     |
+| `browser_tabs { op: list \| open \| switch \| close }`                                                                                                                                                                | network; taint                                                                                                           |
+| `browser_click { ref }`, `browser_hover { ref }`, `browser_type { ref, text, submit?=false }`, `browser_press { keys }`, `browser_select { ref, values }`, `browser_scroll { direction, amount? }`, `browser_back {}` | computer; _send_ / _spend_ / _publish_ when L23 classifies the target form                                               |
+| `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \| `totp` for a `login` entry, L23 §5.9)                                                                                         | computer, send; `acceptsSecretRefs` on `secret_ref`, destination = the page's origin (value never enters the transcript) |
+| `browser_upload { ref, uploadId \| artifactId }`                                                                                                                                                                      | computer, send                                                                                                           |
+| `browser_download { ref }` (→ `art_`, L14)                                                                                                                                                                            | write                                                                                                                    |
+| `browser_take_over { reason }`                                                                                                                                                                                        | inert; waits for "I'm done" (L23)                                                                                        |
+| `computer { action, coordinate?, text?, keys?, scroll? }` (screenshot, click, double_click, type, key, scroll, move, drag, zoom, wait)                                                                                | computer; screenshot alone is read                                                                                       |
 
 When the model's profile has a provider-native computer tool (L04, L23), `computer` is presented in
 that native shape and mapped onto the same executor and classes.
@@ -951,10 +954,8 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
 ## 11. Open contract additions
 
 Requests that the target documents now satisfy (L06, L02, L03, L14, L15, L16, L20, L24b, L18, L00,
-L04, L13, and L05's "CLI runtimes are local-only in v1", R34) were removed in the final consistency
+L04, L13, L26, and L05's "CLI runtimes are local-only in v1", R34) were removed in the final consistency
 pass. Open:
 
-1. **L26** — register `tools.deferThresholdTokens` (15,000, 0–50,000) and
-   `tools.trashRetentionDays` (7, 1–30); both are missing from the §5.1 registry. Owner: L26.
-2. **Contracts** — `FormField.kind = 'secret'`, `koda-blob://` sources and the placeholder state
+1. **Contracts** — `FormField.kind = 'secret'`, `koda-blob://` sources and the placeholder state
    (§9.3) are not yet in `src/contracts`. Owner: coordinator.

@@ -94,6 +94,7 @@ Index `(enabled, status, agent_id)`. Max 500 rows (`rule.limit_reached`). Only r
 | `resolution_reason`    | TEXT    | yes  | NULL      | `answered` `expired` `superseded` `run_stopped` `kill_switch` `agent_deleted` `core_restart` |
 | `rule_id`              | TEXT    | yes  | NULL      | Rule created by `always-allow`                                                               |
 | `inbox_item_id`        | TEXT    | yes  | NULL      | L25                                                                                          |
+| `host_id`              | TEXT    | yes  | NULL      | FK `hosts.id` (L24b). Set on the desktop's copy of an approval a host Core created (§5.20)   |
 
 Indexes: `(state, expires_at)`, `(session_id, state)`, `(run_id)`, `(kind, state)`.
 
@@ -212,6 +213,12 @@ Core cannot produce a decision within 10 s (for example while the vault is locke
 answers `deny` with `decision_timeout`. An `ask` decision returns the approval id; the bridge waits
 on `approval.resolved`.
 
+Internal port `Budgets.copyAgentDay(fromAgentId, toAgentId, tx)`: inside the caller's transaction,
+copies the source agent's own `agent-day` row of `budgets` (if it has one; the default row with
+`agent_id` NULL is never copied) to the new agent with a fresh id and a fresh MAC (§5.19). L10 calls
+it when duplicating an agent (L10 §5.3); `budget_state` is not copied. Deleting an agent's rows is the
+`budgets.agent_id` FK cascade (§2.3).
+
 ### 3.3 Streams
 
 None of its own: approvals reach clients through `sessions.events` (decision blocks), the change
@@ -257,6 +264,10 @@ Consumed: `tool.requested` (through `Guardrails.decide`), `run.cancelled`, `sess
 are rehydrated from `tool_calls` at boot and continue at L08 §5.3 step 5 when it is answered (L06
 §6.1). The 5-second "Undo" in the UI is client-side: the client sends the answer after 5 s, or
 immediately when the window closes.
+
+A row with `host_id` set is the desktop's copy of a host Core's approval (§5.20); its states follow
+L24b §4.7 (which adds `forwarding` while an answer is on its way to the host), and the host's row is
+authoritative.
 
 ### 4.2 Kill switch
 
@@ -433,9 +444,10 @@ private data" true. Koda has no hosted share links; "anyone" means anyone who ca
 through a connected app.
 
 Principals map to sources as: `local-desktop` and `device:*` → `owner`; `system` firing an
-automation/routine → `owner`; `agent:*` → `agent`; `webhook:*` → `owner` (payload is data, tainted)
-unless the automation marks the payload as the request → `external`. `host:*` relays the original
-principal.
+automation/routine → `owner`; `system` delivering a Telegram bridge message (L18 §5.14) → `owner`
+when the sender's pairing is an owner pairing, `external` otherwise; `agent:*` → `agent`;
+`webhook:*` → `owner` (payload is data, tainted) unless the automation marks the payload as the
+request → `external`. `host:*` relays the original principal.
 
 #### 5.6.2 Delegation and channels
 
@@ -800,9 +812,10 @@ restarts.
 `limit_tokens` range: 100,000–100,000,000. A per-agent row (`agent_id` set) overrides the default
 row of its scope for that agent. Setting or removing a budget is `local-only`.
 
-**Basis.** `billable` counts money actually charged (`billable_micro`, L21 §2.1: API keys).
-`equivalent` counts `cost_micro` including the API-equivalent cost of subscription rows (L21 §5.3);
-local models count 0 in both. So subscription CLI runs **are** bounded by the run budget
+**Basis.** `billable` counts money actually charged: `billedMicro` of L21 `spend` (the sum of
+`billed_micro`, L21 §2.1: API keys). `equivalent` counts `billedMicro + equivalentMicro` (the sum
+of `billed_micro + equivalent_micro`), i.e. charged money plus the API-equivalent cost of
+subscription rows (L21 §5.3, §5.4); local models count 0 in both. So subscription CLI runs **are** bounded by the run budget
 (`equivalent`), and are not counted in the money-oriented day and month budgets.
 
 **Unpriced calls.** Ledger rows with `cost_micro` NULL (custom endpoints without a price rule,
@@ -814,6 +827,15 @@ limit. Runtimes that report no usage at all are bounded by L05 §5.9's duration 
 and month and includes estimated in-flight rows). Every ledger row a run causes counts for that
 run's root run, including workers, sub-agents, compaction and tool-model calls (L21 attributes
 them through `root_run_id`).
+
+**Host runs (remote-Core mode, L24b §5.17).** At dispatch L09 computes the run's `capMicroUsd` as
+the smallest remaining amount among the run, agent-day and workspace-month budgets that apply. From
+dispatch until the run ends and its ledger rows are mirrored (L21 `mirror`), the full cap counts as
+**committed spend** in the desktop's own agent-day and workspace-month evaluations (added to
+`spent`, in the budget's basis); when the mirrored rows arrive the commitment is released and the
+mirrored actual counts instead. A run that ends with its rows not yet mirrored keeps its
+commitment until they are. Concurrent local and host runs therefore cannot overshoot a budget
+together.
 
 **Evaluation.** Before every native model call and every priced tool call:
 `projected = spent + max cost of the next call`, where max cost = input tokens × input price +
@@ -965,10 +987,18 @@ ineffective:
 ### 5.20 Runs on remote hosts
 
 For runs in remote-Core mode (R29, L24b): the host decides with a snapshot of the desktop's rules,
-grants and limits taken at run start; every approval is created on the desktop (proxied) and
-follows §5.8 expiry; the run bundle carries the remaining run budget as a hard cap; the kill switch
-is propagated over the link and, if the link is down, the host stops the run when its link watchdog
-fires (L24b). On agentless hosts nothing changes: the desktop decides every call.
+grants and limits taken at run start. **The host Core's L09 creates the approvals of host runs**
+(it is authoritative, first answer wins on the host, expiry by the host's clock under §5.8). The
+desktop mirrors each one from the link's watch stream as a row with the same `apr_` id and
+`host_id` set (L24b §5.18); that copy appears in decision blocks, the inbox and on paired devices
+under §5.8.3, and an answer to it is applied locally and forwarded (`hostlink.approvals.answer`);
+the copy's states follow L24b §4.7 and adopt the host's outcome. "Always allow" on a copy creates
+the rule on the desktop (§5.7) and the host run gets an allow-once now and the rule with its next
+bundle. The run bundle carries the remaining budget as a hard cap (`capMicroUsd`), and that cap
+counts as committed spend against the desktop budgets until the run's ledger rows are mirrored
+(§5.13). The kill switch is propagated over the link and, if the link is down, the host stops the
+run when its link watchdog fires (L24b). On agentless hosts nothing changes: the desktop decides
+every call and creates every approval.
 
 ## 6. Failure and recovery
 
@@ -1163,22 +1193,24 @@ namespaces for `bwrap`.
 40. `[manual]` On stock Ubuntu 24.04 without the AppArmor profile, the first `execute` shows the
     `guardrails.sandbox.ubuntu_userns` message and is denied `sandbox_unavailable`
     (`userns_restricted`).
+41. `[linux-ci]` With a fake host link, a host Core's approval appears on the desktop as a row with
+    the same id and `host_id` set; answering it on the desktop forwards the answer, and a host
+    report of `already_resolved` makes the copy adopt the host's outcome. While a host run with
+    `capMicroUsd` = $3 is active and unmirrored, a local run of the same agent under a $5
+    `agent-day` budget with $1 spent is held `budget` before a call whose projected cost exceeds
+    $1; after the host rows ($0.50) are mirrored the commitment is released.
+42. `[linux-ci]` With one `api` row of $1 and one `subscription` row of $2 equivalent, basis
+    `billable` counts $1 and basis `equivalent` counts $3.
+43. `[linux-ci]` `Budgets.copyAgentDay` copies an agent's own `agent-day` row with a fresh id and a
+    valid MAC, copies nothing for an agent without one, and rolls back with the caller's
+    transaction.
 
 ## 11. Open contract additions
 
-Requests that the target documents now satisfy (L06, L10, L16, L17, L18, L20, L23, L24, L25, L29,
-L03, L00) were removed in the final consistency pass. Open:
+Requests that the target documents now satisfy (L06, L10, L16, L17, L18, L20, L21, L23, L24, L25,
+L26, L29, L03, L00) were removed in the final consistency pass. Open:
 
-1. **L21** — name the table `budgets` (R3, §2.3 here) instead of `budget_limits` in §1, §2, §5 and
-   the Reports mapping, and drop its §11 request for a `budget_limits` table. Owner: L21.
-2. **L26** — R40 puts steps per run and attended wall time on the agent (L10 `max_steps_per_run`,
-   `max_run_minutes`); remove `guardrails.limits.stepsPerRun` and
-   `guardrails.limits.attendedWallMinutes` from the §5.1 registry. Register the keys of §2.5 that
-   are missing altogether: `guardrails.approvalExpiry.remoteCallMinutes`,
-   `guardrails.tasks.maxChainDepth`, `guardrails.tasks.maxSystemStartsPerRootRun`,
-   `guardrails.sandboxReadExtra`. The approval-expiry ranges of L26 (60–10,080 and 5–240 min) are
-   confirmed and used in §2.5. Owner: L26.
-3. **Declined in part — edge#13 vs core#5** (decided by R38). File-tool writes into `.git` are
+1. **Declined in part — edge#13 vs core#5** (decided by R38). File-tool writes into `.git` are
    denied, the sandbox denies writes to git config and hooks, shell writes to git config ask, and
    other shell writes inside the gitdir stay allowed (`git commit`/`git add` in a shell must write
    objects, refs and the index). Owner of any stricter rule: coordinator.

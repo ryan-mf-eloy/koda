@@ -321,7 +321,8 @@ Copies identity (name `"<name> copy"`, then `copy 2`… until unique; mascot wit
 `author: user`), tool grants, permissions, limits, `disabledSkills`, own skills (new rows, files
 share blobs), knowledge items (L13's copy port, called in the same operation: new rows that reuse
 chunks and embeddings by content hash, L13 §5.3), routines (copied **disabled**), storage settings
-with a new default output folder. The agent-day budget row is copied by L09's port. Not copied:
+with a new default output folder. The agent's own agent-day budget row is copied by L09's
+`Budgets.copyAgentDay` port (L09 §3.2) in the same transaction. Not copied:
 memory (as Grok Bot: memory is the agent's own experience), artifacts, activity, conversations,
 tasks. `origin = 'duplicated'`.
 
@@ -432,15 +433,15 @@ Served by a read-only worker connection (L02); cached per agent for 60 s and inv
 
 The `activity` consumer is durable (L18 §2.5), so it reads only persisted catalogue events.
 
-| Event                                                                                                                                                                                          | `kind`    | key                                              |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
-| `run.completed` whose run produced an assistant message                                                                                                                                        | `message` | `agent.feed.replied` `{ conversation }`          |
-| `task.status_changed` (assignee)                                                                                                                                                               | `task`    | `agent.feed.task_moved` `{ key, status }`        |
-| `automation.run_finished` of a routine of the agent                                                                                                                                            | `routine` | `agent.feed.routine_ran` `{ routine, outcome }`  |
-| `memory.written`                                                                                                                                                                               | `memory`  | `agent.feed.remembered` `{ title }`              |
-| `run.failed`                                                                                                                                                                                   | `error`   | `agent.feed.run_failed` `{ conversation, code }` |
-| `run.completed`·`failed`·`cancelled`: each `tool.finished` session event of that run whose classes include `send`, `publish`, `spend` or `delete` (read through L06's session-event read port) | `tool`    | `agent.feed.tool` `{ tool }`                     |
-| `skill.created`, `skill.revised` with `author = agent`                                                                                                                                         | `tool`    | `agent.feed.tool` `{ tool }`                     |
+| Event                                                                                                                                                                                                             | `kind`    | key                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
+| `run.completed` whose run produced an assistant message                                                                                                                                                           | `message` | `agent.feed.replied` `{ conversation }`          |
+| `task.status_changed` (assignee)                                                                                                                                                                                  | `task`    | `agent.feed.task_moved` `{ key, status }`        |
+| `automation.run_finished` of a routine of the agent                                                                                                                                                               | `routine` | `agent.feed.routine_ran` `{ routine, outcome }`  |
+| `memory.written`                                                                                                                                                                                                  | `memory`  | `agent.feed.remembered` `{ title }`              |
+| `run.failed`                                                                                                                                                                                                      | `error`   | `agent.feed.run_failed` `{ conversation, code }` |
+| `run.completed`·`failed`·`cancelled`: each `tool.finished` session event of that run whose classes include `send`, `publish`, `spend` or `delete` (read through L06's `SessionEventsRead.toolFinished`, L06 §3.1) | `tool`    | `agent.feed.tool` `{ tool }`                     |
+| `skill.created`, `skill.revised` with `author = agent`                                                                                                                                                            | `tool`    | `agent.feed.tool` `{ tool }`                     |
 
 ### 5.7 Storage accounting
 
@@ -467,7 +468,7 @@ least-recently-used files down to 80 % of its share instead of failing. Lowering
 usage is allowed and sets `full`.
 
 **Clear cache** is L02's `storage.clearCache { agentId }`; for an agent it deletes everything in
-the agent's cache dir except files held open by an active run (the run registry lists them), sets
+the agent's cache dir except files held open by an active run (L06 `RunRegistry.pathsHeldOpen`), sets
 `cache_cleared_at`, recounts, and returns `freedBytes`; the UI then refetches `agents.storage`.
 
 ### 5.8 Templates
@@ -644,11 +645,6 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 
 ## 11. Open contract additions
 
-- **L06**: a run-registry query "paths held open by active runs of agent X", used by "Clear
-  cache" in §5.7; and a read port over a run's `tool.finished` session events (with their
-  classes) for the activity projection of §5.6.4. Owner: L06.
-- **L09**: a port that copies an agent's own `agent-day` budget row to a duplicate inside L10's
-  transaction (§5.3); deletion is already the `budgets.agent_id` FK cascade (L09 §2.3). Owner: L09.
 - Contracts (views, R18): `Agent.activity` and `AgentActivity.summary` become message refs;
   `AgentSummary` type; `Agent` gains `fallbackModelId`, `fallbackAllowCrossing`, `credentialId`,
   `temperature: number | null`, `maxOutputTokens`, `autoCompact`, `knowledgeAutoInject`, `limits`

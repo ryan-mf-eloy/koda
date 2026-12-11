@@ -713,9 +713,5 @@ L07, L09, L10, L11, L14, L17, L18, L19, L20. Resolved in the Round 3 pass: L09 (
 state and events, L09 §2.3, §5.13), L06 (run attribution and the `storage` hold, L06 §3, §4.2), L05
 (`usage.reported` fields, L05 §3), L24b (§5.17 delivery to `mirror`), L02 (table catalogue, read-only
 worker connection, generated columns), L18 (catalogue rows), L25 (inbox kind), L26
-(`usage.retentionDays`). Still open:
-
-1. **L09 §5.13** — the basis text names a column that does not exist and splits differently:
-   `billable_micro` is `billed_micro` (§2.1), and `equivalent_micro` holds only the subscription
-   share, so basis `billable` = `billedMicro` and basis `equivalent` = `billedMicro +
-equivalentMicro` of `spend` (§5.4). Owner: L09.
+(`usage.retentionDays`), L09 §5.13 (basis `billable` = `billedMicro`, `equivalent` =
+`billedMicro + equivalentMicro`). Nothing is open.

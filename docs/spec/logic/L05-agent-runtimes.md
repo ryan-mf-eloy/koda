@@ -200,7 +200,7 @@ Unknown vendor messages are logged (redacted, sampled) and dropped; they never r
 | `runtimes.detect`        | command | `{ kind? }`                                                 | same as list                                                                                                       | local-only     | —                                                          |
 | `runtimes.setPath`       | command | `{ kind, path }`                                            | entry                                                                                                              | local-only     | `runtime.not_executable`, `runtime.version_unsupported`    |
 | `runtimes.setFlag`       | command | `{ kind, enabled, disclosureVersion? }`                     | entry                                                                                                              | local-only     | `runtime.disclosure_required`, `runtime.blocked_by_policy` |
-| `runtimes.signIn`        | command | `{ credentialId }`                                          | `{ terminalId }` (PTY running the CLI's own login, L20)                                                            | local-only     | `runtime.not_installed`                                    |
+| `runtimes.signIn`        | command | `{ credentialId }`                                          | `{ terminalId }` (PTY running the CLI's own login, L20 `terminals.spawnForSignIn`)                                 | local-only     | `runtime.not_installed`                                    |
 | `runtimes.probe`         | command | `{ credentialId }`                                          | `{ signedIn: boolean, account?: string, plan?: string, models: number }`                                           | remote-allowed | `runtime.*`                                                |
 | `runtimes.capabilities`  | query   | `{ agentId }` or `{ credentialId }`                         | `RuntimeCapabilities` without `enforcement`                                                                        | remote-allowed | —                                                          |
 | `runtimes.addAcpAgent`   | command | `{ connectionId?, registryId? , name, command, args, env }` | `AcpAgent`                                                                                                         | local-only     | `runtime.not_executable`                                   |
@@ -324,9 +324,11 @@ $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, 
   `config_dir = null` is the CLI's default login, labelled "System login"; at most one per runtime.
 - Grok Build and generic ACP agents support only the system login until a config-dir variable is
   confirmed for them (spike in M6); the UI hides "Add account" for them.
-- **Sign-in** (`runtimes.signIn`) opens a Koda terminal (L20 PTY) running the CLI's own login command
-  (`claude` `/login` flow, `codex login`, `copilot login`) with that env; the user signs in in the
-  vendor's UI; when the PTY exits 0, Koda probes. Koda never sees the token.
+- **Sign-in** (`runtimes.signIn`) opens a Koda terminal through L20's internal port
+  `terminals.spawnForSignIn({ argv, env, cwd })` (not an RPC; L20 §3.2), running the CLI's own login
+  command (`claude` `/login` flow, `codex login`, `copilot login`) with `env` = the runtime's
+  config-home variable (L03 §5.5 sign-in terminal); the user signs in in the vendor's UI; when the
+  PTY exits 0, Koda probes. Koda never sees the token.
 - An isolated dir starts empty: no user hooks, MCP servers or settings from the user's normal CLI
   config load, which is what makes Koda's mediation in §5.9 complete. The system login loads the
   user's own CLI config (including MCP servers the user configured there), and the UI says so ("Your
@@ -730,15 +732,12 @@ Tagged `manual`; run by the M6 owner on macOS and Windows (core#42):
 
 ## 11. Open contract additions
 
-Requests satisfied by L29 (`koda-hook` packaging and smoke), L26 (Labs switches) and L24b (CLI
-runtimes not runnable on hosts in v1, R34) were removed in the final consistency pass. Open:
+Requests satisfied by L29 (`koda-hook` packaging and smoke), L26 (Labs switches), L24b (CLI
+runtimes not runnable on hosts in v1, R34) and L20 (`terminals.spawnForSignIn`) were removed in the final consistency pass. Open:
 
-1. **L20** — a Core-callable way to open a terminal running a given command with a given env for
-   `runtimes.signIn` (`code.createTerminal` takes only `worktreeId`, `repoId`, `cwd`, `cols`,
-   `rows`). Owner: L20.
-2. **Contracts (views)** — `RuntimeKind`, `RuntimeCapabilities` (with `oneShot`), `EnforcementRow
+1. **Contracts (views)** — `RuntimeKind`, `RuntimeCapabilities` (with `oneShot`), `EnforcementRow
 { guardrail, level: 'M'|'O'|'A'|'N', noteKey }`; domain `PermissionMode` unchanged. Owner:
    coordinator (R18).
-3. **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
+2. **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
    confirms the §5.9.2 tool names per pinned CLI and the skill directory each CLI reads in its
    working root (used by L12 §5.6). Owner: M6 lead.

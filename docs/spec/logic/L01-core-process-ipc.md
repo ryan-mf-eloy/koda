@@ -620,7 +620,7 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
   (macOS), `%LOCALAPPDATA%\koda-core` (Windows); override with `--data-dir` or `KODA_DATA_DIR`.
 - Vault: passphrase from `--passphrase-file` (mode must be 0600) or a TTY prompt; never from argv;
   `KODA_VAULT_PASSPHRASE` env is accepted only with `--allow-env-passphrase` (logged as a warning).
-  The key-file wrap for hosts is L03 §5.1.
+  There is no key-file wrap (L03 §5.1).
 - Listening: loopback only unless TLS is configured (L24); every connection needs a token.
 - `--dev-attach` (used by `pnpm dev:web` with real data, L30 §5.1):
   - refused (exit 2) unless the bind address is loopback;

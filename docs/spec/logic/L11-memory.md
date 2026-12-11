@@ -309,6 +309,15 @@ disabled, or the workspace setting `memory.consolidation` is off (default on, L2
 shown in the Memory section ("Consolidation needs a model Koda can call directly"). Max 20 model
 calls per agent per run of the job.
 
+**Host runs and mirrored sessions** (remote-Core hosts, L24b §5.16, §5.19). A run on a host reads
+and writes this agent's memory through `home.memory.search` and `home.memory.write`; L11 handles
+those calls exactly as for a local run of the same agent: the §5.2 rules and approvals apply, the
+provenance points at the desktop's mirror session and message, and `tainted` comes from the host
+run (a host run is tainted whenever the same run would be locally; L24b mirrors its taint). For
+consolidation and forgetting, entries from mirrored sessions are entries of that agent like any
+other: untainted ones are §5.7 candidates, tainted ones stay excluded, and forgetting a
+conversation (§5.8) covers its mirror sessions.
+
 ### 5.8 Forget and clear
 
 `memory.delete` hard-deletes rows, FTS rows, vectors and revisions in one transaction.
@@ -470,6 +479,9 @@ unless tagged otherwise (core#42).
     with reason `budget` when the next batch would exceed the workspace-month budget.
 23. On a host run with the link down (fake link), `memory_search` returns `host.home_unreachable`
     with `retryable: true` and the run continues to completion.
+24. A `home.memory.write` from a tainted fake host run creates a `pending`, `tainted = 1` entry with
+    provenance on the mirror session and is not a consolidation candidate; the same write from an
+    untainted host run is `active` and is a candidate like a local entry.
 
 ## 11. Open contract additions
 

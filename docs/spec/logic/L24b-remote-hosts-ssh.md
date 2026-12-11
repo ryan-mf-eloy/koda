@@ -505,9 +505,9 @@ One `/bin/sh -s` script per platform, run at first connect, on `hosts.probe`, af
 version on Linux, CPU count, memory total, free disk of `default_dir`, and `srt -- true` as a
 sandbox smoke test. Stored as `{ os, arch, shell, glibc?, git?: version, tmux, rg, sandbox:
 { ok: boolean, reason? }, agentClis: {name, version}[], forgeClis, cpus, memTotalBytes, probedAt }`.
-Agent CLIs found on the host run only in remote-core mode, with **the host's own logins** (L05
-detects auth by a real session probe on the host); Koda never copies CLI credentials between
-machines.
+`agentClis` is informational only: agent CLI runtimes do not run on any host in v1, agentless or
+remote-core (R34, §5.7); the Hosts page lists what it found. Koda never copies CLI credentials
+between machines.
 
 ### 5.9 Port forwarding and metrics
 
@@ -668,8 +668,9 @@ of the desktop and the host can reach it (checked at dispatch, else `host.provid
 - **Origin and trust:** every mirrored event belongs to a session with `host_id` set, and every
   domain event the desktop emits from mirrored data carries `origin: 'host:<hst_id>'`. Desktop
   consumers treat that content as untrusted: L18 event triggers fired by it run
-  tainted from the start (L18 §5.9, §5.13); L11 consolidation and L25 search treat it as tainted
-  transcript content.
+  tainted from the start (L18 §5.9, §5.13). Mirrored sessions are searchable like local ones
+  (L25 §2.1), and L11 treats memory written from host runs like that of a local session of the same
+  agent, keeping the run's taint (L11 §5.7).
 - **Re-seed:** when a mirror is `detached` and the user continues, `hosts.reattachMirror` opens a
   new local session (`opened_reason: 'handoff'`, L06) and the next bundle seeds a new host session
   from the old mirror's model-visible history.
@@ -797,20 +798,20 @@ shared read-only. Two desktops at different versions therefore never update each
 
 ## 7. Security
 
-| Threat                                                    | Control                                                                                                                                                                                                                        |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Man in the middle on first connect                        | fingerprint confirmation (or the user's own known_hosts); block on change; jump hosts verified on their own rows                                                                                                               |
-| Arbitrary local command execution through `~/.ssh/config` | `LocalCommand`/`Match exec` never run; `ProxyCommand` only after confirming the exact expanded command, re-confirmed on change                                                                                                 |
-| Remote shell injection through tool arguments             | fixed exec string `/bin/sh -s`; argv `q`-escaped inside the script; no SSH `env` requests; login shell never parses arguments                                                                                                  |
-| Secrets in process lists                                  | secrets only in the stdin script and the child's environment, never argv or files                                                                                                                                              |
-| Credential theft on a shared host                         | agentless keeps credentials local; remote-core holds only the run's granted credentials, in memory, zeroed after; files 0700/0600; agent forwarding off                                                                        |
-| A compromised host asks for more credentials              | no host-initiated credential request; the desktop sends only what the bundle granted                                                                                                                                           |
-| A compromised host abuses home services                   | each `home.*` call is bound to an active host run and the bundle's targets; others get `rpc.forbidden` and an audit event                                                                                                      |
-| A compromised host injects content into the desktop       | mirrored events are schema-validated, carry `origin: host:<id>` and are untrusted to every consumer; the desktop never executes anything the host sends; event triggers on them are external-instruction runs (L09, L18)       |
-| A compromised host forges approvals or usage              | approvals are answered on the desktop and forwarded; the host cannot mark a desktop approval answered; mirrored usage rows carry `host_id` and are idempotent by `id`, and the desktop's budget used the cap until they arrive |
-| Socket hijack by other users on the host                  | socket 0600 in a 0700 directory, link token in the upgrade header                                                                                                                                                              |
-| Guardrail bypass by running remotely                      | the same L09 policy runs on the host Core (rules shipped in the bundle) or locally (agentless); directory scope uses the host's realpath                                                                                       |
-| Git credentials sent to the wrong host                    | credential side channel answers only for the account's API host (L20)                                                                                                                                                          |
+| Threat                                                    | Control                                                                                                                                                                                                                                         |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Man in the middle on first connect                        | fingerprint confirmation (or the user's own known_hosts); block on change; jump hosts verified on their own rows                                                                                                                                |
+| Arbitrary local command execution through `~/.ssh/config` | `LocalCommand`/`Match exec` never run; `ProxyCommand` only after confirming the exact expanded command, re-confirmed on change                                                                                                                  |
+| Remote shell injection through tool arguments             | fixed exec string `/bin/sh -s`; argv `q`-escaped inside the script; no SSH `env` requests; login shell never parses arguments                                                                                                                   |
+| Secrets in process lists                                  | secrets only in the stdin script and the child's environment, never argv or files                                                                                                                                                               |
+| Credential theft on a shared host                         | agentless keeps credentials local; remote-core holds only the run's granted credentials, in memory, zeroed after; files 0700/0600; agent forwarding off                                                                                         |
+| A compromised host asks for more credentials              | no host-initiated credential request; the desktop sends only what the bundle granted                                                                                                                                                            |
+| A compromised host abuses home services                   | each `home.*` call is bound to an active host run and the bundle's targets; others get `rpc.forbidden` and an audit event                                                                                                                       |
+| A compromised host injects content into the desktop       | mirrored events are schema-validated, carry `origin: host:<id>` and are untrusted to every consumer; the desktop never executes anything the host sends; event triggers on them run as `owner`, tainted from the start (§5.16, L18 §5.9, §5.13) |
+| A compromised host forges approvals or usage              | approvals are answered on the desktop and forwarded; the host cannot mark a desktop approval answered; mirrored usage rows carry `host_id` and are idempotent by `id`, and the desktop's budget used the cap until they arrive                  |
+| Socket hijack by other users on the host                  | socket 0600 in a 0700 directory, link token in the upgrade header                                                                                                                                                                               |
+| Guardrail bypass by running remotely                      | the same L09 policy runs on the host Core (rules shipped in the bundle) or locally (agentless); directory scope uses the host's realpath                                                                                                        |
+| Git credentials sent to the wrong host                    | credential side channel answers only for the account's API host (L20)                                                                                                                                                                           |
 
 Audit: every `exec`/`spawn`/PTY start for a run or a user appends `host.exec` `{ hostId, runId?,
 principal, argv0, argvSha256, cwd, exitCode, durationMs }` (full argv only in the session event that
@@ -944,16 +945,8 @@ agents through `IdentityAgent`.
 
 ## 11. Open contract additions
 
-- L00 §4.2: the principal `host:<namespace>` seen by a host Core for its desktop (L00 lists only
-  `host:<hst_id>`). Owner: L00 (coordinator).
 - L01 §5.9: the link envelope's direction flag (§5.14), so one WebSocket carries `hostlink.*` and
   `system.v1.*` one way and `home.*` the other. Owner: L01.
-- L09: copies of host approvals (`approvals.host_id` and the forward state of §4.7), and counting an
-  active host run's cap as committed spend until its ledger rows are mirrored (§5.17). Owner: L09.
-- L11, L25: how consolidation (L11) and search indexing (L25) treat mirrored, host-origin
-  transcripts (§5.16). Owners: L11, L25.
-- L03 §5.1: the "Store keys on this host" key-file wrap is withdrawn (host Cores get credentials
-  per run, §5.10); vault entries for host passphrases, passwords and link tokens stay. Owner: L03.
 - Contracts (coordinator): `RunBundleV1` Zod schema in `src/contracts`, `hostlink.*` and `home.*`
   procedures; `secretFormId` in `HostInput` for the passphrase and password, claimed with
   `secrets.claimForm` (L03). Owner: coordinator.

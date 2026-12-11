@@ -119,7 +119,8 @@ Session events (L06 catalogue): `context.compacted` (v1)
 
 Consumed: `run.state_changed`, `step.finished` (L06), `usage.recorded` (L21) for reported tokens,
 `tool.definition_changed`, `tools.loaded` (L08), `memory.*` (L11), `skill.*` (L12),
-`agent.updated` (L10), `conversation.updated` (L06: model, `autoCompact`).
+`agent.updated` (L10), `conversation.updated` (L06 §3.4, bus-only; acts when `changed` includes
+`model` or `autoCompact`).
 
 ## 4. State machines
 

@@ -208,8 +208,8 @@ Index `(owner_kind, owner_id)`.
 | -------------------- | ------- | ---- | ---------- | -------------------------------------------------------------- |
 | id                   | TEXT    | no   | —          | PK `vk_` ULID                                                  |
 | status               | TEXT    | no   | `'active'` | `active \| retired`; exactly one active (partial unique index) |
-| wrap_method          | TEXT    | no   | —          | `safe-storage \| passphrase-scrypt \| key-file` (L03 §5.1)     |
-| wrapped_key          | BLOB    | yes  | —          | null for `key-file` (the key is in the file)                   |
+| wrap_method          | TEXT    | no   | —          | `safe-storage \| passphrase-scrypt` (L03 §5.1)                 |
+| wrapped_key          | BLOB    | no   | —          | the data key sealed by the wrap method                         |
 | kdf_params           | TEXT    | yes  | —          | JSON `{ N, r, p, salt }` for passphrase                        |
 | recovery_wrapped_key | BLOB    | yes  | —          | optional second wrap by recovery passphrase (L03 §5.2)         |
 | recovery_kdf_params  | TEXT    | yes  | —          |                                                                |

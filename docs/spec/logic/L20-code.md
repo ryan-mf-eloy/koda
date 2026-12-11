@@ -233,16 +233,16 @@ validated per §5.1 (`git.invalid_ref`, `git.url_refused`).
 
 Core-internal ports (not RPC procedures):
 
-| Port                                                                                            | Used by | Behaviour                                                                                                                                                                                                                              |
-| ----------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createCheckpoint(worktreeId, { sessionId, label: 'run-start'\|'run-end', deadlineMs = 2000 })` | L06     | `{ ref, treeSha, skipped: { path, size }[] }` (§5.6); past the deadline aborts and throws `code.checkpoint_timeout` (L06 maps it to `rewind.no_checkpoint`)                                                                            |
-| `changedPaths(fromTreeSha, toTreeSha)`                                                          | L06     | paths that differ between two trees (`diff-tree -r --name-only -z`)                                                                                                                                                                    |
-| `restoreCheckpoint(ref, { paths, force })`                                                      | L06     | restores only `paths` from the checkpoint tree; a path absent from the checkpoint is deleted only if it is in `paths` (it existed at the later run-end tree); never touches other paths; `force` overwrites local edits to those paths |
-| `createBranch(repoId, name, startRef)`                                                          | L17     | `git branch -- <name> <start>` without checkout; validated per §5.1                                                                                                                                                                    |
-| `openSigninTerminal({ hostId?, argv, cwd, env })`                                               | L05     | opens a visible terminal of kind `signin` running `argv` (no login shell) with the L03 base env plus `env`; returns `terminalId`; closed by the user                                                                                   |
-| `EventSource.poll(resource, etag)`                                                              | L18     | `{ events, etag, nextPollAfter }` for the forge resources of L18 §5.7, using the same `forge_sync` rows, ETags and rate limits (§5.12)                                                                                                 |
-| `searchDoc(kind: 'repo' \| 'pull', id)`                                                         | L25     | `{ title, body, keywords }` for the L25 `search` consumer (repo: name, owner, path; pull: title, number, branch), or `null` when gone                                                                                                  |
-| `readOnlyRepo.sync({ url, dir, ref?, accountId? })`                                             | L13     | clone or fetch of a knowledge repository with this module's URL and ref validation (§5.1), L08 §5.12's hardened invocation, `--no-recurse-submodules`, `-c protocol.file.allow=user`; HTTPS credentials through §5.6's helper          |
+| Port                                                                                            | Used by | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createCheckpoint(worktreeId, { sessionId, label: 'run-start'\|'run-end', deadlineMs = 2000 })` | L06     | `{ ref, treeSha, skipped: { path, size }[] }` (§5.6); past the deadline aborts and throws `code.checkpoint_timeout` (L06 maps it to `rewind.no_checkpoint`)                                                                                                                                                                                                                                                                                                     |
+| `changedPaths(fromTreeSha, toTreeSha)`                                                          | L06     | paths that differ between two trees (`diff-tree -r --name-only -z`)                                                                                                                                                                                                                                                                                                                                                                                             |
+| `restoreCheckpoint(ref, { paths, force })`                                                      | L06     | restores only `paths` from the checkpoint tree; a path absent from the checkpoint is deleted only if it is in `paths` (it existed at the later run-end tree); never touches other paths; `force` overwrites local edits to those paths                                                                                                                                                                                                                          |
+| `createBranch(repoId, name, startRef)`                                                          | L17     | `git branch -- <name> <start>` without checkout; validated per §5.1                                                                                                                                                                                                                                                                                                                                                                                             |
+| `terminals.spawnForSignIn({ argv, env, cwd })`                                                  | L05     | opens a visible local terminal of kind `signin` running `argv` directly (no login shell) in `cwd` with the L03 §5.5 sign-in-terminal environment (base env plus `env`, which L05 limits to the runtime's config-home variable); returns `terminalId`; the PTY's exit code is reported to the caller; closed by the user. Not an RPC: `code.createTerminal` cannot run a given command or set an environment. Local only (CLI runtimes do not run on hosts, R34) |
+| `EventSource.poll(resource, etag)`                                                              | L18     | `{ events, etag, nextPollAfter }` for the forge resources of L18 §5.7, using the same `forge_sync` rows, ETags and rate limits (§5.12)                                                                                                                                                                                                                                                                                                                          |
+| `searchDoc(kind: 'repo' \| 'pull', id)`                                                         | L25     | `{ title, body, keywords }` for the L25 `search` consumer (repo: name, owner, path; pull: title, number, branch), or `null` when gone                                                                                                                                                                                                                                                                                                                           |
+| `readOnlyRepo.sync({ url, dir, ref?, accountId? })`                                             | L13     | clone or fetch of a knowledge repository with this module's URL and ref validation (§5.1), L08 §5.12's hardened invocation, `--no-recurse-submodules`, `-c protocol.file.allow=user`; HTTPS credentials through §5.6's helper                                                                                                                                                                                                                                   |
 
 ### 3.3 Commands — Git profiles
 
@@ -295,8 +295,14 @@ Change-feed topics: `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-pro
 
 **Persisted** domain events use the names of the L18 §2.6 catalogue (the single list of names and
 of what is stored, R44). Payload: `{ repoId, number?, branch?, headSha?, state?, draft?,
-reviewDecision?, worktreeId?, agentId?, createdByKoda }` plus the dedup key (`createdByKoda` from
-`koda_pulls` or a branch Koda created).
+reviewDecision?, worktreeId?, agentId?, createdByKoda, authorLogin? }` plus the dedup key
+(`createdByKoda` from `koda_pulls` or a branch Koda created; `authorLogin` = the forge login of the
+PR or issue author, on every `pr.*` and `issue.*` event). Per event, additionally:
+`pr.review_requested` carries `reviewer` (the requested login, or `team:<slug>` for a team);
+`pr.review_submitted` carries `reviewId` (the forge's review id) and the reviewer's `reviewer`;
+`pr.opened` and `pr.updated` carry `additions` and `deletions` (the PR's line counts from the forge,
+`null` when the forge does not report them). L17 uses these for task linking (L17 §5.5) and its
+dedup keys (L17 §4.1).
 
 | Event                            | Emitted when                                                                                         |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -991,18 +997,19 @@ Criteria not verifiable on Linux CI are marked so.
 30. Forge polling of a repo creates `sync_jobs` row `forge:<rep_id>`, which turns `failing` on a 5xx
     and `idle` after the next 200, with one `sync_job.changed` per transition. `linux-ci`
 31. A re-polled PR whose state did not change emits no second `pr.*` event; `createPull` writes a
-    `koda_pulls` row and its `pr.opened` carries `createdByKoda: true`. `linux-ci`
+    `koda_pulls` row and its `pr.opened` carries `createdByKoda: true`. With a fake forge, every
+    `pr.*` event carries `authorLogin`, `pr.review_requested` carries `reviewer`,
+    `pr.review_submitted` carries `reviewId`, and `pr.updated` after a push carries the new
+    `additions` and `deletions`. `linux-ci`
 32. Junction creation for `link` entries and ConPTY terminals work on Windows. `windows-ci` (not
     verifiable on Linux CI)
+33. `terminals.spawnForSignIn({ argv: ['codex', 'login'], env: { CODEX_HOME: d }, cwd })` with a
+    fake CLI runs it without a login shell, its environment has `CODEX_HOME = d` and none of the
+    Core's other variables beyond the L03 base, and the caller receives exit code 0. `linux-ci`
 
 ## 11. Open contract additions
 
 - L08 §5.12: the agent git tools validate refs and URLs with §5.1's rules (edge#12). Owner: L08.
-- L03 §5.5: add a "sign-in terminal" consumer row (base env + the runtime's given env, §3.2
-  `openSigninTerminal`). Owner: L03.
-- L17 §3 (and its §5 trigger table, §11): it consumes `pull.*`, `checks.failed`/`checks.passed`
-  and `issue.closed`/`issue.reopened`, which L18 §2.6 retires in favour of this module's `pr.*`,
-  `checks.completed` and `issue.updated` with `state`. Owner: L17.
 - L25: the `search` consumer reads repos and pull requests through `searchDoc` (§3.2). Owner: L25.
 - Coordinator (package.json): dependencies `octokit`, `@gitbeaker/rest`, `node-pty`,
   `@xterm/headless`, `@xterm/addon-serialize`, `@xterm/xterm`. Owner: coordinator.

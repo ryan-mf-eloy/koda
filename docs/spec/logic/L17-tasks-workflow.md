@@ -605,9 +605,6 @@ Domain change: `TaskDevelopment.run.state` gains `'stopped'`; `Task` gains optio
 
 ## 11. Open contract additions
 
-- L20 §3.6: the forge payload lacks fields §4.1 and §5.5 need: the PR author's forge login (§5.5
-  rule 3), `reviewer` on `pr.review_requested` and `reviewId` on `pr.review_submitted` (dedup keys
-  of §4.1), and `additions`, `deletions` on `pr.updated` (`TaskDevelopment`). Owner: L20.
 - `domain/work.ts` (coordinator, R18): `TaskDevelopment.run.state` adds `'stopped'`;
   `Task.repoId?`, `Task.version`, `Task.linkSuggestions?`; `TaskEvent.undoable?`,
   `TaskEvent.actor` adds `{ kind: 'system' }`; `Task.source` narrowed in the UI filter to
