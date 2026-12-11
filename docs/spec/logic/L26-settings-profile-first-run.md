@@ -437,7 +437,8 @@ The new path must be absolute, exist or be creatable, be writable, not be inside
 data dir, a system directory (`/`, `/System`, `C:\Windows`, …) or another agent's output folder.
 System directories are the filesystem root and, at or below them, `/System`, `/Library`,
 `/Applications`, `/usr`, `/bin`, `/sbin`, `/etc`, `/dev`, `/proc`, `/sys`, `/boot` (Windows:
-`C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`, `C:\ProgramData`); a refused path
+`Windows`, `Program Files`, `Program Files (x86)`, `ProgramData` under the root of any drive,
+since Windows need not live on `C:`). Comparisons fold case on Windows and macOS; a refused path
 is `settings.invalid_value` with `params.reason` (`not_absolute`, `root`, `system`, `data_dir`,
 `agent_folder`, `not_writable`: the path or its nearest existing parent is not a writable
 directory). The path, the data dir and agent folders are compared both as written and after
