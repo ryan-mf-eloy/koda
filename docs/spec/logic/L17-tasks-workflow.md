@@ -214,8 +214,8 @@ never leaves a wrong state after a restart) (L20). Change-feed topics: `tasks`, 
 `workflow`.
 
 **Port offered.** `SearchSource.document('task', id)` (L25 §2.1) returns the fields of the L25
-`task` row from this module's tables; `hidden` is true for a task in a closed state older than 90
-days only if L25 says so, otherwise false; `null` never occurs (no deletion, §5.9).
+`task` row (title; description and comments; key, labels, assignee name) from this module's tables,
+with `hidden = false`; it never returns `null` (no deletion, §5.9).
 
 ## 4. State machines
 
@@ -225,21 +225,21 @@ What fires each `WorkflowTrigger` in `work.ts`. Only runs linked to the task (`t
 branches or PRs linked to it (§5.5) count. Runs of agents that were only mentioned in a comment
 are not `task_runs` and fire nothing (§5.11).
 
-| Trigger             | Fired when                                                                 | Source event                | `dedup_key`                               |
-| ------------------- | -------------------------------------------------------------------------- | --------------------------- | ----------------------------------------- |
-| `agent-started`     | a linked run enters `running` for the first time                           | `run.started`               | `run:<runId>`                             |
-| `agent-question`    | a linked run enters `waiting_approval` or `waiting_input`                  | `run.waiting`               | `wait:<runId>:<waitSeq>`                  |
-| `agent-finished`    | a linked run ends `completed`                                              | `run.completed`             | `run:<runId>`                             |
-| `agent-failed`      | a linked run ends `failed` (not `cancelled`, not `interrupted`)            | `run.failed`                | `run:<runId>`                             |
-| `branch-created`    | a branch linked to the task is created (§5.5)                              | `git.branch_created` | `branch:<repoId>:<branch>`                |
-| `pr-draft`          | a linked PR is opened as draft                                             | `pr.opened` with `draft` | `pr:<repoId>#<n>:draft`                   |
-| `pr-opened`         | a linked PR is opened ready, or a draft is marked ready                    | `pr.opened` without `draft`, `pr.ready_for_review` | `pr:<repoId>#<n>:open`                    |
-| `review-requested`  | a reviewer is requested on a linked PR                                     | `pr.review_requested` | `pr:<repoId>#<n>:rr:<reviewer>:<headSha>` |
+| Trigger             | Fired when                                                                 | Source event                                           | `dedup_key`                               |
+| ------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------- |
+| `agent-started`     | a linked run enters `running` for the first time                           | `run.started`                                          | `run:<runId>`                             |
+| `agent-question`    | a linked run enters `waiting_approval` or `waiting_input`                  | `run.waiting`                                          | `wait:<runId>:<waitSeq>`                  |
+| `agent-finished`    | a linked run ends `completed`                                              | `run.completed`                                        | `run:<runId>`                             |
+| `agent-failed`      | a linked run ends `failed` (not `cancelled`, not `interrupted`)            | `run.failed`                                           | `run:<runId>`                             |
+| `branch-created`    | a branch linked to the task is created (§5.5)                              | `git.branch_created`                                   | `branch:<repoId>:<branch>`                |
+| `pr-draft`          | a linked PR is opened as draft                                             | `pr.opened` with `draft`                               | `pr:<repoId>#<n>:draft`                   |
+| `pr-opened`         | a linked PR is opened ready, or a draft is marked ready                    | `pr.opened` without `draft`, `pr.ready_for_review`     | `pr:<repoId>#<n>:open`                    |
+| `review-requested`  | a reviewer is requested on a linked PR                                     | `pr.review_requested`                                  | `pr:<repoId>#<n>:rr:<reviewer>:<headSha>` |
 | `changes-requested` | a review with state `changes_requested` is submitted                       | `pr.review_submitted` with `state = changes_requested` | `review:<repoId>:<reviewId>`              |
 | `pr-approved`       | the forge's review decision becomes approved                               | `pr.review_submitted` with `reviewDecision = approved` | `pr:<repoId>#<n>:approved:<headSha>`      |
-| `checks-failed`     | the combined checks of the PR head turn `failing`                          | `checks.completed` with `state = failing` | `pr:<repoId>#<n>:checks:<headSha>`        |
-| `pr-merged`         | the linked PR is merged                                                    | `pr.merged` | `pr:<repoId>#<n>:merged`                  |
-| `pr-closed`         | the linked PR is closed without merge and no other linked PR is still open | `pr.closed` | `pr:<repoId>#<n>:closed`                  |
+| `checks-failed`     | the combined checks of the PR head turn `failing`                          | `checks.completed` with `state = failing`              | `pr:<repoId>#<n>:checks:<headSha>`        |
+| `pr-merged`         | the linked PR is merged                                                    | `pr.merged`                                            | `pr:<repoId>#<n>:merged`                  |
+| `pr-closed`         | the linked PR is closed without merge and no other linked PR is still open | `pr.closed`                                            | `pr:<repoId>#<n>:closed`                  |
 
 The key is built from the event payload, not from `events.seq`, so a forge event that L20 re-polls
 and emits again with a new `seq` maps to the same key and is ignored.
@@ -451,12 +451,12 @@ inaccessible id renders the block's unavailable state.
 A **provenance write** is the creation of a task, or a write to its title, description or assignee.
 Each one sets the `origin_*` columns from its principal:
 
-| Writer                                                    | `origin_source`               | `origin_tainted`        | `origin_mode_cap`          | `chain_depth`                 |
-| --------------------------------------------------------- | ----------------------------- | ----------------------- | -------------------------- | ----------------------------- |
-| user (`local-desktop`, `device:*`)                        | unchanged (`owner` on create) | unchanged (0 on create) | unchanged (null on create) | unchanged (0 on create)       |
-| agent run R (`task_create`, `task_update`)                | `agent`                       | R's taint               | R's effective mode         | depth(R) + 1                  |
-| lead routing run assigning the task it routes             | unchanged                     | unchanged               | unchanged                  | unchanged                     |
-| `system` import (`tasks.importIssue`, `work.importIssue`) | `agent`                       | 1                       | null                       | 0                             |
+| Writer                                                    | `origin_source`               | `origin_tainted`        | `origin_mode_cap`          | `chain_depth`           |
+| --------------------------------------------------------- | ----------------------------- | ----------------------- | -------------------------- | ----------------------- |
+| user (`local-desktop`, `device:*`)                        | unchanged (`owner` on create) | unchanged (0 on create) | unchanged (null on create) | unchanged (0 on create) |
+| agent run R (`task_create`, `task_update`)                | `agent`                       | R's taint               | R's effective mode         | depth(R) + 1            |
+| lead routing run assigning the task it routes             | unchanged                     | unchanged               | unchanged                  | unchanged               |
+| `system` import (`tasks.importIssue`, `work.importIssue`) | `agent`                       | 1                       | null                       | 0                       |
 
 depth(R) is the `chain_depth` of the task linked to R's root run (L19 `root_run_id`), else 0. A user
 edit never clears agent provenance: text an agent wrote may still be in the description.
@@ -605,21 +605,9 @@ Domain change: `TaskDevelopment.run.state` gains `'stopped'`; `Task` gains optio
 
 ## 11. Open contract additions
 
-- L06: domain event `run.resumed` (`{ runId, wait, waitSeq }`) and `waitSeq` on `run.waiting`
-  (L18 §2.6).
-- L08 §5.10: `task_create` drops `parent_task_id` (tasks have checklist subtasks, no hierarchy);
-  `task_update` gains `waiting_reason`; both point to this §3.4 for effect and limits.
-- L09 §5.6 / §5.12: the per-root-run cap on started tasks (value and refusal code), counted by
-  `tasks.origin_root_run_id`; a user-started run of an agent-provenance task (`instruction_source =
-agent`) is accepted by an `only-me` agent, the user's Start being the consent, with taint and
-  mode cap inherited (§5.13).
-- L20: event payloads needed by §4.1 and §5.5: `pull.*` carry `number`, `headSha`, the PR author's
-  forge login and whether the head branch came from a Koda worktree; `pull.review_requested`
-  carries the reviewer, `pull.changes_requested` the review id; new events `pull.updated` (title,
-  head SHA, additions, deletions), `checks.updated` (combined state per head SHA, including
-  `running`), `issue.updated`, `issue.closed`, `issue.reopened`; `worktrees.task_id`; a
-  `createBranch` port without checkout; `code.assignIssue` calls `work.importIssue` (§3.2).
-- L16: query of the connected forge accounts' logins per forge host, for §5.5 rule 3.
+- L20 §3.6: the forge payload lacks fields §4.1 and §5.5 need: the PR author's forge login (§5.5
+  rule 3), `reviewer` on `pr.review_requested` and `reviewId` on `pr.review_submitted` (dedup keys
+  of §4.1), and `additions`, `deletions` on `pr.updated` (`TaskDevelopment`). Owner: L20.
 - `domain/work.ts` (coordinator, R18): `TaskDevelopment.run.state` adds `'stopped'`;
   `Task.repoId?`, `Task.version`, `Task.linkSuggestions?`; `TaskEvent.undoable?`,
   `TaskEvent.actor` adds `{ kind: 'system' }`; `Task.source` narrowed in the UI filter to

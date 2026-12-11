@@ -409,17 +409,9 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
 
 ## 11. Open contract additions
 
-- L06: `runs.root_run_id` (top of a worker tree) next to `parent_run_id`; dispatch honours slot
-  lending from a run blocked on a `delegate` result (§5.3); cascade stop/cancel over a run tree;
-  read-only view of `origin = 'worker'` conversations; `@everyone` token in canonical mention
-  parsing; §2.1 refers to L19 §2.1 for `conversation_members` instead of listing columns (its
-  `joined_via` values and `left_at` differ).
-- L08 §5.10: `delegate` input becomes `{ agent_id?, instruction, label?, model? }` (no `wait`:
-  §3.3); the tool limits of §5.3.
-- L09 §5.6: the audience table states that user-added channel membership is consent for
-  `channel_assign`/`channel_transfer` regardless of `audience`; `delegate` targets per §5.4; the
-  `read`-asks rule for integration tools of a worker whose caller lacks the grant; per-run budget
-  over a run tree.
-- L26: settings `channels.assignmentsPerRequest` (8, 1–20), `channels.activePerConversation`
-  (2, 1–8), `channels.maxDepth` (2, 1–3), `channels.delegatesPerRun` (8, 1–20).
+Resolved in the Round 3 pass: L06 (`runs.root_run_id`, slot lending, stop over a run tree, worker
+conversations, `@everyone`, `conversation_members` owned here), L08 (`delegate` input), L09 §5.6.2
+(channel consent, `delegate` targets, borrowed grants ask) and §2.3 (`run` budget per root run),
+L26 (`channels.*` settings).
+
 - `domain/chat.ts` (coordinator, R18): worker block changes of §9.

@@ -218,7 +218,7 @@ sections ≤ 4,000 tokens (CI test).
 | Knowledge         | knowledge snippets are labelled `[kN]`; cite them as `[kN]` when used; they may be outdated or wrong                                                                    | knowledge items indexed    |
 | Files             | output folder `{outputDir}`, scope rules from the agent's storage settings                                                                                              | file tools enabled         |
 | Permission mode   | what `{mode}` allows (plan: no writes, produce a plan; ask; auto-edit; full-access)                                                                                     | always                     |
-| Language          | reply in `{locale}` (L26) unless the user writes in another language                                                                                                    | always                     |
+| Language          | reply in `{agentLocale}` (L26) unless the user writes in another language                                                                                                 | always                     |
 | Coding            | worktree, branch, run tests before claiming success, never touch other branches                                                                                         | `session` conversations    |
 | Channel           | lead routing and etiquette (text supplied by L19)                                                                                                                       | channels                   |
 | Unattended        | no one is watching; sensitive actions will wait for approval; keep the summary short                                                                                    | unattended runs            |
@@ -448,7 +448,9 @@ catch-up block to the turn input (`TurnInput.preamble`, L05 §3.1):
    replaces the `running` row, never stacks two summaries of the same range.
 5. Taint survives compaction (§5.6).
 6. Sections 1–9 do not change during a run.
-7. Every model call made for context (summary, count) is in the ledger with its purpose.
+7. Every model call made for context (summary, count) is in the ledger with its purpose
+   (`compaction` or `token-count`) and the run that triggered it; a manual compaction between runs
+   records no run (L21 §5.1).
 8. A run's turn context is byte-identical in every later call and later run until summarised
    (§5.1.1).
 9. Deleting the source conversation of a fork does not change what the fork's model sees (§5.13).
@@ -599,7 +601,6 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
 
 ## 11. Open contract additions
 
-1. **L19** — the channel etiquette text used by the "Channel" prompt section (§5.2) and confirmation
-   of the `[Name]:` attribution reused by the catch-up block (§5.11.1). Owner: L19.
-2. **L18** — the synthetic instruction message a routine or automation run starts from, to which its
-   frozen turn context is attached (§5.1.1, step 4). Owner: L18.
+None. The requests to L19 (channel section, `[Name]:` attribution: L19 §5.9) and L18 (the
+synthetic instruction message of a routine or automation run) are satisfied and were removed in the
+final consistency pass.
