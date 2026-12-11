@@ -1,0 +1,96 @@
+import { Buffer } from 'node:buffer';
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../kernel/clock';
+import { createLogger, memorySink } from '../kernel/logger';
+import { AhoCorasick, selectNonOverlapping } from './aho-corasick';
+import { redactingLogger } from './redacting-logger';
+import { createRedactor } from './redactor';
+
+const KEY = 'my-very-secret-value-123';
+
+describe('Aho-Corasick', () => {
+  it('finds every occurrence and keeps the leftmost-longest non-overlapping ones', () => {
+    const ac = new AhoCorasick(['abc', 'abcdef', 'cde', 'xyz']);
+    const all = ac.findAll('zzabcdefzzxyzabc');
+    const kept = selectNonOverlapping(all).map((m) => [m.start, m.end]);
+    expect(kept).toEqual([
+      [2, 8],
+      [10, 13],
+      [13, 16],
+    ]);
+  });
+});
+
+describe('redactor (L03 §5.6)', () => {
+  it('replaces a known value and its base64 and URL-encoded forms by [secret:<label>]', () => {
+    const r = createRedactor();
+    r.addSecret('sec_1', 'OpenAI', 'api-key', KEY);
+    const b64 = Buffer.from(KEY).toString('base64').replace(/=+$/, '');
+    const text = `a ${KEY} b ${b64} c ${encodeURIComponent('pa ss/word+long!')}`;
+    r.addSecret('sec_2', 'Site', 'password', 'pa ss/word+long!');
+    const out = r.redact(text);
+    expect(out.text).toBe('a [secret:OpenAI] b [secret:OpenAI] c [secret:Site]');
+    expect(out.hits).toBe(3);
+    r.removeSecret('sec_1');
+    expect(r.redact(KEY).text).toBe(KEY);
+  });
+
+  it('does not prime values shorter than 8 characters, and masks token patterns of unknown values', () => {
+    const r = createRedactor();
+    r.addSecret('sec_1', 'Short', 'password', 'abc1234');
+    expect(r.redact('abc1234').text).toBe('abc1234');
+    const out = r.redact('token ghp_abcdefghijklmnopqrstuvwxyz0123456789 end');
+    expect(out.text).not.toContain('ghp_abcdefghij');
+    expect(out.text).toContain('[redacted:');
+  });
+
+  it('L03 AC 54: a login password is replaced; its user name and its JSON text are not primed', () => {
+    const r = createRedactor();
+    const login = JSON.stringify({ username: 'ada.lovelace', password: 'hunter2-is-too-short-no' });
+    r.addSecret('sec_l', 'Bank', 'login', login);
+    const out = r.redact(`user ada.lovelace logged in with hunter2-is-too-short-no`);
+    expect(out.text).toBe('user ada.lovelace logged in with [secret:Bank]');
+    expect(r.containsSecret('ada.lovelace')).toBe(false);
+    expect(r.maxSecretLength()).toBeLessThan(login.length);
+  });
+
+  it('L03 AC 54: a value split across two stream chunks shows [secret:<label>] in the output', () => {
+    const r = createRedactor();
+    r.addSecret('sec_1', 'Deploy key', 'env', KEY);
+    const s = r.stream('job_1');
+    const half = Math.floor(KEY.length / 2);
+    const out =
+      s.push(`${'x'.repeat(400)} prefix ${KEY.slice(0, half)}`) +
+      s.push(`${KEY.slice(half)} suffix ${'y'.repeat(300)}`) +
+      s.end();
+    expect(out).toContain('[secret:Deploy key]');
+    expect(out).not.toContain(KEY);
+    expect(out).toBe(`${'x'.repeat(400)} prefix [secret:Deploy key] suffix ${'y'.repeat(300)}`);
+  });
+
+  it('primes scope values (a child process) until released', () => {
+    const r = createRedactor();
+    r.prime('child:1', ['proxy-password-123'], 'proxy');
+    expect(r.redact('proxy-password-123').text).toBe('[secret:proxy]');
+    r.release('child:1');
+    expect(r.redact('proxy-password-123').text).toBe('proxy-password-123');
+  });
+
+  it('redacts nested values and Error messages (redactValue)', () => {
+    const r = createRedactor();
+    r.addSecret('sec_1', 'K', 'api-key', KEY);
+    const out = r.redactValue({ a: [KEY], b: { c: `x${KEY}` }, e: new Error(`bad ${KEY}`) });
+    expect(JSON.stringify(out)).not.toContain(KEY);
+  });
+
+  it('the redacting logger masks message, fields, errors and child bindings', () => {
+    const r = createRedactor();
+    r.addSecret('sec_1', 'K', 'api-key', KEY);
+    const sink = memorySink();
+    const inner = createLogger({ clock: new FakeClock(), sinks: [sink], level: 'debug' });
+    const logger = redactingLogger(inner, r).child({ value: KEY });
+    logger.error(`failed with ${KEY}`, { error: new Error(KEY), nested: { v: KEY } });
+    expect(JSON.stringify(sink.records)).not.toContain(KEY);
+    expect(JSON.stringify(sink.records)).toContain('[secret:K]');
+  });
+});

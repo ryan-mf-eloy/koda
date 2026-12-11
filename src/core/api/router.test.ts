@@ -75,6 +75,8 @@ describe('system procedures', () => {
       'storage.stats',
       'storage.wipe',
       'jobs.watch',
+      'vault.status',
+      'secrets.list',
     ]) {
       expect(hello.capabilities).toContain(`${path}@0.2`);
     }

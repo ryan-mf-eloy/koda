@@ -1,0 +1,177 @@
+import { randomBytes } from 'node:crypto';
+import type { ExternalUrlSource } from '@koda/contracts/security/external-url';
+import type { ChangeFeed, Db, EventStore, KernelMeta } from '../db';
+import type { CancelTimer, Clock, IdGenerator, Logger } from '../kernel';
+import { createSecretsApi } from './api';
+import { createAuditLog } from './audit-log';
+import { buildChildEnv, type ChildEnvOptions } from './child-env';
+import { DEFAULT_SCRYPT_COST, type RandomBytes, type ScryptCost } from './crypto';
+import { createEmitter, distinctEntries, ownerTopic } from './emit';
+import { createExternalOpener } from './external-url';
+import { createFolderTrust } from './folder-trust';
+import { createPathGrants } from './path-grants';
+import type {
+  AuditLog,
+  FolderTrust,
+  PathGrants,
+  SecretRedactor,
+  SecretStore,
+  SecretsApi,
+  SecretsHostBridge,
+  VaultKeyWrapper,
+} from './ports';
+import { createRedactor } from './redactor';
+import { createSecretCipher } from './secret-cipher';
+import { createSecretReveal } from './secret-reveal';
+import type { SecretRow } from './secret-rows';
+import { createSecretStore } from './secret-store';
+import { createSecureForms } from './secure-forms';
+import { createVault, type Vault } from './vault';
+
+export interface SecretsDeps {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  meta: KernelMeta;
+  clock: Clock;
+  ids: IdGenerator;
+  logger: Logger;
+  /** Main (`os.confirm`, clipboard, `os.openExternal`); headless: fails `core.no_host`. */
+  bridge: SecretsHostBridge;
+  /** `safeStorage` (desktop) or a test wrapper; absent on a headless Core. */
+  keyWrapper: VaultKeyWrapper | undefined;
+  dataDir: string;
+  homeDir(): Promise<string>;
+  platform: string;
+  /** Shared with the logger hook when it was created first (compose). */
+  redactor?: SecretRedactor;
+  random?: RandomBytes;
+  /** Tests lower the cost; production uses N = 2^17 (L03 §5.1). */
+  scryptCost?: ScryptCost;
+}
+
+export interface Secrets {
+  api: SecretsApi;
+  vault: Vault;
+  store: SecretStore;
+  redactor: SecretRedactor;
+  folders: FolderTrust;
+  paths: PathGrants;
+  audit: AuditLog;
+  openExternal(url: string, source: ExternalUrlSource): Promise<void>;
+  childEnv(options: Omit<ChildEnvOptions, 'redactor'>): Record<string, string>;
+  close(): void;
+}
+
+/** Secrets primed at unlock, most recently used first (L03 §5.6). */
+export const PRIME_AT_UNLOCK = 5_000;
+const SWEEP_INTERVAL_MS = 60_000;
+
+/** Builds `core/secrets` (L03 M1). The vault's boot step starts at once and never blocks. */
+export function createSecrets(deps: SecretsDeps): Secrets {
+  const random = deps.random ?? randomBytes;
+  const redactor = deps.redactor ?? createRedactor();
+  const emit = createEmitter({ events: deps.events, redactor });
+  const confirm = async (titleKey: string, detailKey: string, params?: Record<string, string>) => {
+    const answer = await deps.bridge.call('os.confirm', {
+      titleKey,
+      detailKey,
+      ...(params ? { params } : {}),
+    });
+    return answer.confirmed;
+  };
+  const { db, feed, clock, ids, logger } = deps;
+  const vault = createVault({
+    db,
+    meta: deps.meta,
+    feed,
+    clock,
+    ids,
+    logger,
+    emit,
+    random,
+    keyWrapper: deps.keyWrapper,
+    confirm: (titleKey, detailKey) => confirm(titleKey, detailKey),
+    scryptCost: deps.scryptCost ?? DEFAULT_SCRYPT_COST,
+  });
+  const cipher = createSecretCipher({ db, feed, clock, emit, vault, random });
+  const storeDeps = { db, feed, clock, ids, emit, vault, cipher, redactor };
+  const store = createSecretStore(storeDeps);
+  const forms = createSecureForms(storeDeps);
+  const reveal = createSecretReveal({
+    db,
+    feed,
+    clock,
+    emit,
+    vault,
+    cipher,
+    store,
+    bridge: deps.bridge,
+    confirm,
+  });
+  const folders = createFolderTrust({
+    db,
+    feed,
+    clock,
+    emit,
+    vault,
+    platform: deps.platform,
+    dataDirs: [deps.dataDir],
+    homeDir: deps.homeDir,
+  });
+  const audit = createAuditLog({ db, logger });
+
+  // At unlock: prime the redactor (§5.6) and tell owner screens their secrets are usable (§3).
+  vault.onUnlocked(() => {
+    const rows = db.conn
+      .prepare(
+        `select * from secrets where status = 'ok'
+          order by coalesce(last_used_at, updated_at) desc limit ?`,
+      )
+      .all(PRIME_AT_UNLOCK) as SecretRow[];
+    for (const row of rows) {
+      try {
+        redactor.addSecret(row.id, row.label, row.kind, cipher.read(row));
+      } catch {
+        // `cipher.read` has marked the row `unreadable`; nothing to prime.
+      }
+    }
+    const owners = distinctEntries(rows.map((r) => ownerTopic(r.owner_kind, r.owner_id)));
+    if (owners.length > 0) db.write((tx) => feed.append(tx, owners));
+  });
+
+  let cancelSweep: CancelTimer | undefined;
+  const sweep = () => {
+    try {
+      forms.sweep();
+    } catch (error) {
+      logger.error('secure form sweep failed', { error });
+    }
+    cancelSweep = clock.setTimer(SWEEP_INTERVAL_MS, sweep);
+  };
+  cancelSweep = clock.setTimer(SWEEP_INTERVAL_MS, sweep);
+
+  const storePort: SecretStore = {
+    resolve: store.resolve,
+    resolveForSpawn: store.resolveForSpawn,
+    deleteOwned: store.deleteOwned,
+    claimForm: forms.claim,
+    peekForm: forms.peek,
+  };
+
+  return {
+    api: createSecretsApi({ vault, store, reveal, forms, folders, audit, feed }),
+    vault,
+    store: storePort,
+    redactor,
+    folders: folders.port,
+    paths: createPathGrants({ clock, random }),
+    audit,
+    openExternal: createExternalOpener(deps.bridge),
+    childEnv: (options) => buildChildEnv({ ...options, redactor }),
+    close() {
+      cancelSweep?.();
+      vault.close();
+    },
+  };
+}

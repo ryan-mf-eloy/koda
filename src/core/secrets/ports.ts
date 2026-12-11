@@ -1,0 +1,196 @@
+import type {
+  AuditRow,
+  SecretKind,
+  SecretOwnerKind,
+  SecretRef,
+  TrustedFolder,
+  VaultState,
+  VaultStatus,
+} from '@koda/contracts/entities/vault';
+import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
+import type { Principal } from '@koda/contracts/principal';
+import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
+import type { WriteTx } from '../db';
+
+/**
+ * Ports of `core/secrets` (L03 §3.1). The module needs the HostBridge (main's `safeStorage`,
+ * `os.confirm`, the clipboard, `os.openExternal`) and a key wrapper; it offers the vault, the
+ * secret store, the Secure Form, the redactor, folder trust, path grants, the audit list and the
+ * child-environment builder. Nothing here ever returns a secret value except `SecretStore.resolve`
+ * (in-Core use) and the `secrets.reveal` path.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// Needed
+
+/** The Core → main calls this module makes (L01 §3.6). Structurally the API's `HostBridge`. */
+export interface SecretsHostBridge {
+  call<M extends CoreToMainMethod>(method: M, params: BridgeParams<M>): Promise<BridgeResult<M>>;
+}
+
+/** Wraps the data key with the OS secret store (L03 §5.1). Structurally the API's `KeyWrapper`. */
+export interface VaultKeyWrapper {
+  backend(): Promise<{ backend: string; asyncAvailable: boolean }>;
+  wrap(key: string): Promise<string>;
+  /** Fails `vault.unreadable` when `wrapped` was not made by this wrapper. */
+  unwrap(wrapped: string): Promise<string>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Offered: the RPC facade (one member per procedure of `vaultContract`)
+
+type In<N extends keyof KodaInputs, P extends keyof KodaInputs[N]> = KodaInputs[N][P];
+type Out<N extends keyof KodaOutputs, P extends keyof KodaOutputs[N]> = KodaOutputs[N][P];
+
+/** What `core/api/routes/secrets.ts` calls. Every member awaits the vault's boot step first. */
+export interface SecretsApi {
+  vaultStatus(): Promise<Out<'vault', 'status'>>;
+  vaultSetup(input: In<'vault', 'setup'>, p: Principal): Promise<Out<'vault', 'setup'>>;
+  vaultUnlock(input: In<'vault', 'unlock'>, p: Principal): Promise<Out<'vault', 'unlock'>>;
+  vaultSetRecoveryPassphrase(
+    input: In<'vault', 'setRecoveryPassphrase'>,
+    p: Principal,
+  ): Promise<Out<'vault', 'setRecoveryPassphrase'>>;
+  vaultRekey(input: In<'vault', 'rekey'>, p: Principal): Promise<Out<'vault', 'rekey'>>;
+  vaultReset(input: In<'vault', 'reset'>, p: Principal): Promise<Out<'vault', 'reset'>>;
+  listSecrets(input: In<'secrets', 'list'>): Promise<Out<'secrets', 'list'>>;
+  setSecret(input: In<'secrets', 'set'>, p: Principal): Promise<Out<'secrets', 'set'>>;
+  deleteSecret(input: In<'secrets', 'delete'>, p: Principal): Promise<Out<'secrets', 'delete'>>;
+  revealSecret(input: In<'secrets', 'reveal'>, p: Principal): Promise<Out<'secrets', 'reveal'>>;
+  copySecret(input: In<'secrets', 'copy'>, p: Principal): Promise<Out<'secrets', 'copy'>>;
+  createForm(
+    input: In<'secrets', 'createForm'>,
+    p: Principal,
+  ): Promise<Out<'secrets', 'createForm'>>;
+  submitForm(
+    input: In<'secrets', 'submitRequested'>,
+    p: Principal,
+  ): Promise<Out<'secrets', 'submitRequested'>>;
+  cancelForm(
+    input: In<'secrets', 'cancelRequested'>,
+    p: Principal,
+  ): Promise<Out<'secrets', 'cancelRequested'>>;
+  trustFolder(input: In<'folders', 'trust'>, p: Principal): Promise<Out<'folders', 'trust'>>;
+  untrustFolder(input: In<'folders', 'untrust'>, p: Principal): Promise<Out<'folders', 'untrust'>>;
+  listFolders(): Promise<Out<'folders', 'list'>>;
+  listAudit(input: In<'audit', 'list'>): Promise<Out<'audit', 'list'>>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Offered: internal ports (L03 §3.1)
+
+/** The vault state as other modules see it (L03 §4.1). */
+export interface VaultInfo {
+  /** Resolves once the boot step (unwrap or first-key creation) has run. */
+  ready(): Promise<void>;
+  state(): VaultState;
+  status(): Promise<VaultStatus>;
+  /** Runs `fn` after every transition to `unlocked`. Returns an unsubscribe function. */
+  onUnlocked(fn: () => void): () => void;
+  /** §5.14 write protocol: M3. Declared now; throws `core.internal`. */
+  prepareCovered(changes: readonly CoveredChange[]): Promise<never>;
+  /** §5.14: M3. Declared now; throws `core.internal`. */
+  rowMac(table: string, key: string, canonical: Buffer, tx: WriteTx, ticket: unknown): never;
+  /** §5.14: M3. Declared now; throws `core.internal`. */
+  verifyRowMac(table: string, key: string, canonical: Buffer, mac: string): never;
+}
+
+export interface CoveredChange {
+  table: string;
+  key: string;
+  op: 'insert' | 'update' | 'delete';
+  values?: Record<string, unknown>;
+}
+
+export interface ResolveOptions {
+  agentId?: string;
+  /** The origin the value is about to be sent to (`https://api.example.com`). */
+  targetOrigin?: string;
+}
+
+/** Secret use by other modules (L03 §3.1). Values are decrypted at the point of use only. */
+export interface SecretStore {
+  /** Decrypts `ref` for use now; enforces the §5.4 binding; primes the redactor with the value. */
+  resolve(ref: SecretRef, options?: ResolveOptions): string;
+  /** As `resolve`, keyed by env name; the values are also primed into the child's scope. */
+  resolveForSpawn(
+    refs: Record<string, SecretRef>,
+    options: { childId: string },
+  ): Record<string, string>;
+  /** Deletes every secret of an owner in the owner's transaction (L03 §5.3). Returns the count. */
+  deleteOwned(
+    tx: WriteTx,
+    ownerKind: SecretOwnerKind,
+    ownerId: string,
+    principal: Principal,
+  ): number;
+  /** Binds the refs of a submitted `ui` form to their owner (L03 §5.4). */
+  claimForm(
+    tx: WriteTx,
+    formId: string,
+    owner: { ownerKind: SecretOwnerKind; ownerId: string },
+  ): Record<string, SecretRef>;
+  /** The refs of a submitted `ui` form, without claiming them (provider key test). */
+  peekForm(formId: string): Record<string, SecretRef>;
+}
+
+export interface RedactResult {
+  text: string;
+  /** Number of replacements made. */
+  hits: number;
+}
+
+export interface RedactorStream {
+  /** Redacted text that is safe to emit now; the tail may be held back until the next chunk. */
+  push(chunk: string): string;
+  /** Flushes and redacts what was held back. */
+  end(): string;
+}
+
+/** L03 §5.6: exact values (layer 1) and known token patterns (layer 2). */
+export interface SecretRedactor {
+  redact(text: string): RedactResult;
+  /** Deep copy of a JSON-like value with every string redacted (log fields, event payloads). */
+  redactValue<T>(value: T): T;
+  stream(scopeId: string): RedactorStream;
+  containsSecret(text: string): boolean;
+  /** Adds exact values for one scope (a child process, a browser page). */
+  prime(scopeId: string, values: readonly string[], label?: string): void;
+  release(scopeId: string): void;
+  /** Adds or replaces the values of one vault secret (`login`: password and TOTP seed only). */
+  addSecret(secretId: string, label: string, kind: SecretKind, value: string): void;
+  removeSecret(secretId: string): void;
+  /** Longest exact value held (the stream hold-back is this minus one). */
+  maxSecretLength(): number;
+}
+
+/** L03 §5.13, consumed by L10 (agent dirs), L20 (projects) and sessions. */
+export interface FolderTrust {
+  isTrusted(path: string): boolean;
+  list(): TrustedFolder[];
+}
+
+export interface PathGrantTarget {
+  /** Realpath of the picked or dropped file or directory. */
+  path: string;
+  kind: 'file' | 'directory';
+}
+
+/** L03 §5.8 path grants: 128-bit tokens, bound to the client, single use, valid 10 min. */
+export interface PathGrants {
+  grant(targets: readonly PathGrantTarget[], clientId: string): string[];
+  /** Consumes the token; fails `path.grant_invalid`. */
+  redeem(token: string, clientId: string): PathGrantTarget;
+}
+
+/** L03 §5.12 audit trail, newest first. */
+export interface AuditLog {
+  list(input: {
+    cursor?: string | undefined;
+    from?: string | undefined;
+    to?: string | undefined;
+  }): {
+    items: AuditRow[];
+    nextCursor: string | null;
+  };
+}
