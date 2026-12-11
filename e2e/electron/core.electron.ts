@@ -1,13 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  _electron as electron,
-  expect,
-  test,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { launch, mainWindow, supervisor as supervisorOf, type SupervisorView } from './launch';
 
 /**
  * M0 walking skeleton, end to end: the app boots, the renderer gets a port to the Core and shows
@@ -18,19 +13,7 @@ let app: ElectronApplication;
 let page: Page;
 let dataDir: string;
 
-interface SupervisorView {
-  pid: number | undefined;
-  coreEpoch: number;
-  state: string;
-}
-
-async function supervisor(): Promise<SupervisorView> {
-  return app.evaluate(() => {
-    const s = (globalThis as { kodaSupervisor?: SupervisorView }).kodaSupervisor;
-    if (!s) throw new Error('supervisor not exposed');
-    return { pid: s.pid, coreEpoch: s.coreEpoch, state: s.state };
-  });
-}
+const supervisor = (): Promise<SupervisorView> => supervisorOf(app);
 
 /** Mounts Settings → About afresh, so it makes a new `system.info` call. */
 async function openAbout(): Promise<void> {
@@ -45,16 +28,9 @@ async function openAbout(): Promise<void> {
 
 test.beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-'));
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== 'NODE_OPTIONS') env[key] = value;
-  }
-  env['KODA_DATA_DIR'] = dataDir;
-  app = await electron.launch({
-    args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '.'],
-    env,
-  });
-  page = await app.firstWindow();
+  app = await launch(dataDir);
+  // The renderer's window, once it has navigated (not merely the first window to open).
+  page = await mainWindow(app);
 });
 
 test.afterAll(async () => {

@@ -115,6 +115,14 @@ export class CoreSupervisor {
     });
   }
 
+  /**
+   * A window-type client port for main's own test harness (`test-rpc.ts`, test builds only); a
+   * fixed negative id never matches a `WebContents`.
+   */
+  requestHarnessPort(deliver: (port: MessagePortMain) => void): void {
+    this.machine.requestPort({ id: -1, isGone: () => false, deliver: (port) => deliver(port) });
+  }
+
   /** Asks the Core to drain and exit; kills it after the deadline. Never restarts afterwards. */
   stop(reason: 'quit' | 'update' | 'restart' | 'os-shutdown' = 'quit', deadlineMs = 15_000) {
     return this.machine.stop(reason, deadlineMs);

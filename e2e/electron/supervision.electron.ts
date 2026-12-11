@@ -2,38 +2,13 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { launch, supervisor } from './launch';
 
 /**
  * L01 §4.1 and §5.5 against the real app: five Core crashes within 120 s restart it in safe mode,
  * and quitting drains the Core so the data dir records a clean shutdown and the lock is released.
  */
-interface SupervisorView {
-  pid: number | undefined;
-  coreEpoch: number;
-  state: string;
-}
-
-function launch(dataDir: string): Promise<ElectronApplication> {
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== 'NODE_OPTIONS') env[key] = value;
-  }
-  env['KODA_DATA_DIR'] = dataDir;
-  return electron.launch({
-    args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '.'],
-    env,
-  });
-}
-
-function supervisor(app: ElectronApplication): Promise<SupervisorView> {
-  return app.evaluate(() => {
-    const s = (globalThis as { kodaSupervisor?: SupervisorView }).kodaSupervisor;
-    if (!s) throw new Error('supervisor not exposed');
-    return { pid: s.pid, coreEpoch: s.coreEpoch, state: s.state };
-  });
-}
-
 function lastShutdown(dataDir: string): string | undefined {
   const db = new Database(join(dataDir, 'koda.db'), { readonly: true });
   try {

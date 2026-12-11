@@ -9,6 +9,7 @@ import { applyDevCsp, registerAppScheme, serveRenderer } from './protocol';
 import { decideQuit, holdOsShutdown, type QuitTrigger } from './quit-gate';
 import { claimSingleInstance } from './single-instance';
 import { mainStrings, type MainStrings } from './strings';
+import { exposeTestRpc } from './test-rpc';
 import { createMainWindow } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -130,4 +131,5 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
 
   // Exposed for the Electron smoke test (`electronApp.evaluate`), never to the renderer.
   (globalThis as { kodaSupervisor?: CoreSupervisor }).kodaSupervisor = supervisor;
+  exposeTestRpc((deliver) => supervisor.requestHarnessPort(deliver));
 }
