@@ -16,7 +16,8 @@ import type { KnownSchemas } from './schema-hash';
 import { schemaHashOf } from './schema-hash';
 import { openZipEntry, readZipDirectory, type ZipEntry } from './zip-read';
 
-const MANIFEST_MAX_BYTES = 256 * 1024 * 1024;
+/** A manifest of 65 535 entries is about 13 MiB of JSON (review M1 #5). */
+const MANIFEST_MAX_BYTES = 16 * 1024 * 1024;
 
 /** An archive that passed every §5.10 check, staged under `tmp/` for the import job. */
 export interface InspectedArchive {
@@ -69,9 +70,24 @@ async function readManifest(
   entries: readonly ZipEntry[],
 ): Promise<ArchiveManifest> {
   const entry = entries.find((e) => e.name === 'manifest.json');
-  if (!entry || entry.size > MANIFEST_MAX_BYTES) throw invalid(['manifest_missing']);
+  if (!entry) throw invalid(['manifest_missing']);
+  if (entry.size > MANIFEST_MAX_BYTES) throw invalid(['manifest_size']);
+  // Counted as read: the declared size bounds what is held in memory, whatever inflates.
   const chunks: Buffer[] = [];
-  for await (const chunk of openZipEntry(zipPath, entry)) chunks.push(chunk as Buffer);
+  let bytes = 0;
+  try {
+    for await (const chunk of openZipEntry(zipPath, entry)) {
+      bytes += (chunk as Buffer).byteLength;
+      if (bytes > entry.size) break;
+      chunks.push(chunk as Buffer);
+    }
+  } catch (error) {
+    // The entry stream itself stops past the declared size (`zip-read.ts`).
+    const over =
+      error instanceof KodaError && error.messageRef.params?.['problem'] === 'size_mismatch';
+    throw invalid([over ? 'manifest_size' : 'manifest_invalid']);
+  }
+  if (bytes > entry.size) throw invalid(['manifest_size']);
   try {
     const parsed = ArchiveManifestSchema.safeParse(
       JSON.parse(Buffer.concat(chunks).toString('utf8')),

@@ -833,7 +833,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   codec of its own: the writer stores entries uncompressed (data descriptors, UTF-8 names, Unix
   modes; no ZIP64, so an archive over 4 GiB or 65 535 entries fails `export.invalid_archive`), the
   reader walks the central directory and accepts stored and deflated entries. All §5.10 checks
-  apply unchanged.
+  apply unchanged. What an archive declares never bounds what is read: a central directory over
+  64 MiB is refused before it is read, every entry stream fails `export.invalid_archive` once more
+  bytes come out than the entry declares, and `manifest.json` (≤ 16 MiB declared) is held in
+  memory only up to its declared size (problem `manifest_size`). With no ZIP64, the 1 000 000
+  entry limit below is 65 534 in M1.
 - The exported database is built in `tmp/` in three steps (core#36): `VACUUM INTO` a copy; open the
   copy with `PRAGMA secure_delete=ON` and empty these tables: `secrets`, `vault_keys`,
   `idempotency_keys`, `change_feed`, `processes`, `remote_devices`, `remote_pairings`,
