@@ -204,7 +204,9 @@ deterministic. A **fake computer-use model** variant emits `computer` actions wi
   `onboarding.createTeam` for the three preselected starters (L10 §5.10) under one fixed run key.
   Scenarios drive the first listed agent that is not the workspace lead (L10 §5.11). A real Core
   is ready once its `dev-attach.token` file exists (L01 §5.13); a factory that fails stops the
-  Core it spawned. Where the two legs disagree, the owning L-doc decides which side is fixed; where
+  Core it spawned. The spawned Core's `HOME`/`USERPROFILE` is a temp folder beside its data dir,
+  so agent folders (`<home>/Koda/agents`, L10 §5.5) never land under the real home; the harness
+  asserts it. Where the two legs disagree, the owning L-doc decides which side is fixed; where
   it is silent, the real Core is the reference unless its behaviour is clearly a bug, and the
   choice is recorded in that L-doc.
 - **Mock scope** (core#43): the mock side runs only on the procedures listed in

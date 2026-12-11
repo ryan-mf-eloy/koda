@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -20,6 +20,8 @@ export interface ContractBackend {
   calls: ObservedCall[];
   /** The procedures this backend is held to: the mock's implemented list, or every path. */
   inScope(path: string): boolean;
+  /** The real Core's home directory: a temp folder, never the user's (`~/Koda` lives in it). */
+  home?: string;
   close(): Promise<void>;
 }
 
@@ -124,21 +126,33 @@ function exited(child: ChildProcess): Promise<void> {
   return new Promise((done) => child.once('exit', () => done()));
 }
 
-async function stop(child: ChildProcess, dataDir: string): Promise<void> {
+async function stop(child: ChildProcess, root: string): Promise<void> {
   const exit = exited(child);
   child.kill('SIGTERM');
   await exit;
-  await rm(dataDir, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true });
 }
 
+/**
+ * The spawned Core gets a temp data dir and a temp home (`HOME`, `USERPROFILE`), both under one
+ * root removed on close: agent folders default to `<home>/Koda/agents` (L10 §5.5), and a contract
+ * run must never write there under the real home.
+ */
 export const realTransport: TransportFactory = async (state = 'fresh') => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'koda-contract-'));
+  const root = await mkdtemp(join(tmpdir(), 'koda-contract-'));
+  const dataDir = join(root, 'data');
+  const home = join(root, 'home');
+  await mkdir(dataDir);
+  await mkdir(home);
   await writeFile(join(dataDir, '.koda-dev'), '');
   const port = await freePort();
   const child: ChildProcess = spawn(
     process.execPath,
     [CORE_CLI, 'serve', '--data-dir', dataDir, '--listen', `127.0.0.1:${port}`, '--dev-attach'],
-    { stdio: ['ignore', 'ignore', 'inherit'], env: { PATH: process.env['PATH'] ?? '' } },
+    {
+      stdio: ['ignore', 'ignore', 'inherit'],
+      env: { PATH: process.env['PATH'] ?? '', HOME: home, USERPROFILE: home },
+    },
   );
   let socket: WebSocket | undefined;
   try {
@@ -155,17 +169,18 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
       client,
       calls,
       inScope: () => true,
+      home,
       close: () => {
         closing ??= (async () => {
           open.close();
-          await stop(child, dataDir);
+          await stop(child, root);
         })();
         return closing;
       },
     };
   } catch (error) {
     socket?.close();
-    await stop(child, dataDir);
+    await stop(child, root);
     throw error;
   }
 };

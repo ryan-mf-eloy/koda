@@ -25,7 +25,7 @@ function hello(ctx: MockContext, identity: MockIdentity) {
     buildId: 'mock',
     instanceId: identity.instanceId,
     dataEpoch: identity.dataEpoch,
-    coreEpoch: 0,
+    coreEpoch: 1,
     changeSeqHead: ctx.kernel.head,
     capabilities: mockCapabilities(),
     safeMode: false,

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { drivenAgent } from './seed';
@@ -35,6 +36,23 @@ async function feedSince(client: KodaClient, after: number): Promise<[string, st
   await feed.return(undefined);
   return out;
 }
+
+/** The identity step of a creation form (L10 §3.1); only `name` matters to the scenario. */
+const identityForm = {
+  templateId: null,
+  name: '',
+  role: 'Reviewer',
+  description: '',
+  mascot: { seed: 'behaviour', shape: 'cloud', hue: 'iris', accessory: 'none' },
+  providerId: '',
+  modelId: '',
+  effort: 'medium',
+  instructions: '',
+  tools: [],
+  skills: [],
+  disabledSkills: [],
+  knowledge: [],
+} satisfies CreationForm;
 
 async function dmOf(client: KodaClient) {
   const agent = await drivenAgent(client);
@@ -90,6 +108,12 @@ const SCENARIOS: Record<string, (client: KodaClient) => Promise<void>> = {
     expect((await client.agents.archive({ id: agent.id })).value.state).toBe('archived');
     const archived = await client.agents.list({ state: 'archived' });
     expect(archived.items.map((row) => row.id)).toContain(agent.id);
+    // An archived agent still holds its name, case- and accent-insensitively (L10 §5.1).
+    const { errors } = await client.agents.validate({
+      step: 'identity',
+      form: { ...identityForm, name: agent.name.toUpperCase() },
+    });
+    expect(errors.name).toBe('nameTaken');
     expect((await client.agents.unarchive({ id: agent.id })).value.state).toBe('active');
   },
   'conversations.archive': async (client) => {
@@ -136,6 +160,14 @@ for (const leg of LEGS) {
       // A factory that failed has already stopped its Core.
       await backend?.close();
       backend = undefined;
+    });
+
+    it('a first start reports coreEpoch 1 (L01 §3.1), as the desktop Core does', async () => {
+      const hello = await ready().client.system.hello({
+        contractVersion: CONTRACT_VERSION,
+        client: { kind: 'dev', version: '1' },
+      });
+      expect(hello.coreEpoch).toBe(1);
     });
 
     for (const command of list.commands) {
