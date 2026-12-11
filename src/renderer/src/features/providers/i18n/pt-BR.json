@@ -235,5 +235,8 @@
     "fast": "A memória de cada agente é consolidada por {{provider}}"
   },
   "choose_default_credential": "Escolha uma credencial padrão",
-  "subscription_not_allowed": "Os termos de {{brand}} não permitem que apps como o Koda usem sua assinatura. Use uma chave de API."
+  "subscription_not_allowed": "Os termos de {{brand}} não permitem que apps como o Koda usem sua assinatura. Use uma chave de API.",
+  "import": {
+    "credential_reset": "Chave do provedor apagada; insira-a novamente para usar esta credencial."
+  }
 }

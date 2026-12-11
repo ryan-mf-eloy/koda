@@ -30,6 +30,7 @@ import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildIdentity, buildKernel } from './compose/kernel';
+import { buildProviders } from './compose/providers';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
@@ -172,6 +173,9 @@ function compose(
   // 5. providers (package B, `compose/providers.ts`): catalogue, provider-net, secrets, `Jobs`,
   //    `AgentModelRefs` from agents, `DefaultsHooks` from model-policy (late). Boot work (not in
   //    safe mode): seed brand rows, first discovery probe, OpenRouter poll, stale-sync.
+  // >>> M2 step 5: providers (package B)
+  const providers = buildProviders(k, { secrets, storage });
+  // <<< M2 step 5
   // 6. model-policy (package C, `compose/model-policy.ts`): providers directory, catalogue
   //    profiles, `AgentModelRefs`; then swap agents' `catalog: unknownModels` for its
   //    `ModelCatalog` and inject `ModelCrossing` (agents) and `ModelCheck` (engine).
@@ -191,7 +195,7 @@ function compose(
       search: f?.search ?? { search, inbox },
       // M2 step 7: replaced by the modules' facades as packages A, B and C land.
       catalogue: f?.catalogue,
-      providers: f?.providers,
+      providers: f?.providers ?? providers.facade,
       modelPolicy: f?.modelPolicy,
     },
     settings,
