@@ -43,6 +43,9 @@ test('the renderer reaches the Core, survives a reload and a Core restart', asyn
   const info = page.getByTestId('core-info');
 
   await expect(page).toHaveURL(/^app:\/\/koda\//);
+  // A fresh workspace is sent to onboarding once (L26 §9); open About after that redirect, or
+  // the redirect can land on top of it.
+  await expect(page).toHaveURL(/#\/welcome/, { timeout: 15_000 });
   await openAbout();
   await expect(info).toContainText(contract, { timeout: 15_000 });
   const first = await supervisor();
@@ -50,6 +53,7 @@ test('the renderer reaches the Core, survives a reload and a Core restart', asyn
 
   // A renderer reload gets a new port from the same Core.
   await page.reload();
+  await expect(page).toHaveURL(/#\/welcome/, { timeout: 15_000 });
   await openAbout();
   await expect(info).toContainText(contract, { timeout: 15_000 });
   expect(await supervisor()).toMatchObject({ pid: first.pid, coreEpoch: 1 });
