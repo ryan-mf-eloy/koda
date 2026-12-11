@@ -10,8 +10,9 @@ L28 (contract tests). Referenced by every document with a "UI mapping" section.
 This document specifies how the renderer talks to the Core and keeps its data current:
 
 - transport selection `mock | ipc | ws` and the build targets that fix it;
-- the in-memory **mock Core** that implements the full contract for the web build, e2e, a11y and
-  screenshot suites, including the activity simulator and scripted replies (finding 6);
+- the in-memory **mock Core** that implements the procedures the web build's e2e, a11y and
+  screenshot suites use, including the activity simulator and scripted replies (finding 6);
+- the PWA's blob resolver and its behaviour while the computer is asleep, offline or updated;
 - how `KodaServices` grows from 39 read methods into the typed contract client, and the view mappers;
 - the query cache (`useQuery`), invalidation from the change feed, and the single optimistic
   update / rollback / error pattern for commands (finding 11);
@@ -54,7 +55,8 @@ Limits: 500 entries (LRU among entries with `subscribers = 0`), 5 min GC after r
 
 ### 2.2 Per-entity applied sequence (in memory)
 
-`appliedSeq: Map<topicEntity, number>` where `topicEntity` is `'<collection>/<entityId>'`; holds the
+`appliedSeq: Map<topicEntity, number>` where `topicEntity` is `'<collection>/<entityId>'` (the stored
+form of a feed row, L01 §5.8); holds the
 largest `changeSeq` returned by a command for that entity. Feed items with `seq ≤ appliedSeq` for the
 same entity are ignored (L01 §5.8). Cleared on resync. Global `lastSeq` = largest feed `seq` applied.
 
@@ -66,13 +68,13 @@ same entity are ignored (L01 §5.8). Cleared on resync. Global `lastSeq` = large
 | `koda.sidebar`                      | 2             | this doc §5.10 | `{ sections: { id, name, kind, collapsed, sort, items }[], expanded, unreadOnly, repoFlags: { pinned, archived } }` | on change, debounced 250 ms        |
 | `koda.layout`                       | 0 (unchanged) | `layout-store` | `{ sidebarCollapsed, sidebarWidth, rightPanelOpen, rightPanelWidth }`                                               | zustand `persist`                  |
 | `koda.search`                       | 0 (unchanged) | `search/store` | `{ recents }` (L25 §5.3)                                                                                            | zustand `persist`                  |
-| `koda.preferences`, `koda.settings` | —             | removed        | imported once into the Core, then deleted (§5.10)                                                                   | —                                  |
+| `koda.preferences`, `koda.settings` | —             | removed        | deleted without import (§5.10, R32)                                                                                 | —                                  |
 
 Every key is cleared by `storage.wipe` (L02 §5.11 step 7) and by "Sign out" on a PWA device (L24).
 
 ### 2.4 Mock Core state (web target only)
 
-In-memory tables keyed by id, one per contract collection, seeded from `src/renderer/src/mocks/*`
+In-memory tables keyed by id, one per collection the mock implements, seeded from `src/renderer/src/mocks/*`
 (§5.2); its own `changeSeq` counter and a 50 000-item feed ring; per-session event logs with `seq`.
 Nothing is persisted: a reload restores the seed. Reason: deterministic e2e and screenshots.
 
