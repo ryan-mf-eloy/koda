@@ -6,7 +6,7 @@ import { MIGRATIONS } from '../db';
 import { SCHEMA_HEAD } from '../db/testing';
 import { tempDir, testKernel } from '../kernel/testing';
 import { openCore } from './compose';
-import { openTestCore } from './testing';
+import { fakeOsUser, openTestCore } from './testing';
 
 describe('openCore', () => {
   it('refuses a second Core on the same data dir and writes nothing (L01 §10.2)', () => {
@@ -66,6 +66,7 @@ describe('openCore', () => {
         ...testKernel(),
         runtime: { platform: 'linux', node: '22.0.0' },
         freeDiskBytes: () => undefined,
+        osUser: fakeOsUser(),
         migrations: [...MIGRATIONS, extra],
       },
     );

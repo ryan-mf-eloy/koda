@@ -1,5 +1,5 @@
 import { appendFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import {
   createIdGenerator,
@@ -14,7 +14,16 @@ import {
   type LogSink,
   type Logger,
 } from '../kernel';
-import type { CorePorts } from '../api';
+import type { CorePorts, OsUser } from '../api';
+
+/**
+ * The OS account from `os.userInfo()`. The platform full-name lookup of L26 §5.3 is P5's; until
+ * then the full name is unknown.
+ */
+const osUser: OsUser = {
+  info: () =>
+    Promise.resolve({ username: userInfo().username, fullName: null, homeDir: homedir() }),
+};
 
 /** Production ports shared by both hosts: real clock, ULIDs, logs to stderr and the data dir. */
 export function productionPorts(argv: string[]): {
@@ -52,6 +61,7 @@ export function productionPorts(argv: string[]): {
       node: process.versions.node,
       ...(electron ? { electron } : {}),
     },
+    osUser,
   };
   return { config, ports, logger };
 }

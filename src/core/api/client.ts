@@ -9,11 +9,11 @@ import { createCallInterceptor } from './interceptor';
  * transports (access check, error mapping). Used by tests and by in-Core callers.
  */
 export function createInProcessClient(
-  core: Pick<Core, 'router' | 'ports'>,
+  core: Pick<Core, 'router' | 'ports' | 'guards'>,
   principal: Principal = 'local-desktop',
   clientId = 'in-process',
 ): KodaClient {
-  const interceptor = createCallInterceptor(core.ports);
+  const interceptor = createCallInterceptor({ ...core.ports, guards: core.guards });
   return createRouterClient(core.router, {
     context: { principal, clientId },
     interceptors: [interceptor],

@@ -4,6 +4,7 @@ import type { Migration } from './types';
  * `conversations` (L06 §2.1), the only engine table M1 needs (sessions, runs, steps, messages and
  * the log arrive in M3). L06 §2.1 does not give `lead_agent_id` an `ON DELETE` rule; it is
  * `SET NULL` here, so an agent's delete cascade (L10 §5.4 step 17) never fails on a channel it led.
+ * `rev` is the optimistic-concurrency revision every mutable entity carries (L02 §2.1).
  *
  * Omitted for later milestones (R98, L02 §5.4); each is added by its owner with
  * `ALTER TABLE conversations ADD COLUMN … REFERENCES … ON DELETE SET NULL` plus its index:
@@ -54,6 +55,7 @@ CREATE TABLE conversations (
   last_message_at        INTEGER,
   last_read_ord          INTEGER NOT NULL DEFAULT 0,
   unread_count           INTEGER NOT NULL DEFAULT 0,
+  rev                    INTEGER NOT NULL DEFAULT 1,
   created_at             INTEGER NOT NULL,
   updated_at             INTEGER NOT NULL,
   deleted_at             INTEGER

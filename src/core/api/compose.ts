@@ -1,4 +1,3 @@
-import { capabilities } from '@koda/contracts/meta';
 import type { Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
@@ -31,7 +30,11 @@ import {
   type Migration,
   type SettingsRepository,
 } from '../db';
-import { createRouter, type KodaRouter } from './router';
+import { createBoot } from './boot';
+import { withDefaultGuards } from './port-defaults';
+import type { GitConfig, HostBridge, KeyWrapper, OsUser, RpcGuards } from './ports';
+import { createRouter, type KodaRouter, type ModuleFacades } from './router';
+import { capabilitiesOf, servedProcedures } from './routes/shared';
 
 /** Ports the host injects (L00 §3): everything with side effects outside the data dir. */
 export interface CorePorts {
@@ -42,6 +45,22 @@ export interface CorePorts {
   freeDiskBytes?: (dir: string) => number | undefined;
   /** Defaults to the migrations embedded in this binary. */
   migrations?: readonly Migration[];
+  /** Core → main calls (L01 §3.6). Absent = headless: `noHostBridge` (`core.no_host`). */
+  hostBridge?: HostBridge;
+  /** Vault data-key wrap (L03 §5.1). Absent until P2 wires the bridge-backed one. */
+  keyWrapper?: KeyWrapper;
+  /** Profile creation (L26 §5.3). Absent until P5 wires the `git` reader. */
+  gitConfig?: GitConfig;
+  osUser: OsUser;
+}
+
+/**
+ * What tests (and, until each module lands in `compose`, nothing else) inject: module facades
+ * replacing the stubs, and RPC guards replacing the M1 defaults.
+ */
+export interface CoreOverrides {
+  facades?: Partial<ModuleFacades>;
+  guards?: Partial<RpcGuards>;
 }
 
 export interface Core {
@@ -51,6 +70,7 @@ export interface Core {
   readonly feed: ChangeFeed;
   readonly settings: SettingsRepository;
   readonly ports: CorePorts;
+  readonly guards: RpcGuards;
   info(): SystemInfo;
   hello(principal: Principal): Hello;
   /** Clean shutdown (L01 §4.2 `closing`): marks a clean stop, checkpoints, closes, unlocks. */
@@ -62,7 +82,11 @@ export interface Core {
  * database, record the boot, wire the modules and the router. Throws a `KodaError`; anything
  * acquired before the failure is released.
  */
-export function openCore(config: CoreConfig, ports: CorePorts): Core {
+export function openCore(
+  config: CoreConfig,
+  ports: CorePorts,
+  overrides: CoreOverrides = {},
+): Core {
   const { clock, logger } = ports;
   const appVersion = config.appVersion ?? CORE_VERSION;
   const layout = dataDirLayout(config.dataDir);
@@ -87,7 +111,8 @@ export function openCore(config: CoreConfig, ports: CorePorts): Core {
       dbFile: layout.db,
       ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
     });
-    return compose(config, ports, { appVersion, layout, lock, db, schemaHead: migrated.head });
+    const opened = { appVersion, layout, lock, db, schemaHead: migrated.head };
+    return compose(config, ports, overrides, opened);
   } catch (error) {
     db?.close();
     lock?.release();
@@ -103,7 +128,12 @@ interface Opened {
   schemaHead: string | null;
 }
 
-function compose(config: CoreConfig, ports: CorePorts, opened: Opened): Core {
+function compose(
+  config: CoreConfig,
+  ports: CorePorts,
+  overrides: CoreOverrides,
+  opened: Opened,
+): Core {
   const { clock, ids, logger } = ports;
   const { db, lock, layout, appVersion, schemaHead } = opened;
   const bus = createEventBus<KernelEvents>((error, name) =>
@@ -143,18 +173,37 @@ function compose(config: CoreConfig, ports: CorePorts, opened: Opened): Core {
     safeMode: config.safeMode,
   });
 
+  // Filled once the router exists: only procedures with a real handler are advertised.
+  let capabilities: string[] = [];
   const hello = (principal: Principal): Hello => ({
     contractVersion: CONTRACT_VERSION,
     coreVersion: appVersion,
     instanceId,
     coreEpoch: config.coreEpoch,
     changeSeqHead: feed.head(),
-    capabilities: capabilities(),
+    capabilities: [...capabilities],
     safeMode: config.safeMode,
     principal,
   });
 
-  const router = createRouter({ clock, bus, feed, info, hello });
+  // Module blocks (M1 breakdown §2.5) replace these `undefined`s as each package lands.
+  const facades: ModuleFacades = {
+    secrets: overrides.facades?.secrets,
+    storage: overrides.facades?.storage,
+    agents: overrides.facades?.agents,
+    settings: overrides.facades?.settings,
+    conversations: overrides.facades?.conversations,
+    search: overrides.facades?.search,
+  };
+  const boot = createBoot({
+    hello,
+    platform: ports.runtime.platform,
+    osUser: ports.osUser,
+    ...facades,
+  });
+  const router = createRouter({ system: { clock, bus, feed, info, hello, boot }, ...facades });
+  capabilities = capabilitiesOf(servedProcedures(router));
+  const guards = withDefaultGuards(overrides.guards);
 
   let closed = false;
   return {
@@ -164,6 +213,7 @@ function compose(config: CoreConfig, ports: CorePorts, opened: Opened): Core {
     feed,
     settings,
     ports,
+    guards,
     info,
     hello,
     close() {

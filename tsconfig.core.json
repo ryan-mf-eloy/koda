@@ -9,5 +9,5 @@
       "@koda/contracts/*": ["./src/contracts/*"]
     }
   },
-  "include": ["src/core", "src/contracts"]
+  "include": ["src/core", "src/contracts", "test"]
 }

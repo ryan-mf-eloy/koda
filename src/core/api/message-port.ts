@@ -10,9 +10,9 @@ export type { SupportedMessagePort };
  * Serves the router over MessagePorts (desktop clients, L01 §3.1). One handler per Core; each
  * attached port gets its own context. Closing a port cancels its streams.
  */
-export function createPortServer(core: Pick<Core, 'router' | 'ports'>) {
+export function createPortServer(core: Pick<Core, 'router' | 'ports' | 'guards'>) {
   const handler = new RPCHandler<RpcContext>(core.router, {
-    clientInterceptors: [createCallInterceptor(core.ports)],
+    clientInterceptors: [createCallInterceptor({ ...core.ports, guards: core.guards })],
   });
   return {
     attach(port: SupportedMessagePort, context: RpcContext): void {

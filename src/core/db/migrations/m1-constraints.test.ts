@@ -211,6 +211,12 @@ describe('20261214000500_engine_conversations', () => {
     });
   });
 
+  it('starts every conversation at rev 1 (L02 §2.1)', () => {
+    run(conv, 'cnv_1', null, null, 'inherit');
+    expect(get(`select rev from conversations where id = 'cnv_1'`)).toBe(1);
+    expect(() => run(`update conversations set rev = null`)).toThrow(/NOT NULL/);
+  });
+
   it('accepts auto_compact keywords and fractions 0.50–0.95 only', () => {
     for (const [i, ok] of ['inherit', 'auto', 'off', '0.50', '0.95'].entries())
       run(conv, `cnv_ok${i}`, null, null, ok);
