@@ -7,6 +7,7 @@ import {
   settingsOverDb,
   unknownModels,
   type Agents,
+  type ModelCatalog,
 } from '../../agents';
 import type { ConversationsModule } from '../../engine';
 import type { Secrets } from '../../secrets';
@@ -16,12 +17,18 @@ import type { Kernel } from './types';
 
 /**
  * Step 4 of the M1 breakdown §2.5 (L10): agents, templates, drafts and the starter team. Its
- * later-milestone ports stay their honest defaults: runs (M3), the model catalogue (M2), skills
- * (M4) and integration grants (M5).
+ * later-milestone ports stay their honest defaults: runs (M3), skills (M4) and integration grants
+ * (M5). The model catalogue is model-policy's (M2), or `unknownModels` while it has no directory.
  */
 export function buildAgents(
   k: Kernel,
-  deps: { secrets: Secrets; settings: SettingsService; engine: Late<ConversationsModule> },
+  deps: {
+    secrets: Secrets;
+    settings: SettingsService;
+    engine: Late<ConversationsModule>;
+    /** M2 step 6: model-policy's catalogue; absent until providers is composed. */
+    catalog: ModelCatalog | undefined;
+  },
 ): Agents {
   const { ports } = k;
   const { engine } = deps;
@@ -57,7 +64,7 @@ export function buildAgents(
       },
     },
     runs: noRuns, // M3
-    catalog: unknownModels, // M2
+    catalog: deps.catalog ?? unknownModels,
     trust: deps.secrets.folders,
     skills: noSkills, // M4
     grants: noGrants, // M5

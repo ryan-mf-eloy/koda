@@ -166,7 +166,18 @@ export interface RunControl {
 
 export type ModelStatus = z.infer<typeof ModelStatusSchema>;
 
-/** L04 model catalogue (M2). M1: status `unknown`, no availability check, no default model. */
+/** A model choice of an agent (§2 `provider_id`, `model_id`, `credential_id`). */
+export interface ModelChoice {
+  providerId: string | null;
+  modelId: string | null;
+  /** The pinned credential; null = the connection's default. */
+  credentialId: string | null;
+}
+
+/**
+ * L04 model catalogue (model-policy, M2). The M1 default reports `unknown`, checks nothing, has
+ * no default model and cannot classify a crossing.
+ */
 export interface ModelCatalog {
   /** Status of a chosen model (the Core reports `missing` itself when none is chosen). */
   status(providerId: string, modelId: string): ModelStatus;
@@ -174,6 +185,29 @@ export interface ModelCatalog {
   isModelAvailable?: (modelId: string, providerId: string | null) => boolean;
   /** `ModelDefaults.chat` (L04), or null when no provider is connected. */
   defaultChat(): { providerId: string; modelId: string } | null;
+  /**
+   * True when going from `from` to `to` is a crossing hop (L04 §5.9; `accessFor` of
+   * `agents.update`, §3.2). Absent = it cannot be classified: every real change counts as crossing.
+   */
+  crosses?: (from: ModelChoice, to: ModelChoice) => boolean;
+}
+
+/** An agent's model references, offered to L04 model-policy (`modelUsage`, reachability). */
+export interface AgentModelRef {
+  id: string;
+  name: string;
+  providerId: string | null;
+  modelId: string | null;
+  credentialId: string | null;
+  fallbackModelId: string | null;
+  fallbackAllowCrossing: boolean;
+}
+
+/** Read port over the agents' model columns (no `deleting` rows), offered to L04. */
+export interface AgentModelRefs {
+  get(agentId: string): AgentModelRef | undefined;
+  /** Agents whose primary or fallback model is `modelId`, archived included, in team order. */
+  referencing(modelId: string): AgentModelRef[];
 }
 
 /** L03 folder trust (P2). */

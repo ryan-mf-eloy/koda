@@ -32,12 +32,7 @@ export interface ModelPatch {
   credentialId?: unknown;
 }
 
-/**
- * Until L04 (M2) can tell a crossing hop (L04 §5.9), any real change of provider, model or
- * credential counts as one, so a device's model change needs approval (§3.2, fails closed).
- */
-function changesModel(row: AgentRow, patch: ModelPatch | undefined): boolean {
-  if (!patch) return false;
+function changesModel(row: AgentRow, patch: ModelPatch): boolean {
   const differs = (value: unknown, stored: string | null) =>
     value !== undefined && value !== stored;
   return (
@@ -47,13 +42,41 @@ function changesModel(row: AgentRow, patch: ModelPatch | undefined): boolean {
   );
 }
 
+/** The patched value of one model field: the stored one when absent, undefined when malformed. */
+function patched(value: unknown, stored: string | null): string | null | undefined {
+  if (value === undefined) return stored;
+  return typeof value === 'string' || value === null ? value : undefined;
+}
+
+/**
+ * Whether the patch's model change is a crossing hop (L04 §5.9, §3.2): asked of L04's catalogue.
+ * A patch that changes nothing is none. A catalogue that cannot classify a hop (the M1 default),
+ * or a field the loader cannot read, counts every real change as crossing (fails closed).
+ */
+function modelChangeCrosses(
+  ctx: AgentsContext,
+  row: AgentRow,
+  patch: ModelPatch | undefined,
+): boolean {
+  if (!patch || !changesModel(row, patch)) return false;
+  const providerId = patched(patch.providerId, row.provider_id);
+  const modelId = patched(patch.modelId, row.model_id);
+  const credentialId = patched(patch.credentialId, row.credential_id);
+  if (!ctx.catalog.crosses || providerId === undefined || modelId === undefined) return true;
+  if (credentialId === undefined) return true;
+  return ctx.catalog.crosses(
+    { providerId: row.provider_id, modelId: row.model_id, credentialId: row.credential_id },
+    { providerId, modelId, credentialId },
+  );
+}
+
 /** The stored row `accessFor` of `agents.update` needs (contract `AgentAccessRow`). */
 export function accessRowOf(ctx: AgentsContext, row: AgentRow, patch?: ModelPatch): AgentAccessRow {
   return {
     permissions: permissionsOf(row),
     fallbackAllowCrossing: row.fallback_allow_crossing === 1,
     tools: ctx.grants.list(row.id),
-    modelChangeCrosses: changesModel(row, patch),
+    modelChangeCrosses: modelChangeCrosses(ctx, row, patch),
   };
 }
 

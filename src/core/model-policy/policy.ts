@@ -1,0 +1,75 @@
+import type { ChangeFeed, Db, EventStore } from '../db';
+import type { Clock } from '../kernel';
+import { createAccessLoader, createCatalog, createModelCheck } from './catalog';
+import { createHooks } from './hooks';
+import type {
+  AgentModelRefs,
+  DefaultsAccessLoader,
+  DefaultsHooks,
+  ModelPolicy,
+  ModelPolicyService,
+  PolicyDirectory,
+  PolicyModelCatalog,
+  PolicyModelCheck,
+} from './ports';
+import { isCrossingHop, isReachable } from './reach';
+import { resolveRole, type ResolveDeps } from './resolve';
+import { createService } from './service';
+import { createDefaultsStore } from './store';
+
+export interface ModelPolicyDeps {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  clock: Clock;
+  /**
+   * Providers' directory (package B). `null` until providers is composed: then no model is known,
+   * so `setDefault` and `setFallback` refuse every model, and `catalog`/`modelCheck` are absent
+   * (agents and the engine keep their M1 behaviour: nothing can be checked yet).
+   */
+  directory: PolicyDirectory | null;
+  agents: AgentModelRefs;
+}
+
+export interface ModelPolicyModule {
+  service: ModelPolicyService;
+  policy: ModelPolicy;
+  hooks: DefaultsHooks;
+  accessLoader: DefaultsAccessLoader;
+  /** Agents' `ModelCatalog`; undefined without a directory. */
+  catalog: PolicyModelCatalog | undefined;
+  /** The engine's `ModelCheck`; undefined without a directory. */
+  modelCheck: PolicyModelCheck | undefined;
+}
+
+/** Builds model-policy (L04 §5.8, §5.9; M2 breakdown §3 C). */
+export function createModelPolicy(deps: ModelPolicyDeps): ModelPolicyModule {
+  const { db, feed, events, clock, directory: dir, agents } = deps;
+  const store = createDefaultsStore({ db, feed, events, clock });
+  const defaults = () => store.read();
+  const reach = (from: string, to: string, agentId: string | null) =>
+    isReachable({ dir, agents, defaults }, from, to, agentId);
+  const resolveDeps = (agentId: string | null): ResolveDeps => ({
+    dir,
+    defaults,
+    reachable: (from, to) => reach(from, to, agentId),
+  });
+  const policy: ModelPolicy = {
+    resolveRole: (role, opts = {}) =>
+      resolveRole(
+        resolveDeps(opts.agentId ?? null),
+        role,
+        opts.forModelId === undefined ? {} : { forModelId: opts.forModelId },
+      ),
+    isReachable: reach,
+    isCrossingHop: (from, to) => isCrossingHop(dir, from, to),
+  };
+  return {
+    service: createService({ db, feed, store, dir, agents }),
+    policy,
+    hooks: createHooks({ ...resolveDeps(null), store }),
+    accessLoader: createAccessLoader(dir, defaults),
+    catalog: dir ? createCatalog({ ...resolveDeps(null), dir }) : undefined,
+    modelCheck: dir ? createModelCheck(dir) : undefined,
+  };
+}

@@ -119,6 +119,15 @@ export interface Jobs {
   ): void;
 }
 
+/**
+ * L04 model-policy's check behind `model.unavailable` (L06 §3, L04 §6): the model has a `models`
+ * row with `available = 1` on a connected connection, and on `connectionId` when one is given.
+ * Absent (before L04 is composed) = nothing can be checked and no model change is refused.
+ */
+export interface ModelCheck {
+  isAvailable(modelId: string, connectionId: string | null): boolean;
+}
+
 /** Bus-only domain events the engine emits after commit (L06 §3.4, L18 §2.6). */
 export interface EngineEvents {
   emit(name: 'conversation.updated', payload: EventPayload<'conversation.updated'>): void;
