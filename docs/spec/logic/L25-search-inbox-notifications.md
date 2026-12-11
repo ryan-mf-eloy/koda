@@ -67,6 +67,14 @@ reads another module's tables.
 Removal deletes by `(kind, entity_id)` and, for a conversation or repo, every row whose `parent_id`
 is that entity, in the consumer's transaction, so a deleted transcript stops matching at once.
 
+**M1 (before the L18 event consumer exists).** The indexer follows the change feed instead: each
+`SearchSource` also names the feed topic its entities are written under and lists its live ids
+(`entityIds()`). The indexer keeps its feed position in `kernel_meta` (`search.cursor`) with the
+set of registered kinds (`search.kinds`); for each feed row whose topic belongs to a source it
+calls `document()` and upserts or removes the row. A missing cursor, a changed set of kinds or a
+feed position older than the pruned feed rebuilds the index from `entityIds()`. Queries run on
+the writer connection until read workers exist. Sources register before the indexer starts.
+
 **Mirrored sessions** (remote-Core hosts, L24b §5.16) are indexed exactly like local ones: their
 conversations and messages enter `search_docs` through the same events and the same L06
 `SearchSource.document`, and results open the desktop's mirror. Host-origin content is searchable
@@ -271,6 +279,10 @@ The needs-you consumer marks the item of a removed row read in the transaction t
 Hidden rows (archived agents, hidden run and worker conversations) are excluded unless scoped by
 id.
 
+M1 details: the body-tier score is `qlen × s / (1 + s)` with `s = −bm25` (so a body hit never
+outranks a full title hit) and has no highlight ranges; the `#` (channels) scope returns
+conversations whose title starts with `#`; result hrefs are `/agents/<id>` and `/chat/<id>`.
+
 ### 5.2 Event → inbox mapping
 
 | Event (L18 §2.6)                                                                                                                                                                                  | Kind / variant                 | Title key                                                                                                     | Coalesce key                                | Deep link                       |
@@ -383,6 +395,12 @@ notice 6`, then newest; read items after, newest first (as `sortItems`). Filters
 items whose `needs_you_key` is in the projection (§5.13) plus unread `review` items; mentions =
 mention; finished = finished + automation; failed = failed; `notice` items appear under all only.
 Snoozed items are excluded from lists until they wake.
+
+Until the needs-you projection exists (M7), needs-you = unread `decision` and `review` items, and
+a decision counts as pending while it has a `needs_you_key` and no resolved option. An item that
+wakes (or is unsnoozed) keeps its past `snoozed_until`; awake means `snoozed_until` is null or not
+after now. When the earliest snooze ends, a Core timer appends an `inbox` invalidation to the
+change feed and emits `inbox.changed`.
 
 ### 5.5 Coalescing
 

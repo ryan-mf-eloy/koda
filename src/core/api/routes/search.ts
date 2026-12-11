@@ -1,26 +1,66 @@
-import { notImplemented, type Implementer } from './shared';
+import type * as z from 'zod';
+import type { InboxCounts, InboxFilter, InboxItem } from '@koda/contracts/entities/inbox';
+import type { SearchResult } from '@koda/contracts/entities/search';
+import type { Principal } from '@koda/contracts/principal';
+import type { KodaOutputs } from '@koda/contracts/rpc';
+import type { InboxListInputSchema, SearchQueryInputSchema } from '@koda/contracts/rpc/search';
+import { notImplemented, type Implementer, type MaybePromise } from './shared';
+
+type Out = KodaOutputs;
 
 /**
- * Package P6 (L25, M1): `search.*` and the `inbox.*` shell. `undefined` until the modules land.
+ * Package P6 (L25, M1): `search.*` (`core/search`) and the `inbox.*` shell (`core/inbox`).
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- P6 adds the members its handlers call.
-export interface SearchFacade {}
+export interface SearchFacade {
+  search: {
+    query(input: SearchQueryInput, principal: Principal): MaybePromise<SearchResult>;
+    rebuild(): MaybePromise<Out['search']['rebuild']>;
+  };
+  inbox: {
+    list(input: InboxListInput): MaybePromise<{ items: InboxItem[]; nextCursor: string | null }>;
+    counts(): MaybePromise<InboxCounts>;
+    latest(count: number | undefined): MaybePromise<InboxItem[]>;
+    markRead(ids: readonly string[], read: boolean): MaybePromise<Out['inbox']['markRead']>;
+    markAllRead(filter: InboxFilter): MaybePromise<Out['inbox']['markAllRead']>;
+    snooze(id: string, until: string | undefined): MaybePromise<Out['inbox']['snooze']>;
+    unsnooze(id: string): MaybePromise<Out['inbox']['unsnooze']>;
+  };
+}
+
+export type SearchQueryInput = z.output<typeof SearchQueryInputSchema>;
+export type InboxListInput = z.output<typeof InboxListInputSchema>;
 
 export function searchRoutes(os: Implementer, search: SearchFacade | undefined) {
-  void search; // unused until the stubs below are replaced
+  const s = search?.search;
+  const i = search?.inbox;
+  // Without the modules (a router built for a test), every handler stays the `rpc.not_found` stub.
   return {
     search: {
-      query: os.search.query.handler(notImplemented('search.query')),
-      rebuild: os.search.rebuild.handler(notImplemented('search.rebuild')),
+      query: os.search.query.handler(
+        s
+          ? ({ input, context }) => s.query(input, context.principal)
+          : notImplemented('search.query'),
+      ),
+      rebuild: os.search.rebuild.handler(s ? () => s.rebuild() : notImplemented('search.rebuild')),
     },
     inbox: {
-      list: os.inbox.list.handler(notImplemented('inbox.list')),
-      counts: os.inbox.counts.handler(notImplemented('inbox.counts')),
-      latest: os.inbox.latest.handler(notImplemented('inbox.latest')),
-      markRead: os.inbox.markRead.handler(notImplemented('inbox.markRead')),
-      markAllRead: os.inbox.markAllRead.handler(notImplemented('inbox.markAllRead')),
-      snooze: os.inbox.snooze.handler(notImplemented('inbox.snooze')),
-      unsnooze: os.inbox.unsnooze.handler(notImplemented('inbox.unsnooze')),
+      list: os.inbox.list.handler(i ? ({ input }) => i.list(input) : notImplemented('inbox.list')),
+      counts: os.inbox.counts.handler(i ? () => i.counts() : notImplemented('inbox.counts')),
+      latest: os.inbox.latest.handler(
+        i ? ({ input }) => i.latest(input.count) : notImplemented('inbox.latest'),
+      ),
+      markRead: os.inbox.markRead.handler(
+        i ? ({ input }) => i.markRead(input.ids, input.read) : notImplemented('inbox.markRead'),
+      ),
+      markAllRead: os.inbox.markAllRead.handler(
+        i ? ({ input }) => i.markAllRead(input.filter) : notImplemented('inbox.markAllRead'),
+      ),
+      snooze: os.inbox.snooze.handler(
+        i ? ({ input }) => i.snooze(input.id, input.until) : notImplemented('inbox.snooze'),
+      ),
+      unsnooze: os.inbox.unsnooze.handler(
+        i ? ({ input }) => i.unsnooze(input.id) : notImplemented('inbox.unsnooze'),
+      ),
     },
   };
 }

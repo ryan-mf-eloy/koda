@@ -50,9 +50,10 @@ describe('system.boot with module facades', () => {
         return { items: [], nextCursor: 'next' };
       },
     };
-    const conversations: ConversationsFacade = {
+    // Only `list` feeds the boot; the other members are never called here.
+    const conversations = {
       list: () => Promise.resolve({ items: [], nextCursor: 'c2' }),
-    };
+    } as Partial<ConversationsFacade> as ConversationsFacade;
     const defaults = (await open().system.boot({})).settings;
     t?.close();
     const settings: SettingsFacade = {

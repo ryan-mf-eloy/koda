@@ -40,7 +40,6 @@ describe('stub routes', () => {
     expect(await code(local.vault.status({}))).toBe('rpc.not_found');
     expect(await code(local.settings.all({}))).toBe('rpc.not_found');
     expect(await code(local.storage.stats({}))).toBe('rpc.not_found');
-    expect(await code(local.inbox.counts({}))).toBe('rpc.not_found');
     expect(await code(local.system.health({}))).toBe('rpc.not_found');
   });
 });

@@ -30,6 +30,9 @@ import {
   type Migration,
   type SettingsRepository,
 } from '../db';
+import { createConversations, emptyAgentDirectory, noJobs } from '../engine';
+import { createInbox } from '../inbox';
+import { createSearch } from '../search';
 import { createBoot } from './boot';
 import { withDefaultGuards } from './port-defaults';
 import type { GitConfig, HostBridge, KeyWrapper, OsUser, RpcGuards } from './ports';
@@ -186,14 +189,43 @@ function compose(
     principal,
   });
 
+  // --- P6 (L06 M1, L25 M1): conversations, search, inbox shell (breakdown §2.5 steps 5–6) ---
+  const engine = createConversations({
+    db,
+    feed,
+    events,
+    clock,
+    ids,
+    directory: emptyAgentDirectory, // P4: the agents module's `AgentDirectory`
+    jobs: noJobs, // P3: the durable `jobs` queue
+    bus: { emit: (name, payload) => bus.emit(name, payload) },
+  });
+  const search = createSearch({
+    db,
+    feed,
+    meta,
+    clock,
+    logger,
+    onFeedAppended: (handler) => bus.on('feed.appended', handler),
+  });
+  search.register(engine.searchSource); // P4 registers the agents source here too
+  search.start();
+  const inbox = createInbox({ db, feed, clock, ids, bus });
+  inbox.start();
+  bus.on('core.stopping', () => {
+    search.stop();
+    inbox.stop();
+  });
+  // --- end P6 ---
+
   // Module blocks (M1 breakdown §2.5) replace these `undefined`s as each package lands.
   const facades: ModuleFacades = {
     secrets: overrides.facades?.secrets,
     storage: overrides.facades?.storage,
     agents: overrides.facades?.agents,
     settings: overrides.facades?.settings,
-    conversations: overrides.facades?.conversations,
-    search: overrides.facades?.search,
+    conversations: overrides.facades?.conversations ?? engine.service,
+    search: overrides.facades?.search ?? { search, inbox },
   };
   const boot = createBoot({
     hello,
