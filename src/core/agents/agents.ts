@@ -5,7 +5,14 @@ import { create, validate } from './create';
 import { createAccessLoader, createDirectory, createSearchSource } from './directory';
 import { discardDraft, getDraft, saveDraft } from './drafts';
 import { duplicate } from './duplicate';
-import { archive, remove, reorder, resumeDeletes, transition } from './lifecycle';
+import {
+  archive,
+  recreateOutputDirs,
+  remove,
+  reorder,
+  resumeDeletes,
+  transition,
+} from './lifecycle';
 import { createTeam } from './onboarding';
 import type {
   AgentConversations,
@@ -125,6 +132,7 @@ export function createAgents(deps: AgentsDeps): Agents {
     async recover() {
       purgeTemplates(ctx);
       await resumeDeletes(ctx);
+      recreateOutputDirs(ctx);
     },
   };
 }

@@ -1,8 +1,10 @@
+import { dirname } from 'node:path';
 import { KodaError } from '../kernel';
 import {
   agentChange,
   assertRoomForAgents,
   emit,
+  ensureOutputDir,
   releaseLead,
   requireAgent,
   type AgentsContext,
@@ -140,7 +142,24 @@ export async function finishDelete(
 
 /** Resumes every cascade a crash interrupted (§6). */
 export async function resumeDeletes(ctx: AgentsContext): Promise<void> {
-  for (const id of ctx.store.deletingIds()) await finishDelete(ctx, id);
+  for (const id of ctx.store.deletingIds()) {
+    try {
+      await finishDelete(ctx, id);
+    } catch (error) {
+      // The row stays `deleting` and is retried at the next boot; the others go on.
+      ctx.logger.error('agent delete cascade failed', { error, agentId: id });
+    }
+  }
+}
+
+/**
+ * §6 "output folder not created": a folder whose `mkdir` failed after commit is created at boot,
+ * when its parent exists (a folder on a missing drive or a removed parent is left alone).
+ */
+export function recreateOutputDirs(ctx: AgentsContext): void {
+  for (const path of ctx.store.outputDirs()) {
+    if (!ctx.fs.exists(path) && ctx.fs.exists(dirname(path))) ensureOutputDir(ctx, path);
+  }
 }
 
 /** `agents.reorder`: `ids` must be exactly the non-archived agents, in their new order. */
