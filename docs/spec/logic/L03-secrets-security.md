@@ -337,7 +337,8 @@ can be lost, so paired devices render the block with "Enter this on your compute
   (fail closed). macOS Keychain and Windows DPAPI are accepted.
 - **Passphrase wrap** (headless, or desktop when `unavailable`, or by choice): KEK =
   `scrypt(passphrase NFC, salt 16 B, N=2^17, r=8, p=1, 32 B, { maxmem: 256 MiB })` (≈ 128 MiB,
-  ≈ 0.5 s), computed on a worker thread because it blocks; `maxmem` is set explicitly because
+  ≈ 0.5 s), computed off the main thread because it blocks (the async `crypto.scrypt`, which runs on
+  libuv's worker pool, is that worker thread); `maxmem` is set explicitly because
   Node's default (32 MiB) is below what these parameters need. The data key is sealed with
   AES-256-GCM under the KEK. Passphrases are ≥ 12 characters (`vault.weak_passphrase`). Unlock
   attempts: 5 free, then a delay of 30 s doubling to 15 min (`rpc.rate_limited`). The counter is the
@@ -1090,6 +1091,38 @@ overlay row deleted by another process keeps its effect until the next restart).
 | Re-key (§5.2)                                                                                                                                                                                                                                                              | re-signed in the re-key batches with the same `ver` after verifying under the old key; a row that fails follows item 2; off macOS the sealed anchor is re-sealed under the new key in the first batch (storage-secrets #12)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | in the batch; a retired key id is accepted until done                                                                                                                                                                        |
 | Anchor unreadable, on any platform: missing, undecryptable, denied (macOS Keychain, e.g. after a signature change, R31) or, at the seed or a vault reset, not writable (storage-secrets #12)                                                                               | rows are verified by MAC only (an `unsigned` `guardrail_state` waits for the confirmation); every effective mode is capped at `ask` and `guardrails.anchor_unconfirmed` lists the covered rows that allow more than their defaults; "Confirm these permissions" (local-desktop, native confirm) writes a new anchor at the current epoch (after processing an `unsigned` state as the reset case), the user having seen the list and the text (key `guardrails.anchor_unconfirmed.stricter_removed`) "Settings that were stricter than the defaults (an engaged kill switch, ask rules, lower modes and budgets, extra denied paths) may have been removed; check them", which is shown even when the list is empty | at the confirmation (the anchor; rows keep their MACs)                                                                                                                                                                       |
 
+### 5.15 M1 implementation choices
+
+Where the sections above leave a choice open for M1, `core/secrets` does the narrowest thing:
+
+- **Reset without a passphrase.** `vault.reset` carries only `{ confirm: 'RESET' }`, so the new key
+  is wrapped by `safeStorage`. Where no secure OS key store exists (headless, `basic_text`), reset
+  fails `vault.unavailable` and changes nothing; the user re-runs `koda-core vault init` on a fresh
+  data directory instead. An optional `passphrase` on `vault.reset` is an open contract addition
+  (§11).
+- **Native confirm declined.** `secrets.reveal`, `secrets.copy` and `vault.reset` fail
+  `rpc.cancelled` when the native confirm answers No; nothing is returned, written or audited.
+- **Unreadable reads.** A read of a row that is not `ok`, or whose AEAD fails under its key, fails
+  `vault.unreadable` with `params.status`; an AEAD failure also marks the row `unreadable`
+  (`secret.updated`, `vault` topic).
+- **Delete of a held secret.** `secrets.delete` fails `secret.in_use` while the row's owner is a
+  `provider`, `account`, `mcp`, `host`, `automation` or `remote`; those owners remove their secrets
+  with `deleteOwned` in their own transaction.
+- **Untrust before the overlay.** Until the revocation overlay of §5.14 item 1 exists (M3), a
+  `folders.untrust` deletes the `trusted_folders` row directly; it still never fails on vault
+  state. `folders.trust` needs an unlocked vault (`vault.locked` / `vault.unavailable`) and writes
+  `mac = 'unsigned'` (R98).
+- **Wrong agent.** `secret.wrong_agent` is not in the M1 error catalogue; until agent forms land
+  (M3) a ref resolved by an agent other than `requested_by_agent` fails `rpc.forbidden` with
+  `params.reason = 'agent'`.
+- **Expired form.** `secrets.submitRequested` on an expired form fails `secure_form.expired` (also
+  after the sweep has moved it to `expired`); `secrets.cancelRequested` on it fails
+  `secure_form.answered`. An owner's `claimForm` never writes outside the owner's transaction: a
+  due form fails `secure_form.expired` and the sweep (every 60 s) expires it.
+- **Redactor priming** at unlock runs inline (the 5 000 most recently used values), not on a
+  worker; `resolve` called inside an owner's transaction joins it for its `last_used_at` and
+  audit writes.
+
 ## 6. Failure and recovery
 
 | Failure                                                                            | User sees                                                                                                                                                                                                                          | Recovery                                                                                             |
@@ -1466,6 +1499,9 @@ L14 §5.9, L24 §5.10, §5.12, L20 `code.trustProject`, L26 §4.1, L08 §3.3 and
   `secret.kind_not_host_allowed` (M9) (§3.3); procedure `secrets.setAllowOnHosts` and
   `allowOnHosts` in `secrets.list` (M9); secret kind `token` and owner kind `computer` (M9).
 - `src/contracts/security/frame-csp.ts` with `frameCsp` and `ARTIFACT_CSP` (§5.10), M4.
+- Open (M1 implementation, §5.15): error code `secret.wrong_agent` in the catalogue (listed in
+  §3.3, used from M3); an optional `passphrase` on `vault.reset` so a vault without a secure OS
+  key store can be reset to a passphrase-wrapped key.
 - Schema (M3, with the row MAC): table `guardrail_narrowings` (§2); `tool_definitions.mac` (L08
   §2.1). Until M3 the `mac` columns of covered rows hold `'unsigned'` and nothing verifies them;
   the M3 migration runs the seed sealing step of §5.14 once over the rows written by earlier
