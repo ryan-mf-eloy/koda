@@ -8,6 +8,142 @@ import tseslint from 'typescript-eslint';
 
 const renderer = 'src/renderer/src';
 
+/** Time and randomness come from the kernel in Core logic (AGENTS.md rule 4). */
+const nondeterminism = [
+  {
+    selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']",
+    message: 'Use the injected Clock (core/kernel/clock).',
+  },
+  {
+    selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+    message: 'Use the injected Clock (core/kernel/clock).',
+  },
+  {
+    selector: "CallExpression[callee.object.name='Math'][callee.property.name='random']",
+    message: 'Use an injected random source (core/kernel/ids).',
+  },
+];
+
+/**
+ * Process-side boundaries (L30 §5.12): `contracts` imports only itself (plus zod and
+ * @orpc/contract); Core modules import other modules only through `index.ts`/`ports.ts`; the
+ * Core never imports Electron or the renderer; main and preload import contracts and themselves.
+ */
+function coreConfig() {
+  const core = 'src/core';
+  return [
+    {
+      files: ['src/{contracts,core,main,preload}/**/*.ts'],
+      plugins: { boundaries },
+      settings: {
+        'boundaries/include': ['src/{contracts,core,main,preload}/**/*'],
+        'boundaries/elements': [
+          { type: 'contracts', pattern: 'src/contracts/**' },
+          { type: 'core-kernel', pattern: `${core}/kernel/**` },
+          { type: 'core-api', pattern: `${core}/api/**` },
+          { type: 'core-host', pattern: `${core}/host/**` },
+          { type: 'core-module', pattern: `${core}/*`, capture: ['module'] },
+          { type: 'main', pattern: 'src/main/**' },
+          { type: 'preload', pattern: 'src/preload/**' },
+        ],
+        'import/resolver': { typescript: { project: './tsconfig.core.json' } },
+      },
+      rules: {
+        'boundaries/dependencies': [
+          'error',
+          {
+            default: 'disallow',
+            policies: [
+              allow('contracts', ['contracts']),
+              allow('core-kernel', ['core-kernel', 'contracts']),
+              {
+                from: { element: { type: 'core-module' } },
+                allow: {
+                  to: {
+                    element: {
+                      type: 'core-module',
+                      captured: { module: '{{ from.element.captured.module }}' },
+                    },
+                  },
+                },
+              },
+              {
+                from: { element: { type: 'core-module' } },
+                allow: {
+                  to: {
+                    element: { type: 'core-module', fileInternalPath: ['index.ts', 'ports.ts'] },
+                  },
+                },
+              },
+              allow('core-module', ['core-kernel', 'contracts']),
+              allow('core-api', ['core-api', 'core-kernel', 'contracts']),
+              {
+                from: { element: { type: 'core-api' } },
+                allow: {
+                  to: {
+                    element: { type: 'core-module', fileInternalPath: ['index.ts', 'ports.ts'] },
+                  },
+                },
+              },
+              allow('core-host', ['core-host', 'core-api', 'core-kernel', 'contracts']),
+              allow('main', ['main', 'contracts']),
+              allow('preload', ['preload', 'contracts']),
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ['src/contracts/**/*.ts'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                regex: '^(?!(zod|@orpc/contract)(/.*)?$|\\.{1,2}/)',
+                message: 'src/contracts imports only zod, @orpc/contract and its own files.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: [`${core}/**/*.ts`],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              { name: 'electron', message: 'The Core runs in plain Node; never import electron.' },
+            ],
+            patterns: [
+              {
+                group: ['electron/*', 'react', 'react-dom', 'react/*'],
+                message: 'Not in the Core.',
+              },
+              { group: ['@/*', '**/renderer/**'], message: 'The Core never imports the renderer.' },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: [`${core}/**/*.ts`],
+      ignores: [`${core}/kernel/**`],
+      rules: {
+        'no-restricted-syntax': ['error', ...nondeterminism],
+        'no-restricted-globals': [
+          'error',
+          { name: 'setTimeout', message: 'Use clock.setTimer (core/kernel/clock).' },
+          { name: 'setInterval', message: 'Use clock.setTimer (core/kernel/clock).' },
+        ],
+      },
+    },
+  ];
+}
+
 /** Lets files of layer `from` import from the listed layers. */
 const allow = (from, to) => ({
   from: { element: { type: from } },
@@ -15,7 +151,17 @@ const allow = (from, to) => ({
 });
 
 export default tseslint.config(
-  { ignores: ['out', 'dist-web', 'release', 'node_modules', 'test-results', 'playwright-report'] },
+  {
+    ignores: [
+      'out',
+      'dist-web',
+      'release',
+      'node_modules',
+      'test-results',
+      'playwright-report',
+      'test-results-electron',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -75,6 +221,33 @@ export default tseslint.config(
         },
       ],
       // A feature reaches another feature only through its public index.ts.
+      // Zod and the server side of the contract never reach the renderer bundle (L30 §5.12); the
+      // renderer never imports the Core. Separate rule name, so the services/mocks override below
+      // does not switch it off.
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'zod', message: 'The renderer never imports Zod; the Core validates.' },
+            { name: '@orpc/server', message: 'Server code stays in src/core.' },
+            { name: '@orpc/contract', allowTypeImports: true, message: 'Types only.' },
+            { name: '@koda/contracts/host-bridge', message: 'Main ⇄ Core only.' },
+          ],
+          patterns: [
+            {
+              group: ['@koda/contracts/rpc', '@koda/contracts/rpc/*', '@koda/contracts/schemas/*'],
+              allowTypeImports: true,
+              message:
+                'Import contract types only (`import type`), so Zod stays out of the bundle.',
+            },
+            {
+              regex: '^(\\.{1,2}/)+(.*/)?core(/|$)',
+              message:
+                'The renderer never imports src/core; it talks to the Core over the contract.',
+            },
+          ],
+        },
+      ],
       'no-restricted-imports': [
         'error',
         {
@@ -92,6 +265,7 @@ export default tseslint.config(
       ],
     },
   },
+  ...coreConfig(),
   {
     // Mocks are legitimately imported by the service layer and by tests.
     files: [`${renderer}/services/**`, `${renderer}/mocks/**`, '**/*.test.{ts,tsx}'],

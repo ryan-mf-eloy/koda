@@ -1,0 +1,75 @@
+/**
+ * The only source of time in the Core (AGENTS.md rule 4). Logic takes a `Clock`; production uses
+ * `realClock`, tests use `FakeClock` and advance it explicitly.
+ */
+export type CancelTimer = () => void;
+
+export interface Clock {
+  /** UTC milliseconds. */
+  now(): number;
+  /** Runs `fn` once after `ms`; returns a function that cancels it. */
+  setTimer(ms: number, fn: () => void): CancelTimer;
+}
+
+export const realClock: Clock = {
+  now: () => Date.now(),
+  setTimer(ms, fn) {
+    const handle = setTimeout(fn, ms);
+    return () => clearTimeout(handle);
+  },
+};
+
+/** ISO-8601 form used when exposing times (L00 §4.1). */
+export function toIso(ms: number): string {
+  return new Date(ms).toISOString();
+}
+
+interface PendingTimer {
+  at: number;
+  order: number;
+  fn: () => void;
+}
+
+/** A manually driven clock. Timers fire, in order, when `advance` passes their due time. */
+export class FakeClock implements Clock {
+  private current: number;
+  private timers = new Set<PendingTimer>();
+  private order = 0;
+
+  constructor(start = Date.UTC(2026, 0, 1)) {
+    this.current = start;
+  }
+
+  now(): number {
+    return this.current;
+  }
+
+  setTimer(ms: number, fn: () => void): CancelTimer {
+    const timer: PendingTimer = { at: this.current + Math.max(0, ms), order: this.order++, fn };
+    this.timers.add(timer);
+    return () => this.timers.delete(timer);
+  }
+
+  /** Moves time forward, firing due timers (including ones they schedule) in due order. */
+  advance(ms: number): void {
+    const target = this.current + ms;
+    for (;;) {
+      const next = [...this.timers]
+        .filter((t) => t.at <= target)
+        .sort((a, b) => a.at - b.at || a.order - b.order)[0];
+      if (!next) break;
+      this.timers.delete(next);
+      this.current = next.at;
+      next.fn();
+    }
+    this.current = target;
+  }
+
+  set(ms: number): void {
+    this.current = ms;
+  }
+
+  pendingTimers(): number {
+    return this.timers.size;
+  }
+}
