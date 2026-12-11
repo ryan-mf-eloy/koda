@@ -73,6 +73,17 @@ describe('jobs queue (L02 §2.2)', () => {
     expect(jobs.get(id)).toMatchObject({ status: 'queued', attempts: 1 });
   });
 
+  it('L02 AC 25: a job that keeps killing the process goes dead at max_attempts, not round again', () => {
+    const { id } = jobs.enqueue({ kind: 'k', maxAttempts: 2 });
+    jobs.leaseNext();
+    jobs.recoverLeased(); // boot 1: attempts 1
+    jobs.leaseNext();
+    t.clock.advance(5);
+    expect(jobs.recoverLeased()).toBe(1); // boot 2: attempts 2 = max_attempts
+    expect(jobs.get(id)).toMatchObject({ status: 'dead', attempts: 2, finishedAt: t.clock.now() });
+    expect(jobs.leaseNext()).toBeUndefined();
+  });
+
   it('L02 AC 10: prunes done/cancelled jobs after 7 days and failed/dead after 30', () => {
     const done = jobs.enqueue({ kind: 'k' }).id;
     const failed = jobs.enqueue({ kind: 'k' }).id;
