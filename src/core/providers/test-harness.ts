@@ -58,6 +58,15 @@ export function fakeVault() {
       origins.set(id, [...options.allowedOrigins]);
       return { key: refOf(id) };
     },
+    bindUnbound(_tx, owner, allowed) {
+      let count = 0;
+      for (const [id, who] of owners) {
+        if (who !== `${owner.ownerKind}:${owner.ownerId}` || origins.has(id)) continue;
+        origins.set(id, [...allowed]);
+        count++;
+      }
+      return count;
+    },
     peekForm(formId) {
       if (!forms.has(formId)) throw new KodaError('secure_form.not_found');
       return { key: refOf(`sec_draft_${formId}`) };
@@ -98,6 +107,8 @@ export function fakeVault() {
     },
     valueOf: (ref: SecretRef) => values.get(ref.slice('secret://'.length)),
     originsOf: (ref: SecretRef) => origins.get(ref.slice('secret://'.length)),
+    /** Makes a stored key look like one saved before origin binding (`allowed_origins` NULL). */
+    unbind: (ref: SecretRef) => origins.delete(ref.slice('secret://'.length)),
     owners,
     lock() {
       locked = true;
@@ -296,11 +307,13 @@ export interface ProvidersHarnessOptions {
   prices?: PriceLookup;
   defaults?: DefaultsHooks;
   testTimeoutSeconds?: number;
+  /** Another harness's vault: a restart of the module over the same data. */
+  vault?: ReturnType<typeof fakeVault>;
 }
 
 /** The module over `base` with fresh fakes; `start()` is left to the test. */
 export function providersHarness(base: HarnessBase, options: ProvidersHarnessOptions = {}) {
-  const vault = fakeVault();
+  const vault = options.vault ?? fakeVault();
   const net = fakeNet();
   const jobs = fakeJobs();
   const bus = createDomainBus();

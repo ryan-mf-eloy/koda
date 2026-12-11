@@ -204,6 +204,24 @@ describe('Secure Form (L03 §4.2, §5.4)', () => {
     expect(code).toBe('rpc.invalid_input');
   });
 
+  it("bindUnbound binds an owner's unbound refs once and never re-binds a bound one (§5.4)", async () => {
+    const requestId = await createForm([fields[0] as SecureFormField]);
+    const out = await s.api.submitForm({ requestId, value: API_KEY }, P);
+    const ref = out.value.refs.apiKey ?? '';
+    const owner = { ownerKind: 'provider' as const, ownerId: 'crd_9' };
+    // Claimed without a destination: what keys saved before the binding look like.
+    t.db.write((tx) => s.store.claimForm(tx, requestId, owner));
+    expect(s.store.resolve(ref, { targetOrigin: 'https://anywhere.example' })).toBe(API_KEY);
+    expect(t.db.write((tx) => s.store.bindUnbound(tx, owner, ['https://api.vendor.test']))).toBe(1);
+    expect(s.store.resolve(ref, { targetOrigin: 'https://api.vendor.test' })).toBe(API_KEY);
+    const error = await failure(
+      Promise.resolve().then(() => s.store.resolve(ref, { targetOrigin: 'https://other.example' })),
+    );
+    expect(error.code).toBe('secret.origin_mismatch');
+    expect(t.db.write((tx) => s.store.bindUnbound(tx, owner, ['https://other.example']))).toBe(0);
+    expect(s.store.resolve(ref, { targetOrigin: 'https://api.vendor.test' })).toBe(API_KEY);
+  });
+
   it('cancel answers a pending form; a second cancel fails secure_form.answered', async () => {
     const requestId = await createForm();
     await s.api.cancelForm({ requestId }, P);

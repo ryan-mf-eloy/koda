@@ -152,7 +152,7 @@ export interface PriceLookup {
 // ---------------------------------------------------------------------------------------------
 // Needed: secrets (L03 §3.1)
 
-/** The three `SecretStore` members this module calls; never `resolve` (that is provider-net's). */
+/** The `SecretStore` members this module calls; never `resolve` (that is provider-net's). */
 export interface ProviderSecrets {
   /** Claims the form's refs for the credential and binds them to `allowedOrigins` (L03 §5.4). */
   claimForm(
@@ -162,6 +162,12 @@ export interface ProviderSecrets {
     options: { allowedOrigins: readonly string[] },
   ): Record<string, SecretRef>;
   peekForm(formId: string): Record<string, SecretRef>;
+  /** Binds the owner's secrets with no destination yet to `allowedOrigins` (L03 §5.4). */
+  bindUnbound(
+    tx: WriteTx,
+    owner: { ownerKind: SecretOwnerKind; ownerId: string },
+    allowedOrigins: readonly string[],
+  ): number;
   deleteOwned(
     tx: WriteTx,
     ownerKind: SecretOwnerKind,

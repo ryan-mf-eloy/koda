@@ -10,6 +10,7 @@ import {
 import { brandInfo } from '@koda/contracts/providers/brands';
 import { toIso } from '../kernel';
 import type { ProvidersContext } from './context';
+import { inferredProfile } from './profiles';
 import { connectionStatus, deriveCredential } from './status';
 import type { ConnectionRow, CredentialRow, ModelRow, WindowRow } from './store';
 
@@ -19,9 +20,21 @@ import type { ConnectionRow, CredentialRow, ModelRow, WindowRow } from './store'
 export const STALE_AFTER_MS = 15 * 60_000;
 const DEFAULT_RUNS = { api: 4, cli: 2 } as const;
 
-/** The stored profile, re-validated on read (L04 §2.3: Zod on every read and write). */
+/**
+ * The stored profile, re-validated on read (L04 §2.3: Zod on every read and write). A row that
+ * does not parse (a hostile or damaged restored archive) never throws: it reads as the narrowest
+ * `inferred` profile of its slug (text only, no tools, no effort control) until the next sync
+ * writes it again.
+ */
 export function profileOf(row: ModelRow): ModelProfile {
-  return ModelProfileSchema.parse(JSON.parse(row.profile_json));
+  let raw: unknown;
+  try {
+    raw = JSON.parse(row.profile_json);
+  } catch {
+    raw = undefined;
+  }
+  const parsed = ModelProfileSchema.safeParse(raw);
+  return parsed.success ? parsed.data : inferredProfile({ slug: row.slug });
 }
 
 type Capability = (typeof MODEL_CAPABILITIES)[number];

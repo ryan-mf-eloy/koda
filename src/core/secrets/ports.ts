@@ -141,6 +141,16 @@ export interface SecretStore {
   ): Record<string, SecretRef>;
   /** The refs of a submitted `ui` form, without claiming them (provider key test). */
   peekForm(formId: string): Record<string, SecretRef>;
+  /**
+   * Binds the owner's secrets that have no destination yet (`allowed_origins IS NULL`, written
+   * before L03 §5.4 binding existed for them) to `allowedOrigins`, in the owner's transaction.
+   * A bound secret is never re-bound here. Returns how many rows it bound.
+   */
+  bindUnbound(
+    tx: WriteTx,
+    owner: { ownerKind: SecretOwnerKind; ownerId: string },
+    allowedOrigins: readonly string[],
+  ): number;
 }
 
 /**

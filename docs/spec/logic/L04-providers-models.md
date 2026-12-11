@@ -959,7 +959,12 @@ with `active = 0` and flipped in one transaction after validation.
   `resolve(ref, { targetOrigin })` refuses any other target (`secret.origin_mismatch`, audited)
   even if the stored base URL changed behind the commands. `updateConnection` to a base URL on
   another origin while an `api-key` credential exists fails `provider.key_origin_changed`: the
-  user removes the key and enters it again for the new address; nothing re-binds a key silently; the AI SDK factories hold a placeholder key that the funnel replaces on the wire, and
+  user removes the key and enters it again for the new address; nothing re-binds a key silently.
+  Keys saved before the binding existed (`allowed_origins = NULL`) are bound once, when the
+  providers module starts, to the origin their connection sends them to then (`bindUnbound`,
+  L03 §3.1); a SQL migration cannot do it, because the origin of a seeded row comes from the
+  brand's default URL in code (and the test build's fake server), not from stored data. A key
+  already bound is never re-bound. The AI SDK factories hold a placeholder key that the funnel replaces on the wire, and
   every auth header an SDK sets is stripped first. Redirects are handled manually: same-origin
   ones are followed (at most 3; none for the catalogue), a redirect to another origin is **not
   followed at all** and fails `provider.bad_response`, with or without a key (M2: narrower than

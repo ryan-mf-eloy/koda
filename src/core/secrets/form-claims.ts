@@ -76,5 +76,37 @@ export function createFormClaims(deps: { db: Db; feed: ChangeFeed; clock: Clock;
     return refs;
   }
 
-  return { claim, peek: (formId: string) => submitted(formId).refs };
+  function bindUnbound(
+    tx: WriteTx,
+    owner: { ownerKind: SecretOwnerKind; ownerId: string },
+    origins: readonly string[],
+  ): number {
+    if (!AllowedOriginsSchema.safeParse(origins).success || origins.length === 0) {
+      throw new KodaError('rpc.invalid_input', { detail: 'invalid: allowedOrigins' });
+    }
+    const rows = tx.conn
+      .prepare(
+        `select * from secrets where owner_kind = ? and owner_id = ? and allowed_origins is null`,
+      )
+      .all(owner.ownerKind, owner.ownerId) as SecretRow[];
+    if (rows.length === 0) return 0;
+    const update = tx.conn.prepare(
+      `update secrets set allowed_origins = ?, rev = rev + 1, updated_at = ?
+        where id = ? and allowed_origins is null`,
+    );
+    const entries: (ChangeEntry | null)[] = [ownerTopic(owner.ownerKind, owner.ownerId)];
+    for (const row of rows) {
+      update.run(JSON.stringify(origins), deps.clock.now(), row.id);
+      const bound = { ...row, allowed_origins: JSON.stringify(origins) };
+      deps.emit.emit(tx, 'secret.updated', 'system', secretPayload(bound), {
+        kind: 'secret',
+        id: row.id,
+      });
+      entries.push(vaultTopic(row.id));
+    }
+    deps.feed.append(tx, distinctEntries(entries));
+    return rows.length;
+  }
+
+  return { claim, bindUnbound, peek: (formId: string) => submitted(formId).refs };
 }

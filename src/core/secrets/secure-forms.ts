@@ -199,7 +199,15 @@ export function createSecureForms(deps: StoreDeps) {
   }
 
   const claims = createFormClaims({ db, feed, clock, emit });
-  return { create, submit, cancel, claim: claims.claim, peek: claims.peek, sweep };
+  return {
+    create,
+    submit,
+    cancel,
+    claim: claims.claim,
+    bindUnbound: claims.bindUnbound,
+    peek: claims.peek,
+    sweep,
+  };
 }
 
 export type SecureForms = ReturnType<typeof createSecureForms>;

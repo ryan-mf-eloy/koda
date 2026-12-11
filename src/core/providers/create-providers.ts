@@ -20,6 +20,7 @@ import type {
   PullJobs,
   SecretInfo,
 } from './ports';
+import { bindLegacyKeys } from './key-binding';
 import { registerPullJob } from './pull';
 import { createStore } from './store';
 
@@ -94,7 +95,13 @@ export function createProviders(deps: ProvidersDeps): Providers {
       ctx.store.connections().flatMap((c) => (c.base_url === null ? [] : [c.base_url])),
     importSanitizer: providersImportSanitizer,
     start(options) {
-      background ??= startBackground(ctx, options);
+      if (background) return;
+      try {
+        bindLegacyKeys(ctx);
+      } catch (error) {
+        ctx.logger.error('provider key binding failed', { error });
+      }
+      background = startBackground(ctx, options);
     },
     stop() {
       background?.stop();
