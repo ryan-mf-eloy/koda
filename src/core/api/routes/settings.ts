@@ -16,6 +16,7 @@ export interface SettingsFacade extends Omit<
   | 'profileReader'
   | 'importLegacyFromHost'
   | 'setLeadAgentId'
+  | 'syncLoginItem'
   | 'all'
   | 'onboardingStatus'
   | 'profile'

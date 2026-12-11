@@ -94,6 +94,10 @@ export function electronHost(): HostApi {
       app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] });
       return { ok: true, method: 'login-item' };
     },
+    getLoginItem() {
+      if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return null;
+      return app.getLoginItemSettings().openAtLogin;
+    },
     removeLoginItem() {
       if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return { ok: true, method: 'none' };
       app.setLoginItemSettings({ openAtLogin: false });

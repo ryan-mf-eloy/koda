@@ -135,6 +135,24 @@ describe('workspace folder (§5.8)', () => {
     expect(error.code).toBe('settings.precondition');
   });
 
+  it('L26 AC 29: with main reporting the login item absent at boot, launchAtLogin reads false', async () => {
+    let openAtLogin: boolean | null = true;
+    const host = fakeHostBridge({
+      'os.setLoginItem': () => ({ ok: true, method: 'login-item' }),
+      'os.getLoginItem': () => ({ openAtLogin }),
+    });
+    const { service } = setup({ host });
+    await service.set({ key: 'launchAtLogin', value: true }, 'local-desktop');
+    openAtLogin = null; // unknown: the setting stays
+    await service.syncLoginItem();
+    expect((await service.all('local-desktop')).workspace.launchAtLogin).toBe(true);
+    openAtLogin = false; // removed in the OS
+    await service.syncLoginItem();
+    expect((await service.all('local-desktop')).workspace.launchAtLogin).toBe(false);
+    // The sync never asked main to change the login item again.
+    expect(host.calls.filter((c) => c.method === 'os.setLoginItem')).toHaveLength(1);
+  });
+
   it('L26 AC 28: the data dir, / and an agent output folder are refused', async () => {
     const home = tempDir();
     cleanups.push(home.cleanup);

@@ -53,7 +53,10 @@ export function buildSettings(
     // L06 runs arrive in M3: no run is ever active before then.
     activeRuns: NO_ACTIVE_RUNS,
   });
-  // L30 §5.10.1: with a host, the UI-phase settings are read from main and imported once.
-  if (ports.hostBridge) void settings.importLegacyFromHost();
+  if (ports.hostBridge) {
+    // L30 §5.10.1: the UI-phase settings are read from main and imported once; then L26 §5.7:
+    // the login item as the OS reports it.
+    void settings.importLegacyFromHost().then(() => settings.syncLoginItem());
+  }
   return settings;
 }

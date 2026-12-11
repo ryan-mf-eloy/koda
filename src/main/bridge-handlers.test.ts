@@ -38,6 +38,7 @@ function fakeHost() {
       },
     },
     setLoginItem: (open) => ({ ok: true, method: open ? 'login-item' : 'none' }),
+    getLoginItem: () => false,
     removeLoginItem: () => ({ ok: true, method: 'login-item' }),
     setThemeSource: () => undefined,
     environment: () => ({ systemLanguages: ['pt-BR', 'en'], reducedMotion: true }),
@@ -125,6 +126,7 @@ describe('main bridge handlers', () => {
       ok: true,
       method: 'login-item',
     });
+    expect(await call('os.getLoginItem', {})).toEqual({ openAtLogin: false });
   });
 });
 

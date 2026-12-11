@@ -29,6 +29,8 @@ export interface HostApi {
   confirm(options: { title: string; detail: string }): Promise<boolean>;
   clipboard: { read(): Promise<string> | string; write(text: string): void; clear(): void };
   setLoginItem(openAtLogin: boolean): { ok: boolean; method: string };
+  /** `null` where the platform's mechanism cannot be read (L29 tracks). */
+  getLoginItem(): boolean | null;
   removeLoginItem(): { ok: boolean; method: string };
   setThemeSource(source: 'system' | 'light' | 'dark'): void;
   environment(): { systemLanguages: string[]; reducedMotion: boolean };
@@ -124,6 +126,7 @@ export function createBridgeHandlers(deps: {
       return Promise.resolve(OK);
     },
     'os.setLoginItem': ({ openAtLogin }) => Promise.resolve(host.setLoginItem(openAtLogin)),
+    'os.getLoginItem': () => Promise.resolve({ openAtLogin: host.getLoginItem() }),
     'os.setThemeSource'({ source }) {
       host.setThemeSource(source);
       return Promise.resolve(OK);

@@ -424,8 +424,10 @@ the value; an answer `ok: false` fails the write with `settings.precondition`
 `core.no_host`. A local-desktop `theme` change is sent to main as `os.setThemeSource` after commit
 (a failure is only logged). The track comes from the build manifest (L29 §2). When a macOS install moves from the unsigned to
 the signed track, main removes the LaunchAgent and registers the app service if the setting is
-`true`. Main re-reads the OS state at boot; if the user removed the login item in the OS, the
-setting is updated to `false`. When the user enables the first schedule-triggered automation or
+`true`. At boot the Core asks main for the OS state (`os.getLoginItem` →
+`{ openAtLogin: boolean | null }`, `null` where the track cannot tell); if the user removed the
+login item in the OS, the setting is updated to `false` (by `system`, without a new
+`os.setLoginItem`); an unknown answer or a headless Core keeps the setting. When the user enables the first schedule-triggered automation or
 routine and `launchAtLogin` is off, a one-time prompt offers "Launch Koda at login so schedules
 run" (L18); the default stays off.
 

@@ -217,6 +217,15 @@ export const CORE_TO_MAIN_CALLS = {
     result: LoginItemResult,
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
+  /**
+   * The login item as the OS reports it (L26 §5.7: re-read at boot, a removal in the OS sets
+   * `launchAtLogin` to false). `null` = this platform or track cannot tell.
+   */
+  'os.getLoginItem': {
+    params: NoParams,
+    result: z.object({ openAtLogin: z.boolean().nullable() }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
   /** `nativeTheme.themeSource` from the `theme` setting (L26). */
   'os.setThemeSource': {
     params: z.strictObject({ source: ThemeSourceSchema }),
@@ -275,6 +284,7 @@ const CoreToMainCallSchema = z.discriminatedUnion('method', [
   callSchema('os.confirm', C['os.confirm'].params),
   callSchema('os.clipboardWriteSecret', C['os.clipboardWriteSecret'].params),
   callSchema('os.setLoginItem', C['os.setLoginItem'].params),
+  callSchema('os.getLoginItem', C['os.getLoginItem'].params),
   callSchema('os.setThemeSource', C['os.setThemeSource'].params),
   callSchema('loginItem.remove', C['loginItem.remove'].params),
   callSchema('power.cancelAllWakes', C['power.cancelAllWakes'].params),
