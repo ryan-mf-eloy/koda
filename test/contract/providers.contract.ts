@@ -178,5 +178,73 @@ for (const leg of LEGS) {
       })();
       expect(await codeOf(pull)).toBe('rpc.not_found');
     });
+
+    it('behaviour (M2 breakdown R-a): a 401 marks the key error; sync and setDefault are idempotent', async ({
+      skip: skipTest,
+    }) => {
+      if (skip) skipTest();
+      const mistral = (await client.providers.list({})).find((p) => p.brand === 'mistral');
+      if (!mistral) throw new Error('no mistral row');
+      // The mock scripts outcomes by the key's text (`/invalid/` is a 401); the fake server
+      // answers whatever the next scripted reply says, once the save's own system test is done.
+      const key = leg.name === 'mock' ? 'sk-mistral-invalid-0123456789abcdef' : KEY;
+      const saved = await client.providers.addCredential({
+        connectionId: mistral.id,
+        kind: 'api-key',
+        label: 'Work',
+        secretFormId: await keyForm(client, key),
+      });
+      const credential = async () =>
+        (await client.providers.list({}))
+          .find((p) => p.id === mistral.id)
+          ?.credentials.find((c) => c.id === saved.value.id);
+      await expect.poll(async () => (await credential())?.status).not.toBe('untested');
+      if (leg.name === 'real') {
+        // Synced once; the second sync below must change nothing.
+        await expect
+          .poll(async () => (await client.providers.models({ connectionId: mistral.id })).length)
+          .toBeGreaterThan(0);
+      }
+      const before = await client.providers.models({ connectionId: mistral.id });
+      if (leg.name === 'real') {
+        const again = await client.providers.syncModels({ connectionId: mistral.id });
+        expect(again.value).toEqual({ added: 0, removed: 0, updated: 0 });
+        expect(await client.providers.models({ connectionId: mistral.id })).toEqual(before);
+        backend?.provider?.script('GET', '/v1/models', {
+          status: 401,
+          json: { error: { message: 'invalid api key' } },
+        });
+      }
+      const denied = await client.providers.test({ credentialId: saved.value.id });
+      expect(denied.value).toMatchObject({ ok: false, error: { code: 'provider.auth_failed' } });
+      expect(await credential()).toMatchObject({ status: 'error' });
+      expect((await client.providers.list({})).find((p) => p.id === mistral.id)?.status).toBe(
+        'error',
+      );
+      // setDefault twice on a usable model (a working openai key) gives the same defaults.
+      const openai = (await client.providers.list({})).find((p) => p.brand === 'openai');
+      if (!openai) throw new Error('no openai row');
+      const good = await client.providers.addCredential({
+        connectionId: openai.id,
+        kind: 'api-key',
+        label: 'Work',
+        secretFormId: await keyForm(client, KEY),
+      });
+      await expect
+        .poll(async () => (await client.providers.list({})).find((p) => p.id === openai.id)?.status)
+        .toBe('connected');
+      // The real leg's listing is not in the catalogue, so nothing is on until it is turned on.
+      const [listed] = await client.providers.models({ connectionId: openai.id });
+      if (!listed) throw new Error('no openai model');
+      const model = (await client.providers.setModelEnabled({ modelId: listed.id, enabled: true }))
+        .value;
+      const first = await client.providers.setDefault({ role: 'title', modelId: model.id });
+      const second = await client.providers.setDefault({ role: 'title', modelId: model.id });
+      expect(second.value).toEqual(first.value);
+      expect(second.value.title).toBe(model.id);
+      await client.providers.setDefault({ role: 'title', modelId: null });
+      expect((await client.providers.removeCredential({ id: good.value.id })).value.ok).toBe(true);
+      expect((await client.providers.removeCredential({ id: saved.value.id })).value.ok).toBe(true);
+    });
   });
 }
