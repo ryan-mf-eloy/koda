@@ -6,12 +6,7 @@ import {
   SettingEntrySchema,
   SettingKeySchema,
 } from '../entities/settings';
-import {
-  defineAccessFor,
-  defineTopics,
-  type ProcedureAccess,
-  type ProcedureMeta,
-} from '../meta';
+import { defineAccessFor, defineTopics, type ProcedureAccess, type ProcedureMeta } from '../meta';
 import {
   SETTINGS_REGISTRY,
   SETTING_KEYS,
@@ -114,9 +109,11 @@ export const all = oc.input(NoInput).output(SettingsAllSchema);
  * `settings.unknown_key`, `settings.invalid_value`, `settings.forbidden` (policy S),
  * `settings.precondition` (§5.8), `vault.locked` (widening a `guardrails.*` key), `rpc.forbidden`.
  */
-export const set = oc
-  .input(commandInput({ key: z.string().min(1).max(128), value: z.json() }))
-  .output(commandResult(SettingEntrySchema));
+export const SettingsSetInputSchema = commandInput({
+  key: z.string().min(1).max(128),
+  value: z.json(),
+});
+export const set = oc.input(SettingsSetInputSchema).output(commandResult(SettingEntrySchema));
 
 /**
  * §3. Absent `keys` = every device key of the caller. Atomic. Errors: `settings.unknown_key`,
@@ -134,14 +131,13 @@ export const shortcuts = oc.input(NoInput).output(z.array(ShortcutSchema).max(25
  * (`shortcut.invalid`, also for an unknown id). Errors: `shortcut.reserved`, `shortcut.invalid`,
  * `shortcut.conflict` (unless `replace: true`, which unassigns the others).
  */
+export const SetShortcutInputSchema = commandInput({
+  id: z.string().min(1).max(64),
+  keys: z.array(z.string().max(16)).max(8).nullable(),
+  replace: z.boolean().optional(),
+});
 export const setShortcut = oc
-  .input(
-    commandInput({
-      id: z.string().min(1).max(64),
-      keys: z.array(z.string().max(16)).max(8).nullable(),
-      replace: z.boolean().optional(),
-    }),
-  )
+  .input(SetShortcutInputSchema)
   .output(
     commandResult(z.object({ shortcut: ShortcutSchema, conflicts: z.array(z.string().max(64)) })),
   );
@@ -172,17 +168,22 @@ export const onboardingStatus = oc.input(NoInput).output(OnboardingStatusSchema)
 /**
  * §3, §4.1, §5.9. The idempotency key is required: a repeat returns the same landing. Errors: none.
  */
+export const OnboardingCompleteInputSchema = z.strictObject({
+  skipped: z.boolean(),
+  idempotencyKey: IdempotencyKeySchema,
+});
 export const onboardingComplete = oc
-  .input(z.strictObject({ skipped: z.boolean(), idempotencyKey: IdempotencyKeySchema }))
+  .input(OnboardingCompleteInputSchema)
   .output(commandResult(z.object({ landing: LandingSchema })));
 
 /** §3, §5.10. Devices get `AppAboutDeviceSchema` only. Errors: none. */
 export const appAbout = oc.input(NoInput).output(AppAboutSchema);
 
 /** §3. Main opens the OS file manager. Errors: none. */
-export const appRevealPath = oc
-  .input(commandInput({ which: z.enum(['data', 'logs', 'crashes', 'workspace']) }))
-  .output(commandResult(OkSchema));
+export const RevealPathInputSchema = commandInput({
+  which: z.enum(['data', 'logs', 'crashes', 'workspace']),
+});
+export const appRevealPath = oc.input(RevealPathInputSchema).output(commandResult(OkSchema));
 
 /** §3. Main shows the OS folder dialog. Errors: none. */
 export const appChooseFolder = oc

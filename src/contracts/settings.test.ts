@@ -213,9 +213,12 @@ describe('settings value schemas', () => {
     expect(valid('storage.workspaceLimitBytes', 2 ** 30 - 1)).toBe(false);
     expect(valid('git.branchPrefix', 'feat/')).toBe(true);
     expect(valid('git.branchPrefix', 'has space')).toBe(false);
-    expect(valid('guardrails.denylistExtra', Array.from({ length: 201 }, () => '**/x'))).toBe(
-      false,
-    );
+    expect(
+      valid(
+        'guardrails.denylistExtra',
+        Array.from({ length: 201 }, () => '**/x'),
+      ),
+    ).toBe(false);
     expect(valid('workspace.leadAgentId', 'agt_01J9Z8Y7X6W5V4T3S2R1Q0P9N8')).toBe(true);
     expect(valid('workspace.leadAgentId', 'cnv_01J9Z8Y7X6W5V4T3S2R1Q0P9N8')).toBe(false);
   });

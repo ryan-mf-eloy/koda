@@ -153,14 +153,29 @@ export function isValidKeyGrammar(keys: readonly string[]): boolean {
  */
 export function normalizeKeys(keys: readonly string[], platform: ShortcutPlatform): string {
   const key = keys[keys.length - 1] ?? '';
-  const mods = new Set(keys.slice(0, -1).map((m) => (platform === 'other' && m === 'mod' ? 'ctrl' : m)));
+  const mods = new Set(
+    keys.slice(0, -1).map((m) => (platform === 'other' && m === 'mod' ? 'ctrl' : m)),
+  );
   const ordered = SHORTCUT_MODIFIERS.filter((m) => mods.has(m));
   return [...ordered, key].join('+');
 }
 
 const RESERVED: Readonly<Record<ShortcutPlatform | 'all', readonly string[][]>> = {
-  all: [['mod', 'Q'], ['mod', 'C'], ['mod', 'V'], ['mod', 'X'], ['mod', 'Z'], ['mod', 'A'], ['mod', 'shift', 'Z'], ['tab']],
-  mac: [['mod', 'H'], ['mod', 'M'], ['mod', '`']],
+  all: [
+    ['mod', 'Q'],
+    ['mod', 'C'],
+    ['mod', 'V'],
+    ['mod', 'X'],
+    ['mod', 'Z'],
+    ['mod', 'A'],
+    ['mod', 'shift', 'Z'],
+    ['tab'],
+  ],
+  mac: [
+    ['mod', 'H'],
+    ['mod', 'M'],
+    ['mod', '`'],
+  ],
   other: [['alt', 'F4']],
 };
 
@@ -205,7 +220,9 @@ export function effectiveKeys(
   overrides: Readonly<Record<string, readonly string[]>>,
   platform: ShortcutPlatform,
 ): readonly string[] {
-  return Object.hasOwn(overrides, spec.id) ? (overrides[spec.id] ?? []) : spec.defaultKeys[platform];
+  return Object.hasOwn(overrides, spec.id)
+    ? (overrides[spec.id] ?? [])
+    : spec.defaultKeys[platform];
 }
 
 /** Ids of the other shortcuts that `keys` would collide with for `id` (`shortcut.conflict`). */

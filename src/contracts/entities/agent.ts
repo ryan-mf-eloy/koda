@@ -370,6 +370,7 @@ export type AgentDraft = z.infer<typeof AgentDraftSchema>;
 
 export const TemplateNameSchema = z
   .string()
+  .max(256)
   .refine((s) => s.trim().length >= 1 && s.trim().length <= AGENT_LIMITS.templateNameMax);
 
 export const AgentTemplateSchema = z.object({
