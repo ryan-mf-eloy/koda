@@ -27,7 +27,7 @@ export function WorktreePanel({ repo, worktree, openedPr, ...props }: WorktreePa
   const pulls = useResource(() => services.code.pullRequests(repo.id), [repo.id]);
   const pullRequest = props.pullRequest ?? worktreePull(pulls.data, worktree);
   const { byId } = useAgents();
-  const conversations = useResource(() => services.chat.conversations(), []);
+  const conversations = useConversationViews();
   const sessions = (conversations.data ?? []).filter((c) => worktree.sessionIds.includes(c.id));
   const checks = pullRequest ? overallChecks(pullRequest.checks) : 'none';
 

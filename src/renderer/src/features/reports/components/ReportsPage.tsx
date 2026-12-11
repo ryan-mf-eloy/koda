@@ -30,7 +30,7 @@ export function ReportsPage() {
   const [tab, setTab] = useState<ReportTab>('overview');
 
   const report = useResource(() => delayed(services.reports.usage(range), 320), [range]);
-  const agents = useResource(() => services.agents.list(), []);
+  const agents = useAgentViews();
   const models = useResource(() => services.providers.models(), []);
 
   const data = useMemo(

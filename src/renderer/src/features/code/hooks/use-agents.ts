@@ -8,7 +8,7 @@ export function useAgents(): {
   byName: Map<string, Agent>;
   list: Agent[];
 } {
-  const agents = useResource(() => services.agents.list(), []);
+  const agents = useAgentViews();
   return useMemo(() => {
     const list = agents.data ?? [];
     return {

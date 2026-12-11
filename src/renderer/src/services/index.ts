@@ -52,6 +52,41 @@ export {
   type TextSegment,
 } from '@koda/contracts/lib/fuzzy';
 export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
+export { readQuery } from './data/read';
+// Agents, conversations and the profile as the screens' views (L30 §5.3, §5.9 rows 7, 8, 10).
+export {
+  agentQueryInput,
+  loadAgentView,
+  loadAgentViews,
+  useAgentView,
+  useAgentViews,
+} from './agents';
+export {
+  agentPatch,
+  coreProviderId,
+  toAgentView,
+  toCoreForm,
+  toTemplateView,
+  type AgentView,
+  type FormLike,
+  type Translate,
+} from './views/agents';
+export {
+  AGENT_EXTRAS_SERVED,
+  agentExtras,
+  resetAgentExtras,
+  setAgentExtras,
+  useAgentExtrasStore,
+  type AgentExtras,
+} from './views/agent-extras';
+export {
+  CONVERSATIONS_INPUT,
+  loadConversationView,
+  loadConversationViews,
+  toConversationView,
+  useConversationViews,
+} from './conversations';
+export { loadProfile, useProfile } from './profile';
 
 /**
  * The legacy read methods. Features import this, never src/mocks directly. It stays the fixture

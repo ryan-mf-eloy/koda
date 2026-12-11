@@ -37,8 +37,8 @@ export function ChangesPage() {
 
   const source = useResource(() => services.code.sourceControl(worktreeId), [worktreeId]);
   const pulls = usePullRequests(repoId);
-  const user = useResource(() => services.session.user(), []);
-  const conversations = useResource(() => services.chat.conversations(), []);
+  const user = useProfile();
+  const conversations = useConversationViews();
   const { byId } = useAgents();
   const setActiveWorktree = useChangesStore((s) => s.setActiveWorktree);
   const addNote = useChangesStore((s) => s.addNote);

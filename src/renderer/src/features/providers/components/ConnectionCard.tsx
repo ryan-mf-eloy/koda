@@ -32,7 +32,7 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
   const saveKey = useProviders((state) => state.saveKey);
   const isCustom = useProviders((state) => state.customIds.includes(provider.id));
   const [editing, setEditing] = useState(false);
-  const user = useResource(() => services.session.user(), []);
+  const user = useProfile();
   const error = provider.status === 'error';
 
   const onSave = (key: string) => {

@@ -1,5 +1,4 @@
 import { activityScript } from '@/mocks/activity';
-import { agents } from '@/mocks/agents';
 import { artifactContent } from '@/mocks/artifact-content';
 import { messagesByConversation, slashCommands } from '@/mocks/chat';
 import { contextUsageFor } from '@/mocks/context';
@@ -14,16 +13,12 @@ import { gitProfiles } from '@/mocks/git-profiles';
 import { integrations, mcpServers } from '@/mocks/integrations';
 import { modelDefaults, models, providers } from '@/mocks/providers';
 import { buildUsageReport } from '@/mocks/reports';
-import { shortcuts } from '@/mocks/settings';
 import { skills } from '@/mocks/skills';
-import { currentUser } from '@/mocks/user';
 import { automations } from '@/mocks/automations';
 import { inboxItems } from '@/mocks/inbox';
-import { starterTeam } from '@/mocks/onboarding';
 import { tasks } from '@/mocks/tasks';
-import { savedTemplates } from '@/mocks/templates';
 import { taskWorkflow } from '@/mocks/workflow';
-import { conversations, hosts, repos, sidebarSections, statusSnapshot } from '@/mocks/workspace';
+import { hosts, repos, statusSnapshot } from '@/mocks/workspace';
 import type { KodaServices } from './types';
 
 const ok = <T>(value: T): Promise<T> => Promise.resolve(value);
@@ -31,14 +26,9 @@ const ok = <T>(value: T): Promise<T> => Promise.resolve(value);
 /** In-memory implementation backed by src/mocks. No latency, no persistence. */
 export const mockServices: KodaServices = {
   session: {
-    user: () => ok(currentUser),
     status: () => ok(statusSnapshot),
-    shortcuts: () => ok(shortcuts),
   },
   agents: {
-    list: () => ok(agents),
-    get: (id) => ok(agents.find((agent) => agent.id === id)),
-    templates: () => ok(savedTemplates),
     artifactContent: (artifact) => ok(artifactContent(artifact)),
     activityScript: () => ok(activityScript),
   },
@@ -46,14 +36,9 @@ export const mockServices: KodaServices = {
     list: () => ok(skills),
   },
   chat: {
-    conversations: () => ok(conversations),
-    conversation: (id) => ok(conversations.find((conversation) => conversation.id === id)),
     messages: (conversationId) => ok(messagesByConversation[conversationId] ?? []),
     slashCommands: () => ok(slashCommands),
     contextUsage: (conversationId) => ok(contextUsageFor(conversationId)),
-  },
-  sidebar: {
-    sections: () => ok(sidebarSections),
   },
   tasks: {
     list: () => ok(tasks),
@@ -63,9 +48,6 @@ export const mockServices: KodaServices = {
   automations: {
     list: () => ok(automations),
     get: (id) => ok(automations.find((automation) => automation.id === id)),
-  },
-  onboarding: {
-    starterTeam: () => ok(starterTeam),
   },
   inbox: {
     list: () => ok(inboxItems),

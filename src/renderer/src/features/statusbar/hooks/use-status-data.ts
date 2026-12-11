@@ -30,8 +30,8 @@ const none: never[] = [];
 export function useStatusData(): StatusData {
   const status = useResource(() => services.session.status(), []);
   const providers = useResource(() => services.providers.list(), []);
-  const agents = useResource(() => services.agents.list(), []);
-  const conversations = useResource(() => services.chat.conversations(), []);
+  const agents = useAgentViews();
+  const conversations = useConversationViews();
   const tasks = useResource(() => services.tasks.list(), []);
   const inbox = useResource(() => services.inbox.list(), []);
   const hosts = useResource(() => services.code.hosts(), []);

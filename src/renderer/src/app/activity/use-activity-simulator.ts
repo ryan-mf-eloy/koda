@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { services, useResource } from '@/services';
+import { useEffect, useMemo, useRef } from 'react';
+import { services, useAgentViews, useResource, type AgentView } from '@/services';
 import { useAgentLiveStore } from '@/shared/agents';
 import { liveUpdatesEnabled } from '@/shared/live';
 import { createActivityEngine, type LivePort } from './activity-engine';
@@ -17,8 +17,13 @@ const livePort: LivePort = {
 
 /** Runs the activity simulator for the served agents while the window is visible. */
 export function useActivitySimulator(enabled = simulatorEnabled()): void {
-  const agents = useResource(() => services.agents.list(), []);
+  const list = useAgentViews();
   const script = useResource(() => services.agents.activityScript(), []);
+  // Restart only when the set of agents changes, not on every edit of one.
+  const latest = useRef<AgentView[] | undefined>(undefined);
+  latest.current = list.data;
+  const ids = list.data?.map((agent) => agent.id).join(',');
+  const agents = useMemo(() => ({ data: ids === undefined ? undefined : latest.current }), [ids]);
 
   useEffect(() => {
     if (!enabled || !agents.data || !script.data) return;

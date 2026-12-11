@@ -60,7 +60,7 @@ export function PullDetailPage() {
 
 function Loaded({ pr: fixture }: { pr: PullRequest }) {
   const pr = useEffectivePull(fixture);
-  const user = useResource(() => services.session.user(), []);
+  const user = useProfile();
   const [params, setParams] = useSearchParams();
   const { t } = useTranslation('code');
   const tab = params.get('tab') ?? 'conversation';

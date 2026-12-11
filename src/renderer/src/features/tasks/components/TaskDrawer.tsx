@@ -32,7 +32,7 @@ export function TaskDrawer({ task, agents, agentMap, onClose }: TaskDrawerProps)
   const update = useTasksStore((state) => state.update);
   const comment = useTasksStore((state) => state.comment);
   const { later } = useTimeouts();
-  const user = useResource(() => services.session.user(), []);
+  const user = useProfile();
   const [shown, setShown] = useState(task);
   if (task && task !== shown) setShown(task);
 

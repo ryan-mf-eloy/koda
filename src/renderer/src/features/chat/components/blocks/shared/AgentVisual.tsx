@@ -10,7 +10,7 @@ const mascotSize = { 32: 'md', 40: 'md', 48: 'lg' } as const;
  * same box, so the row does not move when the mascot arrives.
  */
 export function AgentVisual({ agentId, size }: { agentId: string; size: 32 | 40 | 48 }) {
-  const agent = useResource(() => services.agents.get(agentId), [agentId]);
+  const agent = useAgentView(agentId);
   const data = agent.status === 'ready' ? agent.data : undefined;
   return (
     <span

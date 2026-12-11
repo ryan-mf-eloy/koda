@@ -121,14 +121,14 @@ describe('koda.sidebar v1 → v2 (L30 §5.10)', () => {
 
 describe('legacy adapters (L30 §5.3)', () => {
   it('serve fixtures on the web target', async () => {
-    const agents = await legacyServices('web').agents.list();
-    expect(agents.length).toBeGreaterThan(0);
+    const tasks = await legacyServices('web').tasks.list();
+    expect(tasks.length).toBeGreaterThan(0);
   });
 
   it('serve no fixture on the desktop or PWA: every method is unavailable', async () => {
     for (const target of ['desktop', 'pwa'] as const) {
       const error = await legacyServices(target)
-        .agents.list()
+        .tasks.list()
         .catch((caught: unknown) => caught);
       expect(isLegacyUnavailable(error)).toBe(true);
     }

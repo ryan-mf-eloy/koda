@@ -24,7 +24,7 @@ export function CiCard({ repoId, pipelineId }: CiCardProps) {
   const navigate = useNavigate();
   const [fix, setFix] = useState<'idle' | 'asking' | 'asked'>('idle');
   const { later } = useTimeouts();
-  const bolt = useResource(() => services.agents.get('bolt'), []).data;
+  const bolt = useAgentView('bolt').data;
   const resource = useResource(
     () => services.code.pipeline(repoId, pipelineId),
     [repoId, pipelineId],

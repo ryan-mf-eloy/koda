@@ -1,4 +1,5 @@
 import { agents as legacyAgents } from '../../mocks/agents';
+import { providers as legacyProviders } from '../../mocks/providers';
 import { conversations as legacyConversations } from '../../mocks/workspace';
 import { fixtureId } from '../mock-core/kernel';
 import { KODA_TARGET } from '../target';
@@ -16,6 +17,7 @@ function aliases(): Map<string, string> {
   table = new Map();
   for (const agent of legacyAgents) table.set(fixtureId('agt', agent.id), agent.id);
   for (const row of legacyConversations) table.set(fixtureId('cnv', row.id), row.id);
+  for (const row of legacyProviders) table.set(fixtureId('prv', row.id), row.id);
   return table;
 }
 
@@ -32,7 +34,7 @@ export function legacyRoute(href: string): string {
 }
 
 /** The mock Core id of a fixture slug (web), else the id itself: the inverse of `legacyEntityId`. */
-export function coreEntityId(prefix: 'agt' | 'cnv', id: string): string {
+export function coreEntityId(prefix: 'agt' | 'cnv' | 'prv', id: string): string {
   if (KODA_TARGET !== 'web' || id.startsWith(`${prefix}_`)) return id;
   const core = fixtureId(prefix, id);
   return aliases().has(core) ? core : id;

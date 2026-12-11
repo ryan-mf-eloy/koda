@@ -1,0 +1,225 @@
+import type {
+  Agent as CoreAgent,
+  AgentPatch,
+  AgentSummary,
+  AgentTemplate as CoreTemplate,
+  CreationForm as CoreForm,
+} from '@koda/contracts/entities/agent';
+import type { Agent, AgentTemplate, MessageRef } from '@/domain';
+import { coreEntityId, legacyEntityId } from '../legacy/fixture-ids';
+import type { AgentExtras } from './agent-extras';
+
+/**
+ * The agent view mapper (L30 §5.3): the contract's `AgentSummary`/`Agent` (L10 §3.1) as the
+ * screens' `Agent` view. The view's collections that later milestones own come from
+ * `AgentExtras`. On the web target ids are the fixture slugs the unmigrated screens route by
+ * (`legacyEntityId`); `coreId` is always the contract id.
+ */
+export interface AgentView extends Agent {
+  coreId: CoreAgent['id'];
+  rev: number;
+  state: CoreAgent['state'];
+  fallbackModelId: string | null;
+  /** Null = provider default (L10 §2). */
+  temperature: number | null;
+  /** Null = model default. */
+  maxOutputTokens: number | null;
+  autoCompact: boolean;
+  /** False while storage usage is unknown (the Core reports it from M4). */
+  usageKnown: boolean;
+}
+
+export type Translate = (ref: MessageRef) => string;
+
+const noText: Translate = () => '';
+
+const ZERO_BREAKDOWN = { artifacts: 0, memory: 0, knowledge: 0, cache: 0 };
+
+export function toAgentView(
+  row: AgentSummary | CoreAgent,
+  extras: AgentExtras,
+  translate: Translate = noText,
+): AgentView {
+  const detailed = 'instructions' in row;
+  const coreActivity = detailed
+    ? row.recentActivity.map((item) => ({
+        id: item.id,
+        at: item.at,
+        kind: item.kind,
+        summary: translate(item.summary),
+      }))
+    : [];
+  const activity = row.activity ? translate(row.activity) : extras.activity;
+  return {
+    id: legacyEntityId(row.id),
+    coreId: row.id,
+    rev: row.rev,
+    state: row.state,
+    name: row.name,
+    role: row.role,
+    description: row.description,
+    mascot: row.mascot,
+    mood: row.mood,
+    ...(activity ? { activity } : {}),
+    providerId: row.providerId ? legacyEntityId(row.providerId) : '',
+    modelId: row.modelId ?? '',
+    effort: row.effort as Agent['effort'],
+    instructions: detailed ? row.instructions : '',
+    memoryEnabled: row.memoryEnabled,
+    memory: extras.memory,
+    knowledge: extras.knowledge,
+    tools: row.tools,
+    skills: extras.skills,
+    disabledSkills: row.disabledSkills,
+    routines: extras.routines,
+    artifacts: extras.artifacts,
+    storage: {
+      usedBytes: row.storage.usedBytes ?? extras.usage?.usedBytes ?? 0,
+      limitBytes: row.storage.limitBytes,
+      breakdown: extras.usage?.breakdown ?? ZERO_BREAKDOWN,
+      outputDir: row.storage.outputDir,
+      restrictToOutputDir: row.storage.restrictToOutputDir,
+      extraDirs: row.storage.extraDirs,
+      ...(extras.usage?.lastCleanedAt ? { lastCleanedAt: extras.usage.lastCleanedAt } : {}),
+    },
+    usageKnown: row.storage.usedBytes !== null || extras.usage !== undefined,
+    permissions: {
+      mode: row.permissions.mode as Agent['permissions']['mode'],
+      canSendMessages: row.permissions.canSendMessages,
+      canSpendMoney: row.permissions.canSpendMoney,
+      canDeleteFiles: row.permissions.canDeleteFiles,
+      canPublish: row.permissions.canPublish,
+      audience: row.permissions.audience,
+    },
+    recentActivity: coreActivity.length > 0 ? coreActivity : extras.recentActivity,
+    contextUsage: extras.contextUsage ?? row.contextUsage,
+    workingCount: extras.workingCount ?? row.workingCount,
+    createdAt: row.createdAt,
+    ...(extras.stats ? { stats: extras.stats } : {}),
+    fallbackModelId: row.fallbackModelId,
+    temperature: row.temperature,
+    maxOutputTokens: row.maxOutputTokens,
+    autoCompact: row.autoCompact === 'auto',
+  };
+}
+
+/** The contract id of a provider the screens name by fixture slug (web), else as is. */
+export function coreProviderId(id: string): string {
+  return id ? coreEntityId('prv', id) : id;
+}
+
+export function toTemplateView(row: CoreTemplate): AgentTemplate {
+  return {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    description: row.description,
+    mascot: row.mascot,
+    skills: row.skills,
+    savedAt: row.savedAt,
+    ...(row.providerId ? { providerId: legacyEntityId(row.providerId) } : {}),
+    ...(row.modelId ? { modelId: row.modelId } : {}),
+    ...(row.effort ? { effort: row.effort as AgentTemplate['effort'] & string } : {}),
+    ...(row.instructions !== null ? { instructions: row.instructions } : {}),
+    ...(row.tools ? { tools: row.tools } : {}),
+  };
+}
+
+/** The renderer's creation form, in the screens' shapes (`features/agents/lib/creation`). */
+export interface FormLike {
+  templateId: string | null;
+  name: string;
+  role: string;
+  description: string;
+  mascot: Agent['mascot'];
+  providerId: string;
+  modelId: string;
+  effort: Agent['effort'];
+  instructions: string;
+  tools: Agent['tools'];
+  skills: {
+    name: string;
+    title: string;
+    description: string;
+    instructions: string;
+    files: { name: string; sizeBytes: number }[];
+    tools: string[];
+  }[];
+  disabledSkills: string[];
+  knowledge: Agent['knowledge'];
+}
+
+/** `CreationForm` of the contract (L10 §3.1) from the screens' form. */
+export function toCoreForm(form: FormLike): CoreForm {
+  return {
+    templateId: (form.templateId as CoreForm['templateId']) ?? null,
+    name: form.name,
+    role: form.role,
+    description: form.description,
+    mascot: form.mascot,
+    providerId: coreProviderId(form.providerId),
+    modelId: form.modelId,
+    effort: form.effort as CoreForm['effort'],
+    instructions: form.instructions,
+    tools: form.tools,
+    skills: form.skills.map((skill) => ({
+      name: skill.name,
+      title: skill.title,
+      description: skill.description,
+      instructions: skill.instructions,
+      files: skill.files.map((file) => ({ name: file.name, sizeBytes: file.sizeBytes })),
+      tools: skill.tools,
+    })),
+    disabledSkills: form.disabledSkills,
+    knowledge: form.knowledge.map((item) => ({
+      kind: item.kind,
+      name: item.name,
+      location: item.location,
+      ...(item.sizeBytes === undefined ? {} : { sizeBytes: item.sizeBytes }),
+      ...(item.source ? { source: { ...item.source } } : {}),
+    })),
+  };
+}
+
+/** Keys of the view that live in `AgentExtras`, not in the Core (later milestones). */
+const EXTRA_KEYS = ['memory', 'knowledge', 'skills', 'routines', 'artifacts'] as const;
+
+/**
+ * An `agents.update` patch (L10 §3.2) for the changed keys of an edited view, and the extras the
+ * same edit changed. Keys the Core does not own yet are left to the extras; usage figures are
+ * never sent (they are read-only).
+ */
+export function agentPatch(
+  draft: AgentView,
+  changed: readonly string[],
+): { patch: AgentPatch; extras: Partial<AgentExtras> } {
+  const patch: AgentPatch = {};
+  const extras: Partial<AgentExtras> = {};
+  const has = (key: string) => changed.includes(key);
+  for (const key of ['name', 'role', 'description', 'mascot', 'memoryEnabled'] as const) {
+    if (has(key)) Object.assign(patch, { [key]: draft[key] });
+  }
+  if (has('effort')) patch.effort = draft.effort as AgentPatch['effort'] & string;
+  if (has('instructions')) patch.instructions = draft.instructions;
+  if (has('providerId') || has('modelId')) {
+    patch.providerId = coreProviderId(draft.providerId) as AgentPatch['providerId'] & string;
+    patch.modelId = draft.modelId;
+  }
+  if (has('tools')) patch.tools = draft.tools;
+  if (has('disabledSkills')) patch.disabledSkills = draft.disabledSkills;
+  if (has('permissions')) patch.permissions = { ...draft.permissions };
+  if (has('storage')) {
+    patch.storage = {
+      limitBytes: draft.storage.limitBytes,
+      outputDir: draft.storage.outputDir,
+      restrictToOutputDir: draft.storage.restrictToOutputDir,
+      extraDirs: draft.storage.extraDirs,
+    };
+  }
+  if (has('fallbackModelId')) patch.fallbackModelId = draft.fallbackModelId;
+  if (has('temperature')) patch.temperature = draft.temperature;
+  if (has('maxOutputTokens')) patch.maxOutputTokens = draft.maxOutputTokens;
+  if (has('autoCompact')) patch.autoCompact = draft.autoCompact ? 'auto' : 'off';
+  for (const key of EXTRA_KEYS) if (has(key)) Object.assign(extras, { [key]: draft[key] });
+  return { patch, extras };
+}

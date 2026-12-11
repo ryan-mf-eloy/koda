@@ -22,7 +22,7 @@ export function InboxPage() {
   const { t } = useTranslation('inbox');
   const navigate = useNavigate();
   const source = useResource(() => services.inbox.list(), []);
-  const agentList = useResource(() => services.agents.list(), []);
+  const agentList = useAgentViews();
   const store = useInboxStore();
   const { items, seeded, filter, snoozed, showRead } = store;
   const bodyRef = useRef<HTMLDivElement>(null);
