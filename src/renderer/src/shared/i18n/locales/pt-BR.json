@@ -217,7 +217,9 @@
     "coreFailed": {
       "title": "O Koda não conseguiu iniciar",
       "detail": "O motor do Koda parou de funcionar ({{code}}). Você pode tentar de novo.",
+      "detailNoRetry": "O motor do Koda não conseguiu iniciar ({{code}}). Tentar de novo não vai resolver; os registros têm os detalhes.",
       "restart": "Reiniciar",
+      "openLogs": "Abrir registros",
       "quit": "Sair"
     },
     "blocked": {
@@ -253,9 +255,17 @@
       }
     },
     "import": {
-      "will_migrate": "Este arquivo vem de uma versão mais antiga do Koda. Ele será atualizado ao ser importado."
+      "will_migrate": "Este arquivo vem de uma versão mais antiga do Koda. Ele será atualizado ao ser importado.",
+      "trust_cleared": "Confiança na pasta removida; confie na pasta de novo para usá-la.",
+      "media_removed": "Servidor de imagens removido da lista de permitidos.",
+      "job_removed": "Tarefa em segundo plano na fila removida.",
+      "table_emptied": "Dados não trazidos do arquivo.",
+      "file_skipped": "Arquivo ignorado: o caminho aponta para fora da pasta dos agentes."
     },
-    "integrity_failed": "O Koda encontrou um problema no banco de dados. Restaure um backup para corrigir."
+    "integrity_failed": "O Koda encontrou um problema no banco de dados. Restaure um backup para corrigir.",
+    "wipe": {
+      "interrupted": "A última redefinição foi interrompida. O Koda terminou de apagar os dados ao iniciar."
+    }
   },
   "vault": {
     "reset": {

@@ -160,6 +160,11 @@ free text. A DTO field that may hold either uses the type `Text = { key, params 
 `raw` is model or user text shown as is (L25). The locale used in an agent's system prompt is the
 user's language preference (L26).
 
+Every key the Core emits has a string in both renderer locales, and every key it hands to main
+for a native dialog (`os.confirm`, `os.pick*`) is also in main's own table with the same wording
+(`src/main/strings-table.ts`); `test/i18n/message-keys.test.ts` reads the keys from the Core's
+source and checks both.
+
 ### 4.6 Events and change feed
 
 - **Domain events** go on the typed in-process bus and are persisted in `events` (audit, inbox,

@@ -36,7 +36,7 @@ export default defineConfig({
             'src/core/**/*.test.ts',
             'src/contracts/**/*.test.ts',
             'src/main/**/*.test.ts',
-            'test/{lint,vite}/**/*.test.ts',
+            'test/{lint,vite,i18n}/**/*.test.ts',
           ],
           pool: 'forks',
         },

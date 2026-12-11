@@ -1,0 +1,111 @@
+/**
+ * The strings main shows itself: its own windows and dialogs (L01 §4.1, §5.1, §5.5) and the native
+ * dialogs the Core asks for over the host bridge (`os.confirm`, `os.pick*`), whose keys arrive as
+ * `titleKey`/`detailKey`. Main cannot rely on the renderer for them. Keys and wording equal the
+ * renderer locales (`{{x}}` there is `{x}` here); `test/i18n/message-keys.test.ts` checks both.
+ */
+export const MAIN_STRINGS_EN = {
+  // Supervisor windows and dialogs (L01 §4.1, §5.1, §5.5)
+  'shell.quit.title': 'Agents are still working',
+  'shell.quit.detail': 'Quitting stops them. You can keep Koda running in the background instead.',
+  'shell.quit.stop': 'Stop agents and quit',
+  'shell.quit.keepRunning': 'Keep running in background',
+  'shell.quit.cancel': 'Cancel',
+  'shell.updating': 'Updating your data…',
+  'shell.coreFailed.title': 'Koda could not start',
+  'shell.coreFailed.detail': 'Koda’s engine stopped working ({code}). You can try again.',
+  'shell.coreFailed.detailNoRetry':
+    'Koda’s engine could not start ({code}). Trying again will not help; the logs have the details.',
+  'shell.coreFailed.restart': 'Restart',
+  'shell.coreFailed.openLogs': 'Open logs',
+  'shell.coreFailed.quit': 'Quit',
+  'shell.blocked.title': 'This data folder is in use',
+  'shell.blocked.detail': 'This data folder is in use by koda-core (pid {pid}).',
+  'shell.blocked.retry': 'Retry',
+  'shell.blocked.stop': 'Stop koda-core',
+  'shell.blocked.quit': 'Quit',
+  'shell.blocked.stopConfirm': 'Stop koda-core (pid {pid})? Its clients will be disconnected.',
+  // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
+  'storage.confirm.restore.title': 'Restore this backup?',
+  'storage.confirm.restore.detail':
+    'Koda restarts and replaces your current data with the backup. Anything that changed since the backup was made is lost.',
+  'storage.confirm.delete_backup.title': 'Delete this backup?',
+  'storage.confirm.delete_backup.detail':
+    "The backup file is removed from this computer. This can't be undone.",
+  'storage.confirm.export.title': 'Export all your data?',
+  'storage.confirm.export.detail':
+    'The archive holds your conversations, which may contain secrets you pasted. Keep it somewhere safe.',
+  'storage.confirm.import.title': 'Import this archive?',
+  'storage.confirm.import.detail':
+    "Koda restarts and replaces your current data with the archive's contents.",
+  'storage.confirm.wipe.title': 'Delete all Koda data?',
+  'storage.confirm.wipe.detail':
+    "Every agent, conversation, setting and secret is deleted from this computer and Koda starts over. This can't be undone.",
+  'vault.reset.confirm_title': 'Reset the vault?',
+  'vault.reset.confirm_detail':
+    "Every saved secret becomes unusable and must be entered again. This can't be undone.",
+  'secrets.reveal.confirm_title': 'Show this secret?',
+  'secrets.reveal.confirm_detail': 'The value appears on screen. Make sure nobody is looking.',
+  'secrets.copy.confirm_title': 'Copy this secret?',
+  'secrets.copy.confirm_detail':
+    'The value is copied to the clipboard and cleared from it shortly after.',
+  // Folder pickers (`os.pickFolder`, L26 §3); renderer namespace `settings`
+  'settings.chooseFolder.workspace': 'Choose the workspace folder',
+  'settings.chooseFolder.worktrees': 'Choose the folder for worktrees',
+  'settings.chooseFolder.projects': 'Choose the projects folder',
+} as const;
+
+export type MainStringKey = keyof typeof MAIN_STRINGS_EN;
+
+export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
+  // Supervisor windows and dialogs (L01 §4.1, §5.1, §5.5)
+  'shell.quit.title': 'Os agentes ainda estão trabalhando',
+  'shell.quit.detail': 'Sair vai interrompê-los. Você pode manter o Koda rodando em segundo plano.',
+  'shell.quit.stop': 'Parar agentes e sair',
+  'shell.quit.keepRunning': 'Manter em segundo plano',
+  'shell.quit.cancel': 'Cancelar',
+  'shell.updating': 'Atualizando seus dados…',
+  'shell.coreFailed.title': 'O Koda não conseguiu iniciar',
+  'shell.coreFailed.detail':
+    'O motor do Koda parou de funcionar ({code}). Você pode tentar de novo.',
+  'shell.coreFailed.detailNoRetry':
+    'O motor do Koda não conseguiu iniciar ({code}). Tentar de novo não vai resolver; os registros têm os detalhes.',
+  'shell.coreFailed.restart': 'Reiniciar',
+  'shell.coreFailed.openLogs': 'Abrir registros',
+  'shell.coreFailed.quit': 'Sair',
+  'shell.blocked.title': 'Esta pasta de dados está em uso',
+  'shell.blocked.detail': 'Esta pasta de dados está em uso pelo koda-core (pid {pid}).',
+  'shell.blocked.retry': 'Tentar de novo',
+  'shell.blocked.stop': 'Parar koda-core',
+  'shell.blocked.quit': 'Sair',
+  'shell.blocked.stopConfirm':
+    'Parar o koda-core (pid {pid})? Os clientes dele serão desconectados.',
+  // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
+  'storage.confirm.restore.title': 'Restaurar este backup?',
+  'storage.confirm.restore.detail':
+    'O Koda reinicia e substitui seus dados atuais pelo backup. O que mudou desde que o backup foi feito será perdido.',
+  'storage.confirm.delete_backup.title': 'Excluir este backup?',
+  'storage.confirm.delete_backup.detail':
+    'O arquivo de backup é removido deste computador. Não é possível desfazer.',
+  'storage.confirm.export.title': 'Exportar todos os seus dados?',
+  'storage.confirm.export.detail':
+    'O arquivo contém suas conversas, que podem incluir segredos que você colou. Guarde-o em um lugar seguro.',
+  'storage.confirm.import.title': 'Importar este arquivo?',
+  'storage.confirm.import.detail':
+    'O Koda reinicia e substitui seus dados atuais pelo conteúdo do arquivo.',
+  'storage.confirm.wipe.title': 'Excluir todos os dados do Koda?',
+  'storage.confirm.wipe.detail':
+    'Todos os agentes, conversas, configurações e segredos são excluídos deste computador e o Koda recomeça do zero. Não é possível desfazer.',
+  'vault.reset.confirm_title': 'Redefinir o cofre?',
+  'vault.reset.confirm_detail':
+    'Todos os segredos salvos ficam inutilizáveis e precisam ser informados de novo. Não é possível desfazer.',
+  'secrets.reveal.confirm_title': 'Mostrar este segredo?',
+  'secrets.reveal.confirm_detail': 'O valor aparece na tela. Confira se ninguém está olhando.',
+  'secrets.copy.confirm_title': 'Copiar este segredo?',
+  'secrets.copy.confirm_detail':
+    'O valor é copiado para a área de transferência e apagado dela pouco depois.',
+  // Folder pickers (`os.pickFolder`, L26 §3); renderer namespace `settings`
+  'settings.chooseFolder.workspace': 'Escolha a pasta do espaço de trabalho',
+  'settings.chooseFolder.worktrees': 'Escolha a pasta dos worktrees',
+  'settings.chooseFolder.projects': 'Escolha a pasta dos projetos',
+};

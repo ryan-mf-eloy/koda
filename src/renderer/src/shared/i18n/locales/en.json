@@ -217,7 +217,9 @@
     "coreFailed": {
       "title": "Koda could not start",
       "detail": "Koda’s engine stopped working ({{code}}). You can try again.",
+      "detailNoRetry": "Koda’s engine could not start ({{code}}). Trying again will not help; the logs have the details.",
       "restart": "Restart",
+      "openLogs": "Open logs",
       "quit": "Quit"
     },
     "blocked": {
@@ -253,9 +255,17 @@
       }
     },
     "import": {
-      "will_migrate": "This archive comes from an older version of Koda. It will be updated when it is imported."
+      "will_migrate": "This archive comes from an older version of Koda. It will be updated when it is imported.",
+      "trust_cleared": "Folder trust cleared; trust the folder again to use it.",
+      "media_removed": "Image host removed from the allow list.",
+      "job_removed": "Queued background job removed.",
+      "table_emptied": "Data not carried over from the archive.",
+      "file_skipped": "File skipped: its path points outside the agents folder."
     },
-    "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it."
+    "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it.",
+    "wipe": {
+      "interrupted": "The last reset was interrupted. Koda finished deleting the data when it started."
+    }
   },
   "vault": {
     "reset": {
