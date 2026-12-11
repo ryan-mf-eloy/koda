@@ -427,6 +427,18 @@ All transitions that touch the file or the row of one hash run under that hash's
 | swapping   | `koda.db-wal`, `koda.db-shm` deleted; `koda.db.next` renamed over `koda.db`; directory fsynced                                                                                                                                                                                                                              | done → Core restarts                                               |
 | any        | failure or crash before the rename                                                                                                                                                                                                                                                                                          | aborted: old `koda.db` intact; `koda.db.next` deleted at next boot |
 
+**M1 commit marker** (P3). The running Core cannot close its shared writer connection under the
+modules that hold prepared statements on it, so `requested` does not close the database: staging,
+preparing, sanitizing and sealing run while it stays open (the staging copy is a `VACUUM INTO`, and
+`koda.db.next` is a separate file). The commit point is then the atomic write (temp file, fsync,
+rename, directory fsync) of `koda.replace.json` (`{ op: 'swap' }`) in the data dir, after which the
+Core asks its host to restart (`CoreRestart`, L01). `swapping` runs at the next boot before the
+database is opened: with a marker, it deletes `koda.db-wal`/`-shm`, renames `koda.db.next` over
+`koda.db`, fsyncs the directory and deletes the marker; without one, it deletes any
+`koda.db.next`. "Before the rename" in the table above reads "before the marker" in M1. Crash
+points are injected through the module's `FaultPoint` (`replace.afterStaging`,
+`replace.afterSealing`, `replace.afterRename`).
+
 **Sealing** (restore and import alike; core3#8). A replaced database must not boot with live work,
 or boot recovery would treat it as its own and repeat side effects the source never saw complete
 (L06 §6.1). In one transaction in `koda.db.next`, before the swap:
@@ -593,6 +605,9 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
   integrity checks, backups. Workers return plain objects; results over 8 MiB are streamed in pages.
   A worker that crashes fails its query with `core.internal` (retryable) and is respawned; 3 crashes
   in 1 min fall back to a single worker (L27 §6).
+  M1 (P3): the reader pool is not built yet; M1's backups, exports and integrity checks run as
+  jobs on the Core thread (`VACUUM INTO`, `quick_check`), which is within budget for M1 data sizes.
+  AC 2 stays open until the pool lands.
 - **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
   prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
 - WAL checkpoints: automatic at 1 000 pages; a `wal_checkpoint(PASSIVE)` every 5 min when idle;
@@ -613,6 +628,9 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
 - The binary embeds `KNOWN_MIGRATIONS: { id, checksum, schemaHash }[]`, where `schemaHash` is the
   sha256 of the normalised `sqlite_schema` after that migration (generated at build time by applying
   the migrations to an empty DB). At boot (L01 §5.2 step 4):
+  M1 (P3): the hash is computed when first needed by applying the embedded migrations, one prefix at
+  a time, to an in-memory database and hashing its normalised `sqlite_schema`, then cached for the
+  process lifetime; the build-time table is a later step with the same values.
   1. any applied ID not in `KNOWN_MIGRATIONS` → refuse with `db.newer_than_app { appVersion }`
      (from that row's `app_version`); nothing is written;
   2. any applied ID whose checksum differs → refuse with `db.migration_tampered`;
@@ -746,6 +764,9 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   `VACUUM INTO backups/daily/<date>.db` from a reader worker using a separate read-only
   connection, at the first idle minute after 03:00 local, or at boot if the last one is older than
   26 h. After writing, daily backups beyond `backup.keep` are deleted, oldest first.
+  M1 (P3): the backup runs on the Core thread (no read workers yet, §5.3); a recurring job checks
+  every hour and writes the daily backup when the last one is older than 24 h, because the Core
+  has no local time-zone source to find 03:00.
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular
   `crash/outbox/` (R65) and the managed runtimes under `<MCP root>/runtime/` (R66, re-downloadable
   and re-verified against their pins, L15 §5.17) are excluded, as are `Crashpad/`, caches, logs and
@@ -804,6 +825,11 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   (`{ format: 1, appVersion, contractVersion, schemaHead, createdAt, counts, entries: { path,
 sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-slug>/…` when
   `includeWorkspaceFiles`.
+  M1 (P3): `yazl`/`yauzl` are not in the dependency set yet, so the module carries a minimal zip
+  codec of its own: the writer stores entries uncompressed (data descriptors, UTF-8 names, Unix
+  modes; no ZIP64, so an archive over 4 GiB or 65 535 entries fails `export.invalid_archive`), the
+  reader walks the central directory and accepts stored and deflated entries. All §5.10 checks
+  apply unchanged.
 - The exported database is built in `tmp/` in three steps (core#36): `VACUUM INTO` a copy; open the
   copy with `PRAGMA secure_delete=ON` and empty these tables: `secrets`, `vault_keys`,
   `idempotency_keys`, `change_feed`, `processes`, `remote_devices`, `remote_pairings`,
@@ -956,6 +982,13 @@ the wipe. The command returns after step 8 and the Core restarts.
    onboarding, which shows `results`.
 
 The vault's wrapped key is inside the DB, so its deletion makes any leftover ciphertext unusable.
+
+M1 (P3): step 7's deletion of `koda.db` and step 8 happen at the restart boot, not in the running
+Core (the shared connection cannot be closed under the modules, as in §4.4): the command deletes
+every other path, writes the marker `koda.replace.json` `{ op: 'wipe', results }` and returns with
+the `database` row meaning "scheduled". The next boot deletes `koda.db*`, creates the fresh database
+and emits `storage.wiped { results }` from the marker. Steps 2–4 run through optional participant
+ports; a participant that is not composed yet records no row.
 
 ### 5.12 Disk space and quotas
 

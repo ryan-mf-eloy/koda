@@ -1,0 +1,248 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { KodaClient } from '@koda/contracts/rpc';
+import { createInProcessClient, fakeHostBridge, openTestCore } from '../api/testing';
+import { toKodaError } from '@koda/contracts/errors';
+import { KodaError } from '../kernel';
+import { tempDir, testKernel } from '../kernel/testing';
+import { blobPath, storageLayout } from './layout';
+import type { FaultPoint } from './ports';
+
+/** A Core on `dir`, with native confirms answered Yes, path grants from `grants`, restarts logged. */
+function boot(dir: string, fault?: FaultPoint) {
+  const restarts: string[] = [];
+  const t = openTestCore({}, dir, {
+    ports: {
+      clock: kernel.clock,
+      ids: kernel.ids,
+      hostBridge: fakeHostBridge({ 'os.confirm': () => ({ confirmed: true }) }),
+    },
+    storage: {
+      restart: { request: (reason) => restarts.push(reason) },
+      paths: {
+        redeem(token) {
+          const path = grants.get(token);
+          if (!path) throw new KodaError('path.grant_invalid');
+          return { path, kind: 'file' };
+        },
+      },
+      osTmpDir: tmp.path,
+      ...(fault ? { fault } : {}),
+    },
+  });
+  return { t, client: createInProcessClient(t.core), restarts };
+}
+
+/** Runs the queued job to its end and returns its last snapshot. */
+async function finish(client: KodaClient, jobId: string) {
+  kernel.clock.advance(0);
+  let status = '';
+  for await (const frame of await client.jobs.watch({ jobId })) {
+    if (frame.type === 'snapshot') status = frame.value.status;
+  }
+  return status;
+}
+
+function meta(dir: string, key: string): unknown {
+  const conn = new Database(join(dir, 'koda.db'), { readonly: true });
+  try {
+    const row = conn.prepare('select value from kernel_meta where key = ?').pluck().get(key);
+    return typeof row === 'string' ? JSON.parse(row) : row;
+  } finally {
+    conn.close();
+  }
+}
+
+const grants = new Map<string, string>();
+const grant = (path: string) => {
+  const token = createHash('sha256').update(path).digest('base64url').slice(0, 22);
+  grants.set(token, path);
+  return token;
+};
+/** One kernel across "restarts": ids and time continue as they would on a real machine. */
+let kernel: ReturnType<typeof testKernel>;
+let data: ReturnType<typeof tempDir>;
+let tmp: ReturnType<typeof tempDir>;
+let out: ReturnType<typeof tempDir>;
+
+beforeEach(() => {
+  kernel = testKernel();
+  data = tempDir();
+  tmp = tempDir();
+  out = tempDir();
+  grants.clear();
+});
+afterEach(() => {
+  data.cleanup();
+  tmp.cleanup();
+  out.cleanup();
+});
+
+const crash =
+  (at: string): FaultPoint =>
+  (point) => {
+    if (point === at) throw new KodaError('core.internal', { detail: point, retryable: false });
+  };
+
+describe('restore (L02 §4.4, §5.8)', () => {
+  async function backupThenChange(fault?: FaultPoint) {
+    const a = boot(data.path, fault);
+    a.t.core.settings.set('theme', 'dark', 'system');
+    const { value } = await a.client.storage.backup({});
+    expect(await finish(a.client, value.jobId)).toBe('done');
+    a.t.core.settings.set('theme', 'light', 'system');
+    const { items } = await a.client.storage.listBackups({});
+    const manual = items.find((b) => b.kind === 'manual');
+    if (!manual) throw new Error('no manual backup');
+    return { a, backupId: manual.id };
+  }
+
+  it('L02 AC 21: restore commits through the marker; the next boot runs the backup', async () => {
+    const { a, backupId } = await backupThenChange();
+    const epoch = meta(data.path, 'data.epoch');
+    await a.client.storage.restore({ backupId, confirm: 'restore' });
+    expect(a.restarts).toEqual(['restore']);
+    a.t.close();
+    const b = boot(data.path);
+    expect(b.t.core.settings.get('theme')).toBe('dark');
+    expect(existsSync(storageLayout(data.path).next)).toBe(false);
+    b.t.close();
+    expect(meta(data.path, 'data.epoch')).not.toBe(epoch);
+    const kinds = await listKinds();
+    expect(kinds).toContain('pre-restore');
+  });
+
+  for (const point of ['replace.afterStaging', 'replace.afterSealing']) {
+    it(`L02 AC 21: a crash at ${point} boots the old database and leaves no koda.db.next`, async () => {
+      const { a, backupId } = await backupThenChange(crash(point));
+      const epoch = meta(data.path, 'data.epoch');
+      const error = await a.client.storage
+        .restore({ backupId, confirm: 'restore' })
+        .catch((e: unknown) => toKodaError(e));
+      expect(error).toBeInstanceOf(KodaError);
+      expect(a.restarts).toEqual([]);
+      a.t.close();
+      const b = boot(data.path);
+      expect(b.t.core.settings.get('theme')).toBe('light');
+      expect(existsSync(storageLayout(data.path).next)).toBe(false);
+      b.t.close();
+      expect(meta(data.path, 'data.epoch')).toBe(epoch);
+    });
+  }
+
+  it('L02 AC 21: a crash after the commit marker boots the restored database', async () => {
+    const { a, backupId } = await backupThenChange(crash('replace.afterRename'));
+    await a.client.storage.restore({ backupId, confirm: 'restore' }).catch(() => undefined);
+    a.t.close();
+    const b = boot(data.path);
+    expect(b.t.core.settings.get('theme')).toBe('dark');
+    expect(existsSync(storageLayout(data.path).replaceMarker)).toBe(false);
+    b.t.close();
+  });
+
+  async function listKinds() {
+    const c = boot(data.path);
+    const { items } = await c.client.storage.listBackups({});
+    c.t.close();
+    return items.map((b) => b.kind);
+  }
+});
+
+describe('export → import (L02 §5.10)', () => {
+  const BLOB = 'attachment bytes';
+  const hex = createHash('sha256').update(BLOB).digest('hex');
+
+  /** A source data dir with a setting, a blob (row, ref, file) and an agent workspace file. */
+  async function exported(includeWorkspaceFiles = true) {
+    const src = tempDir();
+    const ws = join(src.path, 'workspace');
+    const s = boot(src.path);
+    s.t.core.settings.set('theme', 'dark', 'system');
+    s.t.core.settings.set('workspaceFolder', ws, 'system');
+    const file = blobPath(storageLayout(src.path), hex);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, BLOB);
+    const conn = new Database(join(src.path, 'koda.db'));
+    conn
+      .prepare(
+        "insert into blobs (id, size_bytes, mime, created_at) values (?, ?, 'text/plain', 1)",
+      )
+      .run(`blb_${hex}`, BLOB.length);
+    conn.prepare("insert into blob_refs values (?, 'upload', 'upl_1', 1)").run(`blb_${hex}`);
+    conn.close();
+    mkdirSync(join(ws, 'agents', 'scout'), { recursive: true });
+    writeFileSync(join(ws, 'agents', 'scout', 'AGENT.md'), '# scout');
+    const zip = join(out.path, 'export.zip');
+    const { value } = await s.client.storage.export({
+      destination: grant(zip),
+      includeWorkspaceFiles,
+    });
+    expect(await finish(s.client, value.jobId)).toBe('done');
+    s.t.close();
+    src.cleanup();
+    return zip;
+  }
+
+  async function inspectAndImport(fault?: FaultPoint) {
+    const zip = await exported();
+    const a = boot(data.path, fault);
+    const ws = join(data.path, 'ws-dest');
+    a.t.core.settings.set('workspaceFolder', ws, 'system');
+    a.t.core.settings.set('theme', 'light', 'system');
+    const { value: inspected } = await a.client.storage.inspectImport({ archive: grant(zip) });
+    const { value } = await a.client.storage.import({
+      archiveId: inspected.archiveId,
+      confirm: 'replace',
+    });
+    const status = await finish(a.client, value.jobId);
+    return { a, status, ws };
+  }
+
+  it('L02 AC 13: an exported archive imports into a fresh data dir with the same rows', async () => {
+    const { a, status, ws } = await inspectAndImport();
+    expect(status).toBe('done');
+    expect(a.restarts).toEqual(['import']);
+    const instance = meta(data.path, 'instance.id');
+    a.t.close();
+    const b = boot(data.path);
+    expect(b.t.core.settings.get('theme')).toBe('dark');
+    const report = await b.client.storage.lastImportReport({});
+    expect(report).not.toBeNull();
+    b.t.close();
+    // L02 AC 39: machine-local keys are this machine's, not the archive's.
+    expect(meta(data.path, 'instance.id')).toBe(instance);
+    expect(meta(data.path, 'backup.lastAt')).toBeUndefined();
+    const file = blobPath(storageLayout(data.path), hex);
+    expect(readFileSync(file, 'utf8')).toBe(BLOB);
+    const imported = join(ws, 'agents', 'scout', 'AGENT.md');
+    expect(readFileSync(imported, 'utf8')).toBe('# scout');
+    if (process.platform !== 'win32') expect(statSync(imported).mode & 0o777).toBe(0o644);
+  });
+
+  for (const point of ['replace.afterStaging', 'replace.afterSealing']) {
+    it(`L02 AC 21: an import killed at ${point} boots the old database`, async () => {
+      const { a, status } = await inspectAndImport(crash(point));
+      expect(status).toBe('failed');
+      expect(a.restarts).toEqual([]);
+      a.t.close();
+      const b = boot(data.path);
+      expect(b.t.core.settings.get('theme')).toBe('light');
+      expect(existsSync(storageLayout(data.path).next)).toBe(false);
+      expect(await b.client.storage.lastImportReport({})).toBeNull();
+      b.t.close();
+    });
+  }
+
+  it('L02 AC 21: an import killed after the marker boots the imported database', async () => {
+    const { a } = await inspectAndImport(crash('replace.afterRename'));
+    a.t.close();
+    const b = boot(data.path);
+    expect(b.t.core.settings.get('theme')).toBe('dark');
+    expect(await b.client.storage.lastImportReport({})).not.toBeNull();
+    expect(existsSync(storageLayout(data.path).next)).toBe(false);
+    b.t.close();
+  });
+});
