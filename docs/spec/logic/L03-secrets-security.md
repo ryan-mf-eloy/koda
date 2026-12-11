@@ -1450,7 +1450,9 @@ L14 §5.9, L24 §5.10, §5.12, L20 `code.trustProject`, L26 §4.1, L08 §3.3 and
   `allowOnHosts` in `secrets.list` (M9); secret kind `token` and owner kind `computer` (M9).
 - `src/contracts/security/frame-csp.ts` with `frameCsp` and `ARTIFACT_CSP` (§5.10), M4.
 - Schema (M3, with the row MAC): table `guardrail_narrowings` (§2); `tool_definitions.mac` (L08
-  §2.1). Schema (M1): `media_allowlist.path_prefix` (§2).
+  §2.1). Until M3 the `mac` columns of covered rows hold `'unsigned'` and nothing verifies them;
+  the M3 migration runs the seed sealing step of §5.14 once over the rows written by earlier
+  development builds (no build is released before M11, so no shipped data takes this path; R98). Schema (M1): `media_allowlist.path_prefix` (§2).
 - Error code `vault.invalid_state` and `params.reason` of `vault.locked` (§3.3), M1;
   `vault.rekey` input (§3), M1.
 - `src/contracts/security/external-url.ts` with `isOpenableExternalUrl` (§5.12), M1;

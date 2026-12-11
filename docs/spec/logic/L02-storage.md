@@ -626,6 +626,14 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
 - CI test: migrating from every released schema head (fixtures under `src/core/db/fixtures/`, L28)
   to the current head succeeds, and the resulting schema equals a fresh install's schema.
 
+**Columns that reference a later milestone's table (R98).** SQLite with `foreign_keys = ON` refuses
+every write to a table whose foreign key names a table that does not exist. A migration therefore
+never declares a `REFERENCES` column whose target table belongs to a later milestone: the column is
+left out, and the owning milestone's migration adds it with
+`ALTER TABLE … ADD COLUMN … REFERENCES …` (allowed on `STRICT` tables for a nullable column). The
+column lists in the L-docs describe the final shape. A test opens each milestone's schema and
+inserts one row into every table.
+
 ### 5.5 Full-text and vector tables
 
 - FTS5 tables use external content with triggers on the source table, keyed on the source's
