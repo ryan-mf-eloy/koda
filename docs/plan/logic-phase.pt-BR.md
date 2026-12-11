@@ -639,3 +639,43 @@ com o L25; `os.setLoginItem` no Linux, com o L29; e2e web contra um Core real; o
 **Verificado** em 2026-12-11: `pnpm check` (266 arquivos, 1925 testes), `pnpm format:check`, `pnpm build`,
 `pnpm test:contract` (20 passaram, 15 só no real), `pnpm test:contract:real` (34 passaram, 1
 pulado), `pnpm e2e` (145 passaram), `pnpm e2e:electron` (3 passaram).
+
+## 13. M2 fechado (2026-12-11)
+
+**O que o M2 entregou.** Provedores de ponta a ponta no Core: catálogo models.dev com snapshot
+versionado no repositório, regras de preço versionadas e substituições do usuário; perfis de
+capacidade e de esforço por modelo (a escada de 7 níveis, arredondada por modelo); conexões,
+credenciais (chave só no cofre, presa à origem da conexão), teste de conexão, sincronização de
+modelos, descoberta e _pull_ locais (agora com `providers.cancelPull`); política de modelos
+(`model_defaults`, papéis, fallback com consentimento de cruzamento, alcance e status do modelo do
+agente); `provider-net` como única saída para fornecedores (lista de permissão, DNS fixado,
+redirecionamento só na mesma origem, limites de tempo e de corpo, proxy corporativo, limitador
+AIMD); ledger de uso com `purpose` e estimativa; onboarding real; UI de esforço adaptada; o mock
+Core espelhando o Core real. A passada de fechamento fixou a regra do primeiro contato (o primeiro
+_sync_ com a conexão conectada, uma vez por conexão: liga até 6 modelos de catálogo, nenhum no
+OpenRouter, todos no local, e preenche `chat`/`coding` vazios; ligar um modelo ou um teste que passa
+só preenchem o que está vazio, sem contar como primeiro contato), acrescentou `deprecated` na visão
+de modelo com selo na lista, mostra `provider.key_origin_changed` sob o campo de URL base, tolera
+perfis gravados inválidos, prende à origem as chaves antigas sem origem na partida, faz o
+electron-builder recusar um build de teste (`beforePack`) e trouxe os testes de smoke reais
+opcionais por marca (`pnpm test:smoke`, pulados sem chave).
+
+**Revisão adversarial do código.** 34 achados: 2 bloqueadores, 8 maiores, 24 menores
+(`docs/plan/adversarial-m2-code-*.md`). Todos corrigidos.
+
+**O que fica aberto e onde entra.** A rodada com chave real dos fornecedores: as verificações ao
+vivo dos itens 4–7 do `m2-verify`, o smoke real (L28 §5.8) e a varredura de canário depois dele —
+item M17 da checklist manual do L28, bloqueante para o release (M11), roda quando houver chave;
+parse e merge do catálogo num worker (hoje na thread do Core, ~30 KB gz), sem marco fixo, junto da
+entrada de worker no build e dos workers de leitura do L02 (L02 AC 2), no máximo na revisão de
+performance do M11; credenciais `cli` (assinatura), `providers.subscriptionOptions` e janelas de uso
+vindas de CLI, no M6; o controle de esforço nas automações (`AdvancedFields`), no M7, quando a
+automação ganha modelo e esforço no Core; tudo o que roda dentro de um run (cadeia de fallback,
+retries, avisos de esforço ajustado), no M3; e2e web (navegador) contra um Core real e as pernas de
+CI em macOS e Windows, sem marco fixo. O portão de saída (`docs/plan/m2-work-breakdown.md` §5.2) tem
+sete itens marcados e quatro abertos por esses motivos (smoke real com chave, canário depois do
+smoke, esforço nas automações, pernas de macOS/Windows e e2e web com Core real).
+
+**Verificado** em 2026-12-11: `pnpm check` (340 arquivos, 2523 testes), `pnpm format:check`,
+`pnpm build`, `pnpm test:contract` (52 passaram, 54 só no real), `pnpm test:contract:real` (103
+passaram, 3 pulados), `pnpm e2e` (145 passaram), `pnpm e2e:electron` (5 passaram, duas vezes).

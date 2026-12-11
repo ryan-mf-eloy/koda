@@ -600,46 +600,50 @@ fake directory if B is late.
 
 ### 5.2 M2 exit gate
 
-State on 2026-12-11, after the renderer merge (`376cbe0`) and its follow-ups. Each item's
-evidence or the reason it is still open follows it.
+State on 2026-12-11, after the M2 closing pass (`f41c7d1` … `3ce50d3`). Each item's evidence or
+the reason it is still open follows it.
 
 - [ ] **BYOK works on its own** (ADR 0003 rule 4), shown by an Electron e2e on the fake provider
       and by the manual real smoke (L28 §5.8, M17): fresh data dir → onboarding with an API key →
       test ok → models synced (≤ 6 enabled) → `defaults.chat` set → starter team created with that
       model and `modelStatus: 'ok'`; no CLI, no subscription path touched.
-      _Open._ `e2e/electron/byok.electron.ts` (`a0f0f13`) covers a fresh data dir → a key typed
-      on the providers screen → test ok → 2 models synced and enabled → `defaults.chat` is the
-      flagship, shown on the Defaults tab, with no CLI or subscription path. Missing: the same
-      path through onboarding with the starter team (`modelStatus: 'ok'`), and the manual real
-      smoke, which needs a real key.
+      _Open (real smoke only)._ The fake-provider half is done:
+      `e2e/electron/byok-onboarding.electron.ts` (`c4bc9c1`, `60abb43`) walks onboarding on a fresh
+      data dir — "Connect a model" with an OpenAI key → test ok → the two catalogue models enabled →
+      `defaults.chat` = the flagship → "Continue with 3 teammates" → every starter agent on that
+      model with `modelStatus: 'ok'`; only an `api-key` credential exists. `byok.electron.ts`
+      covers the same key on the providers screen. The real smoke (`test/smoke/providers.smoke.ts`,
+      `a026537`) exists and skips without `KODA_SMOKE_<BRAND>_KEY`; it has not run with a real key.
 - [x] Custom OpenAI-compatible endpoint without `/models`: the 1-token test writes exactly one
       `usage_events` row with `purpose = 'connection-test'`, `source = 'api'`, a price from the
       catalogue or `cost_micro = null` when unknown.
       _Evidence:_ `byok.electron.ts` adds the endpoint from "Add provider", drops `/models` in
       the Base URL field and runs "Test connection"; it asserts the single row, its ids,
       `calls = 1` and `cost_micro = null` (`e9f9c98`). `providers-network.contract.ts` checks the
-      same row on the real leg.
-- [ ] Contract suite green on both legs for all 27 procedures; `?seed=empty` parity with a fresh
-      Core; behaviour cases added for the providers commands.
-      _Open._ Green: `pnpm test:contract` 45 passed, 47 skipped (each skip is a real-leg case);
-      `pnpm test:contract:real` 89 passed, 3 skipped (two real-only cases registered under the
-      mock describe, and the PWA bundle check with no PWA build). All 27 paths are called. The
-      catalogue, model-policy and providers suites run the mock on `seed=empty` against a fresh
-      Core (`477e2e5`). Behaviour cases: `providers-canary.contract.ts` SCENARIOS
-      (addCredential, syncModels, setDefault, removeCredential) and `providers.contract.ts`
-      (401 → `error`, setDefault twice; `ef34c6f`). Missing: `removeCredential` with
-      `provider.in_use` and then `force`.
+      same row on the real leg. After the base-URL move made the key `untested`, the detail page
+      hid "Test connection"; `3ce50d3` keeps the connection card for an untested key.
+- [x] Contract suite green on both legs for all 27 procedures (28 with `providers.cancelPull`);
+      `?seed=empty` parity with a fresh Core; behaviour cases added for the providers commands.
+      _Evidence:_ `pnpm test:contract` 52 passed, 54 skipped (each skip is a real-leg case);
+      `pnpm test:contract:real` 103 passed, 3 skipped (two real-only cases registered under the
+      mock describe, and the PWA bundle check with no PWA build). The canary calls every
+      `providers.*` path, `cancelPull` included (`1485f35`). Behaviour cases: the canary
+      SCENARIOS, `providers.contract.ts`, and `providers-rules.contract.ts` (`a101f8e`):
+      `removeCredential` `provider.in_use` then `force`, `provider.key_origin_changed`, a disabled
+      model's `modelStatus`, fallback consent per connection, `cancelPull` → `rpc.not_found`, and
+      the `secrets.list` / `secrets.reveal` shapes.
 - [ ] Canary scan (I2) clean after the providers suite, the onboarding e2e and the smoke run.
-      _Open._ Clean after the providers suite (`providers-canary.contract.ts`: real leg scans
-      every data-dir file and the fake server's requests) and after `byok.electron.ts`. The
-      onboarding e2e on a real Core and the manual smoke run have not run.
+      _Open (smoke run only)._ Clean after the providers suite (real leg: every data-dir file and
+      the fake server's requests), after `byok.electron.ts` and after
+      `byok-onboarding.electron.ts` (same scan). The smoke run needs a real key.
 - [ ] Effort UI: every editor and the composer show only the model's levels; `[]` hides the
       control; a model change that rounds shows the toast and saves the effective level.
-      _Open._ Every surface goes through `useModelEfforts` / `resolveModelEffort`
-      (`features/providers/lib/effort.ts`), whose tests cover the levels, `[]` and L04 AC 7; the
-      composer `ModelPicker` has its own test. The agent editors (`ModelSection`, `StepBrain`,
-      `HomeSettingsTab`) have no component test of their own, and the automations
-      `AdvancedFields` shows no effort control.
+      _Open (automations only)._ The agent editors now have component tests
+      (`features/agents/common/effort-editors.test.tsx`, `9bead88`): `ModelSection`, `StepBrain`
+      and `HomeSettingsTab` each show exactly the model's levels, no slider for `[]`, and on a
+      rounding change toast once and save the effective level (L04 AC 7). The composer
+      `ModelPicker` has its own test. Automations `AdvancedFields` still has no effort control:
+      an automation draft carries no effort today, and automations reach the Core at M7 (L13).
 - [x] L30 §5.9 row 18 marked done with the commit; L30 §5.3 row "providers" marked done; ratchet
       below 71†.
       _Evidence:_ both rows read "M2 (done)" (`fd24335`); row 18 also names the reveal and
@@ -647,21 +651,41 @@ evidence or the reason it is still open follows it.
       enforced by `use-resource.ratchet.test.ts`; no providers reader calls `useResource` now.
 - [ ] `pnpm e2e` (mock + a11y), web e2e real Core, `e2e:electron` on Linux; branch-health legs
       on macOS and Windows on the milestone commit.
-      _Open._ `pnpm e2e` 145 passed (mock and a11y); `xvfb-run -a pnpm e2e:electron` 4 passed on
-      Linux. There is no web e2e against a real Core yet, and the macOS and Windows legs were not
-      run here.
-- [ ] Every M2 AC of §3 has a passing test named after it.
-      _Open._ Not audited in this pass. On the renderer side, L26 AC 10 has a component test on
-      the mock (`fd47cb6`: 401 → invalid key, timeout → connection error with Retry); R also asks
-      for it in Playwright against a real Core, which does not exist yet.
+      _Open._ `pnpm e2e` 145 passed (mock and a11y); `xvfb-run -a pnpm e2e:electron` 5 passed on
+      Linux, twice. There is no web (browser) e2e against a real Core: the real-Core UI cases run
+      in Electron. The macOS and Windows legs were not run here.
+- [x] Every M2 AC of §3 has a passing test named after it.
+      _Evidence:_ audited on 2026-12-11 by searching test titles for `<doc> AC <n>` over
+      `src/**/*.test.ts(x)`, `test/**` and `e2e/**`: every AC listed in §3 A, B, C, D, F and R
+      (L04 1–7, 9–11, 14–18, 22–25, 28–30, 32–34, 37, 38, 40–44; L21 2–8, 12, 20, 21 and
+      invariants 5, 7, 9, 10; L28 5, 12, 19; L10 21, 31; L03 58; L02 41; L26 10) has at least one;
+      the L06 `conversations.update` `model.unavailable` row is in `model-check.test.ts`. L26 AC 10
+      on a real Core is the Electron onboarding case (`60abb43`: 401 → invalid, no answer → error
+      with Retry, nothing stored). Not audited by number: the L30 store-migration ACs of row 18
+      (the row is done and its ratchet test passes). Several ACs are split by milestone (§5.3); the
+      tests cover the M2 half only.
 - [x] Every `m2-verify` marker (§5.4) has a `docs/testing/verify-log.md` entry with evidence, or
       the document change that corrects the text (L28 §1, §5.9 item 7). L28 §1 lists `m2-verify`.
       _Evidence:_ `verify-log.md` § M2 has entries for items 1 and 2–8, plus the detail of item 3.
-- [ ] Spec edits made for every §6 decision (L04 §2/§5.3/§5.12/§6/§7, L26 §5.9, L03 §5.11 table
+      The live vendor checks of items 4–7 still need a real key (the smoke run).
+- [x] Spec edits made for every §6 decision (L04 §2/§5.3/§5.12/§6/§7, L26 §5.9, L03 §5.11 table
       row for the catalogue consumer, L21 header if `spend` moves).
-      _Open._ Not audited in this pass.
-- [ ] Owed items of `m1-integration-owed.md` listed in §5.5 are closed or re-filed.
-      _Open._ Not audited in this pass.
+      _Evidence:_ audited on 2026-12-11. Q1 L04 §2.9 `model_defaults`; Q2 §5.8 `chat`/`coding`
+      `ID | null`; Q3 L26 §5.9 row 2 (`addCredential` on the seeded row, R101); Q4 §5.3 committed
+      snapshot and `pnpm catalogue:update`; Q5 §7 cites L03 §5.11; Q6 L03 §5.11 `catalogue` row;
+      Q7 §8 says M2 parses on the Core thread until the worker entry exists; Q8 §7
+      `HTTPS_PROXY`/`NO_PROXY`; Q9 §6 `provider.limit_reached`; Q10 `subscription_unsupported`
+      until M6; Q11 §3 `removeConnection` `{ ok, unpinnedAgents }`; Q13, Q20, Q21 RECONCILIATION
+      R102; Q15 §5.5 `/api/v1/key`; Q16 §5.12 discovery interval "fixed"; Q17 the derived
+      `vault.locked` / `secret.not_found` status. `spend` did not move (L21 header still says M3).
+- [x] Owed items of `m1-integration-owed.md` listed in §5.5 are closed or re-filed.
+      _Evidence:_ audited on 2026-12-11. P4: providers emit on the domain bus
+      (`provider.connected`, `provider.disconnected`, `providers/context.ts`). P2: the providers
+      canary runs on the real Core through the interceptor. P1: the idempotency row is written in
+      the command's transaction by the writer's before-commit hook (`core/db/sqlite.ts`,
+      `core/api/idempotency.ts`). R1: `__KODA_TEST_HOOKS__` (`vite.shared.ts`). R2:
+      `services/profile.ts` replaces `session.user`. L02 AC 2 (read workers) stays open, not needed
+      by M2 (§6 Q7).
 
 ### 5.3 Explicitly deferred to M3+
 
