@@ -259,6 +259,21 @@ describe('AIMD limiter (L04 §5.10)', () => {
     expect(limiter.limit('prv_a')).toBe(4);
   });
 
+  it('a burst of 429s inside one cut window halves the limit once, not per response', async () => {
+    const clock = new FakeClock();
+    const limiter = createConcurrencyLimiter(clock);
+    const slots = await Promise.all([1, 2, 3, 4].map(() => limiter.acquire('prv_c', 4)));
+    for (const slot of slots) slot.release({ rateLimited: true });
+    expect(limiter.limit('prv_c')).toBe(2);
+    clock.advance(AIMD.cutMs - 1);
+    (await limiter.acquire('prv_c', 4)).release({ rateLimited: true });
+    expect(limiter.limit('prv_c')).toBe(2);
+    // A 429 after the window is a new signal: it cuts again.
+    clock.advance(1);
+    (await limiter.acquire('prv_c', 4)).release({ rateLimited: true });
+    expect(limiter.limit('prv_c')).toBe(1);
+  });
+
   it('queues calls over the limit in order and honours abort', async () => {
     const limiter = createConcurrencyLimiter(new FakeClock());
     const first = await limiter.acquire('prv_b', 1);

@@ -798,7 +798,7 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   completes, L06, so there is no side effect to repeat); the partial output is discarded from the
   live view with a notice, and the aborted call is written to the ledger with `estimated = 1` (L21).
 - The concurrency limit per connection (`max_in_flight`, default 4 in-flight calls, range 1–32)
-  queues calls; 429s halve it for 60 s (AIMD), then it grows by 1 per successful minute.
+  queues calls; a 429 halves it for 60 s (AIMD; further 429s inside those 60 s do not cut again), then it grows by 1 per successful minute.
 - Separately, `max_concurrent_runs` (default 4, or 2 when the default credential is `cli`; range
   1–16) bounds the runs L06 admits on the connection; over it L06 holds the run with `task-limit`
   (L00 §5.1).
