@@ -189,9 +189,13 @@ describe('providers.setDefault access from a device (L04 §3, §7)', () => {
     expect((await local.providers.defaults({})).chat).toBe(GPT);
     const same = await device.providers.setDefault({ role: 'chat', modelId: MINI });
     expect(same.value.chat).toBe(MINI);
-    // No stored default: the first choice crosses nothing.
+    // No stored coding default: the hop is measured from what coding resolves to now, the chat
+    // default (L04 §3), so going to another connection still waits for approval.
     expect(
-      (await device.providers.setDefault({ role: 'coding', modelId: OPUS })).value.coding,
-    ).toBe(OPUS);
+      await failure(device.providers.setDefault({ role: 'coding', modelId: OPUS })),
+    ).toMatchObject({ code: 'rpc.forbidden' });
+    expect((await device.providers.setDefault({ role: 'coding', modelId: GPT })).value.coding).toBe(
+      GPT,
+    );
   });
 });
