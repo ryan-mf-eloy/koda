@@ -1,0 +1,224 @@
+import type { KodaClient, meta } from '@koda/contracts/rpc';
+
+/**
+ * The renderer's copy of the procedure metadata it needs at run time (L30 §5.6): `kind`,
+ * `sensitive`, `topics(input)` for queries and the entity a command touches. The contract's own
+ * `meta` map (`@koda/contracts/rpc`) carries Zod-built functions, so the renderer may import it
+ * only as a type. `kind` and `sensitive` are checked against it by the compiler (the mapped type
+ * below); `topics` by `test/contract/renderer-meta.contract.ts`.
+ */
+
+type Meta = typeof meta;
+export type ProcedurePath = keyof Meta & string;
+export type ProcedureKind = Meta[ProcedurePath]['kind'];
+
+export type QueryPath = {
+  [P in ProcedurePath]: Meta[P]['kind'] extends 'query' ? P : never;
+}[ProcedurePath];
+export type CommandPath = {
+  [P in ProcedurePath]: Meta[P]['kind'] extends 'command' ? P : never;
+}[ProcedurePath];
+export type StreamPath = {
+  [P in ProcedurePath]: Meta[P]['kind'] extends 'stream' ? P : never;
+}[ProcedurePath];
+
+type At<T, P extends string> = P extends `${infer H}.${infer R}`
+  ? H extends keyof T
+    ? At<T[H], R>
+    : never
+  : P extends keyof T
+    ? T[P]
+    : never;
+
+/** The typed client function of one procedure (`ProcedureFn<'agents.get'>`). */
+export type ProcedureFn<P extends ProcedurePath> = At<KodaClient, P>;
+type AnyFn = (...args: never[]) => unknown;
+export type InputOf<P extends ProcedurePath> =
+  ProcedureFn<P> extends AnyFn ? Parameters<ProcedureFn<P>>[0] : never;
+export type OutputOf<P extends ProcedurePath> =
+  ProcedureFn<P> extends AnyFn ? Awaited<ReturnType<ProcedureFn<P>>> : never;
+/** `T` of `CommandResult<T>`. */
+export type CommandValue<P extends CommandPath> =
+  OutputOf<P> extends { value: infer V } ? V : never;
+
+type Sensitive<P extends ProcedurePath> = Meta[P] extends { sensitive: true } ? true : false;
+
+export interface RendererMeta<
+  K extends ProcedureKind = ProcedureKind,
+  S extends boolean = boolean,
+> {
+  kind: K;
+  sensitive: S;
+  /** Queries: the feed topics the result depends on (L01 §5.8 grammar). */
+  topics?: (input: Record<string, unknown>) => readonly string[];
+  /**
+   * Commands: the `topicEntity` (`<collection>/<id>`, L30 §2.2) the command changes, used for
+   * per-entity serialisation and `appliedSeq`. Absent: `procedure/<path>` (serialised per path).
+   */
+  entity?: (input: Record<string, unknown>) => string;
+}
+
+type Table = { [P in ProcedurePath]: RendererMeta<Meta[P]['kind'], Sensitive<P>> };
+
+const str = (value: unknown): string => (typeof value === 'string' ? value : '');
+const fixed =
+  (...topics: string[]) =>
+  (): readonly string[] =>
+    topics;
+const byId = (collection: string) => (input: Record<string, unknown>) =>
+  `${collection}/${str(input['id'])}`;
+const one = (collection: string, id: string) => () => `${collection}/${id}`;
+
+const q = { kind: 'query', sensitive: false } as const;
+const c = { kind: 'command', sensitive: false } as const;
+const secret = { kind: 'command', sensitive: true } as const;
+const s = { kind: 'stream', sensitive: false } as const;
+
+const agentTopic = (input: Record<string, unknown>) => [`agent:${str(input['id'])}`];
+const agentCmd = { ...c, entity: byId('agents') };
+const templateCmd = { ...c, entity: byId('templates') };
+const conversationCmd = { ...c, entity: byId('conversations') };
+const vaultCmd = { ...c, entity: one('vault', 'vault') };
+const settingCmd = {
+  ...c,
+  entity: (input: Record<string, unknown>) => `settings/${str(input['key'])}`,
+};
+
+export const PROCEDURES: Table = {
+  'system.ping': q,
+  'system.info': q,
+  'system.hello': q,
+  'system.boot': q,
+  'system.health': q,
+  'system.activity': q,
+  'system.leaveSafeMode': c,
+  'system.v1.version': q,
+  'system.v1.metrics': q,
+  'feed.changes': s,
+  'streams.cancel': c,
+  'streams.ack': c,
+  'vault.status': { ...q, topics: fixed('vault') },
+  'vault.setup': { ...secret, entity: one('vault', 'vault') },
+  'vault.unlock': { ...secret, entity: one('vault', 'vault') },
+  'vault.setRecoveryPassphrase': { ...secret, entity: one('vault', 'vault') },
+  'vault.rekey': { ...secret, entity: one('vault', 'vault') },
+  'vault.reset': vaultCmd,
+  'secrets.list': { ...q, topics: fixed('vault') },
+  'secrets.set': { ...secret, entity: one('vault', 'secrets') },
+  'secrets.delete': vaultCmd,
+  'secrets.reveal': secret,
+  'secrets.copy': secret,
+  'secrets.createForm': c,
+  'secrets.submitRequested': secret,
+  'secrets.cancelRequested': c,
+  'folders.trust': vaultCmd,
+  'folders.untrust': vaultCmd,
+  'folders.list': { ...q, topics: fixed('vault') },
+  'audit.list': q,
+  'agents.list': { ...q, topics: fixed('agents') },
+  'agents.get': { ...q, topics: agentTopic },
+  'agents.activity': { ...q, topics: agentTopic },
+  'agents.instructionVersions': { ...q, topics: agentTopic },
+  'agents.templates': { ...q, topics: fixed('templates') },
+  'agents.validate': { ...q, topics: fixed('agents') },
+  'agents.draft': q,
+  'agents.saveDraft': { ...c, entity: one('drafts', 'draft') },
+  'agents.discardDraft': { ...c, entity: one('drafts', 'draft') },
+  'agents.create': { ...c, entity: one('agents', '+create') },
+  'agents.update': agentCmd,
+  'agents.restoreInstructions': agentCmd,
+  'agents.duplicate': { ...c, entity: one('agents', '+create') },
+  'agents.pause': agentCmd,
+  'agents.resume': agentCmd,
+  'agents.archive': agentCmd,
+  'agents.unarchive': agentCmd,
+  'agents.delete': agentCmd,
+  'agents.reorder': { ...c, entity: one('agents', '+order') },
+  'agents.saveTemplate': { ...c, entity: one('templates', '+create') },
+  'agents.renameTemplate': templateCmd,
+  'agents.deleteTemplate': templateCmd,
+  'agents.restoreTemplate': templateCmd,
+  'onboarding.starterTeam': q,
+  'onboarding.createTeam': { ...c, entity: one('agents', '+create') },
+  'conversations.list': { ...q, topics: fixed('conversations') },
+  'conversations.get': {
+    ...q,
+    topics: (input) => [`conversation:${str(input['id'])}`],
+  },
+  'conversations.create': { ...c, entity: one('conversations', '+create') },
+  'conversations.update': conversationCmd,
+  'conversations.markRead': conversationCmd,
+  'conversations.markUnread': conversationCmd,
+  'conversations.finish': conversationCmd,
+  'conversations.archive': conversationCmd,
+  'conversations.reopen': conversationCmd,
+  'conversations.delete': conversationCmd,
+  'settings.all': { ...q, topics: fixed('settings') },
+  'settings.set': settingCmd,
+  'settings.reset': { ...c, entity: one('settings', '+reset') },
+  'settings.shortcuts': { ...q, topics: fixed('settings') },
+  'settings.setShortcut': { ...c, entity: one('settings', 'shortcuts.overrides') },
+  'settings.importLegacy': { ...c, entity: one('settings', '+legacy') },
+  'settings.legacyReview': { ...q, topics: fixed('settings') },
+  'settings.dismissLegacyReview': { ...c, entity: one('settings', '+legacy') },
+  'profile.get': { ...q, topics: fixed('profile') },
+  'profile.update': { ...c, entity: one('profile', 'usr_local') },
+  'profile.clearAvatar': { ...c, entity: one('profile', 'usr_local') },
+  'onboarding.status': { ...q, topics: fixed('settings') },
+  'onboarding.complete': { ...c, entity: one('settings', 'onboarding') },
+  'app.about': q,
+  'app.revealPath': c,
+  'app.chooseFolder': c,
+  'search.query': { ...q, topics: fixed('agents', 'conversations') },
+  'search.rebuild': c,
+  'inbox.list': { ...q, topics: fixed('inbox') },
+  'inbox.counts': { ...q, topics: fixed('inbox') },
+  'inbox.latest': { ...q, topics: fixed('inbox') },
+  'inbox.markRead': { ...c, entity: byId('inbox') },
+  'inbox.markAllRead': { ...c, entity: one('inbox', '+all') },
+  'inbox.snooze': { ...c, entity: byId('inbox') },
+  'inbox.unsnooze': { ...c, entity: byId('inbox') },
+  'storage.stats': q,
+  'storage.listBackups': q,
+  'storage.backup': c,
+  'storage.restore': c,
+  'storage.deleteBackup': c,
+  'storage.export': c,
+  'storage.inspectImport': c,
+  'storage.import': c,
+  'storage.importAgents': c,
+  'storage.lastImportReport': q,
+  'storage.wipe': c,
+  'storage.checkIntegrity': c,
+  'storage.rebuildProjections': c,
+  'storage.recount': c,
+  'storage.clearCache': c,
+  'jobs.watch': s,
+  'app.storageStats': q,
+};
+
+export const PROCEDURE_PATHS = Object.keys(PROCEDURES) as ProcedurePath[];
+
+export function isProcedurePath(path: string): path is ProcedurePath {
+  return Object.hasOwn(PROCEDURES, path);
+}
+
+export function rendererMeta(path: ProcedurePath): RendererMeta {
+  return PROCEDURES[path];
+}
+
+/** The feed topics a query entry depends on. */
+export function topicsOf(path: ProcedurePath, input: unknown): readonly string[] {
+  const topics = PROCEDURES[path].topics;
+  return topics ? topics(asRecord(input)) : [];
+}
+
+/** The `topicEntity` a command changes (per-entity serialisation, L30 §5.4 rule 6). */
+export function commandEntity(path: ProcedurePath, input: unknown): string {
+  const entity = PROCEDURES[path].entity;
+  return entity ? entity(asRecord(input)) : `procedure/${path}`;
+}
+
+export function asRecord(input: unknown): Record<string, unknown> {
+  return typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {};
+}
