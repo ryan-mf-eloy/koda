@@ -4,14 +4,21 @@
  * the catalogue. Zod-free: the renderer may import it as a value. Schema: `schemas/error.ts`.
  */
 
-/** code → whether a client may retry the same call unchanged. */
+/**
+ * code → whether a client may retry the same call unchanged. L01, L02 and L03 have their own
+ * retryable column; L06, L10, L25 and L26 codes are validation or state errors and are all
+ * `retryable: false` (coordinator decision, M1 breakdown §2.3). The message key of each code is
+ * the code itself (`messageRef.key`); both locale files carry it.
+ */
 export const ERROR_CATALOGUE = {
-  // L01
+  // L01 §3.7
   'core.unavailable': { retryable: true },
   'core.starting': { retryable: true },
   'core.shutting_down': { retryable: true },
+  'core.safe_mode': { retryable: false },
   'core.internal': { retryable: true },
   'core.no_host': { retryable: false },
+  'core.host_timeout': { retryable: true },
   'core.datadir_locked': { retryable: false },
   'core.invalid_config': { retryable: false },
   'rpc.invalid_input': { retryable: false },
@@ -23,15 +30,78 @@ export const ERROR_CATALOGUE = {
   'rpc.cancelled': { retryable: false },
   'contract.incompatible': { retryable: false },
   'idempotency.conflict': { retryable: false },
-  // L02
+  'devattach.refused': { retryable: false },
+  // L02 §3.1
   'db.newer_than_app': { retryable: false },
   'db.migration_tampered': { retryable: false },
   'db.migration_failed': { retryable: false },
   'db.conflict': { retryable: false },
   'db.corrupt': { retryable: false },
   'db.readonly': { retryable: true },
+  'db.busy': { retryable: true },
   'db.sqlite_too_old': { retryable: false },
   'storage.disk_full': { retryable: true },
+  'storage.workspace_full': { retryable: false },
+  'storage.invalid_destination': { retryable: false },
+  'storage.blob_missing': { retryable: false },
+  'storage.blob_corrupt': { retryable: false },
+  'export.invalid_archive': { retryable: false },
+  'import.newer_than_app': { retryable: false },
+  'import.schema_mismatch': { retryable: false },
+  // L03 §3.3 (M1 part; row MAC, SSRF, host vault and agent-form codes come with their milestones)
+  'vault.locked': { retryable: true },
+  'vault.unavailable': { retryable: false },
+  'vault.invalid_state': { retryable: false },
+  'vault.unreadable': { retryable: false },
+  'vault.wrong_passphrase': { retryable: false },
+  'vault.weak_passphrase': { retryable: false },
+  'secret.not_found': { retryable: false },
+  'secret.in_use': { retryable: false },
+  'secret.not_revealable': { retryable: false },
+  'secret.too_large': { retryable: false },
+  'secret.origin_mismatch': { retryable: false },
+  'secure_form.not_found': { retryable: false },
+  'secure_form.expired': { retryable: false },
+  'secure_form.answered': { retryable: false },
+  'folder.forbidden': { retryable: false },
+  'folder.untrusted': { retryable: false },
+  'fs.not_found': { retryable: false },
+  'net.blocked_scheme': { retryable: false },
+  'env.secret_name': { retryable: false },
+  'path.grant_invalid': { retryable: false },
+  // L06 §3 (M1: conversations only)
+  'conversation.not_found': { retryable: false },
+  'conversation.kind_unsupported': { retryable: false },
+  // L10 §3
+  'agent.not_found': { retryable: false },
+  'agent.invalid': { retryable: false },
+  'agent.name_taken': { retryable: false },
+  'agent.limit_reached': { retryable: false },
+  'agent.is_lead': { retryable: false },
+  'agent.invalid_transition': { retryable: false },
+  'agent.archived': { retryable: false },
+  'agent.confirm_mismatch': { retryable: false },
+  'agent.busy': { retryable: false },
+  'agent.version_not_found': { retryable: false },
+  'agent.output_dir_unavailable': { retryable: false },
+  'agent.no_model': { retryable: false },
+  'template.not_found': { retryable: false },
+  'template.name_taken': { retryable: false },
+  'template.limit_reached': { retryable: false },
+  /** Named by L10 `agents.update` (outputDir/extraDirs) and L13; no §3 table defines it yet. */
+  'storage.invalid_dir': { retryable: false },
+  // L25 §3
+  'inbox.snooze_range': { retryable: false },
+  // L26 §3
+  'settings.unknown_key': { retryable: false },
+  'settings.invalid_value': { retryable: false },
+  'settings.forbidden': { retryable: false },
+  'settings.precondition': { retryable: false },
+  'shortcut.reserved': { retryable: false },
+  'shortcut.invalid': { retryable: false },
+  'shortcut.conflict': { retryable: false },
+  'profile.invalid_name': { retryable: false },
+  'profile.invalid_email': { retryable: false },
 } as const satisfies Record<string, { retryable: boolean }>;
 
 export type KodaErrorCode = keyof typeof ERROR_CATALOGUE;

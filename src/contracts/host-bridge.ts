@@ -3,23 +3,343 @@ import { KodaErrorSchema } from './schemas/error';
 
 /**
  * Main ⇄ Core control channel (L01 §3.6), carried over the utilityProcess `parentPort`. Validated
- * with Zod at both ends. M0 implements the subset needed to boot, attach clients and stop.
+ * with Zod at both ends; never reachable from any client. Two message shapes:
+ *
+ * - **notifications** (`type: <name>`): one way, no answer (`attachClient`, `ready`, `activity`…);
+ * - **calls** (`type: 'call'`, `id`, `method`, `params`) answered by one **reply**
+ *   (`type: 'reply'`, same `id`, `ok` + `result` or `error`). Ids are positive integers, unique per
+ *   direction while a call is open; each side keeps its own counter. A call with no reply within
+ *   its timeout (default `BRIDGE_TIMEOUT_MS`; `null` = none, for OS dialogs) fails in the caller
+ *   with `core.host_timeout` (retryable); main answering with an error fails it with main's code;
+ *   in headless mode every Core → main call fails with `core.no_host`.
+ *
+ * The caller validates a reply's `result` with `parseBridgeResult(direction, method, result)`.
+ * This file holds the M1 messages only; `DEFERRED_BRIDGE_MESSAGES` lists the rest of L01 §3.6 with
+ * the milestone that adds each, so a later milestone extends the unions without changing these.
  */
-export const MainToCoreSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('attachClient'),
-    clientId: z.string().min(1).max(64),
-    windowId: z.number().int(),
-    principal: z.literal('local-desktop'),
-  }),
-  z.object({ type: z.literal('detachClient'), clientId: z.string().min(1).max(64) }),
-  z.object({
-    type: z.literal('prepareShutdown'),
-    reason: z.enum(['quit', 'update', 'restart', 'os-shutdown']),
-    deadlineMs: z.number().int().min(0).max(60_000),
-  }),
+
+/** L01 §3.6 default call timeout. */
+export const BRIDGE_TIMEOUT_MS = 10_000;
+/** Main pings every 5 s; 3 consecutive missed pongs (15 s) kill the Core (L01 §4.1). */
+export const PING_INTERVAL_MS = 5_000;
+export const MISSED_PONGS_LIMIT = 3;
+/** Supervisor start timer, restarted by every `boot.progress` (L01 §4.1). */
+export const START_TIMEOUT_MS = 30_000;
+/** The Core sends `boot.progress` at least this often while a long boot step runs (L01 §5.2). */
+export const BOOT_PROGRESS_INTERVAL_MS = 10_000;
+/** `activity` is pushed on every change, debounced (L01 §3.6). */
+export const ACTIVITY_DEBOUNCE_MS = 250;
+
+const ClientId = z.string().min(1).max(64);
+const CallId = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+const AbsolutePath = z
+  .string()
+  .min(1)
+  .max(4_096)
+  .refine((p) => !p.includes('\0'), 'path contains NUL');
+const MessageKey = z.string().min(1).max(200);
+const Params = z.record(z.string().max(64), z.union([z.string().max(4_096), z.number()]));
+/** Standard base64 of a binary value (keys, wrapped keys). */
+const Base64 = z
+  .string()
+  .max(16_384)
+  .regex(/^[A-Za-z0-9+/]*={0,2}$/);
+const LegacyValue = z.string().max(1_048_576);
+
+/** Core lifecycle states (L01 §4.2); also `system.health.state`. */
+export const CoreStateSchema = z.enum(['booting', 'ready', 'suspended', 'draining', 'closing']);
+export type CoreState = z.infer<typeof CoreStateSchema>;
+
+/** L01 §5.5 `Activity`; also the output of `system.activity`. Run counts are 0 until M3. */
+export const ActivitySchema = z.object({
+  runningRuns: z.number().int().min(0),
+  /** Runs waiting on approval or input. */
+  waitingRuns: z.number().int().min(0),
+  queuedRuns: z.number().int().min(0),
+  heldRuns: z.number().int().min(0),
+  activeTerminals: z.number().int().min(0),
+  activeComputerUse: z.boolean(),
+  keepAwake: z.boolean(),
+});
+export type Activity = z.infer<typeof ActivitySchema>;
+
+/** `active` of L01 §5.5: what the quit gate and the tray read. */
+export function isActive(activity: Activity): boolean {
+  return activity.runningRuns + activity.activeTerminals > 0 || activity.activeComputerUse;
+}
+
+export const ShutdownReasonSchema = z.enum(['quit', 'update', 'restart', 'os-shutdown']);
+export const BootPhaseSchema = z.enum(['backup', 'migrate', 'recovery']);
+export const ExternalUrlSourceSchema = z.enum(['server', 'link']);
+export const ThemeSourceSchema = z.enum(['system', 'light', 'dark']);
+
+// ---------------------------------------------------------------------------------------------
+// Calls: params and result per method.
+
+interface CallSpec {
+  params: z.ZodType;
+  result: z.ZodType;
+  /** Milliseconds; `null` = no timeout (a dialog waits for the person). */
+  timeoutMs: number | null;
+}
+
+const NoParams = z.strictObject({});
+const Ok = z.object({ ok: z.literal(true) });
+const LoginItemResult = z.object({ ok: z.boolean(), method: z.string().max(64) });
+
+/** main → Core calls. */
+export const MAIN_TO_CORE_CALLS = {
+  /** Liveness, every `PING_INTERVAL_MS`; the reply is the `pong`. */
+  ping: {
+    params: NoParams,
+    result: z.object({ state: CoreStateSchema, eventLoopLagMs: z.number().min(0) }),
+    timeoutMs: PING_INTERVAL_MS,
+  },
+} as const satisfies Record<string, CallSpec>;
+
+/** Core → main calls. */
+export const CORE_TO_MAIN_CALLS = {
+  /** `safeStorage` backend (Linux `getSelectedStorageBackend()`; `keychain`/`dpapi` elsewhere). */
+  'vault.backend': {
+    params: NoParams,
+    result: z.object({ backend: z.string().min(1).max(64), asyncAvailable: z.boolean() }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** `safeStorage.encryptStringAsync` of the base64 data key (L03 §5.1). Main keeps no copy. */
+  'vault.wrap': {
+    params: z.strictObject({ key: Base64 }),
+    result: z.object({ wrapped: Base64 }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** `safeStorage.decryptStringAsync`; one unwrap per boot. */
+  'vault.unwrap': {
+    params: z.strictObject({ wrapped: Base64 }),
+    result: z.object({ key: Base64 }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** UI-phase `koda.preferences` / `koda.settings` from the old origins' leveldb (L30 §5.10.1). */
+  'legacy.readUiSettings': {
+    params: NoParams,
+    result: z
+      .object({
+        preferences: LegacyValue.optional(),
+        settings: LegacyValue.optional(),
+        origin: z.string().min(1).max(512),
+      })
+      .nullable(),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** Folder dialog; `path: null` when cancelled. The Core mints the path grant (L03 §5.8). */
+  'os.pickFolder': {
+    params: z.strictObject({
+      titleKey: MessageKey.optional(),
+      defaultPath: AbsolutePath.optional(),
+    }),
+    result: z.object({ path: AbsolutePath.nullable() }),
+    timeoutMs: null,
+  },
+  /** File dialog; `paths: []` when cancelled. */
+  'os.pickFiles': {
+    params: z.strictObject({
+      titleKey: MessageKey.optional(),
+      multiple: z.boolean().optional(),
+      extensions: z
+        .array(z.string().regex(/^[A-Za-z0-9]{1,16}$/))
+        .max(32)
+        .optional(),
+    }),
+    result: z.object({ paths: z.array(AbsolutePath).max(1_000) }),
+    timeoutMs: null,
+  },
+  /** Save dialog; `path: null` when cancelled. The parent directory must exist (L03 §5.8). */
+  'os.pickSave': {
+    params: z.strictObject({
+      titleKey: MessageKey.optional(),
+      defaultName: z.string().min(1).max(255).optional(),
+      extensions: z
+        .array(z.string().regex(/^[A-Za-z0-9]{1,16}$/))
+        .max(32)
+        .optional(),
+    }),
+    result: z.object({ path: AbsolutePath.nullable() }),
+    timeoutMs: null,
+  },
+  /**
+   * Main opens the URL only when `isOpenableExternalUrl(url, source)` passes (L03 §5.12), else it
+   * replies with `net.blocked_scheme` and opens nothing. The Core checks the same function first.
+   */
+  'os.openExternal': {
+    params: z.strictObject({ url: z.string().min(1).max(8_192), source: ExternalUrlSourceSchema }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** Reveal a file or folder in the OS file manager (L26 `app.revealPath`). */
+  'os.showItemInFolder': {
+    params: z.strictObject({ path: AbsolutePath }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** Native confirmation (L03 §3 "native confirm"); a renderer cannot answer it. */
+  'os.confirm': {
+    params: z.strictObject({
+      titleKey: MessageKey,
+      detailKey: MessageKey,
+      params: Params.optional(),
+    }),
+    result: z.object({ confirmed: z.boolean() }),
+    timeoutMs: null,
+  },
+  /** `secrets.copy` (L03 §5.3): main writes the clipboard and clears it after `clearAfterMs`. */
+  'os.clipboardWriteSecret': {
+    params: z.strictObject({
+      value: z.string().min(1).max(65_536),
+      clearAfterMs: z.number().int().min(1_000).max(600_000),
+    }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** `launchAtLogin` (L26 §5.7); `method` per release track (L29). */
+  'os.setLoginItem': {
+    params: z.strictObject({ openAtLogin: z.boolean() }),
+    result: LoginItemResult,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** `nativeTheme.themeSource` from the `theme` setting (L26). */
+  'os.setThemeSource': {
+    params: z.strictObject({ source: ThemeSourceSchema }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** Removes the login item by every method L29 may have used (L02 §5.11 wipe, L29 §5.11). */
+  'loginItem.remove': {
+    params: NoParams,
+    result: LoginItemResult,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** Removes every OS wake entry under Koda's name (L02 §5.11 wipe, L29 §5.11). */
+  'power.cancelAllWakes': {
+    params: NoParams,
+    result: z.object({ ok: z.boolean(), removed: z.number().int().min(0) }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+} as const satisfies Record<string, CallSpec>;
+
+export type MainToCoreMethod = keyof typeof MAIN_TO_CORE_CALLS;
+export type CoreToMainMethod = keyof typeof CORE_TO_MAIN_CALLS;
+export type BridgeParams<M extends CoreToMainMethod> = z.infer<
+  (typeof CORE_TO_MAIN_CALLS)[M]['params']
+>;
+export type BridgeResult<M extends CoreToMainMethod> = z.infer<
+  (typeof CORE_TO_MAIN_CALLS)[M]['result']
+>;
+export type MainCallParams<M extends MainToCoreMethod> = z.infer<
+  (typeof MAIN_TO_CORE_CALLS)[M]['params']
+>;
+export type MainCallResult<M extends MainToCoreMethod> = z.infer<
+  (typeof MAIN_TO_CORE_CALLS)[M]['result']
+>;
+
+function callSchema<M extends string, P extends z.ZodType>(method: M, params: P) {
+  return z.object({ type: z.literal('call'), id: CallId, method: z.literal(method), params });
+}
+
+const MainToCoreCallSchema = z.discriminatedUnion('method', [
+  callSchema('ping', MAIN_TO_CORE_CALLS.ping.params),
 ]);
 
+const C = CORE_TO_MAIN_CALLS;
+const CoreToMainCallSchema = z.discriminatedUnion('method', [
+  callSchema('vault.backend', C['vault.backend'].params),
+  callSchema('vault.wrap', C['vault.wrap'].params),
+  callSchema('vault.unwrap', C['vault.unwrap'].params),
+  callSchema('legacy.readUiSettings', C['legacy.readUiSettings'].params),
+  callSchema('os.pickFolder', C['os.pickFolder'].params),
+  callSchema('os.pickFiles', C['os.pickFiles'].params),
+  callSchema('os.pickSave', C['os.pickSave'].params),
+  callSchema('os.openExternal', C['os.openExternal'].params),
+  callSchema('os.showItemInFolder', C['os.showItemInFolder'].params),
+  callSchema('os.confirm', C['os.confirm'].params),
+  callSchema('os.clipboardWriteSecret', C['os.clipboardWriteSecret'].params),
+  callSchema('os.setLoginItem', C['os.setLoginItem'].params),
+  callSchema('os.setThemeSource', C['os.setThemeSource'].params),
+  callSchema('loginItem.remove', C['loginItem.remove'].params),
+  callSchema('power.cancelAllWakes', C['power.cancelAllWakes'].params),
+]);
+
+/** The answer to a call of the other direction; `result` is checked with `parseBridgeResult`. */
+export const BridgeReplySchema = z.discriminatedUnion('ok', [
+  z.object({ type: z.literal('reply'), id: CallId, ok: z.literal(true), result: z.unknown() }),
+  z.object({ type: z.literal('reply'), id: CallId, ok: z.literal(false), error: KodaErrorSchema }),
+]);
+
+// ---------------------------------------------------------------------------------------------
+// Messages.
+
+export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
+  /**
+   * A client port is transferred with this message (L01 §3.1). `local-desktop` for a window;
+   * `system` for main's bridge-internal client, which may call only `feed.changes` and
+   * `settings.all` (L01 §3.6, §5.9) and has no window (`windowId: null`).
+   */
+  z
+    .object({
+      type: z.literal('attachClient'),
+      clientId: ClientId,
+      windowId: z.number().int().nullable(),
+      principal: z.enum(['local-desktop', 'system']),
+    })
+    .refine((m) => (m.principal === 'system') === (m.windowId === null), {
+      message: 'windowId is null exactly for the system client',
+    }),
+  z.object({ type: z.literal('detachClient'), clientId: ClientId }),
+  z.object({
+    type: z.literal('prepareShutdown'),
+    reason: ShutdownReasonSchema,
+    deadlineMs: z.number().int().min(0).max(60_000),
+  }),
+  /** OS sleep and wake (L01 §5.6). */
+  z.object({ type: z.literal('suspend') }),
+  z.object({ type: z.literal('resume') }),
+  z.object({ type: z.literal('screen.locked') }),
+  z.object({ type: z.literal('screen.unlocked') }),
+  /** Main's `net.isOnline()` changed. */
+  z.object({ type: z.literal('network.changed'), online: z.boolean() }),
+  MainToCoreCallSchema,
+  BridgeReplySchema,
+]);
+
+export const CoreToMainMessageSchema = z.discriminatedUnion('type', [
+  /** Boot step 5 (or a long step 8) started, and at least every 10 s while it runs (L01 §5.2). */
+  z.object({
+    type: z.literal('boot.progress'),
+    phase: BootPhaseSchema,
+    step: z.number().int().min(0),
+    of: z.number().int().min(0),
+  }),
+  z.object({
+    type: z.literal('ready'),
+    coreEpoch: z.number().int().min(0),
+    bootMs: z.number().min(0),
+    safeMode: z.boolean(),
+  }),
+  z.object({ type: z.literal('fatal'), error: KodaErrorSchema }),
+  /** On every change, debounced `ACTIVITY_DEBOUNCE_MS` (tray, power blocker, quit gate). */
+  z.object({ type: z.literal('activity'), activity: ActivitySchema }),
+  CoreToMainCallSchema,
+  BridgeReplySchema,
+]);
+
+export type MainToCoreMessage = z.infer<typeof MainToCoreMessageSchema>;
+export type CoreToMainMessage = z.infer<typeof CoreToMainMessageSchema>;
+
+/**
+ * Compatibility names. `MainToCoreSchema` is the full main → Core union. `CoreToMainSchema` is the
+ * M0 subset (`ready`, `fatal`) because the M0 supervisor treats every non-`fatal` message as
+ * `ready`; it goes away when P1 moves `src/main` to `CoreToMainMessageSchema`.
+ */
+export const MainToCoreSchema = MainToCoreMessageSchema;
+export type MainToCore = MainToCoreMessage;
+/** M0 subset; new code uses `CoreToMainMessageSchema`. */
 export const CoreToMainSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('ready'),
@@ -29,6 +349,91 @@ export const CoreToMainSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('fatal'), error: KodaErrorSchema }),
 ]);
-
-export type MainToCore = z.infer<typeof MainToCoreSchema>;
+/** M0 subset; new code uses `CoreToMainMessage`. */
 export type CoreToMain = z.infer<typeof CoreToMainSchema>;
+export type BridgeReply = z.infer<typeof BridgeReplySchema>;
+export type MainToCoreCall = z.infer<typeof MainToCoreCallSchema>;
+export type CoreToMainCall = z.infer<typeof CoreToMainCallSchema>;
+
+/** Timeout of a call, `null` for none. */
+export function bridgeTimeoutMs(
+  direction: 'core-to-main' | 'main-to-core',
+  method: string,
+): number | null {
+  const table: Record<string, CallSpec> =
+    direction === 'core-to-main' ? CORE_TO_MAIN_CALLS : MAIN_TO_CORE_CALLS;
+  return Object.hasOwn(table, method) ? (table[method]?.timeoutMs ?? null) : BRIDGE_TIMEOUT_MS;
+}
+
+/** Validates the `result` of a successful reply against the method's result schema. */
+export function parseBridgeResult<M extends CoreToMainMethod>(
+  direction: 'core-to-main',
+  method: M,
+  result: unknown,
+): z.ZodSafeParseResult<BridgeResult<M>>;
+export function parseBridgeResult<M extends MainToCoreMethod>(
+  direction: 'main-to-core',
+  method: M,
+  result: unknown,
+): z.ZodSafeParseResult<MainCallResult<M>>;
+export function parseBridgeResult(
+  direction: 'core-to-main' | 'main-to-core',
+  method: string,
+  result: unknown,
+): z.ZodSafeParseResult<unknown> {
+  const table: Record<string, CallSpec> =
+    direction === 'core-to-main' ? CORE_TO_MAIN_CALLS : MAIN_TO_CORE_CALLS;
+  const spec = table[method];
+  if (!spec) return z.never().safeParse(result);
+  return spec.result.safeParse(result);
+}
+
+/**
+ * The rest of L01 §3.6, not in the M1 schemas: message → milestone that adds it. A message not in
+ * the unions above or in this list does not exist (R25).
+ */
+export const DEFERRED_BRIDGE_MESSAGES = {
+  // main → Core
+  presence: 'M7',
+  'notify.clicked': 'M7',
+  'shortcut.fired': 'M3',
+  'tray.action': 'M3',
+  'computer.stopped': 'M9',
+  'ptyHost.port': 'M6',
+  'update.state': 'M11',
+  'blobs.resolve': 'M4',
+  'media.fetchImage': 'M4',
+  'frames.resolve': 'M4',
+  'artifacts.resolveFrame': 'M4',
+  'paths.grant': 'M4',
+  // Core → main
+  'vault.anchorRead': 'M3',
+  'vault.anchorWrite': 'M3',
+  'vault.anchorDelete': 'M3',
+  'os.openPath': 'M4',
+  'os.appMetrics': 'M3',
+  'os.idleTime': 'M7',
+  'os.setBadge': 'M7',
+  'notify.show': 'M7',
+  'notify.withdraw': 'M7',
+  'os.globalShortcut.register': 'M3',
+  'os.globalShortcut.unregister': 'M3',
+  'power.scheduleWake': 'M7',
+  'power.cancelWake': 'M7',
+  'tray.setState': 'M3',
+  'update.check': 'M11',
+  'update.download': 'M11',
+  'update.install': 'M11',
+  'update.openDownloadPage': 'M11',
+  'computer.capture': 'M9',
+  'computer.startDriver': 'M9',
+  'computer.indicator.show': 'M9',
+  'computer.indicator.update': 'M9',
+  'computer.indicator.hide': 'M9',
+  'computer.browserProcess': 'M9',
+  'computer.approvalPanel.show': 'M9',
+  'computer.approvalPanel.update': 'M9',
+  'computer.approvalPanel.hide': 'M9',
+  'computer.selfTest': 'M9',
+  'computer.wasInjected': 'M9',
+} as const;

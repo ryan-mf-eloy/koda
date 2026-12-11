@@ -1,7 +1,12 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
+import { ActivitySchema, CoreStateSchema } from '../host-bridge';
+import { PrincipalSchema } from '../schemas/principal';
+import { OkSchema, commandInput, commandResult } from './feed';
 
 const IsoTime = z.iso.datetime();
+const Version = z.string().min(1).max(64);
+const NoInput = z.strictObject({});
 
 /** Liveness and round-trip check. */
 export const ping = oc
@@ -21,22 +26,98 @@ export const SystemInfoSchema = z.object({
   safeMode: z.boolean(),
 });
 
-export const info = oc.input(z.strictObject({})).output(SystemInfoSchema);
+export const info = oc.input(NoInput).output(SystemInfoSchema);
 
-/** L01 §3.3 `system.hello` output; returned inside `system.boot`. */
-export const HelloSchema = z.object({
-  contractVersion: z.string(),
-  coreVersion: z.string(),
-  instanceId: z.string(),
-  coreEpoch: z.number().int().min(0),
-  changeSeqHead: z.number().int().min(0),
-  capabilities: z.array(z.string()),
-  safeMode: z.boolean(),
-  principal: z.string(),
+/** Who is calling `system.hello` (L01 §3.3). */
+export const HelloClientSchema = z.strictObject({
+  kind: z.enum(['desktop', 'pwa', 'host', 'dev']),
+  version: Version,
+});
+
+export const HelloInputSchema = z.strictObject({
+  contractVersion: Version,
+  client: HelloClientSchema,
 });
 
 /**
- * L01 §3.3 `system.boot`. M0 returns `hello` only; `settings`, `onboarding`, `status`, `profile`
- * and `sidebar` are added (as output fields, compatibly) when their modules exist.
+ * L01 §3.3 `system.hello` output; also `system.boot.hello`. `buildId` (git commit + build number,
+ * L29) and `dataEpoch` (`kernel_meta` `data.epoch`, L02 §5.8) are part of the M1 hello; they are
+ * optional only until P1's compose provides them (the M0 Core omits them). A client that sees a
+ * different `instanceId` or `dataEpoch` than it cached drops its state (L01 §5.4).
  */
-export const boot = oc.input(z.strictObject({})).output(z.object({ hello: HelloSchema }));
+export const HelloSchema = z.object({
+  contractVersion: z.string(),
+  coreVersion: z.string(),
+  buildId: z.string().max(128).optional(),
+  instanceId: z.string(),
+  dataEpoch: z.string().max(64).optional(),
+  coreEpoch: z.number().int().min(0),
+  changeSeqHead: z.number().int().min(0),
+  /** `<procedure>@<since>` for every procedure this Core serves (meta.ts `capabilities`). */
+  capabilities: z.array(z.string()),
+  safeMode: z.boolean(),
+  principal: PrincipalSchema,
+});
+
+/** Fails `contract.incompatible { core, client }` when the versions differ (L01 §5.9). */
+export const hello = oc.input(HelloInputSchema).output(HelloSchema);
+
+/**
+ * L01 §3.3 `system.boot`: one round trip for first paint. `status` is L22's snapshot, `null` until
+ * M3. The `settings` (L26 `settings.all`), `onboarding` (L26 `onboarding.status`), `profile`
+ * (L26 `profile.get`) and `sidebar` (`{ agents, conversations }`: first pages of L10 `agents.list`
+ * and L06 `conversations.list`) parts are added as output fields, compatibly, in the same contract
+ * minor, once their entity schemas exist (freeze step 2). The renderer seeds each part under its
+ * own query key (L30 §5.8).
+ */
+export const BootSchema = z.object({
+  hello: HelloSchema,
+  status: z.null().optional(),
+});
+
+export const boot = oc.input(NoInput).output(BootSchema);
+
+/** L01 §3.3 `system.health`. */
+export const HealthSchema = z.object({
+  state: CoreStateSchema,
+  uptimeMs: z.number().min(0),
+  eventLoopLagMs: z.number().min(0),
+  /** Write transactions waiting for the single writer (L02 §5.3). */
+  dbWriterQueue: z.number().int().min(0),
+  activeStreams: z.number().int().min(0),
+});
+
+export const health = oc.input(NoInput).output(HealthSchema);
+
+/** L01 §5.5 `Activity`; run counts are 0 until M3 (runs). */
+export const activity = oc.input(NoInput).output(ActivitySchema);
+
+/** L01 §3.3 `system.leaveSafeMode`: main restarts the Core normally (L01 §4.1). */
+export const leaveSafeMode = oc.input(commandInput({})).output(commandResult(OkSchema));
+
+/**
+ * The frozen `system.v1.*` subset (L01 §3.3, §5.9): exempt from the contract-version check, so a
+ * `host:` client of any version may call it. These schemas never change; a successor is `v2`.
+ * `listRuns` and `stopRuns` join at M3 with L06 runs.
+ */
+export const V1VersionSchema = z.object({
+  coreVersion: z.string(),
+  contractVersion: z.string(),
+  buildId: z.string(),
+  platform: z.string(),
+  arch: z.string(),
+});
+
+export const V1MetricsSchema = z.object({
+  uptimeMs: z.number().min(0),
+  rssBytes: z.number().int().min(0),
+  cpuPercent: z.number().min(0),
+  eventLoopLagMs: z.number().min(0),
+  runningRuns: z.number().int().min(0),
+  diskFreeBytes: z.number().int().min(0),
+});
+
+export const v1 = {
+  version: oc.input(NoInput).output(V1VersionSchema),
+  metrics: oc.input(NoInput).output(V1MetricsSchema),
+};

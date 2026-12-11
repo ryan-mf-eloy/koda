@@ -6,6 +6,12 @@ describe('contract version', () => {
     expect(CONTRACT_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
+  it('is the M1 contract minor, so a 0.1 client is refused (L01 §5.9)', () => {
+    expect(CONTRACT_VERSION).toBe('0.2.0');
+    expect(isContractCompatible(CONTRACT_VERSION, '0.1.0')).toBe(false);
+    expect(isContractCompatible(CONTRACT_VERSION, '0.2.9')).toBe(true);
+  });
+
   it('requires the same minor before 1.0 and the same major after', () => {
     expect(isContractCompatible('0.1.0', '0.1.7')).toBe(true);
     expect(isContractCompatible('0.1.0', '0.2.0')).toBe(false);

@@ -1,0 +1,455 @@
+import * as z from 'zod';
+import { isId, type IdPrefix } from './ids';
+import { isRemotePrincipal, type Principal } from './principal';
+import { ErrorCodeSchema } from './schemas/error';
+import { PrincipalSchema } from './schemas/principal';
+
+/**
+ * Domain events of the M1 producers (L18 §2.6 is the single catalogue; L00 §4.6). Names are
+ * `<entity>.<past-tense>`; `events.emit` refuses a name that is not here. `stored: true` events
+ * are written to `events` (durable consumers may read them); `stored: false` ones only go on the
+ * in-process bus after commit. Payloads hold ids, enums, numbers and message keys, never prose and
+ * never secret values (L00 §4.5, L03); the serialised payload is ≤ 16 KiB (L02 §2.2). Zod-backed:
+ * Core and tests only. Later milestones add their producers' rows here.
+ */
+
+/** Payload version written to `events.v` for every row of this catalogue. */
+export const EVENT_PAYLOAD_VERSION = 1;
+export const EVENT_PAYLOAD_MAX_BYTES = 16_384;
+
+/** A `<prefix>_<ULID>` id (or a well-known id of that prefix). */
+export function idSchema<P extends IdPrefix>(prefix: P) {
+  return z
+    .string()
+    .max(64)
+    .refine((value) => isId(prefix, value), `expected a ${prefix}_ id`);
+}
+
+const IsoTime = z.iso.datetime();
+const Count = z.number().int().min(0);
+const Bytes = z.number().int().min(0);
+const MessageKey = z.string().min(1).max(200);
+const Label = z.string().max(200);
+const AgentId = idSchema('agt');
+const ConversationId = idSchema('cnv');
+
+const AgentPayload = z.strictObject({ agentId: AgentId });
+const At = z.strictObject({ at: IsoTime });
+const ConversationKind = z.enum(['dm', 'channel', 'session']);
+const ConversationPayload = z.strictObject({
+  conversationId: ConversationId,
+  kind: ConversationKind,
+});
+const BackupKind = z.enum([
+  'pre-migrate',
+  'pre-update',
+  'daily',
+  'manual',
+  'pre-restore',
+  'pre-import',
+  'rolled-back',
+]);
+const ClientPayload = z.strictObject({
+  clientId: z.string().min(1).max(64),
+  principal: PrincipalSchema,
+  /** The channel the client came in on (L01 §3.1). */
+  kind: z.enum(['desktop', 'remote', 'host-link', 'dev-attach', 'bridge']),
+});
+
+/** Metadata of a secret: ids, kinds, labels and owners, never values (L03 §3.2). */
+const SecretPayload = z.strictObject({
+  secretId: idSchema('sec'),
+  kind: z.string().min(1).max(32),
+  label: Label,
+  ownerKind: z.string().max(32).nullable(),
+  ownerId: z.string().max(128).nullable(),
+});
+const SecureFormPayload = z.strictObject({
+  formId: idSchema('sfm'),
+  origin: z.enum(['ui', 'agent']),
+  purposeKey: MessageKey,
+});
+const VaultMethod = z.enum(['safe-storage', 'passphrase']);
+const FolderPath = z.string().min(1).max(4_096);
+
+interface EventSpec {
+  /** The L-doc section that defines the payload. */
+  producer: string;
+  stored: boolean;
+  /** `remote-principal`: audit only when the event's principal is remote (L01 §3.5). */
+  audit: boolean | 'remote-principal';
+  payload: z.ZodType;
+}
+
+export const EVENT_CATALOGUE = {
+  // L01 §3.5
+  'core.started': {
+    producer: 'L01 §3.5',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({
+      coreVersion: z.string().max(64),
+      bootMs: z.number().min(0),
+      safeMode: z.boolean(),
+      /** `kernel_meta` `boot.lastShutdown` before this boot; `none` on a new data directory. */
+      previousShutdown: z.enum(['clean', 'running', 'none']),
+    }),
+  },
+  'core.recovered_from_crash': {
+    producer: 'L01 §3.5',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({
+      lastCrashAt: IsoTime.nullable(),
+      previousBootStable: z.boolean(),
+    }),
+  },
+  'core.safe_mode_entered': {
+    producer: 'L01 §3.5',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ reason: z.enum(['crash-loop', 'user']) }),
+  },
+  'core.stopping': {
+    producer: 'L01 §3.5',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({
+      /** `prepareShutdown` reasons, a signal (headless), main gone, or an in-process close. */
+      reason: z.enum([
+        'quit',
+        'update',
+        'restart',
+        'os-shutdown',
+        'signal',
+        'parent-closed',
+        'close',
+      ]),
+    }),
+  },
+  'client.connected': {
+    producer: 'L01 §3.5',
+    stored: true,
+    audit: 'remote-principal',
+    payload: ClientPayload,
+  },
+  'client.disconnected': {
+    producer: 'L01 §3.5',
+    stored: true,
+    audit: 'remote-principal',
+    payload: ClientPayload,
+  },
+  'power.suspended': { producer: 'L01 §3.5', stored: false, audit: false, payload: At },
+  'power.resumed': { producer: 'L01 §3.5', stored: false, audit: false, payload: At },
+  'screen.locked': { producer: 'L01 §3.5', stored: false, audit: false, payload: At },
+  'screen.unlocked': { producer: 'L01 §3.5', stored: false, audit: false, payload: At },
+  'network.changed': {
+    producer: 'L01 §3.5',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({ online: z.boolean() }),
+  },
+
+  // L02 §3 (storage)
+  'storage.migrated': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({
+      from: z.string().max(128).nullable(),
+      to: z.string().max(128),
+      ms: z.number().min(0),
+    }),
+  },
+  'storage.backup_created': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({ kind: BackupKind, bytes: Bytes }),
+  },
+  'storage.backup_failed': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({ code: ErrorCodeSchema }),
+  },
+  'storage.integrity_failed': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({ check: z.string().min(1).max(64), detailKey: MessageKey }),
+  },
+  'storage.disk_low': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({ freeBytes: Bytes }),
+  },
+  'storage.exported': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ bytes: Bytes, includeWorkspaceFiles: z.boolean() }),
+  },
+  'storage.imported': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ disabledCount: Count }),
+  },
+  'storage.restored': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ resetCount: Count, devicesRevoked: Count }),
+  },
+  'storage.backup_deleted': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ id: z.string().min(1).max(128), kind: BackupKind }),
+  },
+  'storage.wiped': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({
+      results: z
+        .array(
+          z.strictObject({
+            step: z.string().min(1).max(64),
+            target: z.string().max(256),
+            ok: z.boolean(),
+            errorKey: MessageKey.optional(),
+          }),
+        )
+        .max(64),
+    }),
+  },
+
+  // L03 §3.2 (all audit)
+  'secret.created': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
+  'secret.updated': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
+  'secret.deleted': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
+  'secret.revealed': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
+  'secret.copied': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
+  'secret.origin_mismatch': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: SecretPayload.extend({
+      targetOrigin: z.string().max(512),
+      allowedOrigins: z.array(z.string().max(512)).max(32),
+    }),
+  },
+  'vault.setup': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    /** `rewrapped`: an unlocked vault's current key re-wrapped (change passphrase, switch method). */
+    payload: z.strictObject({ method: VaultMethod, rewrapped: z.boolean() }),
+  },
+  'vault.unlocked': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ via: z.enum(['boot', 'passphrase', 'recovery', 'keychain-retry']) }),
+  },
+  'vault.unlock_failed': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({
+      via: z.enum(['boot', 'passphrase', 'recovery', 'keychain-retry']),
+      /** Consecutive failures (`kernel_meta` `vault.unlockAttempts`). */
+      failures: Count,
+    }),
+  },
+  'vault.recovery_changed': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ set: z.boolean() }),
+  },
+  'vault.rekeyed': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ keyId: idSchema('vk'), rewrapped: Count }),
+  },
+  'vault.reset': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ keyId: idSchema('vk'), orphaned: Count }),
+  },
+  'folder.trusted': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({
+      path: FolderPath,
+      configFiles: z.array(z.string().max(4_096)).max(64),
+    }),
+  },
+  'folder.untrusted': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ path: FolderPath }),
+  },
+  'secure_form.requested': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: SecureFormPayload,
+  },
+  'secure_form.submitted': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: SecureFormPayload,
+  },
+  'secure_form.cancelled': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: SecureFormPayload,
+  },
+
+  // L06 §3.4 (conversations)
+  'conversation.created': {
+    producer: 'L06 §3.4',
+    stored: true,
+    audit: false,
+    payload: ConversationPayload,
+  },
+  'conversation.archived': {
+    producer: 'L06 §3.4',
+    stored: true,
+    audit: false,
+    payload: ConversationPayload,
+  },
+  'conversation.deleted': {
+    producer: 'L06 §3.4',
+    stored: true,
+    audit: false,
+    payload: ConversationPayload,
+  },
+  'conversation.updated': {
+    producer: 'L06 §3.4',
+    stored: false,
+    audit: false,
+    payload: ConversationPayload.extend({
+      changed: z
+        .array(z.enum(['title', 'model', 'mode', 'autoCompact', 'archived']))
+        .min(1)
+        .max(5),
+    }),
+  },
+
+  // L10 §3.4
+  'agent.created': { producer: 'L10 §3.4', stored: true, audit: false, payload: AgentPayload },
+  'agent.updated': {
+    producer: 'L10 §3.4',
+    stored: true,
+    audit: false,
+    /** The `AgentPatch` field names that changed. */
+    payload: AgentPayload.extend({ fields: z.array(z.string().min(1).max(64)).max(64) }),
+  },
+  'agent.deleted': { producer: 'L10 §3.4', stored: true, audit: false, payload: AgentPayload },
+  'agent.paused': { producer: 'L10 §3.4', stored: true, audit: false, payload: AgentPayload },
+  'agent.resumed': { producer: 'L10 §3.4', stored: true, audit: false, payload: AgentPayload },
+  'agent.archived': { producer: 'L10 §3.4', stored: true, audit: false, payload: AgentPayload },
+  'agent.unarchived': { producer: 'L10 §3.4', stored: true, audit: false, payload: AgentPayload },
+  'agent.instructions_changed': {
+    producer: 'L10 §3.4',
+    stored: true,
+    audit: false,
+    payload: AgentPayload.extend({
+      version: z.number().int().min(1),
+      author: z.enum(['user', 'import', 'template']),
+    }),
+  },
+  'agent.duplicated': {
+    producer: 'L10 §3.4',
+    stored: false,
+    audit: false,
+    payload: AgentPayload.extend({ sourceAgentId: AgentId }),
+  },
+  'template.saved': {
+    producer: 'L10 §3.4',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({ templateId: idSchema('tpl') }),
+  },
+  'template.deleted': {
+    producer: 'L10 §3.4',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({ templateId: idSchema('tpl') }),
+  },
+
+  // L25 §3.4 (inbox shell: no item producers until M7)
+  'inbox.item_created': {
+    producer: 'L25 §3.4',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({ itemId: idSchema('inb'), kind: z.string().min(1).max(64) }),
+  },
+  'inbox.changed': {
+    producer: 'L25 §3.4',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({ unread: Count }),
+  },
+
+  // L26 §3
+  'settings.changed': {
+    producer: 'L26 §3',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({
+      key: z.string().min(1).max(128),
+      scope: z.enum(['workspace', 'device']),
+      principal: PrincipalSchema,
+    }),
+  },
+  'profile.changed': {
+    producer: 'L26 §3',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({}),
+  },
+  'onboarding.completed': {
+    producer: 'L26 §3',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({ skipped: z.boolean() }),
+  },
+} as const satisfies Record<string, EventSpec>;
+
+export type EventName = keyof typeof EVENT_CATALOGUE;
+export type EventPayload<N extends EventName> = z.infer<(typeof EVENT_CATALOGUE)[N]['payload']>;
+
+export const EVENT_NAMES = Object.keys(EVENT_CATALOGUE) as EventName[];
+
+export function isEventName(name: string): name is EventName {
+  return Object.hasOwn(EVENT_CATALOGUE, name);
+}
+
+/** Validates a payload for `name`; producers call it before `events.emit` writes or publishes. */
+export function parseEventPayload<N extends EventName>(
+  name: N,
+  payload: unknown,
+): z.ZodSafeParseResult<EventPayload<N>> {
+  const schema: z.ZodType = EVENT_CATALOGUE[name].payload;
+  // The catalogue entry for `name` is the schema whose output is `EventPayload<N>`.
+  return schema.safeParse(payload) as z.ZodSafeParseResult<EventPayload<N>>;
+}
+
+/** Whether a row for `name` emitted by `principal` is written with `audit = 1`. */
+export function isAuditEvent(name: EventName, principal: Principal): boolean {
+  const { audit } = EVENT_CATALOGUE[name];
+  return audit === 'remote-principal' ? isRemotePrincipal(principal) : audit;
+}

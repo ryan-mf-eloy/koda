@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EVENT_CATALOGUE,
+  EVENT_NAMES,
+  idSchema,
+  isAuditEvent,
+  isEventName,
+  parseEventPayload,
+} from './events';
+
+const AGT = 'agt_01JF0000000000000000000000';
+const AGT2 = 'agt_01JF0000000000000000000001';
+const SEC = 'sec_01JF0000000000000000000000';
+const DEV = 'device:dev_01JF0000000000000000000000';
+
+describe('domain-event catalogue, M1 producers (L18 §2.6)', () => {
+  it('names every event <entity>.<past-tense> in snake case', () => {
+    for (const name of EVENT_NAMES) expect(name).toMatch(/^[a-z_]+\.[a-z_]+$/);
+    expect(isEventName('agent.created')).toBe(true);
+    expect(isEventName('agent.exploded')).toBe(false);
+    expect(isEventName('toString')).toBe(false);
+  });
+
+  it('covers the M1 producers named in the breakdown (§2.3)', () => {
+    const required = [
+      'core.started',
+      'core.recovered_from_crash',
+      'core.safe_mode_entered',
+      'core.stopping',
+      'client.connected',
+      'client.disconnected',
+      'power.suspended',
+      'power.resumed',
+      'screen.locked',
+      'screen.unlocked',
+      'network.changed',
+      'agent.created',
+      'agent.updated',
+      'agent.deleted',
+      'agent.paused',
+      'agent.resumed',
+      'agent.archived',
+      'agent.unarchived',
+      'agent.duplicated',
+      'template.saved',
+      'template.deleted',
+      'conversation.updated',
+      'settings.changed',
+      'profile.changed',
+      'onboarding.completed',
+      'vault.unlocked',
+      'secret.revealed',
+      'folder.trusted',
+      'secure_form.submitted',
+    ];
+    for (const name of required) expect(EVENT_NAMES).toContain(name);
+  });
+
+  it('stores what L18 says is stored and keeps the rest on the bus', () => {
+    expect(EVENT_CATALOGUE['agent.created'].stored).toBe(true);
+    expect(EVENT_CATALOGUE['agent.duplicated'].stored).toBe(false);
+    expect(EVENT_CATALOGUE['template.saved'].stored).toBe(false);
+    expect(EVENT_CATALOGUE['conversation.updated'].stored).toBe(false);
+    expect(EVENT_CATALOGUE['conversation.created'].stored).toBe(true);
+    expect(EVENT_CATALOGUE['settings.changed'].stored).toBe(false);
+    expect(EVENT_CATALOGUE['power.suspended'].stored).toBe(false);
+    expect(EVENT_CATALOGUE['core.started'].stored).toBe(true);
+  });
+
+  it('marks every L03 event and the L02 audit rows as audit, client events only for remote principals', () => {
+    for (const name of EVENT_NAMES) {
+      if (/^(secret|vault|folder|secure_form)\./.test(name)) {
+        expect(isAuditEvent(name, 'local-desktop'), name).toBe(true);
+      }
+    }
+    expect(isAuditEvent('storage.wiped', 'system')).toBe(true);
+    expect(isAuditEvent('core.safe_mode_entered', 'system')).toBe(true);
+    expect(isAuditEvent('client.connected', 'local-desktop')).toBe(false);
+    expect(isAuditEvent('client.connected', DEV)).toBe(true);
+    expect(isAuditEvent('agent.created', 'local-desktop')).toBe(false);
+  });
+
+  it('validates payloads strictly', () => {
+    expect(parseEventPayload('agent.created', { agentId: AGT }).success).toBe(true);
+    expect(parseEventPayload('agent.created', { agentId: 'agt_1' }).success).toBe(false);
+    expect(parseEventPayload('agent.created', { agentId: AGT, extra: 1 }).success).toBe(false);
+    expect(
+      parseEventPayload('agent.updated', { agentId: AGT, fields: ['name', 'instructions'] })
+        .success,
+    ).toBe(true);
+    expect(
+      parseEventPayload('agent.duplicated', { agentId: AGT, sourceAgentId: AGT2 }).success,
+    ).toBe(true);
+    expect(
+      parseEventPayload('conversation.updated', {
+        conversationId: 'cnv_01JF0000000000000000000000',
+        kind: 'dm',
+        changed: ['title', 'archived'],
+      }).success,
+    ).toBe(true);
+    expect(
+      parseEventPayload('settings.changed', { key: 'theme', scope: 'device', principal: DEV })
+        .success,
+    ).toBe(true);
+    expect(
+      parseEventPayload('core.started', {
+        coreVersion: '0.2.0',
+        bootMs: 120,
+        safeMode: false,
+        previousShutdown: 'none',
+      }).success,
+    ).toBe(true);
+    expect(parseEventPayload('power.resumed', { at: '2026-12-11T10:00:00.000Z' }).success).toBe(
+      true,
+    );
+    expect(parseEventPayload('profile.changed', {}).success).toBe(true);
+  });
+
+  it('never carries a secret value in a secret event payload', () => {
+    const meta = {
+      secretId: SEC,
+      kind: 'api-key',
+      label: 'OpenAI',
+      ownerKind: null,
+      ownerId: null,
+    };
+    expect(parseEventPayload('secret.revealed', meta).success).toBe(true);
+    expect(parseEventPayload('secret.revealed', { ...meta, value: 'sk-123' }).success).toBe(false);
+  });
+
+  it('builds prefixed id schemas', () => {
+    expect(idSchema('cnv').safeParse('cnv_01JF0000000000000000000000').success).toBe(true);
+    expect(idSchema('cnv').safeParse('agt_01JF0000000000000000000000').success).toBe(false);
+    expect(idSchema('usr').safeParse('usr_local').success).toBe(true);
+  });
+});

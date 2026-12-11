@@ -21,6 +21,61 @@ describe('KodaError', () => {
     expect(ERROR_CATALOGUE['db.corrupt'].retryable).toBe(false);
   });
 
+  it('catalogues the M1 codes of L01 §3.7, L02 §3.1 and L03 §3.3 with their retryable column', () => {
+    const retryable = [
+      'core.host_timeout',
+      'db.busy',
+      'vault.locked',
+      'rpc.rate_limited',
+      'rpc.timeout',
+    ] as const;
+    for (const code of retryable) expect(ERROR_CATALOGUE[code].retryable, code).toBe(true);
+    const notRetryable = [
+      'core.safe_mode',
+      'devattach.refused',
+      'storage.invalid_destination',
+      'export.invalid_archive',
+      'import.newer_than_app',
+      'import.schema_mismatch',
+      'vault.unavailable',
+      'vault.wrong_passphrase',
+      'secure_form.answered',
+      'path.grant_invalid',
+      'net.blocked_scheme',
+    ] as const;
+    for (const code of notRetryable) expect(ERROR_CATALOGUE[code].retryable, code).toBe(false);
+  });
+
+  it('makes every L06, L10, L25 and L26 code non-retryable (breakdown §2.3)', () => {
+    const owned =
+      /^(conversation|agent|template|storage\.invalid_dir|inbox|settings|shortcut|profile)\b/;
+    const codes = Object.keys(ERROR_CATALOGUE).filter((code) => owned.test(code));
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        'conversation.not_found',
+        'conversation.kind_unsupported',
+        'agent.not_found',
+        'agent.no_model',
+        'template.limit_reached',
+        'inbox.snooze_range',
+        'settings.precondition',
+        'shortcut.conflict',
+        'profile.invalid_email',
+      ]),
+    );
+    for (const code of codes) {
+      expect(ERROR_CATALOGUE[code as keyof typeof ERROR_CATALOGUE].retryable, code).toBe(false);
+    }
+  });
+
+  it('uses codes the wire schema accepts and that round-trip through fromJSON', () => {
+    for (const code of Object.keys(ERROR_CATALOGUE) as (keyof typeof ERROR_CATALOGUE)[]) {
+      const data = new KodaError(code, { params: { reason: 'x' } }).toJSON();
+      expect(KodaErrorSchema.safeParse(data).success, code).toBe(true);
+      expect(KodaError.fromJSON(data).code).toBe(code);
+    }
+  });
+
   it('serialises to the schema shape and back', () => {
     const error = new KodaError('rpc.invalid_input', { detail: 'nonce: too long' });
     const data = error.toJSON();
