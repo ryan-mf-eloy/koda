@@ -123,6 +123,7 @@
     "directories": {
       "output": "release"
     },
+    "beforePack": "./scripts/before-pack.mjs",
     "files": [
       "out/**"
     ],

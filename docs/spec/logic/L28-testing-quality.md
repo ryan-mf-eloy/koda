@@ -63,6 +63,10 @@ No product tables. Test assets in the repository:
 
 Test-only procedures exist **only** in builds made with `KODA_TEST_HOOKS=1` (a build-time constant;
 the code is removed from production bundles by dead-code elimination, verified by criterion 12).
+Test builds (`--mode test`) share `out/` with release builds, so each test bundle carries a marker
+file and packaging refuses a marked or incomplete `out/` twice: `pnpm package` checks before it
+calls electron-builder (`scripts/release-bundle.ts`), and electron-builder's `beforePack` hook
+(`scripts/before-pack.mjs`) runs the same check when electron-builder is called directly.
 
 | Name                                    | Shape   | Purpose                                                          | Principal  |
 | --------------------------------------- | ------- | ---------------------------------------------------------------- | ---------- |
