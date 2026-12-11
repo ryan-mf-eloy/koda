@@ -131,22 +131,25 @@ function coreConfig() {
     },
     {
       files: [`${core}/**/*.ts`],
+      rules: { 'no-restricted-imports': ['error', coreImportRules({ network: false })] },
+    },
+    {
+      // M2 breakdown §2.6, §4.1 rule 4: only provider-net (and the dev-attach listener) reaches
+      // the network and the model SDKs; every other module goes through provider-net's ports.
+      files: NETWORK_FILES,
+      rules: { 'no-restricted-imports': ['error', coreImportRules({ network: true })] },
+    },
+    {
+      // The shared fakes of `test/` (fake model, fake provider server) are for tests only.
+      files: [`${core}/**/*.test.ts`],
       rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            paths: [
-              { name: 'electron', message: 'The Core runs in plain Node; never import electron.' },
-            ],
-            patterns: [
-              {
-                group: ['electron/*', 'react', 'react-dom', 'react/*'],
-                message: 'Not in the Core.',
-              },
-              { group: ['@/*', '**/renderer/**'], message: 'The Core never imports the renderer.' },
-            ],
-          },
-        ],
+        'no-restricted-imports': ['error', coreImportRules({ network: false, testHelpers: true })],
+      },
+    },
+    {
+      files: [`${core}/provider-net/**/*.test.ts`],
+      rules: {
+        'no-restricted-imports': ['error', coreImportRules({ network: true, testHelpers: true })],
       },
     },
     {
@@ -154,14 +157,65 @@ function coreConfig() {
       ignores: [`${core}/kernel/**`],
       rules: {
         'no-restricted-syntax': ['error', ...nondeterminism],
-        'no-restricted-globals': [
-          'error',
-          { name: 'setTimeout', message: 'Use clock.setTimer (core/kernel/clock).' },
-          { name: 'setInterval', message: 'Use clock.setTimer (core/kernel/clock).' },
-        ],
+        'no-restricted-globals': ['error', ...TIMER_GLOBALS, FETCH_GLOBAL],
       },
     },
+    {
+      files: [`${core}/kernel/**/*.ts`],
+      rules: { 'no-restricted-globals': ['error', FETCH_GLOBAL] },
+    },
+    {
+      files: NETWORK_FILES,
+      rules: { 'no-restricted-globals': ['error', ...TIMER_GLOBALS] },
+    },
   ];
+}
+
+const TIMER_GLOBALS = [
+  { name: 'setTimeout', message: 'Use clock.setTimer (core/kernel/clock).' },
+  { name: 'setInterval', message: 'Use clock.setTimer (core/kernel/clock).' },
+];
+
+const NETWORK_MESSAGE =
+  'Only core/provider-net reaches the network or a model SDK (M2 breakdown §4.1); use its ports.';
+const FETCH_GLOBAL = { name: 'fetch', message: NETWORK_MESSAGE };
+/** The Core files that may open sockets: provider-net and the dev-attach loopback listener. */
+const NETWORK_FILES = ['src/core/provider-net/**/*.ts', 'src/core/host/dev-attach.ts'];
+
+/**
+ * The Core's import rule. `network: false` also forbids the network modules and model SDKs;
+ * `testHelpers: false` forbids the shared fakes under `test/` (tests only).
+ */
+function coreImportRules({ network, testHelpers = false }) {
+  const patterns = [
+    { group: ['electron/*', 'react', 'react-dom', 'react/*'], message: 'Not in the Core.' },
+    { group: ['@/*', '**/renderer/**'], message: 'The Core never imports the renderer.' },
+  ];
+  const paths = [
+    { name: 'electron', message: 'The Core runs in plain Node; never import electron.' },
+  ];
+  if (!testHelpers) {
+    patterns.push({
+      group: [
+        '**/test/fake-model',
+        '**/test/fake-model/*',
+        '**/test/fake-provider-http',
+        '**/test/fake-provider-http/*',
+      ],
+      message: 'The shared fakes are for *.test.ts files only (M2 breakdown §2.6).',
+    });
+  }
+  if (!network) {
+    patterns.push({
+      group: ['ai', 'ai/*', '@ai-sdk/*', '@openrouter/*'],
+      message: NETWORK_MESSAGE,
+    });
+    for (const name of ['http', 'https', 'net', 'tls', 'http2', 'undici']) {
+      paths.push({ name, message: NETWORK_MESSAGE });
+      paths.push({ name: `node:${name}`, message: NETWORK_MESSAGE });
+    }
+  }
+  return { paths, patterns };
 }
 
 /** Lets files of layer `from` import from the listed layers. */
@@ -184,6 +238,8 @@ const CONTRACT_VALUE_IMPORTS = [
   'legacy-settings',
   'shortcuts',
   'lib/fuzzy',
+  // M2: the zod-free brand table (default base URLs, key hints), shared with the Core.
+  'providers/brands',
 ];
 
 /**

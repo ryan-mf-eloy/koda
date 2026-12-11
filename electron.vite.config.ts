@@ -1,12 +1,14 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
-import { rendererConfig, targetDefine } from './vite.shared';
+import { rendererConfig, targetDefine, testHooksDefine } from './vite.shared';
 
 const alias = { '@koda/contracts': resolve(import.meta.dirname, 'src/contracts') };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   main: {
     resolve: { alias },
+    // The Core is in this bundle; `--mode test` turns its test hooks on (vite.shared.ts).
+    define: testHooksDefine(mode),
     build: {
       rollupOptions: {
         input: {
@@ -24,5 +26,8 @@ export default defineConfig({
     build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } },
   },
   // The desktop target: the mock Core and its sentinel are dropped from this bundle (L30 §5.1).
-  renderer: { ...rendererConfig, define: targetDefine('desktop') },
-});
+  renderer: {
+    ...rendererConfig,
+    define: { ...targetDefine('desktop'), ...testHooksDefine(mode) },
+  },
+}));

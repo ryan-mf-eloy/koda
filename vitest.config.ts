@@ -1,15 +1,19 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
-import { rendererConfig, rendererRoot } from './vite.shared';
+import { rendererConfig, rendererRoot, testHooksDefine } from './vite.shared';
 
 const contracts = resolve(import.meta.dirname, 'src/contracts');
+/** Unit and contract tests run with the test hooks on (fake brand, fake provider base). */
+const egressGuard = resolve(import.meta.dirname, 'test/setup/egress-guard.ts');
+const define = testHooksDefine(true);
 
 /**
  * Projects (RECONCILIATION R13): `web` runs the renderer tests in jsdom; `node` runs the Core and
  * contract-package and Electron-main (pure parts) tests in plain Node, in forked processes because of the native SQLite driver.
  * `contract` runs the contract suites of `test/contract/**` (L28 §5.4) the same way, mock leg
  * only (`pnpm test:contract`); `contract-real` runs them with the real-Core leg as well
- * (`pnpm test:contract:real`, after a build). `pnpm test` leaves both out.
+ * (`pnpm test:contract:real`, after a build). `pnpm test` leaves both out. `node` and `contract`
+ * load the egress guard (`test/setup/egress-guard.ts`); `smoke` (real vendors, opt-in) does not.
  */
 export default defineConfig({
   test: {
@@ -28,6 +32,7 @@ export default defineConfig({
       },
       {
         resolve: { alias: { '@koda/contracts': contracts } },
+        define,
         test: {
           name: 'node',
           root: import.meta.dirname,
@@ -36,31 +41,49 @@ export default defineConfig({
             'src/core/**/*.test.ts',
             'src/contracts/**/*.test.ts',
             'src/main/**/*.test.ts',
-            'test/{lint,vite,i18n}/**/*.test.ts',
+            'test/{lint,vite,i18n,setup,fake-model,fake-provider-http}/**/*.test.ts',
           ],
+          setupFiles: [egressGuard],
           pool: 'forks',
         },
       },
       {
         resolve: { alias: { '@koda/contracts': contracts } },
+        define,
         test: {
           name: 'contract',
           root: import.meta.dirname,
           environment: 'node',
           include: ['test/contract/**/*.contract.ts'],
+          setupFiles: [egressGuard],
           pool: 'forks',
         },
       },
       {
         resolve: { alias: { '@koda/contracts': contracts } },
+        define,
         test: {
           name: 'contract-real',
           root: import.meta.dirname,
           environment: 'node',
           include: ['test/contract/**/*.contract.ts'],
+          setupFiles: [egressGuard],
           pool: 'forks',
           // The real-Core leg (L28 §5.4): needs `pnpm build` (`pnpm test:contract:real` runs it).
           env: { KODA_CONTRACT_REAL: '1' },
+        },
+      },
+      {
+        resolve: { alias: { '@koda/contracts': contracts } },
+        define,
+        test: {
+          // Opt-in calls to real vendors with real keys (L28 §5.8): `pnpm test:smoke` only, never
+          // in `pnpm test`, never on forks; no egress guard.
+          name: 'smoke',
+          root: import.meta.dirname,
+          environment: 'node',
+          include: ['test/smoke/**/*.smoke.ts'],
+          pool: 'forks',
         },
       },
     ],

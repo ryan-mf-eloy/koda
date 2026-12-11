@@ -22,6 +22,9 @@ pnpm test          # unit tests only (Vitest: `web` project in jsdom, `node` pro
 pnpm test:contract # contract suites in test/contract/**/*.contract.ts against the mock Core (Vitest `contract`)
 pnpm test:contract:real # build + build:web, then the same suites against the mock AND a real headless
                    # Core over dev attach, plus the bundle checks (Vitest `contract-real`; CI `contract` job)
+                   # (builds with `--mode test`, which turns on __KODA_TEST_HOOKS__)
+pnpm test:smoke    # opt-in calls to real vendors with real keys (L28 §5.8); never in CI or `pnpm check`
+pnpm catalogue:update # refresh the committed models.dev snapshot in resources/ (by hand, then commit)
 pnpm contract:top-commands # renderer call-site counts behind test/contract/behaviour.list.json
                    # (`-- --write` updates the list, `-- --check` fails when it is stale)
 pnpm e2e           # Playwright against the web build (mock transport)
@@ -38,7 +41,9 @@ pnpm format        # Prettier
 `pnpm typecheck` covers three configs: `tsconfig.node.json` (main, preload, e2e, configs),
 `tsconfig.web.json` (renderer) and `tsconfig.core.json` (Core and contracts, with
 `exactOptionalPropertyTypes`). The Electron binary downloads on first use; to fetch it up front run
-`node node_modules/electron/install.js`. Set `KODA_DATA_DIR` to point an unpackaged app or the
+`node node_modules/electron/install.js`. Core and contract tests run behind an egress guard
+(`test/setup/egress-guard.ts`): any socket to a non-loopback address fails. Use `test/fake-model`
+and `test/fake-provider-http` instead of a vendor. Set `KODA_DATA_DIR` to point an unpackaged app or the
 headless Core at a throwaway data directory.
 
 ## Map
