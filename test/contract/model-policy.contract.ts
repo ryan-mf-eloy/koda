@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { connectFakeModel } from './seed';
 import { LEGS, type ContractBackend } from './transport';
 
 /**
@@ -113,6 +114,17 @@ for (const leg of LEGS) {
       expect(await codeOf(client().providers.modelUsage({ modelId: UNKNOWN_MODEL }))).toBe(
         'provider.model_not_found',
       );
+    });
+
+    it('real leg: a synced model becomes the chat default and answers its usage (L04 §5.8)', async (ctx) => {
+      const { provider } = ready();
+      if (!provider) return ctx.skip();
+      const model = await connectFakeModel(client(), provider.url);
+      const set = await client().providers.setDefault({ role: 'chat', modelId: model.modelId });
+      expect(set.value.chat).toBe(model.modelId);
+      expect((await client().providers.defaults({})).chat).toBe(model.modelId);
+      const usage = await client().providers.modelUsage({ modelId: model.modelId });
+      expect(usage).toBeDefined();
     });
   });
 }

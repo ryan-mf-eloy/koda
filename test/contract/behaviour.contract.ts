@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import { drivenAgent } from './seed';
+import { drivenAgent, type ContractModel } from './seed';
 import { LEGS, type ContractBackend } from './transport';
 
 const list = JSON.parse(
@@ -13,7 +13,6 @@ const list = JSON.parse(
 
 const KEY = '01JM0CK0000000000000000099';
 /** A well-formed connection id: no connection is needed to create an agent (L10 §5.2). */
-const PROVIDER = 'prv_01JM0CK0000000000000000099';
 
 async function head(client: KodaClient): Promise<number> {
   const hello = await client.system.hello({
@@ -63,7 +62,7 @@ async function dmOf(client: KodaClient) {
 }
 
 /** One scripted state-machine path per command (L28 §5.4 behaviour cases). */
-const SCENARIOS: Record<string, (client: KodaClient) => Promise<void>> = {
+const SCENARIOS: Record<string, (client: KodaClient, model: ContractModel) => Promise<void>> = {
   'settings.set': async (client) => {
     const before = await head(client);
     await client.settings.set({ key: 'density', value: 'compact' });
@@ -157,12 +156,12 @@ const SCENARIOS: Record<string, (client: KodaClient) => Promise<void>> = {
       method: 'passphrase',
     });
   },
-  'agents.create': async (client) => {
+  'agents.create': async (client, model) => {
     const form = {
       ...identityForm,
       name: 'Behaviour bot',
-      providerId: PROVIDER,
-      modelId: 'm-1',
+      providerId: model.providerId,
+      modelId: model.modelId,
       instructions: 'Review every change for behaviour drift.',
     };
     const { value } = await client.agents.create({ form });
@@ -261,7 +260,9 @@ for (const leg of LEGS) {
       it(`L30 AC 2: ${command}`, async () => {
         const scenario = SCENARIOS[command];
         if (!scenario) throw new Error(`no scenario for ${command}`);
-        await scenario(ready().client);
+        const { client, model } = ready();
+        if (!model) throw new Error('a team backend names a model');
+        await scenario(client, model);
       });
     }
   });

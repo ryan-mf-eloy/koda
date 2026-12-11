@@ -8,7 +8,8 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/websocket';
 import WebSocket from 'ws';
 import type { KodaClient } from '@koda/contracts/rpc';
-import { seedTeam } from './seed';
+import { startFakeProviderServer, type FakeProviderServer } from '../fake-provider-http';
+import { MOCK_MODEL, connectFakeModel, seedTeam, type ContractModel } from './seed';
 import { validatingClient, type ObservedCall } from './validating-client';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -20,8 +21,20 @@ export interface ContractBackend {
   calls: ObservedCall[];
   /** The procedures this backend is held to: the mock's implemented list, or every path. */
   inScope(path: string): boolean;
+  /**
+   * The connection and model agent forms name: the mock's fixture, or on a real `team` backend a
+   * fake Ollama model synced through public procedures (a `fresh` real Core holds none).
+   */
+  model?: ContractModel;
   /** The real Core's home directory: a temp folder, never the user's (`~/Koda` lives in it). */
   home?: string;
+  /** The real Core's data dir (read-only checks of its database, e.g. the usage ledger). */
+  dataDir?: string;
+  /**
+   * The fake provider server the real Core's test build reaches for every brand
+   * (`KODA_TEST_PROVIDER_BASE`, L28 §5.3); the mock leg makes no network calls.
+   */
+  provider?: FakeProviderServer;
   close(): Promise<void>;
 }
 
@@ -64,6 +77,7 @@ export const mockTransport: TransportFactory = async (state = 'fresh') => {
     name: 'mock',
     client,
     calls,
+    model: MOCK_MODEL,
     inScope: (path) => path in mock.MOCK_IMPLEMENTED,
     close: () => Promise.resolve(),
   };
@@ -126,17 +140,24 @@ function exited(child: ChildProcess): Promise<void> {
   return new Promise((done) => child.once('exit', () => done()));
 }
 
-async function stop(child: ChildProcess, root: string): Promise<void> {
+async function stop(
+  child: ChildProcess,
+  root: string,
+  provider: FakeProviderServer,
+): Promise<void> {
   const exit = exited(child);
   child.kill('SIGTERM');
   await exit;
+  await provider.close();
   await rm(root, { recursive: true, force: true });
 }
 
 /**
  * The spawned Core gets a temp data dir and a temp home (`HOME`, `USERPROFILE`), both under one
  * root removed on close: agent folders default to `<home>/Koda/agents` (L10 §5.5), and a contract
- * run must never write there under the real home.
+ * run must never write there under the real home. The Core is the test build
+ * (`pnpm test:contract:real` builds with `--mode test`), so `KODA_TEST_PROVIDER_BASE` points every
+ * brand, models.dev and local discovery at a fake provider server started for this backend.
  */
 export const realTransport: TransportFactory = async (state = 'fresh') => {
   const root = await mkdtemp(join(tmpdir(), 'koda-contract-'));
@@ -146,12 +167,18 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
   await mkdir(home);
   await writeFile(join(dataDir, '.koda-dev'), '');
   const port = await freePort();
+  const provider = await startFakeProviderServer();
   const child: ChildProcess = spawn(
     process.execPath,
     [CORE_CLI, 'serve', '--data-dir', dataDir, '--listen', `127.0.0.1:${port}`, '--dev-attach'],
     {
       stdio: ['ignore', 'ignore', 'inherit'],
-      env: { PATH: process.env['PATH'] ?? '', HOME: home, USERPROFILE: home },
+      env: {
+        PATH: process.env['PATH'] ?? '',
+        HOME: home,
+        USERPROFILE: home,
+        KODA_TEST_PROVIDER_BASE: provider.url,
+      },
     },
   );
   let socket: WebSocket | undefined;
@@ -162,25 +189,29 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
     const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
     const { client, calls } = validatingClient(createORPCClient(link) as KodaClient);
     if (state === 'team') await seedTeam(client);
+    const model = state === 'team' ? await connectFakeModel(client, provider.url) : undefined;
     const open = socket;
     let closing: Promise<void> | undefined;
     return {
       name: 'real',
       client,
       calls,
+      ...(model === undefined ? {} : { model }),
       inScope: () => true,
       home,
+      dataDir,
+      provider,
       close: () => {
         closing ??= (async () => {
           open.close();
-          await stop(child, root);
+          await stop(child, root, provider);
         })();
         return closing;
       },
     };
   } catch (error) {
     socket?.close();
-    await stop(child, root);
+    await stop(child, root, provider);
     throw error;
   }
 };

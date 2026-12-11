@@ -31,3 +31,45 @@ export async function drivenAgent(client: KodaClient) {
   if (!agent) throw new Error('the backend has no non-lead agent to drive');
   return client.agents.get({ id: agent.id });
 }
+
+/** The model an agent form names in the contract scripts. */
+export interface ContractModel {
+  providerId: string;
+  modelId: string;
+}
+
+/** The mock accepts any id it is given; this one is the fixtures' (`services/mock-core`). */
+export const MOCK_MODEL: ContractModel = {
+  providerId: 'prv_01JM0CK0000000000000000099',
+  modelId: 'model-1',
+};
+
+/**
+ * A real Core accepts only models it holds (L04 §5.9, L10 §5.2): a local Ollama connection to the
+ * fake provider server, tested and synced through public procedures (L04 §5.4 enables every
+ * model of a local connection). Its single model is the one a form names.
+ */
+export async function connectFakeModel(
+  client: KodaClient,
+  baseUrl: string,
+): Promise<ContractModel> {
+  const conn = await client.providers.addConnection({
+    kind: 'local',
+    brand: 'ollama',
+    name: 'Contract Ollama',
+    baseUrl,
+  });
+  const cred = await client.providers.addCredential({
+    connectionId: conn.value.id,
+    kind: 'local',
+    label: 'Local',
+  });
+  const tested = await client.providers.test({ credentialId: cred.value.id });
+  if (!tested.value.ok) throw new Error(`fake Ollama test failed: ${tested.value.error.code}`);
+  await client.providers.syncModels({ connectionId: conn.value.id });
+  const [model] = (await client.providers.models({ connectionId: conn.value.id })).filter(
+    (m) => m.enabled,
+  );
+  if (!model) throw new Error('the fake Ollama listed no enabled model');
+  return { providerId: conn.value.id, modelId: model.id };
+}

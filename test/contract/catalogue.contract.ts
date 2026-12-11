@@ -6,8 +6,9 @@ import { LEGS, type ContractBackend } from './transport';
  * `profile`, `resolveEffort`, `setModelOverride`, `setPriceOverride`, `refreshCatalogue`. Every call
  * goes through the validating client, so inputs and outputs are parsed with the real schemas.
  * A procedure the mock does not implement yet (`MOCK_IMPLEMENTED`) is skipped on that leg only.
- * Nothing here reaches models.dev: a fresh real Core has no catalogue fetch wired by default, or a
- * guarded network (the egress guard), so a refresh may answer a `provider.*` network code.
+ * Nothing here reaches models.dev: the mock has no network, and the real leg's test build sends
+ * the catalogue fetch to the fake provider server (`KODA_TEST_PROVIDER_BASE`), whose `api.json`
+ * is an empty, valid catalogue.
  */
 
 const UNKNOWN_MODEL = 'prv_01JM0CK0000000000000000099:no-such-model';
@@ -83,6 +84,24 @@ for (const leg of LEGS) {
         .client.providers.refreshCatalogue({})
         .then((result) => (result.value.changedModels >= 0 ? 'ok' : 'bad'), codeOf);
       expect(outcome === 'ok' || outcome.startsWith('provider.')).toBe(true);
+    });
+
+    it('real leg: providers.refreshCatalogue fetches through provider-net (L04 §5.1, §5.3)', async (ctx) => {
+      const { provider, client } = ready();
+      if (!provider) return ctx.skip();
+      const fetches = () => provider.requests.filter((r) => r.path.startsWith('/api.json'));
+      const before = fetches().length;
+      // The fake server's default `api.json` is `{}`: refused, the current snapshot stays.
+      expect(await client.providers.refreshCatalogue({}).then(() => 'ok', codeOf)).toBe(
+        'provider.catalogue_invalid',
+      );
+      provider.script('GET', '/api.json', { status: 304 });
+      const unchanged = await client.providers.refreshCatalogue({});
+      expect(unchanged.value.changedModels).toBe(0);
+      expect(fetches().length).toBe(before + 2);
+      // A catalogue fetch carries no credential.
+      expect(fetches().every((r) => r.headers['authorization'] === undefined)).toBe(true);
+      expect(await client.providers.catalogue({ brand: 'anthropic' })).not.toEqual([]);
     });
   });
 }

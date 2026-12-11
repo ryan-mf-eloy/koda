@@ -3,12 +3,12 @@ import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import type { ContractModel } from './seed';
 import { LEGS, loadMockCore, type ContractBackend } from './transport';
 
 const KEY = '01JM0CK0000000000000000077';
 const RUN_KEY = '01JM0CK0000000000000000078';
 const UNKNOWN_AGENT = 'agt_01JM0CK00000000000000000ZZ';
-const PROVIDER = 'prv_01JM0CK0000000000000000099';
 const DRAFT_KEY = '01JM0CK0000000000000000079';
 
 interface Outcome {
@@ -26,6 +26,7 @@ interface Outcome {
  */
 async function script(
   client: KodaClient,
+  model: ContractModel,
 ): Promise<{ outcomes: Outcome[]; topics: string[]; folder: string }> {
   const outcomes: Outcome[] = [];
   const step = async <T>(path: string, run: () => Promise<T>): Promise<T | undefined> => {
@@ -109,7 +110,7 @@ async function script(
     await step('agents.update', () =>
       client.agents.update({ id: first.id, rev: 1, patch: { description: 'Stale' } }),
     );
-    await agentExtras(client, step, first.id);
+    await agentExtras(client, step, first.id, model);
     await step('agents.pause', () => client.agents.pause({ id: first.id }));
     await step('agents.resume', () => client.agents.resume({ id: first.id }));
     await step('agents.resume', () => client.agents.resume({ id: first.id }));
@@ -174,15 +175,19 @@ async function script(
 type Step = <T>(path: string, run: () => Promise<T>) => Promise<T | undefined>;
 
 /** A creation form (L10 §3.1) with a chosen connection id, so both legs can create from it. */
-function form(name: string, instructions = 'You review pull requests carefully.'): CreationForm {
+function form(
+  name: string,
+  model: ContractModel,
+  instructions = 'You review pull requests carefully.',
+): CreationForm {
   return {
     templateId: null,
     name,
     role: 'Reviewer',
     description: '',
     mascot: { seed: 'contract-seed', shape: 'cloud', hue: 'iris', accessory: 'none' },
-    providerId: PROVIDER,
-    modelId: 'model-1',
+    providerId: model.providerId,
+    modelId: model.modelId,
     effort: 'medium',
     instructions,
     tools: [{ integrationId: 'github', access: 'read', requiresApproval: true }],
@@ -193,7 +198,12 @@ function form(name: string, instructions = 'You review pull requests carefully.'
 }
 
 /** Templates, drafts, create, duplicate and instruction history (L10 §3, §5.1–§5.3, §5.8). */
-async function agentExtras(client: KodaClient, step: Step, id: string): Promise<void> {
+async function agentExtras(
+  client: KodaClient,
+  step: Step,
+  id: string,
+  model: ContractModel,
+): Promise<void> {
   await step('agents.activity', () => client.agents.activity({ id }));
   await step('agents.update', () =>
     client.agents.get({ id }).then((agent) =>
@@ -215,26 +225,30 @@ async function agentExtras(client: KodaClient, step: Step, id: string): Promise<
     client.agents.restoreInstructions({ id, version: 999 }),
   );
   await step('agents.validate', () =>
-    client.agents.validate({ step: 'all', form: { ...form(''), instructions: 'short' } }),
+    client.agents.validate({ step: 'all', form: { ...form('', model), instructions: 'short' } }),
   );
   await step('agents.draft', () => client.agents.draft({}));
   const draft = await step('agents.saveDraft', () =>
-    client.agents.saveDraft({ step: 'identity', form: form('Drafted') }),
+    client.agents.saveDraft({ step: 'identity', form: form('Drafted', model) }),
   );
   await step('agents.draft', () => client.agents.draft({}));
   await step('agents.create', () =>
-    client.agents.create({ form: { ...form('No model'), providerId: '' } }),
+    client.agents.create({ form: { ...form('No model', model), providerId: '' } }),
   );
   const created = await step('agents.create', () =>
     client.agents.create({
-      form: form('Contract reviewer'),
+      form: form('Contract reviewer', model),
       saveAsTemplate: { name: 'Contract template' },
       ...(draft ? { draftId: draft.value.id } : {}),
     }),
   );
   await step('agents.draft', () => client.agents.draft({}));
   const discard = await step('agents.saveDraft', () =>
-    client.agents.saveDraft({ step: 'start', form: form('Again'), idempotencyKey: DRAFT_KEY }),
+    client.agents.saveDraft({
+      step: 'start',
+      form: form('Again', model),
+      idempotencyKey: DRAFT_KEY,
+    }),
   );
   if (discard)
     await step('agents.discardDraft', () => client.agents.discardDraft({ id: discard.value.id }));
@@ -249,7 +263,7 @@ async function agentExtras(client: KodaClient, step: Step, id: string): Promise<
       client.agents.saveTemplate({ source: { agentId: created.value.id }, name: 'From agent' }),
     );
     await step('agents.saveTemplate', () =>
-      client.agents.saveTemplate({ source: { form: form('Form') }, name: 'From agent' }),
+      client.agents.saveTemplate({ source: { form: form('Form', model) }, name: 'From agent' }),
     );
     await step('agents.templates', () => client.agents.templates({}));
     if (saved) {
@@ -291,7 +305,9 @@ for (const leg of LEGS) {
     });
 
     it('L30 AC 2: every implemented procedure answers in the contract shapes', async () => {
-      const result = await script(ready().client);
+      const { model } = ready();
+      if (!model) throw new Error('a team backend names a model');
+      const result = await script(ready().client, model);
       results.set(leg.name, result);
       const called = new Set(ready().calls.map((call) => call.path));
       if (leg.name === 'mock') {

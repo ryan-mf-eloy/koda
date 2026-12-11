@@ -5,10 +5,10 @@ import { LEGS, loadMockCore, type ContractBackend } from './transport';
 /**
  * Package B's procedures (L04 §3; M2 breakdown §3 "B.") as shape cases (L28 §5.4): every call
  * goes through the validating client, so inputs and outputs are parsed with the real schemas.
- * The real-Core leg runs with provider-net's default until package D lands (no socket: every
- * vendor call answers `provider.unreachable`); once D's test hook points provider-net at the fake
- * provider server, the network cases below gain their `ok: true` legs. The mock leg is package
- * R's: it runs only once the mock implements `providers.list` (`MOCK_IMPLEMENTED`).
+ * On the real leg the spawned test build reaches the fake provider server for every brand
+ * (`KODA_TEST_PROVIDER_BASE`); its network cases with fixed answers (401/200, sync, the one-token
+ * ledger row) are in `providers-network.contract.ts`. The mock leg is package R's: it runs only
+ * once the mock implements `providers.list` (`MOCK_IMPLEMENTED`).
  */
 
 const KEY = 'sk-proj-CONTRACTCANARY-0123456789abcdef';
@@ -160,7 +160,12 @@ for (const leg of LEGS) {
       const openrouter = (await client.providers.list({})).find((p) => p.brand === 'openrouter');
       const found = await client.providers.discoverLocal({});
       expect(Array.isArray(found.value.found)).toBe(true);
-      expect(await client.providers.models({})).toEqual([]);
+      // Real leg: the passing test of the saved key started openai's first sync in the background
+      // (L04 §5.4 "on connect"); the fake server lists two models. The mock syncs nothing.
+      const expected = leg.name === 'real' ? ['fake-model', 'fake-model-mini'] : [];
+      await expect
+        .poll(async () => (await client.providers.models({})).map((m) => m.slug).sort())
+        .toEqual(expected);
       const usage = await client.providers.refreshUsage({ connectionId: openrouter?.id ?? '' });
       expect(usage.value).toEqual([]);
       const pull = (async () => {
@@ -169,9 +174,7 @@ for (const leg of LEGS) {
         });
         await stream.next();
       })();
-      // In process the stream fails `rpc.not_found` (unit test); over the dev-attach WebSocket a
-      // stream's first error currently arrives without its code (as for `jobs.watch`).
-      expect(await codeOf(pull)).not.toBe('ok');
+      expect(await codeOf(pull)).toBe('rpc.not_found');
     });
   });
 }
