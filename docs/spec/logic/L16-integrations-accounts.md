@@ -286,7 +286,8 @@ is always available and shows the guide. The dialog preselects the first availab
 
 ### 5.2 Catalogue: auth path per integration
 
-Legend — **Kind**: N native, R remote MCP, L local MCP, B bridge. **Gate** `m5-verify`: the vendor
+Legend — **Kind**: N native connector (§5.12), R remote MCP, L local MCP, B bridge, `link` a card
+without accounts; R/N: the vendor's MCP where it serves the account, else the native connector. **Gate** `m5-verify`: the vendor
 behaviour below is not yet verified. Verification has three parts:
 
 1. **M0 spike.** Before any connector or catalogue UI is built, each `m5-verify` entry is checked
@@ -508,31 +509,60 @@ end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with
 | Activity shown in the drawer | 5 newest; full list paged by 50                                  |
 | Identity probe timeout       | 15 s                                                             |
 
-### 5.11 Host runs (remote-core mode, R29, R50)
+### 5.11 Host runs (remote-core mode, R29, R50, R62)
 
-A run on a remote-core host (L24b §5.12) may use integrations only under these rules (edge3#17).
-L24b owns the transport; this section decides which credential may leave the desktop.
+A run on a remote-core host (L24b §5.12) may use every integration; this section decides which
+credential may leave the desktop and how the rest is reached. L24b owns the transport (§5.20) and
+the host vault (§5.33.3).
 
-- **Which integrations.** Only native connectors (GitHub, GitLab; "N" rows of §5.2) run on the host.
-  Remote-MCP integrations ("R" rows) are desktop MCP servers and are not offered on host runs
-  (L24b §5.20).
+- **Which integrations.** All kinds. Native connectors (N, B) and remote-MCP integrations (R) run
+  on the host when their credential may travel (below): the host Core calls the vendor API, or
+  connects to the vendor's MCP URL with the same resource and audience. Every other integration
+  tool, and every tool whose credential may not travel, runs on the desktop through
+  `home.mcp.call` (L24b §5.20) while the link is up; local MCP integrations (L) always do, because
+  they talk to software on the desktop.
 - **Routing and grants** are evaluated on the desktop at dispatch: the agent's `integration_grants`,
   the account chosen for each tool (§5.4) and the enabled scopes go into the run bundle's `tools`
   (L24b §5.15). The host never chooses an account; a grant change takes effect with the next bundle.
-- **Which credential is sent.** Only an **access token** with a known expiry of at most 2 h,
-  obtained or refreshed on the desktop (OAuth and device-flow tokens that expire: GitLab). It travels
-  only in `hostlink.runs.credentials` and lives in the host Core's memory (L24b §5.10). Never sent:
-  refresh tokens, client secrets, `gh`/`glab` CLI tokens, secret URLs, connection strings.
-- **Non-expiring credentials** (GitHub device-flow and OAuth App tokens, PATs, any token without an
-  expiry) are not sent and their tools are absent from host runs, unless the user turns on "Allow on
-  hosts" for that account (`integrations.setAllowOnHosts`, local-only). Turning it on first shows
-  `integrations.host_token_risk`: the token works until revoked, a compromised host can copy it, and
-  Koda cannot revoke a GitHub OAuth App token. The switch is shown per account in the drawer.
+- **Which credential is sent.** An **access token** with a known expiry of at most 2 h, obtained
+  or refreshed on the desktop: OAuth and device-flow tokens of native connectors (GitLab, Google,
+  Dropbox, Zoom, Bitbucket OAuth) and **MCP access tokens** of remote-MCP integrations (L15
+  grants), each bound to its resource. It travels only in `hostlink.runs.credentials` and lives in
+  the host Core's memory (L24b §5.10). Never sent: refresh tokens, client secrets, `gh`/`glab` CLI
+  tokens.
+- **Non-expiring credentials** (GitHub device-flow and OAuth App tokens, PATs, API keys, bot tokens,
+  secret URLs, connection strings, any token without an expiry) are not sent; their tools run
+  through `home.mcp.call` instead, unless the user turns on "Allow on hosts" for that account
+  (`integrations.setAllowOnHosts`, local-only). Turning it on first shows
+  `integrations.host_token_risk`: the credential works until revoked, a compromised host can copy
+  it, and Koda cannot revoke a GitHub OAuth App token. The switch is shown per account in the
+  drawer.
 - **Refresh stays on the desktop.** L24b refreshes short-lived tokens 5 min before expiry while the
   link is up; while it is down an expired token makes the tool fail with `host.credential_expired`
   (retryable) and the run continues.
 - An account that is `expired` or `error` at dispatch is left out of the bundle; its tools fail on
   the host with `integrations.account_expired`, and the sign-in happens on the desktop.
+
+**Autonomous hosts (L24b §5.33, R62).** An automation installed on a host runs while the desktop
+is off, so `home.mcp.call` and desktop refresh are unavailable. For each account an installed
+automation needs, the automation's install dialog shows one of these, per account:
+
+| Credential of the account                                                    | How the host gets it                                                                                                                                                                                                                                                                                       | Row in `integration_host_grants` |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| Non-rotating credential (API key, PAT, bot token, connection string, S2S)    | a copy pushed to the host vault with `hostlink.vault.put`, scoped to the automations that use it; requires the account's "Allow on hosts" (same risk text)                                                                                                                                                  | `copy`                           |
+| OAuth grant (native or MCP) whose vendor rotates refresh tokens              | a **separate grant for the host**: `integrations.authorizeHost` runs a normal connect flow on the desktop with the same client, checks the identity equals the account's `external_id`, and pushes the new refresh token and client registration to the host vault without storing them on the desktop; the host refreshes it itself, so the desktop's and the host's tokens never rotate each other out | `oauth-grant`                    |
+| OAuth grant whose vendor does not rotate refresh tokens                      | the same separate grant (simpler to revoke independently); no copy of the desktop's refresh token is ever made                                                                                                                                                                                              | `oauth-grant`                    |
+| `gh`/`glab` CLI login                                                        | not copied (it belongs to the CLI); the dialog offers a separate device-flow grant for the host (`oauth-grant`) or a PAT copy                                                                                                                                                                               | either                           |
+| Local MCP integration (L)                                                    | unavailable to the host while the desktop is off: the automation's runs that call it fail that tool with `host.home_unreachable` and the install dialog says so; the user can add the server on the host instead (L15 §5.15)                                                                                 | —                                |
+
+A vendor whose OAuth does not allow a second grant for the same client and user (recorded by the
+m5-verify record) gets `integrations.host_grant_unsupported` and the copy option with its risk
+text. Disconnecting the account, uninstalling the last automation that uses it, or disabling
+autonomy revokes the host grant (the host calls the revocation endpoint, else the desktop does at
+the next link) and deletes the vault entry; the row becomes `revoked`. `integrations.revokeAll()`
+includes host grants: those on hosts that are offline are listed in the wipe result with the host
+name so the user knows a credential remains there until the host is reached or forgotten
+(L24b §5.23 deletes the vault on forget).
 
 ## 6. Failure and recovery
 
