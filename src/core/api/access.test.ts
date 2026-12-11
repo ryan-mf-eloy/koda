@@ -38,7 +38,6 @@ describe('stub routes', () => {
     const local = client('local-desktop');
     expect(await code(local.agents.list({}))).toBe('rpc.not_found');
     expect(await code(local.vault.status({}))).toBe('rpc.not_found');
-    expect(await code(local.settings.all({}))).toBe('rpc.not_found');
     expect(await code(local.storage.stats({}))).toBe('rpc.not_found');
     expect(await code(local.inbox.counts({}))).toBe('rpc.not_found');
     expect(await code(local.system.health({}))).toBe('rpc.not_found');
@@ -77,7 +76,7 @@ describe('principals (L01 §5.9)', () => {
 
   it("lets main's system client call only feed.changes and settings.all", async () => {
     const system = client('system');
-    expect(await code(system.settings.all({}))).toBe('rpc.not_found');
+    expect(await code(system.settings.all({}))).toBe('ok');
     expect(await code(system.system.info({}))).toBe('rpc.forbidden');
     expect(await code(system.system.ping({}))).toBe('rpc.forbidden');
   });
@@ -98,7 +97,7 @@ describe('principals (L01 §5.9)', () => {
 describe('scopeFor and accessFor on parsed input (L01 §3.2, L26 §5.1)', () => {
   it('lets a device write its own device keys with read', async () => {
     const device = client(DEVICE, ['read']);
-    expect(await code(device.settings.set({ key: 'theme', value: 'dark' }))).toBe('rpc.not_found');
+    expect(await code(device.settings.set({ key: 'theme', value: 'dark' }))).toBe('ok');
   });
 
   it('asks manage for workspace keys (scopeFor)', async () => {
@@ -110,9 +109,7 @@ describe('scopeFor and accessFor on parsed input (L01 §3.2, L26 §5.1)', () => 
     });
     t?.close();
     const manager = client(DEVICE, ['read', 'manage']);
-    expect(await code(manager.settings.set({ key: 'timezone', value: 'UTC' }))).toBe(
-      'rpc.not_found',
-    );
+    expect(await code(manager.settings.set({ key: 'timezone', value: 'UTC' }))).toBe('ok');
   });
 
   it('refuses policy-L keys to any device (accessFor → local-only)', async () => {
@@ -125,7 +122,8 @@ describe('scopeFor and accessFor on parsed input (L01 §3.2, L26 §5.1)', () => 
     t?.close();
     expect(
       await code(client('local-desktop').settings.set({ key: 'launchAtLogin', value: true })),
-    ).toBe('rpc.not_found');
+      // Past the guards: the headless Core has no main to set the login item (L26 §5.7).
+    ).toBe('core.no_host');
   });
 
   it("passes the owner's stored row to accessFor and fails closed without one", async () => {

@@ -30,8 +30,17 @@ import {
   type Migration,
   type SettingsRepository,
 } from '../db';
+import {
+  NO_ACTIVE_RUNS,
+  NO_AGENTS,
+  NO_CONVERSATIONS,
+  createGitConfig,
+  createSettings,
+  localBuildInfo,
+  withFullName,
+} from '../settings';
 import { createBoot } from './boot';
-import { withDefaultGuards } from './port-defaults';
+import { noHostBridge, withDefaultGuards } from './port-defaults';
 import type { GitConfig, HostBridge, KeyWrapper, OsUser, RpcGuards } from './ports';
 import { createRouter, type KodaRouter, type ModuleFacades } from './router';
 import { capabilitiesOf, servedProcedures } from './routes/shared';
@@ -186,21 +195,40 @@ function compose(
     principal,
   });
 
+  // ---- settings (package P5, L26) -------------------------------------------------------------
+  const platform = ports.runtime.platform;
+  const settingsModule = createSettings({
+    db,
+    feed,
+    meta,
+    clock,
+    logger,
+    emit: (name, payload) => bus.emit(name, payload),
+    host: ports.hostBridge ?? noHostBridge,
+    osUser: withFullName(ports.osUser, platform),
+    gitConfig: ports.gitConfig ?? createGitConfig({ osUser: ports.osUser, platform }),
+    platform,
+    folders: { dataDir: layout.root, logsDir: layout.logs, crashDir: layout.crash },
+    build: localBuildInfo({ ...ports.runtime, version: appVersion, schemaHead }),
+    // TODO(coordinator): the agents (P4) and conversations (P6) ports, runs at M3.
+    agents: NO_AGENTS,
+    conversations: NO_CONVERSATIONS,
+    activeRuns: NO_ACTIVE_RUNS,
+  });
+  // L30 §5.10.1: with a host, the UI-phase settings are read from main and imported once.
+  if (ports.hostBridge) void settingsModule.importLegacyFromHost();
+  // ---- end settings ----------------------------------------------------------------------------
+
   // Module blocks (M1 breakdown §2.5) replace these `undefined`s as each package lands.
   const facades: ModuleFacades = {
     secrets: overrides.facades?.secrets,
     storage: overrides.facades?.storage,
     agents: overrides.facades?.agents,
-    settings: overrides.facades?.settings,
+    settings: overrides.facades?.settings ?? settingsModule,
     conversations: overrides.facades?.conversations,
     search: overrides.facades?.search,
   };
-  const boot = createBoot({
-    hello,
-    platform: ports.runtime.platform,
-    osUser: ports.osUser,
-    ...facades,
-  });
+  const boot = createBoot({ hello, ...facades, settings: facades.settings ?? settingsModule });
   const router = createRouter({ system: { clock, bus, feed, info, hello, boot }, ...facades });
   capabilities = capabilitiesOf(servedProcedures(router));
   const guards = withDefaultGuards(overrides.guards);
