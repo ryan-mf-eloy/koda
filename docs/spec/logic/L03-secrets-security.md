@@ -1129,8 +1129,11 @@ Where the sections above leave a choice open for M1, `core/secrets` does the nar
   `secure_form.answered`. An owner's `claimForm` never writes outside the owner's transaction: a
   due form fails `secure_form.expired` and the sweep (every 60 s) expires it.
 - **Redactor priming** at unlock runs inline (the 5 000 most recently used values), not on a
-  worker; `resolve` called inside an owner's transaction joins it for its `last_used_at` and
-  audit writes.
+  worker; `resolve` called inside an owner's transaction joins it for its `last_used_at` write.
+  The writes about a refusal — the `secret.origin_mismatch` audit event, and the `unreadable` mark
+  of an AEAD failure — run once that transaction has ended, committed or rolled back
+  (`Db.whenIdle`), so the owner's rollback on the error thrown cannot undo them, and the error
+  stays the refusal's own (`secret.origin_mismatch`, `vault.unreadable`).
 
 ## 6. Failure and recovery
 

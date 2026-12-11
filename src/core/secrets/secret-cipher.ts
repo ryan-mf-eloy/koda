@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { SECRET_VALUE_MAX_BYTES, type SecretKind } from '@koda/contracts/entities/vault';
-import type { ChangeFeed, Db } from '../db';
+import type { ChangeFeed, Db, WriteTx } from '../db';
 import { KodaError, type Clock } from '../kernel';
 import { open, seal, secretAad, type RandomBytes } from './crypto';
 import { ownerTopic, vaultTopic, distinctEntries, type Emitter } from './emit';
@@ -58,7 +58,11 @@ export function createSecretCipher(deps: {
         plain.fill(0);
         return value;
       }
-      deps.db.write((tx) => {
+      // Inside an owner's transaction (`resolve` joins it) the mark is written once that
+      // transaction ends: a nested write would fail, and the owner's rollback would undo it.
+      const mark = (fn: (tx: WriteTx) => void) =>
+        deps.db.conn.inTransaction ? deps.db.whenIdle(() => deps.db.write(fn)) : deps.db.write(fn);
+      mark((tx) => {
         tx.conn
           .prepare(
             "update secrets set status = 'unreadable', rev = rev + 1, updated_at = ? where id = ?",

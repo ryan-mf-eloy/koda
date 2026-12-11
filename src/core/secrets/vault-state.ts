@@ -151,7 +151,10 @@ export function createVaultContext(deps: VaultDeps): VaultContext {
       if (!deps.keyWrapper) return null;
       let key: Buffer;
       try {
-        key = Buffer.from(await deps.keyWrapper.unwrap(row.wrappedKey.toString('base64')), 'base64');
+        key = Buffer.from(
+          await deps.keyWrapper.unwrap(row.wrappedKey.toString('base64')),
+          'base64',
+        );
       } catch (error) {
         if (isHostUnavailable(error)) throw error;
         return null;

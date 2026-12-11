@@ -71,8 +71,26 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
 
   let inWrite = false;
   let beforeCommit: ((tx: WriteTx) => void) | undefined;
+  const idle: (() => void)[] = [];
+  function runIdle(): void {
+    while (idle.length > 0 && !inWrite) {
+      const fn = idle.shift();
+      try {
+        fn?.();
+      } catch (error) {
+        logger.error('db idle hook failed', { error });
+      }
+    }
+  }
   function write<T>(fn: (tx: WriteTx) => T): T {
     if (inWrite) throw new KodaError('core.internal', { detail: 'nested db.write' });
+    try {
+      return writeOnce(fn);
+    } finally {
+      runIdle();
+    }
+  }
+  function writeOnce<T>(fn: (tx: WriteTx) => T): T {
     const hooks: (() => void)[] = [];
     const tx: WriteTx = { conn, afterCommit: (hook) => hooks.push(hook) };
     const started = clock.now();
@@ -109,6 +127,10 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
     write,
     setBeforeCommit(hook) {
       beforeCommit = hook;
+    },
+    whenIdle(fn) {
+      idle.push(fn);
+      if (!inWrite) runIdle();
     },
     writeDurable<T>(fn: (tx: WriteTx) => T): T {
       conn.pragma('synchronous = FULL');
