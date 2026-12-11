@@ -1,14 +1,18 @@
 import { MockLanguageModelV4 } from 'ai/test';
+import { FakeModelError, networkError, vendorError } from './errors';
 import { FakeScriptSchema, type FakeScript, type FakeScriptInput, type FakeTurn } from './schema';
+
+/** The part of `kernel/clock` the fake needs (a `FakeClock` in tests). */
+export interface FakeTimer {
+  setTimer(ms: number, fn: () => void): () => void;
+}
 
 /**
  * `FakeLanguageModel` (L28 §5.2): the AI SDK 7 language model of the `fake` brand, built on
  * `MockLanguageModelV4` so it satisfies the pinned `ai` interface. It replays a script, records
- * every call in full (`calls`), and never touches the network.
- *
- * Skeleton of the M2 freeze: text, reasoning, tool calls, usage, finish and `when` matching work;
- * `delayMs`, `chunkSize`/`tokensPerSecond` on the fake clock, `abortAfterChunks` and the mapping
- * of `error` to the vendor error shapes are package D's to finish.
+ * every call in full (`calls`: prompt, tools, provider options), and never touches the network.
+ * Timing (`delayMs`, `tokensPerSecond`) runs on an injected clock only, never on real timers;
+ * scripted errors are thrown in the vendor shapes of `./errors`.
  */
 
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
@@ -16,17 +20,6 @@ type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 type StreamResult = Awaited<ReturnType<MockLanguageModelV4['doStream']>>;
 type StreamPart = StreamResult['stream'] extends ReadableStream<infer P> ? P : never;
 type Content = GenerateResult['content'][number];
-
-/** Thrown for a scripted `error` turn, or for an unexpected call of a strict script. */
-export class FakeModelError extends Error {
-  constructor(
-    readonly kind: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'FakeModelError';
-  }
-}
 
 function lastUserText(options: CallOptions): string {
   const users = options.prompt.filter((m) => m.role === 'user');
@@ -101,22 +94,60 @@ function finishOf(turn: FakeTurn): GenerateResult['finishReason'] {
   return { unified, raw: unified };
 }
 
-function partsOf(turn: FakeTurn): StreamPart[] {
-  const parts: StreamPart[] = [{ type: 'stream-start', warnings: [] }];
-  contentOf(turn).forEach((c, i) => {
-    const id = String(i);
-    if (c.type === 'text') {
-      parts.push({ type: 'text-start', id }, { type: 'text-delta', id, delta: c.text });
-      parts.push({ type: 'text-end', id });
-    } else if (c.type === 'reasoning') {
-      parts.push({ type: 'reasoning-start', id }, { type: 'reasoning-delta', id, delta: c.text });
-      parts.push({ type: 'reasoning-end', id });
+type Step = { part: StreamPart } | { wait: number } | { fail: Error };
+
+function chunksOf(text: string, size: number | undefined): string[] {
+  if (size === undefined || text.length <= size) return [text];
+  const out: string[] = [];
+  for (let at = 0; at < text.length; at += size) out.push(text.slice(at, at + size));
+  return out;
+}
+
+/** The stream as steps: parts, clock waits (`tokensPerSecond`) and a drop (`abortAfterChunks`). */
+function stepsOf(turn: FakeTurn): Step[] {
+  const steps: Step[] = [{ part: { type: 'stream-start', warnings: [] } }];
+  let deltas = 0;
+  let limit = Infinity;
+  let calls = 0;
+  const dropped = () => deltas >= limit;
+  for (const [index, item] of (turn.stream ?? []).entries()) {
+    const id = String(index);
+    if ('abortAfterChunks' in item) {
+      limit = item.abortAfterChunks;
+    } else if ('text' in item) {
+      steps.push({ part: { type: 'text-start', id } });
+      for (const delta of chunksOf(item.text, item.chunkSize)) {
+        if (dropped()) break;
+        if (item.tokensPerSecond) steps.push({ wait: Math.round(1000 / item.tokensPerSecond) });
+        steps.push({ part: { type: 'text-delta', id, delta } });
+        deltas += 1;
+      }
+      if (!dropped()) steps.push({ part: { type: 'text-end', id } });
+    } else if ('reasoning' in item) {
+      steps.push({ part: { type: 'reasoning-start', id } });
+      steps.push({ part: { type: 'reasoning-delta', id, delta: item.reasoning } });
+      deltas += 1;
+      if (!dropped()) steps.push({ part: { type: 'reasoning-end', id } });
     } else {
-      parts.push(c);
+      calls += 1;
+      steps.push({
+        part: {
+          type: 'tool-call',
+          toolCallId: item.toolCall.id ?? `call_${calls}`,
+          toolName: item.toolCall.name,
+          input: JSON.stringify(item.toolCall.args ?? {}),
+        },
+      });
     }
-  });
-  parts.push({ type: 'finish', usage: usageOf(turn), finishReason: finishOf(turn) });
-  return parts;
+    if (dropped()) return [...steps, { fail: networkError() }];
+  }
+  steps.push({ part: { type: 'finish', usage: usageOf(turn), finishReason: finishOf(turn) } });
+  return steps;
+}
+
+export interface FakeModelOptions {
+  /** Drives `delayMs` and `tokensPerSecond`; required when the script uses either. */
+  clock?: FakeTimer | undefined;
 }
 
 export class FakeLanguageModel extends MockLanguageModelV4 {
@@ -125,33 +156,58 @@ export class FakeLanguageModel extends MockLanguageModelV4 {
   readonly calls: CallOptions[] = [];
   private readonly used = new Set<number>();
 
-  constructor(script: FakeScriptInput, modelId = 'fake-model') {
+  constructor(
+    script: FakeScriptInput,
+    modelId = 'fake-model',
+    private readonly options: FakeModelOptions = {},
+  ) {
     super({ provider: 'fake', modelId });
     this.script = FakeScriptSchema.parse(script);
-    this.doGenerate = (options) => {
-      const turn = this.take(options);
-      return Promise.resolve({
+    this.doGenerate = async (call) => {
+      const turn = await this.take(call);
+      if ((turn.stream ?? []).some((i) => 'abortAfterChunks' in i)) throw networkError();
+      return {
         content: contentOf(turn),
         finishReason: finishOf(turn),
         usage: usageOf(turn),
         warnings: [],
-      });
+      };
     };
-    this.doStream = (options) => {
-      const turn = this.take(options);
-      const parts = partsOf(turn);
-      return Promise.resolve({
+    this.doStream = async (call) => {
+      const turn = await this.take(call);
+      const steps = stepsOf(turn);
+      const sleep = (ms: number) => this.sleep(ms, call.abortSignal);
+      return {
         stream: new ReadableStream<StreamPart>({
-          start(controller) {
-            for (const part of parts) controller.enqueue(part);
-            controller.close();
+          async pull(controller) {
+            let step = steps.shift();
+            while (step && 'wait' in step) {
+              await sleep(step.wait);
+              step = steps.shift();
+            }
+            if (!step) controller.close();
+            else if ('fail' in step) controller.error(step.fail);
+            else controller.enqueue(step.part);
           },
         }),
-      });
+      };
     };
   }
 
-  private take(options: CallOptions): FakeTurn {
+  private sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+    if (ms <= 0) return Promise.resolve();
+    const clock = this.options.clock;
+    if (!clock) throw new FakeModelError('no-clock', 'delays need a clock (no real timers)');
+    return new Promise((resolve, reject) => {
+      const cancel = clock.setTimer(ms, resolve);
+      signal?.addEventListener('abort', () => {
+        cancel();
+        reject(new DOMException('aborted', 'AbortError'));
+      });
+    });
+  }
+
+  private async take(options: CallOptions): Promise<FakeTurn> {
     this.calls.push(options);
     const index = this.script.turns.findIndex((t, i) => !this.used.has(i) && matches(t, options));
     const turn = index === -1 ? undefined : this.script.turns[index];
@@ -160,7 +216,8 @@ export class FakeLanguageModel extends MockLanguageModelV4 {
       return { stream: [{ text: '' }] };
     }
     this.used.add(index);
-    if (turn.error) throw new FakeModelError(turn.error.kind, `scripted ${turn.error.kind}`);
+    await this.sleep(turn.delayMs ?? 0, options.abortSignal);
+    if (turn.error) throw vendorError(turn.error);
     return turn;
   }
 }
