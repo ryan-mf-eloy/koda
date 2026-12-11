@@ -14,8 +14,9 @@ export interface Pinger {
 }
 
 /**
- * Pings a ready Core every 5 s; after 3 consecutive pings without a pong it is killed (SIGKILL),
- * which the supervisor then counts as a crash (L01 §4.1).
+ * Pings a ready Core every 5 s; once 3 ping intervals (15 s) pass without a pong it is killed
+ * (SIGKILL), which the supervisor then counts as a crash (L01 §4.1). Each tick counts one interval
+ * without an answer; any pong resets the count.
  */
 export function startPinging<P>(deps: {
   clock: MainClock;
@@ -27,11 +28,11 @@ export function startPinging<P>(deps: {
   let cancel: () => void = () => undefined;
   const schedule = (): void => {
     cancel = deps.clock.setTimer(PING_INTERVAL_MS, () => {
+      missed += 1;
       if (missed >= MISSED_PONGS_LIMIT) {
         deps.log(`core missed ${MISSED_PONGS_LIMIT} pongs; killing it`);
         return deps.child.kill();
       }
-      missed += 1;
       deps.child.post({ type: 'call', id: nextId++, method: 'ping', params: {} });
       schedule();
     });

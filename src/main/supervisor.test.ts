@@ -143,9 +143,10 @@ describe('supervisor (L01 §4.1)', () => {
       child.pong();
     }
     expect(child.killed).toBe(false);
-    t.clock.advance(15_000);
+    // Three ping intervals (15 s) with no pong: killed (L01 §4.1).
+    t.clock.advance(14_999);
     expect(child.killed).toBe(false);
-    t.clock.advance(5_000);
+    t.clock.advance(1);
     expect(child.killed).toBe(true);
     child.exit(null);
     expect(t.supervisor.state).toBe('backoff');
@@ -196,7 +197,9 @@ describe('supervisor (L01 §4.1)', () => {
     const safe = t.cores.last();
     safe.send(READY);
     expect(t.supervisor.state).toBe('safe-running');
-    t.clock.advance(20_000);
+    t.clock.advance(14_999);
+    expect(safe.killed).toBe(false);
+    t.clock.advance(1);
     expect(safe.killed).toBe(true);
     safe.exit(null);
     expect(t.supervisor.state).toBe('safe-starting');
