@@ -267,7 +267,8 @@ counted as one request each" whenever `cliTurns > 0`.
 
 Every report is Zod-validated at the boundary; negative or non-integer values are clamped to 0 and
 logged (field names only). The same holds for tool-fee call counts; `<kind>_seconds` may be
-fractional.
+fractional and is dropped (logged the same way) above 10⁹ s. `startedAt` and `at` are refused past
+8.64 × 10¹⁵ ms, the last instant a `Date` holds, so no bound value can fail inside `record`.
 
 ### 5.3 Cost computation: billed and API-equivalent
 

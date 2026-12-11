@@ -47,12 +47,16 @@ export function normaliseCounts(usage: UsageCounts, clamped: string[]): TokenCou
   return counts;
 }
 
-/** Call counts must be whole; seconds (`<kind>_seconds`) may be fractional. */
+/** About 31 years: more is not a real tool run, and keeps the cost arithmetic finite. */
+const MAX_FEE_SECONDS = 1e9;
+
+/** Call counts must be whole; seconds (`<kind>_seconds`) may be fractional and are bounded. */
 function normaliseToolFees(fees: Readonly<Record<string, number>>, clamped: string[]): ToolFees {
   const out: Record<string, number> = {};
   for (const [key, value] of Object.entries(fees)) {
-    const whole = key.endsWith('_seconds') || Number.isSafeInteger(value);
-    if (Number.isFinite(value) && value >= 0 && whole) out[key] = value;
+    const seconds = key.endsWith('_seconds');
+    const valid = seconds ? value <= MAX_FEE_SECONDS : Number.isSafeInteger(value);
+    if (Number.isFinite(value) && value >= 0 && valid) out[key] = value;
     else clamped.push(`toolFees.${key}`);
   }
   return out;
