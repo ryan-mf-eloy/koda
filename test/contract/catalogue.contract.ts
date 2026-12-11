@@ -1,0 +1,88 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LEGS, type ContractBackend } from './transport';
+
+/**
+ * Shape cases for the catalogue procedures of package A (L04 §3, L28 §5.4): `providers.catalogue`,
+ * `profile`, `resolveEffort`, `setModelOverride`, `setPriceOverride`, `refreshCatalogue`. Every call
+ * goes through the validating client, so inputs and outputs are parsed with the real schemas.
+ * A procedure the mock does not implement yet (`MOCK_IMPLEMENTED`) is skipped on that leg only.
+ * Nothing here reaches models.dev: a fresh real Core has no catalogue fetch wired by default, or a
+ * guarded network (the egress guard), so a refresh may answer a `provider.*` network code.
+ */
+
+const UNKNOWN_MODEL = 'prv_01JM0CK0000000000000000099:no-such-model';
+const KEY = 'anthropic/claude-haiku-4-5';
+
+const codeOf = (error: unknown) => (error as { code?: string }).code ?? 'unknown';
+
+for (const leg of LEGS) {
+  describe.skipIf(!leg.enabled)(`catalogue procedures on the ${leg.name} Core (L04 §3)`, () => {
+    let backend: ContractBackend | undefined;
+    const ready = (): ContractBackend => {
+      if (!backend) throw new Error(`the ${leg.name} backend did not start`);
+      return backend;
+    };
+    beforeAll(async () => {
+      backend = await leg.factory('fresh');
+    }, 30_000);
+    afterAll(async () => {
+      await backend?.close();
+      backend = undefined;
+    });
+
+    it('providers.catalogue lists model views, none of them enabled (L04 AC 37)', async (ctx) => {
+      if (!ready().inScope('providers.catalogue')) return ctx.skip();
+      const views = await ready().client.providers.catalogue({ brand: 'anthropic' });
+      expect(views.every((view) => !view.enabled)).toBe(true);
+    });
+
+    it('providers.profile answers provider.model_not_found for an unknown model', async (ctx) => {
+      if (!ready().inScope('providers.profile')) return ctx.skip();
+      const outcome = await ready()
+        .client.providers.profile({ modelId: UNKNOWN_MODEL })
+        .then(() => 'ok', codeOf);
+      expect(outcome).toBe('provider.model_not_found');
+    });
+
+    it('providers.resolveEffort answers without errors for any model id', async (ctx) => {
+      if (!ready().inScope('providers.resolveEffort')) return ctx.skip();
+      const answer = await ready().client.providers.resolveEffort({
+        modelId: UNKNOWN_MODEL,
+        effort: 'high',
+      });
+      expect(answer).toEqual({ effective: null, adjusted: false });
+    });
+
+    it('providers.setModelOverride stores a valid patch and rejects an invalid one', async (ctx) => {
+      if (!ready().inScope('providers.setModelOverride')) return ctx.skip();
+      const { client } = ready();
+      const set = await client.providers.setModelOverride({
+        catalogueKey: KEY,
+        patch: { contextWindow: 150_000 },
+      });
+      expect(set.value.contextWindow).toBe(150_000);
+      expect(set.changeSeq).toBeGreaterThan(0);
+      const bad = await client.providers
+        .setModelOverride({ catalogueKey: KEY, patch: { efforts: ['high'], defaultEffort: 'low' } })
+        .then(() => 'ok', codeOf);
+      expect(bad).toBe('provider.override_invalid');
+      await client.providers.setModelOverride({ catalogueKey: KEY, patch: {} });
+    });
+
+    it('providers.setPriceOverride appends a new version', async (ctx) => {
+      if (!ready().inScope('providers.setPriceOverride')) return ctx.skip();
+      const rule = { base: { input: 1_000_000, output: 5_000_000 }, currency: 'USD' as const };
+      const first = await ready().client.providers.setPriceOverride({ catalogueKey: KEY, rule });
+      const second = await ready().client.providers.setPriceOverride({ catalogueKey: KEY, rule });
+      expect(second.value.version).toBe(first.value.version + 1);
+    });
+
+    it('providers.refreshCatalogue answers counts or a provider.* code', async (ctx) => {
+      if (!ready().inScope('providers.refreshCatalogue')) return ctx.skip();
+      const outcome = await ready()
+        .client.providers.refreshCatalogue({})
+        .then((result) => (result.value.changedModels >= 0 ? 'ok' : 'bad'), codeOf);
+      expect(outcome === 'ok' || outcome.startsWith('provider.')).toBe(true);
+    });
+  });
+}

@@ -249,7 +249,10 @@ it.
 ### 2.8 Plans: `plan_periods` and the bundled plan list
 
 `resources/plans.json` (bundled, read-only): `{ key, brand, name, listMonthlyMicro, effectiveFrom
-}[]` (Claude Pro, Max 5x, Max 20x; ChatGPT Plus, Pro; Copilot Pro, Pro+; SuperGrok…). It is used
+}[]` (Claude Pro, Max 5x, Max 20x; ChatGPT Plus, Pro; Copilot Pro, Pro+; SuperGrok…). The
+committed file lists only the plans whose list price was checked on the vendor's pricing page at
+its `effectiveFrom` (`docs/testing/verify-log.md`); a plan whose price could not be checked is left
+out rather than guessed, and the dialog then has nothing to pre-fill (§1 rule 12). It is used
 **only to pre-fill** the plan fields in the credential dialog; a bundled price is never stored as the
 plan price until the user confirms it, because region, tax, annual and team pricing differ.
 
@@ -340,6 +343,12 @@ kept and show `modelStatus: 'missing'` (L10 §6): nothing is re-pointed to anoth
 Commands that publish nothing new still return `CommandResult` (L00 §4.3); `providers.test` returns
 its `{ ok, … }` as the command's `value`. Contract 0.3 (M2) carries every row above except
 `providers.subscriptionOptions` (M6).
+
+`resolveEffort` has no errors: a model id without a `models` row answers `{ effective: null,
+adjusted: false }`, like a model with no effort control. `refreshCatalogue` also fails with the
+network codes of the download (`provider.unreachable`, `provider.timeout`, …) when models.dev
+cannot be reached; it fetches nothing and answers zero counts when network catalogue refresh is
+off (§5.3).
 
 `allowCrossing` on `setFallback` (and the agent's equivalent, L10) is the consent of §5.9; it is
 `local-only` because it lets a run be billed or sent to another provider. For the same reason a
@@ -454,7 +463,8 @@ appears only when the runtime's feature flag is on (L05 §5.10).
   downloads `https://models.dev/api.json`, keeps the providers in the brand map below plus their
   models, validates against the Zod schema and writes `resources/catalogue.json.gz` (budget ≤ 600 KB
   gz); it is run by hand and the result committed, so builds need no network and are reproducible.
-  CI and the build validate the committed file offline and fail if it does not parse.
+  CI and the build validate the committed file offline and fail if it does not parse (the unit test
+  `src/core/catalogue/snapshot.test.ts` parses it with the Core's schema and merges every model).
 - **models.dev shape (`m2-verify`):** provider map; per model `cost` (`input`, `output`,
   `cache_read`, `cache_write`, tier keys such as `context_over_200k`), `limit.context`/`output`,
   `modalities`, `tool_call`, `reasoning`, `reasoning_options`, `release_date`, `knowledge`,
@@ -465,8 +475,12 @@ appears only when the runtime's feature flag is on (L05 §5.10).
 - **Background refresh:** on boot + 60 s, then every 24 h (range 6–168 h, setting
   `catalogue.refreshHours`), `GET https://models.dev/api.json` with `If-None-Match`, timeout 15 s,
   body cap 25 MB, gzip accepted. The body is validated; on any failure the previous snapshot stays
-  active and the next try is in 1 h (max 3 tries/day). Off when the user disables network
-  catalogue refresh in Settings → Privacy (default on).
+  active and the next try is in 1 h (max 3 failed tries per UTC day, counted in `kernel_meta`
+  `catalogue.failuresToday`; after the third the next try is the regular interval or the next UTC
+  day, whichever is later). Off when the user disables network catalogue refresh in Settings →
+  Privacy (default on, setting `catalogue.networkRefresh`); off means no request at all, also for
+  `providers.refreshCatalogue`. Until `sync_jobs` lands (M3) the schedule runs on the Core clock
+  from boot.
 - **Sync job:** the refresh registers the `sync_jobs` row `catalogue:models.dev` (L22 §2.1) and
   updates it on start (`running`), success (`idle`, `last_success_at`) and failure (`failing`,
   `last_error`, `network_error`), with `next_due_at` = the next scheduled refresh; it emits
@@ -888,6 +902,9 @@ with `active = 0` and flipped in one transaction after validation.
 - `providers.list` and `providers.models` read the `models` projection with prepared statements;
   budget p95 ≤ 15 ms for 2,000 models on the reference machine (L27).
 - Catalogue parse and merge run in a worker thread (L02); the Core thread only swaps a pointer.
+  M2 parses on the Core thread: the bundle has no worker entry yet (a build-config change), and
+  the snapshot is about 30 KB gzipped, so a parse stays well under the event-loop budget. The
+  worker comes with the build entry; the module's interface does not change.
 - Discovery probes run in parallel with an 800 ms timeout and never block startup.
 - Usage-window updates are coalesced to one `providers` change per second.
 
