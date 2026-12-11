@@ -278,8 +278,10 @@ facade interfaces in them, exactly as in M1.
   `test/fake-model/` (`FakeLanguageModel` implementing the AI SDK 7 language-model interface,
   `MockLanguageModelV4`-compatible, script schema of L28 §5.2). The coordinator lands both as
   skeletons in the freeze so every package can test against them; package D owns them afterwards.
-- **Contract harness**: `test/contract/providers.contract.ts` (owned by R); the real leg starts
-  the fake provider server and passes its URL as `KODA_TEST_PROVIDER_BASE`.
+- **Contract harness**: each Core package writes its suite (`catalogue`, `providers`,
+  `model-policy` `.contract.ts`; coordinator decision at the freeze, `m2-team-brief.md` rule 9); R
+  makes the mock pass them and owns the canary scan. The real leg starts the fake provider server
+  and passes its URL as `KODA_TEST_PROVIDER_BASE`.
 - **CI**: the `contract` job runs the providers suite on both legs; `test:smoke` runs only on
   `workflow_dispatch` with repository secrets, never on forks (L28 §5.8).
 
@@ -489,8 +491,8 @@ allowCrossing: false }`. The contract suite depends on this parity.
       `{ ok: true, latencyMs: 420, models: <brand catalogue count> }` accordingly;
       `discoverLocal` finds Ollama with 2 models in the demo seed and nothing in `?seed=empty`;
       `pullModel` emits three progress frames on the mock clock and then syncs.
-  - `test/contract/providers.contract.ts`: shape cases for all 27 procedures on both legs, the
-    real leg against `KODA_TEST_PROVIDER_BASE`; behaviour cases for `providers.test` (401 →
+  - Contract suites: the shape cases for all 27 procedures are written by A, B and C in their own
+    files (`m2-team-brief.md` rule 9); R makes the mock leg pass them; behaviour cases for `providers.test` (401 →
     `error` status; 200 → `ok`), `removeCredential` (`in_use` then `force`), `setDefault` and
     `syncModels` idempotence added to `behaviour.list.json`; a canary scan of the recorded RPC
     traffic for the key bytes typed into the Secure Form (L04 AC 1, L26 AC 10).
@@ -517,7 +519,7 @@ allowCrossing: false }`. The contract suite depends on this parity.
 - **Owns**: `src/renderer/src/features/{providers,onboarding}/`, `services/`, `shared/models/`,
   `design-system/primitives/{EffortSlider,EffortPill,ModelSelect,effort-levels}.*`,
   `mocks/providers.ts`, the provider-reading lines of the other features listed above,
-  `test/contract/providers.contract.ts`, `e2e/` provider and onboarding specs, and the locale
+  `test/contract/providers-canary.contract.ts`, `e2e/` provider and onboarding specs, and the locale
   entries it adds (strings other packages need go through R as requests).
 - **ACs**: L04 1 (renderer half), 7 (agent editor: rounding, `adjusted: true`), L26 10 (Playwright
   against a real Core with the fake provider: 401 → `invalid`, no answer → `error`, canary scan of
