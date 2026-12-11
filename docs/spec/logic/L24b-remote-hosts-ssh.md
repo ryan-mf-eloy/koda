@@ -961,9 +961,9 @@ Availability while a host run executes:
 
 ### 5.13 Host Core install, upgrade and pinning (phase 2)
 
-- **Supported hosts:** §5.29: Linux, macOS and Windows on x64 and arm64. A platform for which
-  Node.js publishes no official binary (and so no `koda-core` bundle can be built, L29 §5.6) gets
-  `host.unsupported_platform` for remote-core and stays usable in agentless mode.
+- **Supported hosts:** §5.29: Linux (glibc and musl), macOS and Windows on x64 and arm64 with
+  pinned bundles; any other POSIX host with its own Node of the pinned major through the
+  `portable` bundle (opt-in, §5.29). Agentless mode works on all of them.
 - **Pinning:** a namespace runs exactly the desktop's own app version. The desktop knows the URL,
   size and SHA-256 of each `koda-core-<version>-<os>-<arch>.tar.gz` (Windows: `.zip`) from its build
   manifest (`coreBundles`, L29).
@@ -1380,15 +1380,14 @@ nothing else is sent, and mirrors stay `behind`.
 
 ### 5.29 Host platforms and capability detection (R60, replaces R50 g)
 
-| Platform                                                   | Agentless                            | Remote-core                                                                                         |
-| ---------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| Linux x64/arm64                                            | POSIX driver                         | glibc ≥ 2.31 (the L29 build baseline); musl hosts use agentless                                     |
-| macOS 13+ x64/arm64                                        | POSIX driver                         | yes                                                                                                 |
-| Windows 10 1809+ / Server 2019+, x64/arm64, OpenSSH Server | Windows driver (§5.30)               | yes (§5.30)                                                                                         |
-| other POSIX (FreeBSD, …)                                   | POSIX driver if its self-test passes | `host.unsupported_platform`: Node.js publishes no official binary to build a bundle from (L29 §5.6) |
+| Platform                                                   | Agentless                            | Remote-core                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Linux x64/arm64                                            | POSIX driver                         | glibc ≥ 2.31: the `linux-<arch>` bundle; musl (Alpine): the `linux-musl-<arch>` bundle (L29 §5.6); chosen by the probe's `glibc` field                                                                                                                                                           |
+| macOS 13+ x64/arm64                                        | POSIX driver                         | yes                                                                                                                                                                                                                                                                                              |
+| Windows 10 1809+ / Server 2019+, x64/arm64, OpenSSH Server | Windows driver (§5.30)               | yes (§5.30)                                                                                                                                                                                                                                                                                      |
+| other POSIX (FreeBSD, …)                                   | POSIX driver if its self-test passes | the `portable` bundle (L29 §5.6) on the host's own Node of the pinned major, after the user confirms the opt-in `host.portable_core_risk` (Koda does not pin or verify that Node; terminals use `script(1)`); without such a Node, `host.unsupported_platform` names the Node version to install |
 
-Musl-based Linux (Alpine) runs remote-core only through a glibc compatibility layer the user
-installs; the host row says so and agentless works unchanged.
+The probe's `node` field gives the host's own Node version for the `portable` choice.
 
 **Detection** (the `platform` step of `hosts.test`, repeated at every connect as one round trip):
 
@@ -1637,7 +1636,9 @@ automation (L18's definition as `AutomationSpecV1`, including the intake state o
 cursors and `event_keys` — so the host starts where the desktop's intake stopped), its revision,
 `resume_after`, and a template run bundle without `run`/`session` (agent snapshot, skills, pinned
 memory, the memory snapshot of L11 §5.10, the knowledge copy of L13 §5.10 when
-`copyKnowledge` is on, tools, guardrails, budgets, prices, `credentialRefs`). The uninstall answer
+`copyKnowledge` is on, tools, guardrails, budgets, prices, `credentialRefs`) and the blobs its
+prompt references plus its last payload blob (L14 §5.6 "Host runs"), pushed first with
+`hostlink.blobs.have`/`put` and counted in the install's size. The uninstall answer
 returns the host's intake state and deferred calls, so the desktop resumes from them. The host stores it in its own L18 tables and fires it with L18's
 engine. §4.8 is the conflict rule: one side fires at a time, the hand-over is fenced by
 `resume_after` / `lastScheduledAt`, and an uninstall the host has not acknowledged keeps the desktop
@@ -1682,6 +1683,11 @@ locally); `host_runs` rows of kind `autonomous` are created in `accepted`; ledge
 `hostlink.usage.after` and count against the envelope and the desktop's budgets; approvals still
 pending are proxied (§5.18). Event triggers polled by the host keep their cursors in the host's
 `event_polls`; the desktop's cursors for the same automation are not used while it is installed.
+The status bar row `host-autonomy:<hst_id>` (L22 §2.1 `sync_jobs`, kind `host-autonomy`) is
+registered at opt-in and updated by each sync (running, done, error with the link error code), and
+each sync reports the envelope state from the host's `autonomy_state`: an exhausted envelope sets
+the L22 host state `paused-envelope` (L22 §5.8) until the user raises it; L24b emits
+`sync_job.changed`. Turning autonomy off (§5.33.10) deletes the row once nothing is owed.
 
 **5.33.10 Turning it off.** `hosts.setAutonomy({ enabled: false })`: every install becomes
 `uninstall_owed` (§4.8), then `hostlink.autonomy.set({ enabled: false })`, `hostlink.vault.delete`
@@ -2071,6 +2077,9 @@ task boot services, real vendor CLI sign-in in a host terminal.
 
 ## 11. Open contract additions
 
+Answered this round: L22 §11 (`host-autonomy:<hst_id>` row and envelope state, §5.33.9), L14 §11
+(prompt blobs and last payload blob in the install, §5.33.4).
+
 Resolved in Round 5: L12's request (`home.skills.write`, §3.2, §5.19), L18's two requests
 (`home.routines.call`; "Run on its own", §5.33) and L19's request (`home.workers.start`, §5.32).
 Open:
@@ -2110,6 +2119,7 @@ relay}`, `forwards.streamLocal`, `display`; remove `hosts.runtimes` and `hosts.r
   reconnect of an autonomous host (§5.28 step 4).
 - L03 §11 answered: §5.33.3 links L03 §5.1.1, uses its AAD, adds `rotateKey`, and holds installed
   automations' runs `credentials` on `vault.key_file_insecure`.
+- Coordinator: message key `host.portable_core_risk` (§5.29).
 - L23 §11 and L16 §11 (mine) answered: `display` in the probe, `koda-desk` in `bin/`, the live view
   procedures, one-fill vault values for host browsers (§5.20), and host OAuth grants pushed with
   `hostlink.vault.put { oauth }` and refreshed on the host (§5.33.3).

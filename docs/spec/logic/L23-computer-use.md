@@ -324,7 +324,8 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   changes the code identity that Screen Recording and Accessibility grants are bound to: System
   Settings still shows Koda as allowed while capture returns a blank frame and input is dropped.
   So `computer.status.desktop.permissions` is not taken from the OS flags alone: on the first
-  desktop-session start after a version change, and whenever a flag says "granted", main runs a
+  desktop-session start after a version change, and whenever a flag says "granted", the Core asks
+  main over the L01 HostBridge (`computer.selfTest { kind }` → `{ ok, reason }`, L01 §3.6) to run a
   self-test — capture one frame and check it is not uniformly blank, and post a zero-distance
   pointer move through the driver and check the cursor read-back. A failing self-test with the
   flag granted sets the permission to `stale`; the permissions card then shows the reset steps
@@ -423,7 +424,9 @@ self-target rule (§5.7), not asked.
   changing the frontmost application, so the app the agent controls keeps focus and the session
   continues; the main window is not raised. The same card also appears in the chat and inbox as
   usual (first answer wins, L09). The panel's buttons take pointer clicks only (§5.5), and the
-  panel's bounds are reported like any Koda window, so the agent cannot click them.
+  panel's bounds are reported like any Koda window, so the agent cannot click them. The panel's
+  renderer attaches as a `local-desktop` client (L01 `attachClient`, §3.1) and answers through
+  `approvals.answer`.
 - User-input detection: before each pointer action the driver reads the cursor; if it is more than
   24 px (logical) from the baseline, the session pauses with `user_input`, the run waits, and the
   chat shows "You moved the mouse — Resume / Stop". The baseline is where the last action left the
