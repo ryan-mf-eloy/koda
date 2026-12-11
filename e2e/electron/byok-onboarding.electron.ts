@@ -13,7 +13,7 @@ import { launch, mainWindow, rpc } from './launch';
 /**
  * M2 exit gate "BYOK works on its own" through onboarding (ADR 0003 rule 4; L26 §5.9; L04 §5.4,
  * §5.8): a fresh data dir, the test build pointing every brand at the fake provider server, and the
- * real renderer's onboarding: an OpenAI key typed on "Connect a model" is tested and connected, its
+ * real renderer's onboarding: a refused key and an unanswered test first (L26 AC 10), then an OpenAI key typed on "Connect a model" is tested and connected, its
  * catalogue models sync, the first flagship becomes `defaults.chat`, and the starter team is
  * created on that model with `modelStatus: 'ok'`. No CLI or subscription path is touched. Main's
  * test-build RPC port only sets up the vault (no keychain on the CI display) and reads state back.
@@ -71,7 +71,7 @@ test.afterAll(async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-test('BYOK through onboarding: key, sync, chat default, starter team on that model', async () => {
+test('L26 AC 10 and BYOK through onboarding: refusals, then key, sync, chat default, starter team on that model', async () => {
   test.setTimeout(120_000);
   // Harness only: with no keychain on the test display, the passphrase card would come first.
   const vault = await rpc<{ state: string }>(app, 'vault.status');
@@ -80,6 +80,33 @@ test('BYOK through onboarding: key, sync, chat default, starter team on that mod
   }
   await expect.poll(() => page.url(), { timeout: 15_000 }).toMatch(/#\/welcome/);
   await page.getByRole('button', { name: 'Get started' }).click();
+
+  // L26 AC 10 on the real Core: a 401 shows the key as invalid; no answer shows a connection error
+  // with Retry (the test timeout is lowered to its 5 s minimum to keep the case short). Neither
+  // stores anything.
+  await rpc(app, 'settings.set', { key: 'providers.testTimeoutSeconds', value: 5 });
+  server.script('GET', '/v1/models', {
+    status: 401,
+    json: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } },
+  });
+  await page.getByRole('button', { name: 'Anthropic' }).click();
+  await page.getByLabel('Anthropic API key').fill('sk-ant-refused-0123456789');
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(page.getByText("That key doesn't look right. Check it and try again.")).toBeVisible({
+    timeout: 20_000,
+  });
+  server.script('GET', '/v1beta/models', { hang: true });
+  await page.getByRole('button', { name: 'Google' }).click();
+  await page.getByLabel('Google API key').fill('AIza-unanswered-0123456789');
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(
+    page.getByText("Couldn't reach Google. Check your connection and try again."),
+  ).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  const refused = await rpc<{ brand: string; credentials: unknown[] }[]>(app, 'providers.list');
+  expect(refused.flatMap((p) => p.credentials)).toEqual([]);
 
   // Step 2: OpenAI, the key, Test (Secure Form → draft test → addCredential on the seeded row).
   await page.getByRole('button', { name: 'OpenAI' }).click();
