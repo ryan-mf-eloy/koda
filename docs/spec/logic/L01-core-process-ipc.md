@@ -980,8 +980,9 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     leaves it `unknown` (§5.5); closing `parentPort` makes the Core drain with a 5 s deadline and exit
     (§6); `suspend` pauses the scheduler's timers and `resume` recomputes missed fires (fake clock,
     §5.6); 401 calls in one burst from `local-desktop` get `rpc.rate_limited` with `retryAfterMs`, and
-    a 17 MiB message `rpc.payload_too_large` (§5.10); a handler that returns a field outside its
-    output schema fails `core.internal` and the client receives no such field (§5.10); two upserts and
+    a 17 MiB message `rpc.payload_too_large` (§5.10); a field a handler returns outside its
+    output schema is dropped (the client receives no such field) and a declared field of the wrong
+    type fails `core.internal` (§5.10); two upserts and
     a delete of one `(topic, entityId)` within one coalescing window reach a `feed.changes` subscriber
     as one `delete` (§5.7); a stream with no items receives a `heartbeat` every 15 s and a client that
     hears nothing for 45 s treats it as dead and re-subscribes (§5.7); "Stop koda-core" sends no
