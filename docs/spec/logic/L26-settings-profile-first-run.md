@@ -24,12 +24,12 @@ theme, language, shortcuts, sign out), the status bar (reads `usageDisplay`, `st
 
 ### 2.1 `settings` — workspace scope
 
-| Column       | Type    | Null | Default | Notes                                                                                                                                                                             |
-| ------------ | ------- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `key`        | TEXT    | no   | —       | PK; dotted name from the registry (§5.1)                                                                                                                                          |
-| `value`      | TEXT    | no   | —       | JSON, validated by the key's Zod schema                                                                                                                                           |
-| `updated_at` | INTEGER | no   | —       |                                                                                                                                                                                   |
-| `updated_by` | TEXT    | no   | —       | principal                                                                                                                                                                         |
+| Column       | Type    | Null | Default | Notes                                                                                                                                                                                                                               |
+| ------------ | ------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`        | TEXT    | no   | —       | PK; dotted name from the registry (§5.1)                                                                                                                                                                                            |
+| `value`      | TEXT    | no   | —       | JSON, validated by the key's Zod schema                                                                                                                                                                                             |
+| `updated_at` | INTEGER | no   | —       |                                                                                                                                                                                                                                     |
+| `updated_by` | TEXT    | no   | —       | principal                                                                                                                                                                                                                           |
 | `mac`        | TEXT    | yes  | —       | row MAC over `(key, value, ver)` (L03 §5.14, per-row version) for `guardrails.*` keys only, written only through L09's commands while the vault is unlocked; `unsigned` after seed, import or vault reset; null for every other key |
 
 A key without a row has its registry default. A `guardrails.*` row is never signed as found
@@ -257,18 +257,18 @@ the names).
 
 **Stored elsewhere (listed so the settings index maps every row)**
 
-| UI row                                                | Stored by                                                                  |
-| ----------------------------------------------------- | -------------------------------------------------------------------------- |
-| Git → Profiles                                        | L20 `git_profiles`                                                         |
-| Providers, Integrations summary rows                  | read-only views of L04, L16                                                |
-| Memory and knowledge → Embedding model                | L11 embedding spaces (`memory.setEmbeddingModel`)                          |
+| UI row                                                | Stored by                                                                                                                            |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Git → Profiles                                        | L20 `git_profiles`                                                                                                                   |
+| Providers, Integrations summary rows                  | read-only views of L04, L16                                                                                                          |
+| Memory and knowledge → Embedding model                | L11 embedding spaces (`memory.setEmbeddingModel`)                                                                                    |
 | Permissions & safety → Run commands without a sandbox | L09 `unsandboxed_targets`, one row per target: this machine and each host (`guardrails.setAllowUnsandboxed { value, hostId? }`, R72) |
-| Permissions & safety → Budgets, rules, egress hosts   | L09 tables (`guardrails.*` commands)                                       |
-| Labs → disclosures                                    | L05 `runtime_disclosures`                                                  |
-| Privacy & data → vault rows, image hosts, audit log   | L03                                                                        |
-| Remote → Devices                                      | L24 `devices`                                                              |
-| Hosts                                                 | L24b `hosts`                                                               |
-| Agents → Archived agents                              | L10 `agents`                                                               |
+| Permissions & safety → Budgets, rules, egress hosts   | L09 tables (`guardrails.*` commands)                                                                                                 |
+| Labs → disclosures                                    | L05 `runtime_disclosures`                                                                                                            |
+| Privacy & data → vault rows, image hosts, audit log   | L03                                                                                                                                  |
+| Remote → Devices                                      | L24 `devices`                                                                                                                        |
+| Hosts                                                 | L24b `hosts`                                                                                                                         |
+| Agents → Archived agents                              | L10 `agents`                                                                                                                         |
 
 **Removed keys**
 
