@@ -13,7 +13,7 @@ describe('core config', () => {
     expect(loadCoreConfig([], { ...linux, env: { KODA_DATA_DIR: '/b' } }).dataDir).toBe('/b');
     expect(loadCoreConfig([], linux)).toMatchObject({
       flavour: 'headless',
-      dataDir: '/home/u/.local/share/koda-core',
+      dataDir: join('/home/u', '.local', 'share', 'koda-core'),
       coreEpoch: 0,
       safeMode: false,
       logLevel: 'info',
