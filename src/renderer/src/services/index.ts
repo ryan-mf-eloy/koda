@@ -6,5 +6,41 @@ export { useResource, type Resource } from './use-resource';
 export { coreClient } from './transport';
 export { useCoreInfo, type CoreInfoState } from './use-core-info';
 
-/** The active data layer. Features import this, never src/mocks directly. */
+// The data layer of L30 (§3): the only way new code reaches the Core.
+export {
+  BANNER_DELAY_MS,
+  DataLayerProvider,
+  SAVED_MS,
+  prefetch,
+  runCommand,
+  seedCache,
+  useCommand,
+  useConnection,
+  useDataLayer,
+  usePagedQuery,
+  useQuery,
+  useReconnectingBanner,
+  useStream,
+  type CommandUiState,
+  type PagedQueryResult,
+  type QueryResult,
+  type UseQueryOptions,
+} from './data/hooks';
+export type { CacheView, CommandState, OptimisticPatch, RunCommandOptions } from './data/commands';
+export type { ConnectionState, ConnectionView } from './data/connection';
+export type { QueryStatus } from './data/entry';
+export { DATA_LAYER_KEYS, setCommandFeedback, type CommandFeedback } from './data/feedback';
+export { getDataLayer } from './data/runtime';
+export type { FrameHandler, StreamFrame } from './data/streams';
+export type { CommandPath, InputOf, OutputOf, QueryPath, StreamPath } from './procedures';
+export { KODA_TARGET, type KodaTarget } from './target';
+export { isLegacyUnavailable, legacyServices } from './legacy/adapters';
+export { importLegacySettings, LEGACY_KEYS } from './legacy/local-storage';
+export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
+
+/**
+ * The legacy read methods. Features import this, never src/mocks directly. It stays the fixture
+ * set on every target until R2 moves each store to `useQuery` (L30 §5.3, §5.9); `legacyServices`
+ * is the per-target replacement.
+ */
 export const services: KodaServices = mockServices;
