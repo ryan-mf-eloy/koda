@@ -986,9 +986,10 @@ that guardrail_state> }` goes in as `pending` of the current anchor (write-proto
 compiled default unless a person chose it through the owner's local-desktop command:
 
 1. **Writes while not `unlocked`.** A command that would write a covered row while the vault is not
-   `unlocked` fails `vault.locked`, with two exceptions; no other path writes a covered row while
-   locked, and a `grant` row is never written while locked (L05 `acknowledgeFullAccess`, L09 rules,
-   L03 trust all fail `vault.locked`).
+   `unlocked` fails `vault.locked` (`vault.unavailable` while the vault is `uninitialized` or
+   `unavailable`, §4.1), with three exceptions; no other path writes a covered row while locked,
+   and a `grant` row is never written while locked (L05 `acknowledgeFullAccess`, L09 rules, L03
+   trust, L20 `code.trustProject` all fail `vault.locked` / `vault.unavailable`).
    - **Narrowings never touch a covered row.** A change for which the owner's `narrower` gives the
      new value for every changed column of an existing `default` row (engaging the kill switch,
      lowering a mode or a budget limit, turning a flag, a grant or `allowUnsandboxed` off, raising
@@ -1004,6 +1005,23 @@ compiled default unless a person chose it through the owner's local-desktop comm
    - **A `default` row inserted at its defaults** (creating an agent, a tool row from an MCP or
      integration sync) is written with `mac = 'unsigned'`; at unlock item 2 signs it at its
      defaults with a `debug` report only.
+   - **Revocations and system deletes** (storage-secrets #13). Whenever a signed delete is not
+     possible (vault not `unlocked`, or main does not answer the anchor call), a delete of a covered
+     row is written as an overlay row with `col = '*'` and `value = "revoked"`, allowed for any
+     covered table: deleting an allow rule, `folders.untrust`, revoking an acknowledgement or an
+     egress host, and the system deletes of `default` rows (an MCP or integration sync that drops a
+     tool, deleting an agent, L08, L10). The decision cache treats a row with a `revoked` overlay as
+     absent at once, whether the row is still present or not. A `grant` row stays in place until
+     the merge, hidden from listings. A `default` row stays in place too, hidden from listings, and
+     decisions keep the narrower of its stored value and its default until the merge (a disabled
+     tool stays disabled), unless the owner deletes the owning entity in the same transaction (an
+     agent, a dropped tool row): then the key in `row_versions` with no row is an expected delete.
+     At the merge the Core performs the signed delete (or, for an entity already gone, removes the
+     key from `row_versions` in a signed write) and deletes the overlay row. No path widens through
+     it: the overlay only removes a grant or keeps a narrower value, and a foreign process that
+     deletes the overlay row before the merge restores a row that was signed when it was granted
+     (T15 residual). `folders.untrust`, revoking a grant and system deletes therefore never fail on
+     vault state.
 2. **Unsigned or failing rows.** At unlock, and whenever verification fails later, each `unsigned`
    row and each row that fails (bad MAC, replayed, inserted) is **reset** with its registry action:
    `default` rows take, column by column, the narrower of the found value and the compiled default
@@ -1028,8 +1046,9 @@ compiled default unless a person chose it through the owner's local-desktop comm
    prefilled; saving is a normal local-desktop write, signed as such. There is no "accept".
 
 While the vault is not `unlocked` the decision cache reads every `default` row as the narrower of
-its stored value, its default and its overlay rows, applies no `grant` row, and caps every effective
-mode at `ask` (L09 §5.19). Within one process the cache never lowers a narrowing it has applied (an
+its stored value, its default and its overlay rows, applies no `allow` rule and no other grant row
+— `ask` rules apply, verified or not, since an `ask` rule can only narrow (guardrails #14) — and
+caps every effective mode at `ask` (L09 §5.19). Within one process the cache never lowers a narrowing it has applied (an
 overlay row deleted by another process keeps its effect until the next restart).
 
 **Lifecycle.**
