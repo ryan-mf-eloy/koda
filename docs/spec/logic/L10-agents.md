@@ -357,7 +357,7 @@ from the form (L13 queues their ingestion after commit), the storage usage row, 
 folder (created with `mkdir -p`, mode 0700 on POSIX), and optionally the template. The default
 output folder is `~/Koda/agents/<slug>`; when the slug folder is, is inside, or is an ancestor of
 a folder owned by another agent (its `output_dir` or an extra folder of it; names are unique but
-slugs are not: "Data Bot" and "Data-Bot"), or exists and is non-empty, `-2`, `-3`… is appended until neither holds. The draft is removed. An `idempotencyKey` replay
+slugs are not: "Data Bot" and "Data-Bot"), or exists and is non-empty, `-2`, `-3`… is appended until neither holds (picked inside the write transaction, with the name, so concurrent creates, duplicates and `createTeam` calls never share a name or folder). The draft is removed. An `idempotencyKey` replay
 returns the first result.
 
 **Knowledge items at M1.** Until L13 lands (M4) there is nothing that can ingest a knowledge item,

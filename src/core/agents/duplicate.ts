@@ -8,7 +8,7 @@ import {
   takenNames,
   type AgentsContext,
 } from './context';
-import { defaultOutputDir } from './folders';
+import { agentsRoot, pickOutputDir } from './folders';
 import { insertAgent } from './insert';
 import { freshSeed, uniqueName } from './names';
 import type { CallContext } from './ports';
@@ -27,17 +27,27 @@ export async function duplicate(
   input: { id: string; name?: string | undefined },
   call: CallContext,
 ) {
-  const source = requireAgent(ctx, input.id);
-  const taken = takenNames(ctx);
-  const name = input.name ?? uniqueName(source.name, taken, { first: ' copy' });
-  if (input.name !== undefined && uniqueName(input.name, taken) !== input.name.trim())
-    throw new KodaError('agent.name_taken');
+  const pickName = () => {
+    const taken = takenNames(ctx);
+    const source = requireAgent(ctx, input.id);
+    if (input.name === undefined) return uniqueName(source.name, taken, { first: ' copy' });
+    if (uniqueName(input.name, taken) !== input.name.trim())
+      throw new KodaError('agent.name_taken');
+    return input.name;
+  };
+  requireAgent(ctx, input.id);
+  pickName();
   assertRoomForAgents(ctx);
-  const outputDir = await defaultOutputDir(ctx.folders, name, otherAgentDirs(ctx));
-  const instructions = ctx.store.version(source.id, source.instructions_version)?.text ?? '';
-  const mascot = mascotOf(source);
+  const root = await agentsRoot(ctx.folders);
 
   const result = ctx.db.write((tx) => {
+    // Under the write lock (the root was awaited): the source, the name, limits and folders.
+    const source = requireAgent(ctx, input.id);
+    const name = pickName();
+    assertRoomForAgents(ctx);
+    const outputDir = pickOutputDir(ctx.folders, root, name, otherAgentDirs(ctx));
+    const instructions = ctx.store.version(source.id, source.instructions_version)?.text ?? '';
+    const mascot = mascotOf(source);
     const id = insertAgent(
       ctx,
       tx,
@@ -87,8 +97,8 @@ export async function duplicate(
     ctx.grants.copy(tx, source.id, id);
     ctx.skills.copy(tx, source.id, id);
     ctx.skills.setDisabled(tx, id, ctx.skills.disabledSkills(source.id));
-    return { id, changeSeq: ctx.feed.head() };
+    return { id, outputDir, changeSeq: ctx.feed.head() };
   });
-  ensureOutputDir(ctx, outputDir);
+  ensureOutputDir(ctx, result.outputDir);
   return { value: agentOf(requireAgent(ctx, result.id), ctx.views), changeSeq: result.changeSeq };
 }

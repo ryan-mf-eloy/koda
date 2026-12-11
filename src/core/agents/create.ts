@@ -17,7 +17,7 @@ import {
   type AgentsContext,
 } from './context';
 import { draftOwner } from './drafts';
-import { defaultOutputDir } from './folders';
+import { agentsRoot, pickOutputDir } from './folders';
 import { defaultPermissions, insertAgent, type NewAgent } from './insert';
 import type { CallContext } from './ports';
 import { insertTemplate, valuesFromForm } from './templates';
@@ -80,10 +80,13 @@ export async function create(
   assertCreatable(ctx, form);
   assertRoomForAgents(ctx);
   const local = call.principal === 'local-desktop';
-  const outputDir = await defaultOutputDir(ctx.folders, form.name, otherAgentDirs(ctx));
+  const root = await agentsRoot(ctx.folders);
   const template = input.saveAsTemplate ? valuesFromForm(form) : null;
 
   const result = ctx.db.write((tx) => {
+    // Under the write lock (the root was awaited): limits, the name index and other folders.
+    assertRoomForAgents(ctx);
+    const outputDir = pickOutputDir(ctx.folders, root, form.name, otherAgentDirs(ctx));
     const id = insertAgent(
       ctx,
       tx,
@@ -117,9 +120,9 @@ export async function create(
         .prepare('delete from agent_drafts where id = ? and client_id = ?')
         .run(input.draftId, draftOwner(call));
     }
-    return { id, changeSeq: ctx.feed.head() };
+    return { id, outputDir, changeSeq: ctx.feed.head() };
   });
-  ensureOutputDir(ctx, outputDir);
+  ensureOutputDir(ctx, result.outputDir);
   const row = ctx.store.get(result.id);
   if (!row) throw new KodaError('agent.not_found');
   return { value: agentOf(row, ctx.views), changeSeq: result.changeSeq };

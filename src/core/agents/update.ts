@@ -17,7 +17,7 @@ import {
   type AgentsContext,
 } from './context';
 import { validationContext } from './create';
-import { checkDir } from './folders';
+import { assertApart, checkDir } from './folders';
 import { writeInstructions } from './instructions';
 import type { CallContext } from './ports';
 import type { AgentColumns, AgentRow } from './store';
@@ -139,6 +139,13 @@ export async function update(
     // Re-read under the write lock: the folder checks above awaited.
     const row = requireAgent(ctx, id);
     if (row.rev !== input.rev) throw new KodaError('db.conflict');
+    // The folder checks awaited: another agent may have taken an overlapping folder since.
+    const others = otherAgentDirs(ctx, id);
+    if (folders.outputDir !== undefined) {
+      assertApart(ctx.folders, folders.outputDir, others, 'outputDir');
+    }
+    for (const dir of folders.extraDirs ?? [])
+      assertApart(ctx.folders, dir.path, others, 'extraDirs');
     const columns = columnsOf(patch);
     if (folders.outputDir !== undefined) columns.output_dir = folders.outputDir;
     if (folders.extraDirs) ctx.store.replaceExtraDirs(id, folders.extraDirs, ctx.clock.now());
