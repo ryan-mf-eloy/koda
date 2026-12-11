@@ -478,7 +478,8 @@ appears only when the runtime's feature flag is on (L05 §5.10).
 
 - **Bundled snapshot (R100):** a committed file. `pnpm catalogue:update` (`scripts/catalogue.ts`)
   downloads `https://models.dev/api.json`, keeps the providers in the brand map below plus their
-  models, validates against the Zod schema and writes `resources/catalogue.json.gz` (budget ≤ 600 KB
+  models, validates the result with the Core's own `parseModelsDev` (writing nothing when it fails)
+  and writes `resources/catalogue.json.gz` (budget ≤ 600 KB
   gz); it is run by hand and the result committed, so builds need no network and are reproducible.
   CI and the build validate the committed file offline and fail if it does not parse (the unit test
   `src/core/catalogue/snapshot.test.ts` parses it with the Core's schema and merges every model).
