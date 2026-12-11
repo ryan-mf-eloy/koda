@@ -33,15 +33,15 @@ Channels are rows of `conversations` (L06) with `kind = 'channel'`. Workers star
 
 Owned here (L02 catalogue); L06 §2.1 refers to this table.
 
-| Column            | Type    | Null | Default    | Notes                                                                 |
-| ----------------- | ------- | ---- | ---------- | --------------------------------------------------------------------- |
-| `conversation_id` | TEXT    | no   |            | FK `conversations.id` CASCADE                                         |
-| `agent_id`        | TEXT    | no   |            | FK `agents.id` CASCADE                                                |
-| `role`            | TEXT    | no   | `'member'` | `lead·member`                                                         |
-| `joined_at`       | INTEGER | no   |            |                                                                       |
-| `joined_via`      | TEXT    | no   |            | `created·added·mention·destination` (§5.5)                            |
+| Column            | Type    | Null | Default    | Notes                                                                                           |
+| ----------------- | ------- | ---- | ---------- | ----------------------------------------------------------------------------------------------- |
+| `conversation_id` | TEXT    | no   |            | FK `conversations.id` CASCADE                                                                   |
+| `agent_id`        | TEXT    | no   |            | FK `agents.id` CASCADE                                                                          |
+| `role`            | TEXT    | no   | `'member'` | `lead·member`                                                                                   |
+| `joined_at`       | INTEGER | no   |            |                                                                                                 |
+| `joined_via`      | TEXT    | no   |            | `created·added·mention·destination` (§5.5)                                                      |
 | `joined_by`       | TEXT    | no   |            | principal that added it (a user, or `system` for an automation destination the user configured) |
-| `position`        | INTEGER | no   |            | order in the header and `@` menu                                      |
+| `position`        | INTEGER | no   |            | order in the header and `@` menu                                                                |
 
 PK `(conversation_id, agent_id)`; partial UNIQUE `(conversation_id)` where `role = 'lead'`; index
 `(agent_id)`. `Conversation.agentIds` and `leadAgentId` are read from this table. Max 12 members.
@@ -101,10 +101,10 @@ workspace and are reversible or bounded).
 
 ### 3.1 Queries
 
-| Name               | Input                                 | Output                                                                                       | Rule |
-| ------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------- | ---- |
-| `channels.members` | `{ conversationId }`                  | `{ agentId, role, busy: boolean }[]`                                                         | R    |
-| `workers.list`     | `{ conversationId, state?, cursor? }` | page of `{ workerId, runId, workerConversationId?, name, agentId?, state, summary?, at }`   | R    |
+| Name               | Input                                 | Output                                                                                    | Rule |
+| ------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------- | ---- |
+| `channels.members` | `{ conversationId }`                  | `{ agentId, role, busy: boolean }[]`                                                      | R    |
+| `workers.list`     | `{ conversationId, state?, cursor? }` | page of `{ workerId, runId, workerConversationId?, name, agentId?, state, summary?, at }` | R    |
 
 ### 3.2 Commands
 
@@ -135,7 +135,7 @@ by its own tools.
 | `channel_reply`    | lead, worker                   | `{ markdown }` (≤ 8,000 chars)                   | posts a message in the channel as the caller without ending its run; for a worker, also sets the block to `update` |
 | `channel_result`   | worker                         | `{ markdown, blocks? }`                          | posts the worker's result in the channel, sets the block to `finished` with `summary`, ends the worker run         |
 | `channel_cancel`   | lead                           | `{ workerId, reason }`                           | cancels a worker of the same request                                                                               |
-| `delegate`         | any run, any conversation kind | `{ agent_id?, instruction, label?, model? }`     | starts an anonymous or agent worker (§5.4); waits and returns its result as the tool result                       |
+| `delegate`         | any run, any conversation kind | `{ agent_id?, instruction, label?, model? }`     | starts an anonymous or agent worker (§5.4); waits and returns its result as the tool result                        |
 
 `delegate` always waits for the worker: there is no fire-and-forget mode (reason: a background
 result has no defined way back into the caller's context). `label` names an anonymous worker on its
@@ -215,14 +215,14 @@ summary; the target becomes the request's responder (a `mention` worker) and can
 
 ### 5.3 Limits
 
-| Limit                                                                    | Default     | Range | Over the limit                                                      |
-| ------------------------------------------------------------------------ | ----------- | ----- | ------------------------------------------------------------------- |
-| Automatic assignments per request (`channel_assign` calls)               | 8           | 1–20  | tool error `channel.assign_limit`; the lead must answer itself      |
+| Limit                                                                     | Default     | Range | Over the limit                                                      |
+| ------------------------------------------------------------------------- | ----------- | ----- | ------------------------------------------------------------------- |
+| Automatic assignments per request (`channel_assign` calls)                | 8           | 1–20  | tool error `channel.assign_limit`; the lead must answer itself      |
 | Active workers per conversation (`assign`/`delegate`, running or waiting) | 2           | 1–8   | worker stays `queued`, run `held` with reason `channel-limit`; FIFO |
-| Nesting depth (worker of a worker)                                       | 2           | 1–3   | `delegate`/`channel_assign` refused with `worker.depth_limit`       |
-| `delegate` calls per run                                                 | 8           | 1–20  | tool error `worker.delegate_limit`                                  |
-| Members per channel                                                      | 12          | 2–12  | `channel.too_many_members`                                          |
-| Instruction length                                                       | 8,000 chars |       | truncated with a notice in the worker input                         |
+| Nesting depth (worker of a worker)                                        | 2           | 1–3   | `delegate`/`channel_assign` refused with `worker.depth_limit`       |
+| `delegate` calls per run                                                  | 8           | 1–20  | tool error `worker.delegate_limit`                                  |
+| Members per channel                                                       | 12          | 2–12  | `channel.too_many_members`                                          |
+| Instruction length                                                        | 8,000 chars |       | truncated with a notice in the worker input                         |
 
 Member agents' own `taskLimit` and the global concurrency of L06 §5.4 also apply; a worker over
 those is `held` with `agent-busy` or `task-limit` (L00 §5.1). Limits are settings `channels.*`
@@ -250,14 +250,14 @@ Consent (work#6; L09 §5.6 owns the audience table and applies this rule):
 
 Permissions of a worker run (instruction source `agent`, L09 §5.6):
 
-| Aspect                              | Value                                                                                                                             |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Instructions, memory, tools, grants, accounts, folders | the target agent's (an anonymous worker: the caller's agent's)                                                 |
-| Permission mode                     | min(root run's effective mode, the target agent's mode)                                                                           |
-| Taint                               | tainted from the start when the caller run is tainted                                                                             |
-| Unattended                          | as the root run (an automation tree stays under L09 §5.14)                                                                        |
-| Integration tools of class `read`   | ask when the caller run's agent has no grant for that integration account, so a worker cannot read for the caller what the caller may not read itself |
-| Model                               | the target agent's, or `model` for an anonymous worker                                                                            |
+| Aspect                                                 | Value                                                                                                                                                 |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instructions, memory, tools, grants, accounts, folders | the target agent's (an anonymous worker: the caller's agent's)                                                                                        |
+| Permission mode                                        | min(root run's effective mode, the target agent's mode)                                                                                               |
+| Taint                                                  | tainted from the start when the caller run is tainted                                                                                                 |
+| Unattended                                             | as the root run (an automation tree stays under L09 §5.14)                                                                                            |
+| Integration tools of class `read`                      | ask when the caller run's agent has no grant for that integration account, so a worker cannot read for the caller what the caller may not read itself |
+| Model                                                  | the target agent's, or `model` for an anonymous worker                                                                                                |
 
 The worker's first input is the instruction plus the parent's handoff summary (≤ 8,000 chars, L06).
 The worker card links to `/chat/<workerConversationId>`, which opens read-only with its history and
@@ -357,14 +357,14 @@ Worker block updates use the L06 snapshot path (no token deltas persisted).
 
 ## 9. UI mapping
 
-| UI                                      | Fed by                           | Change required                                                                                                                                                           |
-| --------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Channel header, members panel, `@` menu | `channels.members`, `channels.*` | members panel gains "Make lead" and "Remove"                                                                                                                              |
+| UI                                      | Fed by                           | Change required                                                                                                                                                             |
+| --------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel header, members panel, `@` menu | `channels.members`, `channels.*` | members panel gains "Make lead" and "Remove"                                                                                                                                |
 | `WorkerBlock`                           | worker block snapshots           | `event` adds `stopped` and `cancelled`; block adds `workerConversationId`; a `⋯` menu with Stop, Continue, Reassign…, Cancel by state; link goes to the worker conversation |
-| Chat route                              | L06 conversation view            | a worker conversation (`origin = 'worker'`) opens read-only with a "Back to #channel" link                                                                                |
-| Composer Stop                           | L06 stop with cascade            | none                                                                                                                                                                      |
-| `agent-joined` notice                   | system message                   | none                                                                                                                                                                      |
-| Reports (12)                            | ledger `root_run_id`, `purpose`  | none for M7                                                                                                                                                               |
+| Chat route                              | L06 conversation view            | a worker conversation (`origin = 'worker'`) opens read-only with a "Back to #channel" link                                                                                  |
+| Composer Stop                           | L06 stop with cascade            | none                                                                                                                                                                        |
+| `agent-joined` notice                   | system message                   | none                                                                                                                                                                        |
+| Reports (12)                            | ledger `root_run_id`, `purpose`  | none for M7                                                                                                                                                                 |
 
 Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancelled'` and optional
 `workerConversationId`.

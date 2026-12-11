@@ -49,47 +49,47 @@ matches of 3+ characters. Both are derived and can be rebuilt (`search.rebuild`)
 What feeds each kind (the `search` consumer reads the L18 events and fetches the text through the
 owner's read port):
 
-| Kind         | Title                         | Body                                                    | Keywords                         | Source events (L18 §2.6)                                  | Removed on                                         |
-| ------------ | ----------------------------- | ------------------------------------------------------- | -------------------------------- | --------------------------------------------------------- | -------------------------------------------------- |
-| agent        | name                          | description, instructions first 2 KB                    | role, translated role key        | `agent.created`/`updated`/`archived`/`unarchived`         | `agent.deleted`                                    |
-| conversation | title (`#title` for channels) | —                                                       | tag, member names                | `conversation.created`, L06 change feed                   | `conversation.deleted` (with its messages)         |
-| message      | conversation title            | text blocks, code blocks, table cells, attachment names | author name                      | L06 final snapshot (L06 §11), `message.created`           | `message.deleted`; its conversation's deletion     |
-| task         | title                         | description, comments                                   | `KODA-n`, labels, assignee name  | `task.*`                                                  | never (tasks are not deleted, L17 §5.9)            |
-| artifact     | title                         | summary, extracted text first 32 KB                     | extension, agent name            | `artifact.created`/`updated`/`moved`/`restored`           | `artifact.deleted`                                 |
-| automation   | name                          | description, prompt                                     | trigger label, agent name        | `automation.created`/`updated`                            | `automation.deleted`                               |
-| repo         | `owner/name`                  | —                                                       | worktree branches                | `repo.added`, `worktree.*`                                | `repo.removed` (with its pull requests)            |
-| pull_request | title                         | body first 4 KB                                         | `#number`, author, source branch | `pull.*`                                                  | its repo's removal                                 |
+| Kind         | Title                         | Body                                                    | Keywords                         | Source events (L18 §2.6)                          | Removed on                                     |
+| ------------ | ----------------------------- | ------------------------------------------------------- | -------------------------------- | ------------------------------------------------- | ---------------------------------------------- |
+| agent        | name                          | description, instructions first 2 KB                    | role, translated role key        | `agent.created`/`updated`/`archived`/`unarchived` | `agent.deleted`                                |
+| conversation | title (`#title` for channels) | —                                                       | tag, member names                | `conversation.created`, L06 change feed           | `conversation.deleted` (with its messages)     |
+| message      | conversation title            | text blocks, code blocks, table cells, attachment names | author name                      | L06 final snapshot (L06 §11), `message.created`   | `message.deleted`; its conversation's deletion |
+| task         | title                         | description, comments                                   | `KODA-n`, labels, assignee name  | `task.*`                                          | never (tasks are not deleted, L17 §5.9)        |
+| artifact     | title                         | summary, extracted text first 32 KB                     | extension, agent name            | `artifact.created`/`updated`/`moved`/`restored`   | `artifact.deleted`                             |
+| automation   | name                          | description, prompt                                     | trigger label, agent name        | `automation.created`/`updated`                    | `automation.deleted`                           |
+| repo         | `owner/name`                  | —                                                       | worktree branches                | `repo.added`, `worktree.*`                        | `repo.removed` (with its pull requests)        |
+| pull_request | title                         | body first 4 KB                                         | `#number`, author, source branch | `pull.*`                                          | its repo's removal                             |
 
 Removal deletes by `(kind, entity_id)` and, for a conversation or repo, every row whose `parent_id`
 is that entity, in the consumer's transaction, so a deleted transcript stops matching at once.
 
 ### 2.2 `inbox_items`
 
-| Column                                                                | Type    | Null | Default | Notes                                                                    |
-| --------------------------------------------------------------------- | ------- | ---- | ------- | ------------------------------------------------------------------------ |
-| `id`                                                                  | TEXT    | no   |         | PK, `inb_`                                                               |
-| `kind`                                                                | TEXT    | no   |         | `decision·mention·finished·failed·automation·review·notice`              |
-| `variant`                                                             | TEXT    | yes  |         | selects the item's actions (§5.2.1)                                      |
-| `title_key`                                                           | TEXT    | no   |         | message key (L00 §4.5)                                                   |
-| `title_params`                                                        | TEXT    | no   | `'{}'`  | JSON                                                                     |
-| `body_key`                                                            | TEXT    | yes  |         | key, or null when `body_text` is used                                    |
-| `body_params`                                                         | TEXT    | no   | `'{}'`  |                                                                          |
-| `body_text`                                                           | TEXT    | yes  |         | model output, ≤ 280 chars                                                |
-| `detail`                                                              | TEXT    | yes  |         | ≤ 4,000 chars: decision details, summary, error log                      |
-| `agent_id`                                                            | TEXT    | yes  |         | FK ON DELETE SET NULL                                                    |
-| `href`                                                                | TEXT    | no   |         | in-app route (§5.6)                                                      |
-| `source`                                                              | TEXT    | yes  |         | `#launch`, `acme/web #412`, `KODA-41`, automation name                   |
-| `approval_id`                                                         | TEXT    | yes  |         | for approval-backed `decision` items                                     |
-| `resolved_option_id`                                                  | TEXT    | yes  |         | set when answered anywhere                                               |
-| `needs_you_key`                                                       | TEXT    | yes  |         | the `needs_you.key` this item represents while it is pending (§5.13)     |
-| `coalesce_key`                                                        | TEXT    | yes  |         | §5.5                                                                     |
-| `count`                                                               | INTEGER | no   | 1       | occurrences coalesced                                                    |
-| `event_seq`                                                           | INTEGER | no   |         | latest `events.seq` (L18)                                                |
-| `conversation_id`, `message_id`, `task_id`, `automation_id`, `run_id` | TEXT    | yes  |         | refs (`message_id` is the run's last agent message, for Retry)           |
-| `at`                                                                  | INTEGER | no   |         | latest occurrence                                                        |
-| `read_at`                                                             | INTEGER | yes  |         | null = unread                                                            |
-| `snoozed_until`                                                       | INTEGER | yes  |         |                                                                          |
-| `created_at`                                                          | INTEGER | no   |         |                                                                          |
+| Column                                                                | Type    | Null | Default | Notes                                                                |
+| --------------------------------------------------------------------- | ------- | ---- | ------- | -------------------------------------------------------------------- |
+| `id`                                                                  | TEXT    | no   |         | PK, `inb_`                                                           |
+| `kind`                                                                | TEXT    | no   |         | `decision·mention·finished·failed·automation·review·notice`          |
+| `variant`                                                             | TEXT    | yes  |         | selects the item's actions (§5.2.1)                                  |
+| `title_key`                                                           | TEXT    | no   |         | message key (L00 §4.5)                                               |
+| `title_params`                                                        | TEXT    | no   | `'{}'`  | JSON                                                                 |
+| `body_key`                                                            | TEXT    | yes  |         | key, or null when `body_text` is used                                |
+| `body_params`                                                         | TEXT    | no   | `'{}'`  |                                                                      |
+| `body_text`                                                           | TEXT    | yes  |         | model output, ≤ 280 chars                                            |
+| `detail`                                                              | TEXT    | yes  |         | ≤ 4,000 chars: decision details, summary, error log                  |
+| `agent_id`                                                            | TEXT    | yes  |         | FK ON DELETE SET NULL                                                |
+| `href`                                                                | TEXT    | no   |         | in-app route (§5.6)                                                  |
+| `source`                                                              | TEXT    | yes  |         | `#launch`, `acme/web #412`, `KODA-41`, automation name               |
+| `approval_id`                                                         | TEXT    | yes  |         | for approval-backed `decision` items                                 |
+| `resolved_option_id`                                                  | TEXT    | yes  |         | set when answered anywhere                                           |
+| `needs_you_key`                                                       | TEXT    | yes  |         | the `needs_you.key` this item represents while it is pending (§5.13) |
+| `coalesce_key`                                                        | TEXT    | yes  |         | §5.5                                                                 |
+| `count`                                                               | INTEGER | no   | 1       | occurrences coalesced                                                |
+| `event_seq`                                                           | INTEGER | no   |         | latest `events.seq` (L18)                                            |
+| `conversation_id`, `message_id`, `task_id`, `automation_id`, `run_id` | TEXT    | yes  |         | refs (`message_id` is the run's last agent message, for Retry)       |
+| `at`                                                                  | INTEGER | no   |         | latest occurrence                                                    |
+| `read_at`                                                             | INTEGER | yes  |         | null = unread                                                        |
+| `snoozed_until`                                                       | INTEGER | yes  |         |                                                                      |
+| `created_at`                                                          | INTEGER | no   |         |                                                                      |
 
 Indexes: `(read_at, at DESC)`, `(kind, read_at)`, partial UNIQUE `(coalesce_key)` where
 `read_at IS NULL AND snoozed_until IS NULL`, `(approval_id)`, `(needs_you_key)`. Retention: read
@@ -98,13 +98,13 @@ items 30 days, unread 90 days, at most 5,000 rows (oldest read first); an item w
 
 ### 2.3 `notification_log`
 
-| Column          | Type    | Notes                                                       |
-| --------------- | ------- | ----------------------------------------------------------- |
-| `inbox_item_id` | TEXT    | FK CASCADE                                                  |
-| `target`        | TEXT    | `os`·`device:<dev_id>`                                      |
-| `state`         | TEXT    | `shown·suppressed·escalated·failed`                         |
-| `reason`        | TEXT    | null, or `active·dnd·visible·os-denied·preference`          |
-| `at`            | INTEGER |                                                             |
+| Column          | Type    | Notes                                              |
+| --------------- | ------- | -------------------------------------------------- |
+| `inbox_item_id` | TEXT    | FK CASCADE                                         |
+| `target`        | TEXT    | `os`·`device:<dev_id>`                             |
+| `state`         | TEXT    | `shown·suppressed·escalated·failed`                |
+| `reason`        | TEXT    | null, or `active·dnd·visible·os-denied·preference` |
+| `at`            | INTEGER |                                                    |
 
 PK `(inbox_item_id, target)`. Conversation read markers are L06's (`conversations.last_read_ord`,
 `unread_count`); this document keeps none.
@@ -114,19 +114,19 @@ PK `(inbox_item_id, target)`. Conversation read markers are L06's (`conversation
 One row per thing blocked on the user, rebuilt from runs and approvals by `needs-you.rebuild` at
 boot when the consumer's cursor is missing.
 
-| Column             | Type    | Null | Notes                                                                                     |
-| ------------------ | ------- | ---- | ----------------------------------------------------------------------------------------- |
-| `key`              | TEXT    | no   | PK: `run:<run_id>`, or `apr:<approval_id>` for an approval without a run                  |
-| `reason`           | TEXT    | no   | `approval·input·expired·budget·credentials·runtime·storage·unknown·interrupted` (§5.13)   |
-| `run_id`           | TEXT    | yes  |                                                                                           |
-| `approval_id`      | TEXT    | yes  | the open approval, when `reason = approval`                                               |
-| `agent_id`, `conversation_id`, `task_id` | TEXT | yes |                                                                                 |
-| `inbox_item_id`    | TEXT    | yes  | the item that shows it                                                                    |
-| `title_key`        | TEXT    | no   | as the inbox item                                                                         |
-| `title_params`     | TEXT    | no   | JSON                                                                                      |
-| `href`             | TEXT    | no   |                                                                                           |
-| `pending_since`    | INTEGER | no   | when the run first became blocked on the user in this episode                             |
-| `expires_at`       | INTEGER | yes  | approval expiry (L09 §5.8), when known                                                    |
+| Column                                   | Type    | Null | Notes                                                                                   |
+| ---------------------------------------- | ------- | ---- | --------------------------------------------------------------------------------------- |
+| `key`                                    | TEXT    | no   | PK: `run:<run_id>`, or `apr:<approval_id>` for an approval without a run                |
+| `reason`                                 | TEXT    | no   | `approval·input·expired·budget·credentials·runtime·storage·unknown·interrupted` (§5.13) |
+| `run_id`                                 | TEXT    | yes  |                                                                                         |
+| `approval_id`                            | TEXT    | yes  | the open approval, when `reason = approval`                                             |
+| `agent_id`, `conversation_id`, `task_id` | TEXT    | yes  |                                                                                         |
+| `inbox_item_id`                          | TEXT    | yes  | the item that shows it                                                                  |
+| `title_key`                              | TEXT    | no   | as the inbox item                                                                       |
+| `title_params`                           | TEXT    | no   | JSON                                                                                    |
+| `href`                                   | TEXT    | no   |                                                                                         |
+| `pending_since`                          | INTEGER | no   | when the run first became blocked on the user in this episode                           |
+| `expires_at`                             | INTEGER | yes  | approval expiry (L09 §5.8), when known                                                  |
 
 Index `(pending_since)`.
 
@@ -136,16 +136,16 @@ Principal rules: R = `remote-allowed`, L = `local-only`.
 
 ### 3.1 Queries
 
-| Name                    | Input                                                                                                          | Output                                                                                       | Rule |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---- |
-| `search.query`          | `{ q (≤ 200 chars), scope?: GroupId·'channels'·'messages'·'artifacts', limit? (1–50, default 5 per group) }`   | `{ groups: { id, total, items: SearchHit[] }[] }`                                            | R    |
-| `search.inConversation` | `{ conversationId, q, cursor?, limit? (≤ 100) }`                                                               | page of `{ messageId, snippet, ranges, at }`, newest first                                   | R    |
-| `search.home`           | `{}`                                                                                                           | `{ needsYou: SearchHit[] (≤ 4, from the needs-you projection) }`                             | R    |
-| `inbox.list`            | `{ filter: all·needs-you·mentions·finished·failed, showRead?, cursor?, limit? (≤ 100, default 50) }`           | page of `InboxItem` sorted as §5.4                                                           | R    |
-| `inbox.counts`          | `{}`                                                                                                           | `{ all, needsYou, mentions, finished, failed }` (§5.7)                                       | R    |
-| `inbox.latest`          | `{ count? (≤ 10, default 5) }`                                                                                 | `InboxItem[]` for the status bar bell                                                        | R    |
-| `needsYou.list`         | `{ cursor?, limit? (≤ 100, default 50) }`                                                                      | page of `NeedsYouItem`, oldest `pendingSince` first                                          | R    |
-| `needsYou.count`        | `{}`                                                                                                           | `{ count, oldestPendingSince? }`                                                             | R    |
+| Name                    | Input                                                                                                        | Output                                                           | Rule |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ---- |
+| `search.query`          | `{ q (≤ 200 chars), scope?: GroupId·'channels'·'messages'·'artifacts', limit? (1–50, default 5 per group) }` | `{ groups: { id, total, items: SearchHit[] }[] }`                | R    |
+| `search.inConversation` | `{ conversationId, q, cursor?, limit? (≤ 100) }`                                                             | page of `{ messageId, snippet, ranges, at }`, newest first       | R    |
+| `search.home`           | `{}`                                                                                                         | `{ needsYou: SearchHit[] (≤ 4, from the needs-you projection) }` | R    |
+| `inbox.list`            | `{ filter: all·needs-you·mentions·finished·failed, showRead?, cursor?, limit? (≤ 100, default 50) }`         | page of `InboxItem` sorted as §5.4                               | R    |
+| `inbox.counts`          | `{}`                                                                                                         | `{ all, needsYou, mentions, finished, failed }` (§5.7)           | R    |
+| `inbox.latest`          | `{ count? (≤ 10, default 5) }`                                                                               | `InboxItem[]` for the status bar bell                            | R    |
+| `needsYou.list`         | `{ cursor?, limit? (≤ 100, default 50) }`                                                                    | page of `NeedsYouItem`, oldest `pendingSince` first              | R    |
+| `needsYou.count`        | `{}`                                                                                                         | `{ count, oldestPendingSince? }`                                 | R    |
 
 `SearchHit` = `{ id, kind, entityId, title, subtitle?, ranges: [start, end][], snippet?, at?,
 href, score }`. The renderer maps `kind` to its existing `Leading` and `Meta`.
@@ -154,15 +154,15 @@ inboxItemId?, title: Text, href, pendingSince, expiresAt? }`.
 
 ### 3.2 Commands
 
-| Name                        | Input                                                            | Rule | Errors               |
-| --------------------------- | ---------------------------------------------------------------- | ---- | -------------------- |
-| `inbox.markRead`            | `{ ids (≤ 500), read: boolean }`                                 | R    |                      |
-| `inbox.markAllRead`         | `{ filter }`                                                     | R    |                      |
+| Name                        | Input                                                             | Rule | Errors               |
+| --------------------------- | ----------------------------------------------------------------- | ---- | -------------------- |
+| `inbox.markRead`            | `{ ids (≤ 500), read: boolean }`                                  | R    |                      |
+| `inbox.markAllRead`         | `{ filter }`                                                      | R    |                      |
 | `inbox.snooze`              | `{ id, until? }` (default now + 3 h; 15 min–7 days) → `{ until }` | R    | `inbox.snooze_range` |
-| `inbox.unsnooze`            | `{ id }`                                                         | R    |                      |
-| `notifications.test`        | `{ kind }` (the Settings "Preview")                              | L    |                      |
-| `notifications.setPresence` | `{ windowId, focused, visibleRoute, lastInputAt }` (main → Core) | L    |                      |
-| `search.rebuild`            | `{}`                                                             | L    |                      |
+| `inbox.unsnooze`            | `{ id }`                                                          | R    |                      |
+| `notifications.test`        | `{ kind }` (the Settings "Preview")                               | L    |                      |
+| `notifications.setPresence` | `{ windowId, focused, visibleRoute, lastInputAt }` (main → Core)  | L    |                      |
+| `search.rebuild`            | `{}`                                                              | L    |                      |
 
 There is no inbox-specific answer command. A `decision` item backed by an approval is answered with
 `approvals.answer` (L09 §3.2) using its `approval_id`; one backed by an agent input (form, choice)
@@ -184,19 +184,19 @@ Consumes the L18 catalogue through durable consumers `inbox`, `needs-you`, `noti
 
 ### 4.1 Inbox item
 
-| State                     | Event                                                                     | Next                                                                   | Who               |
-| ------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------- |
-| —                         | mapped event (§5.2), no unread unsnoozed item with the same `coalesce_key` | unread                                                                 | system            |
-| unread                    | mapped event with the same `coalesce_key`                                 | unread, `count + 1`, `at`/body updated                                 | system            |
-| unread                    | mark read, open the item, open its target conversation                    | read                                                                   | user (any device) |
-| read                      | mark unread                                                               | unread                                                                 | user              |
-| unread·read               | snooze                                                                    | snoozed (hidden from lists and inbox counts)                           | user              |
-| snoozed                   | `snoozed_until` passes, or unsnooze                                       | unread (no new notification)                                           | system, user      |
-| unread (`decision`)       | approval resolved anywhere, or the input answered (`run.resumed`)         | read, `resolved_option_id` set when known                              | user, system      |
-| unread (`decision`, form) | the run ends (`run.completed`·`failed`·`cancelled`)                        | read, resolved as closed                                               | system            |
-| unread (`decision`)       | approval expired (L09)                                                    | read, resolved as expired; a `failed` item variant `approval-expired` is created for the held run | system |
-| unread (`failed`, held)   | the run leaves the hold                                                   | read                                                                   | system            |
-| any                       | retention passes                                                          | deleted                                                                | system            |
+| State                     | Event                                                                      | Next                                                                                              | Who               |
+| ------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------- |
+| —                         | mapped event (§5.2), no unread unsnoozed item with the same `coalesce_key` | unread                                                                                            | system            |
+| unread                    | mapped event with the same `coalesce_key`                                  | unread, `count + 1`, `at`/body updated                                                            | system            |
+| unread                    | mark read, open the item, open its target conversation                     | read                                                                                              | user (any device) |
+| read                      | mark unread                                                                | unread                                                                                            | user              |
+| unread·read               | snooze                                                                     | snoozed (hidden from lists and inbox counts)                                                      | user              |
+| snoozed                   | `snoozed_until` passes, or unsnooze                                        | unread (no new notification)                                                                      | system, user      |
+| unread (`decision`)       | approval resolved anywhere, or the input answered (`run.resumed`)          | read, `resolved_option_id` set when known                                                         | user, system      |
+| unread (`decision`, form) | the run ends (`run.completed`·`failed`·`cancelled`)                        | read, resolved as closed                                                                          | system            |
+| unread (`decision`)       | approval expired (L09)                                                     | read, resolved as expired; a `failed` item variant `approval-expired` is created for the held run | system            |
+| unread (`failed`, held)   | the run leaves the hold                                                    | read                                                                                              | system            |
+| any                       | retention passes                                                           | deleted                                                                                           | system            |
 
 A pending `decision` cannot be marked read: `markRead` keeps it unread while its `needs_you_key` is
 pending (reason: "needs you" must stay visible until answered). Snoozing a pending `decision` is
@@ -205,15 +205,15 @@ in the needs-you projection and count while snoozed.
 
 ### 4.2 Notification
 
-| State                                              | Event                                                    | Next                                                  |
-| -------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------- |
-| —                                                  | item created or coalesced, preference on for its kind    | pending                                               |
-| pending                                            | user active in Koda (§5.10)                              | suppressed (`active`); in-app toast by the renderer   |
-| pending                                            | do-not-disturb window                                    | suppressed (`dnd`)                                    |
-| pending                                            | target route visible in a focused window                 | suppressed (`visible`)                                |
-| pending                                            | otherwise                                                | shown (main `Notification`)                           |
-| shown·suppressed                                   | escalation conditions of L24 §5.10 met                   | escalated (L24 pushes; logged with `device:<id>`)     |
-| any                                                | item read or resolved                                    | closed: OS notification withdrawn where the OS allows |
+| State            | Event                                                 | Next                                                  |
+| ---------------- | ----------------------------------------------------- | ----------------------------------------------------- |
+| —                | item created or coalesced, preference on for its kind | pending                                               |
+| pending          | user active in Koda (§5.10)                           | suppressed (`active`); in-app toast by the renderer   |
+| pending          | do-not-disturb window                                 | suppressed (`dnd`)                                    |
+| pending          | target route visible in a focused window              | suppressed (`visible`)                                |
+| pending          | otherwise                                             | shown (main `Notification`)                           |
+| shown·suppressed | escalation conditions of L24 §5.10 met                | escalated (L24 pushes; logged with `device:<id>`)     |
+| any              | item read or resolved                                 | closed: OS notification withdrawn where the OS allows |
 
 ## 5. Rules and limits
 
@@ -240,35 +240,35 @@ id.
 
 ### 5.2 Event → inbox mapping
 
-| Event (L18 §2.6)                                                                   | Kind / variant                 | Title key                                                              | Coalesce key                         | Deep link                                |
-| ---------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
-| `approval.requested` (every L09 kind)                                              | `decision`                     | `inbox.decision.<approvalKind>` `{ agent, title }`                     | none (one per approval)              | `/chat/<cnv>?message=<msg>`              |
-| `run.waiting` with `wait = input` (form, choice, sign-in, elicitation)             | `decision`                     | `inbox.form` `{ agent, title }`                                        | `input:<run>:<waitSeq>`              | `/chat/<cnv>?message=<msg>`              |
-| `message.mentioned_user`                                                           | `mention`                      | `inbox.mention` `{ agent, place }`                                     | `mention:<cnv>`                      | `/chat/<cnv>?message=<msg>`              |
-| `task.commented` by an agent mentioning the user                                   | `mention`                      | `inbox.task_mention` `{ agent, key }`                                  | `mention:<tsk>`                      | `/tasks/<tsk>`                           |
-| `run.completed`, task-linked or background run not viewed                          | `finished`                     | `inbox.run_finished` `{ agent }`                                       | `finished:<cnv>`                     | `/chat/<cnv>` or `/tasks/<tsk>`          |
-| `pull.merged` of an agent-authored PR                                              | `finished`                     | `inbox.pr_merged` `{ number }`                                         | `pr:<rep>#<n>`                       | `/code/<rep>/pulls/<n>`                  |
-| `run.failed`, `worker.failed` at depth 1                                           | `failed` / `run-failed`        | `inbox.run_failed` `{ agent }`                                         | `failed:<cnv>`                       | `/chat/<cnv>`                            |
-| `run.interrupted` with `autoResume = false` (L06 §6.1)                             | `failed` / `interrupted`       | `inbox.run_interrupted` `{ agent }`                                    | `failed:<run>`                       | `/chat/<cnv>`                            |
-| `approval.expired`                                                                 | `failed` / `approval-expired`  | `inbox.approval_expired` `{ agent }`                                   | `failed:<run>`                       | `/chat/<cnv>`                            |
-| `budget.exceeded` with scope agent-day or workspace-month                          | `failed` / `budget`            | `inbox.budget_reached` `{ scope, agent? }`                             | `budget:<scope>`                     | `/reports`                               |
-| `budget.warned`                                                                    | `notice`                       | `inbox.budget_warned` `{ scope, agent? }`                              | `budget:<scope>`                     | `/reports`                               |
-| `usage_alert.triggered`                                                            | `notice`                       | `inbox.usage_alert` `{ provider, percent }`                            | `usage:<prv>:<window>`               | `/providers`                             |
-| `provider.credential_failed`                                                       | `failed`                       | `inbox.provider_auth` `{ provider }`                                   | `provider:<prv>`                     | `/providers`                             |
-| `provider.defaults_changed`                                                        | `notice`                       | `inbox.defaults_changed` `{ roles }`                                   | `providers:defaults`                 | `/providers`                             |
-| `automation.run_failed`, `automation.paused`                                       | `failed`                       | `inbox.automation_failed` / `inbox.automation_paused` `{ automation }` | `automation:<aut>`                   | `/automations/<aut>`                     |
-| `automation.listener_failed`                                                       | `failed`                       | `inbox.listener_failed` `{ port }`                                     | `automation-listener`                | `/automations`                           |
-| `automation.run_finished` with destination inbox                                   | `automation`                   | `inbox.automation_result` `{ automation }`                             | `automation-result:<aut>`            | `/automations/<aut>?run=<arn>`           |
-| `integration.account_expired` / `_errored`                                         | `failed`                       | `inbox.account_expired` `{ integration, account }`                     | `account:<acc>`                      | `/integrations`                          |
-| `mcp.server_failed`, `knowledge.failed`, `host.disconnected`, `host.key_mismatch`  | `failed`                       | `inbox.mcp_failed`, `inbox.index_failed`, `inbox.host_offline`, `inbox.host_key_mismatch` | per entity                | `/integrations`, `/agents/<id>`, `/code` |
-| `agent.storage_status_changed` to `warning`                                        | `notice`                       | `inbox.storage_warning` `{ agent }`                                    | `storage:<agt>`                      | `/agents/<id>`                           |
-| `agent.storage_status_changed` to `exceeded` / `unavailable`                       | `failed`                       | `inbox.storage_exceeded` / `inbox.storage_dir_unavailable` `{ agent }` | `storage:<agt>`                      | `/agents/<id>`                           |
-| `skill.external_edit_detected`                                                     | `notice`                       | `inbox.skill_external_edit` `{ skill, agent? }`                        | `skill:<skl>`                        | `/agents/<id>` (or `/skills`)            |
-| `task.routing_failed`                                                              | `failed`                       | `inbox.routing_failed` `{ key }`                                       | `routing:<tsk>`                      | `/tasks/<tsk>`                           |
-| `task.assigned` by an agent with `startsRun = false`                               | `notice`                       | `inbox.task_handoff` `{ agent, key }`                                  | `handoff:<tsk>`                      | `/tasks/<tsk>`                           |
-| `computer.permission_missing`                                                      | `failed`                       | `inbox.computer_permission` `{ permission }`                           | `computer:permission`                | `/settings/computer`                     |
-| `pull.review_requested` with the user's forge account as reviewer                  | `review`                       | `inbox.review_requested` `{ number }`                                  | `pr:<rep>#<n>`                       | `/code/<rep>/pulls/<n>`                  |
-| `pull.changes_requested` by an agent reviewer on the user's PR                     | `review`                       | `inbox.changes_requested` `{ number, agent }`                          | `pr:<rep>#<n>`                       | `/code/<rep>/pulls/<n>`                  |
+| Event (L18 §2.6)                                                                  | Kind / variant                | Title key                                                                                 | Coalesce key              | Deep link                                |
+| --------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------- |
+| `approval.requested` (every L09 kind)                                             | `decision`                    | `inbox.decision.<approvalKind>` `{ agent, title }`                                        | none (one per approval)   | `/chat/<cnv>?message=<msg>`              |
+| `run.waiting` with `wait = input` (form, choice, sign-in, elicitation)            | `decision`                    | `inbox.form` `{ agent, title }`                                                           | `input:<run>:<waitSeq>`   | `/chat/<cnv>?message=<msg>`              |
+| `message.mentioned_user`                                                          | `mention`                     | `inbox.mention` `{ agent, place }`                                                        | `mention:<cnv>`           | `/chat/<cnv>?message=<msg>`              |
+| `task.commented` by an agent mentioning the user                                  | `mention`                     | `inbox.task_mention` `{ agent, key }`                                                     | `mention:<tsk>`           | `/tasks/<tsk>`                           |
+| `run.completed`, task-linked or background run not viewed                         | `finished`                    | `inbox.run_finished` `{ agent }`                                                          | `finished:<cnv>`          | `/chat/<cnv>` or `/tasks/<tsk>`          |
+| `pull.merged` of an agent-authored PR                                             | `finished`                    | `inbox.pr_merged` `{ number }`                                                            | `pr:<rep>#<n>`            | `/code/<rep>/pulls/<n>`                  |
+| `run.failed`, `worker.failed` at depth 1                                          | `failed` / `run-failed`       | `inbox.run_failed` `{ agent }`                                                            | `failed:<cnv>`            | `/chat/<cnv>`                            |
+| `run.interrupted` with `autoResume = false` (L06 §6.1)                            | `failed` / `interrupted`      | `inbox.run_interrupted` `{ agent }`                                                       | `failed:<run>`            | `/chat/<cnv>`                            |
+| `approval.expired`                                                                | `failed` / `approval-expired` | `inbox.approval_expired` `{ agent }`                                                      | `failed:<run>`            | `/chat/<cnv>`                            |
+| `budget.exceeded` with scope agent-day or workspace-month                         | `failed` / `budget`           | `inbox.budget_reached` `{ scope, agent? }`                                                | `budget:<scope>`          | `/reports`                               |
+| `budget.warned`                                                                   | `notice`                      | `inbox.budget_warned` `{ scope, agent? }`                                                 | `budget:<scope>`          | `/reports`                               |
+| `usage_alert.triggered`                                                           | `notice`                      | `inbox.usage_alert` `{ provider, percent }`                                               | `usage:<prv>:<window>`    | `/providers`                             |
+| `provider.credential_failed`                                                      | `failed`                      | `inbox.provider_auth` `{ provider }`                                                      | `provider:<prv>`          | `/providers`                             |
+| `provider.defaults_changed`                                                       | `notice`                      | `inbox.defaults_changed` `{ roles }`                                                      | `providers:defaults`      | `/providers`                             |
+| `automation.run_failed`, `automation.paused`                                      | `failed`                      | `inbox.automation_failed` / `inbox.automation_paused` `{ automation }`                    | `automation:<aut>`        | `/automations/<aut>`                     |
+| `automation.listener_failed`                                                      | `failed`                      | `inbox.listener_failed` `{ port }`                                                        | `automation-listener`     | `/automations`                           |
+| `automation.run_finished` with destination inbox                                  | `automation`                  | `inbox.automation_result` `{ automation }`                                                | `automation-result:<aut>` | `/automations/<aut>?run=<arn>`           |
+| `integration.account_expired` / `_errored`                                        | `failed`                      | `inbox.account_expired` `{ integration, account }`                                        | `account:<acc>`           | `/integrations`                          |
+| `mcp.server_failed`, `knowledge.failed`, `host.disconnected`, `host.key_mismatch` | `failed`                      | `inbox.mcp_failed`, `inbox.index_failed`, `inbox.host_offline`, `inbox.host_key_mismatch` | per entity                | `/integrations`, `/agents/<id>`, `/code` |
+| `agent.storage_status_changed` to `warning`                                       | `notice`                      | `inbox.storage_warning` `{ agent }`                                                       | `storage:<agt>`           | `/agents/<id>`                           |
+| `agent.storage_status_changed` to `exceeded` / `unavailable`                      | `failed`                      | `inbox.storage_exceeded` / `inbox.storage_dir_unavailable` `{ agent }`                    | `storage:<agt>`           | `/agents/<id>`                           |
+| `skill.external_edit_detected`                                                    | `notice`                      | `inbox.skill_external_edit` `{ skill, agent? }`                                           | `skill:<skl>`             | `/agents/<id>` (or `/skills`)            |
+| `task.routing_failed`                                                             | `failed`                      | `inbox.routing_failed` `{ key }`                                                          | `routing:<tsk>`           | `/tasks/<tsk>`                           |
+| `task.assigned` by an agent with `startsRun = false`                              | `notice`                      | `inbox.task_handoff` `{ agent, key }`                                                     | `handoff:<tsk>`           | `/tasks/<tsk>`                           |
+| `computer.permission_missing`                                                     | `failed`                      | `inbox.computer_permission` `{ permission }`                                              | `computer:permission`     | `/settings/computer`                     |
+| `pull.review_requested` with the user's forge account as reviewer                 | `review`                      | `inbox.review_requested` `{ number }`                                                     | `pr:<rep>#<n>`            | `/code/<rep>/pulls/<n>`                  |
+| `pull.changes_requested` by an agent reviewer on the user's PR                    | `review`                      | `inbox.changes_requested` `{ number, agent }`                                             | `pr:<rep>#<n>`            | `/code/<rep>/pulls/<n>`                  |
 
 `step.outcome_unknown` creates no item of its own: L09 raises an `outcome_unknown` approval, which
 arrives as `approval.requested`. `finished` for a run is created only when the run was started by
@@ -278,13 +278,13 @@ conversation when it ended. Body: first line of the final message (`body_text`) 
 
 #### 5.2.1 Item actions
 
-| Variant            | Actions (command, owner)                                                                                              |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `approval-expired` | Retry (`approvals.retry`, L09), Continue without it (`approvals.continueWithout`, L09), Stop (`runs.stop`, L06)       |
-| `budget`           | Open budgets (route `/reports`), Stop (`runs.stop`, L06); the hold clears per L09 §5.13                              |
-| `run-failed`       | Retry (`runs.retry { messageId }`, L06, with the item's `message_id`), Open                                           |
-| `interrupted`      | Resume (`runs.resume`, L06), Stop (`runs.stop`)                                                                       |
-| none               | Open                                                                                                                  |
+| Variant            | Actions (command, owner)                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `approval-expired` | Retry (`approvals.retry`, L09), Continue without it (`approvals.continueWithout`, L09), Stop (`runs.stop`, L06) |
+| `budget`           | Open budgets (route `/reports`), Stop (`runs.stop`, L06); the hold clears per L09 §5.13                         |
+| `run-failed`       | Retry (`runs.retry { messageId }`, L06, with the item's `message_id`), Open                                     |
+| `interrupted`      | Resume (`runs.resume`, L06), Stop (`runs.stop`)                                                                 |
+| none               | Open                                                                                                            |
 
 ### 5.3 Commands and settings in search
 
@@ -374,15 +374,15 @@ The `needs-you` consumer keeps exactly one row per run that waits on the user, a
 approval that has no run (for example `remote_call`, L09). Row reason, by priority when several
 apply to one run (the first wins):
 
-| Priority | `reason`      | Present while                                                                                     | Source events                                          |
-| -------- | ------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1        | `approval`    | the run is `waiting_approval`, or an approval without a run is pending                            | `approval.requested` / `approval.resolved` / `approval.expired` |
-| 2        | `input`       | the run is `waiting_input` (form, choice, sign-in, elicitation, Secure Form)                      | `run.waiting` / `run.resumed`                          |
-| 3        | `unknown`     | the run is `interrupted` with a step in `unknown` (L06 §6.2)                                      | `step.outcome_unknown`, `run.*`                        |
-| 4        | `interrupted` | the run is `interrupted` and was not auto-resumed (L06 §6.1)                                      | `run.interrupted` (`autoResume = false`)               |
-| 5        | `expired`     | the run is `held` with reason `approval-expired`                                                  | `run.held`, `approval.expired`                         |
-| 6        | `budget`      | the run is `held` with reason `budget`                                                            | `run.held`, `budget.exceeded`                          |
-| 7        | `credentials` / `runtime` / `storage` | the run is `held` with reason `credentials`, `runtime-unavailable` or `storage` | `run.held`                                     |
+| Priority | `reason`                              | Present while                                                                   | Source events                                                   |
+| -------- | ------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 1        | `approval`                            | the run is `waiting_approval`, or an approval without a run is pending          | `approval.requested` / `approval.resolved` / `approval.expired` |
+| 2        | `input`                               | the run is `waiting_input` (form, choice, sign-in, elicitation, Secure Form)    | `run.waiting` / `run.resumed`                                   |
+| 3        | `unknown`                             | the run is `interrupted` with a step in `unknown` (L06 §6.2)                    | `step.outcome_unknown`, `run.*`                                 |
+| 4        | `interrupted`                         | the run is `interrupted` and was not auto-resumed (L06 §6.1)                    | `run.interrupted` (`autoResume = false`)                        |
+| 5        | `expired`                             | the run is `held` with reason `approval-expired`                                | `run.held`, `approval.expired`                                  |
+| 6        | `budget`                              | the run is `held` with reason `budget`                                          | `run.held`, `budget.exceeded`                                   |
+| 7        | `credentials` / `runtime` / `storage` | the run is `held` with reason `credentials`, `runtime-unavailable` or `storage` | `run.held`                                                      |
 
 A row is removed when the run reaches a state outside this table or ends. Read, snooze and
 notification preferences never affect the projection. `pending_since` is kept while the run moves
@@ -432,14 +432,14 @@ generation limited to the returned rows, message indexing from final snapshots (
 
 ## 9. UI mapping
 
-| UI                                                              | Fed by                                                          | Change required                                                                                                                                                            |
-| --------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `features/search` (`use-search-data`, `build-index`, `results`) | `search.query`, `search.home`; commands/settings ranked locally | stop loading every list; call `search.query`; add the Artifacts group; conversation rows can show a message snippet and link with `?message=`                              |
-| `features/search/lib/fuzzy.ts`                                  | moved to `contracts/lib/fuzzy.ts`                               | import path only                                                                                                                                                           |
-| `useInboxStore`, `inbox-logic.ts`                               | `inbox.list/counts`, commands, topic `inbox`                    | `snoozed` and `read` live in the Core; `decide` calls `approvals.answer`; **Undo of a decision is removed** (an answer is acted on at once and may have had effects)       |
-| `InboxRow`, `InboxPreview`                                      | `InboxItem`                                                     | translate `title`/`body` from keys; decision preview renders the approval's real options; action buttons from §5.2.1 (Retry calls `runs.retry`); a `notice` row style       |
-| Status bar bell and needs-you item                              | `inbox.latest`, `inbox.counts`, `needsYou.list/count`           | needs-you popover lists `needsYou.list`                                                                                                                                    |
-| Conversation unread (sidebar, rail)                             | L06 `unread_count`, `conversations.markRead`                    | renderer reports read position to L06                                                                                                                                      |
+| UI                                                              | Fed by                                                          | Change required                                                                                                                                                                      |
+| --------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `features/search` (`use-search-data`, `build-index`, `results`) | `search.query`, `search.home`; commands/settings ranked locally | stop loading every list; call `search.query`; add the Artifacts group; conversation rows can show a message snippet and link with `?message=`                                        |
+| `features/search/lib/fuzzy.ts`                                  | moved to `contracts/lib/fuzzy.ts`                               | import path only                                                                                                                                                                     |
+| `useInboxStore`, `inbox-logic.ts`                               | `inbox.list/counts`, commands, topic `inbox`                    | `snoozed` and `read` live in the Core; `decide` calls `approvals.answer`; **Undo of a decision is removed** (an answer is acted on at once and may have had effects)                 |
+| `InboxRow`, `InboxPreview`                                      | `InboxItem`                                                     | translate `title`/`body` from keys; decision preview renders the approval's real options; action buttons from §5.2.1 (Retry calls `runs.retry`); a `notice` row style                |
+| Status bar bell and needs-you item                              | `inbox.latest`, `inbox.counts`, `needsYou.list/count`           | needs-you popover lists `needsYou.list`                                                                                                                                              |
+| Conversation unread (sidebar, rail)                             | L06 `unread_count`, `conversations.markRead`                    | renderer reports read position to L06                                                                                                                                                |
 | Settings → Notifications                                        | L26 keys of §5.8                                                | DnD and badge rows bind to `doNotDisturb`, `dndFrom`, `dndTo`, `badge`; "Escalate to devices after" binds to `remote.escalateAfterMinutes` (L24); Preview calls `notifications.test` |
 
 Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | { raw }`);

@@ -92,7 +92,8 @@ typed client, and it defines the renderer-side API that features use:
 | `useCommand`    | `useCommand(path, opts)` → `{ run, state: 'idle' \| 'pending' \| 'saved' \| 'error' }`       | §5.4; `saved` lasts 1.5 s (L26 §4.2)                |
 | `prefetch`      | `prefetch(path, input)`                                                                      | fills the cache without a subscriber                |
 | `seedCache`     | `seedCache(path, input, value)`                                                              | used by boot (§5.8)                                 |
-| `connection`    | `useConnection()` → `{ state, coreEpoch, safeMode, capabilities }`                           | §4.1                                                |
+| `connection`    | `useConnection()` → `{ state, coreEpoch, dataEpoch, safeMode, capabilities, lastSeenAt }`    | §4.1; `lastSeenAt` = time of the last frame received |
+| `useBlobUrl`    | `useBlobUrl(ref: 'koda-blob://…')` → `{ status, url }`                                       | desktop: the ref itself; PWA: object URL (§5.13)    |
 | `services`      | `services.client` (typed contract client) + legacy `KodaServices` adapters                   | §5.3                                                |
 
 `path` is typed as the union of contract paths; `input`, output and errors are inferred from the
@@ -113,18 +114,27 @@ desktop port message `koda:core-port` (L01 §3.1).
 | --------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------- |
 | `connecting`                | port or socket open, `system.boot` ok, versions match                                        | `ready`                       | seed cache (§5.8), open `feed.changes`                              |
 | `connecting`                | `contract.incompatible`                                                                      | `incompatible`                | blocking screen (desktop) / "Update Koda on this device" (PWA, L24) |
-| `connecting`                | ws auth closes with 4401/4403                                                                | `unpaired`                    | pairing screen (L24)                                                |
-| `connecting`                | no port within 10 s (desktop) / connect fails (ws)                                           | `reconnecting`                | —                                                                   |
+| `connecting`                | PWA: handshake `coreBuildId` differs from the shell's `buildId` (L24 §6)                     | reload                        | activate the waiting service worker, then `location.reload()`, before any call |
+| `connecting`                | ws auth closes with 4401/4403                                                                | `unpaired`                    | "This device was removed or expired. Pair again." (L24)             |
+| `connecting`                | no port within 10 s (desktop) / connect fails or closes 4429 (ws)                            | `reconnecting`                | —                                                                   |
+| `ready`                     | a call fails `remote.verification_required` (L24 §5.9)                                       | `locked`                      | PWA lock screen; queries keep serving the cache                     |
+| `locked`                    | `remote.verify` succeeds                                                                     | `ready`                       | —                                                                   |
 | `ready`                     | port `close` / socket close / 45 s without any frame                                         | `reconnecting`                | reject in-flight calls `core.unavailable`; banner after 1 s         |
 | `ready`                     | new `koda:core-port` with larger `coreEpoch`                                                 | `reconnecting` → `connecting` | old port closed; same as above                                      |
 | `reconnecting`              | desktop: new port arrives                                                                    | `connecting`                  | `system.hello`, then §5.5                                           |
 | `reconnecting`              | ws: backoff timer (0.5, 1, 2, 4, 8, 15 s cap, ±20 % jitter) or `visibilitychange` to visible | `connecting`                  | —                                                                   |
 | `connecting` (after a drop) | hello ok                                                                                     | `ready`                       | resync per §5.5                                                     |
-| any                         | `hello.instanceId` differs from the cached one                                               | `ready` after reload          | drop cache, `location.replace('#/')` (wipe, restore, import)        |
+| any                         | `hello.instanceId` or `hello.dataEpoch` differs from the cached one                          | `ready` after reload          | drop cache and pending commands, `location.replace('#/')` (wipe, restore, import; L01 §5.4) |
 | `unpaired` / `incompatible` | user action (re-pair / update)                                                               | `connecting`                  | —                                                                   |
 
 The mock transport is always `ready` unless `?fail=core` is set (§5.2), which keeps it in
 `reconnecting` for e2e of the banner.
+
+**PWA while the computer is unreachable** (asleep, Koda quit, offline; edge#24): in `reconnecting`
+the PWA shows "Last seen <time>" from `lastSeenAt` and keeps serving its in-memory cache read-only.
+It queues nothing: `runCommand` rejects at once with `core.unavailable` without an optimistic
+patch, and approval and form blocks render their actions disabled. The desktop targets keep the
+5 s optimistic window of §4.2.
 
 ### 4.2 Command lifecycle (per `runCommand` call)
 
@@ -162,9 +172,13 @@ Rules:
    `KODA_MOCK_CORE_SENTINEL` (exported by `mock-core/index.ts`) is absent from `out/renderer/**` and
    from the PWA build (reason: the plan's rule that the desktop never shows mock numbers).
 2. `?core=attach` makes the web target fetch `/__koda/attach` from the Vite dev server, which a
-   dev-only Vite plugin answers with `{ url: 'ws://127.0.0.1:7317/rpc', token }` read from
-   `<dataDir>/koda.lock.json` (L01 §5.13). The token never appears in a URL. The plugin is not
-   registered in `build:web`, so `?core=attach` on a static build shows "Dev Core not available".
+   dev-only Vite plugin answers with `{ url: 'ws://127.0.0.1:7317/rpc', token }`, the token read
+   from `<dataDir>/dev-attach.token` (L01 §2, §5.13). The plugin answers only requests with
+   `Sec-Fetch-Site: same-origin` and a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`, with the
+   dev-server port); anything else gets 403 (core#45). The Core in turn checks the socket's
+   `Origin` against the dev-server origin and accepts one dev-attach connection at a time (L01
+   §5.13). The token never appears in a URL. The plugin is not registered in `build:web`, so
+   `?core=attach` on a static build shows "Dev Core not available".
 3. Desktop port handling: the renderer listens for `message` events with `data.type ===
 'koda:core-port'`, `event.source === window`, `event.origin === 'app://koda'`; it keeps the port
    with the largest `coreEpoch` and closes older ones. Calls go through oRPC `DynamicLink`, which
@@ -182,13 +196,16 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   `ContractRouterClient<typeof contract>`), in-process, with structured-clone of inputs and outputs
   so callers cannot mutate its tables. It does not import Zod; the contract test (L28 §5.4) wraps it
   in a validating client that parses every input and output with the real schemas.
-- **Coverage.** Every procedure in the contract, at every commit (L28 §5.4 fails otherwise). A
-  procedure whose behaviour is not meaningful in a browser (`storage.export`, `vault.*`,
-  `system.exportDiagnostics`, `computer.*`) returns a fixed success value of the right shape and
-  records the call for assertions.
+- **Coverage** (core#43). The mock implements the procedures the web e2e, a11y and screenshot
+  routes call, listed in `mock-core/implemented.ts` (generated by recording the calls of a full web
+  e2e run; a CI check fails when a recorded call is missing from the list). Every other procedure
+  is absent from the mock's `hello.capabilities` and answers as `unavailable`, so screens show
+  "Coming soon" exactly as the desktop does before a module ships. Procedures that have no meaning
+  in a browser (`storage.export`, `vault.*`, `system.exportDiagnostics`, `computer.*`) are never
+  implemented. The contract suite (L28 §5.4) runs against the mock on the implemented subset only.
 - **Writes.** Commands mutate the tables, bump the mock `changeSeq`, append feed items with the
-  same topics as the real Core (checked by the contract test), honour `idempotencyKey` and
-  `expectedRev` (`db.conflict`), and return `CommandResult`.
+  same topics as the real Core (checked by the contract test on the implemented subset), honour
+  `idempotencyKey` and `expectedRev` (`db.conflict`), and return `CommandResult`.
 - **Streams.** `feed.changes`, `sessions.events`, `agents.live`, `status.watch` and terminal output
   emit the L01 §3.4 frames with the same coalescing windows (16 / 50 / 1 000 ms).
 - **Simulator.** `app/activity/activity-engine.ts` moves to `mock-core/simulator/activity.ts` and
@@ -215,9 +232,10 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 - `services` becomes `{ client, ...legacy }`. `client` is the typed contract client of the active
   transport. The 39 existing read methods stay as adapters over `client` until their feature
   migrates (§5.9), then are deleted; `KodaServices` is removed when the last adapter goes (M8).
-- Capability gate: on `ipc`/`ws`, an adapter or `useQuery` whose procedure is missing from
-  `hello.capabilities` resolves to status `unavailable`; screens render the shared empty state
-  "Coming soon" (key `common.coming_soon`). No fixture is ever served on these transports.
+- Capability gate: on every transport (the mock included, §5.2), an adapter or `useQuery` whose
+  procedure is missing from `hello.capabilities` resolves to status `unavailable`; screens render
+  the shared empty state "Coming soon" (key `common.coming_soon`). No fixture is ever served on
+  `ipc` or `ws`.
 - **View mappers** (`services/views/<module>.ts`) run as the cache's `select` step: they translate
   message keys into strings with the active i18n `t` (`labelKey` → `ToolCall.label` (L08),
   `AgentActivity.summary` and `Agent.activity` message refs (L10), inbox titles (L25)), and are
@@ -282,8 +300,10 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
 
 After every successful `system.hello` that follows a drop (§4.1):
 
-1. If `instanceId` changed → drop the cache and reload to `#/` (the data set is different).
-2. If `hello.changeSeqHead < lastSeq` (database restored from backup) → resync (step 4).
+1. If `instanceId` or `dataEpoch` changed → drop the cache and pending commands and reload to `#/`
+   (the data set is different: wipe, restore or import mint a new epoch, L02 §4.4; core#20).
+2. If `hello.changeSeqHead < lastSeq` (a rewind the epoch check did not catch) → resync (step 4);
+   the Core also answers `resync` when `after` is beyond its head (L01 §5.8).
 3. Else re-open `feed.changes({ after: lastSeq })`; apply items; re-open every active stream with
    its cursor (`after`); resend pending commands that have a key (L01 §5.4).
 4. On a `resync { head }` frame, or step 2: clear `appliedSeq`, mark every entry stale, refetch the
@@ -302,8 +322,13 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
   overwrites a newer one (request sequence per key, as `useResource` does today).
 - Topics come from `@koda/contracts/meta` (zod-free, §5.11): `meta[path].topics(input)`; a query
   with no topics is refetched only on resync or explicit `refetch()`.
-- A feed item `{ seq, topic, entityId, op }` matches an entry when the entry's topics contain the
-  collection `topic`, or the entity topic `<entity>:<entityId>`. Matching entries become stale;
+- The matcher implements L01 §5.8's three-form grammar using the generated
+  `@koda/contracts/topics` tables (core#39). Each topic of an entry is parsed once into
+  `(collection, entityId?)`: a collection topic gives `(agents, –)`, an entity topic `agent:<id>`
+  gives `(agents, <id>)`, a scoped topic `memory:agent:<id>` gives `(memory, agent:<id>)`. A feed
+  item `{ seq, topic, entityId, op }` (stored form) matches an entry topic when the collections are
+  equal and the entry topic has no `entityId` or the same one. A topic that does not parse is a
+  programming error: a dev-build assertion, ignored in production. Matching entries become stale;
   stale entries with subscribers refetch after a 50 ms debounce (one refetch per key per window);
   without subscribers they refetch on next mount. `op: 'delete'` on an entity topic sets the
   entity's `get` entries to `ready` with `data: undefined` (the screen shows its not-found state).
@@ -336,7 +361,7 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
    written with `seedCache` under its own query key (`settings.all`, `onboarding.status`,
    `status.snapshot`, `profile.get`, `agents.list`, `conversations.list`).
 3. Rewrite `koda.boot` if the Core values differ (the Core wins).
-4. Run the one-time legacy import (§5.10) without blocking the first paint.
+4. Run the `localStorage` migration (§5.10) without blocking the first paint.
 5. Route: `onboarding.firstRun` → `#/welcome`, else the `landingPage` setting.
 
 Until step 2 resolves the shell renders with skeletons; no feature issues its own request before
@@ -362,15 +387,15 @@ commands; **Mixed** = split as described. Milestone = when the Core-backed part 
 | 10  | `features/agents/store/templates-store.ts`                | Core                     | `agents.templates` + `saveTemplate/renameTemplate/deleteTemplate/restoreTemplate`                                                                                                                                                                                                                                                                                                                                                                                | M1        |
 | 11  | `features/automations/store/automations-store.ts`         | Core                     | `automations.*` (L18)                                                                                                                                                                                                                                                                                                                                                                                                                                            | M7        |
 | 12  | `features/automations/store/view-store.ts`                | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —         |
-| 13  | `features/chat/store/chat-store.ts`                       | Mixed                    | messages from `messages.list` + `sessions.events`; `phase` derived from the head run and `queue` = queued runs (L06 §9); send/stop/retry/removeQueued/sendQueued → `sessions.send`, `runs.*`; reactions/delete → `messages.react/delete`; `updateBlock` → `blocks.answer`/`toolInputs.*`/`approvals.answer`; composer and auto-compact → `conversations.update`; `compactContext` → `context.compact` (L07); scripted timers removed; `draft`, `replyTo` stay UI | M3        |
+| 13  | `features/chat/store/chat-store.ts`                       | Mixed                    | messages from `messages.list` + `sessions.events`; `phase` derived from the head run and `queue` = queued runs (L06 §9); send/stop/retry/removeQueued/sendQueued → `sessions.send`, `runs.*`; reactions/delete → `messages.react/delete`; `updateBlock` → the one command L06 §5.11 names for the block's id (`toolInputs.answer`, `approvals.answer`, `runs.resolveUnknown`, the L15 elicitation command, `secrets.submitRequested`; core#32, there is no `blocks.answer`); composer and auto-compact → `conversations.update`; `compactContext` → `context.compact` (L07); scripted timers removed; `draft`, `replyTo` stay UI | M3        |
 | 14  | `features/code/store/changes-store.ts`                    | Mixed                    | `diffMode`, `wrap`, `fileView`, `activeWorktree`, commit `messages` stay UI; `staged`, `removed`, `commits`, `flow`, `openedPulls` → `code.sourceControl` + `code.stage/unstage/discard/commit/push/createPull`; notes → `code.listNotes/addNote/deleteNote/sendNotes` (L20)                                                                                                                                                                                     | M6        |
 | 15  | `features/code/store/review-store.ts`                     | Core                     | `code.merge/setAutoMerge/submitReview/replyThread/resolveThread/requestReview/rerunChecks/cancelPipeline/assignIssue` (L20)                                                                                                                                                                                                                                                                                                                                      | M6        |
 | 16  | `features/inbox/store.ts`                                 | Mixed                    | items, read, snoozed → `inbox.list/counts/markRead/markAllRead/snooze/unsnooze`; `decide` → approvals (L09, L25); undo of a decision removed; `filter`, `selectedId`, `showRead` stay UI                                                                                                                                                                                                                                                                         | M7        |
 | 17  | `features/integrations/store.ts`                          | Mixed                    | data and actions → `integrations.*`, `mcp.*` (L16, L15); drawer, connect dialog, log and prefill state stay UI                                                                                                                                                                                                                                                                                                                                                   | M5        |
-| 18  | `features/providers/store.ts`                             | Mixed                    | data → `providers.*` (L04); `saveKey` → `secrets.set` then bind (L03); `tab`, `selectedId`, `addOpen`, `drawerModelId` stay UI                                                                                                                                                                                                                                                                                                                                   | M2        |
+| 18  | `features/providers/store.ts`                             | Mixed                    | data → `providers.*` (L04); `saveKey` → Secure Form (`secrets.createForm` + `secrets.submitRequested`) then `providers.addCredential({ secretFormId })` (L03 §5.4, L04); the key never enters the store; `tab`, `selectedId`, `addOpen`, `drawerModelId` stay UI                                                                                                                                                                                                                                                                                                                                   | M2        |
 | 19  | `features/reports/lib/reports-store.ts`                   | Mixed                    | `range`, `filters`, `metric`, dialog stay UI; `budgetUsd` → `budgets.set`, `alerts` → `usage.setAlertRule` (L21)                                                                                                                                                                                                                                                                                                                                                 | M8        |
 | 20  | `features/search/store.ts`                                | Device                   | `recents` stay in `koda.search`; results from L25 search queries                                                                                                                                                                                                                                                                                                                                                                                                 | M1        |
-| 21  | `features/settings/lib/settings-store.ts`                 | Core                     | projection of `settings.all` + `settings.set` (L26); `persist` removed after import (§5.10)                                                                                                                                                                                                                                                                                                                                                                      | M1        |
+| 21  | `features/settings/lib/settings-store.ts`                 | Core                     | projection of `settings.all` + `settings.set` (L26); `persist` removed, legacy key deleted (§5.10)                                                                                                                                                                                                                                                                                                                                                                      | M1        |
 | 22  | `features/sidebar/lib/create-dialog-store.ts`             | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —         |
 | 23  | `features/sidebar/lib/drag-store.ts`                      | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —         |
 | 24  | `features/sidebar/lib/sidebar-store.ts`                   | Mixed                    | layout stays device-local in `koda.sidebar` v2; conversation `pinned`, `muted` → `conversations.update`, `archived` → `conversations.archive/reopen`, `readOverride` → `conversations.markRead/markUnread` (L06, L25)                                                                                                                                                                                                                                            | M1        |
@@ -381,7 +406,7 @@ commands; **Mixed** = split as described. Milestone = when the Core-backed part 
 | 29  | `shared/git-profiles/store.ts`                            | Core                     | `code.listGitProfiles` + profile commands; pure rules in `lib.ts` reused by the Core (L20)                                                                                                                                                                                                                                                                                                                                                                       | M6        |
 | 30  | `shared/layout/layout-store.ts`                           | Device                   | unchanged, `koda.layout`                                                                                                                                                                                                                                                                                                                                                                                                                                         | —         |
 | 31  | `shared/layout/tabs-store.ts`                             | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —         |
-| 32  | `shared/preferences/preferences-store.ts`                 | Core                     | projection of `settings.all` (device + workspace keys) with `settings.set`; `persist` removed after import; writes `koda.boot`                                                                                                                                                                                                                                                                                                                                   | M1        |
+| 32  | `shared/preferences/preferences-store.ts`                 | Core                     | projection of `settings.all` (device + workspace keys) with `settings.set`; `persist` removed, legacy key deleted; writes `koda.boot`                                                                                                                                                                                                                                                                                                                                   | M1        |
 
 Until a row's milestone, its store keeps reading through the legacy adapter: on the web target it
 gets mock data as today; on the desktop it gets `unavailable` and the screen shows "Coming soon".
@@ -390,12 +415,11 @@ A store's Core-backed part migrates in one change together with its feature's te
 ### 5.10 `localStorage` migration
 
 Runs once per window load after boot (§5.8 step 4), local principal only (desktop and web-mock;
-the PWA has no legacy keys):
+the PWA has no legacy keys). It makes no Core call for settings:
 
 | Key                                       | Action                                                                                                                                                                                                                                                                                                                  | On success                                               | On failure                                                                                                                              |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `koda.preferences` (`{ state, version }`) | `settings.importLegacy({ preferences: state })`                                                                                                                                                                                                                                                                         | delete the key                                           | `settings.already_imported` → delete the key; other errors → keep the key, retry next load (max 3 attempts counted in `sessionStorage`) |
-| `koda.settings`                           | `settings.importLegacy({ settings: state })` (same call as above when both exist)                                                                                                                                                                                                                                       | delete the key                                           | as above                                                                                                                                |
+| `koda.preferences`, `koda.settings`       | removed without import (R32): no release shipped them, and the values are defaults or presentation choices the user can set again                                                                                                                                                                                        | —                                                        | —                                                                                                                                       |
 | `koda.sidebar` v1                         | for each conversation key: `pinned` → `conversations.update({ pinned: true })`, `muted` → `({ muted: true })`, `archived` → `conversations.archive`, `readOverride` → `markRead`/`markUnread`; ignore ids the Core does not know; repo `pinned`/`archived` flags → `repoFlags`; sections, `expanded`, `unreadOnly` kept | write v2 (zustand `persist` `version: 2` with `migrate`) | commands that fail are dropped (the flag is cosmetic); v2 is written anyway                                                             |
 | `koda.layout`, `koda.search`              | none                                                                                                                                                                                                                                                                                                                    | —                                                        | —                                                                                                                                       |
 
@@ -405,8 +429,8 @@ whose entity no longer exists are hidden and pruned on the next write. The sideb
 `agents.list`, `conversations.list` and `code.listRepos` (when available) plus this layout.
 
 Origin note: the desktop renderer moves from `file://` to `app://koda` (L03 §5.8), which has an
-empty `localStorage`. No release with `file://` shipped, so nothing is lost; the import above
-serves the web build and development profiles.
+empty `localStorage`. No release with `file://` shipped, so nothing is lost; the sidebar migration
+above serves the web build and development profiles.
 
 ### 5.11 `domain/` → `src/contracts`
 
@@ -426,8 +450,9 @@ Remaining layout of `src/contracts/`:
 | `entities/`      | normalised row types                                                                       | no             | —                        |
 | `schemas/`       | Zod schemas for entities, views, inputs                                                    | yes (Zod)      | core, main, tests        |
 | `rpc/`           | oRPC contract (`@orpc/contract` + schemas)                                                 | yes (Zod)      | core, main, tests        |
-| `meta.ts`        | `meta: Record<Path, { kind, access, topics(input), sensitive, heavy, idempotent, since }>` | yes, zod-free  | everyone, incl. renderer |
+| `meta.ts`        | `meta: Record<Path, ProcedureMeta>` with the fields of L01 §3.2 (`kind`, `access`, `scope`, `topics(input)`, `sensitive`, `heavy`, `idempotent`, `frozen`, …) | yes, zod-free  | everyone, incl. renderer |
 | `errors.ts`      | error code list and `KodaError` type                                                       | yes, zod-free  | everyone                 |
+| `topics.ts`      | topic tables and parser, generated from L01 §5.8 and L00 §4.6                              | yes, zod-free  | everyone                 |
 | `events.ts`      | domain event names and payload types; schemas in `schemas/events.ts`                       | types only     | —                        |
 | `settings.ts`    | settings registry (L26 §5.1)                                                               | yes (Zod)      | core, main, tests        |
 | `host-bridge.ts` | main bridge messages (L01 §3.6)                                                            | yes (Zod)      | core, main               |
@@ -468,7 +493,8 @@ ESLint (`eslint.config.js`):
    `@typescript-eslint/no-restricted-imports` with `allowTypeImports: true` for `@koda/contracts`,
    `@koda/contracts/rpc*`, `@koda/contracts/schemas*`, `@koda/contracts/settings`,
    `@koda/contracts/host-bridge`; plain ban on `zod` and `@orpc/server`. Value imports allowed:
-   `@koda/contracts/meta`, `@koda/contracts/errors`, `@koda/contracts/version`.
+   `@koda/contracts/meta`, `@koda/contracts/errors`, `@koda/contracts/topics`,
+   `@koda/contracts/version`.
 4. `no-restricted-imports` in features keeps banning `@/mocks`, and adds `@/services/mock-core`.
 5. ESLint cannot see transitive imports, so CI's bundle check (§10 criterion 1) greps the built
    renderer assets for `ZodError` and the mock sentinel.
@@ -487,7 +513,7 @@ ESLint (`eslint.config.js`):
 | Query fails 4 times                             | the screen's error state with Retry                    | manual retry                                              |
 | Procedure not built yet (desktop)               | "Coming soon" empty state                              | ships in its milestone                                    |
 | Contract mismatch                               | blocking screen / "Update Koda on this device"         | update                                                    |
-| Legacy import fails                             | nothing (old values still apply via the Core defaults) | retried on next load, 3 attempts                          |
+| Sidebar v1 flag command fails                   | that conversation loses the flag (cosmetic)            | none; v2 is written anyway                                |
 | Mock Core throws (bug)                          | error state                                            | test failure in CI (`?fail` is the only intended failure) |
 
 ## 7. Security

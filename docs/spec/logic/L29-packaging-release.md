@@ -2,78 +2,107 @@
 
 ## 1. Purpose and scope
 
-Covers how Koda becomes installable software: electron-builder configuration, native modules and
-ASAR, Electron fuses, code signing and notarisation on macOS and Windows, auto-update from GitHub
-Releases, the headless `koda-core` bundles for remote hosts, the CI workflows and matrix
-(including triggers on the working branch and a packaged smoke build), versioning, and opt-in
-crash reporting.
+Covers how Koda becomes installable software: electron-builder configuration, native modules,
+helper executables and ASAR, Electron fuses, the two release tracks (unsigned by default, signed
+when signing accounts exist), code signing and notarisation, updates from GitHub Releases in
+install or notify mode, recovery from a bad release, the headless `koda-core` bundles for remote
+hosts, the CI workflows and matrix (including triggers on the working branch and a packaged smoke
+build of every shipped architecture), versioning, and local crash reports.
 
-Not covered: what the tests check (L28), performance budgets (L27), the Core supervisor and quit
-gate used by updates (L01), the settings rows for updates and telemetry (L26), remote Core
-installation on hosts (L24b).
+Not covered: what the tests check (L28), performance budgets (L27), the Core supervisor, safe mode
+and quit gate used by updates (L01), the settings rows for updates (L26), remote Core installation
+on hosts (L24b), the vault's behaviour when an OS keychain item no longer accepts the app (L03).
 
-Screens served: Settings → About (version, update states), Settings → Privacy (telemetry), the
-quit/restart-to-update gate, the splash during first-launch migration.
+Screens served: Settings → About (version, track, update states), Settings → Privacy (diagnostics
+export), the quit/restart-to-update gate, the safe-mode and "database is newer" screens, the
+splash during first-launch migration.
 
 ## 2. Data model
 
 No tables. Persistent state:
 
-| Item                | Where                                                                    | Notes                                                                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Update state        | in memory in main; settings keys `updates.auto`, `updates.channel` (L26) | downloaded update cached by electron-updater in its own cache dir                                                                                            |
-| Build manifest      | `resources/build-manifest.json` inside the app                           | `{ version, commit, buildDate, channel, contractVersion, schemaVersion, sentryDsn?, coreBundles: { "<os>-<arch>": { url, sha256, size } }, coreSigningKey }` |
-| Crash dumps         | `userData/Crashpad` (Electron default)                                   | kept locally even with telemetry off; listed by "Open crash reports folder"                                                                                  |
-| Third-party notices | `resources/THIRD_PARTY_NOTICES.txt`                                      | generated at build from the production dependency tree                                                                                                       |
+| Item                | Where                                                                                 | Notes                                                                                                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Update state        | in memory in main; settings keys `updates.auto`, `updates.channel` (L26)              | downloaded update cached by electron-updater in its own cache dir (install mode only)                                                                                                                                                |
+| Rollout bucket      | `userData/update-bucket` (an integer 0–99 drawn once from the injected random source) | compared with the feed's `stagingPercentage` (§5.5)                                                                                                                                                                                  |
+| Build manifest      | `resources/build-manifest.json` inside the app                                        | `{ version, commit, buildDate, channel, signingTrack: 'signed' \| 'unsigned', updateMode: 'install' \| 'notify' \| 'off', contractVersion, schemaVersion, coreBundles: { "<os>-<arch>": { url, sha256, size } }, releasePublicKey }` |
+| Crash dumps         | `userData/Crashpad` (Electron default)                                                | never uploaded; listed by "Open crash reports folder"; included in a diagnostics export only when the user ticks it (§5.9)                                                                                                           |
+| Third-party notices | `resources/THIRD_PARTY_NOTICES.txt`                                                   | generated at build from the production dependency tree                                                                                                                                                                               |
+
+`signingTrack` and `updateMode` are fixed per artifact at build time (§5.4): macOS and Windows
+artifacts are `signed`/`install` only when that platform's signing secrets were present; `deb` and
+portable builds are `notify`; dev builds are `off`.
 
 ## 3. Contract
 
-| Name               | Shape   | Input → Output                                                                                                                           | Principal      | Errors                                   |
-| ------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------- |
-| `updates.status`   | stream  | `{}` → `UpdateState` (below) on each change                                                                                              | remote-allowed | —                                        |
-| `updates.check`    | command | `{}` → `UpdateState`                                                                                                                     | local-only     | `update.unsupported`, `update.network`   |
-| `updates.download` | command | `{}` → `UpdateState` (when `updates.auto` is off)                                                                                        | local-only     | `update.network`, `update.verify_failed` |
-| `updates.install`  | command | `{ force?: boolean }` → `{ ok }` — quits and installs; runs the L01 active-runs gate unless `force` after the user confirmed in the gate | local-only     | `update.not_ready`, `app.runs_active`    |
+| Name                       | Shape   | Input → Output                                                                                                                           | Principal      | Errors                                                        |
+| -------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------- |
+| `updates.status`           | stream  | `{}` → `UpdateState` (below) on each change                                                                                              | remote-allowed | —                                                             |
+| `updates.check`            | command | `{}` → `UpdateState`                                                                                                                     | local-only     | `update.off`, `update.network`, `update.verify_failed`        |
+| `updates.download`         | command | `{}` → `UpdateState` (install mode, when `updates.auto` is off)                                                                          | local-only     | `update.network`, `update.verify_failed`, `update.wrong_mode` |
+| `updates.install`          | command | `{ force?: boolean }` → `{ ok }` — quits and installs; runs the L01 active-runs gate unless `force` after the user confirmed in the gate | local-only     | `update.not_ready`, `app.runs_active`, `update.wrong_mode`    |
+| `updates.openDownloadPage` | command | `{}` → `{ ok }` — main opens the release page of the offered version in the default browser (notify mode)                                | local-only     | `update.not_available`                                        |
+| `app.exportDiagnostics`    | command | `{ destination, includeCrashDumps: boolean = false }` → `{ path, files: string[] }` (§5.9)                                               | local-only     | `app.export_failed`                                           |
 
 ```ts
 type UpdateState =
-  | { state: 'idle' | 'checking' | 'up-to-date'; checkedAt?: ISODate }
-  | { state: 'available'; version: string; notesUrl: string; sizeBytes: number }
-  | { state: 'downloading'; version: string; pct: number }
-  | { state: 'ready'; version: string }
-  | { state: 'error'; error: KodaError }
-  | { state: 'unsupported'; reason: 'dev-build' | 'unsigned' | 'deb' | 'rpm' | 'portable' | 'mas' };
+  | { state: 'idle' | 'checking' | 'up-to-date'; mode: UpdateMode; checkedAt?: ISODate }
+  | {
+      state: 'available';
+      mode: UpdateMode;
+      version: string;
+      notesUrl: string;
+      pageUrl: string;
+      sizeBytes?: number;
+    }
+  | { state: 'downloading'; mode: 'install'; version: string; pct: number }
+  | { state: 'ready'; mode: 'install'; version: string }
+  | { state: 'error'; mode: UpdateMode; error: KodaError }
+  | { state: 'off'; reason: 'dev-build' };
+type UpdateMode = 'install' | 'notify';
 ```
 
 Events: `update.available`, `update.downloaded`, `update.failed`, `app.started { version,
 previousVersion? }` (first launch after an update triggers the "What's new" toast, L25).
 
-These procedures are served by main through the Core's main bridge (L01): main owns
-`electron-updater`; the Core relays state to clients.
+These procedures are served by main through the Core's main bridge (L01 `update.*`): main owns
+`electron-updater` and the notify-mode checker; the Core relays state to clients.
+`app.exportDiagnostics` is a Core procedure that reads the paths main reports.
 
 ## 4. State machines
 
 ### 4.1 Update
 
-| State \ Event | check      | none found   | found                                            | download start | progress      | downloaded + verified | verify fails | network error | install                    | user dismisses                             |
-| ------------- | ---------- | ------------ | ------------------------------------------------ | -------------- | ------------- | --------------------- | ------------ | ------------- | -------------------------- | ------------------------------------------ |
-| `idle`        | `checking` | —            | —                                                | —              | —             | —                     | —            | —             | —                          | —                                          |
-| `checking`    | —          | `up-to-date` | `available` (auto off) / `downloading` (auto on) | —              | —             | —                     | —            | `error`       | —                          | —                                          |
-| `up-to-date`  | `checking` | —            | —                                                | —              | —             | —                     | —            | —             | —                          | —                                          |
-| `available`   | `checking` | —            | —                                                | `downloading`  | —             | —                     | —            | —             | —                          | `available` (no prompt until next version) |
-| `downloading` | —          | —            | —                                                | —              | `downloading` | `ready`               | `error`      | `error`       | —                          | —                                          |
-| `ready`       | —          | —            | —                                                | —              | —             | —                     | —            | —             | quit gate → installer runs | —                                          |
-| `error`       | `checking` | —            | —                                                | —              | —             | —                     | —            | —             | —                          | —                                          |
+| State \ Event | check      | none found / outside staging / feed 404 | found newer                                                                    | download start               | progress      | downloaded + verified | verify fails | network error | install                    | app quits                                                | user dismisses                             |
+| ------------- | ---------- | --------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------- | ------------- | --------------------- | ------------ | ------------- | -------------------------- | -------------------------------------------------------- | ------------------------------------------ |
+| `idle`        | `checking` | —                                       | —                                                                              | —                            | —             | —                     | —            | —             | —                          | —                                                        | —                                          |
+| `checking`    | —          | `up-to-date`                            | notify mode or auto off: `available`; install mode with auto on: `downloading` | —                            | —             | —                     | `error`      | `error`       | —                          | —                                                        | —                                          |
+| `up-to-date`  | `checking` | —                                       | —                                                                              | —                            | —             | —                     | —            | —             | —                          | —                                                        | —                                          |
+| `available`   | `checking` | —                                       | `available` (newer version replaces the offer)                                 | `downloading` (install mode) | —             | —                     | —            | —             | —                          | —                                                        | `available` (no prompt until next version) |
+| `downloading` | —          | —                                       | —                                                                              | —                            | `downloading` | `ready`               | `error`      | `error`       | —                          | partial download discarded; next launch starts at `idle` | —                                          |
+| `ready`       | `checking` | `ready`                                 | `downloading` (the newer version; the ready one is discarded)                  | —                            | —             | —                     | —            | —             | quit gate → installer runs | installer runs if `updates.auto`                         | —                                          |
+| `error`       | `checking` | —                                       | —                                                                              | —                            | —             | —                     | —            | —             | —                          | —                                                        | —                                          |
+| `off`         | —          | —                                       | —                                                                              | —                            | —             | —                     | —            | —             | —                          | —                                                        | —                                          |
 
 Triggers: `check` — main at launch + 30 s, then every 6 h, and the user (`updates.check`);
-`install` — the user, or app quit when `ready` and `updates.auto` is on (install on quit).
-`unsupported` is a terminal state chosen at launch.
+`install` — the user, or app quit when `ready` and `updates.auto` is on. A feed that answers 404
+(no release yet, or a feed removed) counts as "none found" and is logged; it is not an error shown
+to the user. `off` is chosen at launch for dev builds and never left.
 
 ### 4.2 Release
 
-`draft (CI built and signed) → verified (smoke + manual checklist evidence) → published (GitHub
-Release made public; update feeds live)`. Publishing is a manual action by a maintainer;
-withdrawing a bad release = deleting its `latest*.yml` assets so clients stop being offered it.
+| State                      | Entered by                                                                                | Next                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `draft`                    | `release.yml` finished: artifacts built, signed per track, smoke-tested per arch          | `verified`                                                                                  |
+| `verified`                 | the maintainer publishing the release recorded the `blocking` checklist evidence (L28 §9) | `published`                                                                                 |
+| `published`                | the maintainer made the GitHub Release public; feeds live with `stagingPercentage` 10     | `rolled-out` (staging raised to 100 after ≥ 48 h with no `release-blocker` issue), `halted` |
+| `halted`                   | the maintainer set `stagingPercentage: 0` in the version's feed files                     | `superseded` by a fixed release                                                             |
+| `rolled-out`, `superseded` | —                                                                                         | terminal                                                                                    |
+
+Publishing, raising the staging percentage and halting are manual actions by the maintainer who
+publishes (the project owner or someone the owner names in the release checklist). Halting stops
+new installs only; users already on the bad version get a fixed version (roll forward) or use the
+guided restore (§5.5).
 
 ## 5. Rules and limits
 
@@ -85,36 +114,63 @@ withdrawing a bad release = deleting its `latest*.yml` assets so clients stop be
 - Config moves from `package.json#build` to `electron-builder.config.ts`; `appId` stays
   `dev.koda.app`, `productName` `Koda`.
 
-| Platform         | Targets                     | Architectures                    | Notes                                                                                                                                               |
-| ---------------- | --------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS 13+        | `dmg`, `zip`                | `arm64`, `x64` (separate builds) | `zip` is required by the Squirrel.Mac updater. Separate arches instead of universal: native modules are per arch and each download is ~45 % smaller |
-| Windows 10 22H2+ | `nsis` (per-user, no admin) | `x64`, `arm64`                   | `oneClick: false`, allows choosing the folder; `differentialPackage: true`                                                                          |
-| Linux            | `AppImage`, `deb`           | `x64`, `arm64`                   | AppImage auto-updates; `deb` shows "Download from GitHub" (§5.5)                                                                                    |
+| Platform         | Targets                     | Architectures, one build job per OS     | Notes                                                                                                                                                     |
+| ---------------- | --------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS 13+        | `dmg`, `zip`                | `arm64`, `x64`                          | `zip` is what the updater and the Homebrew cask use. Separate arches instead of universal: native modules are per arch and each download is ~45 % smaller |
+| Windows 10 22H2+ | `nsis` (per-user, no admin) | `x64`, `arm64` (one installer per arch) | `oneClick: false`, allows choosing the folder; `differentialPackage: true`                                                                                |
+| Linux            | `AppImage`, `deb`           | `x64`, `arm64`                          | the `deb` installs the AppArmor profile (below); AppImage installs in install mode (§5.5), `deb` in notify mode                                           |
 
+- An architecture ships only if `package-smoke` ran on a native runner of that architecture for
+  the release commit (§5.7); otherwise the release workflow leaves it out of the release and its
+  feed entries.
 - Installer size budget: ≤ 200 MB per platform/arch artifact; the CI job fails above it.
-- Protocol `koda://` registered (deep links, L01); file associations: none.
-- `extraResources`: `build-manifest.json`, `THIRD_PARTY_NOTICES.txt`, tray icons.
-- Playwright browsers are **not** packaged (L23 downloads them on first use).
+- `afterPack` prune step: removes `onnxruntime-node` binaries and other native prebuilds of other
+  platforms and architectures from the packaged app, then a size test lists the 20 largest files and
+  fails if any `.node`, `.dylib`, `.so` or `.dll` for another platform remains.
+- Protocol `koda://` registered (deep links, L01); file associations: none. The in-app schemes
+  (`app`, `koda-blob`, `koda-img`, `koda-frame`) are registered by main at runtime (L01, L03) and
+  need no packaging entry.
+- `extraResources`: `build-manifest.json`, `THIRD_PARTY_NOTICES.txt`, tray icons, the helper
+  executables (§5.2).
+- macOS `Info.plist` usage strings: `NSMicrophoneUsageDescription` (voice input) and
+  `NSLocalNetworkUsageDescription` (LAN remote access, L24, and SSH hosts on the local network,
+  L24b; required by macOS 15 for local-network connections). Screen Recording and Accessibility
+  have no plist key; L23 handles the prompts.
+- Linux AppArmor: on Ubuntu 24.04 and later, unprivileged user namespaces are restricted, and both
+  Electron's sandbox and bubblewrap (L09 §5.10) need them. The `deb` installs
+  `/etc/apparmor.d/dev.koda.app` granting `userns` to the installed binary and reloads it in
+  `postinst`. The AppImage cannot install a profile: at launch Koda detects the restriction
+  (`/proc/sys/kernel/apparmor_restrict_unprivileged_userns` = 1 and no profile for its path) and
+  shows a clear error with the documented profile snippet and the `deb` as the alternative; the
+  M0 spike decides whether the check runs in the AppImage's launcher script or in main before the
+  first window. The supported-distro list in the docs names the tested ones.
+- Playwright browsers are **not** packaged (L23 §5.1 downloads them on first use).
 
-### 5.2 Native modules and ASAR
+### 5.2 Native modules, helpers and ASAR
 
-| Module                                                     | Why                                                 | Packaging                                                                                                                                     |
-| ---------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `better-sqlite3` 13.x (or `node:sqlite`, per the M0 spike) | database                                            | rebuilt for the Electron ABI; `asarUnpack`                                                                                                    |
-| `sqlite-vec` 0.1.9                                         | vector search extension loaded with `loadExtension` | the platform `.dylib/.so/.dll` in `asarUnpack`; path resolved via `process.resourcesPath` + `app.asar.unpacked`; signed with the app on macOS |
-| `node-pty` 1.1.0                                           | terminals                                           | rebuilt; `asarUnpack` including `spawn-helper` (macOS) and `conpty` binaries (Windows)                                                        |
-| `robotjs` 0.9.1                                            | desktop input (L23)                                 | rebuilt; `asarUnpack`; loaded only by the driver utility process                                                                              |
-| `onnxruntime-node` (via `@huggingface/transformers`)       | local embeddings                                    | `asarUnpack`; model weights downloaded on demand, not packaged                                                                                |
+| Module or file                                             | Why                                                 | Packaging                                                                                                                                                                                                                                               |
+| ---------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `better-sqlite3` 13.x (or `node:sqlite`, per the M0 spike) | database                                            | rebuilt for the Electron ABI; `asarUnpack`                                                                                                                                                                                                              |
+| `sqlite-vec` 0.1.9                                         | vector search extension loaded with `loadExtension` | the platform `.dylib/.so/.dll` in `asarUnpack`; path resolved via `process.resourcesPath` + `app.asar.unpacked`; signed with the app (signed track) or covered by the ad-hoc bundle signature (unsigned macOS)                                          |
+| `node-pty` 1.1.0                                           | terminals (PTY host process, L20)                   | rebuilt; `asarUnpack` including `spawn-helper` (macOS) and `conpty` binaries (Windows)                                                                                                                                                                  |
+| `robotjs` 0.9.1                                            | desktop input (L23)                                 | rebuilt; `asarUnpack`; loaded only by the driver utility process                                                                                                                                                                                        |
+| `onnxruntime-node` (via `@huggingface/transformers`)       | local embeddings                                    | `asarUnpack`; other platforms' binaries pruned (§5.1); model weights downloaded after consent (L11), not packaged                                                                                                                                       |
+| Git credential helper (L20 §5.6)                           | gives git a forge token per call                    | macOS/Linux: a POSIX `sh` script using only POSIX utilities; Windows: a small native `.exe` per arch built in CI from `helpers/win/` (C, MSVC, no runtime dependency) and signed on the signed track; shipped in `resources/helpers/`, outside the ASAR |
+| Claude Code permission hook helper (L05 §5.6)              | mediation when the pinned CLI has no HTTP hook      | same form as the git helper; not used when L05 selects the HTTP hook to the loopback bridge                                                                                                                                                             |
 
 - `asar: true`; `asarUnpack: ['**/*.node', '**/node_modules/sqlite-vec*/**', '**/node_modules/node-pty/**', '**/node_modules/onnxruntime-node/**']`.
 - `npmRebuild: true` with `@electron/rebuild`; prebuilt binaries used when they match the ABI.
 - `pnpm.onlyBuiltDependencies` gains `better-sqlite3`, `node-pty`, `robotjs`, `onnxruntime-node`.
 - Main, preload, Core and utility code are ESM bundles produced by electron-vite (AI SDK,
-  sandbox-runtime and others are ESM-only); the Core is a separate entry
-  (`out/core/index.mjs`) started with `utilityProcess.fork`.
-- The packaged smoke check (§5.7) proves every native module loads from the unpacked path.
+  sandbox-runtime and others are ESM-only); the Core is a separate entry (`out/main/core.js`)
+  started with `utilityProcess.fork`. The oRPC-over-`utilityProcess` choice is recorded by the M0
+  spike in `docs/research/spikes/orpc-utility-process.md` and exercised by `--smoke`.
+- No helper relies on Electron-as-Node: the `RunAsNode` fuse is off (§5.3) and Koda ships no Node
+  binary in the desktop app.
+- The packaged smoke check (§5.7) proves every native module loads from the unpacked path and runs
+  each helper once.
 
-### 5.3 Fuses
+### 5.3 Fuses and DevTools
 
 Applied with `@electron/fuses` in electron-builder's `afterPack`, before signing.
 
@@ -129,52 +185,107 @@ Applied with `@electron/fuses` in electron-builder's `afterPack`, before signing
 | `LoadBrowserProcessSpecificV8Snapshot`  | off   | not used                                                                                        |
 | `GrantFileProtocolExtraPrivileges`      | off   | the renderer is served from `app://` (L03)                                                      |
 
-Dev builds (`pnpm dev`) do not apply fuses.
+DevTools: packaged builds create every window with `devTools: false` unless the app was launched
+with `KODA_DEVTOOLS=1` (L03 T7 residual risk). Dev builds (`pnpm dev`) apply no fuses and keep
+DevTools.
 
-### 5.4 Code signing and notarisation
+### 5.4 Release tracks and code signing
 
-| Platform | Mechanism                                                                                                                                                                                                                                                                                                                                                                        | Secrets (GitHub Actions)                                                                                    |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| macOS    | Developer ID Application certificate; hardened runtime; entitlements `com.apple.security.cs.allow-jit`, `com.apple.security.device.audio-input` (voice); **no** `disable-library-validation` (all loaded code, including `sqlite-vec` and native modules, is signed with the same team); notarised with `@electron/notarize` (notarytool, App Store Connect API key) and stapled | `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`      |
-| Windows  | Azure Trusted Signing through electron-builder's `win.azureSignOptions` (signs the app, NSIS installer and uninstaller, native `.node` and `.dll` files). Reason: supported natively by electron-builder and needs no hardware token; SignPath's OSS programme is the documented fallback if eligibility for Trusted Signing fails                                               | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, signing account and profile names as variables |
-| Linux    | no OS signing; `SHA256SUMS` plus a detached signature                                                                                                                                                                                                                                                                                                                            | `RELEASE_SIGNING_KEY` (minisign Ed25519)                                                                    |
+**Decision (R31, edge#3).** Paid, eligibility-gated signing accounts (Apple Developer Program for a
+Developer ID certificate and notarisation; Azure Trusted Signing, or SignPath's open-source
+programme as the documented fallback, for Windows) are obtained only by the project owner, under
+the owner's legal identity, when the owner chooses. Until then every macOS and Windows release is
+on the **unsigned track**, which is a complete, supported way to ship. The **signed track** turns on
+per platform by itself when that platform's secrets exist in the `release` environment; no code
+or document change is needed. The minisign release key is free, needs no account, and is required
+for every public release on both tracks.
 
-- macOS `Info.plist` usage strings: `NSMicrophoneUsageDescription` (voice input). Screen
-  Recording and Accessibility have no plist key; L23 handles the prompts.
-- Builds without signing secrets (forks, pull requests) produce unsigned artifacts named
-  `*-unsigned.*`; the updater reports `unsupported: 'unsigned'` in them.
-- The release signing key also signs `SHA256SUMS` for the `koda-core` bundles (§5.6); its public
-  key is embedded in the build manifest (`coreSigningKey`).
+| Platform | Unsigned track (default)                                                                                                                                                   | Signed track (when secrets exist)                                                                                                                                                                                                                                                                                                                                                | Secrets (GitHub Actions `release` environment)                                                         |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| macOS    | ad-hoc signature over the whole bundle (`codesign --force --deep --sign -`), no hardened runtime, no notarisation; artifacts `Koda-<v>-mac-<arch>-unsigned.zip` and `.dmg` | Developer ID Application certificate; hardened runtime; entitlements `com.apple.security.cs.allow-jit`, `com.apple.security.device.audio-input` (voice); **no** `disable-library-validation` (all loaded code, including `sqlite-vec` and native modules, is signed with the same team); notarised with `@electron/notarize` (notarytool, App Store Connect API key) and stapled | `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` |
+| Windows  | no signature; artifact `Koda-Setup-<v>-<arch>-unsigned.exe`; the helper `.exe` unsigned                                                                                    | Azure Trusted Signing through electron-builder's `win.azureSignOptions` (signs the app, NSIS installer and uninstaller, native `.node` and `.dll` files, the helper `.exe`)                                                                                                                                                                                                      | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`; account and profile names as variables    |
+| Linux    | no OS signing exists; the minisign signatures below are Linux's signing, so AppImage builds are `signed`/`install` whenever the release key is present                     | same                                                                                                                                                                                                                                                                                                                                                                             | `RELEASE_SIGNING_KEY` (minisign Ed25519 secret key) and its password                                   |
 
-### 5.5 Auto-update
+- Track detection: the first step of each OS build job maps the platform's secrets to environment
+  variables (secrets cannot appear in `if:` expressions) and writes `signed=true|false` to
+  `$GITHUB_OUTPUT`; later steps and the build manifest read it. Builds on forks and pull requests
+  never see the secrets and are always unsigned.
+- Checksums and signatures on both tracks: `SHA256SUMS` lists every artifact of the release
+  (installers, zips, AppImages, `deb`s, core bundles, feed files); `SHA256SUMS.minisig`, one
+  `<file>.minisig` per AppImage and per `latest*.yml`, and `SHA256SUMS-core.minisig` are made with
+  `RELEASE_SIGNING_KEY`. The public key is embedded in the build manifest (`releasePublicKey`) and
+  published in the README. A release without the key is refused (§6).
+- First launch on the unsigned track, documented on the release page and the website, and linked
+  from the notify-mode "Download" card:
 
-- Provider: GitHub Releases of the repository in `package.json#repository`; files
-  `latest-mac.yml`, `latest.yml`, `latest-linux.yml` (+ `-arm64` variants), blockmaps for
-  differential downloads.
-- Check at launch + 30 s, then every 6 h (range 1–24 h, not user-visible); `autoDownload =
-updates.auto`; `autoInstallOnAppQuit = updates.auto`; `allowDowngrade = false`;
-  `allowPrerelease = (updates.channel === 'beta')` with beta tags `vX.Y.Z-beta.N`.
-- Verification: electron-updater checks the SHA-512 from the feed; on macOS and Windows it also
-  checks the code signature matches the running app's publisher (Squirrel.Mac; `publisherName`
-  on Windows).
+  | OS      | Steps                                                                                                                                                                                                                                                           |
+  | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | macOS   | verify the checksum (`shasum -a 256 -c`, optional `minisign -V`); move Koda to Applications; open it once — macOS refuses; open System Settings → Privacy & Security and choose **Open Anyway**; or run `xattr -dr com.apple.quarantine /Applications/Koda.app` |
+  | Windows | verify the checksum (`Get-FileHash`); run the installer; on "Windows protected your PC" choose **More info → Run anyway**                                                                                                                                       |
+  | Linux   | AppImage: `chmod +x`, run; on Ubuntu 24.04+ install the AppArmor profile snippet or use the `deb`. `deb`: `sudo apt install ./Koda-<v>-<arch>.deb`                                                                                                              |
+
+- Homebrew (unsigned macOS): the release workflow opens a pull request updating the cask in the
+  project tap `<owner>/homebrew-koda` (version and SHA-256 of both zips) when `HOMEBREW_TAP_TOKEN`
+  exists; the cask's caveats print the quarantine step. Without the token the step is skipped.
+- Moving a platform to the signed track: the first signed release is a normal release. Users on the
+  unsigned macOS or Windows build see it in notify mode and install it by hand once; from then on
+  they are in install mode. On macOS the code signature changes, so a keychain item bound to the
+  old signature may prompt or refuse; L03 defines the vault's recovery path. Nothing else (data
+  directory, settings, login item, L26 §5.7) depends on the signature.
+
+### 5.5 Updates
+
+- Feeds: GitHub Releases of the repository in `package.json#repository`; files `latest-mac.yml`,
+  `latest.yml`, `latest-linux.yml`, `latest-linux-arm64.yml` (+ blockmaps for differential
+  downloads). One feed file per OS lists every architecture: the macOS and Windows build jobs build
+  both architectures, and a merge step (`scripts/merge-feeds.ts`, unit-tested with fixture feeds)
+  combines per-arch feed output into one file and fails if a shipped artifact is missing from it.
+  Feed files carry `stagingPercentage` (§4.2).
+- Mode per artifact (build manifest `updateMode`):
+
+  | Mode      | Artifacts                                                             | Behaviour                                                                                                                                                                                                                                                                                   |
+  | --------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `install` | signed macOS zip/dmg installs, signed Windows NSIS installs, AppImage | `electron-updater`: `autoDownload = updates.auto`; `autoInstallOnAppQuit = updates.auto`; `allowDowngrade = false`; `allowPrerelease = (updates.channel === 'beta')`; staging honoured by the updater                                                                                       |
+  | `notify`  | unsigned macOS and Windows builds, `deb`, portable runs               | main's own checker fetches the same feed file and its `.minisig`, verifies the signature against `releasePublicKey`, applies `stagingPercentage` with the rollout bucket and the channel rule, and offers `available` with `pageUrl` = the release page; nothing is downloaded or installed |
+  | `off`     | dev builds                                                            | no checks                                                                                                                                                                                                                                                                                   |
+
+- Check at launch + 30 s, then every 6 h (range 1–24 h, not user-visible); beta tags
+  `vX.Y.Z-beta.N` are offered only with `updates.channel = 'beta'`.
+- Verification in install mode: electron-updater checks the SHA-512 from the feed; on macOS and
+  Windows it also checks that the code signature matches the running app's publisher (Squirrel.Mac;
+  `publisherName` on Windows). For AppImage, main additionally verifies the downloaded file's
+  minisign signature against `releasePublicKey` before install; a mismatch discards it
+  (`update.verify_failed`).
 - Install: `quitAndInstall` only through the L01 quit gate: with active runs the user sees "N
   agents are working — Restart anyway / Restart when idle". "When idle" installs as soon as no run
   is active.
-- Unsupported: dev builds, unsigned builds, `deb` installs (the About row links to the release
-  page), portable runs.
-- Data: the first launch of a new version backs up the database before migrating (L02); a
-  database from a newer version is refused after a downgrade (L01).
-- Crash loop after an update (L01 safe mode, 3 crashes within 60 s): the safe-mode screen offers
-  "Download previous version" linking to the previous release.
+- Data: the first launch of a new version backs up the database before migrating (L02,
+  `backups/pre-update-<fromVersion>-<ts>`); a database from a newer version is refused (L01).
+- **Guided recovery from a bad release** ("Restore the pre-update backup and reinstall vX"), offered
+  by the L01 safe-mode screen after a crash loop and by the "database is newer" screen:
+  1. Koda states what is lost: everything written since the update (messages, runs, tasks,
+     settings changes), with the update time and the backup's size.
+  2. On confirmation the Core restores the pre-update backup (L02 `storage.restore`), keeping the
+     current database as `backups/rolled-back-<version>-<ts>` (not deleted).
+  3. Main opens the release page of the previous version (`pageUrl` of `previousVersion`) and shows
+     the per-OS reinstall steps; in install mode the user installs it by hand, because
+     `allowDowngrade` stays false for automatic updates.
+  4. The older version starts on the restored database (schema ≤ its own).
 
 ### 5.6 `koda-core` bundles for remote hosts
 
 - Built in the release workflow for `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`:
   Node 24.x official binary + the Core ESM bundle + native modules compiled for that Node ABI (not
-  Electron's) → `koda-core-<version>-<os>-<arch>.tar.gz`.
+  Electron's) → `koda-core-<version>-<os>-<arch>.tar.gz`. The repository's `engines.node` stays
+  `>=22` (R16): the bundle ships its own Node 24, tests and headless development run on Node 22+.
+- Linux natives are compiled inside a Debian 11 container (glibc 2.31), so the bundle runs on any
+  host with glibc ≥ 2.31; the release job fails if a built `.node` file references a newer glibc
+  symbol version (`objdump -T` check).
 - `SHA256SUMS-core` lists them and is signed (§5.4); the desktop's build manifest pins each
   file's SHA-256 and size (L24b verifies before unpacking).
 - The same bundle serves the headless mode used for development (`pnpm core:headless`).
+- The `ssh` CI job installs the real tarball in the OpenSSH container and runs S11 (and S12 once
+  M10 phase 2 starts, R29).
 
 ### 5.7 CI workflows
 
@@ -183,148 +294,218 @@ updates.auto`; `autoInstallOnAppQuit = updates.auto`; `allowDowngrade = false`;
 ```yaml
 on:
   push:
-    branches: [main, 'claude/**']      # includes claude/wizardly-archimedes-6qmdw3
+    branches: [main, 'claude/**']
   pull_request:
   workflow_dispatch:
 concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
 ```
 
-| Job             | Runs on                                                                        | Steps                                                                                                                          | Gate               |
-| --------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| `check`         | ubuntu-24.04                                                                   | clone, pnpm install (frozen), `format:check`, `typecheck`, `lint`, `spec:coverage`                                             | push/PR            |
-| `test`          | matrix ubuntu-24.04, macos-15, windows-2025                                    | Vitest `node` + `web` projects (sharded ×4 on Linux), contract suite, headless e2e                                             | push/PR            |
-| `e2e-web`       | ubuntu-24.04                                                                   | `build:web`, Playwright e2e + a11y                                                                                             | push/PR            |
-| `e2e-electron`  | ubuntu-24.04 (xvfb) on push/PR; + macos-15, windows-2025 on `main`/`claude/**` | build with test hooks, rebuild natives, Playwright `_electron`                                                                 | as stated          |
-| `ssh`           | ubuntu-24.04                                                                   | Docker OpenSSH container tests (L28)                                                                                           | `main`/`claude/**` |
-| `perf`          | ubuntu-24.04                                                                   | L27 suite and gates                                                                                                            | `main`/`claude/**` |
-| `package-smoke` | matrix ubuntu-24.04, macos-15, windows-2025                                    | `pnpm package --publish never` (signed when secrets exist, otherwise unsigned), then launch the packaged binary with `--smoke` | `main`/`claude/**` |
+| Job                | Runs on                                                                                                                                 | Steps                                                                                                                                                              | Gate               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| `check`            | ubuntu-24.04                                                                                                                            | clone, pnpm install (frozen), `format:check`, `typecheck`, `lint`, commitlint, `pnpm audit --prod`, `spec:coverage`                                                | push/PR            |
+| `test`             | matrix ubuntu-24.04, macos-15, windows-2025; plus one ubuntu-24.04 leg on Node 22                                                       | Vitest `node` + `web` projects (sharded ×4 on Linux), property tests, contract suite, headless e2e                                                                 | push/PR            |
+| `e2e-web`          | ubuntu-24.04                                                                                                                            | `build` and `build:web`, renderer bundle checks (L30 §10 #1), Playwright e2e + a11y (mock), `@core-flow` tests against a headless real Core, PWA mobile (L28 §5.1) | push/PR            |
+| `e2e-electron`     | ubuntu-24.04 (xvfb) on push/PR; + macos-15, windows-2025 on `main`/`claude/**`                                                          | build with test hooks, rebuild natives, Playwright `_electron`                                                                                                     | as stated          |
+| `ssh`              | ubuntu-24.04                                                                                                                            | build `koda-core` linux-x64 tarball (Debian 11 container), Docker OpenSSH container tests with the tarball installed (L28), B26 (L27)                              | `main`/`claude/**` |
+| `perf`             | ubuntu-24.04                                                                                                                            | L27 suite: counter gate, timing report, trend alarm                                                                                                                | `main`/`claude/**` |
+| `package-smoke`    | matrix macos-15 (arm64), macos-15-intel (x64), windows-2025 (x64), windows-11-arm (arm64), ubuntu-24.04 (x64), ubuntu-24.04-arm (arm64) | `pnpm package --publish never` for the runner's architecture (signed when secrets exist, otherwise unsigned), then launch the packaged binary with `--smoke`       | `main`/`claude/**` |
+| `soak`             | ubuntu-24.04, weekly schedule                                                                                                           | L27 `W-soak` (B27)                                                                                                                                                 | report only        |
+| `catalogue-verify` | ubuntu-24.04, weekly schedule and `workflow_dispatch`                                                                                   | L16 integration catalogue verification; failures open one issue per entry                                                                                          | report only        |
+
+The runner labels are GitHub-hosted labels published at the time of writing; the M0 CI spike
+confirms each is available to the repository. If an architecture's runner is not available, that
+architecture is not shipped (§5.1).
 
 Common steps:
 
-- **Checkout:** keep the plain `git clone --depth 1 --branch "$REF"` step on every OS (the
+- **Checkout:** CI keeps the plain `git clone --depth 1 --branch "$REF"` step on every OS (the
   repository uses SHA-256 object IDs and `actions/checkout` initialises a SHA-1 repository). On
-  Windows it runs in `bash` (Git for Windows).
-- Node 24 (matches Electron 45's Node 24.22; `engines.node` becomes `>=24`), pnpm via
-  `pnpm/action-setup`, pnpm store cache, Electron and electron-builder caches keyed by lockfile.
+  Windows it runs in `bash` (Git for Windows). `release.yml` clones in full with tags (no
+  `--depth`), because `git-cliff` needs the history since the previous tag.
+- Node 24 (matches Electron 45's Node) for build jobs; the `test` job's Node 22 leg keeps the
+  `engines.node >=22` promise (R16). pnpm via `pnpm/action-setup`, pnpm store cache, Electron and
+  electron-builder caches keyed by lockfile.
 - Native rebuild cached per OS/arch/lockfile hash.
+- Every ubuntu job that starts Electron or bubblewrap first runs
+  `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (Ubuntu 24.04 runners restrict
+  unprivileged user namespaces).
 
 `--smoke` mode (main process flag, test of the real packaged artifact): starts the Core with a
 temp data dir, opens the database, runs a migration, loads `sqlite-vec` and runs one KNN query,
 spawns a `node-pty` shell that echoes, starts the input-driver utility process (load only, no
-input), verifies fuses with `@electron/fuses` read mode, verifies ASAR integrity is on, checks the
-build manifest and that no `test.` procedure exists, writes a JSON report to stdout and exits 0
-within 60 s. On macOS with signing secrets it also runs `codesign --verify --deep --strict` and
-`spctl -a -t exec`; on Windows `signtool verify /pa`.
+input), runs each helper of §5.2 against a stub channel, verifies fuses with `@electron/fuses`
+read mode, verifies ASAR integrity is on, checks the build manifest (track and mode match the
+build) and that no `test.` procedure exists, writes a JSON report to stdout and exits 0 within
+60 s. On the signed track it also runs `codesign --verify --deep --strict` and `spctl -a -t exec`
+on macOS and `signtool verify /pa` on Windows; on the unsigned macOS track it runs
+`codesign --verify --deep` (ad-hoc signature valid).
 
-**`.github/workflows/release.yml`** — on tag `v*.*.*` (and `v*.*.*-beta.*`):
+**`.github/workflows/release.yml`** — on tag `v*.*.*` (and `v*.*.*-beta.*`), in the `release`
+environment (required reviewer):
 
-1. Verify the tag equals `package.json#version` and the changelog section exists.
-2. Matrix build, sign, notarise, staple; Linux checksums and signature.
-3. Build `koda-core` bundles; write `build-manifest.json` with their hashes (the desktop builds
-   wait for this step).
-4. Generate the migration fixture `test/fixtures/db/v<schema>.sqlite` (L28) and open a PR adding it.
-5. Run `package-smoke` on the signed artifacts.
-6. Create a **draft** GitHub Release with installers, blockmaps, `latest*.yml`, core bundles,
-   `SHA256SUMS*` and signatures, and release notes generated from Conventional Commits by
-   `git-cliff` (edited by hand before publishing).
+1. Full clone with tags; verify the tag equals `package.json#version` and the changelog section
+   exists; refuse if `RELEASE_SIGNING_KEY` is absent.
+2. Build `koda-core` bundles (Linux natives in Debian 11); write `build-manifest.json` with their
+   hashes (the desktop builds wait for this step).
+3. One build job per OS, both architectures, track detected per §5.4; sign per track; merge feed
+   files (§5.5) with `stagingPercentage: 10`.
+4. `package-smoke` on every architecture's release artifact on its native runner; an architecture
+   whose smoke did not run or failed is removed from the release.
+5. `SHA256SUMS`, `SHA256SUMS-core` and minisign signatures (§5.4).
+6. Generate the migration fixture `test/fixtures/db/v<schema>.sqlite` (L28) and open a PR adding it.
+7. Perf release run on `ref-mac` and `ref-win` (L27 §5.4); result table attached to the draft.
+8. Create a **draft** GitHub Release with installers, blockmaps, feed files, core bundles,
+   checksums, signatures, the first-launch steps for each unsigned platform, and release notes
+   generated from Conventional Commits by `git-cliff` (edited by hand before publishing).
+9. If `HOMEBREW_TAP_TOKEN` exists, open the cask PR (§5.4).
+
+**`.github/workflows/pages.yml`** — publishes `site/` (including `site/oauth/client.json`, L16) to
+the project's Pages site on pushes to `main` that touch `site/**`; a test in `check` fails if
+`client.json`'s `redirect_uris` contain anything but loopback URIs (L16).
 
 ### 5.8 Versioning
 
 - App version: SemVer in `package.json`; tags `vX.Y.Z`; betas `vX.Y.Z-beta.N`. Before 1.0, a minor
   bump may carry breaking changes to data handled by migrations.
 - `CONTRACT_VERSION` (L00 §4.3) is separate SemVer: major = incompatible RPC change (remote
-  clients and remote Cores refuse to connect), minor = additive.
+  clients and remote Cores refuse to connect, except the frozen `system.*` subset L01 defines),
+  minor = additive.
 - Schema version = the latest applied migration id (timestamped, L02); stored in the database and
   the build manifest.
-- `koda-core` version = app version; the desktop installs exactly its own version on hosts.
+- `koda-core` version = app version; the desktop installs exactly its own version on hosts (L24b
+  owns skew and rollback rules).
 - Commit messages follow Conventional Commits (`feat:`, `fix:`, `perf:`, `refactor:`, `docs:`,
   `test:`, `build:`, `ci:`, `chore:`), checked by commitlint in `check`.
 - Build-time constants injected by electron-vite `define`: `__KODA_VERSION__`, `__KODA_COMMIT__`,
-  `__KODA_BUILD_DATE__`, `__KODA_CHANNEL__`, `__KODA_SENTRY_DSN__`, `__KODA_TEST_HOOKS__`.
+  `__KODA_BUILD_DATE__`, `__KODA_CHANNEL__`, `__KODA_TEST_HOOKS__`. Track and update mode are read
+  from the build manifest, which the packaging step writes after track detection.
 
-### 5.9 Opt-in crash reporting
+### 5.9 Crash reports and diagnostics (local only)
 
-- Library: `@sentry/electron` 8.5.0, initialised in main, renderer, the Core and utility processes
-  **only** when `telemetry` (L26) is true and the build has a DSN. Toggling off calls
-  `Sentry.close()` in every process within 1 s; toggling on initialises without restart.
-- `sendDefaultPii: false`; errors sample rate 1.0; performance transactions 0.05 (startup and route
-  loads only); session tracking off; no replay; native crash minidumps uploaded (Crashpad).
-- `beforeSend` / `beforeBreadcrumb` scrub: drop console and HTTP breadcrumbs; replace absolute
-  paths by `~`; drop URL query strings and fragments; drop request bodies; drop `extra` except
-  allow-listed keys (`route`, `module`, `errorCode`); run the L03 secret redactor over every
-  string; drop events whose message is model output or user content (error messages from the Core
-  are keys, L00 §4.4).
-- Without a DSN or with telemetry off, crash dumps stay in `userData/Crashpad` only.
+- No crash or telemetry upload exists in any build (R32). Electron's Crashpad writes minidumps to
+  `userData/Crashpad` with uploads disabled (`uploadToServer: false`); the Core and utility
+  processes log uncaught errors to the local log (L01).
+- `app.exportDiagnostics` writes `koda-diagnostics-<ts>.zip` to the chosen folder: `app.about`
+  output, the last 3 days of logs passed through the L03 secret redactor with absolute paths
+  replaced by `~`, `perf.slow` (L27), and, only with `includeCrashDumps`, the minidumps of the last
+  7 days. Minidumps are copied as-is: the dialog says they can contain fragments of memory,
+  including conversation text, and the option is off by default.
+- Crash dumps older than 30 days are deleted at launch.
 
 ## 6. Failure and recovery
 
-| Failure                                         | User sees                                                                  | Recovery                                  |
-| ----------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------- |
-| Update feed unreachable                         | About shows "Couldn't check for updates"                                   | next scheduled check                      |
-| Download corrupted / signature mismatch         | "Update failed verification"                                               | download discarded; retried at next check |
-| Install fails (permissions, AV lock on Windows) | error toast on next launch with the installer log path                     | manual download link                      |
-| Crash loop after update                         | safe mode (L01) with previous-version link                                 | user reinstalls                           |
-| Native module fails to load in a packaged build | caught by `package-smoke` before release                                   | —                                         |
-| Notarisation rejected                           | release job fails with the notary log                                      | fix and re-tag                            |
-| Missing signing secrets                         | unsigned artifacts with `-unsigned` suffix; release job refuses to publish | add secrets                               |
+| Failure                                         | User sees                                                               | Recovery                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Update feed unreachable                         | About shows "Couldn't check for updates"                                | next scheduled check                                                  |
+| Feed answers 404                                | nothing (logged)                                                        | next scheduled check                                                  |
+| Feed or download signature mismatch             | "Update failed verification"                                            | download discarded; retried at next check                             |
+| Quit during download                            | nothing                                                                 | partial file discarded; next launch checks again                      |
+| Install fails (permissions, AV lock on Windows) | error toast on next launch with the installer log path                  | manual download link                                                  |
+| Crash loop or newer database after an update    | safe mode / "database is newer" screen (L01) with the guided recovery   | §5.5 guided recovery                                                  |
+| Bad release published                           | —                                                                       | maintainer halts it (`stagingPercentage: 0`) and rolls forward (§4.2) |
+| AppImage blocked by AppArmor (Ubuntu 24.04+)    | error with the profile snippet and the `deb` alternative                | install the profile or the `deb`                                      |
+| Native module fails to load in a packaged build | caught by `package-smoke` before release                                | —                                                                     |
+| Architecture without a native smoke runner      | that architecture is absent from the release                            | —                                                                     |
+| Notarisation rejected (signed track)            | release job fails with the notary log                                   | fix and re-tag                                                        |
+| Signing secrets missing for a platform          | that platform's artifacts are built on the unsigned track and published | — (default, R31)                                                      |
+| `RELEASE_SIGNING_KEY` missing                   | release job refuses to start                                            | add the key                                                           |
 
 ## 7. Security
 
-| Threat                           | Control                                                                                                                                                           |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tampered installer or update     | code signing on macOS/Windows; SHA-512 in feeds; publisher check; Linux signed checksums                                                                          |
-| Tampered app files after install | ASAR integrity fuse; `OnlyLoadAppFromAsar`                                                                                                                        |
-| Local code injection via env/CLI | fuses `RunAsNode`, `NODE_OPTIONS`, `--inspect` off                                                                                                                |
-| Supply chain                     | frozen lockfile; `onlyBuiltDependencies` allow-list for install scripts; Dependabot for security updates; `pnpm audit --prod` in `check` (high and critical fail) |
-| Release secrets leak             | secrets only in the `release` environment with required reviewer; not exposed to PR workflows                                                                     |
-| Crash reports leaking content    | opt-in; scrubbing (§5.9); canary test (L26 AC16, L28 M20)                                                                                                         |
-| Remote host runs a tampered core | pinned SHA-256 + signature verification (L24b)                                                                                                                    |
+| Threat                                      | Control                                                                                                                                                               |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tampered installer or update (signed track) | code signing on macOS/Windows; SHA-512 in feeds; publisher check                                                                                                      |
+| Tampered installer (unsigned track)         | HTTPS from GitHub Releases; `SHA256SUMS` signed with minisign and documented verification commands; the user's first-launch override is a deliberate, documented step |
+| Spoofed "new version" notice                | notify-mode feeds are accepted only with a valid minisign signature; the download page URL is built from the repository constant, not taken from the feed             |
+| Tampered Linux update                       | AppImage minisign signature verified by main before install, in addition to the feed's SHA-512                                                                        |
+| Tampered app files after install            | ASAR integrity fuse; `OnlyLoadAppFromAsar`; on the unsigned macOS track the ad-hoc signature detects modification but not replacement                                 |
+| Local code injection via env/CLI            | fuses `RunAsNode`, `NODE_OPTIONS`, `--inspect` off; DevTools off in packaged builds                                                                                   |
+| Supply chain                                | frozen lockfile; `onlyBuiltDependencies` allow-list for install scripts; Dependabot for security updates; `pnpm audit --prod` in `check` (high and critical fail)     |
+| Release secrets leak                        | secrets only in the `release` environment with required reviewer; not exposed to PR workflows                                                                         |
+| Crash data leaving the machine              | no upload path exists; export is explicit, redacted, and dumps are opt-in (§5.9)                                                                                      |
+| Remote host runs a tampered core            | pinned SHA-256 + signature verification (L24b)                                                                                                                        |
+| OAuth client document altered               | `pages.yml` publishes only from `main`; CI check on `redirect_uris` (L16 owns the document and its review rules)                                                      |
 
 ## 8. Performance
 
 - Installer ≤ 200 MB (§5.1); installed app start budgets per L27 (B1–B3).
 - V8 snapshot/code cache for the renderer; the Core bundle is a single ESM file (tree-shaken) to
   cut module resolution time.
-- Differential updates via blockmaps keep typical update downloads ≤ 30 % of the full size.
+- Differential updates via blockmaps keep typical update downloads ≤ 30 % of the full size
+  (install mode).
 
 ## 9. UI mapping
 
-| UI                     | Change                                                                                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Settings → About       | `updates.status` drives the "Check for updates" row (replaces the simulated 1.4 s timer); "Restart to update"; channel and auto-update rows (L26) |
-| Settings → Privacy     | telemetry row hidden when the build has no DSN                                                                                                    |
-| Quit gate dialog (L01) | variant for "Restart to update"                                                                                                                   |
-| Toast after update     | "Updated to vX.Y.Z — What's new" linking to the release notes                                                                                     |
-| Safe mode screen (L01) | "Download previous version" link                                                                                                                  |
+| UI                                              | Change                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings → About                                | `updates.status` drives the "Check for updates" row (replaces the simulated 1.4 s timer); install mode: "Restart to update"; notify mode: "Download" (`updates.openDownloadPage`) with the first-launch note; track shown next to the version; channel and auto-update rows (L26) |
+| Settings → Privacy                              | "Koda sends no usage data or crash reports"; Export diagnostics (`app.exportDiagnostics`, L26 §5.6)                                                                                                                                                                               |
+| Quit gate dialog (L01)                          | variant for "Restart to update"                                                                                                                                                                                                                                                   |
+| Toast after update                              | "Updated to vX.Y.Z — What's new" linking to the release notes                                                                                                                                                                                                                     |
+| Toast in notify mode (L01)                      | "Version X is available · Download"                                                                                                                                                                                                                                               |
+| Safe mode and "database is newer" screens (L01) | "Go back to vX" guided recovery (§5.5) with the loss statement                                                                                                                                                                                                                    |
+
+View type changes (R18): `UpdateState` as in §3 (adds `mode` and `pageUrl`, replaces
+`unsupported` by `off`).
 
 ## 10. Acceptance criteria
 
+Criteria without a tag run on `linux-ci` (L28 §1).
+
 1. `ci.yml` triggers on pushes to `main` and `claude/**`, on pull requests and on
    `workflow_dispatch` (parsed by a test, L28 AC13).
-2. `package-smoke` passes on Linux, macOS and Windows: Core boots, `sqlite-vec` KNN returns a
-   row, `node-pty` echoes, driver process loads, report exits 0 in ≤ 60 s.
-3. Fuse read-back on each packaged artifact matches §5.3.
-4. Every `.node`, `.dylib`, `.so` and `.dll` in the package lives under `app.asar.unpacked`.
-5. With the fake updater feed: a newer version moves `checking → downloading → ready`; a feed with
-   a wrong SHA-512 ends in `error` and nothing is installed.
-6. `updates.install` with an active run returns `app.runs_active` unless the gate was confirmed.
-7. An older version in the feed is never offered (`allowDowngrade=false`); a beta is offered only
-   with `updates.channel='beta'`.
-8. The release workflow refuses to publish when the tag and `package.json#version` differ.
-9. Each `koda-core` tarball's SHA-256 equals the build manifest's entry and the signature verifies
-   with the embedded public key.
-10. With `telemetry=false`, Sentry is not initialised in any process (module spy); toggling to true
-    initialises it without restart; a captured test event contains no absolute path and no canary.
-11. Installer artifacts above 200 MB fail the job.
-12. `pnpm audit --prod` with a high-severity advisory fails `check`.
+2. `package-smoke` passes on each of the six runner/architecture pairs: Core boots, `sqlite-vec`
+   KNN returns a row, `node-pty` echoes, driver process loads, each helper answers its stub, report
+   exits 0 in ≤ 60 s `[macos-ci]` `[windows-ci]`.
+3. Fuse read-back on each packaged artifact matches §5.3, and a packaged window reports DevTools
+   disabled without `KODA_DEVTOOLS`.
+4. Every `.node`, `.dylib`, `.so` and `.dll` in the package lives under `app.asar.unpacked` or
+   `resources/helpers`, and none belongs to another platform or architecture (prune check).
+5. With the fake updater feed in install mode: a newer version moves `checking → downloading →
+ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a newer version
+   found while `ready` moves to `downloading` of the newer one.
+6. In notify mode with the fake feed: a validly signed newer version produces `available` with
+   `pageUrl`; an unsigned or wrongly signed feed produces `error` (`update.verify_failed`); no file
+   is downloaded.
+7. A feed answering 404 leaves the state `up-to-date`; a feed with `stagingPercentage: 10` is
+   offered to rollout buckets 0–9 only.
+8. An AppImage update whose minisign signature does not verify is discarded before install.
+9. `updates.install` with an active run returns `app.runs_active` unless the gate was confirmed.
+10. An older version in the feed is never offered (`allowDowngrade=false`); a beta is offered only
+    with `updates.channel='beta'`.
+11. The release workflow refuses to start when the tag and `package.json#version` differ or when
+    `RELEASE_SIGNING_KEY` is absent; with Apple and Azure secrets absent it still produces a draft
+    with `-unsigned` macOS and Windows artifacts whose build manifests say `unsigned`/`notify`
+    (workflow test with `act` or a dry-run script).
+12. The merged macOS and Windows feed files each list both architectures; the merge script fails on
+    a fixture where one artifact is missing.
+13. Each `koda-core` tarball's SHA-256 equals the build manifest's entry and the signature verifies
+    with the embedded public key; no Linux `.node` file in it requires a glibc symbol newer than
+    2.31.
+14. The guided recovery, with a fake newer database and a pre-update backup, restores the backup,
+    keeps the replaced database under `backups/rolled-back-*`, and opens the previous version's
+    page (fake main).
+15. `app.exportDiagnostics` without `includeCrashDumps` produces a zip with no minidump; a canary
+    planted in a log line does not appear in the zip; no network request is made (network spy).
+16. Installer artifacts above 200 MB fail the job.
+17. `pnpm audit --prod` with a high-severity advisory fails `check`.
+18. Real first launch of unsigned artifacts per OS and real updates per mode are covered by L28
+    manual items M3 and M4 `[manual]`.
 
 ## 11. Open contract additions
 
-- L01: main owns `electron-updater` and exposes `updates.*` through the main bridge; `--smoke`
-  and `--hidden` launch flags; safe-mode screen link to the previous release.
-- L00 §4.6: change-feed topic `app` (update state).
-- L26: rows `updates.auto`, `updates.channel`; telemetry row hidden without a DSN.
-- L28: release workflow writes migration fixtures; `package-smoke` asserts no test hooks.
-- L24b: consumes `build-manifest.json#coreBundles` and `coreSigningKey`.
-- Repository: `engines.node` `>=24`; `package.json#repository` set to the canonical GitHub URL (used
-  by updater and About).
+- L01: `--smoke` and `--hidden` launch flags; the "Go back to vX" action on the safe-mode and
+  "database is newer" screens calls L29 §5.5; Crashpad started with uploads disabled.
+- L02: pre-update backup named `pre-update-<fromVersion>-<ts>` and kept until the next successful
+  update; restore keeps the replaced database as `rolled-back-<version>-<ts>`.
+- L03: what the vault does on the unsigned macOS track when an update changes the ad-hoc
+  signature and the keychain item prompts or refuses (R31).
+- L05 / L20: the protocol each helper speaks (§5.2) and whether L05 uses the HTTP hook; this
+  document only packages them.
+- L16: the catalogue verification job's contents and the custom-domain decision for
+  `client.json`; `pages.yml` and `catalogue-verify` run them.
+- L24b: reads `build-manifest.json#releasePublicKey` (renamed from `coreSigningKey`) and
+  `coreBundles`.
+- Coordinator: `package.json#repository` set to the canonical GitHub URL (used by the updater,
+  About and the download page); `helpers/win/` C sources and the MSVC toolchain step are a new
+  build dependency; dev dependency `git-cliff` and commitlint config.

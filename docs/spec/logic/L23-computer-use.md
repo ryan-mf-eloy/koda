@@ -228,11 +228,11 @@ acceptDownloads: true, downloadsPath: <agent output dir>/downloads })`.
 
 ### 5.2 Profiles
 
-| Kind     | Created                                                            | Used by                                                 | Deletable                |
-| -------- | ------------------------------------------------------------------ | ------------------------------------------------------- | ------------------------ |
-| `agent`  | lazily, on the agent's first browser use when its setting is `own` | that agent only (the default for every agent, L10)      | deleted with the agent   |
-| `shared` | seeded at first boot, name "Shared"                                | agents whose setting the user changed to `shared`       | no; "Clear data" allowed |
-| `named`  | by the user                                                        | agents that pick it in Permissions                      | yes, when not in use     |
+| Kind     | Created                                                            | Used by                                            | Deletable                |
+| -------- | ------------------------------------------------------------------ | -------------------------------------------------- | ------------------------ |
+| `agent`  | lazily, on the agent's first browser use when its setting is `own` | that agent only (the default for every agent, L10) | deleted with the agent   |
+| `shared` | seeded at first boot, name "Shared"                                | agents whose setting the user changed to `shared`  | no; "Clear data" allowed |
+| `named`  | by the user                                                        | agents that pick it in Permissions                 | yes, when not in use     |
 
 The agent setting is `browserProfile: 'shared' | 'own' | <bpr_id>`, default `own` (L10). Reason
 for `own`: a sign-in made during one agent's take-over would otherwise serve every agent and
@@ -293,15 +293,15 @@ signed-in site). The start approval says so in those words (message key
 
 Decided by L09 with these computer-specific inputs:
 
-| Class                  | Browser default                                                                                            | Desktop default                                        | "Allow for this session" offered                 |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------ |
-| session start          | no prompt                                                                                                  | **always asks**, in every mode including `full-access` | n/a (one approval starts it)                     |
-| `observe`              | allow                                                                                                      | allow after start                                      | —                                                |
-| `navigate`             | per L09 `network` and egress                                                                               | n/a                                                    | yes                                              |
+| Class                  | Browser default                                                                                            | Desktop default                                        | "Allow for this session" offered                          |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------- |
+| session start          | no prompt                                                                                                  | **always asks**, in every mode including `full-access` | n/a (one approval starts it)                              |
+| `observe`              | allow                                                                                                      | allow after start                                      | —                                                         |
+| `navigate`             | per L09 `network` and egress                                                                               | n/a                                                    | yes                                                       |
 | `pointer`, `keyboard`  | ask on first use per registrable domain, unless mode is `auto-edit`/`full-access` and the run is untainted | ask on first use                                       | yes (browser: per domain); never while `ask_every_action` |
-| `credential`, `upload` | always ask                                                                                                 | n/a                                                    | no                                               |
-| `system`               | n/a                                                                                                        | always ask                                             | no                                               |
-| `download`             | allow into the output dir                                                                                  | n/a                                                    | —                                                |
+| `credential`, `upload` | always ask                                                                                                 | n/a                                                    | no                                                        |
+| `system`               | n/a                                                                                                        | always ask                                             | no                                                        |
+| `download`             | allow into the output dir                                                                                  | n/a                                                    | —                                                         |
 
 Tainted runs: a run tainted before the start can open a desktop session only with
 `ask_every_action = 1` (every `pointer` and `keyboard` action asks, Allow once / Deny, as L09 step
@@ -356,7 +356,7 @@ self-target rule (§5.7), not asked.
      ends every computer session with `hotkey` / `stopped_by_user`;
   4. browser sessions: the Core closes their pages; if the Core has not acknowledged within 1 s,
      main kills the reported browser process groups.
-  Budget: desktop input stops within 200 ms of the key press; browser sessions within 1 s.
+     Budget: desktop input stops within 200 ms of the key press; browser sessions within 1 s.
 - Self-target rule: main sends the driver the focus state and bounds of every Koda window on each
   change. While any Koda window is focused or Koda is the frontmost application, the driver refuses
   every `pointer` and `keyboard` action, and at any time it refuses a `pointer` action inside a Koda
@@ -431,22 +431,22 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
 
 ## 7. Security
 
-| Threat                                                                | Control                                                                                                                                                                                         |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop use is full access to the user's account                      | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; tainted runs ask every action; indicator, stop path, limits                               |
-| Prompt injection from a web page drives clicks or purchases           | taint (L09), per-domain first-use approval, escalation word list, agent flags, unattended cap                                                                                                   |
-| Phishing page or hostile iframe receives a vault credential           | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                       |
-| Filled credential read back from the DOM                              | redactor primed with the filled values over every `observe` output (§5.9)                                                                                                                       |
-| Secrets leak through screenshots                                      | masking of filled fields; password inputs are already masked by the browser; frames never leave the machine except to the model provider that ran the action                                    |
-| One agent uses another agent's sign-ins                               | per-agent browser profile by default (§5.2)                                                                                                                                                     |
-| Agent operates the desktop without the user knowing                   | session-start approval local-only; indicator always visible and excluded from capture (macOS, Windows); tray state                                                                              |
-| User cannot stop it                                                   | global hotkey required to start; stop path in main that does not depend on the Core (§5.7); indicator Stop; mouse-movement pause; `computer.stop` from paired devices                           |
-| Agent quits apps or locks the screen                                  | `system` class always asks                                                                                                                                                                      |
-| Agent clicks or presses a key on Koda's own approval                  | self-target rule refuses all input while a Koda window is focused or frontmost and pointer actions inside Koda windows; approval buttons take only pointer clicks during desktop sessions (§5.5) |
-| Linux X11: no content protection                                      | the indicator and Koda windows appear in captures sent to the model; the self-target rule is the control; documented in the Experimental notice                                                 |
-| Browser reaches the LAN, local admin panels or Koda's own servers     | route-level address guard on every request and every redirect hop (§5.1); Koda's loopback ports always refused                                                                                  |
-| DNS rebinding between Koda's resolution and the browser's connection  | residual risk, accepted: the window is the resolver cache lifetime; documented                                                                                                                  |
-| Profiles hold session cookies                                         | profiles live under `userData` (file-tool denylist, L03); not exported; "Clear data"                                                                                                            |
+| Threat                                                               | Control                                                                                                                                                                                          |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Desktop use is full access to the user's account                     | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; tainted runs ask every action; indicator, stop path, limits                                |
+| Prompt injection from a web page drives clicks or purchases          | taint (L09), per-domain first-use approval, escalation word list, agent flags, unattended cap                                                                                                    |
+| Phishing page or hostile iframe receives a vault credential          | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                        |
+| Filled credential read back from the DOM                             | redactor primed with the filled values over every `observe` output (§5.9)                                                                                                                        |
+| Secrets leak through screenshots                                     | masking of filled fields; password inputs are already masked by the browser; frames never leave the machine except to the model provider that ran the action                                     |
+| One agent uses another agent's sign-ins                              | per-agent browser profile by default (§5.2)                                                                                                                                                      |
+| Agent operates the desktop without the user knowing                  | session-start approval local-only; indicator always visible and excluded from capture (macOS, Windows); tray state                                                                               |
+| User cannot stop it                                                  | global hotkey required to start; stop path in main that does not depend on the Core (§5.7); indicator Stop; mouse-movement pause; `computer.stop` from paired devices                            |
+| Agent quits apps or locks the screen                                 | `system` class always asks                                                                                                                                                                       |
+| Agent clicks or presses a key on Koda's own approval                 | self-target rule refuses all input while a Koda window is focused or frontmost and pointer actions inside Koda windows; approval buttons take only pointer clicks during desktop sessions (§5.5) |
+| Linux X11: no content protection                                     | the indicator and Koda windows appear in captures sent to the model; the self-target rule is the control; documented in the Experimental notice                                                  |
+| Browser reaches the LAN, local admin panels or Koda's own servers    | route-level address guard on every request and every redirect hop (§5.1); Koda's loopback ports always refused                                                                                   |
+| DNS rebinding between Koda's resolution and the browser's connection | residual risk, accepted: the window is the resolver cache lifetime; documented                                                                                                                   |
+| Profiles hold session cookies                                        | profiles live under `userData` (file-tool denylist, L03); not exported; "Clear data"                                                                                                             |
 
 ## 8. Performance
 
@@ -462,16 +462,16 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
 
 ## 9. UI mapping
 
-| UI                         | Change                                                                                                                                                                                                 |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Chat `work` block          | browser/computer tool calls appear as `ToolCall`s with action class and a frame thumbnail                                                                                                              |
-| Chat                       | **new** block `computer` `{ computerSessionId, kind, state, agentId, lastFrame? }` with Watch, Stop, I'm done (take-over), Resume (paused)                                                             |
-| Chat `decision` block      | used for session-start, per-class and credential approvals; options Allow once / Allow for this session / Deny; buttons take pointer clicks only while a desktop session is live (§5.5)               |
-| Agent editor → Permissions | **new** "Browser profile" select (Own — default / Shared / named profiles) with the shared-sign-ins note (§5.2)                                                                                       |
+| UI                         | Change                                                                                                                                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat `work` block          | browser/computer tool calls appear as `ToolCall`s with action class and a frame thumbnail                                                                                                                  |
+| Chat                       | **new** block `computer` `{ computerSessionId, kind, state, agentId, lastFrame? }` with Watch, Stop, I'm done (take-over), Resume (paused)                                                                 |
+| Chat `decision` block      | used for session-start, per-class and credential approvals; options Allow once / Allow for this session / Deny; buttons take pointer clicks only while a desktop session is live (§5.5)                    |
+| Agent editor → Permissions | **new** "Browser profile" select (Own — default / Shared / named profiles) with the shared-sign-ins note (§5.2)                                                                                            |
 | Settings → General         | **new** group "Computer use": rows for the L26 `computer.*` keys, desktop use (Experimental badge), permission status rows with "Open System Settings", browser profiles list (rename, clear data, delete) |
-| Settings → Shortcuts       | row "Stop computer use" (global, `stop-computer-use`)                                                                                                                                                  |
-| Status bar Agents popover  | running agent line shows "controlling the screen" / "using the browser"                                                                                                                                |
-| Inbox                      | needs-you items for take-over and missing permissions                                                                                                                                                  |
+| Settings → Shortcuts       | row "Stop computer use" (global, `stop-computer-use`)                                                                                                                                                      |
+| Status bar Agents popover  | running agent line shows "controlling the screen" / "using the browser"                                                                                                                                    |
+| Inbox                      | needs-you items for take-over and missing permissions                                                                                                                                                      |
 
 View type changes (R18): `MessageBlock` gains the `computer` variant above; new
 `ComputerSessionView { id, kind, state, agentId, runId, conversationId, profileId?, askEveryAction,
@@ -480,7 +480,7 @@ engine, sizeBytes, lastUsedAt?, inUse }`; `Agent.permissions.browserProfile` (L1
 
 ## 10. Acceptance criteria
 
-Criteria without a tag run on `linux-ci` (L28 §5.9).
+Criteria without a tag run on `linux-ci` (L28 §1).
 
 1. With `FakeInputDriver` and a fake capturer at 2880×1800 (scale 2), a model click at the scaled
    centre lands on logical point (720, 450).
@@ -532,7 +532,7 @@ Criteria without a tag run on `linux-ci` (L28 §5.9).
 21. An installed engine folder whose revision marker differs from the bundled `playwright-core`
     revision reports `engineInstalled: false`.
 22. Real-machine items (permissions, content protection, Retina scaling, UIPI, X11) are covered by
-    L28 manual checklist items M7–M10 `[manual]`.
+    L28 manual checklist items M7–M9 `[manual]`.
 
 ## 11. Open contract additions
 
