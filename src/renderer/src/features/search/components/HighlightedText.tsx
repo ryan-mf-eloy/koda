@@ -1,4 +1,4 @@
-import { splitByRanges, type MatchRange } from '../lib/fuzzy';
+import { splitByRanges, type MatchRange } from '@/services';
 
 export interface HighlightedTextProps {
   text: string;

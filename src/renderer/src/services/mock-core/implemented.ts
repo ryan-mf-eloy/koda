@@ -50,6 +50,7 @@ export const MOCK_IMPLEMENTED = {
   'conversations.archive': '0.2',
   'conversations.reopen': '0.2',
   'conversations.delete': '0.2',
+  'search.query': '0.2',
 } as const satisfies Partial<Record<ProcedurePath, string>>;
 
 export type MockPath = keyof typeof MOCK_IMPLEMENTED;

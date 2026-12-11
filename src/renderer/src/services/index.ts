@@ -40,6 +40,15 @@ export {
   LEGACY_KEYS,
   type LegacyImportOutcome,
 } from './legacy/local-storage';
+export { legacyEntityId, legacyRoute } from './legacy/fixture-ids';
+// The fuzzy scorer the Core ranks `search.query` with (L25 §5.1, §9), so local results agree.
+export {
+  fuzzyMatch,
+  splitByRanges,
+  wordPrefixMatch,
+  type MatchRange,
+  type TextSegment,
+} from '@koda/contracts/lib/fuzzy';
 export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
 
 /**

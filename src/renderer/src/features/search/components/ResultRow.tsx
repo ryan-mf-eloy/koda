@@ -2,7 +2,7 @@ import { Command } from 'cmdk';
 import { useTranslation } from 'react-i18next';
 import { Kbd } from '@/design-system/primitives';
 import { formatRelative } from '@/shared/lib/format';
-import type { MatchRange } from '../lib/fuzzy';
+import type { MatchRange } from '@/services';
 import type { SearchItem } from '../lib/results';
 import { HighlightedText } from './HighlightedText';
 import { ResultLeading } from './ResultLeading';
