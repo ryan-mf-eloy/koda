@@ -24,6 +24,12 @@ Evidence: `docs/research/2026-12-tech-stack.md`, spikes `docs/research/spikes/S1
 4. **Vercel AI SDK 7** for API-key and local providers, pinned to the major. We use only the v7
    names (`instructions`, `result.stream`, `isStepCount`, `usage`) and compute cost ourselves.
    Tests use `MockLanguageModelV4` from `ai/test`.
+   Installed at the M2 freeze (2026-12-11, exact pins, versions checked with `pnpm view`): `ai`
+   7.1.4, `@ai-sdk/anthropic` 4.0.119, `@ai-sdk/openai` 4.0.133, `@ai-sdk/google` 4.0.138,
+   `@ai-sdk/xai` 5.0.61, `@ai-sdk/mistral` 4.0.98, `@ai-sdk/deepseek` 3.0.97,
+   `@ai-sdk/openai-compatible` 3.0.104 (custom endpoints, LM Studio, provisionally Ollama) and
+   `@openrouter/ai-sdk-provider` 3.1.0 (provider-reported cost). Only `src/core/provider-net/`
+   may import them (lint rule). See `docs/plan/m2-work-breakdown.md` §5.4 item 2.
 5. **Model catalogue from models.dev**: a bundled snapshot, refreshed in the background, with
    local overrides.
 6. **External agent CLIs through ACP and vendor entry points** (see ADR 0003), never by handling

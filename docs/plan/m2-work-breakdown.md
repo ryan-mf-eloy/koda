@@ -648,6 +648,27 @@ Each is written into the owning L-doc line at the freeze and checked before clos
    (L04 §5.3; package A's Zod schema).
 2. AI SDK 7 package names and pinned versions of §2.6, and that each provider factory accepts a
    custom `fetch` (package D).
+
+   Verified at the freeze (2026-12-11, `pnpm view <name> dist-tags.latest`, exact pins in
+   `package.json`, all Apache-2.0; every `@ai-sdk/*` package resolves `@ai-sdk/provider` 4.0.40
+   and `@ai-sdk/provider-utils` 5.0.91, and each factory's settings type has `fetch`):
+
+   | Package                       | Pinned    | Role                                              |
+   | ----------------------------- | --------- | ------------------------------------------------- |
+   | `ai`                          | `7.1.4`   | core; `MockLanguageModelV4` from `ai/test`        |
+   | `@ai-sdk/anthropic`           | `4.0.119` | Anthropic                                         |
+   | `@ai-sdk/openai`              | `4.0.133` | OpenAI                                            |
+   | `@ai-sdk/google`              | `4.0.138` | Google                                            |
+   | `@ai-sdk/xai`                 | `5.0.61`  | xAI                                               |
+   | `@ai-sdk/mistral`             | `4.0.98`  | Mistral                                           |
+   | `@ai-sdk/deepseek`            | `3.0.97`  | DeepSeek (exists for v7)                          |
+   | `@ai-sdk/openai-compatible`   | `3.0.104` | custom endpoints, LM Studio, Ollama (provisional) |
+   | `@openrouter/ai-sdk-provider` | `3.1.0`   | OpenRouter (`usage.cost`)                         |
+
+   `ollama-ai-provider-v2` is **not** installed: whether Ollama's OpenAI-compatible endpoint
+   carries `think` is item 7, decided by package D with evidence (§6 Q14). Still open for this
+   item: the runtime check that each factory's `fetch` is the one called (package D's test).
+
 3. The exact `providerOptions` keys per family under AI SDK 7 (L04 §5.6 table; AC 9).
 4. List endpoints, auth headers and response shapes per brand (Anthropic `GET /v1/models` with
    `x-api-key` + `anthropic-version`; Google `GET /v1beta/models` with `x-goog-api-key`; OpenAI,
