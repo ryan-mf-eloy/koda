@@ -20,6 +20,7 @@ export const numericPosition: CursorPosition = (cursor) =>
 export class CreditWindow {
   private unacked: { position: number; bytes: number }[] = [];
   private bytes = 0;
+  private highest: number | undefined;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -52,6 +53,7 @@ export class CreditWindow {
   ack(cursor: unknown): boolean {
     const at = this.position(cursor);
     if (at === undefined) return false;
+    this.highest = Math.max(this.highest ?? at, at);
     let drop = 0;
     while (drop < this.unacked.length && (this.unacked[drop]?.position ?? Infinity) <= at) {
       this.bytes -= this.unacked[drop]?.bytes ?? 0;
@@ -60,6 +62,10 @@ export class CreditWindow {
     if (drop > 0) this.unacked = this.unacked.slice(drop);
     for (const listener of [...this.listeners]) listener();
     return true;
+  }
+
+  acked(): number | undefined {
+    return this.highest;
   }
 
   /** Forgets everything unacknowledged (after `resync` or `lagged` the client starts over). */

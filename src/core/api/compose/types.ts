@@ -124,12 +124,25 @@ export interface Core {
   /** `ready` was sent (L01 §5.2 step 11): starts the step-12 stability timer. */
   markReady(): void;
   /**
+   * Stores `client.connected` / `client.disconnected` (L01 §3.5), audited for remote principals.
+   * Never throws: a Core that is closing or cannot write logs it and goes on.
+   */
+  recordClient(change: 'connected' | 'disconnected', client: ClientInfo): void;
+  /**
    * The drain of L01 §5.5 (`draining`): refuse new commands, end every stream, wait for work to
    * checkpoint (none exists before M3) within `deadlineMs - 3 000`, then `close()`.
    */
   drain(reason: CoreStopReason, deadlineMs: number): Promise<void>;
   /** Clean shutdown (L01 §4.2 `closing`): marks a clean stop, checkpoints, closes, unlocks. */
   close(): void;
+}
+
+/** A client of a channel (L01 §3.1, §3.5). */
+export interface ClientInfo {
+  clientId: string;
+  principal: Principal;
+  /** The channel it came in on. */
+  kind: 'desktop' | 'remote' | 'host-link' | 'dev-attach' | 'bridge';
 }
 
 export type CoreStopReason =

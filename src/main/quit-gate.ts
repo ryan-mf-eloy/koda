@@ -53,3 +53,18 @@ export const QUIT_BUTTONS: readonly { answer: QuitAnswer; key: string }[] = [
   { answer: 'keep-running', key: 'shell.quit.keepRunning' },
   { answer: 'cancel', key: 'shell.quit.cancel' },
 ];
+
+/**
+ * `powerMonitor` `shutdown` (Linux, macOS): no dialog, a 5 s drain (L01 §5.5). The event is held
+ * with `preventDefault()` so the OS waits for the drain, which then quits the app itself. Electron
+ * passes the event although its typings declare a listener without arguments, hence `unknown`.
+ */
+export function holdOsShutdown(
+  event: unknown,
+  gate: (trigger: QuitTrigger) => Promise<void>,
+): void {
+  const held = event as { preventDefault?: unknown } | null | undefined;
+  if (typeof held?.preventDefault === 'function')
+    (held as { preventDefault(): void }).preventDefault();
+  void gate('os-shutdown');
+}

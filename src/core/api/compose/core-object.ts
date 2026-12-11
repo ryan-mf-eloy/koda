@@ -1,5 +1,5 @@
 import type { Activity } from '@koda/contracts/host-bridge';
-import type { Principal } from '@koda/contracts/principal';
+import { isRemotePrincipal, type Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { KodaError } from '../../kernel';
 import type { Lifecycle } from '../lifecycle';
@@ -70,6 +70,21 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
           logger.error('boot.stable not recorded', { error });
         }
       });
+    },
+    recordClient(change, client) {
+      if (closed) return;
+      try {
+        db.write((tx) =>
+          events.append(tx, {
+            name: `client.${change}`,
+            principal: client.principal,
+            audit: isRemotePrincipal(client.principal),
+            payload: { clientId: client.clientId, principal: client.principal, kind: client.kind },
+          }),
+        );
+      } catch (error) {
+        logger.warn(`client.${change} not recorded`, { clientId: client.clientId, error });
+      }
     },
     async drain(reason, deadlineMs) {
       if (closed) return;

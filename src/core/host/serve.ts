@@ -43,7 +43,7 @@ export async function startServe(
   let devAttach: DevAttachServer | undefined;
   try {
     if (serve.devAttach) {
-      const ws = createWsServer(core);
+      const ws = createWsServer(core, 'dev-attach');
       devAttach = await startDevAttach({
         attach: (socket, context) => ws.attach(socket, context),
         layout: dataDirLayout(config.dataDir),

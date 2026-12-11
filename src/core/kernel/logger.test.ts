@@ -49,4 +49,39 @@ describe('logger', () => {
     });
     expect(sink.records[0]?.['error']).toMatchObject({ name: 'Error', message: 'boom' });
   });
+
+  it('never throws into its caller: a throwing sink drops that line only and the drop is counted', () => {
+    const sink = memorySink();
+    const full = () => {
+      throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+    };
+    const log = createLogger({ clock: new FakeClock(0), sinks: [full, sink] });
+    expect(() => log.error('boot failed')).not.toThrow();
+    expect(() => log.child({ module: 'db' }).warn('still here')).not.toThrow();
+    expect(sink.records.map((r) => r.msg)).toEqual(['boot failed', 'still here']);
+    expect(log.dropped()).toBe(2);
+  });
+
+  it('drops (and counts) a record its redaction hook cannot handle', () => {
+    const sink = memorySink();
+    const log = createLogger({
+      clock: new FakeClock(0),
+      sinks: [sink],
+      redact: () => {
+        throw new Error('bad record');
+      },
+    });
+    expect(() => log.info('x')).not.toThrow();
+    expect(sink.records).toEqual([]);
+    expect(log.dropped()).toBe(1);
+  });
+
+  it('replaces objects nested deeper than the redaction walk with [truncated]', () => {
+    const sink = memorySink();
+    const log = createLogger({ clock: new FakeClock(0), sinks: [sink] });
+    log.info('deep', { a: { b: { c: { d: { e: { f: { apiToken: 'hunter2-deep' } } } } } } });
+    const text = JSON.stringify(sink.records);
+    expect(text).not.toContain('hunter2-deep');
+    expect(text).toContain('[truncated]');
+  });
 });

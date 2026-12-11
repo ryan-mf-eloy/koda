@@ -14,7 +14,7 @@ describe('core config', () => {
     expect(loadCoreConfig([], linux)).toMatchObject({
       flavour: 'headless',
       dataDir: join('/home/u', '.local', 'share', 'koda-core'),
-      coreEpoch: 0,
+      coreEpoch: 1,
       safeMode: false,
       logLevel: 'info',
     });
@@ -30,6 +30,10 @@ describe('core config', () => {
 
   it('rejects bad input with core.invalid_config', () => {
     expect(() => loadCoreConfig(['--bogus'], linux)).toThrow(
+      expect.objectContaining({ code: 'core.invalid_config' }),
+    );
+    // Epochs start at 1: headless Cores report 1, main's first start passes 1 (L01 §3.1).
+    expect(() => loadCoreConfig(['--core-epoch', '0'], linux)).toThrow(
       expect.objectContaining({ code: 'core.invalid_config' }),
     );
     expect(() => loadCoreConfig(['--core-epoch', '-1'], linux)).toThrow(

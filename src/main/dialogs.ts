@@ -1,9 +1,17 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BrowserWindow, dialog } from 'electron';
+import { BrowserWindow, dialog, shell } from 'electron';
 import type { KodaErrorData } from '@koda/contracts/errors';
+import { isHeadlessCoreHolder, psProbe, type LockHolder } from './process-identity';
 import { QUIT_BUTTONS, type QuitAnswer } from './quit-gate';
-import type { MainStrings } from './strings';
+import type { MainStringKey, MainStrings } from './strings';
+import { failedChoices, type FailedChoice } from './supervisor-ports';
+
+const FAILED_LABELS: Record<FailedChoice, MainStringKey> = {
+  restart: 'shell.coreFailed.restart',
+  'open-logs': 'shell.coreFailed.openLogs',
+  quit: 'shell.coreFailed.quit',
+};
 
 /**
  * The native dialogs and the "Updating your data…" window of the supervisor (L01 §4.1, §5.1,
@@ -56,11 +64,19 @@ export function supervisorUi(
     },
     failed(error: KodaErrorData | undefined): void {
       const code = error?.code ?? 'core.internal';
-      void ask(
-        strings.t('shell.coreFailed.title'),
-        strings.t('shell.coreFailed.detail', { code }),
-        [strings.t('shell.coreFailed.restart'), strings.t('shell.coreFailed.quit')],
-      ).then((answer) => (answer === 0 ? actions.restart() : actions.quit()));
+      const choices = failedChoices(error?.code);
+      const detail = choices.includes('restart')
+        ? strings.t('shell.coreFailed.detail', { code })
+        : strings.t('shell.coreFailed.detailNoRetry', { code });
+      const labels = choices.map((choice) => strings.t(FAILED_LABELS[choice]));
+      const loop = async (): Promise<void> => {
+        const choice = choices[await ask(strings.t('shell.coreFailed.title'), detail, labels)];
+        if (choice === 'restart') return actions.restart();
+        if (choice !== 'open-logs') return actions.quit();
+        await shell.openPath(join(actions.dataDir, 'logs'));
+        return loop();
+      };
+      void loop();
     },
     blocked(holder: { pid: number; kind: string }): void {
       // Stopping the holder is offered on POSIX only (Windows needs the named shutdown event).
@@ -80,7 +96,7 @@ export function supervisorUi(
           strings.t('shell.blocked.stopConfirm', { pid: holder.pid }),
           [strings.t('shell.blocked.stop'), strings.t('shell.quit.cancel')],
         );
-        if (confirmed === 0 && stopHeadlessCore(actions.dataDir, holder.pid)) {
+        if (confirmed === 0 && (await stopHeadlessCore(actions.dataDir, holder.pid))) {
           await lockReleased(actions.dataDir);
         }
         actions.retry();
@@ -90,17 +106,14 @@ export function supervisorUi(
 }
 
 /**
- * SIGTERM to the headless Core holding the data dir, which drains (§5.5). The pid comes from
- * `koda.lock.json` and must still be the one recorded there with kind `headless`: while the lock is
- * held that file names its live holder. The start-time check of L01 §5.1 is not implemented.
+ * SIGTERM to the headless Core holding the data dir, which drains (§5.5). Sent only when the pid
+ * of `koda.lock.json` is still that headless Core: kind `headless`, a process start time that fits
+ * the lock's `startedAt`, and the headless Core's command line (L01 §5.1, `process-identity.ts`).
  */
-function stopHeadlessCore(dataDir: string, pid: number): boolean {
+async function stopHeadlessCore(dataDir: string, pid: number): Promise<boolean> {
   try {
-    const info = JSON.parse(readFileSync(join(dataDir, 'koda.lock.json'), 'utf8')) as {
-      pid?: unknown;
-      kind?: unknown;
-    };
-    if (info.pid !== pid || info.kind !== 'headless') return false;
+    const info = JSON.parse(readFileSync(join(dataDir, 'koda.lock.json'), 'utf8')) as LockHolder;
+    if (!(await isHeadlessCoreHolder(info, pid, psProbe()))) return false;
     process.kill(pid, 'SIGTERM');
     return true;
   } catch {

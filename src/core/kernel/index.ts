@@ -17,6 +17,7 @@ export {
   type LogRecord,
   type LogSink,
   type Logger,
+  type CountingLogger,
   type Redactor,
 } from './logger';
 export { createEventBus, type EventBus, type Handler, type KernelEvents } from './event-bus';

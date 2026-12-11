@@ -8,7 +8,12 @@ import {
 import { bridgeKeyWrapper, type Core } from '../api';
 import { openTestCore } from '../api/testing';
 import { EXIT_CODES, KodaError, type FakeClock } from '../kernel';
-import { createHostChannel, PARENT_GONE_DEADLINE_MS, type PortServer } from './bridge-channel';
+import {
+  createHostChannel,
+  EXIT_FLUSH_MS,
+  PARENT_GONE_DEADLINE_MS,
+  type PortServer,
+} from './bridge-channel';
 
 type Opened = ReturnType<typeof openTestCore>;
 
@@ -115,9 +120,11 @@ describe('host channel', () => {
   });
 
   it('prepareShutdown drains, marks a clean stop and exits 0', async () => {
-    const { core, channel, server, exits } = setup();
+    const { core, channel, server, exits, clock } = setup();
     channel.ready(core, server, 1);
     channel.handle({ type: 'prepareShutdown', reason: 'quit', deadlineMs: 15_000 }, []);
+    await flush();
+    clock.advance(EXIT_FLUSH_MS);
     await flush();
     expect(exits).toEqual([EXIT_CODES.clean]);
     expect(core.lifecycle.state).toBe('closing');
@@ -142,13 +149,45 @@ describe('host channel', () => {
     clock.advance(PING_INTERVAL_MS * MISSED_PONGS_LIMIT);
     await flush();
     expect(drains).toEqual([PARENT_GONE_DEADLINE_MS]);
+    clock.advance(EXIT_FLUSH_MS);
+    await flush();
     expect(exits).toEqual([EXIT_CODES.clean]);
   });
 
-  it('restartNormally (system.leaveSafeMode) drains and exits with the restart code', async () => {
-    const { core, channel, server, exits } = setup();
+  it('the main-gone watchdog sleeps while the Core is suspended and re-arms on resume', async () => {
+    const { core, channel, server, exits, clock } = setup();
+    channel.ready(core, server, 1);
+    channel.handle({ type: 'suspend' }, []);
+    // A long OS sleep: on wake no time-out fires before main's resume arrives.
+    clock.advance(PING_INTERVAL_MS * MISSED_PONGS_LIMIT * 20);
+    await flush();
+    expect(exits).toEqual([]);
+    expect(core.lifecycle.state).toBe('suspended');
+    channel.handle({ type: 'resume' }, []);
+    clock.advance(PING_INTERVAL_MS * MISSED_PONGS_LIMIT - 1);
+    await flush();
+    expect(exits).toEqual([]);
+    clock.advance(1);
+    await flush();
+    clock.advance(EXIT_FLUSH_MS);
+    await flush();
+    expect(exits).toEqual([EXIT_CODES.clean]);
+  });
+
+  it('restartNormally (system.leaveSafeMode) drains, lets pending replies go out, then exits with the restart code', async () => {
+    const { core, channel, server, exits, clock, sent } = setup();
     channel.ready(core, server, 1);
     channel.host.restartNormally();
+    await flush();
+    // The drain is done, but the process is still alive for what it queued.
+    expect(core.lifecycle.state).toBe('closing');
+    expect(exits).toEqual([]);
+    channel.bootProgress({ phase: 'migrate', step: 0, of: 1 });
+    expect(sent.at(-1)).toMatchObject({ type: 'boot.progress' });
+    clock.advance(EXIT_FLUSH_MS - 1);
+    await flush();
+    expect(exits).toEqual([]);
+    clock.advance(1);
     await flush();
     expect(exits).toEqual([EXIT_CODES.restartNormally]);
   });

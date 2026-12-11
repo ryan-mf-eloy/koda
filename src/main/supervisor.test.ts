@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BRIDGE_TIMEOUT_MS, START_TIMEOUT_MS } from '@koda/contracts/host-bridge';
+import { START_TIMEOUT_MS } from '@koda/contracts/host-bridge';
 import { KodaError } from '@koda/contracts/errors';
-import { CORE_EXIT, Supervisor, UNREADY_STOP_MS } from './supervisor';
+import { CORE_EXIT, Supervisor, UNREADY_STOP_MS, failedChoices } from './supervisor';
 import {
   FakeMainClock,
   READY,
@@ -19,6 +19,7 @@ function setup(
   const { ui, events } = recordingUi();
   const delivered: { id: number; port: string; epoch: number }[] = [];
   const systemPorts: (string | undefined)[] = [];
+  const crashes: { code: number | null; state: string }[] = [];
   let ids = 0;
   const supervisor = new Supervisor<string>({
     clock,
@@ -29,6 +30,7 @@ function setup(
     log: () => undefined,
     newClientId: () => `client-id-${++ids}`,
     onSystemPort: (port) => systemPorts.push(port),
+    onCrash: (info) => crashes.push(info),
   });
   const window = (id: number) => ({
     id,
@@ -36,7 +38,7 @@ function setup(
     deliver: (port: string, meta: { coreEpoch: number }) =>
       delivered.push({ id, port, epoch: meta.coreEpoch }),
   });
-  return { clock, cores, events, supervisor, delivered, systemPorts, window };
+  return { clock, cores, events, supervisor, delivered, systemPorts, crashes, window };
 }
 
 /** Crashes the current Core and lets the backoff (at most 8 s for the first five) run out. */
@@ -143,9 +145,10 @@ describe('supervisor (L01 §4.1)', () => {
       child.pong();
     }
     expect(child.killed).toBe(false);
-    t.clock.advance(15_000);
+    // Three ping intervals (15 s) with no pong: killed (L01 §4.1).
+    t.clock.advance(14_999);
     expect(child.killed).toBe(false);
-    t.clock.advance(5_000);
+    t.clock.advance(1);
     expect(child.killed).toBe(true);
     child.exit(null);
     expect(t.supervisor.state).toBe('backoff');
@@ -196,7 +199,9 @@ describe('supervisor (L01 §4.1)', () => {
     const safe = t.cores.last();
     safe.send(READY);
     expect(t.supervisor.state).toBe('safe-running');
-    t.clock.advance(20_000);
+    t.clock.advance(14_999);
+    expect(safe.killed).toBe(false);
+    t.clock.advance(1);
     expect(safe.killed).toBe(true);
     safe.exit(null);
     expect(t.supervisor.state).toBe('safe-starting');
@@ -301,7 +306,7 @@ describe('supervisor (L01 §4.1)', () => {
     expect(child.killed).toBe(true);
   });
 
-  it('answers Core → main calls with the result or main’s error; a call left unanswered by main times out in the Core', async () => {
+  it('answers Core → main calls with the result or main’s error', async () => {
     const t = setup((method) =>
       method === 'os.environment'
         ? Promise.resolve({ systemLanguages: ['en-US'], reducedMotion: false })
@@ -332,8 +337,28 @@ describe('supervisor (L01 §4.1)', () => {
         error: expect.objectContaining({ code: 'net.blocked_scheme' }),
       }),
     );
-    // The Core side of the 10 s timeout is tested in core/api/host-bridge.test.ts.
-    expect(BRIDGE_TIMEOUT_MS).toBe(10_000);
+    // A call main never answers fails core.host_timeout in the Core after 10 s (L01 AC 31):
+    // core/host/bridge-channel.test.ts drives the real bridge client for that.
+  });
+
+  it('reports an unrequested exit as a crash (crash file), never a stop or a restart to normal mode', async () => {
+    const t = setup();
+    t.supervisor.start();
+    t.cores.last().send(READY);
+    t.cores.last().exit(null);
+    expect(t.crashes).toEqual([{ code: null, state: 'running' }]);
+    t.clock.advance(500);
+    for (let i = 0; i < 4; i++) crashAndWait(t);
+    const safe = t.cores.last();
+    safe.send(READY);
+    safe.exit(CORE_EXIT.restartNormally);
+    expect(t.crashes).toHaveLength(5);
+    const normal = t.cores.last();
+    normal.send(READY);
+    const stopped = t.supervisor.stop();
+    normal.exit(0);
+    await stopped;
+    expect(t.crashes).toHaveLength(5);
   });
 
   it('ignores malformed Core messages and messages from an old Core', () => {
@@ -347,5 +372,15 @@ describe('supervisor (L01 §4.1)', () => {
     t.clock.advance(500);
     old.send(READY);
     expect(t.supervisor.state).toBe('starting');
+  });
+});
+
+describe('failed dialog (L01 §6)', () => {
+  it('offers Restart, Open logs and Quit; no Restart for a fatal that cannot succeed on retry', () => {
+    expect(failedChoices(undefined)).toEqual(['restart', 'open-logs', 'quit']);
+    expect(failedChoices('core.internal')).toEqual(['restart', 'open-logs', 'quit']);
+    for (const code of ['db.migration_failed', 'db.newer_than_app', 'core.invalid_config']) {
+      expect(failedChoices(code)).toEqual(['open-logs', 'quit']);
+    }
   });
 });

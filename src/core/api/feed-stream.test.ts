@@ -160,6 +160,45 @@ describe('credit (L01 §5.7)', () => {
     });
   }
 
+  it('after a credit-overflow resync the Core sends no items until the client acknowledges the head', async () => {
+    for (let i = 0; i < 2_000; i++) write([upsert('agents', `agt_${i}`)]);
+    const stream = await client.feed.changes({ after: 0, streamId: 'feed-stall-1' });
+    await frames(stream, (g) => items(g).length >= 2_000);
+    const overflow = frames(stream, (g) => g.length >= 1);
+    await settle();
+    write([upsert('agents', 'agt_more')]);
+    expect(await overflow).toEqual([{ type: 'resync', head: 2_001 }]);
+
+    // Still not acknowledging: more changes bring no items, only heartbeats, and no new resync.
+    const stalled = frames(stream, (g) => g.length >= 2, 1_000);
+    await settle();
+    for (let i = 0; i < 10; i++) write([upsert('agents', `agt_late_${i}`)]);
+    const quiet = await stalled;
+    expect(quiet.map((f) => f.type)).toEqual(['heartbeat', 'heartbeat']);
+
+    // The client applied the resync and acknowledges its head: changes after it flow again.
+    const resumed = frames(stream, (g) => items(g).length >= 10);
+    await client.streams.ack({ streamId: 'feed-stall-1', cursor: 2_001 });
+    const got = await resumed;
+    expect(got.map((f) => f.type)).toEqual(['items']);
+    expect(items(got)[0]).toMatchObject({ seq: 2_002, entityId: 'agt_late_0' });
+    await stream.return?.();
+  });
+
+  it('a feed stream without a streamId cannot acknowledge: a credit-overflow resync ends it', async () => {
+    for (let i = 0; i < 2_000; i++) write([upsert('agents', `agt_${i}`)]);
+    const stream = await client.feed.changes({ after: 0 });
+    await frames(stream, (g) => items(g).length >= 2_000);
+    const overflow = frames(stream, (g) => g.length >= 2);
+    await settle();
+    write([upsert('agents', 'agt_more')]);
+    // `frames` stops at the end of the iterator: the resync is the last frame.
+    expect(await overflow).toEqual([{ type: 'resync', head: 2_001 }]);
+    expect((await stream.next()).done).toBe(true);
+    await settle();
+    expect(t.core.streams.count()).toBe(0);
+  });
+
   it('L01 AC 16: a subscriber that acknowledges every 100 frames never gets resync', async () => {
     const stream = await client.feed.changes({ after: 0, streamId: 'feed-credit-2' });
     let received = 0;

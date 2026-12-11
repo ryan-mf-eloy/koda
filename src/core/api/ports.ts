@@ -128,6 +128,8 @@ export interface StreamCredit {
   exhausted(): boolean;
   sent(position: number, bytes: number): void;
   ack(cursor: unknown): boolean;
+  /** The highest position the client acknowledged; `undefined` before any `streams.ack`. */
+  acked(): number | undefined;
   reset(): void;
   onAck(listener: () => void): () => void;
 }

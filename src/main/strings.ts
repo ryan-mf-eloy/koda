@@ -12,7 +12,10 @@ const EN = {
   'shell.updating': 'Updating your data…',
   'shell.coreFailed.title': 'Koda could not start',
   'shell.coreFailed.detail': 'Koda’s engine stopped working ({code}). You can try again.',
+  'shell.coreFailed.detailNoRetry':
+    'Koda’s engine could not start ({code}). Trying again will not help; the logs have the details.',
   'shell.coreFailed.restart': 'Restart',
+  'shell.coreFailed.openLogs': 'Open logs',
   'shell.coreFailed.quit': 'Quit',
   'shell.blocked.title': 'This data folder is in use',
   'shell.blocked.detail': 'This data folder is in use by koda-core (pid {pid}).',
@@ -34,7 +37,10 @@ const PT_BR: Record<MainStringKey, string> = {
   'shell.coreFailed.title': 'O Koda não conseguiu iniciar',
   'shell.coreFailed.detail':
     'O motor do Koda parou de funcionar ({code}). Você pode tentar de novo.',
+  'shell.coreFailed.detailNoRetry':
+    'O motor do Koda não conseguiu iniciar ({code}). Tentar de novo não vai resolver; os registros têm os detalhes.',
   'shell.coreFailed.restart': 'Reiniciar',
+  'shell.coreFailed.openLogs': 'Abrir registros',
   'shell.coreFailed.quit': 'Sair',
   'shell.blocked.title': 'Esta pasta de dados está em uso',
   'shell.blocked.detail': 'Esta pasta de dados está em uso pelo koda-core (pid {pid}).',

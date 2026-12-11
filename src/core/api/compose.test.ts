@@ -76,4 +76,52 @@ describe('openCore', () => {
     expect(backups[0]).toMatch(new RegExp(`_${SCHEMA_HEAD}_1\\.2\\.4\\.db$`));
     dir.cleanup();
   });
+
+  it('sends boot.progress for the backup and as each migration starts (L01 §5.2 step 5, §3.6)', () => {
+    const dir = tempDir();
+    const config = {
+      flavour: 'headless' as const,
+      dataDir: dir.path,
+      coreEpoch: 1,
+      appVersion: '1.2.3',
+      safeMode: false,
+      logLevel: 'debug' as const,
+    };
+    const extra = ['20270101000000_test_one', '20270102000000_test_two'].map((id) => ({
+      id,
+      sql: `CREATE TABLE ${id.slice(15)} (id TEXT PRIMARY KEY NOT NULL) STRICT;`,
+    }));
+    let boot = 0;
+    const open = (migrations = MIGRATIONS) => {
+      const sent: unknown[] = [];
+      boot += 1;
+      openCore(config, {
+        ...testKernel(Date.UTC(2026, 0, boot)),
+        runtime: { platform: 'linux', node: '22.0.0' },
+        freeDiskBytes: () => undefined,
+        osUser: fakeOsUser(),
+        migrations,
+        bootProgress: (p) => sent.push(p),
+      }).close();
+      return sent;
+    };
+    // A new database: no backup, every migration a step.
+    const fresh = open();
+    expect(fresh).toHaveLength(MIGRATIONS.length);
+    expect(fresh[0]).toEqual({ phase: 'migrate', step: 0, of: MIGRATIONS.length });
+    expect(fresh.at(-1)).toEqual({
+      phase: 'migrate',
+      step: MIGRATIONS.length - 1,
+      of: MIGRATIONS.length,
+    });
+    // An existing database: the backup first, then each pending migration as it starts.
+    expect(open([...MIGRATIONS, ...extra])).toEqual([
+      { phase: 'backup', step: 0, of: 1 },
+      { phase: 'migrate', step: 0, of: 2 },
+      { phase: 'migrate', step: 1, of: 2 },
+    ]);
+    // Nothing pending: no progress at all.
+    expect(open([...MIGRATIONS, ...extra])).toEqual([]);
+    dir.cleanup();
+  });
 });

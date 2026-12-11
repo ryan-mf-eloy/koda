@@ -61,6 +61,7 @@ export function systemRoutes(os: Implementer, system: SystemFacade) {
           topics: input.topics,
           signal: context.stream?.signal ?? signal ?? new AbortController().signal,
           credit: context.stream?.credit,
+          acknowledgeable: (context.stream?.streamId ?? null) !== null,
         }),
       ),
     },

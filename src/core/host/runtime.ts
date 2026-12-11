@@ -10,7 +10,6 @@ import {
   loadCoreConfig,
   realClock,
   streamSink,
-  toIso,
   type CoreConfig,
   type LogSink,
   type Logger,
@@ -44,6 +43,21 @@ export function eventLoopMonitor(): EventLoopMonitor {
   };
 }
 
+/**
+ * `logs/core-YYYY-MM-DD.jsonl` (L01 §2), the day taken from each record's own `at` (UTC), so a
+ * Core that runs past midnight writes the next day's file. Synchronous appends so nothing is lost
+ * on the explicit `process.exit` of a utility process.
+ */
+export function dailyFileSink(
+  dir: string,
+  append: (file: string, line: string) => void = (file, line) =>
+    appendFileSync(file, line, { mode: 0o600 }),
+): LogSink {
+  return (record) => {
+    append(join(dir, `core-${record.at.slice(0, 10)}.jsonl`), `${JSON.stringify(record)}\n`);
+  };
+}
+
 /** Production ports shared by both hosts: real clock, ULIDs, logs to stderr and the data dir. */
 export function productionPorts(
   argv: string[],
@@ -62,13 +76,7 @@ export function productionPorts(
     });
   const layout = dataDirLayout(config.dataDir);
   ensureDataDir(layout);
-  const day = toIso(realClock.now()).slice(0, 10);
-  const file = join(layout.logs, `core-${day}.jsonl`);
-  // Synchronous appends so nothing is lost on the explicit process.exit of a utility process.
-  const fileSink = streamSink({
-    write: (line: string) => appendFileSync(file, line, { mode: 0o600 }),
-  });
-  const sinks: LogSink[] = [fileSink, streamSink(process.stderr)];
+  const sinks: LogSink[] = [dailyFileSink(layout.logs), streamSink(process.stderr)];
   // L03 §5.6: the vault's redactor masks every line of this process, the Core's and the host's.
   const redactor = createSecretRedactor();
   const logger = createLogger({

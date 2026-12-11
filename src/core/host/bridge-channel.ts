@@ -8,8 +8,8 @@
  *   main's deadline and exits 0; `suspend`/`resume` move the lifecycle and emit `power.*`;
  *   `screen.*`/`network.changed` are re-emitted on the bus; `ping` is answered with a pong.
  * - main gone (L01 §7 "Main crash"): no message from main for `MISSED_PONGS_LIMIT` ping intervals
- *   after `ready` means `parentPort` is closed, because a utility process has no close event; the
- *   Core drains with a 5 s deadline and exits.
+ *   after `ready` (not counting time suspended) means `parentPort` is closed, because a utility
+ *   process has no close event; the Core drains with a 5 s deadline and exits.
  */
 import {
   CoreToMainMessageSchema,
@@ -35,6 +35,11 @@ import { EXIT_CODES, KodaError, asKodaError, toIso, type CancelTimer, type Clock
 export const PARENT_GONE_DEADLINE_MS = 5_000;
 /** Deadline of a drain the Core starts itself (`system.leaveSafeMode`), as for a quit (§5.5). */
 export const SELF_DRAIN_DEADLINE_MS = 15_000;
+/**
+ * After the drain, the Core waits this long before `process.exit` so what the drain queued on the
+ * ports (`end { reason: 'shutdown' }` frames, the `system.leaveSafeMode` reply) is posted first.
+ */
+export const EXIT_FLUSH_MS = 100;
 
 export interface PortServer {
   attach(
@@ -96,6 +101,20 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
     });
   };
 
+  /**
+   * Any message from main re-arms the watchdog; while the Core is suspended (OS sleep, §5.6) it is
+   * off, so the silence of a sleeping machine is not taken for main gone on wake. `resume` re-arms.
+   */
+  const watchMain = (): void => {
+    if (!core || stopping) return;
+    if (core.lifecycle.state === 'suspended') {
+      cancelWatchdog?.();
+      cancelWatchdog = undefined;
+    } else {
+      armWatchdog();
+    }
+  };
+
   const stop = (
     reason: CoreStopReason,
     deadlineMs: number,
@@ -114,6 +133,8 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
           opened.ports.logger.error('drain failed', { error });
           code = EXIT_CODES.internal;
         }
+        // A bounded yield to the event loop: replies and stream ends still in flight go out.
+        await new Promise<void>((resolve) => deps.clock.setTimer(EXIT_FLUSH_MS, resolve));
       }
       exit(code);
     })();
@@ -215,12 +236,9 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
     handle(data, ports) {
       if (exited) return;
       const parsed = MainToCoreMessageSchema.safeParse(data);
-      if (core && !stopping) armWatchdog();
-      if (!parsed.success) {
-        core?.ports.logger.warn('ignored malformed host-bridge message');
-        return;
-      }
-      dispatch(parsed.data, ports);
+      if (parsed.success) dispatch(parsed.data, ports);
+      else core?.ports.logger.warn('ignored malformed host-bridge message');
+      watchMain();
     },
     stop,
   };

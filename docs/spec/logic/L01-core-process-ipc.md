@@ -187,7 +187,9 @@ frame union over an oRPC event iterator:
 
 A stream id is chosen by the client: every subscribe input accepts an optional `streamId` (UUID or
 ULID, `[A-Za-z0-9_-]{8,64}`), and `streams.ack` / `streams.cancel` name the stream by it. A stream
-subscribed without one can be cancelled only by aborting its iterator.
+subscribed without one can be cancelled only by aborting its iterator, and cannot be acknowledged:
+the credit rule of §5.7 still bounds it, and the overflow that would pause an acknowledgeable
+stream ends it instead (the client re-subscribes).
 
 The item type `T` and the cursor type are defined by the stream's owner; L01 treats both as opaque.
 Session streams carry L06's item kinds (`event`, `delta` with `offset`, `live.snapshot`,
@@ -514,7 +516,8 @@ Drain on quit: stop accepting new runs and triggers; ask runtimes to interrupt w
 that is in L08 §4.1's remote-effect set becomes `unknown`, never `cancelled` (L08 §4.1, L06 §6.2;
 core#7); one in the process set ends `cancelled` with `tool.terminated`. Then terminate child process groups (SIGTERM, 3 s, SIGKILL; Windows Job Object
 close); `wal_checkpoint(TRUNCATE)` with 2 s budget; set `boot.lastShutdown = clean`; release lock;
-exit 0. Default `deadlineMs` 15 000 for quit/update, 5 000 for OS shutdown.
+wait 100 ms so what the drain queued on the ports (stream `end` frames, the
+`system.leaveSafeMode` reply) is posted; exit 0. Default `deadlineMs` 15 000 for quit/update, 5 000 for OS shutdown.
 
 ### 5.6 Power, sleep and background
 
@@ -573,7 +576,10 @@ acknowledgement.
 Overflow policy:
 
 1. `feed.changes`: items are coalesced by `(topic, entityId)` keeping the latest `op` (a `delete`
-   wins). If the coalesced buffer still exceeds 2 000 entries, the Core sends `resync` and drops it.
+   wins). If the coalesced buffer still exceeds 2 000 entries, the Core sends `resync` and drops it;
+   it then sends that stream no items until the client acknowledges a cursor at or past `head`
+   (heartbeats continue) or re-subscribes, so a stalled client is not handed another 2 000 items
+   per cycle. A `feed.changes` stream subscribed without a `streamId` ends after that `resync`.
 2. Session and terminal streams: the Core stops filling the buffer, sends `lagged { resumeAfter }`
    and ends the iterator; the client re-subscribes with `after` and catches up from storage (L06
    snapshot + replay). Token deltas are never buffered per subscriber beyond the coalescing window.
@@ -694,7 +700,9 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
   (the stream credit of §5.7). Only `services/transport/*`
   and `core/api/message-port.ts` change.
 - Validation: every input is parsed with its Zod schema in the Core before the handler runs
-  (`rpc.invalid_input` with the Zod issue paths in `detail`, values omitted). Outputs are validated
+  (`rpc.invalid_input` with the Zod issue paths in `detail`, values omitted; key names are client
+  data, so each path segment is cut at 64 characters and at most 20 paths are listed, and a
+  `sensitive` procedure reports only the number of issues). Outputs are validated
   in every build, so a handler cannot return data outside its contract: a field of the wrong type
   fails `core.internal`, a field the schema does not declare is dropped before the reply.
 - Size: 16 MiB per message on MessagePort, 4 MiB per WebSocket message (L24); larger payloads go
@@ -704,7 +712,10 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
   before-commit hook writes the row in the first write transaction the handler commits, with a
   `pending` result that is replaced by the result when the handler returns. A row left `pending`
   (the process died between the two, or the handler failed after committing) answers a repeat with
-  `idempotency.conflict`, so a committed command never runs twice. A procedure whose
+  `idempotency.conflict`, so a committed command never runs twice. A call that fails while its
+  handler still runs (`rpc.timeout`, or the caller aborted) keeps the key claimed until the handler
+  itself settles: a repeat waits for it, then gets the result the handler recorded or, if the
+  handler failed after committing, `idempotency.conflict`. A procedure whose
   `idempotencyKey` names a domain run that the handler reconciles itself (`ownsIdempotencyKey`:
   `onboarding.createTeam`, L10 §5.10) does not use the store; a repeat within
   24 h with the same procedure and input hash returns the stored result and `changeSeq`; a repeat
@@ -821,7 +832,8 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 | Dev-attach from another origin    | upgrade check                | nothing (dev only)                                         | connection refused, logged                                          |
 
 A utility process gets no event when `parentPort` closes: the Core treats a main that has sent
-nothing (not even a `ping`) for 3 ping intervals after `ready` as gone.
+nothing (not even a `ping`) for 3 ping intervals after `ready` as gone; the watch is off while
+the Core is `suspended` (§5.6) and re-armed by `resume`.
 
 ## 7. Security
 
@@ -1043,3 +1055,14 @@ skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do t
   `attachClient`, `detachClient`, `prepareShutdown`, `ready` and `fatal`.
 - `boot.progress` and the supervisor's progress-aware 30 s timer (§3.6, §4.1); `streams.ack` and
   the credit-based buffer (§5.7); the queued `requestPort()` before `ready` (§3.1).
+- "Restore backup" in main's `failed` dialog (§4.1, §6) waits for L02's restore: the dialog offers
+  Restart, Open logs and Quit, and leaves Restart out for a `fatal` code that cannot succeed on a
+  retry (`db.newer_than_app`, `db.migration_failed`, `db.corrupt`, `core.invalid_config`,
+  `db.sqlite_too_old`).
+- Boot step 5 off the Core thread (§5.2, §3.6). The pre-migrate backup's `VACUUM INTO` and every
+  migration still run synchronously on the Core thread inside L02's `runMigrations`, so
+  `boot.progress` goes out at step boundaries only: `{ phase: 'backup' }` before the backup and
+  `{ phase: 'migrate', step, of }` as each migration starts. The 10 s repeat within one step is not
+  sent (no timer can fire while the thread is blocked), so a single backup or migration longer than
+  the supervisor's 30 s start timer still gets the Core killed. Moving the backup to a worker
+  connection needs L02's runner to expose it as its own step (L02 §5.4).
