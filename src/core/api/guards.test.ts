@@ -58,6 +58,11 @@ async function failure(promise: Promise<unknown>) {
   throw new Error('expected the call to fail');
 }
 
+/** Lets queued promise callbacks run. */
+async function settle(rounds = 5): Promise<void> {
+  for (let i = 0; i < rounds; i++) await new Promise((resolve) => setImmediate(resolve));
+}
+
 function feedRows(): number {
   return t.core.feed.read(0).type === 'items' ? t.core.feed.head() : -1;
 }
@@ -155,6 +160,52 @@ describe('idempotency (L01 §5.10)', () => {
     expect(await slow).toEqual({ value: { ok: true }, changeSeq: 7 });
     expect(await repeat).toEqual({ value: { ok: true }, changeSeq: 7 });
     expect(runs).toBe(2);
+  });
+
+  it('a keyed command that hits its deadline keeps the key until its handler settles: a late commit is never run twice', async () => {
+    let runs = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const input = { id: 'agt_01JF0000000000000000000000', idempotencyKey: KEY };
+    const late = async () => {
+      runs += 1;
+      await gate;
+      const { changeSeq } = t.core.settings.set('k', runs, 'local-desktop');
+      return { value: { ok: true }, changeSeq };
+    };
+    const first = failure(call('agents.pause', input, late));
+    await settle();
+    t.clock.advance(60_000);
+    expect((await first).code).toBe('rpc.timeout');
+    // The client retries with the same key while the orphaned handler still runs.
+    const repeat = call('agents.pause', { ...input }, late);
+    await settle();
+    expect(runs).toBe(1);
+    release();
+    expect(await repeat).toEqual({ value: { ok: true }, changeSeq: t.core.feed.head() });
+    expect(runs).toBe(1);
+  });
+
+  it('a timed-out keyed command whose handler commits and then fails leaves the key pending: a repeat conflicts', async () => {
+    let runs = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const input = { id: 'agt_01JF0000000000000000000000', idempotencyKey: KEY };
+    const late = async () => {
+      runs += 1;
+      await gate;
+      t.core.settings.set('k', runs, 'local-desktop');
+      throw new Error('failed after its commit');
+    };
+    const first = failure(call('agents.pause', input, late));
+    await settle();
+    t.clock.advance(60_000);
+    expect((await first).code).toBe('rpc.timeout');
+    release();
+    await settle();
+    const repeat = await failure(call('agents.pause', input, late));
+    expect(repeat.code).toBe('idempotency.conflict');
+    expect(runs).toBe(1);
   });
 
   it('matches a row of an earlier boot on key, principal and procedure alone (R92)', async () => {

@@ -1,6 +1,6 @@
 import type { ProcedureClientInterceptorOptions } from '@orpc/server';
 import { resolveMeta, type ResolvedProcedureMeta } from '@koda/contracts/procedure-meta';
-import { principalKind } from '@koda/contracts/principal';
+import { principalKind, type Principal } from '@koda/contracts/principal';
 import { procedureMeta, type ProcedurePath } from '@koda/contracts/rpc';
 import { KodaError, type Clock, type Logger } from '../kernel';
 import { authorizeCall, authorizeInput } from './access';
@@ -65,6 +65,30 @@ function withDeadline(
 }
 
 /**
+ * A keyed command whose call failed while its handler may still run (`rpc.timeout`, or the caller
+ * aborted): the key stays claimed until the handler itself settles, so a repeat waits for it
+ * instead of running the command a second time (L01 §5.10). A handler that then succeeds records
+ * its result, which a repeat returns; one that fails releases the key (a row it committed stays
+ * pending, and a repeat fails `idempotency.conflict`).
+ */
+function settleLate(
+  deps: InterceptorDeps,
+  claim: { key: string; principal: Principal; path: ProcedurePath; input: unknown },
+  settled: Promise<unknown>,
+): void {
+  settled.then(
+    (result) => {
+      try {
+        deps.guards.idempotency.record({ ...claim, result });
+      } catch (error) {
+        deps.logger.error('idempotency result not recorded', { procedure: claim.path, error });
+      }
+    },
+    () => deps.guards.idempotency.release(claim),
+  );
+}
+
+/**
  * Wraps every procedure call before oRPC's own input validation, enforcing the metadata of L01
  * §3.2, §4.2, §5.7, §5.9 and §5.10, in this order: principal, base `access` and static `scope`;
  * the per-client rate limit; `maxInputBytes`; the draining gate; `scopeFor` and `accessFor` on
@@ -85,6 +109,7 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
     let code = 'ok';
     let issues: string | undefined;
     let claimed: { key: string; input: unknown } | undefined;
+    let settled: Promise<unknown> | undefined;
     try {
       const declared = procedureMeta(procedure);
       if (!declared) throw new KodaError('rpc.not_found', { detail: procedure });
@@ -143,30 +168,33 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         context = { ...context, stream: opened };
       }
       const timeoutMs = meta.timeoutMs;
-      const run = (): Promise<unknown> =>
-        timeoutMs === null
-          ? next({ ...options, context, ...(handle ? { signal: handle.signal } : {}) })
-          : withDeadline(deps.clock, timeoutMs, options.signal, (signal) =>
-              next({ ...options, context, signal }),
-            );
+      const claim = claimed;
+      // The handler's own promise: it may outlive the deadline (L01 §5.10, see `settleLate`).
+      const invoke = (signal: AbortSignal | undefined): Promise<unknown> => {
+        const call = () => next({ ...options, context, ...(signal ? { signal } : {}) });
+        settled = claim
+          ? deps.guards.idempotency.within({ key: claim.key, principal }, call)
+          : call();
+        return settled;
+      };
       let result: unknown;
       try {
-        result = claimed
-          ? await deps.guards.idempotency.within({ key: claimed.key, principal }, run)
-          : await run();
+        result = await (timeoutMs === null
+          ? invoke(handle?.signal)
+          : withDeadline(deps.clock, timeoutMs, options.signal, invoke));
       } catch (error) {
         handle?.release();
         throw error;
       }
-      if (claimed) {
+      if (claim) {
+        claimed = undefined;
         deps.guards.idempotency.record({
-          key: claimed.key,
+          key: claim.key,
           principal,
           path,
-          input: claimed.input,
+          input: claim.input,
           result,
         });
-        claimed = undefined;
       }
       if (handle) {
         if (!isAsyncIterator(result)) {
@@ -177,7 +205,11 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
       }
       return result;
     } catch (error) {
-      if (claimed) deps.guards.idempotency.release({ key: claimed.key, principal });
+      if (claimed) {
+        const claim = { ...claimed, principal, path: procedure as ProcedurePath };
+        if (settled) settleLate(deps, claim, settled);
+        else deps.guards.idempotency.release(claim);
+      }
       let koda = toKoda(error);
       if (meta?.sensitive && koda.code !== 'rpc.invalid_input') {
         koda = withoutDetail(koda);

@@ -701,7 +701,10 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
   before-commit hook writes the row in the first write transaction the handler commits, with a
   `pending` result that is replaced by the result when the handler returns. A row left `pending`
   (the process died between the two, or the handler failed after committing) answers a repeat with
-  `idempotency.conflict`, so a committed command never runs twice. A procedure whose
+  `idempotency.conflict`, so a committed command never runs twice. A call that fails while its
+  handler still runs (`rpc.timeout`, or the caller aborted) keeps the key claimed until the handler
+  itself settles: a repeat waits for it, then gets the result the handler recorded or, if the
+  handler failed after committing, `idempotency.conflict`. A procedure whose
   `idempotencyKey` names a domain run that the handler reconciles itself (`ownsIdempotencyKey`:
   `onboarding.createTeam`, L10 §5.10) does not use the store; a repeat within
   24 h with the same procedure and input hash returns the stored result and `changeSeq`; a repeat
