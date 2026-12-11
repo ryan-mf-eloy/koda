@@ -149,7 +149,7 @@ Registered by L26 (R26); L09 is the consumer and these are the defaults and rang
 | `guardrails.approvalExpiry.attendedMinutes`   | 1,440 (24 h) | 60–10,080   | §5.8    |
 | `guardrails.approvalExpiry.unattendedMinutes` | 30           | 5–240       | §5.8    |
 | `guardrails.approvalExpiry.remoteCallMinutes` | 10           | 1–60        | §5.8    |
-| `guardrails.limits.unattendedWallMinutes`      | 30           | 1–240       | §5.12   |
+| `guardrails.limits.unattendedWallMinutes`     | 30           | 1–240       | §5.12   |
 | `guardrails.limits.identicalCalls`            | 3            | 2–10        | §5.12   |
 | `guardrails.limits.repeatedCallResults`       | 3            | 1–10        | §5.12   |
 | `guardrails.limits.consecutiveFailures`       | 10           | 3–50        | §5.12   |
@@ -773,14 +773,14 @@ capped at `auto-edit` there and `applies_unattended` rules are refused
 
 ### 5.12 Loop limits
 
-| Limit                                                   | Value                                                                                                                       | When reached                                          |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Steps per run (model calls + tool calls)                | the agent's `max_steps_per_run` (L10 §2 owns the default and range)                                                         | `limit` approval "Continue for another N steps?"      |
-| Wall time per attended run                              | the agent's `max_run_minutes` (L10 §2)                                                                                      | `limit` approval                                      |
+| Limit                                                   | Value                                                                                                                        | When reached                                          |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Steps per run (model calls + tool calls)                | the agent's `max_steps_per_run` (L10 §2 owns the default and range)                                                          | `limit` approval "Continue for another N steps?"      |
+| Wall time per attended run                              | the agent's `max_run_minutes` (L10 §2)                                                                                       | `limit` approval                                      |
 | Wall time per unattended run                            | `min(agent max_run_minutes, automation max run time (L18), guardrails.limits.unattendedWallMinutes)`; setting 30 min (1–240) | `limit` approval (expires → `held(approval-expired)`) |
-| Identical consecutive calls (same tool + `args_digest`) | `identicalCalls` = 3 run; the next returns `guardrail.repeated_call` unexecuted (2–10)                                      | —                                                     |
-| `guardrail.repeated_call` results in one run            | `repeatedCallResults` = 3 (1–10)                                                                                            | run fails `loop_detected`                             |
-| Consecutive failed tool calls                           | `consecutiveFailures` = 10 (3–50)                                                                                           | `limit` approval                                      |
+| Identical consecutive calls (same tool + `args_digest`) | `identicalCalls` = 3 run; the next returns `guardrail.repeated_call` unexecuted (2–10)                                       | —                                                     |
+| `guardrail.repeated_call` results in one run            | `repeatedCallResults` = 3 (1–10)                                                                                             | run fails `loop_detected`                             |
+| Consecutive failed tool calls                           | `consecutiveFailures` = 10 (3–50)                                                                                            | `limit` approval                                      |
 
 Wall time counts only time in `running`; time in `waiting_*`, `held` and `paused` does not count.
 The automation editor (L18) cannot set a value above `unattendedWallMinutes`. Limit approvals never
@@ -824,9 +824,9 @@ crossing `warn_ratio` emits `budget.warned` once per period; crossing the limit 
 
 **Effects.**
 
-| Crossed                          | Native runtime (before the call)                                                                                                                                                             | External runtime (after `usage.reported`)                         |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `run` (money or tokens)          | run → `waiting_approval` with a `budget` approval: **Allow $X more** (`extend`: X = the run limit, and the token limit again, added to `run_budget_extensions`) or **Stop**                  | hard kill with L05 §5.12 timings, then the same `budget` approval |
+| Crossed                          | Native runtime (before the call)                                                                                                                                                        | External runtime (after `usage.reported`)                         |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `run` (money or tokens)          | run → `waiting_approval` with a `budget` approval: **Allow $X more** (`extend`: X = the run limit, and the token limit again, added to `run_budget_extensions`) or **Stop**             | hard kill with L05 §5.12 timings, then the same `budget` approval |
 | `agent-day` or `workspace-month` | run → `held(budget)`; no approval. Back to `queued` (L06 §4.1 row 29, on `budget.changed`) when the period rolls over, the limit is raised above spend, or the budget is disabled (R35) | hard kill, then the same hold                                     |
 
 The UI says for external runtimes "Budgets stop the CLI after the turn that crosses them" (L05).

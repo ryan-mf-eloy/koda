@@ -25,7 +25,7 @@ L21 specifies:
 - **ledger mirroring** from remote host Cores (R29);
 - **reconciliation invariants** proven by tests.
 
-Out of scope: price rules, usage windows and plan data (L04); budgets — the `budget_limits` table,
+Out of scope: price rules, usage windows and plan data (L04); budgets — the `budgets` table,
 scopes, defaults, basis, warn ratio, evaluation state, the pre-call estimate formula and what happens
 when a limit is reached (L09 §2.3, §5.13; L05 §5.9 for the CLI hard kill); the status bar (L22); the
 non-ledger agent stats `messages` and `tasksDone` (L10 §5.6.3); inbox kinds and notification
@@ -126,7 +126,7 @@ ms, or `'open'` when unknown.
 
 ### 2.5 Tables owned elsewhere
 
-Budgets: the single `budget_limits` table is L09's (§2.3 there; R3). Plans: `plan_periods` and the
+Budgets: the single `budgets` table is L09's (§2.3 there; R3). Plans: `plan_periods` and the
 bundled plan list are L04's (§2.8 there). L21 defines no budget or plan table.
 
 ## 3. Contract
@@ -159,7 +159,7 @@ has no budget command.
 | ----------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `record(event: UsageEventInput): void`                            | L05, L06, L07, L11, L13, L14, L04 | synchronous insert on the writer thread; the only way local rows are created                                                                                                                              |
 | `mirror(hostId, rows: MirroredUsageRow[]): { inserted, ignored }` | L24b                              | idempotent insert of host rows (§5.12)                                                                                                                                                                    |
-| `spend(q)`                                                        | L09                               | `{ billedMicro, equivalentMicro, unpricedRequests, tokens, estimatedRequests }` for `{ scope: 'run', rootRunId }`, `{ scope: 'agent_day', agentId, day }` or `{ scope: 'workspace_month', month }` (§5.4) |
+| `spend(q)`                                                        | L09                               | `{ billedMicro, equivalentMicro, unpricedRequests, tokens, estimatedRequests }` for `{ scope: 'run', rootRunId }`, `{ scope: 'agent-day', agentId, day }` or `{ scope: 'workspace-month', month }` (§5.4) |
 | `maxNextCallCost(modelId, inputTokens, maxOutputTokens)`          | L09                               | `{ micro: number \| null }` — §5.3 applied to that call at the current price rule; `null` when the model has no price                                                                                     |
 | `dailySpend(from, to)`                                            | L09, §5.5                         | per local day `{ day, billedMicro, equivalentMicro }`                                                                                                                                                     |
 
@@ -291,15 +291,15 @@ a partial figure otherwise.
 
 ### 5.4 Spend for budgets (port for L09)
 
-L09 owns budgets (R3): the `budget_limits` table, scopes, defaults, `basis`, warn ratio, the
+L09 owns budgets (R3): the `budgets` table, scopes, defaults, `basis`, warn ratio, the
 persisted evaluation state, the pre-call estimate formula and the hold, approval or kill (L09
 §5.13). L21 only answers "how much has been spent", always as the split plus tokens:
 
 | Scope             | Rows                                                                                  | Read from                                 |
 | ----------------- | ------------------------------------------------------------------------------------- | ----------------------------------------- |
 | `run`             | `root_run_id = :rootRunId` — the whole tree, including the non-step rows it triggered | raw `usage_events`, index `(root_run_id)` |
-| `agent_day`       | `agent_id = :agentId` and `local_bucket` in `:day` (`'YYYY-MM-DDT00'`…`'T23'`)        | `usage_hourly`                            |
-| `workspace_month` | `local_bucket` in `:month`                                                            | `usage_hourly`                            |
+| `agent-day`       | `agent_id = :agentId` and `local_bucket` in `:day` (`'YYYY-MM-DDT00'`…`'T23'`)        | `usage_hourly`                            |
+| `workspace-month` | `local_bucket` in `:month`                                                            | `usage_hourly`                            |
 
 - Reading `usage_hourly` is exact: it is maintained in the same transaction as each insert.
 - `tokens` and `unpricedRequests` let L09 bound runs on unpriced models by tokens instead of money
@@ -467,9 +467,9 @@ The report embeds the 50 most recent; the Sessions tab pages through `reports.se
 
 | Field             | Definition                                                                                                                                   |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `monthlyLimitUsd` | L09 `budget_limits` row of scope `workspace_month`; `null` when off                                                                          |
+| `monthlyLimitUsd` | L09 `budgets` row of scope `workspace-month`; `null` when off                                                                          |
 | `basis`           | that row's basis (L09 §5.13)                                                                                                                 |
-| `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace_month' })`; **calendar month, independent of the report range** |
+| `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace-month' })`; **calendar month, independent of the report range** |
 | `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                                                       |
 
 The card shows the component(s) L09's basis uses, each with its own label; it writes the limit with
@@ -529,7 +529,7 @@ WHERE source = 'subscription'` over the range (raw).
 9. Replaying the same `record` (same `idempotency_key`) or the same `mirror` row (same `id`) leaves
    all sums unchanged.
 10. A price-rule version change never changes `cost_micro` of existing rows.
-11. `spend` for `agent_day` and `workspace_month` (from `usage_hourly`) equals the same sums over raw
+11. `spend` for `agent-day` and `workspace-month` (from `usage_hourly`) equals the same sums over raw
     `usage_events`.
 
 ### 5.11 Usage alert rules ("Notify me at N%")
@@ -599,7 +599,7 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
 - `reports.usage('90d')` over 1,000,000 raw events (≈ 60,000 hourly rows) ≤ 300 ms p95 on the
   worker; `usage.today` ≤ 10 ms.
 - `spend`: `run` ≤ 2 ms (index `(root_run_id)`, a run tree has at most a few thousand rows);
-  `agent_day` ≤ 2 ms and `workspace_month` ≤ 5 ms from `usage_hourly` (at most 744 buckets).
+  `agent-day` ≤ 2 ms and `workspace-month` ≤ 5 ms from `usage_hourly` (at most 744 buckets).
 - The `usage` change topic is coalesced to 1 per second; the Reports page refetches only when visible.
 
 ## 9. UI mapping
@@ -671,7 +671,7 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
     100, 150, 150; after a simulated Core restart the next report is still a delta; a report of 50
     after 400 produces a row of 50 marked `partial`.
 11. `spend({ scope: 'run', rootRunId })` includes the root run's steps, its workers' rows and the
-    `compaction` and `title` rows carrying its run id; `agent_day` and `workspace_month` read
+    `compaction` and `title` rows carrying its run id; `agent-day` and `workspace-month` read
     `usage_hourly` and equal the raw sums (invariant 11).
 12. `maxNextCallCost` for a fixture rule equals §5.3 on (input, max output) and is `null` for an
     unpriced model and 0 for a local one.
@@ -709,28 +709,18 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
 
 View and contract type changes are in §9.1 (R18); error codes are in §6 (R17). Resolved here: R1,
 R3 (budget table and commands removed), R5, R22, R29 (ledger part), and the §11 requests of L06,
-L07, L09, L10, L11, L14, L17, L18, L19, L20. Still open, each with its owner:
+L07, L09, L10, L11, L14, L17, L18, L19, L20. Resolved in the Round 3 pass: L09 (`budgets`, its
+state, events and basis, L09 §2.3, §5.13), L06 (`root_run_id`, run attribution, `storage` hold),
+L18 (catalogue rows), L25 (inbox kind), L26 (`usage.retentionDays`). Still open, each with its
+owner:
 
-1. **L09** (R3, work#2, work#38, core#26) — keeps the only `budget_limits` table with `basis`,
-   `warn_ratio`, `enabled`, persisted `budget_state(budget_id, period_key, state)`, the defaults
-   and the estimate formula; reads `spend`, `maxNextCallCost`, `dailySpend` (§3); defines what each
-   `basis` value counts in terms of the billed/equivalent split; emits `budget.warned` and
-   `budget.exceeded`.
-2. **L06** — `runs.root_run_id` (equal to `id` for root runs); the recorder receives `run_id`,
-   `root_run_id`, `parent_run_id`, `task_id`, `automation_run_id` from the run; title, handoff and
-   (with L07) compaction and token-count calls pass the run that triggered them (work#38); steps
-   record the tool-call summary §5.9.8 classifies; hold `storage` when `record` fails for space
-   (core#21).
-3. **L05** — `usage.reported` carries `reportKind: 'per-call' | 'per-turn' | 'cumulative'`,
+1. **L09 §5.13** — the basis text names L21 columns that do not exist and splits differently:
+   `billable_micro` is `billed_micro` (§2.1), and `equivalent_micro` holds only the subscription
+   share, so basis `equivalent` = `billedMicro + equivalentMicro` of `spend` (§5.4). Owner: L09.
+2. **L05** — `usage.reported` carries `reportKind: 'per-call' | 'per-turn' | 'cumulative'`,
    `threadRef` (cumulative), `calls?`, and one report per model for multi-model turns (work#8).
-4. **L24b** — delivers host ledger rows to `mirror(hostId, rows)` after a cursor and supplies the
+3. **L24b** — delivers host ledger rows to `mirror(hostId, rows)` after a cursor and supplies the
    mirror-session mapping §5.12 checks (R29).
-5. **L18 §2.6** — catalogue row `usage_alert.triggered { providerId, credentialId, windowKey, used,
-threshold }` (producer L21); `usage.limit_reached` has producer L04 only; `usage.recorded` is
-   bus-only.
-6. **L25** — inbox kind for `usage_alert.triggered` (work#22); budget items come from L09's events.
-7. **L26** — setting `usage.retentionDays` (400, 90–3650) (R26, edge#31); L21 reads the existing
-   `timezone`.
-8. **L02** — catalogue (R20): drop `budgets` from L21's tables; add `usage_cumulative` and
+4. **L02** — catalogue (R20): drop `budgets` from L21's tables; add `usage_cumulative` and
    `usage_alert_state`; the plan catalogue is L04's; read-only worker connection for reports and
    generated stored columns in the chosen SQLite driver.

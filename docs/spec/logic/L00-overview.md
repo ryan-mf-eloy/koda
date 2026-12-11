@@ -96,16 +96,16 @@ modules; implementations are wired together in `core/api/compose.ts`.
 
 Every RPC call and every event carries a principal — who is asking:
 
-| Principal          | Meaning                                             |
-| ------------------ | --------------------------------------------------- |
-| `local-desktop`    | the renderer of this app on this machine            |
-| `device:<dev_id>`  | a paired remote client (phone, browser)             |
-| `host:<hst_id>`    | another Core talking to this one (remote host link) |
-| `host:<namespace>` | on a host Core: the desktop Core of that namespace (L24b §3.2) |
-| `webhook:<aut_id>` | an inbound webhook delivery to an automation; `webhook:<rtn_id>` for a routine (L18) |
+| Principal          | Meaning                                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| `local-desktop`    | the renderer of this app on this machine                                                                  |
+| `device:<dev_id>`  | a paired remote client (phone, browser)                                                                   |
+| `host:<hst_id>`    | another Core talking to this one (remote host link)                                                       |
+| `host:<namespace>` | on a host Core: the desktop Core of that namespace (L24b §3.2)                                            |
+| `webhook:<aut_id>` | an inbound webhook delivery to an automation; `webhook:<rtn_id>` for a routine (L18)                      |
 | `pairing`          | a device in the middle of pairing; may call only `remote.pairing.claim` and `remote.pairing.result` (L24) |
-| `system`           | the Core itself (scheduler, recovery, sync)         |
-| `agent:<agt_id>`   | an agent acting through a tool, within a run        |
+| `system`           | the Core itself (scheduler, recovery, sync)                                                               |
+| `agent:<agt_id>`   | an agent acting through a tool, within a run                                                              |
 
 Authorisation is decided per procedure from the principal (L03, L24). Procedures are tagged
 `local-only`, `remote-allowed` or `remote-with-approval`.
@@ -209,7 +209,7 @@ grants × rules × principal × taint.
 | **Run**                 | one turn of work in a session, from an input to a final state                                                                                                      |
 | **Step**                | one model call or one tool call inside a run                                                                                                                       |
 | **Approval**            | a pending human decision that blocks a run; shown as a `decision` block and an inbox item                                                                          |
-| **Hold**                | a run waiting on a non-human condition, with one of the reasons of §5.1 (owned by L06 §4.2)                                                                         |
+| **Hold**                | a run waiting on a non-human condition, with one of the reasons of §5.1 (owned by L06 §4.2)                                                                        |
 | **Task**                | a tracked unit of work with a status, assignee agent, history and optionally a branch, worktree and pull request                                                   |
 | **Routine**             | an instruction one agent runs on a trigger; belongs to the agent                                                                                                   |
 | **Automation**          | the same at workspace level, with run history and a destination                                                                                                    |
@@ -273,40 +273,40 @@ enumerable. Numbers are concrete (a default and its allowed range), never "confi
 
 ## 7. Documents
 
-| #    | Document                                                | Milestone |
-| ---- | ------------------------------------------------------- | --------- |
-| L00  | Overview, conventions, glossary                         | M0        |
-| L01  | Core process, lifecycle, IPC and change feed            | M0–M1     |
-| L02  | Storage: directories, database, blobs, migrations, backup | M0–M1   |
-| L03  | Secrets and application security                        | M0–M1     |
-| L04  | Providers, models and capabilities                      | M2, M6, M8 |
-| L05  | Agent runtimes (native and CLI)                         | M3, M6    |
-| L06  | Sessions, runs, queue and recovery                      | M3        |
-| L07  | Context assembly and compaction                         | M3–M4     |
-| L08  | Tools                                                   | M3        |
-| L09  | Guardrails, permissions and approvals                   | M3        |
-| L10  | Agents                                                  | M1        |
-| L11  | Memory                                                  | M4        |
-| L12  | Skills                                                  | M4        |
-| L13  | Knowledge base                                          | M4        |
-| L14  | Uploads, voice and artifacts                            | M4        |
-| L15  | MCP: servers, transports, OAuth, consent and tool exposure | M5     |
-| L16  | Integrations and accounts                               | M5        |
-| L17  | Tasks and workflow                                      | M7        |
-| L18  | Automations, routines, scheduler and events             | M7        |
-| L19  | Channels and multi-agent work                           | M7        |
-| L20  | Code: projects, git, worktrees, forges, terminals       | M6        |
-| L21  | Usage, cost and reports                                 | M2, M3, M8, M10 |
-| L22  | Status bar                                              | M3, M8, M10 |
-| L23  | Computer use and browser                                | M9        |
-| L24  | Remote access: paired devices (inbound)                 | M10       |
-| L24b | Remote hosts over SSH (outbound)                        | M10       |
-| L25  | Search, inbox and notifications                         | M1, M7    |
-| L26  | Settings, profile and first run                         | M1        |
-| L27  | Performance                                             | all       |
-| L28  | Testing and quality                                     | all       |
-| L29  | Packaging, signing, updates and CI                      | M0, M11   |
-| L30  | Renderer data layer: transports, cache, store migration | M1        |
+| #    | Document                                                   | Milestone       |
+| ---- | ---------------------------------------------------------- | --------------- |
+| L00  | Overview, conventions, glossary                            | M0              |
+| L01  | Core process, lifecycle, IPC and change feed               | M0–M1           |
+| L02  | Storage: directories, database, blobs, migrations, backup  | M0–M1           |
+| L03  | Secrets and application security                           | M0–M1           |
+| L04  | Providers, models and capabilities                         | M2, M6, M8      |
+| L05  | Agent runtimes (native and CLI)                            | M3, M6          |
+| L06  | Sessions, runs, queue and recovery                         | M3              |
+| L07  | Context assembly and compaction                            | M3–M4           |
+| L08  | Tools                                                      | M3              |
+| L09  | Guardrails, permissions and approvals                      | M3              |
+| L10  | Agents                                                     | M1              |
+| L11  | Memory                                                     | M4              |
+| L12  | Skills                                                     | M4              |
+| L13  | Knowledge base                                             | M4              |
+| L14  | Uploads, voice and artifacts                               | M4              |
+| L15  | MCP: servers, transports, OAuth, consent and tool exposure | M5              |
+| L16  | Integrations and accounts                                  | M5              |
+| L17  | Tasks and workflow                                         | M7              |
+| L18  | Automations, routines, scheduler and events                | M7              |
+| L19  | Channels and multi-agent work                              | M7              |
+| L20  | Code: projects, git, worktrees, forges, terminals          | M6              |
+| L21  | Usage, cost and reports                                    | M2, M3, M8, M10 |
+| L22  | Status bar                                                 | M3, M8, M10     |
+| L23  | Computer use and browser                                   | M9              |
+| L24  | Remote access: paired devices (inbound)                    | M10             |
+| L24b | Remote hosts over SSH (outbound)                           | M10             |
+| L25  | Search, inbox and notifications                            | M1, M7          |
+| L26  | Settings, profile and first run                            | M1              |
+| L27  | Performance                                                | all             |
+| L28  | Testing and quality                                        | all             |
+| L29  | Packaging, signing, updates and CI                         | M0, M11         |
+| L30  | Renderer data layer: transports, cache, store migration    | M1              |
 
 ## 8. Milestones
 
