@@ -1049,8 +1049,10 @@ UI changes required:
 2. `PullRequest.files` is removed from list/detail payloads; the Files tab pages `code.pullFiles`
    and loads `code.pullDiff` per file; `comments` pages through `code.pullTimeline`.
 3. `TerminalSession.lines` is replaced by a byte stream: `TerminalView = { id, title, cwd, kind,
-state, exitCode?, hostId? }` with `state` including `lost` and `reattaching` (shown as "Reconnecting
-   to <host>…"); `TerminalViewport` renders with `@xterm/xterm` (coordinator adds the dependency)
+state, exitCode?, hostId?, remoteInput? }` with `state` including `lost` and `reattaching` (shown as "Reconnecting
+   to <host>…"); `remoteInput` lists the live remote-input grants (`{ deviceId, deviceName, until }[]`,
+   from L24's `RemoteInput.listForTerminal`) and the terminal header shows the device name with "Stop
+   remote input" (`remote.endInputGrant`, L24 §3.4); `TerminalViewport` renders with `@xterm/xterm` (coordinator adds the dependency)
    and supports input, resize, split and clear (clear is client-side).
 4. Hard-coded `bolt`, `juno`, `rune` in `PipelineDetail`, `ExplainFailure`, `ConversationTab`,
    `CheckRow` and `CiCard` read the project's `ciAgentId` / `reviewerAgentId` / fix agent (§5.9,
@@ -1255,7 +1257,7 @@ L01 §3.6 `os.showItemInFolder` is used by `code.openInEditor`.
 - `package.json` dependencies `octokit`, `@gitbeaker/rest`, `node-pty`, `@xterm/headless`,
   `@xterm/addon-serialize`, `@xterm/xterm`, and a YAML parser for workflow files (safe mode).
 - Domain types (R18, M6): `Repo` adds `reviewerAgentId?`, `ciAgentId?`, `trust`; `DiffFile.binary?`,
-  `DiffFile.truncated?`; `TerminalView` replaces `TerminalSession` (with `lost`/`reattaching`);
+  `DiffFile.truncated?`; `TerminalView` replaces `TerminalSession` (with `lost`/`reattaching`, and `remoteInput?`, round 8);
   `PullRequest.files` and `SourceControlState.diffs` removed (§9).
 - (R64, R65, R69): `GitProvider 'bitbucket'` visible again; `Pipeline.stagesInferred?`; error codes
   `forge.hook_permission`, `forge.auto_merge_unavailable`; `SpawnForSignIn` input `hostId?`,

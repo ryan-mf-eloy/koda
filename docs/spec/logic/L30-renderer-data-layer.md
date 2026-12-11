@@ -101,7 +101,8 @@ contract types (`import type`), so the renderer bundle carries no Zod (§5.11).
 
 Errors surfaced to features are `KodaError` (L00 §4.4). Renderer-originated codes:
 `core.unavailable` (L01, transport down or timed out waiting for reconnection),
-`rpc.cancelled` (unmounted or superseded call). No new codes.
+`rpc.cancelled` (unmounted or superseded call), `rpc.rate_limited` (more than 32 commands queued
+on one entity, §5.4 rule 6; settings16#16). No new codes.
 
 Events: none emitted. Consumed: `feed.changes` items (L01 §3.4), `system.hello` results, the
 desktop port message `koda:core-port` (L01 §3.1).
@@ -117,14 +118,14 @@ desktop port message `koda:core-port` (L01 §3.1).
 | `connecting`                | PWA: handshake `coreBuildId` differs from the shell's `buildId` (L24 §6)                     | reload                        | activate the waiting service worker, then `location.reload()`, before any call              |
 | `connecting`                | ws auth closes with 4401/4403                                                                | `unpaired`                    | "This device was removed or expired. Pair again." (L24)                                     |
 | `connecting`                | no port within 10 s (desktop) / connect fails or closes 4429 (ws)                            | `reconnecting`                | —                                                                                           |
-| `ready`                     | a call fails `remote.verification_required` (L24 §5.9)                                       | `locked`                      | PWA lock screen; queries keep serving the cache                                             |
+| `ready`                     | a call fails `remote.verification_required` (L24 §5.9)                                       | `locked`                      | PWA lock screen fed by the error's `{ challengeId, challenge }`; queries keep serving the cache; the lock is per device (L24 §5.9 `verifiedUntil`), so after a reconnect the first refused call returns here |
 | `locked`                    | `remote.verify` succeeds                                                                     | `ready`                       | —                                                                                           |
 | `ready`                     | port `close` / socket close / 45 s without any frame                                         | `reconnecting`                | reject in-flight calls `core.unavailable`; banner after 1 s                                 |
 | `ready`                     | new `koda:core-port` with larger `coreEpoch`                                                 | `reconnecting` → `connecting` | old port closed; same as above                                                              |
 | `reconnecting`              | desktop: new port arrives                                                                    | `connecting`                  | `system.hello`, then §5.5                                                                   |
 | `reconnecting`              | ws: backoff timer (0.5, 1, 2, 4, 8, 15 s cap, ±20 % jitter) or `visibilitychange` to visible | `connecting`                  | —                                                                                           |
 | `connecting` (after a drop) | hello ok                                                                                     | `ready`                       | resync per §5.5                                                                             |
-| any                         | `hello.instanceId` or `hello.dataEpoch` differs from the cached one                          | `ready` after reload          | drop cache and pending commands, `location.replace('#/')` (wipe, restore, import; L01 §5.4) |
+| any                         | `hello.instanceId` or `hello.dataEpoch` differs from the cached one                          | `ready` after reload          | drop cache and pending commands, `location.replace('#/')` (`instanceId` changes on wipe; `dataEpoch` on wipe, restore and import; L01 §5.4, L02 §4.4) |
 | `unpaired` / `incompatible` | user action (re-pair / update)                                                               | `connecting`                  | —                                                                                           |
 
 The mock transport is always `ready` unless `?fail=core` is set (§5.2), which keeps it in
@@ -132,9 +133,11 @@ The mock transport is always `ready` unless `?fail=core` is set (§5.2), which k
 
 **PWA while the computer is unreachable** (asleep, Koda quit, offline; edge#24): in `reconnecting`
 the PWA shows "Last seen <time>" from `lastSeenAt` and keeps serving its in-memory cache read-only.
-It queues nothing: `runCommand` rejects at once with `core.unavailable` without an optimistic
-patch, and approval and form blocks render their actions disabled. The desktop targets keep the
-5 s optimistic window of §4.2.
+It queues nothing new: `runCommand` rejects a new command at once with `core.unavailable` without
+an optimistic patch, and approval and form blocks render their actions disabled. A command already
+sent when the socket closed is `unconfirmed` (§4.2) and is resent once after reconnect, as on the
+desktop; only new commands are rejected at once (settings#1). The desktop targets keep the 5 s
+optimistic window of §4.2 for commands that were never sent.
 
 ### 4.2 Command lifecycle (per `runCommand` call)
 
@@ -142,9 +145,12 @@ patch, and approval and form blocks render their actions disabled. The desktop t
 | --------------------------- | -------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------ |
 | `queued`                    | no earlier command on the same entity pending            | `optimistic`  | apply `optimistic` patch, keep inverse                                                           |
 | `optimistic`                | transport `ready`                                        | `sent`        | call with `idempotencyKey`                                                                       |
-| `optimistic`                | transport not `ready` for 5 s                            | `rolled-back` | restore inverse; toast `common.offline_action_failed`                                            |
+| `optimistic`                | transport not `ready` for 5 s (the command was never sent) | `rolled-back` | restore inverse; toast `common.offline_action_failed`                                            |
 | `sent`                      | result `{ value, changeSeq }`                            | `confirmed`   | write `value` into entity entries; `appliedSeq` = `changeSeq`; invalidate collection topics      |
-| `sent`                      | `KodaError` retryable, first attempt, connection dropped | `optimistic`  | resend the same key after reconnect (L01 §5.4)                                                   |
+| `sent`                      | `KodaError` retryable, first attempt, connection dropped | `unconfirmed` | the patch stays; no timer (the Core may have applied it)                                         |
+| `unconfirmed`               | hello ok, same `instanceId` and `dataEpoch`              | `sent`        | resend once with the same key (L01 §5.4); a `sensitive` command is not resent (§5.4 rule 1) and goes to `rolled-back` with a toast |
+| `unconfirmed`               | hello with another `instanceId` or `dataEpoch`           | `rolled-back` | no toast; the cache is dropped and the window reloads (§5.5 step 1)                              |
+| `unconfirmed`               | the resend fails                                         | `rolled-back` | as the `sent` failure rows below                                                                  |
 | `sent`                      | `KodaError` `db.conflict`                                | `rolled-back` | restore inverse, refetch the entity, notice "Changed elsewhere" (key `common.changed_elsewhere`) |
 | `sent`                      | other `KodaError`                                        | `rolled-back` | restore inverse; toast with `error.message` translated                                           |
 | `rolled-back` / `confirmed` | —                                                        | done          | next queued command on the entity starts                                                         |

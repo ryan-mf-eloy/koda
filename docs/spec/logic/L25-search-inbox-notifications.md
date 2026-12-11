@@ -123,7 +123,10 @@ PK `(inbox_item_id, target)`. Conversation read markers are L06's (`conversation
 
 One row per thing blocked on the user, rebuilt by `needs-you.rebuild` at boot when the consumer's
 cursor is missing, from runs, pending approvals, L17's held pushes (`HeldPushSource`, L17 §3.5) and
-L24b's failed deferred home writes (`DeferredWriteSource`, L24b §5.19).
+L24b's failed deferred home writes (`DeferredWriteSource`, L24b §5.19; it includes waiting deferred
+`delegate` calls, L24b §3.1). A rebuilt row takes `pending_since` from the run's last state change
+(for `push:` rows the source's `oldestAt`, for `home:` rows its `recordedAt`) and `inbox_item_id`
+from the unread or snoozed inbox item that carries the same `needs_you_key` (null when none).
 
 | Column                                   | Type    | Null | Notes                                                                                                                                                                                  |
 | ---------------------------------------- | ------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -209,12 +212,19 @@ consumes, in process, `app.started` (L29 §3): with `previousVersion` set, the r
 | unread (`decision`, form) | the run ends (`run.completed`·`failed`·`cancelled`)                        | read, resolved as closed                                                                          | system            |
 | unread (`decision`)       | approval expired (L09)                                                     | read, resolved as expired; a `failed` item variant `approval-expired` is created for the held run | system            |
 | unread (`failed`, held)   | the run leaves the hold                                                    | read                                                                                              | system            |
+| unread (`decision` with `needs_you_key`) | its needs-you row is removed (§5.13; for example "Send all", "Discard", "Run it now") | read, resolved                                                              | system            |
+| unread (`decision`, `rule_pending`) | the rule is confirmed or rejected (`rule.updated` leaving `pending_confirmation`, or `rule.deleted`) | read, resolved                                              | system            |
+| unread (`failed`, `interrupted`) | the run leaves `interrupted` (resumed) or ends                       | read                                                                                              | system            |
 | any                       | retention passes                                                           | deleted                                                                                           | system            |
 
 A pending `decision` cannot be marked read: `markRead` keeps it unread while its `needs_you_key` is
 pending (reason: "needs you" must stay visible until answered). Snoozing a pending `decision` is
 clamped to its approval's `expires_at` (the command returns the clamped `until`), and the item stays
 in the needs-you projection and count while snoozed.
+
+The needs-you consumer marks the item of a removed row read in the transaction that removes the row
+(it holds `inbox_item_id`), so a `decision` never outlives the thing it asks about (tasks-usage
+#16).
 
 ### 4.2 Notification
 
@@ -262,7 +272,9 @@ id.
 | `task.commented` by an agent mentioning the user                                                                               | `mention`                      | `inbox.task_mention` `{ agent, key }`                                                                         | `mention:<tsk>`             | `/tasks/<tsk>`                  |
 | `run.completed`, task-linked or background run not viewed                                                                      | `finished`                     | `inbox.run_finished` `{ agent }`                                                                              | `finished:<cnv>`            | `/chat/<cnv>` or `/tasks/<tsk>` |
 | `pr.merged` of an agent-authored PR                                                                                            | `finished`                     | `inbox.pr_merged` `{ number }`                                                                                | `pr:<rep>#<n>`              | `/code/<rep>/pulls/<n>`         |
-| `run.failed`, `worker.failed` at depth 1                                                                                       | `failed` / `run-failed`        | `inbox.run_failed` `{ agent }`                                                                                | `failed:<cnv>`              | `/chat/<cnv>`                   |
+| `run.failed` of a run that is not a worker run                                                                                 | `failed` / `run-failed`        | `inbox.run_failed` `{ agent }`                                                                                | `failed:<cnv>`              | `/chat/<cnv>`                   |
+| `worker.failed` at depth 1 (the worker run's own `run.failed` creates no item)                                                 | `failed` / `run-failed`        | `inbox.run_failed` `{ agent }`                                                                                | `failed:<parent cnv>`       | `/chat/<parent cnv>`            |
+| `run.held` with reason `credentials`, `runtime-unavailable`, `storage` or `budget`                                             | `failed` / `held`              | `inbox.run_held.<reason>` `{ agent }`                                                                         | `failed:<run>`              | `/chat/<cnv>`                   |
 | `run.interrupted` with `autoResume = false` (L06 §6.1)                                                                         | `failed` / `interrupted`       | `inbox.run_interrupted` `{ agent }`                                                                           | `failed:<run>`              | `/chat/<cnv>`                   |
 | `approval.expired`                                                                                                             | `failed` / `approval-expired`  | `inbox.approval_expired` `{ agent }`                                                                          | `failed:<run>`              | `/chat/<cnv>`                   |
 | `budget.exceeded` with scope `agent-day` or `workspace-month`                                                                  | `failed` / `budget`            | `inbox.budget_reached` `{ scope, agent? }`                                                                    | `budget:<scope>`            | `/reports`                      |
@@ -323,6 +335,12 @@ conversation when it ended. Body: first line of the final message (`body_text`) 
 `decision` item whose approval has `answerableBy = 'local-desktop'` (L09 §5.8.3) is listed on paired
 devices read-only: no option buttons, body key `inbox.answer_on_desktop`.
 
+Every needs-you row has an inbox item (tasks-usage #2): a `run.held` item carries
+`needs_you_key = run:<run_id>`, so each held run has its own item, OS notification and escalation.
+The per-scope `budget.exceeded` item is a summary of the scope and carries no `needs_you_key`; it is
+not counted in the needs-you filter. A worker failure is reported once, in the parent's
+conversation, where the user acts on it.
+
 #### 5.2.1 Item actions
 
 | Variant            | Actions (command, owner)                                                                                                                                                                            |
@@ -331,6 +349,7 @@ devices read-only: no option buttons, body key `inbox.answer_on_desktop`.
 | `budget`           | Open budgets (route `/reports`), Stop (`runs.stop`, L06); the hold clears per L09 §5.13                                                                                                             |
 | `run-failed`       | Retry (`runs.retry { messageId }`, L06, with the item's `message_id`), Open                                                                                                                         |
 | `interrupted`      | Resume (`runs.resume`, L06), Stop (`runs.stop`)                                                                                                                                                     |
+| `held`             | Open (the conversation, where the hold's own fix is offered: sign in, install the runtime, free storage, raise the budget), Stop (`runs.stop`, L06)                                                |
 | `task-push`        | Send all (`tasks.resolvePush { push }`, L17), Discard all (`tasks.resolvePush { discard }`), Open (drawer with each held value and its taint sources)                                               |
 | `deferred-write`   | Apply now (`hosts.resolveDeferred { hostId, callId, action: 'apply' }`, L24b; decided attended, the user as principal, and may ask), Discard (`… 'discard'`), Open (the payload)                    |
 | `deferred-worker`  | Run it now (`hosts.resolveDeferred { hostId, callId, action: 'apply' }`, L24b, which starts the worker per L19 §5.4), Discard                                                                       |
@@ -356,8 +375,11 @@ Snoozed items are excluded from lists until they wake.
 
 A new item whose `coalesce_key` matches an unread, unsnoozed item updates that item (`count`, `at`,
 body, detail, `event_seq`) instead of inserting; a read or snoozed match does not block a new item
-(the partial UNIQUE index excludes both). Coalescing produces at most one new notification per item
-per 10 minutes.
+(the partial UNIQUE index excludes both). An item whose `needs_you_key` is still pending coalesces
+while snoozed as well (it stays snoozed; `count`, `at`, body and `event_seq` update), so one needs-you
+row never has two items; the partial UNIQUE index is therefore checked in code for these items, and
+the snoozed match is found through the `(needs_you_key)` index. Coalescing produces at most one new
+notification per item per 10 minutes.
 
 ### 5.6 Deep links
 
@@ -418,7 +440,8 @@ agent name, L24 §5.10), when all hold:
 - the row has been pending for at least that many minutes (`0` = immediately, R41);
 - the user is not active (§5.10) on the desktop;
 - `notifications.doNotDisturb` is not in its window (§5.8);
-- the row's inbox item is unread and not answered.
+- the row's inbox item is unread and not answered (every row has one, §5.2: a held run's item is
+  the `run.held` row).
 
 The check runs on every needs-you change and once a minute while rows are pending. Each escalation
 is logged in `notification_log` with target `device:<id>` and state `escalated`; a row that leaves
@@ -454,7 +477,10 @@ wins):
 
 A third family of rows is keyed `push:<tsk_id>` (reason `push`, R81): one row per task with
 two-way pushes held for the user (L17 §5.10.5), however many fields or comments are held, from the
-first `task.push_pending` until `task.push_resolved` leaves the task with no `awaiting-user` row;
+first `task.push_pending` until `task.push_resolved` leaves the task with no `awaiting-user` row:
+on each `task.push_resolved` (every outcome) the consumer re-reads `HeldPushSource.forTask(taskId)`
+(L17 §3.5) and removes the row when the count is 0, so a move to `conflict`, a drop or a send all
+clear it (tasks-usage #1);
 `pending_since` is the oldest held row. Its inbox item is the `task-push` decision coalesced per
 task (§5.2); the deep link is the task's drawer with "Send" / "Discard", answerable from paired
 devices (`tasks.resolvePush` is remote-allowed with approval, L17 §3.2).
@@ -568,7 +594,9 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
 20. A form item (`run.waiting`, `wait = input`) becomes read when the run resumes or ends.
 21. Each event row of §5.2 produces an item of the listed kind and key in a table-driven test,
     including `notice` items for `skill.external_edit_detected`, `budget.warned`,
-    `usage_alert.triggered`, `provider.defaults_changed` and an agent hand-off.
+    `usage_alert.triggered`, `provider.defaults_changed` and an agent hand-off, and a `failed` /
+    `held` item with `needs_you_key = run:<run_id>` for `run.held` with each of `credentials`,
+    `runtime-unavailable`, `storage` and `budget`.
 22. An `approval-expired` item offers Retry, Continue without it and Stop; Retry calls
     `approvals.retry` and the run returns to `waiting_approval`; a `run-failed` item's Retry calls
     `runs.retry` with the stored `message_id`.
@@ -595,7 +623,23 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
 31. Deferred writes (R77): `host.deferred_needs_user` creates one `home:<call_id>` row and one
     `decision` item whose `detail` holds the payload; it survives a rebuild; "Discard" emits
     `host.deferred_resolved` and removes the row. `worker.deferred_waiting` creates the same
-    family with "Run it now".
+    family with "Run it now"; it also survives a rebuild, with `pending_since` and `inbox_item_id`
+    taken as §2.4 says.
+32. A run held with `credentials` while the user is idle, a paired device present and
+    `notifications.escalateAfterMinutes = 0`: one needs-you row, one unread `held` item with its
+    `needs_you_key`, one OS notification and one push to the device; two runs held on one budget
+    give two rows and two `held` items, plus one `budget` summary item without a `needs_you_key`.
+33. A held description whose upstream text changes (L17 §4.6 → `conflict`) emits
+    `task.push_resolved`; the consumer finds no held row through `HeldPushSource.forTask` and removes
+    `push:<tsk_id>`; the `task-push` item becomes read and resolved.
+34. Item resolution (tasks-usage #16): "Send all" on a `task-push` item, "Discard" on a
+    `deferred-write` item, "Run it now" on a `deferred-worker` item each leave the item read and
+    resolved; confirming or rejecting a pending rule marks its `rule_pending` item read; resuming an
+    `interrupted` run marks its item read.
+35. A `task-push` decision snoozed for 3 h, then a second `task.push_pending` for the same task:
+    still one item (`count = 2`, still snoozed) for the one `push:<tsk_id>` row.
+36. A depth-1 worker that fails emits `run.failed` and `worker.failed`: exactly one `failed` item,
+    keyed `failed:<parent cnv>` and linking the parent conversation.
 
 ## 11. Open contract additions
 
@@ -606,8 +650,18 @@ the command `hosts.resolveDeferred` (§3.2 there) and the events `host.deferred_
 `host.archived { cleanup }` behind the owed-cleanup notice (L24b §3.3, §5.23); L17's
 `HeldPushSource` is in L17 §3.5.
 
+Round 8 (tasks-usage #1, #2, #16): §2.4 rebuild provenance, §4.1 resolving rows, §5.2 `run.held`
+and the worker split, §5.2.1 `held`, §5.5 snoozed coalescing, §5.11, §5.13 re-read through
+`HeldPushSource.forTask`, AC 21, 31 and 32–36. Requested of L24b §3.1: "`DeferredWriteSource`
+includes waiting deferred `delegate` calls (`worker.deferred_waiting`, L19 §5.4), with their
+`recordedAt`." L18 §2.6 lists `inbox` as a consumer of `rule.updated` and `rule.deleted` (for
+resolving `rule_pending` items) and of `run.held`.
+
 ### Contracts (coordinator, at the owning milestone)
 
+- Round 8: `InboxItem.variant` adds `held`; message keys `inbox.run_held.credentials`,
+  `inbox.run_held.runtime-unavailable`, `inbox.run_held.storage`, `inbox.run_held.budget` in both
+  languages.
 - L00 §4.5: a `Text` type `{ key, params } | { raw }` for DTO fields that mix keys and model output.
 - `domain/work.ts` (R18): `InboxItem` and `NeedsYouItem` changes of §9; `NeedsYouItem.reason` adds
   `push` and `deferred`; `InboxItem.variant` adds `task-push`, `deferred-write`, `deferred-worker`.

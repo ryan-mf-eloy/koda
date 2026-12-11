@@ -335,7 +335,10 @@ can be lost, so paired devices render the block with "Enter this on your compute
 - **Per-secret AEAD**: AES-256-GCM (`node:crypto`), random 12-byte nonce per encryption, AAD =
   `koda-secret-v1|<secret id>|<key id>|<kind>` so ciphertexts cannot be moved between rows or kinds.
   Values ≤ 64 KiB (`secret.too_large`). `check_value` = AEAD of `"koda-vault-check"` under the data
-  key; a wrong unwrap fails it instead of producing garbage.
+  key; a wrong unwrap fails it instead of producing garbage. A row whose AEAD fails under its own
+  key while the vault is `unlocked` (a damaged or moved ciphertext) is set to
+  `status = 'unreadable'` at that read, emits `secret.updated`, and is shown like an orphaned row
+  ("needs re-entry"); writing a new value returns it to `ok` (storage-secrets #19).
 - **Row-MAC key**: `HKDF-SHA256(dataKey, salt = instance.id, info = "koda-row-mac-v1")`, derived at
   unlock, held in memory only (§5.14).
 - **No dependence on a code signature** (R31): the database, the wrapped key and the recovery wrap

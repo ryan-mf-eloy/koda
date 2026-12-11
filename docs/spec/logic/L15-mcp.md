@@ -673,11 +673,12 @@ frame.
   the CSP, including `connect-src 'none'` and `form-action 'none'`). MCP Apps add: `connect-src`
   only for domains the resource declares **and** the user allowed for that server (an exception L03
   must grant, §11); main cancels every navigation of the frame after its first load
-  (`will-frame-navigate`, so `location = …` cannot carry data out) and denies `window.open`. WebRTC
-  is not covered by CSP, so the frame content is served with a prepended bootstrap script that
-  deletes `RTCPeerConnection`, `webkitRTCPeerConnection` and `RTCDataChannel` before any server
-  script runs (`default-src 'none'` leaves no child frame or worker realm to recover them), and
-  main's permission handler denies media access to `koda-frame:` origins.
+  (`will-frame-navigate`, so `location = …` cannot carry data out) and denies `window.open`.
+  WebRTC and DNS hints are not covered by CSP; they are closed for every frame (MCP Apps and HTML
+  artifacts alike) by L03 §5.10's single bootstrap, exported beside `frameCsp` and `ARTIFACT_CSP`
+  and prepended by the `koda-frame:` handler, and by L03 §5.8's renderer-session network rows. This
+  document adds no bootstrap of its own. Main's permission handler denies media access to
+  `koda-frame:` origins.
 - Bridge schema (L03 asked for it): the frame talks to the host only through `postMessage`
   JSON-RPC 2.0 per the MCP Apps extension version pinned in M5. Accepted messages, each validated
   with Zod and ≤ 256 KiB: the extension's initialisation handshake, size-change notifications, a
@@ -693,7 +694,7 @@ frame.
 - **Paired devices** (flag on, device with scope `chat`, L24 §5.12). A phone browser has no
   `koda-frame:` protocol, so the device renders the block in an iframe with `srcdoc` = the stored
   HTML prefixed by a `<meta http-equiv="Content-Security-Policy">` equal to L03's frame CSP (a meta
-  policy cannot be loosened by later markup) and the same WebRTC-removal bootstrap, and
+  policy cannot be loosened by later markup) and L03 §5.10's frame bootstrap, and
   `sandbox="allow-scripts"` without `allow-same-origin`, `allow-top-navigation`, `allow-popups` or
   `allow-forms`, so the frame has an opaque origin, no storage shared with the PWA and cannot
   navigate the app. The HTML is data fetched with `blobs.read` (L14) over the encrypted channel; the
@@ -1047,11 +1048,14 @@ Criteria not verifiable on Linux CI are marked so.
 
 Applied: L02 §11 (§2.4 uses the MCP root and `logs/mcp/` rows of L02 §5.1). The requests this
 document made of L03 (§5.5 MCP stdio temp dirs; §5.10 MCP App `connect-src`, frame navigation and
-media rules, the bootstrap script and the one exported `frameCsp`), L18 §2.6
+media rules, the one exported `frameCsp`), L18 §2.6
 (`mcp.runtime_installed`, `mcp.runtime_failed`), L26 (`mcp.runtime.preferManaged`) and L02 (wipe
 removes and backups exclude `<MCP root>/runtime/`) are satisfied there.
 
-Open (round 8): L03 §5.12 owns the external-URL scheme allow-list this document uses (§5.8,
+Open (round 8): L03 §5.10 owns and exports the single frame bootstrap (WebRTC constructors
+removed) used by `koda-frame:`, `koda-artifact:` and both device renderers, and L03 §5.8 the
+renderer-session proxy and WebRTC IP-handling rows (storage-secrets #7); L15 §5.13 only links. L03
+§5.12 owns the external-URL scheme allow-list this document uses (§5.8,
 §5.11) and L01 §3.6 applies it in `os.openExternal`; L03 §5.11 row `mcp-oauth` adds "and origins
 the user confirmed for that server (L15 §5.8 `oauth_allowed_origins_json`; never link-local or
 metadata addresses)" and its Headers row excepts `mcp-oauth`, which sends only what L15 §5.8
