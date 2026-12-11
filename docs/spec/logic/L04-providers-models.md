@@ -351,7 +351,10 @@ cannot be reached; it fetches nothing and answers zero counts when network catal
 off (§5.3).
 
 `allowCrossing` on `setFallback` (and the agent's equivalent, L10) is the consent of §5.9; it is
-`local-only` because it lets a run be billed or sent to another provider. For the same reason a
+`local-only` because it lets a run be billed or sent to another provider. The consent names the
+fallback's provider: a `setFallback` without `allowCrossing` keeps it only when the new fallback
+model is on the same connection as the stored one, and clears it otherwise (another connection, or
+no fallback model). For the same reason a
 `fast` or `title` default is set only at `local-desktop` (§5.8), and a device's change of the `chat`
 or `coding` default, or of an agent's model or credential (L10 §3.2), that would be a crossing hop
 waits for a `remote_call` approval.

@@ -104,13 +104,20 @@ export function createService(deps: ServiceDeps): ModelPolicyService {
 
     setFallback(input: SetFallbackInput, principal) {
       if (input.modelId !== null) requireAvailable(input.modelId);
+      // §5.9: the consent names one provider. Kept for another model of the same connection
+      // when absent; a fallback on another connection (or none) starts without it.
+      const connectionOf = (id: string | null) =>
+        id === null ? null : (splitModelId(id)?.connectionId ?? id);
+      const sameProvider =
+        connectionOf(store.read().fallback.modelId) === connectionOf(input.modelId);
+      const allowCrossing = input.allowCrossing ?? (sameProvider ? undefined : false);
       return commit(
         {
           fallback_model_id: input.modelId,
           fallback_enabled: input.enabled ? 1 : 0,
-          ...(input.allowCrossing === undefined
+          ...(allowCrossing === undefined
             ? {}
-            : { fallback_allow_crossing: input.allowCrossing ? 1 : 0 }),
+            : { fallback_allow_crossing: allowCrossing ? 1 : 0 }),
         },
         principal,
       );
