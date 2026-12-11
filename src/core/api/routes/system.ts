@@ -1,24 +1,36 @@
+import type { Activity } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
-import type { Boot, Hello, SystemInfo } from '@koda/contracts/rpc';
+import type { Boot, Health, Hello, KodaOutputs, SystemInfo } from '@koda/contracts/rpc';
 import { toIso, type Clock, type EventBus, type KernelEvents } from '../../kernel';
 import type { ChangeFeed } from '../../db';
 import { watchChanges } from '../feed-stream';
-import { notImplemented, type Implementer, type MaybePromise } from './shared';
+import type { StreamRegistry } from '../ports';
+import type { Implementer, MaybePromise } from './shared';
 
 /**
  * Package P1 (L01 §3.3): `system.*`, `feed.*`, `streams.*`. Unlike the module facades this one is
- * always present: compose builds it from the kernel, the change feed and the boot aggregator.
+ * always present: compose builds it (`system-facade.ts`) from the kernel, the change feed, the
+ * stream registry and the boot aggregator.
  */
 export interface SystemFacade {
   clock: Clock;
   bus: EventBus<KernelEvents>;
   feed: ChangeFeed;
+  streams: StreamRegistry;
   info(): SystemInfo;
-  hello(principal: Principal): Hello;
+  /** `system.hello`; fails `contract.incompatible` when `contractVersion` does not match (§5.9). */
+  hello(principal: Principal, contractVersion: string): Hello;
   boot(principal: Principal): MaybePromise<Boot>;
+  health(): Health;
+  activity(): Activity;
+  /** Asks the supervisor to restart the Core normally; a no-op outside safe mode. */
+  leaveSafeMode(): void;
+  version(): KodaOutputs['system']['v1']['version'];
+  metrics(): KodaOutputs['system']['v1']['metrics'];
 }
 
 export function systemRoutes(os: Implementer, system: SystemFacade) {
+  const ok = () => ({ value: { ok: true as const }, changeSeq: system.feed.head() });
   return {
     system: {
       ping: os.system.ping.handler(({ input }) => ({
@@ -27,24 +39,40 @@ export function systemRoutes(os: Implementer, system: SystemFacade) {
         at: toIso(system.clock.now()),
       })),
       info: os.system.info.handler(() => system.info()),
-      hello: os.system.hello.handler(notImplemented('system.hello')),
+      hello: os.system.hello.handler(({ input, context }) =>
+        system.hello(context.principal, input.contractVersion),
+      ),
       boot: os.system.boot.handler(({ context }) => system.boot(context.principal)),
-      health: os.system.health.handler(notImplemented('system.health')),
-      activity: os.system.activity.handler(notImplemented('system.activity')),
-      leaveSafeMode: os.system.leaveSafeMode.handler(notImplemented('system.leaveSafeMode')),
+      health: os.system.health.handler(() => system.health()),
+      activity: os.system.activity.handler(() => system.activity()),
+      leaveSafeMode: os.system.leaveSafeMode.handler(() => {
+        system.leaveSafeMode();
+        return ok();
+      }),
       v1: {
-        version: os.system.v1.version.handler(notImplemented('system.v1.version')),
-        metrics: os.system.v1.metrics.handler(notImplemented('system.v1.metrics')),
+        version: os.system.v1.version.handler(() => system.version()),
+        metrics: os.system.v1.metrics.handler(() => system.metrics()),
       },
     },
     feed: {
-      changes: os.feed.changes.handler(({ input, signal }) =>
-        watchChanges(system, input.after, signal),
+      changes: os.feed.changes.handler(({ input, signal, context }) =>
+        watchChanges(system, {
+          after: input.after,
+          topics: input.topics,
+          signal: context.stream?.signal ?? signal ?? new AbortController().signal,
+          credit: context.stream?.credit,
+        }),
       ),
     },
     streams: {
-      cancel: os.streams.cancel.handler(notImplemented('streams.cancel')),
-      ack: os.streams.ack.handler(notImplemented('streams.ack')),
+      cancel: os.streams.cancel.handler(({ input, context }) => {
+        system.streams.cancel(context.clientId, input.streamId);
+        return ok();
+      }),
+      ack: os.streams.ack.handler(({ input, context }) => {
+        system.streams.ack(context.clientId, input.streamId, input.cursor);
+        return ok();
+      }),
     },
   };
 }

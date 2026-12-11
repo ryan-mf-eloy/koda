@@ -31,6 +31,11 @@ export const EXIT_CODES = {
   dbNewerThanApp: 4,
   migrationFailed: 5,
   internal: 70,
+  /**
+   * Not a failure: the Core drained and asks its supervisor to start it again normally
+   * (`system.leaveSafeMode`, L01 §4.1 `safe-running` → `starting`). Main resets the crash history.
+   */
+  restartNormally: 75,
 } as const;
 
 export function exitCodeFor(error: KodaError): number {

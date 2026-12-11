@@ -5,16 +5,17 @@ import type { ProcedurePath } from '@koda/contracts/rpc';
 
 /**
  * Ports of the composed Core (M1 breakdown §2.5). The host ones are injected by the host
- * (`core/host`) or by tests (`api/testing.ts` fakes); the RPC guards are filled by packages P1 and
- * P3 and default to no-ops (`port-defaults.ts`).
+ * (`core/host`) or by tests (`api/testing.ts` fakes). The RPC guards are built by `compose` (P1);
+ * `scopes`, `accessLoader` and `disk` keep their fail-closed or no-op defaults
+ * (`port-defaults.ts`) until L24 (M10), the owning modules and P3 provide them.
  */
 
 // ---------------------------------------------------------------------------------------------
 // Host ports
 
 /**
- * Core → main calls of the HostBridge (L01 §3.6). The P1 implementation adds correlation ids and
- * the per-method timeout; a headless Core rejects every call with `core.no_host`.
+ * Core → main calls of the HostBridge (L01 §3.6): correlation ids and the per-method timeout
+ * (`host-bridge.ts`); a headless Core rejects every call with `core.no_host`.
  */
 export interface HostBridge {
   call<M extends CoreToMainMethod>(method: M, params: BridgeParams<M>): Promise<BridgeResult<M>>;
@@ -50,6 +51,39 @@ export interface OsUser {
   info(): Promise<OsUserInfo>;
 }
 
+/**
+ * What only the host process can do to the Core as a process (L01 §4.1). Absent = headless
+ * without a supervisor: `system.leaveSafeMode` then fails `core.no_host`.
+ */
+export interface CoreHost {
+  /** Drain, exit and be started again normally by the supervisor (`safe-running` → `starting`). */
+  restartNormally(): void;
+}
+
+/** Event-loop delay of the Core thread (L01 §8; `perf_hooks` in production). */
+export interface EventLoopMonitor {
+  lagMs(): number;
+}
+
+/** Resource use of the Core process (`system.v1.metrics`). */
+export interface ProcessStats {
+  rssBytes(): number;
+  /** User + system CPU time since the process started, in microseconds. */
+  cpuMicros(): number;
+}
+
+/**
+ * L06 boot recovery (L01 §5.2 step 8). M3 provides it; until then nothing is recovered and
+ * the Core only records the inputs (L01 §10.24).
+ */
+export interface BootRecovery {
+  recover(args: {
+    previousShutdown: 'clean' | 'running' | 'none';
+    previousBootStable: boolean;
+    bootId: string;
+  }): void;
+}
+
 // ---------------------------------------------------------------------------------------------
 // RPC guards (the interceptor's ports, L01 §5.9, §5.10)
 
@@ -63,21 +97,66 @@ export interface AccessLoader {
   load(path: ProcedurePath, input: unknown, principal: Principal): Promise<unknown>;
 }
 
-/** TODO(P1): idempotency store (L01 §5.10). The interceptor does not call it yet. */
-export interface IdempotencyStore {
-  /** A stored result for this key, or `undefined` to run the command. */
-  lookup(args: {
-    key: string;
-    principal: Principal;
-    path: ProcedurePath;
-    input: unknown;
-  }): Promise<{ result: unknown } | undefined>;
+export interface IdempotencyArgs {
+  key: string;
+  principal: Principal;
+  path: ProcedurePath;
+  /** The parsed input (its `idempotencyKey` is ignored when hashing). */
+  input: unknown;
 }
 
-/** TODO(P1): stream registry and credit (L01 §5.7). The interceptor does not call it yet. */
+/**
+ * The idempotency store (L01 §5.10, R92). `lookup` returns a stored result, fails
+ * `idempotency.conflict`, or returns `undefined`: the caller then runs the command and must call
+ * `record` (it succeeded) or `release` (it failed); a concurrent call with the same key waits
+ * until then. Never called for a `sensitive` procedure.
+ */
+export interface IdempotencyStore {
+  lookup(args: IdempotencyArgs): Promise<{ result: unknown } | undefined>;
+  record(args: IdempotencyArgs & { result: unknown }): void;
+  release(args: { key: string; principal: Principal }): void;
+}
+
+/** The credit window of one stream (L01 §5.7); `streams.ts` `CreditWindow`. */
 export interface StreamCredit {
-  /** Registers a stream subscription; the returned function releases it. */
-  open(args: { principal: Principal; clientId: string; path: ProcedurePath }): () => void;
+  room(): { items: number; bytes: number };
+  exhausted(): boolean;
+  sent(position: number, bytes: number): void;
+  ack(cursor: unknown): boolean;
+  reset(): void;
+  onAck(listener: () => void): () => void;
+}
+
+/** One open stream subscription. Its owner reads `credit` and ends when `signal` aborts. */
+export interface StreamHandle {
+  readonly streamId: string | null;
+  readonly path: ProcedurePath;
+  readonly signal: AbortSignal;
+  readonly credit: StreamCredit;
+  /** Ends the stream (its iterator sees `signal` abort). */
+  abort(): void;
+  /** Frees the slot and aborts `signal` with `reason`; idempotent. */
+  release(reason?: Error): void;
+}
+
+/** Open streams per client and their credit (L01 §5.7). */
+export interface StreamRegistry {
+  /** Fails `rpc.rate_limited` past 256 open streams of one client. */
+  open(args: {
+    principal: Principal;
+    clientId: string;
+    path: ProcedurePath;
+    streamId?: string;
+  }): StreamHandle;
+  /** `streams.ack`; `rpc.not_found` for a stream this client does not have open. */
+  ack(clientId: string, streamId: string, cursor: unknown): void;
+  /** `streams.cancel`; a stream that is not open is already cancelled. */
+  cancel(clientId: string, streamId: string): void;
+  /** The client's port or socket closed: every stream of it ends. */
+  closeClient(clientId: string): void;
+  /** Ends every stream; `core.shutting_down` makes streams send `end { reason: 'shutdown' }`. */
+  closeAll(reason?: Error): void;
+  count(): number;
 }
 
 /** TODO(P3): disk state for the `allowedAtCriticalDisk` gate (L02 §5.12). Not called yet. */
@@ -85,7 +164,7 @@ export interface DiskGuard {
   state(): 'ok' | 'low' | 'critical';
 }
 
-/** TODO(P1): per-client rate limit (L01 §5.10). Not called yet. */
+/** Per-client rate limit (L01 §5.10). */
 export interface RateLimiter {
   /** `null` when the call may run, else the wait before retrying, in ms. */
   take(principal: Principal, clientId: string): number | null;
@@ -95,7 +174,7 @@ export interface RpcGuards {
   scopes: PrincipalScopes;
   accessLoader: AccessLoader;
   idempotency: IdempotencyStore;
-  streams: StreamCredit;
+  streams: StreamRegistry;
   disk: DiskGuard;
   rateLimit: RateLimiter;
 }

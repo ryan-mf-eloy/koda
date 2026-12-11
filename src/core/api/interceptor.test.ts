@@ -3,13 +3,13 @@ import { toKodaError } from '@koda/contracts/errors';
 import { contract } from '@koda/contracts/rpc';
 import { testKernel } from '../kernel/testing';
 import { createCallInterceptor, type CallInterceptor } from './interceptor';
-import { DEFAULT_GUARDS } from './port-defaults';
+import { passThroughGuards } from './port-defaults';
 
 type CallOptions = Parameters<CallInterceptor>[0];
 
 function setup() {
   const kernel = testKernel();
-  const intercept = createCallInterceptor({ ...kernel, guards: DEFAULT_GUARDS });
+  const intercept = createCallInterceptor({ ...kernel, guards: passThroughGuards() });
   /** Calls `path` through the interceptor with `next` standing in for oRPC and the handler. */
   function call(
     path: string[],
