@@ -64,6 +64,8 @@ through L09).
 | `automation_id`, `automation_run_id`                 | TEXT    | yes  |         | L18 (`aut_`, `arn_`; the root run's for workers)                                                                                       |
 | `project_id`                                         | TEXT    | yes  |         | `rep_…` of the session's project/worktree (L20)                                                                                        |
 | `host_id`                                            | TEXT    | yes  |         | execution target (L00 §4.8); null = local                                                                                              |
+| `fallback_hop`                                       | INTEGER | no   | 0       | 0 = the run's primary model; n = the n-th fallback hop L04 §5.9 took (local or on a host)                                              |
+| `mirror_flag`                                        | TEXT    | yes  |         | mirrored rows only: `model_not_in_bundle` when the row's model was not in the host run's model chain (§5.12)                           |
 | `calls`                                              | INTEGER | yes  |         | model API calls in this row: 1 on the native runtime; null when the runtime reports per turn (§5.2)                                    |
 | `input_tokens`                                       | INTEGER | no   | 0       | input that was neither read from nor written to cache                                                                                  |
 | `cache_read_tokens`                                  | INTEGER | no   | 0       |                                                                                                                                        |
@@ -211,6 +213,7 @@ windows fire independently.
 | `memory-consolidation` | L11                                                                          | agent                                                                                |
 | `transcription`        | voice input (L14)                                                            | conversation                                                                         |
 | `speech`               | read aloud (L14)                                                             | conversation                                                                         |
+| `ocr`                  | text recognition of knowledge pages with a model (L13 §5.2.1)                | agent; knowledge item in `step_id` as `kno_…`                                        |
 | `probe`                | CLI auth probe (L05)                                                         | credential only                                                                      |
 | `connection-test`      | provider test that needed a generation (L04)                                 | credential only                                                                      |
 
@@ -554,8 +557,16 @@ and calls `mirror(hostId, rows)`:
    integers 0–10⁹; ids well-formed). Invalid rows are rejected with `usage.mirror_invalid` and
    logged; the rest of the batch continues.
 2. A row is accepted only if its `run_id` belongs to a session mirrored from that host
-   (`sessions.host_id = hostId`, L06); otherwise it is rejected. A host cannot add spend to local
-   runs or other hosts' runs.
+   (`sessions.host_id = hostId`, L06), whatever the host run's kind: dispatched, worker or
+   autonomous (an installed automation's run, whose mirror L24b §5.33.9 creates at sync before the
+   ledger pull). A row whose mirror does not exist yet is held in memory for the rest of that sync
+   and retried once after the mirrors step; still unknown, it is rejected. A host cannot add spend
+   to local runs or other hosts' runs.
+   2a. **Model check.** The row's `model_id` must be in the model chain of that host run (L24b
+   `host_runs` bundle `models`, built by L04 §5.9 "Host runs"). A row outside it is stored (the
+   money was spent and the report must show it) with `mirror_flag = 'model_not_in_bundle'`, and
+   `usage.mirror_flagged` raises an inbox notice naming the host and model, because a host calling a
+   model the desktop did not send is either a bug or a compromised host.
 3. `origin = 'host'`, `host_id` forced to `hostId`. Cost is recomputed locally by §5.3 from the
    token counts with the desktop's price rules at `started_at`; when no local rule exists, the
    host's value is kept with `cost_source = 'runtime'`. `local_bucket`/`local_weekday` are computed
@@ -564,7 +575,10 @@ and calls `mirror(hostId, rows)`:
    at-least-once safe: a row pulled twice is stored once.
 
 While the desktop is off or the link is down, host rows wait on the host and appear in reports when
-they arrive; `spend` returns them from then on (§5.4). Everything else about the link and the host
+they arrive; `spend` returns them from then on (§5.4). Rows of autonomous runs also count against
+the host's budget envelope (L24b §5.33.7), which L09 holds as committed spend until they arrive;
+L21 only returns them. Fallback hops on hosts are visible per row (`fallback_hop`, `source`), so a
+hop that crossed to a billed model shows as billed spend like a local one (L04 §5.9). Everything else about the link and the host
 run (dispatch, states, delivery order) is L24b's (R50); rule 2 above is this module's application
 of L24b §5.16's rule that every id in mirrored data belongs to that host's mirror.
 
@@ -708,6 +722,14 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
 25. `usage.costOf` by `automationRunId`, `rootRunId` and `taskId` equals the raw sums of matching
     rows; after retention deletes them it returns `truncated: true`.
 26. In every breakdown row, `inputTokens + outputTokens + cachedTokens = tokens`.
+27. Autonomous host runs (R62): ledger rows of an installed automation's run, pulled after its
+    mirror is created in the same sync, are accepted with `automation_run_id` set; a row pulled
+    before its mirror exists is accepted after the mirrors step; a row for a run never mirrored is
+    rejected.
+28. A mirrored row whose model is not in its host run's bundle is stored with
+    `mirror_flag = 'model_not_in_bundle'`, counted in reports and `spend`, and emits one
+    `usage.mirror_flagged`.
+29. A host run that fell back once records its fallback rows with `fallback_hop = 1`.
 
 ## 11. Open contract additions
 
@@ -718,4 +740,11 @@ state and events, L09 §2.3, §5.13), L06 (run attribution and the `storage` hol
 (`usage.reported` fields, L05 §3), L24b (§5.17 delivery to `mirror`), L02 (table catalogue, read-only
 worker connection, generated columns), L18 (catalogue rows), L25 (inbox kind), L26
 (`usage.retentionDays`), L09 §5.13 (basis `billable` = `billedMicro`, `equivalent` =
-`billedMicro + equivalentMicro`). Nothing is open.
+`billedMicro + equivalentMicro`). Round 5: L24b §11's request (`mirror` accepts rows of every
+`host_runs` kind) is §5.12 rule 2. Open:
+
+- Contracts (coordinator): `usage_events.fallback_hop`, `mirror_flag`; purpose `ocr`;
+  `MirroredUsageRow` gains `fallbackHop`. Owner: coordinator.
+- **L24b §5.17, §5.33.9:** the reconnect sequence creates autonomous-run mirrors before the ledger
+  pull (rule 2), and `host_runs` keeps the bundle's model ids for the check of rule 2a. Owner:
+  L24b.

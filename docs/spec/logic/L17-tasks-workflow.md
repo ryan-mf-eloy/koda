@@ -270,6 +270,7 @@ Emitted (catalogue and payloads in L18 §2.6): `task.created`, `task.updated`,
 mentions[] }`), `task.run_linked`, `task.routing_failed` (`{ taskId, runId?, reason }`),
 `task.external_linked` (`{ taskId, source, externalRef, linkId? }`), `task.sync_conflict`
 (`{ taskId, linkId, field, kept }`), `task.push_pending` (`{ taskId, linkId, outboxId, reason }`),
+`task.push_resolved` (`{ taskId, linkId, outboxId, outcome, expired }`),
 `task_source.changed` (`{ linkId, source, accountId, from, to, reason? }`).
 
 Consumed: `run.started`, `run.waiting`, `run.resumed`, `run.completed`, `run.failed`,
@@ -926,10 +927,8 @@ type `TaskSourceLink`.
   `tasks.external_unparseable`, `tasks.not_external`, `tasks.push_not_found`, `tasks.no_conflict`,
   `tasks.source_exists`, `tasks.source_limit`, `tasks.invalid_filter`,
   `tasks.transport_read_only`; message key `tasks.two_way_risk`. Owner: coordinator.
-- **L16** (R64, R69): an account may hold an API-capable credential beside its MCP sign-in
-  (`api_secret_ref`, set by `integrations.setApiCredential`; same request as L18 §11); the Linear
-  and Jira guides list the read scopes needed for import and the write scopes needed for two-way
-  sync, and `integration.scope_missing` names the missing one. Owner: L16.
+- **L16** (R64, R69): resolved in L16 §5.13 (API credential, read and write permission guides,
+  `integration.scope_missing`). Nothing left.
 - **L25** (R69): needs-you key `push:<outboxId>` for held pushes; inbox notices for
   `task.sync_conflict`, `task_source.changed` to `disconnected` and dropped outbox rows. Handled in
   L25 §5.2 and §5.13 (same editor).

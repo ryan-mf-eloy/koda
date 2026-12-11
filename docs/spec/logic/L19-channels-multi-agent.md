@@ -280,13 +280,24 @@ Permissions of a worker run (instruction source `agent`, L09 §5.6):
 
 **Callers on a host** (R61). A run executing on a remote-core host may call `delegate` and, as a
 channel lead, `channel_assign`/`channel_transfer`. The desktop decides every such call with this
-section and §5.3, as for a local caller: the host sends it through `home.workers.start { rootRunId,
-runId, callId, tool, input }` (L24b §3.2). By default the worker runs on the same host: the desktop
-creates the worker row, its mirror session and the run, and returns the worker's run bundle, which
-the host starts; with `delegate { on: 'desktop' }` (only while the link is up) the worker runs on the
-desktop and its result returns to the host caller over the same call. Slot lending, limits,
-permissions, taint, chain depth and cost attribution are those of a local tree. While the link is
-down the tools fail with the retryable `host.home_unreachable` and the caller's run continues.
+section and §5.3, as for a local caller, through `home.workers.start` (L24b §5.32, which owns where
+the worker runs, the `host_delegations` hand-back and stop propagation): by default (`on: 'host'`)
+the worker runs on the same host from a bundle the desktop builds; with `on: 'desktop'` it runs here
+and its result returns to the caller. Slot lending, limits, permissions, taint, chain depth and cost
+attribution are those of a local tree; the worker's `workers` row and mirror session are on the
+desktop.
+
+**While the link is down** (R62, R70 4), what the caller can still do:
+
+| Target                                                                                                                                          | Behaviour                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| an agent whose template the host holds (installed automation's delegate targets, L18 §5.13.2), or an anonymous worker of the caller's own agent | decided on the host with the rules the install carried (this section's mode, taint and model rules; L09 on the host), runs on the host; the `workers` row and mirror are created on the desktop at sync, with the host's ids (L24b §5.27)                                       |
+| any other agent, or `on: 'desktop'`                                                                                                             | **deferred** like the other home writes (L18 §5.13.5): the tool returns `{ status: 'deferred', callId }`; at the next link the desktop decides it as a live call and the result reaches the caller if its run is still waiting, else the caller's conversation as a worker card |
+| `channel_*`                                                                                                                                     | deferred the same way (the channel lives on the desktop)                                                                                                                                                                                                                        |
+
+A caller that needs the result to continue may wait (`delegate { wait: true }` keeps the run in
+`waiting` with reason `home` until the link returns, under L09's unattended expiry) or continue
+without it.
 
 The worker's first input is the instruction plus the parent's handoff summary (≤ 8,000 chars, L06).
 The worker card links to `/chat/<workerConversationId>`, which opens read-only with its history and
@@ -455,8 +466,10 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
 27. Host callers (R61): a run on a fake host calls `delegate { agent_id }` for a member; the
     desktop records one worker with the caller's root run, applies the §5.4 mode and taint, and the
     worker runs on the host from the returned bundle; with `on: 'desktop'` it runs locally and the
-    host caller receives its result; with the link down the call returns `host.home_unreachable`
-    with `retryable: true`.
+    host caller receives its result; with the link down a delegate to an installed delegate target
+    runs on the host and appears on the desktop at sync, and a delegate to any other agent returns
+    `status: 'deferred'` and starts exactly one worker after reconnect (two replays of the same
+    `callId` start one).
 
 ## 11. Open contract additions
 
@@ -471,8 +484,9 @@ L26 (`channels.*` settings).
   with an archived lead; L19 §5.1). Owner: L06.
 - **L09** (Round 4, R56): §4.3 lists a reassigned worker (previous worker run's taint) and the lead
   follow-up run (taint of any worker result in its input) among the seeded-text cases. Owner: L09.
-- **L24b** (Round 5, R61): add `home.workers.start { rootRunId, runId, callId, tool, input }` → the
-  `delegate`/`channel_*` result (for `on: 'host'`, the worker's run bundle the host then starts),
-  authorised on the root run's `home_grants`. **L08**: `delegate` input gains
-  `on?: 'host' | 'desktop'` (default `host` for a host caller; ignored on the desktop). Owners: L24b,
-  L08.
+- **L24b** (Round 5): `home.workers.start` is in place (§5.32). Left (R70 4): deferral of
+  `home.workers.start` while the link is down and host-side decision for installed delegate targets
+  (§5.4 "While the link is down"), as in L18 §11 L24b (a); L24b §5.33.2's "workers on the host from
+  bundles the desktop built at install time" is the first row. Owner: L24b.
+- **L08**: `delegate` result admits `status: 'deferred'`; input `wait?: boolean` for a host caller;
+  **L06**: wait reason `home` (a host run waiting for a deferred home call). Owners: L08, L06.

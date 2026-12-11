@@ -111,21 +111,26 @@ paired device cannot plant a script that agents then run on the desktop (work#16
 
 ### 3.3 Tools (semantics; schemas in L08)
 
-| Tool              | Input                                                                                | Result                                                                | Risk    |
-| ----------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | ------- |
-| `load_skill`      | `{ name }`                                                                           | `{ name, title, instructions, files: { path, sizeBytes, script }[] }` | `read`  |
-| `read_skill_file` | `{ name, file }`                                                                     | text (≤ 256 KB) or `skill.file_binary`                                | `read`  |
-| `skill_search`    | `{ query, limit≤10 = 5 }`                                                            | `{ name, title, description, available }[]`                           | `read`  |
-| `create_skill`    | `{ name, title, description, instructions, tools?: ID[], files?: { path, text }[] }` | `{ id, status: 'created'\|'pending_approval' }`                       | `write` |
-| `revise_skill`    | `{ name, note, title?, description?, instructions?, tools?, files? }`                | `{ version, status: 'created'\|'pending_approval' }`                  | `write` |
+| Tool              | Input                                                                                                                     | Result                                                                | Risk    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------- |
+| `load_skill`      | `{ name }`                                                                                                                | `{ name, title, instructions, files: { path, sizeBytes, script }[] }` | `read`  |
+| `read_skill_file` | `{ name, file }`                                                                                                          | text (≤ 256 KB) or `skill.file_binary`                                | `read`  |
+| `skill_search`    | `{ query, limit≤10 = 5 }`                                                                                                 | `{ name, title, description, available }[]`                           | `read`  |
+| `create_skill`    | `{ name, title, description, instructions, tools?: ID[], files?: { path, text }[], scope?: 'agent'\|'global' = 'agent' }` | `{ id, status: 'created'\|'pending_approval'\|'deferred' }`           | `write` |
+| `revise_skill`    | `{ name, note, title?, description?, instructions?, tools?, files? }`                                                     | `{ version, status: 'created'\|'pending_approval'\|'deferred' }`      | `write` |
 
-`create_skill` and `revise_skill` are not offered to external-instruction runs (L09 §5.6).
+For a run whose instruction source is `external` (L09 §5.6), `create_skill` and `revise_skill` are
+offered and always ask (`skill.write`, details flag `external`) in every mode; no rule or "Always
+allow" covers it, and an approved skill or version is stored `tainted = 1` with scripts untrusted
+(§4.2), so a stranger's text never becomes a trusted skill without a person reading it.
+
 On a remote-core host run (edge3#7, R58) they call back to the desktop through
-`home.skills.write { rootRunId, runId, callId, op, input }` (L24b §3.2): the desktop applies §5.5 and L09
-exactly as for a local run, with the host run's taint, and the result (including
-`pending_approval`) is returned to the host; while the link is down they fail with the retryable
-`host.home_unreachable` and the run continues. A version created this way reaches host runs in
-their next bundle (§5.6).
+`home.skills.write { rootRunId, runId, callId, op, input }` (L24b §3.2, §5.19): the desktop applies
+§5.5 and L09 exactly as for a local run, with the host run's taint, and the result (including
+`pending_approval`) is returned to the host. While the Core link is down they are **deferred** (L18
+§5.13.5): the model receives `status: 'deferred'` and the call is replayed with its `callId` at the
+next link and decided by §5.5 then. A version created either way reaches host runs in their next
+bundle, and installed automations with their next `rev` (§5.6, L18 §5.13.2).
 
 ### 3.4 Streams
 
@@ -240,13 +245,13 @@ copy as a new version.
 "Exposed" is L09's run flag set when knowledge snippets or attachment content entered the context
 (work#15); it does not taint (R11) but gates these persistent writes like taint does.
 
-| Tool           | Target          | Run neither tainted nor exposed                                                       | Run tainted or exposed |
-| -------------- | --------------- | ------------------------------------------------------------------------------------- | ---------------------- |
-| `create_skill` | own agent scope | allow; skill untrusted                                                                | ask (`skill.write`)    |
-| `create_skill` | global scope    | not offered (agents create only for themselves; a person promotes with `skills.move`) | —                      |
-| `revise_skill` | own agent skill | allow                                                                                 | ask                    |
-| `revise_skill` | global skill    | ask                                                                                   | ask                    |
-| `revise_skill` | built-in        | refused `skill.built_in_read_only`                                                    | refused                |
+| Tool           | Target          | Run neither tainted nor exposed                                                    | Run tainted or exposed |
+| -------------- | --------------- | ---------------------------------------------------------------------------------- | ---------------------- |
+| `create_skill` | own agent scope | allow; skill untrusted                                                             | ask (`skill.write`)    |
+| `create_skill` | global scope    | ask (`skill.write`, flag `global`): every agent would load it, so a person decides | ask                    |
+| `revise_skill` | own agent skill | allow                                                                              | ask                    |
+| `revise_skill` | global skill    | ask                                                                                | ask                    |
+| `revise_skill` | built-in        | refused `skill.built_in_read_only`                                                 | refused                |
 
 Every agent write records `author = agent`, `run_id`, `tainted`, `note`, appears in the run's `work`
 block as a tool call, and adds a `tool` activity entry (L10 §5.6.4). Limits: 10 skill writes per run,
@@ -295,8 +300,10 @@ output folder), so materialisations belong to the root, not to a session (work#1
   imports the edit as a new version with `author = external`, `tainted = 1`, and the skill
   untrusted. Reason: a CLI agent editing its own skill bypasses Koda's tools, so its edit is
   treated like an untrusted import.
-- On a remote-core host run the effective skills travel in the run bundle (R29, L24b) and the host
-  Core materialises them under the same rules.
+- On a remote-core host run the effective skills travel in the run bundle (L24b §5.15) and the host
+  Core materialises them under the same rules, in the host working root (L24b §5.31 for CLI
+  runtimes on hosts); external edits there are detected by the host Core and reported to the
+  desktop as `skill.external_edit_detected` with the host's id, then handled as above.
 
 Home-directory skill folders (`~/.claude/skills`, `~/.agents/skills`) are never written.
 
@@ -437,6 +444,12 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
     CLI process on the same root gets the stored version, the edit is preserved as
     `.external-<ts>`, one `skill.external_edit_detected` is emitted, and session A is tainted; the
     same edit made between two turns of A is detected at A's next turn start (work3#9).
+18. `create_skill { scope: 'global' }` from an untainted run creates a `skill.write` approval with
+    flag `global`; approved, the skill is global and untrusted.
+19. An external-instruction run's `create_skill` asks even in `full-access` with an "Always allow"
+    rule; approved, the skill is `tainted = 1` with scripts untrusted.
+20. A host run with the link down gets `status: 'deferred'` from `revise_skill`; at reconnect one
+    version is created (two replays of the same `callId` create one).
 
 ## 11. Open contract additions
 
@@ -447,7 +460,9 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 - **L09** (Round 4, work3#9): §5.15 taint sources add "a materialised skill folder edited outside
   Koda (L12 §5.6): every session with a live CLI process on that root", source kind
   `skill_external_edit`. Owner: L09.
-- **L24b** (Round 5, edge3#7, R58): replace "Skill writing is not offered on host runs" (§5.19)
-  with `home.skills.write { rootRunId, runId, callId, op, input }` (`op`: `create` or `revise`) →
-  the L12 tool result, authorised on the root run's `home_grants`; L08 keeps "skill" in the list of
-  tools that call home. Owner: L24b.
+- **L24b** (Round 5): `home.skills.write` is in place (L24b §5.19); left: deferral of skill writes
+  while the link is down (L18 §11 L24b (a)). Owner: L24b.
+- **L08** (R58, R70 4): `create_skill` input gains `scope?: 'agent' | 'global'`; results admit
+  `status: 'deferred'`. **L09**: `skill.write` asks always for `scope = 'global'` and for
+  external-instruction runs (details flags `global`, `external`), no rule covers either. Owners:
+  L08, L09.

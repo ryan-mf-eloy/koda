@@ -115,23 +115,30 @@ Enabling or disabling memory is `agents.update { memoryEnabled }` (L10).
 
 ### 3.3 Tools (semantics; schemas registered in L08)
 
-| Tool            | Input                                                                            | Result                                                                       | Risk class |
-| --------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------- |
-| `remember`      | `{ title, content, kind, scope: 'agent'\|'workspace' = 'agent', pin?: boolean }` | `{ memory_id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate' }` | `write`    |
-| `memory_search` | `{ query, limit = 8 (1–20), kind?, scope? }`                                     | `{ items: { memory_id, title, content, kind, scope, updatedAt }[] }`         | `read`     |
-| `forget_memory` | `{ memory_id }`                                                                  | `{ status: 'deleted'\|'pending_approval' }`                                  | `delete`   |
+| Tool            | Input                                                                            | Result                                                                                   | Risk class |
+| --------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------- |
+| `remember`      | `{ title, content, kind, scope: 'agent'\|'workspace' = 'agent', pin?: boolean }` | `{ memory_id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate'\|'deferred' }` | `write`    |
+| `memory_search` | `{ query, limit = 8 (1–20), kind?, scope? }`                                     | `{ items: { memory_id, title, content, kind, scope, updatedAt }[] }`                     | `read`     |
+| `forget_memory` | `{ memory_id }`                                                                  | `{ status: 'deleted'\|'pending_approval'\|'deferred' }`                                  | `delete`   |
 
 Agents cannot unpin or edit user-authored entries, and they never pin by themselves: pinned memory
 is injected into every future prompt, so a person decides what is pinned (R10). An agent may
 **request** a pin (R67) with `remember { pin: true }`: it always becomes a `memory.write` approval
 whose card shows "Pin: this note will be in every future prompt", whatever the run's taint, mode or
-rules (§5.2 step 3a); it is never automatic. The three tools are not offered when
-the agent's memory is disabled or the run's instruction source is `external` (L09 §5.6).
+rules (§5.2 step 3a); it is never automatic. The three tools are not offered when the user turned
+the agent's memory off. For a run whose instruction source is `external` (L09 §5.6) they follow the
+agent's `external_memory` opt-in (L10 §2, §5.5 here): `memory_search` is offered with `pinned-and-recall`
+and searches only what that run may see; `remember` and `forget_memory` are offered whenever the
+agent's memory is on and always ask (§5.2 step 3b).
 
-**Host runs (R29).** On a run executing on a remote-core host (L24b), the three tools and the
-run-start recall call back to the desktop over the host link; pinned memory travels in the run
-bundle. While the link is down each tool fails with the retryable error `host.home_unreachable`
-(the model sees it and the run continues) and recall is skipped for that run.
+**Host runs (R29, R70 4).** On a run executing on a remote-core host, the three tools and the
+run-start recall call back to the desktop through `home.memory.*` (L24b §5.19, inputs `{ rootRunId,
+runId, callId }`); pinned memory travels in the run bundle. While the Core link is down:
+`remember` and `forget_memory` are **deferred** (L18 §5.13.5): the model receives
+`{ memory_id: null, status: 'deferred' }`, and at the next link the call is replayed with its
+`callId` and decided by §5.2 then, with the run's taint at the time of the call; `memory_search`
+answers from the memory snapshot when the run has one (installed automations, §5.10), else fails with
+the retryable `host.home_unreachable`; run-start recall uses the snapshot or is skipped.
 
 ### 3.4 Streams
 
@@ -228,6 +235,10 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
    Denied or expired: a new entry stays `rejected`; for a duplicate of step 2 (an existing unpinned
    entry), the request concerns that entry, and denial leaves it as it was.
 
+   3b. **Outside instruction.** A run whose `instruction_source` is `external` asks for every
+   `remember` and `forget_memory` (`memory.write` / `memory.delete`, details flag `external`), in
+   any scope and mode; no rule or "Always allow" covers it, and the entry is `tainted = 1`.
+
 4. Near-duplicate check when an embedding space is active: cosine ≥ 0.92 against active entries of
    the same scope, agent and kind. If the match is `source = 'agent'` and untainted, the write
    **updates** that entry (old text to `memory_revisions`, `changed_by = agent`) and returns
@@ -262,10 +273,14 @@ returns `memory.duplicate` with the existing id so the UI can scroll to it.
 
 Order and placement are L07's; the content is defined here. Nothing is loaded when the agent's
 `memoryEnabled` is false, and nothing — neither pinned entries nor recall, of the agent or the
-workspace — is loaded for a run whose `instruction_source` is `external` (L09 §5.6.1, core3#4): the
-memory provider returns empty sections for such a run, so "It never sees your memory" holds even
-when the agent replies in place to the stranger who wrote to it. L07 §5.1 omits the sections; this
-rule makes the provider itself return nothing, so an L07 change cannot reintroduce it.
+workspace — is loaded for a run whose `instruction_source` is `external` (L09 §5.6.1, core3#4)
+unless the user opted the agent in (L10 `external_memory`, local-only, with the statement
+`agents.external_memory_risk`): `off` (default) → the memory provider returns empty sections, so
+"It never sees your memory" holds even when the agent replies in place to the stranger who wrote to
+it; `pinned` → only the agent's pinned entries (never the workspace's); `pinned-and-recall` →
+pinned entries and recall over the agent's own untainted entries (workspace entries never). L07
+§5.1 places the sections; this rule makes the provider itself decide, so an L07 change cannot widen
+it.
 
 1. **Pinned:** all `active` pinned entries of the agent, then of the workspace, as
    `- [kind] title: content`, within the §5.1 budget.
@@ -383,19 +398,36 @@ the old space is `retired` and its tables are dropped 24 h later. If a provider 
 disconnected, the system switches to the local default and starts a rebuild; text-only mode
 applies meanwhile. Vectors are never compared across spaces.
 
+### 5.10 Memory snapshot for automations installed on a host (R62)
+
+An automation installed on a host (L18 §5.13.2) carries a snapshot of its agent's memory so its
+runs can search memory while this computer is off:
+
+- **Contents:** the agent's `active`, untainted, agent-scope entries (pinned ones are in the bundle
+  anyway), as text with their FTS index; vectors only when the embedding space is the local model
+  (the host Core runs the same model when present in its cache, else the snapshot is `text-only`).
+  Workspace entries are not copied: they belong to every agent and stay on this computer.
+- **Size:** at most 2,000 entries, newest first; the editor lists the count and size.
+- **Freshness:** rebuilt and sent with the automation's next `rev` when entries change (debounced to
+  once an hour), so the host is at most an hour behind while linked.
+- **Writes** on the host are deferred home writes (§3.3 "Host runs"); the snapshot is read-only.
+- **Forget:** deleting or clearing memory (§5.8) bumps the `rev` of every installed automation of the
+  agent, so the host drops the forgotten entries at its next link; the editor says the host may hold
+  them until then.
+
 ## 6. Failure and recovery
 
-| Failure                                                   | Behaviour                                                                            | User sees                              |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------- |
-| Embedding fails for one write                             | row saved, vector missing; a retry queue re-embeds every 10 min (max 6 tries)        | nothing; FTS still finds it            |
-| Model download not accepted                               | nothing downloaded; `text-only` mode                                                 | Settings offers the download           |
-| Model download fails or a file's sha256 differs           | file deleted; retried with backoff 1 min → 1 h; `text-only` mode                     | Settings shows the error and "Retry"   |
-| Host link down during a host run (R29)                    | memory tools fail `host.home_unreachable` (retryable); recall skipped; run continues | the tool error in the run's work block |
-| Provider build paused (`confirm` or `budget`)             | old space keeps serving; nothing embedded                                            | inbox notice and Settings "Resume"     |
-| Approval never answered                                   | expires per L09 → `rejected`                                                         | inbox item closes as expired           |
-| Consolidation model call fails                            | cluster skipped; job continues; logged                                               | nothing                                |
-| Crash mid-backfill                                        | `building` space resumes from the last batch checkpoint at boot                      | progress continues                     |
-| FTS/vector out of sync (detected by integrity job weekly) | rebuild FTS from `memories`; re-embed missing vectors                                | nothing                                |
+| Failure                                                   | Behaviour                                                                                                                          | User sees                              |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Embedding fails for one write                             | row saved, vector missing; a retry queue re-embeds every 10 min (max 6 tries)                                                      | nothing; FTS still finds it            |
+| Model download not accepted                               | nothing downloaded; `text-only` mode                                                                                               | Settings offers the download           |
+| Model download fails or a file's sha256 differs           | file deleted; retried with backoff 1 min → 1 h; `text-only` mode                                                                   | Settings shows the error and "Retry"   |
+| Host link down during a host run (R29)                    | writes deferred and replayed at the next link; search and recall use the snapshot if any, else `host.home_unreachable` (retryable) | the tool error in the run's work block |
+| Provider build paused (`confirm` or `budget`)             | old space keeps serving; nothing embedded                                                                                          | inbox notice and Settings "Resume"     |
+| Approval never answered                                   | expires per L09 → `rejected`                                                                                                       | inbox item closes as expired           |
+| Consolidation model call fails                            | cluster skipped; job continues; logged                                                                                             | nothing                                |
+| Crash mid-backfill                                        | `building` space resumes from the last batch checkpoint at boot                                                                    | progress continues                     |
+| FTS/vector out of sync (detected by integrity job weekly) | rebuild FTS from `memories`; re-embed missing vectors                                                                              | nothing                                |
 
 ## 7. Security
 
@@ -495,7 +527,7 @@ unless tagged otherwise (core#42).
 22. `setEmbeddingModel` to a provider model with 1.5M estimated tokens and no `confirmEstimate`
     returns `embedding.confirm_required` and creates no space; with it, the build starts and pauses
     with reason `budget` when the next batch would exceed the workspace-month budget.
-23. On a host run with the link down (fake link), `memory_search` returns `host.home_unreachable`
+23. On a host run without a snapshot and the link down (fake link), `memory_search` returns `host.home_unreachable`
     with `retryable: true` and the run continues to completion.
 24. A `home.memory.write` from a tainted fake host run creates a `pending`, `tainted = 1` entry with
     provenance on the mirror session and is not a consolidation candidate; the same write from an
@@ -505,8 +537,26 @@ unless tagged otherwise (core#42).
     and recall sections from the memory provider, and none of the three strings appears in the
     assembled request (fake provider capture); the same agent's owner run contains all three
     (core3#4).
+26. With `external_memory = 'pinned'` the same external run gets the agent's pinned entry only (not
+    the workspace's, no recall); with `pinned-and-recall` it also gets the recalled agent entry;
+    raising the setting from a device returns `rpc.forbidden` (L10).
+27. An external run's `remember` creates a `pending`, `tainted = 1` entry and a `memory.write`
+    approval with flag `external`, even in `full-access` mode with an "Always allow" rule.
+28. Deferred write (R70 4): a host run with the link down calls `remember`; it returns
+    `status: 'deferred'`, nothing is stored; at reconnect the replay stores one entry (two replays
+    of the same `callId` store one) with provenance on the mirror session.
+29. Snapshot: an installed automation's host run with the link down finds an agent entry through
+    `memory_search` from the snapshot; a workspace entry and a tainted entry are not in it;
+    forgetting the agent entry bumps the automation's `rev`.
 
 ## 11. Open contract additions
+
+- **L24b §5.19, §5.33.4** (R70 4, R62): deferred memory writes and the memory snapshot travel as L18
+  §11 (L24b) asks; inputs `{ rootRunId, runId, callId }` are used as L24b §3.2 defines. Owner: L24b.
+- **L08** (R70 4): `remember` and `forget_memory` results admit `status: 'deferred'` (same request
+  as L18 §11). Owner: L08.
+- **L09 §5.6.1, L07 §5.1** (R58): external-instruction runs see memory per L10 `external_memory`
+  (§5.5) and their memory writes always ask (§5.2 step 3b; reason `external`). Owners: L07, L09.
 
 - Contracts (views, R18): `MemoryEntry` gains `scope`, `status`, `tainted`, `provenance`;
   `EmbeddingSpaceInfo` gains `download` and `paused`. Owner: coordinator.

@@ -10,8 +10,8 @@ only by a release that records the checklist evidence.
 Covers how an agent operates a web browser and, separately, the user's desktop: the tools it gets,
 which model features they map to, browser profiles, the take-over hand-off, filling credentials
 from the vault, screenshots and coordinate scaling, the input driver, macOS permissions, the
-always-visible indicator, the global stop hotkey, per-action-class approval, and how a session is
-recorded.
+always-visible indicator, the global stop hotkey, per-action-class approval, how a session is
+recorded, and computer use on SSH hosts (§5.11).
 
 Not covered: the generic approval engine and risk evaluation (L09), the session event log and run
 states (L06), the vault and secret records (L03), artifact storage of downloads (L14), the model
@@ -29,17 +29,18 @@ All tables in `koda.db` (L02). IDs and times per L00 §4.1.
 
 ### 2.1 `browser_profiles`
 
-| Column         | Type    | Null | Default                 | Notes                                                                 |
-| -------------- | ------- | ---- | ----------------------- | --------------------------------------------------------------------- |
-| `id`           | TEXT    | no   | —                       | PK, `bpr_`                                                            |
-| `name`         | TEXT    | no   | —                       | unique (case-insensitive), 1–60 chars                                 |
-| `kind`         | TEXT    | no   | —                       | `shared` \| `agent` \| `named`                                        |
-| `agent_id`     | TEXT    | yes  | NULL                    | FK `agents.id` ON DELETE CASCADE; set only for `kind='agent'`; unique |
-| `dir`          | TEXT    | no   | —                       | absolute path `userData/browser-profiles/<id>`                        |
-| `engine`       | TEXT    | no   | `'playwright-chromium'` | `playwright-chromium` \| `chrome` \| `msedge`                         |
-| `size_bytes`   | INTEGER | no   | 0                       | refreshed on context close                                            |
-| `created_at`   | INTEGER | no   | —                       |                                                                       |
-| `last_used_at` | INTEGER | yes  | NULL                    |                                                                       |
+| Column         | Type    | Null | Default                 | Notes                                                                                                                    |
+| -------------- | ------- | ---- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `id`           | TEXT    | no   | —                       | PK, `bpr_`                                                                                                               |
+| `name`         | TEXT    | no   | —                       | unique (case-insensitive), 1–60 chars                                                                                    |
+| `kind`         | TEXT    | no   | —                       | `shared` \| `agent` \| `named`                                                                                           |
+| `agent_id`     | TEXT    | yes  | NULL                    | FK `agents.id` ON DELETE CASCADE; set only for `kind='agent'`; unique                                                    |
+| `dir`          | TEXT    | no   | —                       | absolute path `userData/browser-profiles/<id>`                                                                           |
+| `engine`       | TEXT    | no   | `'playwright-chromium'` | `playwright-chromium` \| `chrome` \| `msedge`                                                                            |
+| `size_bytes`   | INTEGER | no   | 0                       | refreshed on context close                                                                                               |
+| `created_at`   | INTEGER | no   | —                       |                                                                                                                          |
+| `last_used_at` | INTEGER | yes  | NULL                    |                                                                                                                          |
+| `host_id`      | TEXT    | yes  | NULL                    | FK `hosts.id` ON DELETE CASCADE; set for a profile that lives on a remote-core host (§5.11); `dir` is then the host path |
 
 Index: `UNIQUE(kind) WHERE kind='shared'` (exactly one shared profile, seeded at first boot).
 
@@ -47,25 +48,27 @@ Index: `UNIQUE(kind) WHERE kind='shared'` (exactly one shared profile, seeded at
 
 One row per contiguous use of a browser context or the desktop by one run.
 
-| Column             | Type    | Null | Default      | Notes                                                                                                                  |
-| ------------------ | ------- | ---- | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `id`               | TEXT    | no   | —            | PK, `cus_`                                                                                                             |
-| `kind`             | TEXT    | no   | —            | `browser` \| `desktop`                                                                                                 |
-| `run_id`           | TEXT    | no   | —            | FK `runs.id`; index                                                                                                    |
-| `session_id`       | TEXT    | no   | —            | FK `sessions.id`; index                                                                                                |
-| `agent_id`         | TEXT    | no   | —            | FK `agents.id`                                                                                                         |
-| `profile_id`       | TEXT    | yes  | NULL         | FK `browser_profiles.id`; browser only                                                                                 |
-| `display_id`       | TEXT    | yes  | NULL         | desktop only; OS display id                                                                                            |
-| `driver`           | TEXT    | no   | —            | `native:anthropic` \| `native:openai` \| `generic` \| `playwright`                                                     |
-| `state`            | TEXT    | no   | `'starting'` | §4.1                                                                                                                   |
-| `end_reason`       | TEXT    | yes  | NULL         | `completed` \| `stopped_by_user` \| `hotkey` \| `user_input` \| `timeout` \| `action_limit` \| `failed` \| `run_ended` |
-| `ask_every_action` | INTEGER | no   | 0            | 1 when the run is tainted (at start or later, L09 §5.15): every `pointer`/`keyboard` action asks (§5.5)                |
-| `grants`           | TEXT    | no   | `'[]'`       | JSON array of action classes granted "for this session" (§5.5); emptied when `ask_every_action` becomes 1              |
-| `action_count`     | INTEGER | no   | 0            |                                                                                                                        |
-| `frame_count`      | INTEGER | no   | 0            | screenshots stored                                                                                                     |
-| `frame_bytes`      | INTEGER | no   | 0            |                                                                                                                        |
-| `started_at`       | INTEGER | no   | —            |                                                                                                                        |
-| `ended_at`         | INTEGER | yes  | NULL         |                                                                                                                        |
+| Column             | Type    | Null | Default      | Notes                                                                                                                                                         |
+| ------------------ | ------- | ---- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | TEXT    | no   | —            | PK, `cus_`                                                                                                                                                    |
+| `kind`             | TEXT    | no   | —            | `browser` \| `desktop`                                                                                                                                        |
+| `run_id`           | TEXT    | no   | —            | FK `runs.id`; index                                                                                                                                           |
+| `session_id`       | TEXT    | no   | —            | FK `sessions.id`; index                                                                                                                                       |
+| `agent_id`         | TEXT    | no   | —            | FK `agents.id`                                                                                                                                                |
+| `profile_id`       | TEXT    | yes  | NULL         | FK `browser_profiles.id`; browser only                                                                                                                        |
+| `display_id`       | TEXT    | yes  | NULL         | desktop only; OS display id                                                                                                                                   |
+| `host_id`          | TEXT    | yes  | NULL         | the host whose browser or screen is used (§5.11); null = this computer                                                                                        |
+| `driver`           | TEXT    | no   | —            | `native:anthropic` \| `native:openai` \| `generic` \| `playwright`; input backend `robotjs` \| `wayland-portal` \| `uinput` \| `koda-desk` in `input_backend` |
+| `input_backend`    | TEXT    | yes  | NULL         | desktop only: the `InputDriver` used (§5.4, §5.11)                                                                                                            |
+| `state`            | TEXT    | no   | `'starting'` | §4.1                                                                                                                                                          |
+| `end_reason`       | TEXT    | yes  | NULL         | `completed` \| `stopped_by_user` \| `hotkey` \| `user_input` \| `timeout` \| `action_limit` \| `failed` \| `run_ended`                                        |
+| `ask_every_action` | INTEGER | no   | 0            | 1 when the run is tainted (at start or later, L09 §5.15): every `pointer`/`keyboard` action asks (§5.5)                                                       |
+| `grants`           | TEXT    | no   | `'[]'`       | JSON array of action classes granted "for this session" (§5.5); emptied when `ask_every_action` becomes 1                                                     |
+| `action_count`     | INTEGER | no   | 0            |                                                                                                                                                               |
+| `frame_count`      | INTEGER | no   | 0            | screenshots stored                                                                                                                                            |
+| `frame_bytes`      | INTEGER | no   | 0            |                                                                                                                                                               |
+| `started_at`       | INTEGER | no   | —            |                                                                                                                                                               |
+| `ended_at`         | INTEGER | yes  | NULL         |                                                                                                                                                               |
 
 Index: `(state) WHERE state NOT IN ('ended')` — the live set.
 
@@ -122,31 +125,35 @@ Frames are blob ids. The desktop renderer shows them through `koda-frame:` (L01 
 `frames.resolve`); paired devices read them with `blobs.read` (L14) over `/rpc` under the device
 scope L24 assigns, never through a custom protocol.
 
-### 3.2 Tools (registered in L08 §5.10, whose names these are; risk classes per L00 §4.9)
+### 3.2 Tools (registered in L08 §5.10, which owns their names and risk classes)
 
 Browser tools (driver `playwright`):
 
-| Tool                                                                                                                | Action class | Risk classes                   |
-| ------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------------------ |
-| `browser_open { url, profile? }`, `browser_back {}`                                                                 | `navigate`   | `network`                      |
-| `browser_snapshot {}` → ARIA snapshot with element refs                                                             | `observe`    | `read`                         |
-| `browser_screenshot { fullPage? }`                                                                                  | `observe`    | `read`                         |
-| `browser_extract { ref? }` → Markdown                                                                               | `observe`    | `read`                         |
-| `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll`                        | `pointer`    | `computer` (+ escalation §5.5) |
-| `browser_type { ref, text, submit? }`, `browser_press { keys }`                                                     | `keyboard`   | `computer` (+ escalation §5.5) |
-| `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \| `totp` for a `login` entry) | `credential` | `computer`, `send`             |
-| `browser_upload { ref, uploadId \| artifactId }`                                                                    | `upload`     | `computer`, `send`             |
-| `browser_download { ref }` → `art_`                                                                                 | `download`   | `write`                        |
-| `browser_tabs { op: list \| open \| switch \| close }`                                                              | `navigate`   | `network`                      |
-| `browser_take_over { reason }`                                                                                      | `takeover`   | —                              |
+| Tool                                                                                         | Action class |
+| -------------------------------------------------------------------------------------------- | ------------ |
+| `browser_open { url, profile? }`, `browser_back {}`                                          | `navigate`   |
+| `browser_snapshot {}` → ARIA snapshot with element refs                                      | `observe`    |
+| `browser_screenshot { fullPage? }`                                                           | `observe`    |
+| `browser_extract { ref? }` → Markdown                                                        | `observe`    |
+| `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll` | `pointer`    |
+| `browser_type { ref, text, submit? }`, `browser_press { keys }`                              | `keyboard`   |
+| `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \|      |
+| `browser_upload { ref, uploadId \| artifactId }`                                             |
+| `browser_download { ref }` → `art_`                                                          | `download`   |
+| `browser_tabs { op: list \| open \|                                                          |
+| `browser_take_over { reason }`                                                               | `takeover`   |
+
+Risk classes of every tool are L08 §5.10's (the tool catalogue owns them); the action class above
+drives §5.5's approvals.
 
 Desktop tools: when the active model profile has `computerUse` set (L04), the provider-native
 tool is declared (`computer_toolset_20260801` for Claude 5.x; `{ type: 'computer' }` on the OpenAI
 Responses API) and its actions are translated 1:1 to the driver. Otherwise Koda declares its own
 `computer` tool with actions `screenshot, zoom, cursor_position, move, click, double_click,
 right_click, drag, scroll, type, key, wait` — same coordinates contract (§5.3). Gemini's
-`computer_use` stays disabled until its model IDs and GA status are verified (tech-stack research,
-"Could not verify"). Desktop action classes: `observe` (screenshot, zoom, cursor_position, wait),
+provider-native `computer_use` tool is declared once the M8 spike records its model IDs and
+request shape in the L04 capability catalogue (`computerUse`); until then Gemini models get Koda's
+own `computer` tool above, so desktop use works with them either way. Desktop action classes: `observe` (screenshot, zoom, cursor_position, wait),
 `pointer`, `keyboard`, `system` (key chords in the system list §5.6, launching or quitting apps).
 
 ### 3.3 Domain events
@@ -288,13 +295,31 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   `computer.desktop.typeDelayMs`.
 - Platform support:
 
-| Platform              | Desktop use  | Reason                                                                                                      |
-| --------------------- | ------------ | ----------------------------------------------------------------------------------------------------------- |
-| macOS 13+             | experimental | needs Screen Recording + Accessibility; on the unsigned track the grants go stale after each update (below) |
-| Windows 10 22H2+ / 11 | experimental | no permission prompts; UIPI blocks input to elevated windows (reported as `computer.target_elevated`)       |
-| Linux X11             | experimental | no content protection: the indicator and Koda windows appear in captures (§7)                               |
-| Linux Wayland         | unsupported  | no portable input injection; `platformSupport: 'wayland-unsupported'`                                       |
+| Platform              | Desktop use  | Reason                                                                                                                                                                                                         |
+| --------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS 13+             | experimental | needs Screen Recording + Accessibility; on the unsigned track the grants go stale after each update (below)                                                                                                    |
+| Windows 10 22H2+ / 11 | experimental | no permission prompts; UIPI blocks input to elevated windows (reported as `computer.target_elevated`)                                                                                                          |
+| Linux X11             | experimental | no content protection: the indicator and Koda windows appear in captures (§7)                                                                                                                                  |
+| Linux Wayland         | experimental | through the XDG desktop portals with the user's consent (below); `platformSupport: 'wayland-portal'`; a compositor without the RemoteDesktop portal reports `wayland-no-portal` and offers the `uinput` opt-in |
 
+- **Wayland.** Capture uses the ScreenCast portal (Electron's `desktopCapturer` already goes
+  through it and PipeWire on Wayland); input uses the RemoteDesktop portal
+  (`org.freedesktop.portal.RemoteDesktop`: `SelectDevices` keyboard + pointer, `Start`, then
+  `NotifyPointerMotionAbsolute` on the screencast stream, `NotifyPointerButton`, `NotifyPointerAxis`,
+  `NotifyKeyboardKeysym`), called over D-Bus by `WaylandPortalDriver` in the driver process. The
+  compositor shows its own consent dialog the first time; Koda asks for `persist_mode = 2` and keeps
+  the restore token in the vault, so later sessions start without a prompt until the user revokes
+  it in the system settings. Coordinates are absolute in the stream's space, which equals §5.3's
+  physical-pixel space of the chosen monitor. Supported where the portal backend implements
+  RemoteDesktop (GNOME, KDE Plasma; m8-verify per desktop, recorded in
+  `docs/research/spikes/wayland-portal.md`). Where it does not, the user may turn on the `uinput`
+  opt-in: Koda's driver writes to `/dev/uinput`, which needs the user in a group with access to it
+  (the card shows the udev rule to install); the card states that `uinput` input reaches every
+  window, including the lock screen prompt. Self-target rule on Wayland: Koda cannot read other
+  windows' positions, but it knows its own (Electron reports them), so the rule is unchanged; the
+  indicator stays on top where the compositor honours `alwaysOnTop` and otherwise is replaced by
+  the compositor's own "screen is being shared" indicator plus Koda's tray icon (stated on the
+  card).
 - **Stale macOS grants (edge3#22).** On the unsigned track (ad-hoc signature, L29 §5.4) every update
   changes the code identity that Screen Recording and Accessibility grants are bound to: System
   Settings still shows Koda as allowed while capture returns a blank frame and input is dropped.
@@ -387,7 +412,10 @@ self-target rule (§5.7), not asked.
   inside a Koda window's bounds is refused; a `keyboard` action is refused while a Koda window has
   keyboard focus (that window is its target). Both return `computer.self_target`. Koda being the
   frontmost application does not by itself refuse anything.
-- **Approval panel during desktop sessions (R54, edge3#20).** While a desktop session is live, every
+- **Approval panel during desktop sessions (R54, edge3#20).** Main shows, updates and hides it on
+  the Core's L01 bridge calls `computer.approvalPanel.show { sessionId, displayId, approvalIds }`,
+  `computer.approvalPanel.update { approvalIds }` and `computer.approvalPanel.hide { sessionId }`.
+  While a desktop session is live, every
   approval and take-over card raised for it is shown by main in a **non-activating, always-on-top
   panel** (macOS `NSPanel` with `nonactivatingPanel`; Windows `WS_EX_NOACTIVATE`; X11
   `_NET_WM_STATE_ABOVE` with input focus not taken), placed on the controlled display away from the
@@ -400,8 +428,16 @@ self-target rule (§5.7), not asked.
   24 px (logical) from the baseline, the session pauses with `user_input`, the run waits, and the
   chat shows "You moved the mouse — Resume / Stop". The baseline is where the last action left the
   cursor, and it is reset to the current cursor position after any approval is answered, after
-  `resume` and after a take-over ends (answering on screen moves the mouse). `robotjs` has no
-  keyboard hooks, so typing by the user is **not** detected; the indicator and the docs say so.
+  `resume` and after a take-over ends (answering on screen moves the mouse).
+- Keyboard detection without hooks: before each action the driver reads the OS last-input time
+  (macOS `CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateHIDSystemState,
+kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Wayland the portal's
+  idle monitor). The driver records the time of each event it injects; a last-input time that
+  moved while Koda injected nothing (outside a 100 ms window around its own events) is the user's,
+  and the session pauses with `user_input` as for the mouse. Resolution is the OS's (Windows ms,
+  others ≤ 1 s), so a keystroke is noticed before the next action, not mid-chunk; m8-verify records
+  whether each OS counts injected events, and where it does not the window check is simply never
+  needed.
 - Limits per desktop session: settings `computer.desktop.maxSessionMinutes` and
   `computer.desktop.maxActions`. Per browser session: setting `computer.browser.maxSessionMinutes`
   and 1,000 actions (fixed). One desktop session in the whole app at a time; a second run is held
@@ -447,6 +483,41 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
 - Frames older than the retention setting (`computer.frames.retentionDays`, L26) are released by a
   daily job (L02 GC).
 - The replay is the ordered `computer.action` events; no video is encoded.
+
+### 5.11 Computer use on SSH hosts
+
+Host runs (L24b §5.12) get browser and desktop tools as on the desktop, with the differences below.
+L24b §2 and §5.29 report each host's display capability in `hostlink.capabilities`
+(`display: { kind: 'aqua' | 'win-interactive' | 'x11' | 'wayland' | null, permissions }`).
+
+| Host and mode                      | Browser tools                                                                                                                                                                         | Desktop tools                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agentless (any OS)                 | the desktop's browser (the run executes on the desktop); `localhost:<port>` of a port detected on the host is rewritten to its L24b forward, so dev servers on the host are reachable | Linux X11: `koda-desk` (below) started over SSH with the session's `DISPLAY` and `XAUTHORITY` when the host user has a logged-in X session; macOS, Windows and Wayland need a process inside the GUI session, which an SSH session is not: the card offers "Install Koda on <host>" (remote-core)                                                                                                                                   |
+| Remote-core, no display            | the host Core's own Chromium (§5.1 download and revision check on the host, after the same consent), headless                                                                         | not available; the card says the host has no display session                                                                                                                                                                                                                                                                                                                                                                        |
+| Remote-core with a display session | headed or headless per `computer.browser.headless`                                                                                                                                    | `koda-desk` in the GUI session: macOS — the host Core runs as the launch agent of L24b §5.33 in the user's Aqua session and the user grants Screen Recording and Accessibility to the bundle's `node` on the host's own screen (the card shows how, and the §5.4 self-test runs on the host); Windows — the Core runs from the logon scheduled task in the interactive session; Linux — X11 or the Wayland portal as on the desktop |
+
+- **`koda-desk`** is a host helper (L29 §5.2) with one driver per OS behind the same
+  `InputDriver` interface, plus capture and a native **indicator** (a small always-on-top,
+  click-through window with the agent name, the action and a Stop button, the macOS and Windows
+  ones excluded from capture as on the desktop). Stop on the host's indicator, the desktop's stop
+  hotkey and the desktop's kill switch all end the host session; `koda-desk` releases all inputs
+  on stop and on losing its parent.
+- **Take-over of a host browser.** A headless host browser cannot be handed to a person at that
+  machine, so take-over opens a **live view** in the desktop's take-over card: the host streams
+  CDP `Page.startScreencast` frames over the host link and the card forwards the user's clicks and
+  keys as CDP `Input.dispatch*` events; "I'm done" ends it as in §5.8. A headed host browser also
+  accepts take-over on the host's own screen.
+- **Vault fill on hosts.** `browser_fill_secret` on a remote-core host needs the value on the host.
+  It is sent for that one fill only, through `hostlink.runs.credentials`, and only for vault
+  entries whose "Allow on hosts" switch is on (local-only opt-in with the risk text: a compromised
+  host can keep the value). The origin check of §5.9 runs on the host, and the desktop re-checks
+  the origin the host reports against the entry before sending. Entries without the switch make
+  the tool return `computer.secret_not_on_host` and offer a take-over instead.
+- **Approvals, recording and limits** are the desktop's: action classes of §5.5 evaluated by the
+  host's L09 copy with proxied approvals (L24b §5.11), frames stored on the host and mirrored as
+  blobs (L24b §5.16), the same per-session limits. One desktop session per host at a time.
+- **Profiles** on a host live on that host (`browser_profiles.host_id`, below); they never sync to
+  the desktop.
 
 ## 6. Failure and recovery
 
@@ -558,8 +629,12 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     and starts when one context closes.
 14. Every `computer.action` event references frames that exist in the blob store; after retention
     elapses (fake clock) the frames are released and the events remain.
-15. On Linux with `XDG_SESSION_TYPE=wayland`, `computer.status.desktop.platformSupport` is
-    `wayland-unsupported` and desktop tools are not declared to the model.
+15. On Linux with `XDG_SESSION_TYPE=wayland` and a fake portal on the session bus,
+    `platformSupport` is `wayland-portal`; a session start calls `SelectDevices` and `Start`, a
+    click becomes `NotifyPointerMotionAbsolute` + `NotifyPointerButton` with the §5.3 coordinates,
+    and the restore token is stored in the vault; with no RemoteDesktop portal, `platformSupport`
+    is `wayland-no-portal`, desktop tools are not declared, and the `uinput` opt-in is offered.
+    `linux-ci`; real GNOME and KDE `manual`.
 16. A model profile with `computerUse='anthropic'` receives the native toolset declaration;
     one without native support receives the generic `computer` tool.
 17. With the fake main reporting Koda window bounds and focus: a `click` inside a Koda window (the
@@ -593,6 +668,18 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 26. Changing `computer.desktop.maxActions` to 10 ends a desktop session after the 10th action with
     `limit`; `computer.browser.takeOverMinutes = 5` expires a take-over after 5 min (fake clock).
 
+27. Keyboard detection: with the fake driver's last-input clock advanced while no injected event
+    is pending, the next action pauses the session with `user_input`; advancing it only inside
+    Koda's injection window does not. `linux-ci`
+28. Host computer use against the SSH fake: a remote-core host without a display reports
+    `display.kind = null` and desktop tools are not declared for its runs; a headless host browser
+    take-over streams screencast frames to the desktop card and the card's click reaches the page
+    as `Input.dispatchMouseEvent`; `browser_fill_secret` for an entry without "Allow on hosts"
+    returns `computer.secret_not_on_host`; the desktop kill switch ends a fake `koda-desk` session
+    and `releaseAll` is called. `linux-ci` (M10)
+29. On an agentless host run, `browser_open http://localhost:3000` with port 3000 detected on the
+    host loads the page through the L24b forward. `linux-ci` (M10)
+
 ## 11. Open contract additions
 
 - L01 (R54, R25): main bridge call to show, update and close the non-activating approval panel of
@@ -605,3 +692,16 @@ Criteria without a tag run on `linux-ci` (L28 §1).
   L09.
 - Contracts (coordinator): error code `computer.permission_stale`; `stale` in the permission value
   union. Owner: coordinator.
+- L08 §11 item 2 answered: §3.2 drops its risk-class column and links L08 §5.10. L01 §11 answered:
+  §5.7 names `computer.approvalPanel.show/update/hide`.
+- L24b (mine, same round): `hostlink.capabilities.display` (§5.11), `koda-desk` in the helper set,
+  the live-view screencast over the host link, and one-fill credential delivery for vault entries
+  allowed on hosts. Owner: L24b.
+- L29 (mine, same round): `koda-desk` is built per host platform (L29 §5.2). Done.
+- L03: vault records gain a local-only "Allow on hosts" switch for `login` entries, with the risk
+  text key `computer.vault_on_host_risk`; the Wayland portal restore token is stored as a vault
+  record of kind `token` owned by `computer`. Owner: L03.
+- Coordinator: `platformSupport` values `wayland-portal`, `wayland-no-portal` (retire
+  `wayland-unsupported`); error code `computer.secret_not_on_host`; setting key
+  `computer.desktop.uinputOptIn` (added to the L26 registry this round); dependency for a
+  D-Bus client in the driver process. Owner: coordinator.

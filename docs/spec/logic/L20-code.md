@@ -89,7 +89,7 @@ its own.
 | ------------------------------ | ------- | ---- | -------- | -------------------------------------------------------------------------------------------------------- |
 | `id`                           | TEXT PK | no   |          | `gpr_<ulid>`                                                                                             |
 | `label`                        | TEXT    | no   |          | unique case-insensitively (`UNIQUE(lower(label))`)                                                       |
-| `provider`                     | TEXT    | no   |          | `github` \| `gitlab` \| `local` (`bitbucket` refused, §5.16)                                             |
+| `provider`                     | TEXT    | no   |          | `github` \| `gitlab` \| `bitbucket` \| `local` (§5.7)                                                    |
 | `integration_account_id`       | TEXT    | yes  |          | `acc_…`; deliberately no FK, so a removed account's id stays and the UI shows "needs sign-in" (L16 §5.7) |
 | `author_name` / `author_email` | TEXT    | no   |          |                                                                                                          |
 | `signing_kind`                 | TEXT    | no   | `'none'` | `none` \| `ssh` \| `gpg`                                                                                 |
@@ -233,16 +233,18 @@ validated per §5.1 (`git.invalid_ref`, `git.url_refused`).
 
 Core-internal ports (not RPC procedures):
 
-| Port                                                                                            | Used by | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createCheckpoint(worktreeId, { sessionId, label: 'run-start'\|'run-end', deadlineMs = 2000 })` | L06     | `{ ref, treeSha, skipped: { path, size }[] }` (§5.6); past the deadline aborts and throws `code.checkpoint_timeout` (L06 maps it to `rewind.no_checkpoint`)                                                                                                                                                                                                                                                                                                     |
-| `changedPaths(fromTreeSha, toTreeSha)`                                                          | L06     | paths that differ between two trees (`diff-tree -r --name-only -z`)                                                                                                                                                                                                                                                                                                                                                                                             |
-| `restoreCheckpoint(ref, { paths, force })`                                                      | L06     | restores only `paths` from the checkpoint tree; a path absent from the checkpoint is deleted only if it is in `paths` (it existed at the later run-end tree); never touches other paths; `force` overwrites local edits to those paths                                                                                                                                                                                                                          |
-| `createBranch(repoId, name, startRef)`                                                          | L17     | `git branch -- <name> <start>` without checkout; validated per §5.1                                                                                                                                                                                                                                                                                                                                                                                             |
-| `terminals.spawnForSignIn({ argv, env, cwd })`                                                  | L05     | opens a visible local terminal of kind `signin` running `argv` directly (no login shell) in `cwd` with the L03 §5.5 sign-in-terminal environment (base env plus `env`, which L05 limits to the runtime's config-home variable); returns `terminalId`; the PTY's exit code is reported to the caller; closed by the user. Not an RPC: `code.createTerminal` cannot run a given command or set an environment. Local only (CLI runtimes do not run on hosts, R34) |
-| `EventSource.poll(resource, etag)`                                                              | L18     | `{ events, etag, nextPollAfter }` for the forge resources of L18 §5.7, using the same `forge_sync` rows, ETags and rate limits (§5.12)                                                                                                                                                                                                                                                                                                                          |
-| `SearchSource.document(kind: 'repo' \| 'pull', entityId)`                                       | L25     | `{ title, body, keywords }` for the L25 `search` consumer (repo: name, owner, path; pull: title, number, branch), or `null` when gone                                                                                                                                                                                                                                                                                                                           |
-| `readOnlyRepo.sync({ url, dir, ref?, accountId? })`                                             | L13     | clone or fetch of a knowledge repository with this module's URL and ref validation (§5.1), L08 §5.12's hardened invocation, `--no-recurse-submodules`, `-c protocol.file.allow=user`; HTTPS credentials through §5.6's helper                                                                                                                                                                                                                                   |
+| Port                                                                                            | Used by   | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createCheckpoint(worktreeId, { sessionId, label: 'run-start'\|'run-end', deadlineMs = 2000 })` | L06       | `{ ref, treeSha, skipped: { path, size }[] }` (§5.6); past the deadline aborts and throws `code.checkpoint_timeout` (L06 maps it to `rewind.no_checkpoint`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `changedPaths(fromTreeSha, toTreeSha)`                                                          | L06       | paths that differ between two trees (`diff-tree -r --name-only -z`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `restoreCheckpoint(ref, { paths, force })`                                                      | L06       | restores only `paths` from the checkpoint tree; a path absent from the checkpoint is deleted only if it is in `paths` (it existed at the later run-end tree); never touches other paths; `force` overwrites local edits to those paths                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `createBranch(repoId, name, startRef)`                                                          | L17       | `git branch -- <name> <start>` without checkout; validated per §5.1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `terminals.spawnForSignIn({ argv, env, cwd, hostId?, prefill? })`                               | L05, L24b | opens a visible terminal of kind `signin` — local, or on `hostId` through that host's `Workspace` (L24b §5.31) — running `argv` directly (no login shell); with `prefill` (`runtimes.openInstaller`) it instead opens the user's login shell with the text typed into the input line but **not executed**, so the user reviews and presses Enter. Both run in `cwd` with the L03 §5.5 sign-in-terminal environment (base env plus `env`, which L05 limits to the runtime's config-home variable); returns `terminalId`; the PTY's exit code is reported to the caller; closed by the user. Not an RPC: `code.createTerminal` cannot run a given command or set an environment. Local only (CLI runtimes do not run on hosts, R34) |
+| `EventSource.poll(resource, etag)`                                                              | L18       | `{ events, etag, nextPollAfter }` for the forge resources of L18 §5.7, using the same `forge_sync` rows, ETags and rate limits (§5.12)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `EventSource.ingest(resource, delivery)`                                                        | L18       | maps a verified GitHub, GitLab or Bitbucket webhook delivery to the same forge events and dedup keys as polling, updates `forge_objects`, and drops an occurrence already emitted from either path (§5.12)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `EventSource.registerHook / updateHook / removeHook(resource, { url, secretRef, events })`      | L18       | creates, updates or deletes the repository/project webhook through the account when its token may manage hooks; otherwise `forge.hook_permission` and L18 shows the manual steps                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `SearchSource.document(kind: 'repo' \| 'pull', entityId)`                                       | L25       | `{ title, body, keywords }` for the L25 `search` consumer (repo: name, owner, path; pull: title, number, branch), or `null` when gone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `readOnlyRepo.sync({ url, dir, ref?, accountId? })`                                             | L13       | clone or fetch of a knowledge repository with this module's URL and ref validation (§5.1), L08 §5.12's hardened invocation, `--no-recurse-submodules`, `-c protocol.file.allow=user`; HTTPS credentials through §5.6's helper                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ### 3.3 Commands — Git profiles
 
@@ -505,8 +507,10 @@ Command map:
   `repo.*` and `pr.*` events of §3.6 arrive; rows go when the repo is removed.
 - Forge detection: parse the `remote_name` URL (https or scp/ssh form); host `github.com` or a host
   matching a connected GHES account → `github`; `gitlab.com` or a GitLab account `base_url` host →
-  `gitlab`; anything else (including Bitbucket) → `local`, where git works and forge features are
-  off.
+  `gitlab`; `bitbucket.org` → `bitbucket`; anything else → `local`, where git works and forge
+  features are off until the user names the forge in project settings (a self-hosted Gitea or
+  Bitbucket Data Center can then be reached through L15 as an MCP server, and git works as for any
+  remote).
 - `Repo.hostId` = `repos.host_id` or the id of "this machine" (a fixed `hst_local` row, L24b).
 - Existing worktrees made outside Koda (`git worktree list --porcelain`) are imported as rows at
   add and on each open; Koda never removes a worktree it did not list.
@@ -530,6 +534,12 @@ Command map:
   so they run only when the repo is trusted **and** the sha256 of the list equals the approved hash
   (`code.approveScripts`); a changed list asks again. Setup timeout 30 min, archive 5 min.
 - Limits: 50 worktrees per repo, 200 in total (`worktree.limit`).
+- Removing a worktree also deletes its run cache directory `<run temp root>/cache/<wtr id>/` (L09
+  §5.10) on the worktree's host.
+- On a host, a `session`-kind fork of a mirror message (L24b §5.24) calls
+  `createWorktree({ repoId, from: { checkpoint: <run's checkpoint ref> } })` on that host's
+  `Workspace`; the checkpoint ref lives in the host repository (L06 checkpoints are created where
+  the run ran), so no data moves through the desktop.
 - Cleanup: `removeWorktree` refuses a dirty tree without `force`, refuses the primary, and refuses
   while a run is active in it. `deleteBranch` defaults to true when the branch's PR is merged, else
   false. Setting `git.autoCleanupWorktrees` (L26): `off`, or `1d`, `7d`, `30d` after merge,
@@ -631,8 +641,19 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). Failure → `git.signing_f
 ### 5.7 Forges and accounts
 
 - GitHub: `octokit` (REST + GraphQL), base URL from the account (`api.github.com` or GHES
-  `/api/v3`). GitLab: `@gitbeaker/rest` with the account's base URL. One client instance per
-  account (L16 §5.4).
+  `/api/v3`). GitLab: `@gitbeaker/rest` with the account's base URL. Bitbucket Cloud: a thin
+  client over `api.bitbucket.org/2.0` (Zod-validated responses, `pagelen`/`next` paging), with the
+  L16 Bitbucket account (OAuth or API token). One client instance per account (L16 §5.4).
+- Bitbucket → views: PR states `OPEN`/`MERGED`/`DECLINED`/`SUPERSEDED` → `open`/`merged`/`closed`;
+  draft from the PR's `draft` flag (m6-verify); `reviewDecision` from participants' `approved` and
+  `changes_requested` states; `mergeable` from the merge-check result (no checks → `checking`);
+  checks = commit statuses; pipelines = Bitbucket Pipelines with steps as jobs and one stage per
+  pipeline; issues = the repository issue tracker when enabled (else the Issues tab says the
+  tracker is off for this repo); inline comments use `inline: { path, to | from }`; merge methods
+  `merge_commit`, `squash`, `fast_forward` as the repo allows; "Merge when ready" is not a
+  Bitbucket feature, so the toggle shows the vendor's limit (`forge.auto_merge_unavailable`) and
+  is disabled. Push credentials: `getForgeCredential` for `bitbucket.org` (username per the
+  token kind, recorded by m6-verify).
 - Account for a repo: the profile's account when it is on the repo's forge host, else the
   integration's default account on that host, else none (`forgeStatus.state = 'no-account'`, the
   tabs show "Connect GitHub/GitLab" empty states).
@@ -677,9 +698,26 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). Failure → `git.signing_f
   `action_required` → `failure`, `cancelled`, `skipped`/`neutral` → `skipped`). GitLab: the head
   pipeline's jobs.
 - Pipelines: GitHub Actions workflow runs (`trigger` from `event`: `push`, `pull_request` →
-  `pull-request`, `schedule`, `workflow_dispatch` → `manual`); stages come only from the API's job
-  data: in v1 every GitHub job of a run is in one stage "Jobs" (deriving stages from the workflow
-  YAML `needs` graph is cut, R32). GitLab: pipelines with native stages.
+  `pull-request`, `schedule`, `workflow_dispatch` → `manual`). GitLab: pipelines with native
+  stages. Bitbucket: one stage per pipeline, steps as jobs (Bitbucket's own `stage` blocks map to
+  stages when present).
+- **GitHub stage derivation (R65).** The Actions API has no stages, so Koda derives them as a
+  best-effort enrichment over the API's job data:
+  1. Read the workflow file at the run's `head_sha` (`GET /repos/{o}/{r}/contents/{run.path}?ref=`
+     with ETag; ≤ 512 KiB; cached per `(path, sha)` in `forge_objects`) and parse it with a YAML
+     parser in safe mode (no custom tags, aliases limited to 100, depth ≤ 64), then Zod-validate
+     only `jobs.<id>.{ name, needs, strategy.matrix }`.
+  2. Build the `needs` graph; a job's stage index = the length of the longest `needs` chain to it
+     (topological layering); a cycle or an unknown `needs` id aborts derivation.
+  3. Match API jobs to workflow job ids by name: the job's `name` (or id when unnamed), with matrix
+     jobs matched by the `<name> (<values>)` prefix GitHub uses; reusable-workflow calls match the
+     `<caller> / <callee>` prefix and take the caller's stage.
+  4. Stages are named `Stage 1…n`, or by the single job id when a stage has one job.
+     Any failure (file missing, too large, unparseable, unmatched jobs > 20 %, rate limit at
+     background level) falls back to one stage "Jobs". The result carries
+     `Pipeline.stagesInferred: true` and the UI shows "Stages inferred from the workflow file" with
+     the file link; unmatched jobs go to a final stage "Other". Derivation never blocks showing the
+     run: jobs render first, stages fill in when the file read returns.
 - Logs: GitHub job logs exist only after the job completes; a running GitHub job shows its step
   list and the message key `code.log_after_completion`. GitLab traces stream while running
   (`code.jobLog` polls with a byte offset every 3 s). Log text is ANSI-stripped to the colours the
@@ -733,10 +771,18 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
   polling stops until reset and `forgeStatus` is `rate-limited`. Secondary limits (403/429 with
   `retry-after`) wait `retry-after` + up to 5 s jitter. At most 4 concurrent requests per account.
 - Mutating commands invalidate the affected rows and poll them once immediately.
-- Webhooks are not used (no public endpoint). L18's `EventSource.poll(resource, etag)` (§3.2 ports)
-  is served from the same `forge_sync` rows, so a resource polled for the UI and for a trigger is
-  fetched once; the first poll after a trigger is enabled stores a watermark and emits nothing
-  (L18 §5.7).
+- L18's `EventSource.poll(resource, etag)` (§3.2 ports) is served from the same `forge_sync`
+  rows, so a resource polled for the UI and for a trigger is fetched once; the first poll after a
+  trigger is enabled stores a watermark and emits nothing (L18 §5.7).
+- **Webhooks** (R69). When the user has a reachable address (L18 §5.7.2), L18 registers a
+  repository webhook through `EventSource.registerHook` (GitHub `admin:repo_hook` or a fine-grained
+  token with webhook permission; GitLab Maintainer; Bitbucket repository admin), or shows the
+  manual steps when the token cannot. A verified delivery (L18 checks the `github`, `gitlab` or
+  `bitbucket` signature scheme) reaches `EventSource.ingest`, which refreshes the affected
+  `forge_objects` rows (so the UI updates without waiting for the next poll) and emits the forge
+  event with the same dedup key polling would produce (`<repo>:<kind>:<id>:<updated_at>`); the
+  occurrence is dropped if either path already emitted it. While a hook is verified, the
+  background column of the table above uses L18's reconcile interval instead.
 
 ### 5.13 Terminals
 
@@ -799,12 +845,12 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 
 ### 5.16 External trackers and providers in the types
 
-| Value                                             | Decision                                                                    | Reason                                                                                                                                                 |
-| ------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Issue.source` / `Task.source` `github`, `gitlab` | native (this document)                                                      | deterministic REST connectors                                                                                                                          |
-| `linear`, `jira`                                  | **via MCP for agents; hidden from Issues and never set as a task `source`** | the remote MCP servers (L16) are tool surfaces, not a bulk-sync API; a task an agent creates from a Linear/Jira issue is a Koda task with a `url` link |
-| `GitProvider 'bitbucket'`                         | **hidden** in the profile service picker; refused by `createGitProfile`     | no Bitbucket connector (L16 cut table)                                                                                                                 |
-| `Host.kind 'cloud'`                               | not produced (L24b)                                                         | no Koda cloud                                                                                                                                          |
+| Value                                             | Decision                                                                                                                                                        | Reason                                                                                                                                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Issue.source` / `Task.source` `github`, `gitlab` | native (this document)                                                                                                                                          | deterministic REST connectors                                                                                                                                                       |
+| `linear`, `jira`                                  | task sources owned by L17 (R69): `Task.source` `linear`/`jira` through L17's import and opt-in two-way sync; agents also reach them through the L16 integration | the Code screen's Issues tab lists the forge's issues of the repo; a Linear/Jira issue linked to a task that has this repo (`Task.repoId`, L17) appears there with its source glyph |
+| `GitProvider 'bitbucket'`                         | native forge (§5.7)                                                                                                                                             | L16 Bitbucket connector (R64)                                                                                                                                                       |
+| `Host.kind 'cloud'`                               | not produced (L24b)                                                                                                                                             | no Koda cloud                                                                                                                                                                       |
 
 ### 5.17 Limits summary
 
@@ -911,14 +957,15 @@ state, exitCode?, hostId? }` with `state` including `lost` and `reattaching` (sh
    §5.11); a project settings menu (sidebar project `⋯` → "Project settings") picks them, plus
    trust state and setup/archive script approval.
 5. `ExplainFailure` drops its fixed 1.1 s "thinking" timer and shows typing until the stream ends.
-6. Issues list shows only forge issues; the Linear/Jira source glyphs stay in the component but are
-   never produced. The profile dialog hides Bitbucket.
+6. Issues list shows forge issues plus Linear/Jira issues of this repo's tasks (§5.16) with their
+   glyphs. The profile dialog offers Bitbucket.
 7. Worktree creation dialog (from the sidebar project menu and the issue drawer): name, start ref or
    issue/PR, agent to start; "Remove worktree" with dirty/force and delete-branch options; a
    `missing` worktree row with Recreate/Forget.
 8. Header chip for `forgeStatus` (`no-account`, `expired`, `rate-limited`, `offline`).
 9. Running GitHub jobs show the step list with "Log available when the job finishes"; GitHub
-   pipelines show their jobs in one stage.
+   pipelines show derived stages with the "Stages inferred from the workflow file" marker, or one
+   stage "Jobs" when derivation failed.
 10. Stash dropdown gains a list with "Apply and drop" (pop); the diff header's "Open file" calls
     `code.openInEditor`.
 11. Trust dialog lists executing `.git/config` keys; a "Git config changed" dialog shows the diff
@@ -966,8 +1013,11 @@ Criteria not verifiable on Linux CI are marked so.
 15. `explainFailure` stores a summary that `getPipeline` returns as `failureSummary`, records usage
     with purpose `explain-failure`, and a second request for the same job returns the same id.
     `linux-ci`
-16. A GitHub workflow run with three dependent jobs is shown as one stage "Jobs" with three jobs, and
-    no request reads the workflow file (R32). `linux-ci`
+16. A GitHub workflow run whose workflow file has `build`, `test (needs build)` and a matrix
+    `deploy (needs test)` is shown as three stages with `stagesInferred: true`, the matrix jobs in
+    the third; a run whose workflow file is missing, has a `needs` cycle or a 600 KiB file falls
+    back to one stage "Jobs"; a YAML bomb (alias expansion) is refused without exceeding the
+    parser limits; the run's jobs are returned before the file read completes. `linux-ci`
 17. A renderer re-attaching with an old `seq` receives a snapshot whose rendered text equals the
     headless terminal's screen; a slow client pauses the PTY instead of losing output; a terminal
     writing above 5 MiB/s is paused in `pty-host` while Core RPC latency stays within its L27
@@ -981,8 +1031,9 @@ Criteria not verifiable on Linux CI are marked so.
     commit, push and PTY; a tmux terminal becomes `lost` when the link drops, `running` again after
     reconnect with the same tmux session, and `closeTerminal` leaves no `koda-*` tmux session on the
     host. `linux-ci`
-21. `createGitProfile` with provider `bitbucket` fails; `Issue.source` is never `linear`/`jira` in
-    any Core response. `linux-ci`
+21. Against a fake Bitbucket API: `createGitProfile` with provider `bitbucket` succeeds with a
+    Bitbucket account; PR list, detail, inline comment, approve and merge map per §5.7; pipelines
+    show steps as jobs; push uses `getForgeCredential` for `bitbucket.org` only. `linux-ci`
 22. Injection vectors are refused before git runs (one case each, edge#12): `from.ref =
 "--upload-pack=touch /tmp/x"` → `git.invalid_ref`; branch name `-x` → `git.invalid_ref`;
     `cloneUrl = "ext::sh -c touch% /tmp/x"` → `git.url_refused`; `file:///etc` →
@@ -1031,6 +1082,15 @@ Criteria not verifiable on Linux CI are marked so.
 36. L25's `search` consumer indexes a repo and a pull request through `SearchSource.document` and
     receives `null` after the repo is removed. `linux-ci`
 
+37. A GitHub webhook delivery for `pull_request.closed` (merged) ingested through
+    `EventSource.ingest` emits `pull_request.merged` once; the next poll that sees the same change
+    emits nothing; `registerHook` without hook permission fails with `forge.hook_permission`.
+    `linux-ci`
+38. `terminals.spawnForSignIn({ hostId, argv })` opens a `signin` terminal on the SSH fake host;
+    with `prefill` the text is in the input line and nothing has run until Enter. `linux-ci`
+39. Removing a worktree deletes `<run temp root>/cache/<wtr id>/`; a `session`-kind fork of a host
+    mirror message creates the worktree on the fake host from the checkpoint ref. `linux-ci`
+
 ## 11. Open contract additions
 
 - L08 §5.12: the agent git tools validate refs and URLs with §5.1's rules (edge#12). Owner: L08.
@@ -1039,3 +1099,11 @@ Criteria not verifiable on Linux CI are marked so.
 - Domain types (R18): `Repo` adds `reviewerAgentId?`, `ciAgentId?`, `trust`; `DiffFile.binary?`,
   `DiffFile.truncated?`; `TerminalView` replaces `TerminalSession` (with `lost`/`reattaching`);
   `PullRequest.files` and `SourceControlState.diffs` removed (§9). Owner: coordinator at M6.
+- Coordinator (R64, R65, R69): `GitProvider 'bitbucket'` visible again; `Pipeline.stagesInferred?`;
+  error codes `forge.hook_permission`, `forge.auto_merge_unavailable`; `SpawnForSignIn` input
+  `hostId?`, `prefill?`; a YAML parser dependency for workflow files (safe mode). Owner:
+  coordinator.
+- Answered: L09 §11 item 8 (run cache deleted with the worktree, §5.4); L25 (`SearchSource.document`
+  is in §3.2); L05 §11 item 5 (`spawnForSignIn` with `hostId` and `prefill`); L18 §11 (R69
+  `EventSource.ingest` / hooks, §5.12); L16 §11 (Bitbucket forge, §5.7); L24b §5.24 (host worktree
+  for forks, §5.4).

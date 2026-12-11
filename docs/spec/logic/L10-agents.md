@@ -51,11 +51,12 @@ counter bumped on every write.
 | `instructions_version`                                      | INTEGER | no   | 1             | FK-like pointer into `agent_instruction_versions`                                                                                                                                                                                         |
 | `memory_enabled`                                            | INTEGER | no   | 1             | L11                                                                                                                                                                                                                                       |
 | `external_memory`                                           | TEXT    | no   | `'off'`       | `off` \| `pinned` \| `pinned-and-recall`: what of this agent's memory a run whose instruction comes from outside may see (L11 §5.5); set only by `local-desktop` after the statement `agents.external_memory_risk`; covered by `perm_mac` |
+| `external_knowledge`                                        | INTEGER | no   | 0             | 1 = runs whose instruction comes from outside may search and receive this agent's knowledge (L13 §3.3); `local-desktop` only, after the statement `agents.external_knowledge_risk`; covered by `perm_mac`                                 |
 | `knowledge_auto_inject`                                     | INTEGER | no   | 1             | L13 §5.6                                                                                                                                                                                                                                  |
 | `perm_mode`                                                 | TEXT    | no   | `'ask'`       | `PermissionMode`; meaning in L09; set at create from the Settings `permissionMode` (L26, default `ask`); `ask` is also its covered default (below)                                                                                        |
 | `perm_send` / `perm_spend` / `perm_delete` / `perm_publish` | INTEGER | no   | 0             | L09 §5.5                                                                                                                                                                                                                                  |
 | `perm_audience`                                             | TEXT    | no   | `'only-me'`   | L09 §5.6 owns what each value accepts                                                                                                                                                                                                     |
-| `perm_mac`                                                  | TEXT    | no   | `'unsigned'`  | row MAC (L03 §5.14) over the `perm_*` columns, `external_memory` and `fallback_allow_crossing`; `unsigned` until the first unlock after a seed, import or vault reset signs it (core#28, core3#7)                                         |
+| `perm_mac`                                                  | TEXT    | no   | `'unsigned'`  | row MAC (L03 §5.14) over the `perm_*` columns, `external_memory`, `external_knowledge` and `fallback_allow_crossing`; `unsigned` until the first unlock after a seed, import or vault reset signs it (core#28, core3#7)                   |
 | `browser_profile`                                           | TEXT    | no   | `'own'`       | `shared` \| `own` \| `bpr_…` (L23); `own` so one take-over sign-in never serves every agent (edge#19)                                                                                                                                     |
 | `output_dir`                                                | TEXT    | no   |               | absolute path, `~` expanded                                                                                                                                                                                                               |
 | `restrict_to_output_dir`                                    | INTEGER | no   | 1             |                                                                                                                                                                                                                                           |
@@ -76,7 +77,7 @@ Indexes: `ux_agents_name_key` (partial), `ix_agents_state_sort (state, sort_key)
 
 **Covered columns and their defaults** (L03 §5.14 lifecycle). `perm_mac` covers `perm_mode` (`ask`),
 `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` (0), `perm_audience` (`only-me`),
-`external_memory` (`off`) and `fallback_allow_crossing` (0). A row whose `perm_mac` is `unsigned` is
+`external_memory` (`off`), `external_knowledge` (0) and `fallback_allow_crossing` (0). A row whose `perm_mac` is `unsigned` is
 read with those defaults, never wider, until L03 signs it at the next unlock; a row whose MAC fails
 is handled as L09 defines for guardrail-critical rows. Every write of a covered column goes through
 this module's commands, which recompute the MAC in the same transaction.
@@ -186,7 +187,7 @@ maxRunMinutes}`). The daily budget is not part of the patch; the Limits section 
 budget command. A patch is applied in one transaction; `instructions` creates a new version only if
 the text changed; `disabledSkills` is forwarded to L12 inside the same transaction. A principal that
 is not `local-desktop` sending a widening patch (turning `fallbackAllowCrossing` on counts as
-widening, L04 §3, and so does raising `externalMemory` above `off`) gets `rpc.forbidden` and nothing is written.
+widening, L04 §3, and so does raising `externalMemory` above `off` or turning `externalKnowledge` on) gets `rpc.forbidden` and nothing is written.
 
 ### 3.3 Streams
 
@@ -570,13 +571,13 @@ bundle (L24b §5.15: snapshot of identity, instructions, model chain, permission
 tools). Any agent may run on any connected host; what it can do there follows from the host, not
 from a list on the agent:
 
-| Agent field                      | On a host run                                                                                                                                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| model, fallback, credential      | the chain L04 §5.9 "Host runs" builds; a `cli` agent needs that CLI signed in on the host (R59, L05)                                                                                        |
-| permissions, limits, budget      | the same values; L09 applies them on the host from the bundle (L24b §5.17, §5.33.7 for autonomous runs)                                                                                     |
-| `output_dir`, `agent_extra_dirs` | desktop paths, not used on the host; the run's working root is the host path of its target (L24b §5.15 `workspace`); artifacts it writes there are registered as host artifacts (L14 §5.12) |
-| memory, knowledge, skills        | through home services or the copies a bundle or installed automation carries (L11, L13, L12; L24b §5.19)                                                                                    |
-| `task_limit`, `max_run_minutes`  | counted across this computer and every host: a host run holds a slot of the agent (L06)                                                                                                     |
+| Agent field                      | On a host run                                                                                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| model, fallback, credential      | the chain L04 §5.9 "Host runs" builds; a `cli` agent needs that CLI signed in on the host (R59, L05)                                                                                       |
+| permissions, limits, budget      | the same values; L09 applies them on the host from the bundle (L24b §5.17, §5.33.7 for autonomous runs)                                                                                    |
+| `output_dir`, `agent_extra_dirs` | desktop paths, not used on the host; the run's working root is the host path of its target (L24b §5.15 `workspace`); artifacts it writes there are registered as host artifacts (L14 §5.6) |
+| memory, knowledge, skills        | through home services or the copies a bundle or installed automation carries (L11, L13, L12; L24b §5.19)                                                                                   |
+| `task_limit`, `max_run_minutes`  | counted across this computer and every host: a host run holds a slot of the agent (L06)                                                                                                    |
 
 An edit of the agent bumps the `rev` of every automation installed on a host that uses it, so the
 host receives the new snapshot (L18 §5.13.2); archiving or deleting the agent owes the uninstall of
@@ -683,14 +684,15 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 - **L02 §5.10** (answer to L02 §11, core3#8): `import.sanitize` uses this document's names:
   `perm_mode` capped at `ask`, `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` = 0 (not
   `can_send_messages`, `can_spend_money`, `can_delete_files`, `can_publish`), `perm_audience =
-'only-me'`, `external_memory = 'off'`, `fallback_allow_crossing = 0`, `perm_mac = 'unsigned'`;
+'only-me'`, `external_memory = 'off'`, `external_knowledge = 0`, `fallback_allow_crossing = 0`, `perm_mac = 'unsigned'`;
   `agent_extra_dirs` rows outside the workspace folder deleted. Owner: L02.
 - **L03 §11** (Round 5): the covered columns, their defaults and the `unsigned` marker are stated in
   §2 ("Covered columns and their defaults"). Answered here.
 - **L07 §5.1, L09 §5.6.1** (R58): a run with `instruction_source = 'external'` gets pinned memory
   when the agent's `external_memory` is `pinned` or `pinned-and-recall`, and recall when it is
   `pinned-and-recall` (L11 §5.5); default `off` keeps today's behaviour. Owners: L07, L09.
-- **Coordinator**: `Agent.permissions.externalMemory`, message key `agents.external_memory_risk`
+- **Coordinator**: `Agent.permissions.externalMemory`, `Agent.permissions.externalKnowledge`, message keys
+  `agents.external_knowledge_risk` (L13 §3.3) and `agents.external_memory_risk`
   (both languages): "People who message this agent from outside Koda can make it repeat these
   notes. Choose only what you'd show them."
 

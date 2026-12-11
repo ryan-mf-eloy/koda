@@ -6,28 +6,32 @@ Covers how Koda becomes installable software: electron-builder configuration, na
 helper executables and ASAR, Electron fuses, the two release tracks (unsigned by default, signed
 when signing accounts exist), code signing and notarisation, updates from GitHub Releases in
 install or notify mode, recovery from a bad release, the headless `koda-core` bundles for remote
-hosts, the CI workflows and matrix (including triggers on the working branch and a packaged smoke
-build of every shipped architecture), versioning, and local crash reports.
+hosts (Linux glibc and musl, macOS, Windows) and the host helpers, the pinned managed runtimes for
+MCP servers (R66), the CI workflows and matrix (including triggers on the working branch and a
+packaged smoke build of every shipped architecture), versioning, local crash reports and their
+opt-in upload to a Sentry-compatible endpoint (R65), and what the uninstallers remove.
 
 Not covered: what the tests check (L28), performance budgets (L27), the Core supervisor, safe mode
 and quit gate used by updates (L01), the settings rows for updates (L26), remote Core installation
 on hosts (L24b), the vault's behaviour when an OS keychain item no longer accepts the app (L03).
 
 Screens served: Settings → About (version, track, update states), Settings → Privacy (diagnostics
-export), the quit/restart-to-update gate, the safe-mode and "database is newer" screens, the
+export, crash reporting), the quit/restart-to-update gate, the safe-mode and "database is newer" screens, the
 splash during first-launch migration.
 
 ## 2. Data model
 
 No tables. Persistent state:
 
-| Item                | Where                                                                                 | Notes                                                                                                                                                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Update state        | in memory in main; settings keys `updates.auto`, `updates.channel` (L26)              | downloaded update cached by electron-updater in `<cache>/koda-updater/` (install mode only): `~/Library/Caches/koda-updater` (macOS), `%LOCALAPPDATA%\koda-updater` (Windows), `~/.cache/koda-updater` (Linux); deleted by "Delete all data" (L02 §5.11) |
-| Rollout bucket      | `userData/update-bucket` (an integer 0–99 drawn once from the injected random source) | compared with the feed's `stagingPercentage` (§5.5)                                                                                                                                                                                                      |
-| Build manifest      | `resources/build-manifest.json` inside the app                                        | `{ version, commit, buildDate, channel, signingTrack: 'signed' \| 'unsigned', updateMode: 'install' \| 'notify' \| 'off', contractVersion, schemaVersion, coreBundles: { "<os>-<arch>": { url, sha256, size } }, releasePublicKey }`                     |
-| Crash dumps         | `userData/Crashpad` (Electron default)                                                | never uploaded; listed by "Open crash reports folder"; included in a diagnostics export only when the user ticks it (§5.9)                                                                                                                               |
-| Third-party notices | `resources/THIRD_PARTY_NOTICES.txt`                                                   | generated at build from the production dependency tree                                                                                                                                                                                                   |
+| Item                | Where                                                                                 | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Update state        | in memory in main; settings keys `updates.auto`, `updates.channel` (L26)              | downloaded update cached by electron-updater in `<cache>/koda-updater/` (install mode only): `~/Library/Caches/koda-updater` (macOS), `%LOCALAPPDATA%\koda-updater` (Windows), `~/.cache/koda-updater` (Linux); deleted by "Delete all data" (L02 §5.11)                                                                                                                                                                                                                             |
+| Rollout bucket      | `userData/update-bucket` (an integer 0–99 drawn once from the injected random source) | compared with the feed's `stagingPercentage` (§5.5)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Build manifest      | `resources/build-manifest.json` inside the app                                        | `{ version, commit, buildDate, channel, signingTrack: 'signed' \| 'unsigned', updateMode: 'install' \| 'notify' \| 'off', contractVersion, schemaVersion, coreBundles: { "<os>-<arch>": { url, sha256, size } }, hostHelpers: { "<os>-<arch>": { kodaHook, gitCredentialHelper, kodaDesk?, kodaWinsup?, kodaNetbridge? } } (each { sha256, size }), managedRuntimes: { node \| uv: { version, "<os>-<arch>": { url, mirrorUrl, sha256, size } } }, releasePublicKey }` (§5.6, §5.10) |
+| Crash dumps         | `userData/Crashpad` (Electron default)                                                | never uploaded as-is; listed by "Open crash reports folder"; included in a diagnostics export only when the user ticks it (§5.9)                                                                                                                                                                                                                                                                                                                                                     |
+| Crash outbox        | `userData/crash/outbox/<ulid>.json`                                                   | scrubbed crash envelopes (§5.9.2), written only while `diagnostics.crashUpload.enabled` is on; at most 50 files, 30 days; the only thing ever sent                                                                                                                                                                                                                                                                                                                                   |
+| Managed runtimes    | `<MCP root>/runtime/` (L15 §5.17)                                                     | downloaded after consent from the pins in the build manifest (§5.10); deleted by "Delete all data"                                                                                                                                                                                                                                                                                                                                                                                   |
+| Third-party notices | `resources/THIRD_PARTY_NOTICES.txt`                                                   | generated at build from the production dependency tree                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 `signingTrack` and `updateMode` are fixed per artifact at build time (§5.4): macOS and Windows
 artifacts are `signed`/`install` only when that platform's signing secrets were present; `deb` and
@@ -35,14 +39,17 @@ portable builds are `notify`; dev builds are `off`.
 
 ## 3. Contract
 
-| Name                       | Shape   | Input → Output                                                                                                                           | Principal      | Errors                                                        |
-| -------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------- |
-| `updates.status`           | stream  | `{}` → `UpdateState` (below) on each change                                                                                              | remote-allowed | —                                                             |
-| `updates.check`            | command | `{}` → `UpdateState`                                                                                                                     | local-only     | `update.off`, `update.network`, `update.verify_failed`        |
-| `updates.download`         | command | `{}` → `UpdateState` (install mode, when `updates.auto` is off)                                                                          | local-only     | `update.network`, `update.verify_failed`, `update.wrong_mode` |
-| `updates.install`          | command | `{ force?: boolean }` → `{ ok }` — quits and installs; runs the L01 active-runs gate unless `force` after the user confirmed in the gate | local-only     | `update.not_ready`, `app.runs_active`, `update.wrong_mode`    |
-| `updates.openDownloadPage` | command | `{}` → `{ ok }` — main opens the release page of the offered version in the default browser (notify mode)                                | local-only     | `update.not_available`                                        |
-| `app.exportDiagnostics`    | command | `{ destination, includeCrashDumps: boolean = false }` → `{ path, files: string[] }` (§5.9)                                               | local-only     | `app.export_failed`                                           |
+| Name                       | Shape   | Input → Output                                                                                                                                                                                | Principal      | Errors                                                        |
+| -------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------- |
+| `updates.status`           | stream  | `{}` → `UpdateState` (below) on each change                                                                                                                                                   | remote-allowed | —                                                             |
+| `updates.check`            | command | `{}` → `UpdateState`                                                                                                                                                                          | local-only     | `update.off`, `update.network`, `update.verify_failed`        |
+| `updates.download`         | command | `{}` → `UpdateState` (install mode, when `updates.auto` is off)                                                                                                                               | local-only     | `update.network`, `update.verify_failed`, `update.wrong_mode` |
+| `updates.install`          | command | `{ force?: boolean }` → `{ ok }` — quits and installs; runs the L01 active-runs gate unless `force` after the user confirmed in the gate                                                      | local-only     | `update.not_ready`, `app.runs_active`, `update.wrong_mode`    |
+| `updates.openDownloadPage` | command | `{}` → `{ ok }` — main opens the release page of the offered version in the default browser (notify mode)                                                                                     | local-only     | `update.not_available`                                        |
+| `app.exportDiagnostics`    | command | `{ destination, includeCrashDumps: boolean = false }` → `{ path, files: string[] }` (§5.9)                                                                                                    | local-only     | `app.export_failed`                                           |
+| `app.crashUploadStatus`    | query   | `{}` → `{ enabled, endpointHost?, queued, lastSentAt?, lastError?: { status } }` (§5.9.2)                                                                                                     | local-only     | —                                                             |
+| `app.previewCrashEnvelope` | query   | `{}` → an example envelope built from a synthetic error by the same builder (§5.9.2)                                                                                                          | local-only     | —                                                             |
+| `app.prepareRemoval`       | command | `{ wipeData: boolean, forgetHosts: boolean }` → `{ steps: { key, ok }[] }` — cancels wake timers, removes the login item, optionally forgets hosts (L24b §5.23) and runs the L02 wipe (§5.11) | local-only     | `app.runs_active`                                             |
 
 ```ts
 type UpdateState =
@@ -156,15 +163,16 @@ guided restore (§5.5).
 
 ### 5.2 Native modules, helpers and ASAR
 
-| Module or file                                             | Why                                                 | Packaging                                                                                                                                                                                                                                               |
-| ---------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `better-sqlite3` 13.x (or `node:sqlite`, per the M0 spike) | database                                            | rebuilt for the Electron ABI; `asarUnpack`                                                                                                                                                                                                              |
-| `sqlite-vec` 0.1.9                                         | vector search extension loaded with `loadExtension` | the platform `.dylib/.so/.dll` in `asarUnpack`; path resolved via `process.resourcesPath` + `app.asar.unpacked`; signed with the app (signed track) or covered by the ad-hoc bundle signature (unsigned macOS)                                          |
-| `node-pty` 1.1.0                                           | terminals (PTY host process, L20)                   | rebuilt; `asarUnpack` including `spawn-helper` (macOS) and `conpty` binaries (Windows)                                                                                                                                                                  |
-| `robotjs` 0.9.1                                            | desktop input (L23)                                 | rebuilt; `asarUnpack`; loaded only by the driver utility process                                                                                                                                                                                        |
-| `onnxruntime-node` (via `@huggingface/transformers`)       | local embeddings                                    | `asarUnpack`; other platforms' binaries pruned (§5.1); model weights downloaded after consent (L11), not packaged                                                                                                                                       |
-| Git credential helper (L20 §5.6)                           | gives git a forge token per call                    | macOS/Linux: a POSIX `sh` script using only POSIX utilities; Windows: a small native `.exe` per arch built in CI from `helpers/win/` (C, MSVC, no runtime dependency) and signed on the signed track; shipped in `resources/helpers/`, outside the ASAR |
-| Claude Code permission hook helper `koda-hook` (L05 §5.6)  | mediation when the pinned CLI has no HTTP hook      | same form as the git helper (a thin shim that connects back to the Core, R46); built only if the M6 spike finds no HTTP hook; not used when L05 selects the HTTP hook to the loopback bridge                                                            |
+| Module or file                                             | Why                                                 | Packaging                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `better-sqlite3` 13.x (or `node:sqlite`, per the M0 spike) | database                                            | rebuilt for the Electron ABI; `asarUnpack`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `sqlite-vec` 0.1.9                                         | vector search extension loaded with `loadExtension` | the platform `.dylib/.so/.dll` in `asarUnpack`; path resolved via `process.resourcesPath` + `app.asar.unpacked`; signed with the app (signed track) or covered by the ad-hoc bundle signature (unsigned macOS)                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `node-pty` 1.1.0                                           | terminals (PTY host process, L20)                   | rebuilt; `asarUnpack` including `spawn-helper` (macOS) and `conpty` binaries (Windows)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `robotjs` 0.9.1                                            | desktop input (L23)                                 | rebuilt; `asarUnpack`; loaded only by the driver utility process                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `onnxruntime-node` (via `@huggingface/transformers`)       | local embeddings                                    | `asarUnpack`; other platforms' binaries pruned (§5.1); model weights downloaded after consent (L11), not packaged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Git credential helper (L20 §5.6)                           | gives git a forge token per call                    | macOS/Linux: a POSIX `sh` script using only POSIX utilities; Windows: a small native `.exe` per arch built in CI from `helpers/win/` (C, MSVC, no runtime dependency) and signed on the signed track; shipped in `resources/helpers/`, outside the ASAR                                                                                                                                                                                                                                                                                                                                                                                             |
+| Claude Code permission hook helper `koda-hook` (L05 §5.6)  | mediation when the pinned CLI has no HTTP hook      | same form as the git helper (a thin shim that connects back to the Core, R46); built only if the M6 spike finds no HTTP hook; not used when L05 selects the HTTP hook to the loopback bridge                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Host helpers (L24b §2.6, §5.30, §5.7; L05 §5.14.2)         | the same helpers for every host platform            | every desktop build carries, in `resources/host-helpers/<os>-<arch>/`, `koda-hook` and the git credential helper for linux-x64/arm64 (glibc and musl), darwin-x64/arm64 and win32-x64/arm64, plus `koda-desk` (host computer use, L23 §5.11; from `helpers/desk/`: macOS Objective-C, Windows C, Linux C with X11/XTEST and the portal client), `koda-winsup.exe` (win32, C from `helpers/win/`) and `koda-netbridge` (linux, static C from `helpers/linux/`, musl-static so one binary serves glibc and musl hosts); all cross-built in the `helpers` job, SHA-256 and size in `hostHelpers` of the build manifest; L24b uploads and verifies them |
 
 - `asar: true`; `asarUnpack: ['**/*.node', '**/node_modules/sqlite-vec*/**', '**/node_modules/node-pty/**', '**/node_modules/onnxruntime-node/**']`.
 - `npmRebuild: true` with `@electron/rebuild`; prebuilt binaries used when they match the ABI.
@@ -173,7 +181,8 @@ guided restore (§5.5).
   sandbox-runtime and others are ESM-only); the Core is a separate entry (`out/main/core.js`)
   started with `utilityProcess.fork`. The oRPC-over-`utilityProcess` choice is recorded by the M0
   spike in `docs/research/spikes/orpc-utility-process.md` and exercised by `--smoke`.
-- Development: `pnpm dev:core` (L30) runs the headless Core from `out/main/core-cli.js` with its data
+- Development: `pnpm dev:core` (L30) runs `scripts/dev-core.mjs`, which builds and starts the
+  headless Core from `out/main/core-cli.js` with its data
   in `.koda-dev-data/` (R48); `.gitignore` lists `.koda-dev-data/`, and electron-builder's `files`
   never includes it.
 - No helper relies on Electron-as-Node: the `RunAsNode` fuse is off (§5.3) and Koda ships no Node
@@ -297,18 +306,26 @@ for every public release on both tracks.
 
 ### 5.6 `koda-core` bundles for remote hosts
 
-- Built in the release workflow for `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`:
-  Node 24.x official binary + the Core ESM bundle + native modules compiled for that Node ABI (not
-  Electron's) → `koda-core-<version>-<os>-<arch>.tar.gz`. The repository's `engines.node` stays
-  `>=22` (R16): the bundle ships its own Node 24, tests and headless development run on Node 22+.
-- Linux natives are compiled inside a Debian 11 container (glibc 2.31), so the bundle runs on any
-  host with glibc ≥ 2.31; the release job fails if a built `.node` file references a newer glibc
-  symbol version (`objdump -T` check).
+| Bundle                                          | Node                                                                                                                                                                                                                                              | Natives                                                                                                                            | Archive                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `linux-x64`, `linux-arm64` (glibc)              | Node 24.x official binary                                                                                                                                                                                                                         | compiled inside a Debian 11 container (glibc 2.31); the job fails if a `.node` file references a newer glibc symbol (`objdump -T`) | `.tar.gz`                               |
+| `linux-musl-x64`, `linux-musl-arm64` (Alpine …) | Node 24.x musl binary from the Node.js project's unofficial-builds site, verified against its signed `SHASUMS256.txt`; if that build is missing for a release, Node is compiled from the same tag in an Alpine container (m10-verify: build time) | compiled in an Alpine container                                                                                                    | `.tar.gz`                               |
+| `darwin-x64`, `darwin-arm64`                    | Node 24.x official binary                                                                                                                                                                                                                         | compiled on the macOS runner of that arch                                                                                          | `.tar.gz`                               |
+| `win32-x64`, `win32-arm64`                      | Node 24.x official `node.exe`                                                                                                                                                                                                                     | compiled with MSVC on the Windows runner of that arch                                                                              | `.zip` (unpacked with `Expand-Archive`) |
+| `portable` (any other host, opt-in)             | none: runs on the host's own Node of the pinned major, which the user installed (FreeBSD `pkg`, …); L24b offers it only after the user confirms that Koda does not pin that Node                                                                  | none: it uses `node:sqlite` and Koda's pure-JS fallbacks (terminals through the host's `script(1)` instead of `node-pty`)          | `.tar.gz`                               |
+
+- Each bundle = Node (except `portable`) + the Core ESM bundle + its natives →
+  `koda-core-<version>-<os>-<arch>.<ext>`. The repository's `engines.node` stays `>=22` (R16): the
+  bundle ships its own Node 24, tests and headless development run on Node 22+.
 - `SHA256SUMS-core` lists them and is signed (§5.4); the desktop's build manifest pins each
   file's SHA-256 and size (L24b verifies before unpacking).
+- On the signed Windows track `node.exe`, the natives and the helpers are signed like the desktop
+  helper; on the unsigned track they are covered by the pinned SHA-256 only (R31).
 - The same bundle serves the headless mode used for development (`pnpm core:headless`).
 - The `ssh` CI job installs the real tarball in the OpenSSH container and runs S11 (and S12 once
-  M10 phase 2 starts, R29).
+  M10 phase 2 starts, R29); the `ssh-windows` job does the same with the `win32-x64` zip against
+  the runner's own OpenSSH Server (L28 §5.3 SSH server fixture (d), scenario S16); `ssh-musl` runs S11 against an
+  Alpine container.
 
 ### 5.7 CI workflows
 
@@ -338,14 +355,22 @@ concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
 | `e2e-web`          | ubuntu-24.04                                                                                                                            | `build` and `build:web`, renderer bundle checks (L30 §10 #1), Playwright e2e + a11y (mock), `@core-flow` tests against a headless real Core, PWA mobile (L28 §5.1) | push/PR            |
 | `e2e-electron`     | ubuntu-24.04 (xvfb) on push/PR; + macos-15, windows-2025 on `main`/`claude/**`                                                          | build with test hooks, rebuild natives, `node node_modules/electron/install.js`, `xvfb-run -a pnpm e2e:electron` on Linux (L28 §5.6)                               | as stated          |
 | `ssh`              | ubuntu-24.04                                                                                                                            | build `koda-core` linux-x64 tarball (Debian 11 container), Docker OpenSSH container tests with the tarball installed (L28), B26 (L27)                              | `main`/`claude/**` |
+| `ssh-windows`      | windows-2025                                                                                                                            | enable the runner's OpenSSH Server, build `koda-winsup` and the `win32-x64` core zip, run the Windows SSH leg (L28) against `localhost`                            | `main`/`claude/**` |
+| `ssh-musl`         | ubuntu-24.04                                                                                                                            | build the `linux-musl-x64` bundle, Alpine OpenSSH container, S11                                                                                                   | `main`/`claude/**` |
+| `helpers`          | matrix ubuntu-24.04, macos-15, windows-2025                                                                                             | cross-build `koda-hook`, the git helper, `koda-desk`, `koda-winsup`, `koda-netbridge` for every host platform (§5.2); unit tests of each against a stub channel    | push, PR           |
 | `perf`             | ubuntu-24.04                                                                                                                            | L27 suite: counter gate, timing report, trend alarm                                                                                                                | `main`/`claude/**` |
 | `package-smoke`    | matrix macos-15 (arm64), macos-15-intel (x64), windows-2025 (x64), windows-11-arm (arm64), ubuntu-24.04 (x64), ubuntu-24.04-arm (arm64) | `pnpm package --publish never` for the runner's architecture (signed when secrets exist, otherwise unsigned), then launch the packaged binary with `--smoke`       | `main`/`claude/**` |
 | `soak`             | ubuntu-24.04, weekly schedule                                                                                                           | L27 `W-soak` (B27)                                                                                                                                                 | report only        |
 | `catalogue-verify` | ubuntu-24.04, weekly schedule and `workflow_dispatch`                                                                                   | L16 integration catalogue verification; failures open one issue per entry                                                                                          | report only        |
 
 The runner labels are GitHub-hosted labels published at the time of writing; the M0 CI spike
-confirms each is available to the repository. If an architecture's runner is not available, that
-architecture is not shipped (§5.1).
+confirms each is available to the repository. If an architecture's native runner is not
+available, that architecture is still built (cross-compiled: electron-builder targets it, natives
+are prebuilt or cross-compiled) and its smoke runs under emulation where one exists (Linux arm64
+with `qemu-user` on x64, macOS x64 under Rosetta on arm64; Windows arm64 has no emulation on x64
+runners, so its smoke runs the x64-emulated parts only). Such an artifact is published with
+`-preview` in its name and a line on the release page ("built and tested under emulation"), so
+users can choose it knowingly; the next release with a native runner drops the suffix.
 
 Common steps:
 
@@ -376,17 +401,19 @@ environment (required reviewer):
 
 1. Full clone with tags; verify the tag equals `package.json#version` and the changelog section
    exists; refuse if `RELEASE_SIGNING_KEY` is absent.
-2. Build `koda-core` bundles (Linux natives in Debian 11); write `build-manifest.json` with their
-   hashes (the desktop builds wait for this step).
+2. Build `koda-core` bundles (§5.6) and host helpers (§5.2); fetch the managed-runtime archives and
+   verify them (§5.10); write `build-manifest.json` with all their hashes (the desktop builds wait
+   for this step).
 3. One build job per OS, both architectures, track detected per §5.4; sign per track; merge feed
    files (§5.5) with `stagingPercentage: 10`.
-4. `package-smoke` on every architecture's release artifact on its native runner; an architecture
-   whose smoke did not run or failed is removed from the release.
+4. `package-smoke` on every architecture's release artifact on its native runner, or under
+   emulation with the `-preview` rule above; an artifact whose smoke **failed** is removed from the
+   release and the job reports it (a failing build is never shipped).
 5. `SHA256SUMS`, `SHA256SUMS-core` and minisign signatures (§5.4).
 6. Generate the migration fixture `test/fixtures/db/v<schema>.sqlite` (L28) and open a PR adding it.
 7. Perf release run on `ref-mac` and `ref-win` (L27 §5.4); result table attached to the draft.
 8. Create a **draft** GitHub Release with installers, blockmaps, feed files, core bundles,
-   checksums, signatures, the first-launch steps for each unsigned platform, and release notes
+   managed-runtime mirror archives (§5.10), checksums, signatures, the first-launch steps for each unsigned platform, and release notes
    generated from Conventional Commits by `git-cliff` (edited by hand before publishing).
 9. If `HOMEBREW_TAP_TOKEN` exists, open the cask PR (§5.4).
 10. Build the `koda-relay` Docker image and npm package with the release's static `pwa` bundle
@@ -423,17 +450,92 @@ the project's Pages site on pushes to `main` that touch `site/**`; a test in `ch
   `__KODA_BUILD_DATE__`, `__KODA_CHANNEL__`, `__KODA_TEST_HOOKS__`. Track and update mode are read
   from the build manifest, which the packaging step writes after track detection.
 
-### 5.9 Crash reports and diagnostics (local only)
+### 5.9 Crash reports and diagnostics
 
-- No crash or telemetry upload exists in any build (R32). Electron's Crashpad writes minidumps to
-  `userData/Crashpad` with uploads disabled (`uploadToServer: false`); the Core and utility
-  processes log uncaught errors to the local log (L01).
+#### 5.9.1 Local
+
+- Electron's Crashpad writes minidumps to `userData/Crashpad` with Crashpad's own upload disabled
+  (`uploadToServer: false`) in every build: a minidump can hold memory fragments, including
+  conversation text, so it never leaves the machine except in an export the user asks for. The
+  Core and utility processes log uncaught errors to the local log (L01).
 - `app.exportDiagnostics` writes `koda-diagnostics-<ts>.zip` to the chosen folder: `app.about`
   output, the last 3 days of logs passed through the L03 secret redactor with absolute paths
   replaced by `~`, `perf.slow` (L27), and, only with `includeCrashDumps`, the minidumps of the last
   7 days. Minidumps are copied as-is: the dialog says they can contain fragments of memory,
   including conversation text, and the option is off by default.
 - Crash dumps older than 30 days are deleted at launch.
+
+#### 5.9.2 Opt-in crash upload (R65)
+
+Off by default in every build. Settings › Privacy › "Send crash reports" (`diagnostics.crashUpload.enabled`,
+local-only) with an endpoint field (`diagnostics.crashUpload.endpoint`, a Sentry DSN). The project
+may publish a default DSN in a release's build manifest (`crashDefaultDsn`); the field shows it,
+and the user can replace it with their own Sentry or Sentry-compatible server (GlitchTip, a
+self-hosted Sentry). Turning it on shows exactly what is sent (the list below) and an example
+envelope.
+
+**What is sent** — one Sentry envelope per crash or uncaught Core error, built by Koda (not the
+Sentry SDK's default integrations, which collect more):
+
+| Field                    | Content                                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event_id`, `timestamp`  | new ULID-derived id, time of the crash                                                                                                                                                                                                                        |
+| `release`, `environment` | app version, track and channel                                                                                                                                                                                                                                |
+| `contexts`               | OS name and major version, architecture, Electron and Node versions, process kind (`main`, `core`, `renderer`, utility name), uptime bucket                                                                                                                   |
+| `exception`              | error type, the catalogued `KodaError` code if any, and a stack trace of **Koda's own frames** (function, module path inside the app, line, column); message text is dropped unless it is a catalogued code; third-party frames keep only module and function |
+| native crashes           | from the minidump, Koda builds only the crashing thread's symbolicated stack (module names and offsets) on the machine; the minidump itself, registers and memory are never sent                                                                              |
+| `tags`                   | `contractVersion`, `schemaVersion`, safe-mode flag                                                                                                                                                                                                            |
+
+**Never sent:** message, prompt, tool, file or memory content; paths outside the app; user,
+agent, project or host names; ids of rows; IP-derived data Koda controls (Koda sends no user id,
+and the envelope sets `user` to none; the receiving server still sees the connection's IP, which
+the Privacy text says). Breadcrumbs, request bodies, screenshots and the SDK's default
+integrations are off.
+
+**Path.** On crash, main (for native crashes at next launch) or the Core writes the scrubbed
+envelope to `crash/outbox/` — the scrubber is an allow-list builder, not a redactor, and a canary
+test proves content cannot reach it. A sender in main posts outbox files to the DSN's envelope
+endpoint over HTTPS (proxy per L03), at most 10 per hour, and deletes each after a 2xx; failures
+retry with backoff for 30 days, then the file is dropped. Turning the setting off deletes the
+outbox. The endpoint must be `https:` (a loopback `http:` endpoint is allowed for local testing).
+
+### 5.10 Managed runtimes (R66)
+
+The managed Node.js and `uv` that L15 §5.17 installs after consent (and L24b §5.34 on hosts) are
+not packaged in the installer; the app carries only their pins.
+
+- **Pins.** `resources/managed-runtimes.json` (input to the build manifest's `managedRuntimes`):
+  for `node`, the current LTS line's exact version; for `uv`, an exact release; per `<os>-<arch>`
+  (the desktop platforms plus every host platform of §5.6, musl included) the vendor URL, size and
+  SHA-256. Updated by a pull request like any dependency (Dependabot-style job weekly); a major
+  version change of `node` is called out in the release notes because users re-consent (L15).
+- **Verification in CI.** The `release.yml` step 2 downloads every pinned archive, checks Node's
+  `SHASUMS256.txt` and its OpenPGP signature against the Node.js release keys committed in
+  `resources/keys/nodejs/`, checks `uv`'s published `.sha256` files and its GitHub artifact
+  attestation (`gh attestation verify`, m10-verify), and fails if any SHA-256 differs from the
+  pin. Musl Node archives come from unofficial-builds and are checked against that site's
+  `SHASUMS256.txt` (no signature exists; the pin is what the desktop trusts).
+- **Mirror.** The verified archives are attached to the GitHub Release as
+  `runtime-<kind>-<version>-<os>-<arch>.<ext>` (`mirrorUrl`), so an install still works if the
+  vendor URL moves; both URLs are checked against the same SHA-256.
+- **Python.** `uv` downloads its own python-build-standalone builds; the managed `uv`'s embedded
+  hashes are what verify them (L15 §5.17). Koda pins the Python minor in
+  `managed-runtimes.json` (`uv python install <pin>`).
+- **Licences.** Node.js (MIT plus bundled licences) and `uv` (MIT/Apache-2.0) notices are added to
+  `THIRD_PARTY_NOTICES.txt` because Koda redistributes them through the mirror.
+
+### 5.11 Uninstall
+
+| Installer             | What the uninstaller removes                                                                                                                                                                                                                                                                                   | What stays                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Windows NSIS          | the app; the login item; the Task Scheduler tasks under `\Koda\` (the L18 wake task); the `koda://` protocol registration                                                                                                                                                                                      | the data directory (removed only when the user ticks "Also delete my Koda data", which runs the L02 wipe and `revokeAll` first) |
+| macOS (drag to Trash) | macOS runs no uninstall hook. The L18 wake entry is one-shot (`pmset schedule wake` at one time), so at most one stale wake remains and expires by itself; Settings › Privacy & data › "Remove Koda from this Mac" cancels it, removes the login item and offers the data wipe before the user deletes the app | data directory unless wiped                                                                                                     |
+| Linux `deb`           | `prerm` removes the desktop entry and the protocol handler; the L18 wake timer is a transient user unit (`systemd-run --user`), gone at logout                                                                                                                                                                 | data directory                                                                                                                  |
+| AppImage              | nothing to run; the same in-app "Remove Koda from this computer" does the clean-up above                                                                                                                                                                                                                       | data directory unless wiped                                                                                                     |
+
+Remote hosts are not touched by uninstalling the desktop; their autonomous automations keep
+running until their offline limit (L24b §5.33), and "Remove Koda from this computer" lists them and
+offers "Forget all hosts" first (L24b §5.23).
 
 ## 6. Failure and recovery
 
@@ -448,26 +550,31 @@ the project's Pages site on pushes to `main` that touch `site/**`; a test in `ch
 | Bad release published                           | —                                                                       | maintainer halts it (`rollout.yml` with 0) and rolls forward (§4.2) |
 | AppImage blocked by AppArmor (Ubuntu 24.04+)    | error with the profile snippet and the `deb` alternative                | install the profile or the `deb`                                    |
 | Native module fails to load in a packaged build | caught by `package-smoke` before release                                | —                                                                   |
-| Architecture without a native smoke runner      | that architecture is absent from the release                            | —                                                                   |
+| Architecture without a native smoke runner      | artifact published with `-preview` and the emulation note (§5.7)        | next release with a native runner                                   |
+| Managed-runtime archive does not match its pin  | release job fails at step 2                                             | fix the pin or wait for the vendor; never shipped with a mismatch   |
+| Crash upload endpoint unreachable or rejects    | Privacy row shows "Last send failed" with the HTTP status               | retried with backoff for 30 days, then the envelope is dropped      |
+| Musl Node build missing upstream for a release  | the `linux-musl` bundle is built from source in Alpine (§5.6)           | —                                                                   |
 | Notarisation rejected (signed track)            | release job fails with the notary log                                   | fix and re-tag                                                      |
 | Signing secrets missing for a platform          | that platform's artifacts are built on the unsigned track and published | — (default, R31)                                                    |
 | `RELEASE_SIGNING_KEY` missing                   | release job refuses to start                                            | add the key                                                         |
 
 ## 7. Security
 
-| Threat                                      | Control                                                                                                                                                               |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tampered installer or update (signed track) | code signing on macOS/Windows; SHA-512 in feeds; publisher check                                                                                                      |
-| Tampered installer (unsigned track)         | HTTPS from GitHub Releases; `SHA256SUMS` signed with minisign and documented verification commands; the user's first-launch override is a deliberate, documented step |
-| Spoofed "new version" notice                | notify-mode feeds are accepted only with a valid minisign signature; the download page URL is built from the repository constant, not taken from the feed             |
-| Tampered Linux update                       | feed signature verified before use; downloaded SHA-512 must equal the signed feed's; AppImage signature and its trusted comment's version checked (§5.5)              |
-| Tampered app files after install            | ASAR integrity fuse; `OnlyLoadAppFromAsar`; on the unsigned macOS track the ad-hoc signature detects modification but not replacement                                 |
-| Local code injection via env/CLI            | fuses `RunAsNode`, `NODE_OPTIONS`, `--inspect` off; DevTools off in packaged builds                                                                                   |
-| Supply chain                                | frozen lockfile; `onlyBuiltDependencies` allow-list for install scripts; Dependabot for security updates; `pnpm audit --prod` in `check` (high and critical fail)     |
-| Release secrets leak                        | secrets only in the `release` environment with required reviewer; not exposed to PR workflows                                                                         |
-| Crash data leaving the machine              | no upload path exists; export is explicit, redacted, and dumps are opt-in (§5.9)                                                                                      |
-| Remote host runs a tampered core            | pinned SHA-256 + signature verification (L24b)                                                                                                                        |
-| OAuth client document altered               | `pages.yml` publishes only from `main`; CI check on `redirect_uris` (L16 owns the document and its review rules)                                                      |
+| Threat                                      | Control                                                                                                                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tampered installer or update (signed track) | code signing on macOS/Windows; SHA-512 in feeds; publisher check                                                                                                                                  |
+| Tampered installer (unsigned track)         | HTTPS from GitHub Releases; `SHA256SUMS` signed with minisign and documented verification commands; the user's first-launch override is a deliberate, documented step                             |
+| Spoofed "new version" notice                | notify-mode feeds are accepted only with a valid minisign signature; the download page URL is built from the repository constant, not taken from the feed                                         |
+| Tampered Linux update                       | feed signature verified before use; downloaded SHA-512 must equal the signed feed's; AppImage signature and its trusted comment's version checked (§5.5)                                          |
+| Tampered app files after install            | ASAR integrity fuse; `OnlyLoadAppFromAsar`; on the unsigned macOS track the ad-hoc signature detects modification but not replacement                                                             |
+| Local code injection via env/CLI            | fuses `RunAsNode`, `NODE_OPTIONS`, `--inspect` off; DevTools off in packaged builds                                                                                                               |
+| Supply chain                                | frozen lockfile; `onlyBuiltDependencies` allow-list for install scripts; Dependabot for security updates; `pnpm audit --prod` in `check` (high and critical fail)                                 |
+| Release secrets leak                        | secrets only in the `release` environment with required reviewer; not exposed to PR workflows                                                                                                     |
+| Crash data leaving the machine              | upload only after the user turns it on; an allow-list envelope builder (never a redactor) with a canary test; minidumps never uploaded; export is explicit, redacted, and dumps are opt-in (§5.9) |
+| Crash endpoint spoofing                     | the endpoint is a setting changed only from the local desktop; `https:` required; the envelope holds nothing worth stealing by design                                                             |
+| Tampered managed runtime or host helper     | pinned SHA-256 in the build manifest inside the app; CI verifies the vendor's signed checksums before pinning; mirror checked against the same pin (§5.10)                                        |
+| Remote host runs a tampered core            | pinned SHA-256 + signature verification (L24b)                                                                                                                                                    |
+| OAuth client document altered               | `pages.yml` publishes only from `main`; CI check on `redirect_uris` (L16 owns the document and its review rules)                                                                                  |
 
 ## 8. Performance
 
@@ -479,14 +586,14 @@ the project's Pages site on pushes to `main` that touch `site/**`; a test in `ch
 
 ## 9. UI mapping
 
-| UI                                              | Change                                                                                                                                                                                                                                                                            |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Settings → About                                | `updates.status` drives the "Check for updates" row (replaces the simulated 1.4 s timer); install mode: "Restart to update"; notify mode: "Download" (`updates.openDownloadPage`) with the first-launch note; track shown next to the version; channel and auto-update rows (L26) |
-| Settings → Privacy                              | "Koda sends no usage data or crash reports"; Export diagnostics (`app.exportDiagnostics`, L26 §5.6)                                                                                                                                                                               |
-| Quit gate dialog (L01)                          | variant for "Restart to update"                                                                                                                                                                                                                                                   |
-| Toast after update                              | "Updated to vX.Y.Z — What's new" linking to the release notes                                                                                                                                                                                                                     |
-| Toast in notify mode (L01)                      | "Version X is available · Download"                                                                                                                                                                                                                                               |
-| Safe mode and "database is newer" screens (L01) | "Go back to vX" guided recovery (§5.5) with the loss statement                                                                                                                                                                                                                    |
+| UI                                              | Change                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings → About                                | `updates.status` drives the "Check for updates" row (replaces the simulated 1.4 s timer); install mode: "Restart to update"; notify mode: "Download" (`updates.openDownloadPage`) with the first-launch note; track shown next to the version; channel and auto-update rows (L26)   |
+| Settings → Privacy                              | "Koda sends no usage data. Crash reports are sent only if you turn them on"; "Send crash reports" switch with the endpoint field, "What is sent" and an example envelope (§5.9.2); Export diagnostics (`app.exportDiagnostics`, L26 §5.6); "Remove Koda from this computer" (§5.11) |
+| Quit gate dialog (L01)                          | variant for "Restart to update"                                                                                                                                                                                                                                                     |
+| Toast after update                              | "Updated to vX.Y.Z — What's new" linking to the release notes                                                                                                                                                                                                                       |
+| Toast in notify mode (L01)                      | "Version X is available · Download"                                                                                                                                                                                                                                                 |
+| Safe mode and "database is newer" screens (L01) | "Go back to vX" guided recovery (§5.5) with the loss statement                                                                                                                                                                                                                      |
 
 View type changes (R18): `UpdateState` as in §3 (adds `mode` and `pageUrl`, replaces
 `unsupported` by `off`).
@@ -533,13 +640,30 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
     page (fake main).
 15. `app.exportDiagnostics` without `includeCrashDumps` produces a zip with no minidump; a canary
     planted in a log line does not appear in the zip; no network request is made (network spy).
-16. Installer artifacts above 200 MB fail the job.
-17. `pnpm audit --prod` with a high-severity advisory fails `check`.
-18. `rollout.yml` (dry-run with fixture feeds and a test key): 10 → 100 produces feeds with
+16. With `diagnostics.crashUpload.enabled` off (the default), a forced Core crash and a forced
+    renderer crash produce no outbox file and no network request (network spy). With it on and a
+    fake Sentry endpoint: one envelope arrives per crash; it contains Koda frames and the
+    `KodaError` code; a canary planted in a message, a tool input, a file path under the home
+    directory and the error message is absent from the envelope and from the outbox; no minidump
+    bytes are sent; turning the setting off deletes the outbox.
+17. The release dry-run fails when a managed-runtime archive's SHA-256 differs from
+    `managed-runtimes.json` or Node's `SHASUMS256.txt` signature does not verify; the build
+    manifest lists `managedRuntimes` and `hostHelpers` for every platform of §5.6 and §5.2.
+18. Each `koda-core` bundle of §5.6 (`linux-musl-x64` and `win32-x64` included) passes S11 in its
+    CI job (`ssh`, `ssh-musl`, `ssh-windows`) `[windows-ci]`; the `portable` bundle starts on Node
+    24 with no native module present.
+19. A release dry-run without a native runner for one architecture publishes that artifact with
+    `-preview` after an emulated smoke; a failing smoke removes it.
+20. `app.prepareRemoval` cancels the fake wake timer, removes the login item and, with
+    `wipeData`, calls `revokeAll` before the L02 wipe; the NSIS uninstaller script removes the
+    `\Koda\` tasks (script test) `[windows-ci]`.
+21. Installer artifacts above 200 MB fail the job.
+22. `pnpm audit --prod` with a high-severity advisory fails `check`.
+23. `rollout.yml` (dry-run with fixture feeds and a test key): 10 → 100 produces feeds with
     `stagingPercentage: 100` whose new `.minisig` verifies, and a notify-mode client with bucket 50
     is offered the version; → 0 produces a verifying feed that no bucket is offered; `SHA256SUMS`
     lists no feed file and still verifies after both runs (edge3#24).
-19. Real first launch of unsigned artifacts per OS and real updates per mode are covered by L28
+24. Real first launch of unsigned artifacts per OS and real updates per mode are covered by L28
     manual items M3 and M4 `[manual]`.
 
 ## 11. Open contract additions
@@ -550,3 +674,21 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
   About and the download page); `helpers/win/` C sources and the MSVC toolchain step are a new
   build dependency; dev dependency `git-cliff` and commitlint config; `.koda-dev-data/` in
   `.gitignore`.
+- Coordinator (R65, R66, R60): build-manifest fields `hostHelpers`, `managedRuntimes`,
+  `crashDefaultDsn`; procedures `app.crashUploadStatus`, `app.previewCrashEnvelope`,
+  `app.prepareRemoval`; build inputs `helpers/linux/` (static C, musl) and
+  `resources/managed-runtimes.json`, `resources/keys/nodejs/`; CI jobs `helpers`, `ssh-windows`,
+  `ssh-musl`. No new runtime dependency: the envelope builder and sender are Koda code (no Sentry
+  SDK). Owner: coordinator.
+- L26: keys `diagnostics.crashUpload.enabled` (bool, false, local-only) and
+  `diagnostics.crashUpload.endpoint` (string URL, `''` = the build's default DSN, local-only).
+  Owner: L26 (mine, same round).
+- L01: main bridge `power.cancelAllWakes` and `loginItem.remove` used by `app.prepareRemoval`
+  (§5.11); native crash envelopes are built by main at next launch from the minidump's crashing
+  thread (§5.9.2). Owner: L01.
+- L02: the wipe deletes `crash/outbox/` and `<MCP root>/runtime/`; backups exclude both. Owner: L02.
+- L28: manual item for the first real crash upload to a self-hosted GlitchTip, and the
+  `ssh-windows`/`ssh-musl` legs (§5.6). Owner: L28 (mine, same round).
+- Answered: L05 §11 item 6 (`koda-hook` for every host platform, §5.2 host helpers); L18 §11
+  (uninstall removes the wake task, §5.11); L02 §11 (updater cache per OS, §2; crash outbox,
+  §5.9.2); L30 §11 (renderer bundle checks in `e2e-web`, `out/main/core.js`, `.koda-dev-data/`).

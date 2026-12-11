@@ -61,28 +61,30 @@ schema rejects it.
 
 ### 2.2 `provider_credentials`
 
-| Column                      | Type    | Null | Default      | Notes                                                                         |
-| --------------------------- | ------- | ---- | ------------ | ----------------------------------------------------------------------------- |
-| `id`                        | TEXT PK | no   |              | `crd_…`                                                                       |
-| `connection_id`             | TEXT    | no   |              | FK `provider_connections.id` ON DELETE CASCADE, indexed                       |
-| `kind`                      | TEXT    | no   |              | `api-key` \| `cli` \| `local` \| `none` (custom endpoint without a key)       |
-| `label`                     | TEXT    | no   |              | "Work key", "System login", "maya@acme.dev"                                   |
-| `secret_id`                 | TEXT    | yes  | null         | `sec_…` (L03) for `api-key`; never the value                                  |
-| `masked`                    | TEXT    | yes  | null         | `maskKey()` output, computed once on save                                     |
-| `runtime`                   | TEXT    | yes  | null         | `cli` only: `claude-cli` \| `codex` \| `copilot` \| `acp` (L05)               |
-| `config_dir`                | TEXT    | yes  | null         | `cli` only: isolated dir; null = the CLI's own default login ("System login") |
-| `status`                    | TEXT    | no   | `'untested'` | `untested` \| `ok` \| `error` \| `signed-out`                                 |
-| `last_error`                | TEXT    | yes  | null         | `KodaError.code` of the last failure                                          |
-| `last_tested_at`            | INTEGER | yes  | null         | ms                                                                            |
-| `latency_ms`                | INTEGER | yes  | null         | last successful test                                                          |
-| `plan_key`                  | TEXT    | yes  | null         | `cli` only: key in the bundled plan list (§2.8), if the user picked one       |
-| `plan_name`                 | TEXT    | yes  | null         | as shown ("Max 20x")                                                          |
-| `plan_name_source`          | TEXT    | yes  | null         | `runtime` (the CLI reported it) \| `user`                                     |
-| `plan_monthly_micro`        | INTEGER | yes  | null         | price the user entered or confirmed, micro-USD; null = unknown (§5.11)        |
-| `rotate_on_limit`           | INTEGER | no   | 0            | 1 = may be used when the default credential hits a limit (§5.9)               |
-| `created_at` / `updated_at` | INTEGER | no   |              | ms                                                                            |
+| Column                      | Type    | Null | Default      | Notes                                                                                                                  |
+| --------------------------- | ------- | ---- | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `id`                        | TEXT PK | no   |              | `crd_…`                                                                                                                |
+| `connection_id`             | TEXT    | no   |              | FK `provider_connections.id` ON DELETE CASCADE, indexed                                                                |
+| `kind`                      | TEXT    | no   |              | `api-key` \| `cli` \| `local` \| `none` (custom endpoint without a key)                                                |
+| `label`                     | TEXT    | no   |              | "Work key", "System login", "maya@acme.dev"                                                                            |
+| `secret_id`                 | TEXT    | yes  | null         | `sec_…` (L03) for `api-key`; never the value                                                                           |
+| `masked`                    | TEXT    | yes  | null         | `maskKey()` output, computed once on save                                                                              |
+| `runtime`                   | TEXT    | yes  | null         | `cli` only: `claude-cli` \| `codex` \| `copilot` \| `acp` (L05)                                                        |
+| `config_dir`                | TEXT    | yes  | null         | `cli` only: isolated dir; null = the CLI's own default login ("System login")                                          |
+| `host_id`                   | TEXT    | yes  | null         | `cli` only: FK `hosts.id` ON DELETE CASCADE; the machine whose CLI login this is (L05 §2.6, R59); null = this computer |
+| `status`                    | TEXT    | no   | `'untested'` | `untested` \| `ok` \| `error` \| `signed-out`                                                                          |
+| `last_error`                | TEXT    | yes  | null         | `KodaError.code` of the last failure                                                                                   |
+| `last_tested_at`            | INTEGER | yes  | null         | ms                                                                                                                     |
+| `latency_ms`                | INTEGER | yes  | null         | last successful test                                                                                                   |
+| `plan_key`                  | TEXT    | yes  | null         | `cli` only: key in the bundled plan list (§2.8), if the user picked one                                                |
+| `plan_name`                 | TEXT    | yes  | null         | as shown ("Max 20x")                                                                                                   |
+| `plan_name_source`          | TEXT    | yes  | null         | `runtime` (the CLI reported it) \| `user`                                                                              |
+| `plan_monthly_micro`        | INTEGER | yes  | null         | price the user entered or confirmed, micro-USD; null = unknown (§5.11)                                                 |
+| `rotate_on_limit`           | INTEGER | no   | 0            | 1 = may be used when the default credential hits a limit (§5.9)                                                        |
+| `created_at` / `updated_at` | INTEGER | no   |              | ms                                                                                                                     |
 
-Indexes: `(connection_id)`; `UNIQUE(connection_id, label)`.
+Indexes: `(connection_id)`; `UNIQUE(connection_id, label)`; one system login per runtime and machine:
+`UNIQUE(runtime, IFNULL(host_id, ''))` where `kind = 'cli' AND config_dir IS NULL` (L05 §5.1).
 
 ### 2.3 `models` (projection, rebuildable)
 
@@ -447,7 +449,7 @@ per MTok: ≥ $10 `flagship`, ≥ $2 `balanced`, below `fast`; unknown price →
 | `local`                           | Ollama `GET /api/version`; LM Studio `GET /v1/models`                                                     | free                                                |
 | `cli`                             | L05 auth probe (installed ≠ signed in)                                                                    | ledger row, purpose `probe`, `source: subscription` |
 
-Timeout 20 s (range 5–60 s). `latencyMs` is time to response headers. On success the result also
+Timeout: setting `providers.testTimeoutSeconds` (int 5–60, default 20; L26). `latencyMs` is time to response headers. On success the result also
 carries the number of models listed. Errors map to §6 codes; the raw provider message is kept in
 `detail`, redacted (L03), never shown raw.
 
@@ -939,4 +941,6 @@ fields onboarding reads, L05 §3), L06 (`model.effort_adjusted`, `model.fallback
 `effective_effort`, `hold_until` from `limitResetAt`, L06 §2 and §3.4), L26 (catalogue and retry
 settings), L03 (Secure Form outside a run, L03 §5.4), L18 (catalogue rows, L18 §2.6) and L25 (inbox
 kind for `provider.defaults_changed`, L25 §5.2). Round 5: L24b's request (R70 (1)) is applied in §5.9
-"Host runs"; the bundle mechanics stay in L24b §5.15. Nothing else is open.
+"Host runs"; the bundle mechanics stay in L24b §5.15. L05's request (`provider_credentials.host_id` and the
+per-machine system-login index) is in §2.2. Open: **L26** registry key `providers.testTimeoutSeconds`
+(int 5–60, `20`, workspace scope), answering L26 §11's range request. Owner: L26.

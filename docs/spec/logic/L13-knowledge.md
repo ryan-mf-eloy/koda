@@ -44,8 +44,12 @@ of `ContextUsage`, the storage `knowledge` category.
 | `skipped_count`                   | INTEGER                          | no   | 0          | unsupported or oversized documents skipped                                                                                        |
 | `force_taint`                     | INTEGER                          | no   | 0          | "Treat as untrusted" switch (R11): 1 makes snippets of this item taint the run even when its `origin` does not (§7)               |
 | `paused_reason`                   | TEXT                             | yes  |            | `confirm` \| `budget` while ingestion waits for the user (§5.2 cost guard)                                                        |
+| `read_images`                     | TEXT                             | no   | `'off'`    | `off` \| `local` \| `model`: text recognition for image-only PDF pages and images (§5.2.1)                                        |
+| `ocr_model_id`                    | TEXT                             | yes  |            | model profile id when `read_images = 'model'` (L04, a model accepting image input)                                                |
+| `transcribe_media`                | INTEGER                          | no   | 0          | 1 = audio and video files are transcribed (§5.2.1)                                                                                |
+| `host_copy`                       | INTEGER                          | no   | 0          | 1 = copied to hosts with automations installed that asked for it (§5.10)                                                          |
 | `etag` / `last_modified`          | TEXT                             | yes  |            | links                                                                                                                             |
-| `sync_cursor`                     | TEXT                             | yes  |            | repo HEAD commit                                                                                                                  |
+| `sync_cursor`                     | TEXT                             | yes  |            | repo HEAD commit; Google Drive page token; Dropbox folder cursor; Microsoft Graph delta link                                      |
 | `last_synced_at` / `next_sync_at` | INTEGER                          | yes  |            |                                                                                                                                   |
 | `added_at` / `updated_at`         | INTEGER                          | no   |            |                                                                                                                                   |
 
@@ -82,30 +86,33 @@ progress, success and failure, emitting `sync_job.changed` (work#42).
 
 ### 3.1 Queries
 
-| Name                     | Input                             | Output                                                                                    | Principal      | Errors                                                 |
-| ------------------------ | --------------------------------- | ----------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------ |
-| `knowledge.list`         | `{ agentId }`                     | `KnowledgeItem[]` (≤ 200, `addedAt` order)                                                | remote-allowed | `agent.not_found`                                      |
-| `knowledge.get`          | `{ id }`                          | `KnowledgeItem & { docs: page, warnings, skipped, lastSyncedAt, nextSyncAt }`             | remote-allowed | `knowledge.not_found`                                  |
-| `knowledge.docs`         | `{ id, cursor?, limit≤200 }`      | page of `{ title, externalId, status, skipReason, sizeBytes }`                            | remote-allowed | —                                                      |
-| `knowledge.sourceBrowse` | `{ brand, accountId, parentId? }` | `{ entries: { externalId, name, kind: 'folder'\|'page'\|'repo'\|'file', itemCount? }[] }` | local-only     | `integration.not_connected`, `knowledge.source_hidden` |
-| `knowledge.sources`      | `{}`                              | `{ brand, mode: 'native'\|'mcp'\|'hidden', connected: boolean, accountIds }[]`            | remote-allowed | —                                                      |
-| `knowledge.chunk`        | `{ itemId, chunk: number }`       | `{ title, headingPath, text, url? }` (for citation preview)                               | remote-allowed | `knowledge.not_found`                                  |
+| Name                     | Input                             | Output                                                                                                                                       | Principal      | Errors                                                      |
+| ------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ----------------------------------------------------------- |
+| `knowledge.list`         | `{ agentId }`                     | `KnowledgeItem[]` (≤ 200, `addedAt` order)                                                                                                   | remote-allowed | `agent.not_found`                                           |
+| `knowledge.get`          | `{ id }`                          | `KnowledgeItem & { docs: page, warnings, skipped, lastSyncedAt, nextSyncAt }`                                                                | remote-allowed | `knowledge.not_found`                                       |
+| `knowledge.docs`         | `{ id, cursor?, limit≤200 }`      | page of `{ title, externalId, status, skipReason, sizeBytes }`                                                                               | remote-allowed | —                                                           |
+| `knowledge.sourceBrowse` | `{ brand, accountId, parentId? }` | `{ entries: { externalId, name, kind: 'folder'\|'page'\|'repo'\|'file'\|'site'\|'drive', itemCount? }[] }`                                   | local-only     | `integration.not_connected`, `knowledge.source_unavailable` |
+| `knowledge.sources`      | `{}`                              | `{ brand, mode: 'native'\|'mcp'\|'api', connected: boolean, accountIds, needs?: 'connect'\|'api-credential'\|'byo-app'\|'admin-consent' }[]` | remote-allowed | —                                                           |
+| `knowledge.chunk`        | `{ itemId, chunk: number }`       | `{ title, headingPath, text, url? }` (for citation preview)                                                                                  | remote-allowed | `knowledge.not_found`                                       |
 
 ### 3.2 Commands
 
-| Name                        | Input                                                                    | Output            | Principal                                                                     | Errors                                                                                                   |
-| --------------------------- | ------------------------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `knowledge.addFiles`        | `{ agentId, uploads: UploadRef[] }` (L14)                                | `KnowledgeItem[]` | remote-allowed                                                                | `knowledge.limit_reached`, `knowledge.unsupported_type`, `knowledge.too_large`, `storage.quota_exceeded` |
-| `knowledge.addLink`         | `{ agentId, url }`                                                       | `KnowledgeItem`   | remote-allowed                                                                | `knowledge.invalid_url`, `knowledge.duplicate`                                                           |
-| `knowledge.addFolder`       | `{ agentId, path, include?: string[] }` (path from main's folder dialog) | `KnowledgeItem`   | local-only                                                                    | `storage.invalid_dir`, `knowledge.too_large`                                                             |
-| `knowledge.addRepo`         | `{ agentId, source: { path } \| { url, accountId? }, ref? }`             | `KnowledgeItem`   | `accessFor` (L01 §3.2): local-only for `path`; remote-with-approval for `url` | `knowledge.repo_invalid`, `knowledge.repo_scheme` (URL not `https://`), `git.invalid_ref`                |
-| `knowledge.connect`         | `{ agentId, brand, accountId, selection: { externalId, name }[] }`       | `KnowledgeItem`   | remote-with-approval                                                          | `knowledge.source_hidden`, `integration.not_connected`                                                   |
-| `knowledge.updateSelection` | `{ id, selection }`                                                      | `KnowledgeItem`   | remote-with-approval                                                          | —                                                                                                        |
-| `knowledge.retry`           | `{ id }`                                                                 | `KnowledgeItem`   | remote-allowed                                                                | `knowledge.not_failed`                                                                                   |
-| `knowledge.syncNow`         | `{ id }`                                                                 | `KnowledgeItem`   | remote-allowed                                                                | `knowledge.busy`                                                                                         |
-| `knowledge.remove`          | `{ ids: ID[] }`                                                          | ok                | remote-allowed                                                                | —                                                                                                        |
-| `knowledge.setUntrusted`    | `{ id, untrusted: boolean }`                                             | `KnowledgeItem`   | `accessFor` (L01 §3.2): remote-allowed to turn on; local-only to turn off     | `knowledge.not_found`                                                                                    |
-| `knowledge.resume`          | `{ id, confirmEstimate: true }`                                          | `KnowledgeItem`   | local-only                                                                    | `knowledge.not_paused`                                                                                   |
+| Name                          | Input                                                                                    | Output            | Principal                                                                                                   | Errors                                                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `knowledge.addFiles`          | `{ agentId, uploads: UploadRef[] }` (L14)                                                | `KnowledgeItem[]` | remote-allowed                                                                                              | `knowledge.limit_reached`, `knowledge.unsupported_type`, `knowledge.too_large`, `storage.quota_exceeded` |
+| `knowledge.addLink`           | `{ agentId, url }`                                                                       | `KnowledgeItem`   | remote-allowed                                                                                              | `knowledge.invalid_url`, `knowledge.duplicate`                                                           |
+| `knowledge.addFolder`         | `{ agentId, path, include?: string[] }` (path from main's folder dialog)                 | `KnowledgeItem`   | local-only                                                                                                  | `storage.invalid_dir`, `knowledge.too_large`                                                             |
+| `knowledge.addRepo`           | `{ agentId, source: { path } \| { url, accountId? }, ref? }`                             | `KnowledgeItem`   | `accessFor` (L01 §3.2): local-only for `path`; remote-with-approval for `url`                               | `knowledge.repo_invalid`, `knowledge.repo_scheme` (URL not `https://`), `git.invalid_ref`                |
+| `knowledge.connect`           | `{ agentId, brand, accountId, selection: { externalId, name }[] }`                       | `KnowledgeItem`   | remote-with-approval                                                                                        | `knowledge.source_unavailable` (params `needs`), `integration.not_connected`                             |
+| `knowledge.updateSelection`   | `{ id, selection }`                                                                      | `KnowledgeItem`   | remote-with-approval                                                                                        | —                                                                                                        |
+| `knowledge.retry`             | `{ id }`                                                                                 | `KnowledgeItem`   | remote-allowed                                                                                              | `knowledge.not_failed`                                                                                   |
+| `knowledge.syncNow`           | `{ id }`                                                                                 | `KnowledgeItem`   | remote-allowed                                                                                              | `knowledge.busy`                                                                                         |
+| `knowledge.remove`            | `{ ids: ID[] }`                                                                          | ok                | remote-allowed                                                                                              | —                                                                                                        |
+| `knowledge.setUntrusted`      | `{ id, untrusted: boolean }`                                                             | `KnowledgeItem`   | `accessFor` (L01 §3.2): remote-allowed to turn on; local-only to turn off                                   | `knowledge.not_found`                                                                                    |
+| `knowledge.resume`            | `{ id, confirmEstimate: true }`                                                          | `KnowledgeItem`   | local-only                                                                                                  | `knowledge.not_paused`                                                                                   |
+| `knowledge.setMediaReading`   | `{ id, readImages?, ocrModelId?, transcribeMedia? }` (re-ingests the affected documents) | `KnowledgeItem`   | `accessFor`: local-only when it turns on `model` OCR or transcription (provider calls), else remote-allowed | `knowledge.ocr_model_invalid`, `voice.unavailable`                                                       |
+| `knowledge.acceptOcrDownload` | `{}`: consent to download the local OCR language data (§5.2.1)                           | ok                | local-only                                                                                                  | —                                                                                                        |
+| `knowledge.setHostCopy`       | `{ id, enabled }`                                                                        | `KnowledgeItem`   | local-only                                                                                                  | —                                                                                                        |
 
 The creation form's knowledge (L10 §5.2) calls the same paths inside `agents.create`.
 
@@ -115,13 +122,18 @@ The creation form's knowledge (L10 §5.2) calls the same paths inside `agents.cr
 | ------------------ | ---------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | `knowledge_search` | `{ query, limit = 8 (1–20), item_ids?: ID[] }` | `{ snippets: { ref: 'k<n>', item_id, title, location, heading_path, text, score }[] }` | `read`; taints the run only for snippets of tainting items (§7) |
 
-Every snippet is wrapped as untrusted content whatever its item (R11). The tool is not offered to
-external-instruction runs (L09 §5.6).
+Every snippet is wrapped as untrusted content whatever its item (R11). For a run whose instruction
+source is `external` (L09 §5.6) the tool and auto-injection follow the agent's opt-in
+`external_knowledge` (L10 §2; off by default, local-only, statement `agents.external_knowledge_risk`
+— "People who message this agent from outside Koda can make it quote these documents"): off → not
+offered and nothing injected; on → offered and injected as for any run.
 
-**Host runs (R29).** On a run executing on a remote-core host (L24b), `knowledge_search` and the
-run-start auto-injection call back to the desktop over the host link. While the link is down the
-tool fails with the retryable error `host.home_unreachable` (the model sees it and the run
-continues) and auto-injection is skipped for that run.
+**Host runs (R29, R70 4).** On a run executing on a remote-core host, `knowledge_search` and the
+run-start auto-injection call back to the desktop through `home.knowledge.search` (L24b §5.19,
+inputs `{ rootRunId, runId, callId? }`). While the Core link is down they search the run's
+knowledge copy when it has one (automations installed with `copyKnowledge`, §5.10); otherwise the
+tool fails with the retryable `host.home_unreachable` (the model sees it and the run continues) and
+auto-injection is skipped for that run.
 
 ### 3.4 Streams
 
@@ -170,27 +182,31 @@ limits) fail immediately.
 
 ### 5.1 Sources and connectors
 
-| Brand          | Decision | Mechanism                                                                                                                                    | Reason                                                                                                   |
-| -------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `github`       | native   | git over HTTPS with the L16 GitHub account (or a local clone), file tree at a ref                                                            | GitHub is a native connector (L16, L20); git gives exact diffs for re-index                              |
-| `notion`       | via MCP  | the L16 Notion account's remote MCP connection (L15): the vendor's search tool to browse, its fetch tool per picked page and its child pages | L16 connects Notion only through its MCP server; picked page ids make enumeration deterministic          |
-| `confluence`   | via MCP  | the L16 Confluence account's Atlassian MCP connection: CQL search to browse, page fetch per picked page and its descendants                  | same as Notion                                                                                           |
-| `google-drive` | hidden   | —                                                                                                                                            | L16 cuts Google Drive (restricted scopes need verification and a yearly assessment for a shipped client) |
-| `dropbox`      | hidden   | —                                                                                                                                            | no vendor MCP and no native connector in M4–M5 (L16)                                                     |
-| `onedrive`     | hidden   | —                                                                                                                                            | Microsoft Graph needs an app registration and, in work tenants, admin consent; no no-backend path        |
-| `sharepoint`   | hidden   | —                                                                                                                                            | same as OneDrive                                                                                         |
+Every source brand of the UI has a path. `mode` says which; `needs` says what the user must still do
+(shown on the tile, never a hidden tile):
+
+| Brand                           | Mode     | Mechanism                                                                                                                                                                                                                                                                                                            | Account and auth (L16)                                                                                                                                                                                                                                               |
+| ------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github`, `gitlab`, `bitbucket` | native   | git over HTTPS with the forge account (or a local clone), file tree at a ref (§5.2 `git`)                                                                                                                                                                                                                            | the native forge account (L16, L20)                                                                                                                                                                                                                                  |
+| `notion`                        | mcp, api | `mcp`: the vendor MCP server's search tool to browse and fetch tool per picked page and its children; `api`: the Notion REST API (`search`, `blocks.children.list`) with the account's API credential, used when the MCP server lacks a fetch tool or the user added the credential (faster, has `last_edited_time`) | the L16 Notion account; API credential optional (L16 §5.13)                                                                                                                                                                                                          |
+| `confluence`                    | mcp, api | `mcp`: the Atlassian MCP server's CQL search and page fetch; `api`: Confluence REST `content` with `body.storage` and `lastmodified` CQL, with the API credential                                                                                                                                                    | the L16 Confluence account; API credential optional                                                                                                                                                                                                                  |
+| `google-drive`                  | native   | Drive v3: browse with `files.list`; Google Docs exported as HTML, Sheets as CSV, Slides as plain text (`files.export`), other files downloaded (`alt=media`) and converted by §5.2; sync with `changes.list` from the stored page token                                                                              | the L16 `google` connector: Koda's client with `drive.file` (files picked with Google's picker) or `drive.readonly` (whole folders), or the user's own Google client (BYO), as L16's Drive row orders                                                                |
+| `dropbox`                       | native   | `list_folder` (recursive) and `download`; sync with `list_folder/continue` from the stored cursor                                                                                                                                                                                                                    | the L16 `dropbox` connector (Koda's public app or BYO)                                                                                                                                                                                                               |
+| `onedrive`, `sharepoint`        | native   | Microsoft Graph: `me/drive` and `sites/{id}/drives` to browse, `driveItem/content` to download, `delta` links as the sync cursor; SharePoint pages through `sites/{id}/pages` as HTML                                                                                                                                | the user's own Entra app registration (`byo-oauth`, public client, loopback redirect, delegated `Files.Read.All`, `Sites.Read.All`); a work tenant may need its administrator's consent, which the guide names (`needs: 'admin-consent'`). L16 entry requested (§11) |
 
 **Via MCP** sources answer finding 30 this way: the selection is a list of explicit page ids (not a
 search), so enumeration is "each picked page plus the descendants the fetch tool returns", capped at
 §5.8; there is no change cursor, so the daily sync re-fetches every page and compares
 `content_hash`, converting and embedding only changed pages. The tools are called by the Core with
-the `system` principal on behalf of the item, read-only (L15 risk class `read`); a server whose tool
-list lacks the expected search and fetch tools (checked when L16's `m5-verify` gate runs, and at
-connect) makes the brand `hidden`. A brand whose L16 entry is gated off is `hidden` too.
+the `system` principal on behalf of the item, read-only (L15 risk class `read`), with the tool names
+L16's `m5-verify` record holds. A server whose tool list lacks them (checked at that gate and at
+connect) moves the brand to `api` with `needs: 'api-credential'` until the user adds one; a brand
+whose L16 entry is gated off shows `needs: 'connect'` with L16's explanation.
 
-`knowledge.sources` returns `mode` (`native` \| `mcp` \| `hidden`) per brand and whether an account
-is connected; the UI hides `hidden` brands and sends unconnected ones to the integration connect
-flow (L16) before `ConnectSourceDialog` browses real entries via `knowledge.sourceBrowse`.
+`knowledge.sources` returns `mode` (`native` \| `mcp` \| `api`), `needs` and whether an account is
+connected; the UI shows every brand and sends a tile with `needs` to the matching L16 flow (connect,
+add an API key, set up your own app, ask your administrator) before `ConnectSourceDialog` browses
+real entries via `knowledge.sourceBrowse`.
 
 Connector access is read-only; a knowledge item never writes to the source.
 
@@ -222,17 +238,20 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      Tool calls are rate-limited to 3 per second per account.
 2. **Convert to Markdown.**
 
-   | Input                                    | Converter                                 | Notes                                                                                                              |
-   | ---------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-   | PDF                                      | `unpdf` text per page                     | pages without a text layer add `knowledge.no_text_layer`; no OCR in v1; a PDF with no text fails `knowledge.empty` |
-   | DOCX                                     | `mammoth` → HTML → `turndown`             |                                                                                                                    |
-   | PPTX, XLSX, ODT, ODP, ODS                | `officeparser`                            | sheets as Markdown tables, ≤ 2 000 rows per sheet                                                                  |
-   | HTML, links                              | `defuddle` (with `linkedom`) → `turndown` | main content only; title from the page                                                                             |
-   | Markdown, text                           | as is                                     |                                                                                                                    |
-   | Code (by extension, L14 §5.8 list)       | fenced block with language                |                                                                                                                    |
-   | CSV/TSV                                  | Markdown table, ≤ 2 000 rows              |                                                                                                                    |
-   | JSON, YAML, TOML, XML                    | fenced block                              | ≤ 1 MB                                                                                                             |
-   | Images, audio, video, archives, binaries | skipped                                   | single upload refused with `knowledge.unsupported_type`                                                            |
+   | Input                                | Converter                                                                                   | Notes                                                                                                                                                                                             |
+   | ------------------------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | PDF                                  | `unpdf` text per page                                                                       | pages without a text layer go to §5.2.1 when `read_images` is on, else add `knowledge.no_text_layer`; a PDF with no text and reading off fails `knowledge.empty` with the hint to turn reading on |
+   | DOCX                                 | `mammoth` → HTML → `turndown`                                                               |                                                                                                                                                                                                   |
+   | PPTX, XLSX, ODT, ODP, ODS            | `officeparser`                                                                              | sheets as Markdown tables, ≤ 2 000 rows per sheet                                                                                                                                                 |
+   | HTML, links                          | `defuddle` (with `linkedom`) → `turndown`                                                   | main content only; title from the page                                                                                                                                                            |
+   | Markdown, text                       | as is                                                                                       |                                                                                                                                                                                                   |
+   | Code (by extension, L14 §5.8 list)   | fenced block with language                                                                  |                                                                                                                                                                                                   |
+   | CSV/TSV                              | Markdown table, ≤ 2 000 rows                                                                |                                                                                                                                                                                                   |
+   | JSON, YAML, TOML, XML                | fenced block                                                                                | ≤ 1 MB                                                                                                                                                                                            |
+   | Images (PNG, JPEG, WebP, TIFF, HEIC) | §5.2.1 text recognition                                                                     | when `read_images` is off: skipped, and a single upload is refused with `knowledge.needs_reading` (params `kind: 'image'`), whose message offers turning reading on                               |
+   | Audio and video                      | §5.2.1 transcription                                                                        | when `transcribe_media` is off: skipped, single upload refused with `knowledge.needs_reading` (`kind: 'media'`)                                                                                   |
+   | Archives (zip, tar)                  | expanded in the ingest worker under L10 §5.9's import limits, then each entry by this table | nested archives one level deep                                                                                                                                                                    |
+   | Other binaries                       | skipped                                                                                     | single upload refused with `knowledge.unsupported_type`                                                                                                                                           |
 
    MIME comes from content sniffing (L14 §5.2), never from the extension alone.
 
@@ -245,6 +264,26 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
    `passage: ` for e5) in the active space; look up `embedding_cache` first.
 5. **Write** in transactions of ≤ 500 chunks: chunks, FTS rows, vectors, doc row, item counters;
    then update storage counters (L10 §5.7) after L02's `storage.assertQuota(agentId, bytes)`.
+
+#### 5.2.1 Reading images and media (opt-in per item)
+
+- **Images and image-only PDF pages**, with `read_images`:
+  - `local`: an OCR engine in the ingest worker (Tesseract compiled to WebAssembly) with the
+    English and Portuguese language data, downloaded after one consent exactly like the embedding
+    model (pinned host, revision and sha256 in the app's model manifest; `knowledge.acceptOcrDownload`;
+    ≈ 30 MB). Free, offline, 60 s per page timeout. Until consent the item shows "Download text
+    recognition (30 MB)".
+  - `model`: the page image (rendered at 150 dpi, EXIF stripped, L14 §7) is sent to
+    `ocr_model_id`, a connected model that accepts image input, with the instruction "transcribe the
+    text as Markdown". The §5.2 cost guard applies (estimate from the page count and L04's price,
+    confirm above 200 pages, budget check per batch); calls go to the ledger with
+    `purpose = 'ocr'`. The model's output is untrusted text like any page.
+  - Recognised text is marked in the chunk's heading path (`… › page 4 (recognised)`) so citations
+    show it came from recognition.
+- **Audio and video**, with `transcribe_media`: the audio track (video demuxed in the worker) is
+  transcribed through L14's transcription path (`voice.capabilities.dictation` must be true; L14
+  §5.5), in 10-minute segments, ≤ 4 h per file; each segment is a section with its time range as the
+  heading. Cost guard and ledger `purpose = 'transcription'` as above.
 
 **Cost guard on provider spaces (work#34).** When the active space is a provider space (L11 §5.9),
 before embedding an item the job estimates its embedding tokens from the chunk `tokens` it has
@@ -327,20 +366,38 @@ and docs in batches of 500, releases the `knowledge_item` blob ref (L14 §2), de
 emits `knowledge.removed`. Agent delete removes all items the same way. Past `sources` blocks keep
 their entries; opening one of a removed item shows "removed".
 
+### 5.10 Knowledge on hosts (R62, R70 4)
+
+Host runs search through home services while linked (§3.3). For automations installed on a host
+(L18 §5.13.2) the user may copy knowledge so their runs can search while this computer is off:
+
+- `automations.installOnHost { copyKnowledge: true }` copies every item of the agent whose
+  `host_copy = 1` (set per item; the install dialog lists items with size and lets the user tick
+  them). Copied: the item's chunks, FTS rows and vectors of the active local space (provider-space
+  vectors are not copied; the host then searches FTS only), never the source files or credentials.
+- The copy travels in the automation's install (L24b §5.33.4) and is refreshed with the next `rev`
+  after the item re-indexes (debounced to once an hour while linked).
+- Removing the item, turning `host_copy` off, or uninstalling the automation deletes it on the host
+  at the next link; the dialog states that the host may hold it until then and that the host's
+  user can read it.
+- Taint is unchanged: snippets from a copy taint exactly as their item would (§7).
+
 ## 6. Failure and recovery
 
-| Failure                                      | Behaviour                                                                                                          | User sees                                             |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| Network error / 429 / 5xx                    | retry with backoff (§4.1)                                                                                          | progress pauses; after 5 attempts `failed` with Retry |
-| 401/403 on a connector or private repo       | item `failed` `integration.account_expired`; sync paused for that account                                          | row failed; inbox item to reconnect (L16)             |
-| Converter throws or times out (60 s per doc) | doc `failed`; item continues                                                                                       | item indexed with warning "N files skipped"           |
-| Embedding fails                              | chunks saved without vectors; re-embed queue retries; FTS still serves                                             | item `indexed`                                        |
-| Crash mid-ingest                             | jobs `leased` at boot return to `queued` (L02, core#43); job resumes; written batches are kept and deduped by hash | progress continues                                    |
-| Ingest worker killed mid-item                | the attempt fails and is retried with L02's backoff; written batches are deduped by hash                           | progress pauses, then continues                       |
-| Host link down during a host run (R29)       | `knowledge_search` fails `host.home_unreachable` (retryable); auto-injection skipped; run continues                | the tool error in the run's work block                |
-| Provider embedding over threshold or budget  | item `paused`; old index (on sync) keeps serving                                                                   | row "Paused" with the estimate and Resume; inbox item |
-| Folder moved or deleted                      | sync fails `knowledge.location_missing`; old index kept                                                            | row failed with Retry                                 |
-| Embedding space rebuild                      | backfill re-embeds all chunks (L11 §5.9)                                                                           | items stay `indexed`                                  |
+| Failure                                       | Behaviour                                                                                                                                               | User sees                                             |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Network error / 429 / 5xx                     | retry with backoff (§4.1)                                                                                                                               | progress pauses; after 5 attempts `failed` with Retry |
+| 401/403 on a connector or private repo        | item `failed` `integration.account_expired`; sync paused for that account                                                                               | row failed; inbox item to reconnect (L16)             |
+| Converter throws or times out (60 s per doc)  | doc `failed`; item continues                                                                                                                            | item indexed with warning "N files skipped"           |
+| Embedding fails                               | chunks saved without vectors; re-embed queue retries; FTS still serves                                                                                  | item `indexed`                                        |
+| Crash mid-ingest                              | jobs `leased` at boot return to `queued` (L02, core#43); job resumes; written batches are kept and deduped by hash                                      | progress continues                                    |
+| Ingest worker killed mid-item                 | the attempt fails and is retried with L02's backoff; written batches are deduped by hash                                                                | progress pauses, then continues                       |
+| Host link down during a host run (R29)        | the knowledge copy is searched if the run has one; otherwise `knowledge_search` fails `host.home_unreachable` (retryable) and auto-injection is skipped | the tool error in the run's work block                |
+| OCR or transcription fails for a page or file | that document `failed` with the reason; the item continues                                                                                              | "N files skipped" with the reason                     |
+| Microsoft tenant refuses consent              | `knowledge.source_unavailable` with `needs: 'admin-consent'`                                                                                            | tile explains what to ask the administrator           |
+| Provider embedding over threshold or budget   | item `paused`; old index (on sync) keeps serving                                                                                                        | row "Paused" with the estimate and Resume; inbox item |
+| Folder moved or deleted                       | sync fails `knowledge.location_missing`; old index kept                                                                                                 | row failed with Retry                                 |
+| Embedding space rebuild                       | backfill re-embeds all chunks (L11 §5.9)                                                                                                                | items stay `indexed`                                  |
 
 ## 7. Security
 
@@ -387,21 +444,23 @@ their entries; opening one of a removed item shows "removed".
 
 ## 9. UI mapping
 
-| Screen / type                    | Fed by                                            | UI change required                                                                                                                                      |
-| -------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `KnowledgeBlock` add file / link | `knowledge.addFiles`, `addLink` (uploads via L14) | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress    |
-| Source tiles                     | `knowledge.sources`                               | `knowledgeSources` keeps only non-hidden brands (GitHub, Notion, Confluence at launch); tiles for unconnected sources open the integration connect flow |
-| `ConnectSourceDialog`            | `knowledge.sourceBrowse`, `knowledge.connect`     | real entries instead of `sourcePicks`; item counts from the source                                                                                      |
-| Row status / Retry / remove      | status mapping §4.1, `retry`, `remove`            | row shows warnings ("12 files skipped", "no text layer") and "Syncing…" during `syncing`                                                                |
-| New: folder and repo add         | `addFolder`, `addRepo`                            | "Add folder" and "Add repository" actions in the block (desktop only)                                                                                   |
-| Model or Knowledge section       | `agents.update { knowledgeAutoInject }`           | new switch "Use knowledge automatically"                                                                                                                |
-| Row menu                         | `knowledge.setUntrusted`, `knowledge.resume`      | new: "Treat as untrusted" switch (shown on uploads and folders; links, repos and sources are always untrusted); Resume with the estimate on paused rows |
-| Chat `sources` block             | §5.7                                              | handle `koda://knowledge/…` URLs; entries gain `ref`                                                                                                    |
-| `ContextUsage.knowledge`         | L07 from §5.6 and tool results                    | —                                                                                                                                                       |
-| Storage meter                    | L10 §5.7                                          | —                                                                                                                                                       |
+| Screen / type                       | Fed by                                               | UI change required                                                                                                                                                                            |
+| ----------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KnowledgeBlock` add file / link    | `knowledge.addFiles`, `addLink` (uploads via L14)    | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress                                          |
+| Source tiles                        | `knowledge.sources`                                  | every brand stays, plus GitLab and Bitbucket; a tile with `needs` opens the matching L16 step (connect, API key, own app, administrator consent)                                              |
+| `ConnectSourceDialog`               | `knowledge.sourceBrowse`, `knowledge.connect`        | real entries instead of `sourcePicks`; item counts from the source                                                                                                                            |
+| Row status / Retry / remove         | status mapping §4.1, `retry`, `remove`               | row shows warnings ("12 files skipped", "no text layer") and "Syncing…" during `syncing`                                                                                                      |
+| New: folder and repo add            | `addFolder`, `addRepo`                               | "Add folder" and "Add repository" actions in the block (desktop only)                                                                                                                         |
+| Model or Knowledge section          | `agents.update { knowledgeAutoInject }`              | new switch "Use knowledge automatically"                                                                                                                                                      |
+| Row menu (media reading, host copy) | `knowledge.setMediaReading`, `knowledge.setHostCopy` | new: "Read text in images" (off / on this computer / with a model) and "Transcribe audio and video" switches with the estimate; "Copy to hosts" on items of agents with installed automations |
+| Row menu                            | `knowledge.setUntrusted`, `knowledge.resume`         | new: "Treat as untrusted" switch (shown on uploads and folders; links, repos and sources are always untrusted); Resume with the estimate on paused rows                                       |
+| Chat `sources` block                | §5.7                                                 | handle `koda://knowledge/…` URLs; entries gain `ref`                                                                                                                                          |
+| `ContextUsage.knowledge`            | L07 from §5.6 and tool results                       | —                                                                                                                                                                                             |
+| Storage meter                       | L10 §5.7                                             | —                                                                                                                                                                                             |
 
 `KnowledgeItem` gains `warnings?: MessageRef[]`, `skippedCount?`, `lastSyncedAt?`, `syncing?`,
-`untrusted: boolean`, `paused?: { reason, tokens, costMicro | null }`.
+`untrusted: boolean`, `paused?: { reason, tokens, costMicro | null }`, `readImages`,
+`transcribeMedia`, `hostCopy`. `KnowledgeSourceBrand` gains `gitlab` and `bitbucket`.
 
 ## 10. Acceptance criteria
 
@@ -410,9 +469,14 @@ unless tagged otherwise (core#42).
 
 1. A DOCX, a PDF with text, an HTML page and a CSV each become Markdown and chunks of 400–800 tokens
    with heading paths; no chunk splits a code fence.
-2. A PDF without text fails with `knowledge.empty`; one with some image-only pages is indexed with
-   `knowledge.no_text_layer`.
-3. Uploading an image as knowledge returns `knowledge.unsupported_type`.
+2. With reading off, a PDF without text fails with `knowledge.empty`; one with some image-only pages
+   is indexed with `knowledge.no_text_layer`. With `read_images = 'local'` (fake OCR engine) the
+   image-only pages are indexed with `(recognised)` heading paths; with `model` (fake vision model)
+   the same, with one ledger row per page and `purpose = 'ocr'`, and a 300-page file pauses for
+   confirmation first.
+3. Uploading an image as knowledge with reading off returns `knowledge.needs_reading`; with reading
+   on it is indexed. An audio file with `transcribe_media` and a fake transcription provider is
+   indexed in 10-minute sections.
 4. Re-syncing an unchanged folder makes zero converter and zero embedding calls.
 5. Changing one paragraph of a 50-chunk document re-embeds only the changed chunks (fake embedder
    call count).
@@ -431,9 +495,11 @@ unless tagged otherwise (core#42).
 14. A folder containing a symlink to `~/.ssh` indexes nothing from it.
 15. Killing the ingest worker mid-item retries the job and finishes with no duplicate chunks; a
     Core restart with a `leased` job returns it to `queued` at boot and it completes.
-16. `knowledge.sources` reports `google-drive`, `dropbox`, `onedrive` and `sharepoint` as `hidden`,
-    and `connect` with them returns `knowledge.source_hidden`; with a fake Notion MCP server lacking
-    a fetch tool, `notion` is `hidden` too.
+16. `knowledge.sources` lists every brand: `google-drive` and `dropbox` as `native` with
+    `needs: 'connect'` until an account exists; `onedrive` as `native` with `needs: 'byo-app'`; with a
+    fake Notion MCP server lacking a fetch tool, `notion` is `api` with `needs: 'api-credential'`,
+    and after a fake API credential is added `connect` indexes pages through the REST API.
+    `connect` for a brand with `needs` returns `knowledge.source_unavailable` with that `needs`.
 17. A daily sync of a Notion item whose fake MCP fetch returns unchanged pages makes zero embedding
     calls; one changed page re-embeds only that page's changed chunks.
 18. A 401 from a connector fails the item with `integration.account_expired` and raises one inbox item.
@@ -446,10 +512,17 @@ unless tagged otherwise (core#42).
     `budget`.
 21. An ingest job registers `sync_jobs` row `knowledge:<itemId>` and moves it through running,
     success and failure with one `sync_job.changed` per change.
-22. On a host run with the link down (fake link), `knowledge_search` returns
-    `host.home_unreachable` with `retryable: true` and the run continues.
+22. On a host run with the link down (fake link) and no knowledge copy, `knowledge_search` returns
+    `host.home_unreachable` with `retryable: true` and the run continues; a run of an automation
+    installed with `copyKnowledge` finds a copied item's chunk and none of an item without
+    `host_copy`.
 23. `knowledge.setUntrusted { untrusted: false }` from a `device:` principal returns
     `rpc.forbidden`.
+24. A Google Drive item (fake Drive API) indexes a picked folder, exports a Google Doc as HTML, and
+    a sync with an unchanged page token makes zero converter calls; a changed file re-embeds only
+    its changed chunks.
+25. An external-instruction run of an agent with `external_knowledge = 0` has no `knowledge_search`
+    tool and no injected chunks; with it on it has both.
 
 ## 11. Open contract additions
 
@@ -457,7 +530,20 @@ unless tagged otherwise (core#42).
   Confluence MCP servers that §5.1 calls; this document adds them to the §5.1 table when the spike
   reports. Owner: L13, from L16's spike result.
 - Contracts (views, R18): `KnowledgeItem` additions of §9; `knowledgeSources` list driven by
-  `knowledge.sources`. Owner: coordinator.
+  `knowledge.sources`; error codes `knowledge.source_unavailable` (replaces
+  `knowledge.source_hidden`), `knowledge.needs_reading`, `knowledge.ocr_model_invalid`; ledger
+  purpose `ocr` (L21); message keys `agents.external_knowledge_risk`. Owner: coordinator.
+- **Coordinator (dependency, ADR):** a WebAssembly OCR engine (Tesseract) in the ingest worker and
+  its language data in the model manifest (§5.2.1). Owner: coordinator.
+- **L16** (R64): a `microsoft` catalogue entry (OneDrive, SharePoint) on Microsoft Graph with
+  `byo-oauth` (the user's Entra app registration: public client, loopback redirect, delegated
+  `Files.Read.All`, `Sites.Read.All`, offline access), its guide naming the administrator consent a
+  work tenant may require, and Koda's own multi-tenant app as an added path once registered;
+  `knowledge.sources` reports `needs: 'byo-app'` until then. Owner: L16.
+- **L24b §5.33.4** (R62): the install carries the knowledge copy of §5.10 (as L18 §11 asks). Owner:
+  L24b.
+- **L07 §5.1, L09 §5.6.1** (R58): external-instruction runs get knowledge per L10
+  `external_knowledge` (§3.3). Owners: L07, L09.
 - **L01** (Round 4, core3#10): `knowledge.addRepo` (local-only for `path`, remote-with-approval for
   `url`) and `knowledge.setUntrusted` (local-only to turn off) declare their input-dependent access
   with `accessFor` (L01 §3.2). L01 §3.2 must define `accessFor`. Owner: L01.

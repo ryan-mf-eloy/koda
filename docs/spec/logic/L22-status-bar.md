@@ -28,22 +28,24 @@ owned by other documents or sampled in memory.
 
 ### 2.1 `sync_jobs`
 
-| Column            | Type    | Null | Default  | Notes                                                                               |
-| ----------------- | ------- | ---- | -------- | ----------------------------------------------------------------------------------- |
-| `id`              | TEXT PK | no   |          | `<kind>:<target id>`, e.g. `forge:rep_…`, `knowledge:kno_…`, `catalogue:models.dev` |
-| `kind`            | TEXT    | no   |          | `forge` \| `knowledge` \| `integration-events` \| `host-log` \| `catalogue`         |
-| `target_id`       | TEXT    | yes  | null     | repo, knowledge item, integration account, host, or the catalogue source            |
-| `state`           | TEXT    | no   | `'idle'` | `idle` \| `running` \| `failing`                                                    |
-| `last_started_at` | INTEGER | yes  | null     | ms                                                                                  |
-| `last_success_at` | INTEGER | yes  | null     | ms                                                                                  |
-| `last_error`      | TEXT    | yes  | null     | `KodaError.code`                                                                    |
-| `network_error`   | INTEGER | no   | 0        | 1 when the last failure was DNS/connect/TLS/offline                                 |
-| `next_due_at`     | INTEGER | yes  | null     | ms, set by the owning module                                                        |
+| Column            | Type    | Null | Default  | Notes                                                                                                         |
+| ----------------- | ------- | ---- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| `id`              | TEXT PK | no   |          | `<kind>:<target id>`, e.g. `forge:rep_…`, `knowledge:kno_…`, `catalogue:models.dev`                           |
+| `kind`            | TEXT    | no   |          | `forge` \| `knowledge` \| `integration-events` \| `task-sync` \| `host-log` \| `host-autonomy` \| `catalogue` |
+| `target_id`       | TEXT    | yes  | null     | repo, knowledge item, integration account, task source link, host, or the catalogue source                    |
+| `state`           | TEXT    | no   | `'idle'` | `idle` \| `running` \| `failing`                                                                              |
+| `last_started_at` | INTEGER | yes  | null     | ms                                                                                                            |
+| `last_success_at` | INTEGER | yes  | null     | ms                                                                                                            |
+| `last_error`      | TEXT    | yes  | null     | `KodaError.code`                                                                                              |
+| `network_error`   | INTEGER | no   | 0        | 1 when the last failure was DNS/connect/TLS/offline                                                           |
+| `next_due_at`     | INTEGER | yes  | null     | ms, set by the owning module                                                                                  |
 
 Rows are created, updated and removed only by their owners (table in §5.6), each of which updates
 its row on start (`running`), success (`idle`, `last_success_at`) and failure (`failing`,
 `last_error`, `network_error`) and emits `sync_job.changed { id }` (bus-only). L22 reads them and
-offers "Sync now". Index: `(state)`.
+offers "Sync now". Index: `(state)`. Rows are machine-local state: a restore or import (L02 §4.4
+sealing) deletes every row and each owner recreates its rows on its next run; L22 has no `jobs`
+kinds of its own.
 
 ### 2.2 In-memory state (Core, `status` module)
 
@@ -101,6 +103,7 @@ interface StatusSnapshot {
         category: 'main' | 'renderer' | 'core' | 'agents' | 'terminals';
         bytes: number;
         count: number;
+        cpuPercent: number | null; // share of the whole machine, same scale as cpuPercent
       }[]
     | null;
   hostsOnline: number;
@@ -113,7 +116,19 @@ interface StatusSnapshot {
   };
   usage: UsageChip[];
   notificationsUnread: number;
-  guardrails: { killSwitch: 'off' | 'engaged'; sandbox: { target: string; status: string } | null };
+  guardrails: {
+    killSwitch: 'off' | 'engaged';
+    sandbox: { target: string; status: string } | null;
+    owedOnHosts: { hostId: ID; name: string; what: 'kill-switch' | 'uninstall'; count: number }[]; // §5.8
+  };
+  autonomousHosts: {
+    hostId: ID;
+    name: string;
+    state: 'running-on-its-own' | 'linked' | 'likely-stopped-offline-limit' | 'paused-envelope';
+    installed: number;
+    lastSyncAt: ISODate | null;
+    offlineLimitAt: ISODate | null; // when the host stops if it stays unlinked
+  }[];
   remote?: { enabled: boolean; devicesConnected: number; state: string }; // absent until M10 / when remote access was never set up
   version: string;
   sampledAt: ISODate | null; // last process sample
@@ -252,8 +267,10 @@ the Memory popover is open (work#42).
   process, and the Memory popover says "Resident memory".
 - `cpuPercent` = Σ Δ CPU time ÷ (Δ wall time × logical cores) × 100, clamped 0–100 (share of the
   whole machine, so it never exceeds 100). Electron's `percentCPUUsage` (per core) is divided by the
-  core count for the same scale. Only the machine-wide total is reported; per-category CPU is
-  deferred until after M8.
+  core count for the same scale. Per category, the same Δ CPU time is summed over the category's
+  members (Electron processes by their type, descendants by §5.3's membership) and reported as
+  `processes[].cpuPercent` on the same scale, so the categories add up to `cpuPercent` (± rounding).
+  A category whose members' CPU time cannot be read in a tick gets `null`.
 - **Categories** (Memory popover breakdown; replaces the fixed shares in `MemoryItem.tsx`):
 
 | Category    | Members                                                                                             |
@@ -310,13 +327,15 @@ L20's trees and therefore never listed.
 Koda has no cloud, so `sync` no longer means "synced to a server". It summarises **background
 synchronisation with outside sources** that Koda performs:
 
-| Job kind             | Row id                        | Owner | What it syncs                                    |
-| -------------------- | ----------------------------- | ----- | ------------------------------------------------ |
-| `forge`              | `forge:<rep_id>`              | L20   | pull requests, checks, issues of connected repos |
-| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily)              |
-| `integration-events` | `integration-events:<acc_id>` | L18   | polled integration events for triggers           |
-| `host-log`           | `host-log:<hst_id>`           | L24b  | session event logs from remote Cores             |
-| `catalogue`          | `catalogue:models.dev`        | L04   | model catalogue refresh (L04 §5.3)               |
+| Job kind             | Row id                        | Owner | What it syncs                                                          |
+| -------------------- | ----------------------------- | ----- | ---------------------------------------------------------------------- |
+| `forge`              | `forge:<rep_id>`              | L20   | pull requests, checks, issues of connected repos                       |
+| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily)                                    |
+| `integration-events` | `integration-events:<acc_id>` | L18   | polled integration events for triggers                                 |
+| `task-sync`          | `task-sync:<tsl_id>`          | L17   | two-way pushes and MCP-transport refresh of a Linear or Jira link      |
+| `host-log`           | `host-log:<hst_id>`           | L24b  | session event logs from remote Cores                                   |
+| `host-autonomy`      | `host-autonomy:<hst_id>`      | L24b  | sync back of runs an autonomous host fired (L24b §5.33.9, L18 §5.13.4) |
+| `catalogue`          | `catalogue:models.dev`        | L04   | model catalogue refresh (L04 §5.3)                                     |
 
 "Sync now" (`status.syncNow`) marks every job (or the given kinds) due now; each owner still enforces
 its own minimum interval (no job runs more than once per 30 s from "Sync now"). The popover lists job
@@ -333,6 +352,27 @@ kinds with state and last success, and "{n} failing" when `failing > 0`.
   the kill-switch indicator).
 - At most 16 concurrent subscribers (`status.too_many_subscribers` beyond that); a stream idle
   without a heartbeat for 60 s is dropped (L01 transport heartbeat).
+
+### 5.8 Hosts that run on their own (R62)
+
+For each remote-core host with "Run on its own" on (L24b §5.33), `autonomousHosts` carries:
+
+| `state`                        | When (derived from L24b's `hosts`, `host_sync` and `host_installs`)                                                       | Hosts item                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `linked`                       | Core link up                                                                                                              | host dot as today; "N automations installed" in the popover       |
+| `running-on-its-own`           | link down, last link less than `autonomy_max_offline_days` ago                                                            | "<host> is running N automations on its own · last synced <time>" |
+| `likely-stopped-offline-limit` | link down for longer than the offline limit (L24b §5.33.8); the desktop cannot see the host, so the wording says "likely" | "<host> has likely stopped (offline limit reached <date>)"        |
+| `paused-envelope`              | the last sync reported the budget envelope exhausted (L24b §5.33.7)                                                       | "<host> paused: autonomy budget used up" with "Raise"             |
+
+`offlineLimitAt` = last link + limit (null with no limit). Synced runs appear through L18
+(`automation.host_runs_synced` refreshes `lastSyncAt`); install changes come from
+`host.automation_install_changed`.
+
+**Owed on hosts** (`guardrails.owedOnHosts`): while a host has not acknowledged the current kill
+switch state (L24b §5.26 `kill_switch_sent`), the kill-switch item shows "Will stop work on <host>
+when it reconnects"; while uninstalls are owed (L24b §4.8 `uninstall_owed`, §5.33.10), it shows
+"<host> may still run N automations until it reconnects". Both are sent within 250 ms like the rest
+of `guardrails` (§5.7).
 
 ## 6. Failure and recovery
 
@@ -381,11 +421,11 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
 | `BranchItem`, `BranchPopover`                        | `branch`, `ci` (`unknown` adds a neutral glyph), `worktreeId`; the `sessionIds.length + 2` ahead fallback is deleted (shows "—" while loading)                                                                                                                                                                 |
 | `TerminalsItem`                                      | `snapshot.terminals`; the popover list comes from L20 `terminals.list`                                                                                                                                                                                                                                         |
 | `PortsItem`                                          | `ports` (`null` → "—"); "Open" calls `status.openPort`                                                                                                                                                                                                                                                         |
-| `MemoryItem`                                         | `memoryBytes` (`null` → "—"), `processes` breakdown (bytes, count) replaces fixed shares; adds `core` row and the total CPU % in the popover header; opening and closing the popover call `status.setVisibility({ detail })`                                                                                   |
-| `HostsItem`                                          | unchanged props; `hosts` list from L24b; `cloud` kind is not produced (L24b)                                                                                                                                                                                                                                   |
+| `MemoryItem`                                         | `memoryBytes` (`null` → "—"), `processes` breakdown (bytes, count, CPU %) replaces fixed shares; adds `core` row and the total CPU % in the popover header; opening and closing the popover call `status.setVisibility({ detail })`                                                                            |
+| `HostsItem`                                          | `hosts` list from L24b; per-host autonomy line and state from `autonomousHosts` (§5.8) in the popover; `cloud` kind is not produced (L24b)                                                                                                                                                                     |
 | `SyncItem`                                           | `sync` + `syncDetail`; "Sync now" calls `status.syncNow`; `none` hides the item; fake timer deleted                                                                                                                                                                                                            |
 | `NotificationsItem`                                  | latest 5 from L25 `inbox.latest`; dot from `notificationsUnread`                                                                                                                                                                                                                                               |
-| kill-switch item (new, per L09 §9)                   | `guardrails.killSwitch`; engage calls `guardrails.engageKillSwitch`; release opens L09's confirmation (desktop only); sandbox status in its tooltip                                                                                                                                                            |
+| kill-switch item (new, per L09 §9)                   | `guardrails.killSwitch`; engage calls `guardrails.engageKillSwitch`; release opens L09's confirmation (desktop only); sandbox status in its tooltip; `owedOnHosts` lines (§5.8)                                                                                                                                |
 | remote item (new, per L24)                           | `remote`; hidden when absent                                                                                                                                                                                                                                                                                   |
 | `status-items.tsx`                                   | `sync = 'none'` omits the Sync entry; Ports omitted when `ports` is an empty list                                                                                                                                                                                                                              |
 | renderer app shell                                   | calls `status.setFocus` on route change and `status.setVisibility` on `visibilitychange`/focus/blur                                                                                                                                                                                                            |
@@ -444,7 +484,13 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
 22. `needsYou` equals L25's `needsYou.count` after each `needs_you.changed` in a fixture with an
     approval, a form and a held run; a hidden client still receives the change within 250 ms.
 23. Engaging the kill switch through L09 sets `guardrails.killSwitch = 'engaged'` in every
-    subscriber within 250 ms, hidden clients included.
+    subscriber within 250 ms, hidden clients included; with a fake host unlinked, `owedOnHosts`
+    lists it with `what = 'kill-switch'` until the host acknowledges.
+24. Per-category CPU: with a fake sampler, the categories' `cpuPercent` sum to the total within 1
+    point.
+25. An autonomous fake host unlinked for 2 days with a 14-day limit is `running-on-its-own` with
+    `offlineLimitAt` = last link + 14 days; at day 15 it is `likely-stopped-offline-limit`; at the next
+    link it is `linked` and `lastSyncAt` updates after the sync.
 
 ## 11. Open contract additions
 
@@ -456,4 +502,12 @@ counts knowledge jobs), L20 (ports, branch, CI and terminals come from L20; forg
 L20 (`worktree.head_changed`, `checks.updated` with `pending`/`running`, `ports.changed` with `pid`,
 `worktreeId` and `unavailable`, L20 §3.6), L13, L18, L20 and L24b (`sync_jobs` rows and
 `sync_job.changed`), L24 (`status.*` under scope `read`, L24 §5.6; server state and connection count
-from `remote.status`). Nothing else is open.
+from `remote.status`). Round 5: L24b's kill-switch and owed-uninstall request is §5.8; L02's
+sealing question is answered in §2.1. Open:
+
+- Contracts (coordinator, R18): `StatusSnapshot.autonomousHosts`, `guardrails.owedOnHosts`,
+  `processes[].cpuPercent`, `sync_jobs.kind` values `task-sync`, `host-autonomy`. Owner:
+  coordinator.
+- **L24b:** keep `sync_jobs` rows `host-autonomy:<hst_id>` (§5.6) and report the envelope state at
+  sync (§5.8 `paused-envelope`). **L17:** `task-sync:<tsl_id>` rows (L17 §5.10.5, §5.10.8). Owners:
+  L24b, L17 (same editor for L17).

@@ -9,7 +9,7 @@ This document owns files that move between people, agents and models:
 - **Uploads**: files a person attaches (composer, knowledge, skill files): real MIME detection,
   size and count limits, image downscaling, and per-model adaptation of PDFs, images and audio.
 - **Voice**: dictation in the composer and `audio` blocks, through provider transcription and speech
-  when available, hidden otherwise.
+  when a path exists; otherwise the controls stay visible, disabled, with a link to connect one.
 - **Artifacts**: files an agent produces in its output folder, tracked with versions and origin,
   reconciled when edited, moved or deleted outside Koda, previewed through converters for all 9
   `ArtifactType`s into `ArtifactContent`, opened in the OS, and HTML pages rendered in opaque-origin
@@ -116,11 +116,11 @@ cap of 64 MB), `blobs.getStream(blobId)`, `derivatives.get(blobId, kind, params)
 
 ### 3.2 Voice
 
-| Name                 | Kind    | Input                                | Output                                                                 | Principal      | Errors                                              |
-| -------------------- | ------- | ------------------------------------ | ---------------------------------------------------------------------- | -------------- | --------------------------------------------------- |
-| `voice.capabilities` | query   | `{ agentId? }`                       | `{ dictation: boolean, speech: boolean, via?: { providerId, model } }` | remote-allowed | —                                                   |
-| `voice.transcribe`   | command | `{ upload: UploadRef, language? }`   | `{ text, durationMs }`                                                 | remote-allowed | `voice.unavailable`, `voice.too_long`, `provider.*` |
-| `voice.speak`        | command | `{ messageId, blockIndex?, voice? }` | `{ audioBlock }` (appended to the message)                             | remote-allowed | `voice.unavailable`, `voice.too_long`               |
+| Name                 | Kind    | Input                                | Output                                                                                                                      | Principal      | Errors                                              |
+| -------------------- | ------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------- |
+| `voice.capabilities` | query   | `{ agentId? }`                       | `{ dictation: boolean, speech: boolean, via?: { providerId, model }, needs?: ('transcription-model' \| 'speech-model')[] }` | remote-allowed | —                                                   |
+| `voice.transcribe`   | command | `{ upload: UploadRef, language? }`   | `{ text, durationMs }`                                                                                                      | remote-allowed | `voice.unavailable`, `voice.too_long`, `provider.*` |
+| `voice.speak`        | command | `{ messageId, blockIndex?, voice? }` | `{ audioBlock }` (appended to the message)                                                                                  | remote-allowed | `voice.unavailable`, `voice.too_long`               |
 
 ### 3.3 Artifacts
 
@@ -261,12 +261,16 @@ Derivatives are computed once per `(blob, kind, params)` in a worker and cached 
   `voice.transcribe` returns text that is inserted into the draft (as the composer does today).
   Dictation produces text, not an `audio` block. The audio blob is released after transcription.
   Cost goes to the ledger with `purpose = 'transcription'`. Recording stops at 10 min.
-- **Hidden otherwise:** with no transcription path, the composer's voice button is not rendered.
+- **No transcription path yet:** the composer's voice button stays, disabled, with the tooltip
+  "Connect a model that can transcribe speech" and a link to Settings → Providers
+  (`voice.capabilities.dictation = false`, `needs: 'transcription-model'`). The renderer never
+  records audio it cannot send.
 - **Speech:** `voice.speak` (from a message's `⋯` "Read aloud", and the agent tool `render` with an
   audio block) calls a provider speech model (L04 kind `speech`), requesting WAV/PCM so the Core can
   compute the waveform (64 peaks) and duration; the result is an `audio` block `{ title,
 durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call ≤ 4 000 chars.
-  `purpose = 'speech'`. Hidden when no speech model is connected.
+  `purpose = 'speech'`. With no speech model connected, "Read aloud" stays in the menu, disabled,
+  with the same connect link (`needs: 'speech-model'`).
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
   renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
   is filled lazily when transcription is available.
@@ -296,6 +300,15 @@ offline the content query fails with `host.offline` (L24b). The artifact id in t
 only when it is new or already belongs to that mirror session (same `host_id`); a host that names a
 local artifact, or another host's, has the whole page rejected and the mirror detached by L24b
 §5.16's id rule (edge3#5), and no artifact row changes.
+
+**Host runs: uploads and artifacts (R62, R70 4).** Attachments of a message that starts a host run
+travel as blob ids in the run bundle and are read by the host with `home.blobs.read` (L24b §5.19)
+while linked; for automations installed on a host, the payload blob and any attachment the
+automation's prompt references are copied into the install, so a run fired while this computer is
+off has them. Artifacts a host-fired run creates are registered at sync exactly as above (mirror
+session event, lazy fetch, "on host" until read), and their sizes count in the host's storage, not
+the agent's local quota (L10 §5.12). A dictation or speech request from a mirror conversation runs
+on the desktop (the provider credential is here).
 
 Every other file counts only as untracked bytes (L10 §5.7). `artifacts.track` lets the user track
 one skipped file explicitly (rules 1 and 2 still apply). Files in extra folders are not artifacts.
@@ -442,9 +455,9 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 | Screen / type                                                                     | Fed by                                                                | UI change required                                                                                                                                                                    |
 | --------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Composer attachments (`filesToAttachments`, object URLs)                          | `uploads.fromPaths` (desktop), `uploads.begin/append/commit` (remote) | chips show upload progress and errors; `MessageAttachment.url` becomes a `koda-blob://` URL; warning "This model can't see images/PDFs; they will be sent as text" when §5.4 degrades |
-| Voice button and recording bar                                                    | `voice.capabilities`, `voice.transcribe`                              | button hidden when `dictation` is false; the simulated envelope is replaced by real input levels                                                                                      |
+| Voice button and recording bar                                                    | `voice.capabilities`, `voice.transcribe`                              | button shown disabled with the connect link when `dictation` is false; the simulated envelope is replaced by real input levels                                                        |
 | `AudioBlock`                                                                      | `audio` block with `blobId`                                           | plays the blob instead of a timer                                                                                                                                                     |
-| "Read aloud" (new, message `⋯`)                                                   | `voice.speak`                                                         | shown only when `speech` is true                                                                                                                                                      |
+| "Read aloud" (new, message `⋯`)                                                   | `voice.speak`                                                         | shown disabled with the connect link when `speech` is false                                                                                                                           |
 | Artifacts section, toolbar, bulk delete                                           | `artifacts.list`, `delete`, `restore`, `track`                        | list paged; `queryArtifacts` refines the loaded page; Undo calls `restore`; "Live updates off" note when the watcher fell back to scans                                               |
 | Remote client (PWA) images, attachments, downloads                                | `blobs.read` (L24) through the L30 resolver                           | `koda-blob://` sources resolved to object URLs; page artifacts show blocks, never the frame                                                                                           |
 | Thumbnails (`ArtifactThumbnail`) and viewer                                       | `artifacts.content { purpose }`                                       | `image` content gains `src`; `ImageView`/`ImageArt` draw the real image and use `hue` only as a placeholder tint                                                                      |
@@ -472,7 +485,8 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
    placeholder; with vision, as a JPEG ≤ 2 048 px with no EXIF.
 7. A 300-page PDF is sent as extracted text (not natively) to a model whose profile allows 100
    pages; `read_attachment { pages }` returns later pages.
-8. With no transcription model and no audio-input model, `voice.capabilities.dictation` is false;
+8. With no transcription model and no audio-input model, `voice.capabilities.dictation` is false
+   and `needs` contains `transcription-model`;
    with a fake transcription provider, `voice.transcribe` returns its text and records a ledger row
    with `purpose = 'transcription'`.
 9. `voice.speak` produces an `audio` block with 64 waveform peaks and the right duration from a fake
@@ -515,6 +529,10 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
     artifact (edge3#5).
 
 ## 11. Open contract additions
+
+- **L24b §5.33.4** (R62): the install of an automation carries the blobs its prompt references and
+  its last payload blob (§5.6 "Host runs"), counted in the install's size. Owner: L24b.
+- Contracts (views, R18): `VoiceCapabilities.needs?`. Owner: coordinator.
 
 - **L02 §5.1**: list the data dir's `trash/` used for artifact deletes when headless (§5.10), with
   its retention and wipe behaviour, next to L08's `trash/<run_id>/` (core#37). Owner: L02.

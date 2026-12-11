@@ -37,8 +37,9 @@ In the repository:
 | `diagnostics.mark`     | command | `{ name, atMs }` — renderer timing marks (startup phases, route loads) | local-only | —      |
 
 Events: `perf.budget_exceeded { metric, valueMs, budgetMs }` emitted at most once per metric per
-10 min when a runtime guard (§5.3) trips; it is written to the local log only (nothing is uploaded,
-R32). No user-facing notice.
+10 min when a runtime guard (§5.3) trips; it is written to the local log only. It is not a crash and
+never enters the opt-in crash upload (L29 §5.9.2, R65), which sends crashes only. No user-facing
+notice.
 
 ## 4. State machines
 

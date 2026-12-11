@@ -17,7 +17,8 @@ policy tags and the device-side confirmation), the mode cap and approval expiry 
 runs (L09 §5.1, §5.14: attended, capped at `auto-edit`, R47), the vault and Secure Forms (L03), when a needs-you item escalates to a device (L25 §5.11;
 this document only delivers the push), the chunked blob read `blobs.read` and blob access rules
 (L14, R43), the PWA transport and caches (L30),
-inbound webhooks (L18 — a separate listener, never this server), outbound SSH hosts (L24b).
+inbound webhooks (L18's listener, a separate server; this document only carries them through the
+relay's opt-in ingress, §5.8.1), outbound SSH hosts (L24b).
 
 Screens served: **new** Settings section "Remote access" (switch, reach mode, address, devices,
 relay, keep awake), the pairing dialog with QR code, the remote PWA (the same renderer bundle with
@@ -441,8 +442,35 @@ from then on chats, answers approvals and receives push notifications from anywh
   payloads or room keys.
 - **Push** works because the shell has a public-CA origin with a service worker; the Core sends Web
   Push directly to the push service (§5.10), not through the relay.
-- **Not carried:** inbound webhooks (L18) — the relay forwards only this room's encrypted RPC and
-  serves only its own shell.
+- **Webhooks** are carried only through the opt-in ingress of §5.8.1; without it the relay forwards
+  only this room's encrypted RPC and serves only its own shell.
+
+#### 5.8.1 Relay webhook ingress (R69, opt-in)
+
+For a user without a tunnel, the relay can receive vendor webhooks for L18 (setting
+`automations.relayWebhooks`, off by default, local-only; the switch shows
+`automations.relay_webhooks_risk`: the relay operator can read webhook bodies in transit).
+
+- **Announce.** The Core includes `ingress: true` in its `WS /v1/core` attach message only while the
+  setting is on; the relay keeps that flag with the room and drops it when the core socket closes.
+  Turning the setting off re-sends the attach message without it.
+- **Endpoint.** `POST /w/<roomId>/<L18 path>`, where `<L18 path>` is `hooks/<webhook_token>` or
+  `events/<subscription_token>` (L18 §5.5). Other methods `405`; an unlisted room `404`; a room
+  without `ingress` `404`; a room whose Core is not attached `503` with `Retry-After: 60`, so the
+  vendor retries later.
+- **Forwarding.** The relay sends the request on the core socket as frames of type `ingress`
+  (distinct from device stream frames, so a delivery can never be read as an RPC frame):
+  `{ ingressId, method, path, headers, bodyChunk, last }`. Headers are an allow-list (`content-type`,
+  `user-agent`, and the signature, timestamp and delivery-id headers of L18's schemes, together
+  ≤ 16 KiB); the body is ≤ 1 MiB (else `413`), split into frames of ≤ 65 535 bytes. The Core hands
+  the reassembled request to L18's listener in process, which runs every check of L18 §4.3
+  (`reachability: 'relay'`) and answers a status; the relay returns that status, with no body, to
+  the vendor within 10 s, else `504`.
+- **Limits.** 30 requests/s and 120 in flight per room; frames count toward the room's limits.
+  The relay logs only counts and statuses, never paths, headers or bodies.
+- **What the relay can do.** Read bodies (the stated risk), drop or delay deliveries, replay them
+  (L18's replay window and dedup drop replays) — it cannot forge one, because signatures are
+  verified on the desktop with secrets the relay never sees.
 
 ### 5.9 Approvals from devices and on-device confirmation
 
@@ -507,8 +535,16 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   bytes over the encrypted `/rpc` channel with `blobs.read` (L14 owns the procedure, its chunk size
   and its access check, R43); this module only states that it is `remote-allowed` with device scope
   `read`. The PWA's resolver (L30) turns the chunks into object URLs kept in an LRU of 64 MiB.
-- HTML artifacts and MCP App blocks (L15) are not rendered on devices; the device shows the
-  artifact's metadata or the tool's text result with "Open on your computer".
+- **HTML artifacts and MCP App blocks** render on devices in an `<iframe srcdoc>` whose content is
+  prefixed by a `<meta http-equiv="Content-Security-Policy">` equal to L03's frame CSP (the same
+  exported constant the desktop's `koda-frame:` handler sends as a header) and whose `sandbox` is
+  `allow-scripts` only (no `allow-same-origin`, `allow-top-navigation`, `allow-popups`,
+  `allow-forms`), so the frame has an opaque origin, cannot read the PWA's storage or keys and
+  cannot navigate the app. The HTML arrives with `blobs.read` over the encrypted channel; the relay
+  serves none of it (R51). Artifacts need scope `read`; MCP App tool calls go through
+  `mcp.appToolCall` with scope `chat` and L15 §5.13's rules (same server, gesture, tainted). The
+  residual (a browser cannot cancel a frame's self-navigation) is stated on the Labs row and in
+  §7. "Open on your computer" stays available.
 
 ## 6. Failure and recovery
 
@@ -532,23 +568,25 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 
 ## 7. Security — threat model
 
-| Adversary / threat                                        | Control                                                                                                                                                                                                | Residual risk                                                                                                                                  |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Any web page in the user's browser calls `localhost:7319` | Origin allow-list, no CORS, Noise handshake with a paired static key                                                                                                                                   | none known                                                                                                                                     |
-| DNS rebinding                                             | Host allow-list (`421`)                                                                                                                                                                                | none known                                                                                                                                     |
-| Attacker on the LAN/Wi-Fi                                 | TLS required off loopback; encrypted channel; device key                                                                                                                                               | `lan` mode relies on the user's fingerprint check                                                                                              |
-| Attacker brute-forces pairing tokens                      | 256-bit token, 5-min lifetime, single use, rate limit, global lockout, SAS confirmation on the desktop                                                                                                 | none known                                                                                                                                     |
-| Stolen or unlocked phone                                  | `approve` not granted by default; `remote_call` approvals need the desktop unless biometric opt-in; desktop-confirm-only calls; 30-day expiry; revoke from desktop; 15-min idle lock on opt-in devices | until revoked or expired, the holder can chat and answer tool approvals within the granted scopes                                              |
-| Malicious relay operator                                  | E2E encryption with keys from the QR; room key never in URLs; the shell is the relay release's own static bundle, never Core-supplied (R51)                                                            | an operator who modifies the relay can ship modified JavaScript that defeats E2E — stated in Settings when `relay` is chosen; traffic analysis |
-| Strangers using a relay as a room host or phishing host   | only room ids passed with `--room` are served; no Core can upload files to the relay (§5.8)                                                                                                            | —                                                                                                                                              |
-| Device holder replaces the biometric credential           | registration only during pairing or in a desktop-opened one-use window; refused while one exists; clearing is local-only and turns confirmation off (§5.9, R53)                                        | attestation `none` cannot prove a platform authenticator                                                                                       |
-| Tunnel provider                                           | TLS to the provider; E2E protects data from passive logging                                                                                                                                            | an active provider can modify the shell it serves and defeat E2E — stated in Settings when `tunnel` is chosen                                  |
-| Compromised device JS (XSS)                               | strict CSP, no `unsafe-inline`, no third-party code, Markdown sanitised (L03); HTML artifacts and MCP Apps not rendered                                                                                | —                                                                                                                                              |
-| Remote privilege escalation through RPC                   | per-procedure tags checked before handlers; matrix test                                                                                                                                                | —                                                                                                                                              |
-| Secret exfiltration or injection via remote               | reveal, export and Secure Form submission are local-only (R14); a device may only cancel a Secure Form                                                                                                 | —                                                                                                                                              |
-| Push service learns content                               | RFC 8291 encryption; payload limited to item id, key, agent name, route                                                                                                                                | push service sees timing and size                                                                                                              |
-| Replay of captured frames                                 | Noise implicit nonces, ephemeral keys, origin in the prologue                                                                                                                                          | —                                                                                                                                              |
-| Unauthenticated flooding through a tunnel or relay        | per-source limits only where a real source exists; per-room limit; loopback never blocked; known device keys never locked out                                                                          | a flood can slow pairing for 15 min                                                                                                            |
+| Adversary / threat                                          | Control                                                                                                                                                                                                        | Residual risk                                                                                                                                  |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Any web page in the user's browser calls `localhost:7319`   | Origin allow-list, no CORS, Noise handshake with a paired static key                                                                                                                                           | none known                                                                                                                                     |
+| DNS rebinding                                               | Host allow-list (`421`)                                                                                                                                                                                        | none known                                                                                                                                     |
+| Attacker on the LAN/Wi-Fi                                   | TLS required off loopback; encrypted channel; device key                                                                                                                                                       | `lan` mode relies on the user's fingerprint check                                                                                              |
+| Attacker brute-forces pairing tokens                        | 256-bit token, 5-min lifetime, single use, rate limit, global lockout, SAS confirmation on the desktop                                                                                                         | none known                                                                                                                                     |
+| Stolen or unlocked phone                                    | `approve` not granted by default; `remote_call` approvals need the desktop unless biometric opt-in; desktop-confirm-only calls; 30-day expiry; revoke from desktop; 15-min idle lock on opt-in devices         | until revoked or expired, the holder can chat and answer tool approvals within the granted scopes                                              |
+| Malicious relay operator                                    | E2E encryption with keys from the QR; room key never in URLs; the shell is the relay release's own static bundle, never Core-supplied (R51)                                                                    | an operator who modifies the relay can ship modified JavaScript that defeats E2E — stated in Settings when `relay` is chosen; traffic analysis |
+| Strangers using a relay as a room host or phishing host     | only room ids passed with `--room` are served; no Core can upload files to the relay (§5.8)                                                                                                                    | —                                                                                                                                              |
+| Device holder replaces the biometric credential             | registration only during pairing or in a desktop-opened one-use window; refused while one exists; clearing is local-only and turns confirmation off (§5.9, R53)                                                | attestation `none` cannot prove a platform authenticator                                                                                       |
+| Tunnel provider                                             | TLS to the provider; E2E protects data from passive logging                                                                                                                                                    | an active provider can modify the shell it serves and defeat E2E — stated in Settings when `tunnel` is chosen                                  |
+| Compromised device JS (XSS)                                 | strict CSP, no `unsafe-inline`, no third-party code, Markdown sanitised (L03); HTML artifacts and MCP Apps only in opaque-origin `srcdoc` frames with a meta CSP (§5.12)                                       | —                                                                                                                                              |
+| Remote privilege escalation through RPC                     | per-procedure tags checked before handlers; matrix test                                                                                                                                                        | —                                                                                                                                              |
+| Secret exfiltration or injection via remote                 | reveal, export and Secure Form submission are local-only (R14); a device may only cancel a Secure Form                                                                                                         | —                                                                                                                                              |
+| Push service learns content                                 | RFC 8291 encryption; payload limited to item id, key, agent name, route                                                                                                                                        | push service sees timing and size                                                                                                              |
+| Replay of captured frames                                   | Noise implicit nonces, ephemeral keys, origin in the prologue                                                                                                                                                  | —                                                                                                                                              |
+| Unauthenticated flooding through a tunnel or relay          | per-source limits only where a real source exists; per-room limit; loopback never blocked; known device keys never locked out                                                                                  | a flood can slow pairing for 15 min                                                                                                            |
+| Artifact or MCP App frame on a device leaking what it shows | opaque origin, no storage or keys reachable, CSP `connect-src` limited per L03/L15; residual: a frame can navigate itself and carry what it displays (its own content, or the tool result its server produced) |
+| Relay operator reading or replaying webhooks                | opt-in with the risk stated; signatures and replay windows checked on the desktop (L18); bodies never logged (§5.8.1)                                                                                          |
 
 ## 8. Performance
 
@@ -654,10 +692,26 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 31. A credential registered during pairing (`remote.pairing.registerWebauthn`) belongs to the device
     only after approval; on rejection it is discarded.
 
+32. With `automations.relayWebhooks` off, `POST /w/A/hooks/<t>` on the relay answers `404`; with
+    it on and the Core attached, a signed fixture delivery reaches the L18 listener with
+    `reachability: 'relay'` and the vendor receives the listener's status; with the Core detached
+    the relay answers `503` with `Retry-After`; a 2 MiB body gets `413`; the relay log contains no
+    path, header or body (log scan).
+33. A device with scope `read` renders an HTML artifact in a `srcdoc` iframe whose `sandbox`
+    attribute is exactly `allow-scripts` and whose first element is the CSP meta; a `fetch` from
+    inside it to any origin fails; reading `localStorage` or `indexedDB` inside it throws.
+    `linux-ci` (Playwright on the PWA)
+
 Not verifiable on Linux CI (manual checklist, L28): `tailscale serve` against a real tailnet, iOS
 Safari PWA install and push, WebAuthn with a real platform authenticator.
 
 ## 11. Open contract additions
 
-None. The `pairing` principal (L00 §4.2), `remote.relay_room_key` (L03 §5.3), `blobs.read` (L14
-§3.1, R43) and the separate webhook listener with its own keys (L18 §5.5, L26 §5.1) are in place.
+- Coordinator: relay frame type `ingress` and the attach flag `ingress` in `packages/relay`'s
+  protocol types; `mcp.appToolCall` remote-allowed with scope `chat` (L15 §11). Owner: coordinator.
+- L03 §5.10: export the frame CSP as one constant used both as the `koda-frame:` header and as the
+  device frames' meta element. Owner: L03.
+- L30: the PWA's `mcp-app` and HTML-artifact renderers per §5.12. Owner: L30.
+- Answered: L18 §11 (relay ingress, §5.8.1); L15 §11 (device rendering of MCP Apps, §5.12). The
+  `pairing` principal (L00 §4.2), `remote.relay_room_key` (L03 §5.3), `blobs.read` (L14 §3.1, R43)
+  and the webhook listener's keys (L18 §5.5, L26 §5.1) are in place.
