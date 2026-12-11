@@ -1024,7 +1024,10 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
    adding a ref before that cancels deletion.
 9. A crash between temp write and rename leaves no row; the temp file is removed at next boot.
 10. `change_feed`, `idempotency_keys`, `events` and `jobs` are pruned per §5.7 (fake clock test).
-11. An export contains no rows in `secrets`, `vault_keys`, `remote_devices`, `remote_pairings`; a
+    An `idempotency_keys` row's `input_hash` differs from the SHA-256 of its canonical input, and
+    after a restart a repeat of the same key and input is not matched by the old row.
+11. An export contains no rows in `secrets`, `vault_keys`, `remote_devices`, `remote_pairings`,
+    `bridge_pairings`, `bridge_codes`, and no `kernel_meta` key `guardrail.anchor`; a
     byte scan of the exported `koda.db` for a known secret ciphertext, a known `wrapped_key` and a
     known device `public_key` finds none of them.
 12. `storage.inspectImport` rejects entries with `../`, absolute paths, a symlink entry, a
@@ -1038,7 +1041,9 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `results` without stopping the wipe; a call from a `device:` principal fails `rpc.forbidden`
     and changes nothing.
 15. With free disk simulated at 400 MiB, blob writes fail with `storage.disk_full` and a message
-    send still succeeds; at 50 MiB, commands fail with `db.readonly` except deletes.
+    send still succeeds; at 50 MiB, commands fail with `db.readonly` except deletes, while
+    `guardrails.engageKillSwitch`, `runs.cancel`, an approval answered `deny` and
+    `storage.deleteBackup` succeed (storage-secrets #17).
 16. An agent at its `storage_limit_bytes` gets `storage.quota_exceeded` from a file write tool
     and its `agent_storage_usage` rows are unchanged.
 17. After an unclean shutdown, `quick_check` runs on a worker after `ready`; a corrupted fixture
@@ -1055,11 +1060,16 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 21. Restore and import with a crash injected after staging, after sealing and after the rename:
     the Core boots the old database in the first two cases and the new one in the third; in the
     third `system.hello.dataEpoch` differs from the previous value; `koda.db.next` never survives a
-    boot.
+    boot. For an import with a crash injected right after the rename, the new database boots with
+    every blob `ok`, the workspace files present and `storage.lastImportReport` readable
+    (storage-secrets #9); an archive whose blob entry's bytes do not hash to its name is rejected.
 22. An imported archive with an enabled consented stdio MCP server, a `trusted_folders` row, an
     `applies_unattended` allow rule, an ACP agent with `trusted_at`, a `full-access` agent, a due
     automation and a skill with `scripts_trusted = 1` boots with all of them disabled, untrusted or
-    capped at `ask`, and `storage.lastImportReport` lists each.
+    capped at `ask`, and `storage.lastImportReport` lists each. The same archive with a
+    `runtime_installs` row whose user path points at a fixture script, an owner `bridge_pairings`
+    row and a `bridge_codes` row boots with none of those rows, the script's marker file is never
+    written, and copied workspace files have no executable bit (storage-secrets #6).
 23. `db.writeDurable` issues `synchronous=FULL` for its transaction only (driver spy) and meets
     ≤ 30 ms p95 in the benchmark.
 24. A foreign connection holding `BEGIN IMMEDIATE` for 1 s delays a command, which then succeeds;
@@ -1089,7 +1099,11 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `event_subscriptions` row, an account with `allow_on_hosts = 1` and an `integration_host_grants`
     row boots with `runs_on_host = 0`, `allow_on_hosts = 0` and none of those rows; restoring a
     backup with the same rows keeps `runs_on_host` and `host_installs`, sets the subscription
-    `pending`, clears every `event_polls` cursor and deletes every `sync_jobs` row.
+    `pending`, clears every `event_polls` cursor and deletes every `sync_jobs` row. An imported
+    `ssh` host with `host_key_confirmed_at` set, `agent_forwarding = 1`, `transport = 'system-ssh'`,
+    `autonomy = 'on'` and a mirror session shows "not trusted" after import, its session is
+    `detached`, a `need` stops at `needs_user`, and no connection is attempted before
+    `hosts.connect` (hosts-a #8).
 32. `storage.wipe` calls the fake bridge's `loginItem.remove` and `power.cancelAllWakes` and deletes
     `crash/outbox/` and `<MCP root>/runtime/`; no backup file and no export archive contains a path
     under either.
@@ -1104,7 +1118,10 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     (core5#2, #11).
 34. Same-machine restore of a backup that holds an allow rule deleted since lists it in the
     native confirm (fake `os.confirm`); No keeps the current database; Yes restores it signed with
-    a new version (L03 §10 #39).
+    a new version, and every other covered row of the backup also carries a new version (L03 §10
+    #39). Restore from the migration-failure dialog with a locked passphrase vault takes the
+    foreign branch: it boots with no allow rule, the backup's `ask` rules kept, no cap, no
+    `row_mac.invalid`, and `storage.lastImportReport` with `source = 'restore'` (storage-secrets #4).
 35. `storage.wipe` with one reachable and one unreachable fake host: the reachable host's `~/.koda/`
     is deleted; the confirmation listed the unreachable host's `HostOwedView` and offered to save
     it; the host OAuth grants authorised for it were revoked through L16's stored revoke secret;
@@ -1114,6 +1131,24 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     the new database finishes it) equal to the hash of the sealed
     `guardrail_state` (`row_versions = {}`) and `guardrail_narrowings` is empty; with the fake
     `vault.anchorWrite` failing, the replacement is aborted and the old database boots.
+37. Version pruning (agents-data #6): with the fake clock, releasing the last `artifact_version` ref
+    of a blob through version pruning deletes its file in the same job run; a blob whose last ref
+    was any other kind waits 24 h.
+38. Devices after restore (storage-secrets #10): pair a device, take a backup, revoke the device,
+    restore the backup: the restored database has the device `revoked`, its push subscriptions
+    gone and `remote_pairings` empty, the confirm stated "1 device", and a handshake with that
+    device's key is refused.
+39. Machine-local keys (storage-secrets #14): after importing an archive made on another data dir,
+    `instance.id` is the importing machine's, `boot.count` and `backup.lastAt` are reset, and on the
+    macOS fake keychain the next boot reads the anchor item of that id (reset case, no cap).
+40. Backups (storage-secrets #20): `storage.deleteBackup` removes the file and the list row after
+    the native confirm and writes `storage.backup_deleted`; `blobs.reconcile` leaves a row-less file
+    that is newer than the oldest kept `pre-restore` backup (and younger than 8 days) in place.
+41. Report (storage-secrets #24): an imported `provider_connections` row with a `base_url` appears in
+    `storage.lastImportReport.endpoints` with its URL.
+42. Paths (storage-secrets #20): `storage.export` and `storage.inspectImport` with a plain path fail
+    `rpc.invalid_input`; `storage.import` with an `archiveId` from another client or older than
+    30 min fails `path.grant_invalid` and changes nothing.
 
 ## 11. Open contract additions
 
