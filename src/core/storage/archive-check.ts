@@ -16,7 +16,17 @@ const S_IFMT = 0o170000;
 const S_IFREG = 0o100000;
 const S_IFDIR = 0o040000;
 
-/** Why an entry name is refused (L02 §5.10), or `null`. */
+/** Windows device names, with or without an extension (`nul.txt` is the device too). */
+const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+/** Control characters and the characters Windows refuses in a name. */
+// eslint-disable-next-line no-control-regex -- control characters are what this refuses
+const BAD_CHAR = /[\u0000-\u001f<>"|?*]/;
+
+/**
+ * Why an entry name is refused (L02 §5.10), or `null`. Names are written on every platform, so a
+ * name that Windows reads as another file (a stream after `:`, a trailing dot or space dropped, a
+ * device) is refused everywhere (review M1 #12).
+ */
 export function badName(name: string): string | null {
   if (name.length === 0) return 'empty_name';
   if (Buffer.byteLength(name, 'utf8') > ARCHIVE_LIMITS.maxNameBytes) return 'name_too_long';
@@ -26,6 +36,10 @@ export function badName(name: string): string | null {
   if (name.normalize('NFC') !== name) return 'not_nfc';
   const parts = name.replace(/\/$/, '').split('/');
   if (parts.some((p) => p === '..' || p === '.' || p === '')) return 'traversal';
+  if (name.includes(':')) return 'colon';
+  if (BAD_CHAR.test(name)) return 'bad_char';
+  if (parts.some((p) => p.endsWith('.') || p.endsWith(' '))) return 'trailing_dot_space';
+  if (parts.some((p) => RESERVED.test(p))) return 'reserved_name';
   return null;
 }
 

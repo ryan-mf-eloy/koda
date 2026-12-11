@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import {
@@ -57,11 +57,15 @@ export async function hashEntry(
     }
     await out?.sync();
   } catch (error) {
+    // Never leave a partial copy behind (review M1 #12).
+    if (out) {
+      await out.close();
+      if (copyTo) await rm(copyTo, { force: true });
+    }
     if (error instanceof KodaError) throw error;
     throw invalid([`unreadable:${entry.name}`]);
-  } finally {
-    await out?.close();
   }
+  await out?.close();
   return { sha256: hash.digest('hex'), bytes };
 }
 

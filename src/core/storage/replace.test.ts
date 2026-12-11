@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -267,6 +268,34 @@ describe('export → import (L02 §5.10)', () => {
       b.t.close();
     });
   }
+
+  it('L02 AC 13: a symlink in the target workspace never carries an imported file outside it', async () => {
+    // Review M1 #12: mkdir -p and open() followed an existing link out of <workspace>/agents.
+    const zip = await exported();
+    const a = boot(data.path);
+    const ws = join(data.path, 'ws-dest');
+    const outside = join(out.path, 'outside');
+    mkdirSync(join(ws, 'agents'), { recursive: true });
+    mkdirSync(outside);
+    symlinkSync(outside, join(ws, 'agents', 'scout'));
+    a.t.core.settings.set('workspaceFolder', ws, 'system');
+    const { value: inspected } = await a.client.storage.inspectImport({ archive: grant(zip) });
+    const { value } = await a.client.storage.import({
+      archiveId: inspected.archiveId,
+      confirm: 'replace',
+    });
+    expect(await finish(a.client, value.jobId)).toBe('done');
+    a.t.close();
+    expect(existsSync(join(outside, 'AGENT.md'))).toBe(false);
+    const b = boot(data.path);
+    const report = await b.client.storage.lastImportReport({});
+    b.t.close();
+    expect(report?.disabled).toContainEqual({
+      kind: 'workspace_file',
+      id: 'scout/AGENT.md',
+      labelKey: 'storage.import.file_skipped',
+    });
+  });
 
   it('L02 AC 21: an import killed after the marker boots the imported database', async () => {
     const { a } = await inspectAndImport(crash('replace.afterRename'));

@@ -18,6 +18,8 @@ export interface SealOptions {
   /** The replaced database's `instance.id` (L02 §4.4 step 8). */
   instanceId: string;
   sanitizers: readonly ImportSanitizer[];
+  /** Rows the earlier steps report (workspace files an import skipped). */
+  reported?: ImportReport['disabled'];
   /** Restore: devices revoked by L24's `sealRestore` (none before M10). */
   devicesRevoked?: number;
 }
@@ -65,7 +67,10 @@ export function sealNext(
     const now = deps.clock.now();
     const has = (table: string) => hasTable(conn, table);
     const report = conn.transaction((): ImportReport => {
-      const found = options.sanitizers.flatMap((s) => [...s.sanitize(conn)]);
+      const found = [
+        ...(options.reported ?? []),
+        ...options.sanitizers.flatMap((s) => [...s.sanitize(conn)]),
+      ];
       if (options.source === 'import') found.push(...clearImported(conn, has));
       const disabled = found.slice(0, REPORT_MAX_ITEMS);
       const report: ImportReport = {

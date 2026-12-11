@@ -1,10 +1,10 @@
-import { closeSync, openSync, writeFileSync, writeSync, ftruncateSync } from 'node:fs';
+import { closeSync, existsSync, openSync, writeFileSync, writeSync, ftruncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tempDir, testKernel } from '../kernel/testing';
 import { MIGRATIONS } from '../db/testing';
-import { inspectArchive } from './archive-inspect';
+import { hashEntry, inspectArchive } from './archive-inspect';
 import { createKnownSchemas } from './schema-hash';
 import { readZipDirectory } from './zip-read';
 
@@ -96,6 +96,24 @@ describe('zip limits (L02 §5.10)', () => {
       code: 'export.invalid_archive',
       messageRef: { params: { problems: 'manifest_size' } },
     });
+  });
+
+  it('an entry cut off while being copied leaves no partial file behind', async () => {
+    const zip = join(dir.path, 'short.zip');
+    const data = Buffer.alloc(4096, 0x61);
+    // Stored, but declared 100 bytes: the copy stops past them.
+    rawZip(zip, [
+      { name: 'workspace/agents/a/f', method: 0, data, declared: 100, crc: crc32(data) },
+    ]);
+    const [entry] = readZipDirectory(zip);
+    if (!entry) throw new Error('no entry');
+    const dest = join(dir.path, 'copy');
+    await expect(
+      hashEntry(zip, { ...entry, compressedSize: data.length }, dest),
+    ).rejects.toMatchObject({
+      code: 'export.invalid_archive',
+    });
+    expect(existsSync(dest)).toBe(false);
   });
 
   it('L02 AC 12: a central directory larger than 64 MiB is refused before it is read', () => {

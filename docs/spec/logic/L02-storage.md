@@ -873,6 +873,8 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   first, for both modes,
   writing nothing:
   - entry names: relative, no `..`, no absolute or drive paths, no backslashes, NFC, ≤ 512 bytes;
+    and, since names are written on every platform, no `:`, no control character or `<>"|?*`, no
+    segment ending in a dot or a space, no Windows device name (`CON`, `NUL`, `COM1`, `lpt9.txt`…);
   - entries are regular files or directories only: an entry whose external attributes mark a
     symlink, device, FIFO or socket rejects the archive;
   - ≤ 1 000 000 entries; total uncompressed ≤ min(free disk − 1 GiB, 64 GiB); any entry over 1 MiB
@@ -965,7 +967,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   rejects the archive; the union is safe because the store is content-addressed, and an aborted
   import leaves row-less files that reconcile removes), and workspace files are copied into the
   workspace folder only where the target path does not exist, never with an executable mode bit
-  (POSIX mode `0644` for files, `0755` for directories; storage-secrets #6). So a crash after the
+  (POSIX mode `0644` for files, `0755` for directories; storage-secrets #6). A target counts as
+  existing even as a dangling link; a file is copied only when the deepest existing parent of its
+  target resolves (realpath) inside the resolved `<workspace>/agents`, checked again after the
+  missing folders are made; any other is skipped and reported (`kind = 'workspace_file'`, key
+  `storage.import.file_skipped`). A copy that fails midway is deleted. So a crash after the
   rename boots a database whose blobs and files are all present.
 - After the swap the Core restarts and the first window shows the report of disabled items (inbox
   item `storage.imported`).
