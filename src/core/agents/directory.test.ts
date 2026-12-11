@@ -16,6 +16,21 @@ describe('ports offered (L10 §3.5)', () => {
     expect(h.agents.directory.lead()).toBe(a.id);
   });
 
+  it('firstCreated skips archived agents; unarchiving into an empty lead claims it', async () => {
+    h = agentsHarness();
+    const a = (await h.service.create({ form: validForm({ name: 'Nova' }) }, LOCAL)).value;
+    const b = (await h.service.create({ form: validForm({ name: 'Rune' }) }, LOCAL)).value;
+    await h.service.delete({ id: b.id, confirmName: 'Rune' }, LOCAL);
+    await h.service.archive({ id: a.id }, LOCAL);
+    expect(h.agents.directory.lead()).toBeNull();
+    expect(h.agents.directory.firstCreated()).toBeNull();
+    const c = (await h.service.create({ form: validForm({ name: 'Ada' }) }, LOCAL)).value;
+    expect(h.agents.directory.firstCreated()).toBe(c.id);
+    await h.service.delete({ id: c.id, confirmName: 'Ada' }, LOCAL);
+    await h.service.unarchive({ id: a.id }, LOCAL);
+    expect(h.agents.directory.lead()).toBe(a.id);
+  });
+
   it('SearchSource.document gives name, description and the first 2 KB of instructions; null once deleted', async () => {
     h = agentsHarness();
     const long = `${'é'.repeat(1_500)} tail that is cut off`;

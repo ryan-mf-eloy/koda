@@ -3,6 +3,7 @@ import { KodaError } from '../kernel';
 import {
   agentChange,
   assertRoomForAgents,
+  claimLeadIfNone,
   emit,
   ensureOutputDir,
   releaseLead,
@@ -44,6 +45,8 @@ export function transition(ctx: AgentsContext, id: string, kind: Transition, cal
       updated_at: ctx.clock.now(),
     });
     emit(ctx, tx, EVENTS[kind], call.principal, { agentId: id });
+    // §5.11: an agent back from the archive while no lead is set becomes the lead.
+    if (kind === 'unarchive') claimLeadIfNone(ctx, tx, id, call.principal);
     return ctx.feed.append(tx, [agentChange(id)]);
   });
   return { value: agentOf(requireAgent(ctx, id), ctx.views), changeSeq };

@@ -121,7 +121,7 @@ export interface AgentDirectory {
   /** Ids of non-archived agents, in team order. */
   activeIds(): string[];
   tombstone(id: string): AgentTombstoneRef | null;
-  /** The first agent created (any state but deleting), or null with none (L26 first run). */
+  /** The first non-archived agent created, or null with none (L26 first-run landing). */
   firstCreated(): string | null;
   /** Output folders of every agent but the deleting ones (L26 §5.8 folder rules). */
   outputFolders(): string[];
