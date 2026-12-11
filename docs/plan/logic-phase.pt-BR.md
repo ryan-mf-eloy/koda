@@ -605,3 +605,37 @@ composição), depois oito pacotes de trabalho em worktrees próprios, fila de m
 `pnpm check` verde a cada merge, revisão e adversarial sobre o diff, e o portão de saída (teste de
 contrato mock × real, tabela das stores do M1, e2e, CI nas três plataformas). Verificado no fecho do
 M0 em 2026-12-11: `pnpm check` (975 testes), `pnpm e2e` (140), `pnpm e2e:electron` (1), `pnpm build`.
+
+## 12. M1 fechado (2026-12-11)
+
+**O que o M1 entregou.** A espinha do Core (processo headless supervisionado pelo Electron, handover
+de porta, reload, reinício, modo seguro, dreno no quit, progresso de boot por passo de migração);
+segredos (cofre, Secure Form, redação, ambiente com lista de permissão, confiança de pasta,
+auditoria); storage (jobs, blobs, backups, export/import, wipe, troca atômica no próximo boot e o
+"Restaurar backup" no diálogo de falha de início); agentes (L10, com a mesma tabela de validação
+§5.1 rodando no Core e no mock); configurações, perfil e primeiro uso; conversas, busca e o shell da
+caixa de entrada; a camada de dados do renderer e o mock Core; a migração das stores das linhas 2, 4,
+7, 8, 10, 20, 21, 24 e 32 da tabela L30 §5.9 (ratchet do `useResource` em 71, base inicial 95). A
+passada de fechamento acrescentou `storage.busy`, `QUIT_REQUEST_CHANNEL`, strings para toda chave
+que o Core emite (com teste que varre o código), `HOME` temporário no teste de contrato real, ids
+reais nos comandos de agente e no "Chat" do editor, retomada do rascunho em `/agents/new` e um único
+aviso de conflito.
+
+**Revisão adversarial do código.** 55 achados: 1 bloqueador, 15 maiores, 39 menores
+(`docs/plan/adversarial-m1-code-*.md`). 52 corrigidos e 3 parciais: spine #3 (progresso por passo,
+mas sem repetição a cada 10 s dentro de um passo nem backup em worker), storage #7 (resta a janela
+entre o wipe parar o storage e o guard) e storage #9 (os passos 2–4 de revogação não são refeitos
+após um wipe interrompido).
+
+**O que fica aberto e onde entra.** Leitor de leveldb para a importação legada
+(`legacy.readUiSettings` devolve `null`; o pacote é uma dependência nova e o fechamento não podia
+adicionar dependências), antes da primeira versão lógica publicada, M2 ou depois; workers de leitura (L02 AC 2) e, com eles, o backup
+fora da thread do Core e a repetição de progresso de 10 s, M2+; a mudança de pasta do L26 AC 28, sem marco definido;
+export/import de agentes (L10 ACs 18, 20, 32), M4; o caminho Windows de "Parar koda-core", com as pernas de Windows; a bandeja,
+com o L25; `os.setLoginItem` no Linux, com o L29; e2e web contra um Core real; o script
+`spec:coverage` e a auditoria AC→teste; as pernas de CI em macOS e Windows. O portão de saída
+(`docs/plan/m1-work-breakdown.md` §5.1) tem cinco itens marcados e três abertos por esses motivos.
+
+**Verificado** em 2026-12-11: `pnpm check` (266 arquivos, 1925 testes), `pnpm format:check`, `pnpm build`,
+`pnpm test:contract` (20 passaram, 15 só no real), `pnpm test:contract:real` (34 passaram, 1
+pulado), `pnpm e2e` (145 passaram), `pnpm e2e:electron` (3 passaram).

@@ -449,24 +449,42 @@ needs 4 and 6; batch B needs 5 and 6.
 
 ### 5.1 Checklist
 
-- [ ] Contract suite green on both legs: the mock Core (validating client) and the real Core over
+Ticked at the M1 close (2026-12-11, branch `claude/wizardly-archimedes-6qmdw3`) with the command
+that shows it. Items left open say why.
+
+- [x] Contract suite green on both legs: the mock Core (validating client) and the real Core over
       dev-attach WS, for every procedure in `mock-core/implemented.ts`. Procedures not implemented
-      by the mock are absent from its `hello.capabilities` (L28 §5.4).
-- [ ] Behaviour cases for the ten commands in `behaviour.list.json` pass on both backends.
-- [ ] Bundle checks: the desktop bundle has no sentinel and no `ZodError`; the web bundle has the
-      sentinel and no `ZodError`.
-- [ ] L30 §5.9 table: rows 2, 4, 7, 8, 10, 20, 21, 24 and 32 migrated, with the commit recorded per
+      by the mock are absent from its `hello.capabilities` (L28 §5.4). Evidence: `pnpm test:contract`
+      (mock leg) → 4 files, 20 passed, 15 skipped (real-only cases), and `pnpm test:contract:real`
+      → 4 files, 34 passed, 1 skipped.
+      The real Core runs with a temp `HOME` (`harness.contract.ts` asserts it).
+- [x] Behaviour cases for the ten commands in `behaviour.list.json` pass on both backends. Evidence:
+      `behaviour.contract.ts` in the same two runs.
+- [x] Bundle checks: the desktop bundle has no sentinel and no `ZodError`; the web bundle has the
+      sentinel and no `ZodError`. Evidence: "bundle checks (L30 §5.12)" in
+      `renderer-meta.contract.ts`, green in `pnpm test:contract:real` after `pnpm build`.
+- [x] L30 §5.9 table: rows 2, 4, 7, 8, 10, 20, 21, 24 and 32 migrated, with the commit recorded per
       row; legacy adapters of §5.3 marked M1 removed; the `useResource` ratchet is below the start
-      baseline.
+      baseline. Evidence: the commit is in each row's milestone cell; the ratchet file says 71
+      (70 measured) against the start baseline of 95; `use-resource.ratchet` test green in
+      `pnpm check`.
 - [ ] `pnpm e2e` (mock + a11y) and web e2e against a real Core pass; `e2e:electron` passes on Linux
-      (port handover, reload, Core restart, safe mode, quit gate).
+      (port handover, reload, Core restart, safe mode, quit gate). Met: `pnpm e2e -- --trace off`
+      → 145 passed and `xvfb-run -a pnpm e2e:electron` → 3 passed (`core.electron.ts`,
+      `supervision.electron.ts`: safe mode after five crashes, quit drain). Not met: no web e2e spec
+      runs against a real Core yet (the fixtures accept transport `attach`, no spec uses it).
 - [ ] CI push gate (L28 §5.9) green: format, typecheck, lint, unit (3 OSes), contract, web e2e mock
       and real, Electron e2e (Linux), `spec:coverage`. Branch-health legs (Electron e2e on macOS
-      and Windows) are green on the milestone commit.
+      and Windows) are green on the milestone commit. Not verifiable here: no CI run on the
+      milestone commit, no macOS or Windows machine, and the `spec:coverage` script does not exist
+      yet. Locally green: `pnpm format:check`, `pnpm check`, `pnpm build`, contract (both legs).
 - [ ] Every M1 AC listed in §3 has a passing test named after it; `[manual]` ones have checklist
-      evidence (L28 §9).
-- [ ] L-docs updated wherever code differs (e.g. the ratchet baseline, `status: null`, the FK
-      columns added later).
+      evidence (L28 §9). Not verified: without `spec:coverage` there is no mechanical AC-to-test
+      check, and a hand audit of every AC was not done in the closing pass.
+- [x] L-docs updated wherever code differs (e.g. the ratchet baseline, `status: null`, the FK
+      columns added later). Closing-pass edits: L00 §4.5 (message-key walker), L01 step 5 and §11,
+      L02 §3.1, §4.4, §5.4, §11 (`storage.busy`, restore-at-next-boot request, migration steps),
+      L10 AC 2 (shared validation table), L28 §5.4 (temp `HOME`), L30 §4.2, §5.9, §5.12.
 
 ### 5.2 Explicitly deferred to M2+
 
