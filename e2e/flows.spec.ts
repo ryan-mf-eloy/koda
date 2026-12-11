@@ -99,6 +99,34 @@ test.describe('agents', () => {
     await expect(main(page).getByRole('heading', { level: 2, name: 'Instructions' })).toBeVisible();
   });
 
+  test("the editor's Chat button opens the agent's own direct chat", async ({ page }) => {
+    await page.goto('/#/agents/rune');
+    await main(page).getByRole('button', { name: 'Chat', exact: true }).click();
+    await expect(page).toHaveURL(/#\/chat\/dm-rune$/);
+  });
+
+  test('/agents/new resumes the saved draft (agents.draft)', async ({ page }) => {
+    await page.goto('/#/agents/new');
+    await main(page).getByRole('button', { name: 'Next', exact: true }).click();
+    const name = main(page).getByRole('textbox', { name: 'Name', exact: true });
+    await name.fill('Drafty');
+    // The draft is saved after 1 s of idle (L30 §5.9 row 7); leave once it has been.
+    await page.waitForTimeout(1_600);
+    await page.evaluate(() => {
+      window.location.hash = '#/agents';
+    });
+    await expect(page).toHaveURL(/#\/agents$/);
+    await page.evaluate(() => {
+      window.location.hash = '#/agents/new';
+    });
+    await expect(
+      main(page).getByRole('heading', { level: 2, name: 'Give it an identity' }),
+    ).toBeVisible();
+    await expect(main(page).getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
+      'Drafty',
+    );
+  });
+
   test('builds a new agent while the live preview follows along', async ({ page }) => {
     await page.goto('/#/agents/new');
     const preview = main(page).getByRole('complementary', { name: 'Live preview' });

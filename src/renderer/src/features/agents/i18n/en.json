@@ -9,15 +9,6 @@
     "go": "Go to agents",
     "new": "New agent",
     "templates": "Browse agent templates",
-    "configure": {
-      "nova": "Configure Nova",
-      "rune": "Configure Rune",
-      "echo": "Configure Echo",
-      "juno": "Configure Juno",
-      "pixel": "Configure Pixel",
-      "sage": "Configure Sage",
-      "bolt": "Configure Bolt"
-    },
     "skills": "Open skills",
     "newSkill": "New skill"
   },

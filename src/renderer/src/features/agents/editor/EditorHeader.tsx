@@ -1,7 +1,7 @@
 import { BookmarkPlus, Copy, MessageSquare, Ellipsis, Pause, Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import {
   Button,
   IconButton,
@@ -60,6 +60,15 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
     void navigate(`/agents/${legacyEntityId(copy.id)}?section=identity`);
   };
 
+  // The agent's DM by its real id: `conversations.create` of a DM opens the existing one (L06 §4.1).
+  const openChat = async () => {
+    const dm = await runCommand('conversations.create', {
+      kind: 'dm',
+      agentIds: [original.coreId],
+    }).catch(() => undefined);
+    if (dm) void navigate(`/chat/${legacyEntityId(dm.id)}`);
+  };
+
   // Pause and resume apply at once: the new state and `rev` join the saved copy, edits are kept.
   const togglePaused = async () => {
     const path = paused ? 'agents.resume' : 'agents.pause';
@@ -98,8 +107,13 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <Button asChild size="sm" variant="secondary" icon={<MessageSquare strokeWidth={1.75} />}>
-          <Link to={`/chat/dm-${original.id}`}>{t('actions.chat')}</Link>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={<MessageSquare strokeWidth={1.75} />}
+          onClick={() => void openChat()}
+        >
+          {t('actions.chat')}
         </Button>
         <Button
           size="sm"

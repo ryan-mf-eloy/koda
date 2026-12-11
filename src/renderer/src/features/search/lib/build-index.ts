@@ -1,5 +1,12 @@
 import type { TFunction } from 'i18next';
-import { FolderGit2, GitPullRequest, GitPullRequestDraft, GitMerge, Workflow } from 'lucide-react';
+import {
+  FolderGit2,
+  GitPullRequest,
+  GitPullRequestDraft,
+  GitMerge,
+  Settings2,
+  Workflow,
+} from 'lucide-react';
 import type { AgentStatus } from '@/design-system/primitives';
 import type {
   Agent,
@@ -171,6 +178,19 @@ export function buildIndex(
   }
 
   for (const command of commands) items.push(commandItem(command, t));
+
+  // "Configure <agent>" for each agent the data layer lists, with its real id (never a fixture).
+  for (const agent of data.agents) {
+    items.push({
+      id: `command:agents.configure.${agent.id}`,
+      group: 'commands',
+      title: t('commands.configureAgent', { ns: 'search', name: agent.name }),
+      subtitle: t('commandGroups.actions', { ns: 'search' }),
+      keywords: [agent.name, 'agent', 'settings', 'configure'],
+      leading: { kind: 'icon', icon: Settings2 },
+      href: `/agents/${agent.id}`,
+    });
+  }
 
   for (const section of SETTINGS_SECTIONS) {
     items.push({

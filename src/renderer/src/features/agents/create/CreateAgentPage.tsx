@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Bot, Check, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
@@ -11,7 +11,9 @@ import {
   Stepper,
 } from '@/design-system/primitives';
 import { randomMascot } from '@/design-system/mascots';
+import type { CoreAgentDraft } from '@/services';
 import { useTemplates } from '../store/use-templates';
+import { formFromDraft, visitedUpTo } from '../lib/draft-form';
 import { usePageTab } from '@/shared/layout';
 import {
   applyTemplate,
@@ -53,7 +55,20 @@ export function CreateAgentPage() {
   const fields = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLDivElement>(null);
   const revealInvalid = useRevealInvalid({ root: fields, viewport, footer });
-  const { create, created } = useCreateAgent(form, step);
+  // Resume this client's open draft on entry (L10 §9), unless a template was asked for or the
+  // user already moved on from the first step.
+  const started = useRef(false);
+  useEffect(() => {
+    started.current = step !== 'start';
+  }, [step]);
+  const resume = (draft: CoreAgentDraft) => {
+    if (params.get('template') || started.current) return false;
+    setForm((current) => formFromDraft(draft.form, current, new Date().toISOString()));
+    setStep(draft.step);
+    setVisited(visitedUpTo(draft.step));
+    return true;
+  };
+  const { create, created } = useCreateAgent(form, step, resume);
   const seed = useSkillSeeder();
   const { reaction, signal } = useCreationReactions(form);
 
