@@ -207,13 +207,14 @@ under this desktop's namespace, so two desktops using one host never share state
   bin/<sha256>/                helpers pinned by SHA-256 in the desktop's build manifest (L29 §5.2):
                                koda-hook (CLI mediation, §5.31), the git credential helper (L20 §5.6),
                                koda-winsup.exe (Windows supervisor, §5.30), koda-netbridge
-                               (Linux sandbox egress, §5.7); shared, read-only
+                               (Linux sandbox egress, §5.7), koda-desk (host computer use,
+                               L23 §5.11); shared, read-only
   runtime/<kind>-<version>/    managed Node / uv (§5.34, R66); shared, read-only, checksum-verified
   n/<namespace>/               0700, one per (desktop, host) pair
     run/                       0700: <prc_id>.pid .status .out .err .in ; <id>.cred.d/ (L20 §5.6) ;
                                core.sock (0600) or core.port (Windows fallback, §5.30) ;
-                               rts/<rts_id>/ per CLI process (bridge token file, CLI config files, §5.31)
-    cli/<credential_id>/       isolated CLI config dirs for host sign-ins (§5.31, L05 §5.5)
+                               rts/<prc_id>/ per CLI process, named by its L06 `processes` id (bridge token file, CLI config files, §5.31)
+    cli/<crd_id>/       isolated CLI config dirs for host sign-ins (§5.31, L05 §5.5)
     mcp/pkgs/<kind>/<name>@<v>/ npm and PyPI servers installed for this namespace (§5.34)
     data/                      phase 2: the host Core's data directory (L02 layout)
     vault.key                  0600, only with "Run on its own" (§5.33.3): the host vault's wrapping key
@@ -235,6 +236,8 @@ Boot-service files written only with the §5.33.5 opt-in, outside `~/.koda/`: th
 | `link_dedupe`     | `kind` TEXT, `id` TEXT, `result_json` TEXT, `at`; PK `(kind,id)`                                                        | results of `runs.control` by `controlId` and `approvals.answer` by `approvalId`; kept 24 h                                                                                       |
 | `host_vault`      | `ref` TEXT PK, `kind` TEXT, `nonce` BLOB, `ciphertext` BLOB, `scope_json` TEXT, `expires_at` INTEGER NULL, `updated_at` | only with "Run on its own" (§5.33.3): credentials of installed automations, AES-256-GCM under the key in `vault.key`; `scope_json` = the automation ids allowed to use the entry |
 | `autonomy_state`  | `key` TEXT PK, `value` TEXT                                                                                             | `enabled`, `maxOfflineMs`, `envelope` (budget envelope, §5.33.7), `lastDesktopAt`                                                                                                |
+| `deferred_home_calls` | `call_id` TEXT PK, `root_run_id` TEXT, `run_id` TEXT, `service` TEXT, `input_json` TEXT, `recorded_at` INTEGER, `result_json` TEXT NULL | §5.19: home writes made while the link was down, replayed in order at reconnect step 4a; ≤ 500 |
+| `host_oauth_grants` | `ref` TEXT PK (vault ref), `token_url`, `client_json`, `access_expires_at` INTEGER | only with "Run on its own": OAuth grants made for this host (L16 §5.11 `authorizeHost`); the refresh token is a `host_vault` entry, refreshed by the host itself |
 | `worker_results`  | `call_id` TEXT PK, `worker_run_id` TEXT, `result_json` TEXT, `at`                                                       | results of desktop-side workers delivered by `hostlink.workers.result` (§5.32); kept 24 h                                                                                        |
 
 The host Core's other tables are the normal L02 schema; installed automations use L18's own tables
@@ -296,8 +299,6 @@ host's `home.workers.start` `callId`), `host_id`, `root_run_id`, `caller_run_id`
 | `hosts.forwards.close`      | command | `{ id }` → `{ ok }`                                                                                                                          | remote-allowed                                                                                                                     | —                                                                                                       |
 | `hosts.reattachMirror`      | command | `{ conversationId }` → `{ sessionId }` — opens a new mirror session re-seeded on the host (§4.5) (phase 2)                                   | remote-allowed                                                                                                                     | `host.offline`, `host.core_incompatible`                                                                |
 | `code.cloneOnHost`          | command | `{ hostId, url, dir?, gitProfileId? }` → `Repo` (L20 owns the repo record and the argument and URL rules of L20 §5.1)                        | remote-with-approval                                                                                                               | `host.offline`, `code.clone_failed`, L20 §5.1 errors                                                    |
-| `hosts.runtimes`            | query   | `{ id }` → `{ runtime, version, path, signedIn: 'yes' \| 'no' \| 'unknown', mediation, runnable, reason? }[]` (§5.31)                        | remote-allowed                                                                                                                     | `host.offline`                                                                                          |
-| `hosts.runtimeSignIn`       | command | `{ id, runtime, credentialId? }` → `{ terminalId }`: a host terminal running the CLI's own login (§5.31)                                     | local-only                                                                                                                         | `host.offline`, `host.runtime_unavailable`                                                              |
 | `hosts.installRuntime`      | command | `{ id, kind: 'node' \| 'uv' }` → `{ jobId }`: managed runtime on the host after consent (§5.34)                                              | local-only                                                                                                                         | `host.offline`, `host.install_failed`, `host.unsupported_platform`                                      |
 | `hosts.setAutonomy`         | command | `{ id, enabled, ackVersion?, bootService?: boolean, webhookBase?: string \| null, maxOfflineDays?: number \| null }` → view (§5.33)          | local-only                                                                                                                         | `host.autonomy_requires_core`, `host.autonomy_ack_required`, `host.offline`, `host.boot_service_failed` |
 | `hosts.autonomyStatus`      | query   | `{ id }` → `{ enabled, bootService, installs: { automationId, state, revWanted, revInstalled }[], vaultRefs: number, envelope, lastSyncAt }` | remote-allowed                                                                                                                     | —                                                                                                       |
@@ -365,8 +366,11 @@ reply safe; every command below may be retried after reconnect.
 | `hostlink.queue.continue`        | d→h  | command | `{ hostSessionId, controlId }` → `{ ok }`                                                                                                                                  | by `controlId`                                                                                          | `host.offline`                                                                                            |
 | `hostlink.runtimes.list`         | d→h  | query   | `{}` → the host Core's L05 detection rows with sign-in state (§5.31)                                                                                                       | read                                                                                                    | last known list, marked stale                                                                             |
 | `hostlink.workers.result`        | d→h  | command | `{ callId, workerRunId, result }` → `{ ok }`: the result of a desktop-side worker for a host caller (§5.32)                                                                | by `callId` (`worker_results`)                                                                          | owed: `host_delegations.state = 'result_owed'`, sent in the reconnect sequence (§5.28)                    |
-| `hostlink.autonomy.set`          | d→h  | command | `{ enabled, maxOfflineMs \| null, envelope: { agentDay: Record<agt, micro>, workspaceMonth: micro }, webhookBind? }` → `{ ok, vaultKey: 'created' \| 'present' }`          | sets a state                                                                                            | owed while the desktop state differs from the last acknowledged one (§5.33)                               |
-| `hostlink.vault.put`             | d→h  | command | `{ ref, kind, value, scope: autId[], expiresAt? }` → `{ ok }` — only while autonomy is enabled (§5.33.3)                                                                   | replaces by `ref`                                                                                       | owed: `host_vault_index` row not `present`                                                                |
+| `hostlink.autonomy.set`          | d→h  | command | `{ enabled, maxOfflineMs \| null, envelope: { agentDay: Record<agt, micro>, workspaceMonth: micro }, webhookBind?, rotateKey?: boolean, policy: PolicySnapshotV1 }` → `{ ok, vaultKey: 'created' \| 'present' \| 'rotated' }`          | sets a state                                                                                            | owed while the desktop state differs from the last acknowledged one (§5.33)                               |
+| `hostlink.vault.put`             | d→h  | command | `{ ref, kind, value, scope: autId[], expiresAt?, oauth?: { tokenUrl, client, accessExpiresAt } }` → `{ ok }` — only while autonomy is enabled (§5.33.3)                                                                   | replaces by `ref`                                                                                       | owed: `host_vault_index` row not `present`                                                                |
+| `hostlink.deferred.flush`        | d→h  | command | `{}` → `{ replayed: number, failed: { callId, code }[] }` — the host replays its deferred home calls (§5.19) and answers when done | repeat is a no-op once the table is empty |
+| `hostlink.computer.screencast`   | d→h  | stream  | `{ sessionId }` → `{ frameBlobId \| jpeg chunk, width, height, seq }` — live view of a host browser for take-over (L23 §5.11) | resumable by `seq`; ends with the take-over |
+| `hostlink.computer.input`        | d→h  | command | `{ sessionId, inputId, event }` → `{ ok }` — a click, scroll or key from the desktop's take-over card, dispatched by CDP on the host | by `inputId` |
 | `hostlink.vault.delete`          | d→h  | command | `{ refs }` → `{ ok }`                                                                                                                                                      | deleting an absent ref is `ok`                                                                          | owed: `host_vault_index.state = 'delete_owed'`                                                            |
 | `hostlink.vault.list`            | d→h  | query   | `{}` → `{ ref, kind, scope, expiresAt, updatedAt }[]` (never a value)                                                                                                      | read                                                                                                    | —                                                                                                         |
 | `hostlink.automations.install`   | d→h  | command | `{ automation: AutomationSpecV1, rev, resumeAfter, template: RunBundleV1 (without `run`/`session`) }` → `{ ok, rev }` (§5.33.4)                                            | by `(automationId, rev)`; an older `rev` is refused with `host.install_stale`                           | owed: `host_installs.state` `installing` / `update_owed`                                                  |
@@ -417,7 +421,7 @@ reference counting), `guardrails.kill_engaged` / `guardrails.kill_released` (L09
 `host.proxy_command_unconfirmed`, `host.untrusted_key`, `host.key_mismatch`,
 `host.key_mismatch_unconfirmed`, `host.auth_failed`, `host.secret_missing`,
 `host.auth_interactive_required`, `host.unreachable`, `host.offline`, `host.path_denied`,
-`host.forward_limit`, `host.local_port_unavailable`, `host.disk_full`, `host.runtime_unavailable`,
+`host.forward_limit`, `host.local_port_unavailable`, `host.disk_full`, `host.runtime_unavailable` (this CLI is not installed on that host; never "CLIs are not offered on hosts"),
 `host.unsupported_platform`, `host.install_failed`, `host.core_down`, `host.core_incompatible`,
 `host.core_newer`, `host.link_busy`, `host.bundle_too_large`, `host.provider_unreachable`,
 `host.home_unreachable` (retryable), `host.home_denied`, `host.credential_expired` (retryable),
@@ -798,9 +802,9 @@ follows L20 (`lost`, or re-attach through tmux).
 
   | Host                                                                           | `sandbox` reported                                                           | `execute` on that host                                                                                                                                                                                                                                                                      |
   | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | Linux with `bwrap` whose user-namespace smoke test passes                      | `{ ok: true, mech: 'bwrap' }`                                                | wrapped by the durable wrapper as `bwrap` with L09 §5.10's Linux profile computed on the desktop and sent in the stdin script (binds of the session roots read-write, the rest read-only, the L09 §5.9 denylist masked, `--unshare-all --share-net` only when the call may use the network) |
-  | macOS 13+ (`/usr/bin/sandbox-exec` present)                                    | `{ ok: true, mech: 'seatbelt' }`                                             | wrapped as `sandbox-exec -p <profile>` with L09 §5.10's Seatbelt profile; the profile travels in the stdin script, never in argv                                                                                                                                                            |
-  | Linux without `bwrap` or with user namespaces restricted; other POSIX; Windows | `{ ok: false, reason: 'no_bwrap' \| 'userns_restricted' \| 'no_mechanism' }` | "No sandbox": L09 §5.10's unsandboxed card; a tainted `execute` asks; only the tool-level directory scope applies (L09 §5.9, `partial`). The host row says what to install (`bubblewrap`) or which sysctl/AppArmor setting blocks it                                                        |
+  | Linux with `bwrap` whose user-namespace smoke test passes                      | `{ mechanism: 'bwrap', relay }`                                                | wrapped by the durable wrapper as `bwrap` with L09 §5.10's Linux profile computed on the desktop and sent in the stdin script (binds of the session roots read-write, the rest read-only, the L09 §5.9 denylist masked, `--unshare-all --share-net` only when the call may use the network) |
+  | macOS 13+ (`/usr/bin/sandbox-exec` present)                                    | `{ mechanism: 'seatbelt', relay }`                                             | wrapped as `sandbox-exec -p <profile>` with L09 §5.10's Seatbelt profile; the profile travels in the stdin script, never in argv                                                                                                                                                            |
+  | Linux without `bwrap` or with user namespaces restricted; other POSIX; Windows | `{ mechanism: null, relay, reason: 'no_bwrap' \| 'userns_restricted' \| 'no_mechanism' }` | "No sandbox": L09 §5.10's unsandboxed card; a tainted `execute` asks; only the tool-level directory scope applies (L09 §5.9, `partial`). The host row says what to install (`bubblewrap`) or which sysctl/AppArmor setting blocks it                                                        |
 
   **Egress on a sandboxed agentless host.** The L09 egress allow-list is enforced by the desktop's
   own L09 egress proxy, reached from the host through the SSH connection: for each sandboxed
@@ -849,11 +853,17 @@ two SSH forwards a CLI bridge needs (a `tcpip-forward` of `127.0.0.1:0` opened a
 §5.31).
 
 Stored as `{ platform, os, arch, shell, glibc?, git?: version, tmux, rg, docker, watch: 'native' |
-'polling', sandbox: { ok, mech?, reason? }, forwards: { remoteTcp: boolean }, node?: version,
+'polling', sandbox: { mechanism: 'bwrap' | 'seatbelt' | null, relay: boolean, reason? },
+forwards: { remoteTcp: boolean, streamLocal: boolean }, display: DisplayCaps, node?: version,
 uv?: version, agentClis: { name, version, path }[], forgeClis, windows?: WindowsCaps, cpus,
 memTotalBytes, probedAt }`. `sandbox` is the agentless result of §5.7; in remote-core mode the host
-Core reports its own L09 OS row. `agentClis` lists what the host has; whether each is runnable and
-signed in is `hosts.runtimes` (§5.31). Koda never copies CLI credentials between machines.
+Core reports its own L09 OS row in the same shape. `relay` is true when the egress relay below can
+be built (stream-local or TCP remote forwarding allowed and, on Linux, `koda-netbridge` verified);
+L09 §5.10 reads `{ mechanism, relay }` per host. `display` (`{ kind: 'aqua' | 'win-interactive' |
+'x11' | 'wayland' | null, permissions }`) is L23 §5.11's: agentless hosts report `x11` only when a
+logged-in X session of the SSH user is found, remote-core hosts report the session their Core runs
+in. `agentClis` lists what the host has; whether each is runnable and
+signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copies CLI credentials between machines.
 
 ### 5.9 Port forwarding and metrics
 
@@ -933,20 +943,20 @@ Availability while a host run executes:
 | Model calls                                            | on the host, the agent's model chain with fallback (§5.15), credentials per hop          | continue until the budget cap, a limit, credential expiry or the offline limit (§5.26)       |
 | File, shell, git, search, web tools                    | host `LocalWorkspace` and network                                                        | same                                                                                         |
 | Pinned memory, instructions, skills                    | from the bundle; skill writing through `home.skills.write` (§5.19)                       | read from the bundle; writing fails `host.home_unreachable` (retryable)                      |
-| Memory, knowledge, task, routine tools                 | `home.*` calls to the desktop                                                            | fail with `host.home_unreachable` (retryable); the run continues                             |
+| Memory, knowledge, task, routine tools | `home.*` calls to the desktop | reads from the bundle's pinned memory, the memory snapshot and knowledge copy (installed automations); writes deferred and replayed at the next link (§5.19, L18 §5.13.5); other reads `host.home_unreachable` |
 | MCP servers with `host_id` = this host ("run on host") | spawned by the host Core from the bundle, every launch kind (L15 §5.15, §5.34)           | same                                                                                         |
 | Integration tools whose token may travel (L16 §5.11)   | on the host, native or the vendor's remote MCP, with the token                           | until the token expires, then `host.credential_expired`                                      |
 | Other MCP servers and integration tools                | `home.mcp.call`: run by the desktop for the host run (§5.20)                             | fail with `host.home_unreachable` (retryable)                                                |
 | Browser tools (L23)                                    | on the host Core's own browser engine (L23 §5.1)                                         | same                                                                                         |
 | Desktop computer use (L23)                             | on the host's own screen when the host Core runs in a usable display session (L23 §5.11) | same                                                                                         |
 | Sub-agent runs of the same agent                       | on the host, inside the root run's caps                                                  | same                                                                                         |
-| Delegation and channel tools (L19)                     | `home.workers.start`; worker on the host (default) or on the desktop (§5.32)             | on the host only if the worker's bundle was already built; otherwise `host.home_unreachable` |
+| Delegation and channel tools (L19) | `home.workers.start`; worker on the host (default) or on the desktop (§5.32, L19 §5.4) | to installed delegate targets on the host; any other target waits for the link like a deferred write (L19 §5.4) |
 | Artifacts                                              | written on the host, imported from mirrored events                                       | kept on the host; imported on reconnect                                                      |
 | Attachments of a new message                           | pushed before the run starts                                                             | the message waits in the outbox; the run is held `offline` (§5.25)                           |
 | Approvals                                              | proxied to the desktop and devices (§5.18)                                               | wait on the host; L09 expiry applies (deny and hold `approval-expired`)                      |
 | Kill switch                                            | `hostlink.killSwitch` at once (§5.26)                                                    | sent first on reconnect; runs pause by themselves after `hosts.maxOfflineHours` (§5.26)      |
 | Agent CLI runtimes                                     | run by the host Core with the host's own CLI login, mediated per L05 (§5.31)             | same                                                                                         |
-| Automations and routines                               | fired by the desktop, or by the host for those installed there (§5.33)                   | installed ones fire on the host; the others fire when the desktop returns (§5.21)            |
+| Automations and routines | fired by the desktop, or by the host for those installed there (L18 §5.13, §5.33) | installed ones fire on the host (L18 §5.13.5); the others fire when the desktop returns (§5.21) |
 | Budget                                                 | caps from the bundle (§5.17)                                                             | same                                                                                         |
 
 ### 5.13 Host Core install, upgrade and pinning (phase 2)
@@ -1147,10 +1157,23 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
 
 - Commands carry `callId` (the host tool call id) as their idempotency key, so a call retried after a
   lost reply writes once.
-- While the Core link is not `linked`, the tool fails at once with `host.home_unreachable`
-  (retryable); the model sees the error and the run continues. No home call is queued. Runs of
-  installed automations on an autonomous host use the same tools and get the same error while the
-  desktop is away (§5.33.2 lists what they can do alone).
+- **While the Core link is not `linked`** (L18 §5.13.5, R70 (4)): reads use what the host holds
+  (pinned memory and the memory snapshot for `recall`/`memory_search`, the knowledge copy when the
+  installed automation has one, skills from the bundle); a read only the desktop can answer fails at
+  once with `host.home_unreachable` (retryable) and the run continues. **Writes are deferred**:
+  `remember`, `forget_memory` (`home.memory.write`), `create_skill`, `revise_skill`
+  (`home.skills.write`), `task_create`, `task_update`, `task_comment` (`home.tasks.call`) and the
+  routine tools (`home.routines.call`) are recorded in the host table `deferred_home_calls`
+  (`call_id` PK, `root_run_id`, `run_id`, `service`, `input_json`, `recorded_at`) and return
+  `{ status: 'deferred' }` to the tool, which each owner reports to the model (L11 §5.10, L12 §3.3,
+  L17 §3.4, L18 §5.15). At the next link they are replayed by `callId`, in `recorded_at` order,
+  through the same `home.*` procedure in reconnect step 4a (§5.28), before outbox dispatch, and
+  decided by the desktop's rules then, approvals included; the result is appended to the mirrored
+  session as a `home.deferred_result` event. Delegation to an agent without an installed bundle
+  waits the same way (L19 §5.4). Deferred calls are kept until replayed or the root run is
+  forgotten; at most 500 per host (the next write fails `host.home_unreachable`).
+- `home.memory.write` carries `pin?: boolean` in `input` (R67): a pin request becomes the
+  desktop's `memory.write` approval with the pin flag shown, never an automatic pin.
 - Per run ≤ 10 concurrent home calls; each has a 30 s timeout, except `home.mcp.call`, which uses
   the server's `call_timeout_ms` (L15) plus 10 s.
 
@@ -1174,6 +1197,10 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   `home.mcp.call`.
 - **CLI runtimes** on hosts receive only the host-side `koda` bridge (§5.31); the bridge relays the
   tools above the same way.
+- **Vault fill for host browsers** (L23 §5.11): `browser_fill_secret` on a remote-core host gets the
+  value for that one fill through `hostlink.runs.credentials` (`kind: 'vault-fill'`, `expiresAt` =
+  now + 30 s), only for vault entries whose "Allow on hosts" is on, after the desktop re-checks the
+  origin the host reports against the entry; the host discards it after the fill.
 
 ### 5.21 Automations and routines (phase 2)
 
@@ -1328,9 +1355,14 @@ drops the link and the sequence restarts from step 1 on the next connect.
 3. Owed stops: `runs.control(stop)` for every `tombstoned` row with `start_sent_at` set and every
    `accepted` row with `pending_control = 'stop'`.
 4. Autonomy (§5.33): owed `hostlink.automations.uninstall` calls first (so a taken-over automation
-   stops firing on the host before anything else), then `hostlink.autonomy.set` when
-   `autonomy_sent` differs, owed `hostlink.vault.delete`, owed `hostlink.vault.put`, owed installs
-   and updates.
+   stops firing on the host before anything else), then `hostlink.autonomy.set` carrying the
+   current L09 policy snapshot (`policy`, L09 §5.20) — sent on every reconnect of an autonomous
+   host, before anything else that could start a run, so installed automations never fire again
+   under an older rule set — then owed `hostlink.vault.delete`, owed `hostlink.vault.put`, owed
+   installs and updates.
+   4a. Deferred home calls (§5.19): `hostlink.deferred.flush`; the host replays each through its
+   `home.*` procedure in order and answers when every one has a result; the desktop applies them
+   by `callId`, so a replay is applied once.
 5. `runs.start` re-sent for every `dispatching` row.
 6. Credentials for the `accepted` rows the host reports held `credentials` (§5.10), and owed
    `hostlink.runs.budget` for runs held `budget`.
@@ -1473,18 +1505,22 @@ and how the bridge is reached.
 
 **Detection and sign-in.** The host's CLIs are detected by L05's detection run on the host (through
 the host Core in remote-core mode, through `SshWorkspace` in agentless mode) and stored as
-`runtime_installs` rows with `host_id`. `hosts.runtimes` reports per CLI: version, path,
-`signedIn` (L05 §5.4 auth probe, run on the host), the mediation path and `runnable`. "Sign in on
-mac-mini" calls `hosts.runtimeSignIn`, which opens a host terminal (L20 kind `signin`, through the
-host's `Workspace` PTY) running the CLI's own login command (`claude login`, `codex login`, …, per
-L05) in the host's config dir or an isolated one under `~/.koda/n/<ns>/cli/<credentialId>/`
-(L05 §5.5). The user completes the vendor's flow in that terminal (device code or URL); Koda reads
-nothing from it and re-runs the auth probe when the terminal exits.
+`runtime_installs` rows with `host_id` (L05 §5.14.4). One procedure owns each action: L05's
+`runtimes.list { hostId }` reports version, path, sign-in state, mediation path and `runnable`;
+`runtimes.addLogin { runtime, hostId, isolated }` and `runtimes.signIn` (L05 §5.14.6) open a host
+terminal (L20 `terminals.spawnForSignIn` with `hostId`, kind `signin`, through the host's
+`Workspace` PTY) running the CLI's own login in the host user's config dir or an isolated one under
+`~/.koda/n/<ns>/cli/<crd_id>/`. Logins that redirect a browser to a callback on the host's
+`localhost` are reached through a local forward per L05 §5.14.6 step 3: while the sign-in terminal
+is open, this module's port detection (§5.9, `listListeningPorts` of that terminal's process
+group, every second) opens a local forward on the same port number, owner `sign-in`, closed with
+the terminal. Koda reads nothing from the terminal and re-runs the auth probe when it exits.
 
 **Remote-core hosts.** The host Core runs the CLI exactly as the desktop does: its own loopback
 `koda` bridge, its own `koda-hook` (shipped in the core bundle), its own L09 decisions from the
-bundle's rules, the L05 enforcement matrix unchanged. The bundle's `agent.runtime` names the CLI and
-its `runtime_installs` id; an `api-key` credential bound to the CLI is a credential ref (§5.10).
+bundle's rules, the L05 enforcement matrix unchanged. The bundle's `runtime` member is L05
+§5.14.3's `{ kind, credentialId, configDir | null, permissionMode, fullAccessAckId?, ackRows? }`;
+it carries no CLI token. An `api-key` credential bound to the CLI is a credential ref (§5.10).
 Durable across link loss like any host run.
 
 **Agentless hosts.** The desktop Core drives the CLI process on the host:
@@ -1497,14 +1533,14 @@ Durable across link loss like any host run.
    desktop's loopback bridge for that CLI process. The CLI's MCP config (and the HTTP hook URL when
    L05 selects `http-hook`) points at `http://127.0.0.1:<allocated>/`. Other users on the host can
    reach that loopback port, so the bridge's 256-bit per-process token (L05 §5.6) is the control;
-   it reaches the CLI per `bridgeTokenVia`: as a 0600 file in `~/.koda/n/<ns>/run/rts/<rts_id>/`
+   it reaches the CLI per `bridgeTokenVia`: as a 0600 file in `~/.koda/n/<ns>/run/rts/<prc_id>/`
    written over SFTP, or in the child's environment from the stdin script. The forward is closed
    when the CLI process ends.
 3. **Helper.** When L05 selects the `helper` mediation path, `koda-hook` for the host's platform is
    taken from `~/.koda/bin/<sha256>/` (uploaded and verified like `koda-winsup`) and posts to the
    forwarded bridge URL.
 4. **Files** the adapter writes (MCP config, settings, appended system prompt) go to the same
-   `rts/<rts_id>/` directory (0700) and are deleted when the process ends.
+   `rts/<prc_id>/` directory (0700) and are deleted when the process ends.
 5. **Sandbox.** The CLI's own sandbox works on the host as on the desktop (O cells of L05 §5.9). A
    Koda sandbox around the CLI applies when §5.7 found the mechanism **and** L05 §5.9.1 marks the
    pair as proven; otherwise the L05 matrix cell is N, as on the desktop.
@@ -1514,9 +1550,12 @@ Durable across link loss like any host run.
    reach the bridge, so any tool call the CLI attempts is denied (L05's fail-closed rule) before the
    process is killed.
 7. **Forwarding refused.** If the host's sshd refuses remote forwarding (`AllowTcpForwarding no` or
-   `remote` disabled; the probe's `forwards.remoteTcp`), the CLI cannot reach the bridge: L05's
-   mediation resolves to `none` and the runtime is offered in `plan` mode only, as on the desktop
-   (`host.forwarding_denied` explains the sshd setting to change). Switching the host to
+   `local`; the probe's `forwards.remoteTcp`), the CLI cannot reach the bridge and L05 §5.14.2
+   item 6 applies: `claude-cli` gets the mediation-`none` rules of L05 §5.7 rule 2 (`plan`, and
+   `full-access` behind its acknowledgement); `codex` and ACP runtimes keep `ask` and `auto-edit`,
+   because their approvals travel on the exec channel itself; every runtime runs without Koda tools
+   and relayed MCP tools. The session notice is L05's `runtime.bridge_forward_refused`; the host
+   card keeps `host.forwarding_denied` with the sshd setting to change. Switching the host to
    remote-core removes the need for forwarding.
 
 `full-access` for a CLI on a host follows R63 and L05 §5.7: offered behind the per-runtime
@@ -1569,25 +1608,37 @@ you choose. The user may then mark automations as running on the host (L18 §5.1
 by the host from the installed template: same model chain, tools, MCP servers on the host, CLI
 runtimes with the host login, sub-agents, workers on the host (from bundles the desktop built at
 install time for the agents the automation may delegate to), budgets from the envelope. Home
-services work while the desktop is linked and fail retryably while it is away; approvals wait on the
+services work while the desktop is linked; while it is away reads use the installed memory
+snapshot and knowledge copy and writes are deferred (§5.19, L18 §5.13.5). Approvals wait on the
 host and expire per L09 (automation runs are unattended, R47, under L09's unattended cap).
 
-**5.33.3 Host vault.** On enable, the host Core creates 32 random bytes in
-`~/.koda/n/<ns>/vault.key` (0600; Windows DACL user-only; never sent to the desktop, never in the
-database) and answers `vaultKey: 'created'`. The desktop pushes, with `hostlink.vault.put`, exactly
+**5.33.3 Host vault.** The cryptography, the key-file checks and the threat statement are L03
+§5.1.1's; this section owns the protocol. On enable, the host Core creates the key file
+`~/.koda/n/<ns>/vault.key` as L03 §5.1.1 specifies and answers `vaultKey: 'created'`. The desktop pushes, with `hostlink.vault.put`, exactly
 the credential refs the installed templates name (provider keys of their model chains, integration
 tokens L16 §5.11 allows for autonomous hosts, MCP env secrets of their host servers, `secret://` env,
 webhook signing secrets), each with `scope` = the automation ids that may use it. The host stores
-`AES-256-GCM(key, value)` with a fresh nonce and the ref as associated data. A run of an installed
+each value per L03 §5.1.1 (AES-256-GCM, random nonce, AAD `koda-host-vault-v1|<ns>|<ref>|<kind>`).
+At every load the host Core checks the key file; a failing check reports `vault.key_file_insecure`
+in `hostlink.hello`, the vault stays locked and runs of installed automations are held
+`credentials` until the user re-enables autonomy (a fresh key; the desktop pushes the credentials
+again). `hostlink.autonomy.set { rotateKey: true }` (Settings → Hosts → "Rotate the vault key")
+re-encrypts every entry under a new key in one transaction and replaces the file atomically. A run of an installed
 automation receives a credential only if its automation id is in the entry's scope. Refreshable
-OAuth grants are handled per L16 §5.11 (a separate host grant, so the desktop's and the host's
-refresh tokens never rotate each other out). Disabling autonomy deletes the vault rows and the key
+OAuth grants are handled per L16 §5.11: `integrations.authorizeHost` runs a connect flow on the
+desktop and pushes the resulting refresh token with `hostlink.vault.put { kind: 'oauth-grant',
+oauth }`, never storing it on the desktop; the host refreshes it itself (`host_oauth_grants`), so
+the desktop's and the host's refresh tokens never rotate each other out. Revocation follows L16
+§5.11. Disabling autonomy deletes the vault rows and the key
 file; uninstalling an automation deletes the entries only it used.
 
 **5.33.4 Installation, updates and conflicts.** `hostlink.automations.install` carries the
-automation (L18's definition as `AutomationSpecV1`), its revision, `resume_after`, and a template
-run bundle without `run`/`session` (agent snapshot, skills, pinned memory, tools, guardrails,
-budgets, prices, `credentialRefs`). The host stores it in its own L18 tables and fires it with L18's
+automation (L18's definition as `AutomationSpecV1`, including the intake state of L18 §5.13.2 —
+cursors and `event_keys` — so the host starts where the desktop's intake stopped), its revision,
+`resume_after`, and a template run bundle without `run`/`session` (agent snapshot, skills, pinned
+memory, the memory snapshot of L11 §5.10, the knowledge copy of L13 §5.10 when
+`copyKnowledge` is on, tools, guardrails, budgets, prices, `credentialRefs`). The uninstall answer
+returns the host's intake state and deferred calls, so the desktop resumes from them. The host stores it in its own L18 tables and fires it with L18's
 engine. §4.8 is the conflict rule: one side fires at a time, the hand-over is fenced by
 `resume_after` / `lastScheduledAt`, and an uninstall the host has not acknowledged keeps the desktop
 from firing — unless the user chooses "Take over now" (`hosts.takeOverAutomation`), whose dialog
@@ -1684,7 +1735,7 @@ when no namespace names it). `hosts.forget` removes runtimes no other namespace 
 | Host detected as neither POSIX nor Windows  | `host.unsupported_platform`              | test fails at `platform` with the banner and first output line                | — (§5.29); a POSIX system without a Node.js binary gets this for remote-core only and stays usable agentless                                                                                                                                                       |
 | Windows PowerShell restricted by policy     | `host.windows_policy`                    | test fails at `platform` naming the policy                                    | the host's administrator allows `powershell.exe` or Koda's helper (§5.30)                                                                                                                                                                                          |
 | Windows host refuses detaching              | —                                        | "Commands on this host stop when the connection drops"                        | works non-durably; durable once WMI or breakaway is allowed (§5.30)                                                                                                                                                                                                |
-| CLI not signed in on the host               | `host.runtime_signed_out`                | agent picker shows "Sign in on mac-mini"                                      | `hosts.runtimeSignIn` (§5.31)                                                                                                                                                                                                                                      |
+| CLI not signed in on the host               | `host.runtime_signed_out`                | agent picker shows "Sign in on mac-mini"                                      | `runtimes.signIn` (L05) (§5.31)                                                                                                                                                                                                                                      |
 | Host sshd refuses remote forwarding         | `host.forwarding_denied`                 | CLI runtime offered in `plan` only, with the sshd setting named               | enable `AllowTcpForwarding` or use remote-core (§5.31)                                                                                                                                                                                                             |
 | Worker on the desktop asked while offline   | `host.worker_unreachable`                | tool error in the host run                                                    | retryable; `on: 'host'` works offline when the bundle exists (§5.32)                                                                                                                                                                                               |
 | Automation install cannot reach the host    | —                                        | automation row "Waiting to install on mac-mini"; inbox after 24 h             | occurrences held, not lost; "Run on this computer instead" (§4.8)                                                                                                                                                                                                  |
@@ -1759,7 +1810,7 @@ mismatch, ProxyCommand confirmation, install, update and `host.home_denied` even
 | `HostChip`, `ProjectRow`                         | `Repo.hostId` → `hosts.list`; unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `Host.kind`                                      | `cloud` is never produced (no Koda cloud); the union keeps it for type compatibility and the mock; the contract schema narrows to `local \| ssh`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **New** Settings → Hosts                         | list with status, mode, platform, version, sandbox label ("Sandboxed · bubblewrap" / "Sandboxed · Seatbelt" / "No sandbox" with the reason), "Work stops if this host restarts", cleanup-pending warning; "Add host" dialog: name, address, port, user, auth (agent / key file + passphrase / password), jump host, `~/.ssh/config` alias (picker from `hosts.sshConfigAliases` with the unsupported list), default folder (browse), concurrency, environment variables, mode (Agentless / Koda on the host — phase 2), agent forwarding; "Test connection" shows `TestStep`s; trust-key and ProxyCommand dialogs; Forget host-side data |
-| New conversation / task / worktree dialogs       | **new** "Run on" select (This computer + hosts); a CLI-runtime agent on a host target shows the host's state from `hosts.runtimes`: ready, "Sign in on mac-mini" (opens `hosts.runtimeSignIn`), "Not installed on mac-mini", or "Plan mode only: forwarding is off on mac-mini" (§5.31)                                                                                                                                                                                                                                                                                                                                                  |
+| New conversation / task / worktree dialogs       | **new** "Run on" select (This computer + hosts); a CLI-runtime agent on a host target shows the host's state from `runtimes.list { hostId }` (L05): ready, "Sign in on mac-mini" (opens `runtimes.signIn` (L05)), "Not installed on mac-mini", or "Plan mode only: forwarding is off on mac-mini" (§5.31)                                                                                                                                                                                                                                                                                                                                                  |
 | Automation dialog                                | host target shows "Runs only while this computer is awake" unless the host has "Run on its own", where a "Run on mac-mini even when this computer is off" switch appears (L18 `runs_on_host`); install state from `hosts.autonomyStatus` ("Installed", "Waiting to install", "mac-mini runs an older version", "Uninstall pending · Take over now")                                                                                                                                                                                                                                                                                      |
 | **New** Settings → Hosts → host → Run on its own | the opt-in with the `hosts.autonomy.risk` statement, boot-service checkbox with its per-OS note, webhook base URL, offline limit, budget envelope, list of installed automations and vault entry count (no values); "Turn off" with the owed-state message                                                                                                                                                                                                                                                                                                                                                                               |
 | **New** Settings → Hosts → host → Runtimes       | detected CLIs with sign-in state and "Sign in"; managed Node / uv with "Install" (consent dialog, §5.34), version and size                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1771,7 +1822,7 @@ View additions (R18, applied by the coordinator): `Host` gains optional `mode`, 
 `lastSeenAt`, `error?: { key }`, `metrics?`, `coreVersion?`, `activeRuns`, `sandbox`,
 `cleanupPending`, `platform`, `autonomy?: { enabled, bootService, installs }`; the schema narrows
 `kind` to `local | ssh`; `Conversation` gains `mirror?: { hostId, syncState }`; new
-`HostRuntimeView` (`hosts.runtimes` row).
+`HostRuntimeView` (`runtimes.list { hostId }` (L05) row).
 
 ## 10. Acceptance criteria
 
@@ -1820,10 +1871,10 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
 20. With `tmux`, a terminal survives link loss and re-attaches; closing it runs
     `tmux kill-session`, leaving no `koda-<id>` session.
 21. Sandbox on agentless hosts (R70 (3)): a container with `bwrap` and user namespaces reports
-    `sandbox: { ok: true, mech: 'bwrap' }`, and an `execute` that writes outside the session root
+    `sandbox: { mechanism: 'bwrap', relay: true }`, and an `execute` that writes outside the session root
     fails while one inside succeeds; an `execute` without the `network` grant cannot open a TCP
     connection, and one with it reaches an allow-listed domain through the forwarded desktop proxy
-    and is refused for another; the same container with `bwrap` removed reports `{ ok: false, reason: 'no_bwrap' }`,
+    and is refused for another; the same container with `bwrap` removed reports `{ mechanism: null, relay: true, reason: 'no_bwrap' }`,
     is labelled "No sandbox", and a tainted `execute` on it asks (L09 §5.10).
 22. CLIs on an agentless host (R59): with a fixture CLI (L28 fake CLI) installed in the container
     and signed in, a run on that host spawns it in streaming mode, its MCP config points at a host
@@ -1831,7 +1882,7 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     decided by L09 there, and the bridge token appears in no argv on the host (`ps -eo args`); with
     `AllowTcpForwarding no` in the container's sshd the runtime is offered in `plan` only with
     `host.forwarding_denied`; with the fixture CLI signed out the picker reports
-    `host.runtime_signed_out` and `hosts.runtimeSignIn` opens a host terminal running its login.
+    `host.runtime_signed_out` and `runtimes.signIn` (L05) opens a host terminal running its login.
 23. `code.cloneOnHost` with a URL using `ext::` or a value starting with `-` is rejected before any
     process starts on the host (L20 §5.1).
 24. On a host, the L20 §5.6 helper answers through the side channel for the account's forge host
@@ -2007,7 +2058,7 @@ Open:
 - Contracts (coordinator): `RunBundleV1` Zod schema in `src/contracts` (with `models`, the
   `budget` shape of §5.15 and `agent.runtime` admitting CLI kinds), `AutomationSpecV1`,
   `WindowsCaps`, the `hostlink.*` and `home.*` procedures of §3.2 (including the Round 5 rows),
-  the §3.1 procedures `hosts.runtimes`, `hosts.runtimeSignIn`, `hosts.installRuntime`,
+  the §3.1 procedures `runtimes.list { hostId }` (L05), `runtimes.signIn` (L05), `hosts.installRuntime`,
   `hosts.setAutonomy`, `hosts.autonomyStatus`, `hosts.takeOverAutomation`; `secretFormId` in
   `HostInput`; error codes of §3.4 added in Round 5; build-manifest field `hostHelpers`
   (`{ "<os>-<arch>": { koda-winsup?, koda-netbridge?, koda-hook, gitCredentialHelper } }` with SHA-256, L29).
