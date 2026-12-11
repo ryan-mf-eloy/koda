@@ -110,7 +110,7 @@ interface StatusSnapshot {
   hostsTotal: number;
   sync: 'synced' | 'syncing' | 'offline' | 'none';
   syncDetail: {
-    lastSuccessAt: ISODate | null;
+    lastSuccessAt: ISODate | null; // the oldest last_success_at among jobs; null when any job never succeeded or there are none
     failing: number;
     jobs: { kind: string; state: string; lastSuccessAt: ISODate | null }[];
   };
@@ -132,7 +132,6 @@ interface StatusSnapshot {
     state: 'running-on-its-own' | 'linked' | 'likely-stopped-offline-limit' | 'paused-envelope';
     installed: number;
     lastSyncAt: ISODate | null;
-    offlineLimitAt: ISODate | null; // when the host stops if it stays unlinked
     leaseEndsAt: ISODate | null; // the host's install lease end: last reconcile + autonomy_max_offline_days (R83); null for "until I change it"
   }[];
   remote?: { enabled: boolean; devicesConnected: number; state: string }; // absent until M10 / when remote access was never set up
@@ -173,7 +172,8 @@ L24 `remote.status`. L22 copies them and defines no values of its own.
 
 `status.watch` sends `full` first (also after any `after` value: status keeps no history, a full
 snapshot is small), then `patch` messages that replace whole top-level fields. Remote principals
-(`device:`) receive `ports`, `processes` and `memoryBytes` as `null`, `detail` is ignored for them,
+(`device:`) receive `ports`, `processes`, `memoryBytes` and `cpuPercent` as `null` (no process
+metrics leave the desktop, §7), `detail` is ignored for them,
 and `running[].activity` comes without params (environment details stay on the desktop). The kill
 switch is engaged with L09's `guardrails.engageKillSwitch`; L22 has no command for it.
 
@@ -366,12 +366,15 @@ For each remote-core host with "Run on its own" on (L24b §5.33), `autonomousHos
 | `state`                        | When (derived from L24b's `hosts`, `host_sync` and `host_installs`)                                                       | Hosts item                                                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `linked`                       | Core link up                                                                                                              | host dot as today; "N automations installed" in the popover       |
-| `running-on-its-own`           | link down, last link less than `autonomy_max_offline_days` ago                                                            | "<host> is running N automations on its own · last synced <time>" |
-| `likely-stopped-offline-limit` | link down for longer than the offline limit (L24b §5.33.8); the desktop cannot see the host, so the wording says "likely" | "<host> has likely stopped (offline limit reached <date>)"        |
+| `running-on-its-own`           | link down, and `leaseEndsAt` is null ("until I change it") or later than now                                              | "<host> is running N automations on its own · last synced <time>" |
+| `likely-stopped-offline-limit` | link down and now is past `leaseEndsAt` (L24b §5.33.8: the host stops at its last reconcile + the limit); the desktop cannot see the host, so the wording says "likely" | "<host> has likely stopped (offline limit reached <leaseEndsAt>)" |
 | `paused-envelope`              | the last sync reported the budget envelope exhausted (L24b §5.33.7)                                                       | "<host> paused: autonomy budget used up" with "Raise"             |
 
-`offlineLimitAt` = last link + `autonomy_max_offline_days` (null with no limit). `leaseEndsAt` =
-the host's lease end, `host_sync.reconciled_at` + `autonomy_max_offline_days` (L24b §4.8 rule 2,
+When more than one condition holds, `state` is the first in this order: `linked` >
+`paused-envelope` > `likely-stopped-offline-limit` > `running-on-its-own` (a host past its lease
+whose last sync reported the envelope exhausted shows `paused-envelope`). The one lease time is
+`leaseEndsAt` (tasks-usage #15; the separate `offlineLimitAt`, counted from the last link, is
+removed because the host stops by its last reconcile, R83). `leaseEndsAt` = the host's lease end, `host_sync.reconciled_at` + `autonomy_max_offline_days` (L24b §4.8 rule 2,
 §5.33.8; one lease per host, R83; every install's `hostInstall.leaseEndsAt` in L18 §3.1 is the same
 value); the popover lists the host's automations with "runs on <host> until <date> unless it
 reconnects", since an install whose lease ran out stops firing on the host. `installed` counts installs whose desired state is `installed` (L18 §5.13.4).
@@ -431,7 +434,7 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
 | `useStatusModel` `running`                           | from `snapshot.running`; `busySince`, `loadedAt` fabricated start times deleted                                                                                                                                                                                                                                |
 | `useStatusModel` `pending`                           | from L25 `needsYou.list` (popover) and `snapshot.needsYou` (count); the agent-mood fallback is deleted                                                                                                                                                                                                         |
 | `UsageChip`, `UsageOverflow`, `UsagePopover`         | read `snapshot.usage`; render `unknown` and `stale`; Refresh calls `providers.refreshUsage` instead of a toast                                                                                                                                                                                                 |
-| `TodayItem`, `TodayPopover`                          | item shows `todayCostUsd` (billed; "—" when `null`); popover: `today` breakdown replaces the fixed `split`, top models from `today.topModels`, a separate "≈ $x at API prices (estimate)" line from `todayEquivalentUsd`, "partial" marker when `unpricedRequests > 0`, "N CLI turns" note when `cliTurns > 0` |
+| `TodayItem`, `TodayPopover`                          | item shows `todayCostUsd` (billed; "—" when `null`); popover: `today` breakdown replaces the fixed `split`, top models from `today.topModels`, a separate "≈ $x at API prices (estimate)" line from `todayEquivalentUsd`, "partial" marker when `unpricedRequests > 0`, "N CLI turns" note when `cliTurns > 0`, and, for each `autonomousHosts` entry whose `state` is not `linked`, a line "does not include work on <host> since <lastSyncAt>" (key `status.today_excludes_host`; its spend reaches the ledger at the next sync, L21 §5.12) |
 | `BranchItem`, `BranchPopover`                        | `branch`, `ci` (`unknown` adds a neutral glyph), `worktreeId`; the `sessionIds.length + 2` ahead fallback is deleted (shows "—" while loading)                                                                                                                                                                 |
 | `TerminalsItem`                                      | `snapshot.terminals`; the popover list comes from L20 `terminals.list`                                                                                                                                                                                                                                         |
 | `PortsItem`                                          | `ports` (`null` → "—"); "Open" calls `status.openPort`                                                                                                                                                                                                                                                         |
@@ -482,7 +485,7 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
     yields `{ port: 5173, label: 'vite · <worktree>' }`; IPv4 and IPv6 entries for one port merge;
     L22 itself executes no socket probe (spy).
 12. `status.openPort` for a port not in the list fails with `status.port_not_listed`.
-13. A `device:` subscriber receives `ports`, `processes`, `memoryBytes` as `null`.
+13. A `device:` subscriber receives `ports`, `processes`, `memoryBytes` and `cpuPercent` as `null`.
 14. Sync: no jobs → `none`; one running → `syncing`; OS offline → `offline`; one failing with a
     non-network error → `synced` with `failing = 1`; L04's catalogue refresh appears as job
     `catalogue:models.dev`.
@@ -503,12 +506,32 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
 24. Per-category CPU: with a fake sampler, the categories' `cpuPercent` sum to the total within 1
     point.
 25. An autonomous fake host unlinked for 2 days with `autonomy_max_offline_days` at its default 30
-    is `running-on-its-own` with `offlineLimitAt` = last link + `autonomy_max_offline_days`; the day
-    after it, it is `likely-stopped-offline-limit`; at the next link it is `linked` and `lastSyncAt`
-    updates after the sync.
+    is `running-on-its-own` with `leaseEndsAt` = its last reconcile + 30 days; the day after
+    `leaseEndsAt`, it is `likely-stopped-offline-limit`; at the next link it is `linked` and
+    `lastSyncAt` updates after the sync. With a last link one day after the last reconcile, the
+    state turns `likely-stopped-offline-limit` at the reconcile-based time, not the link-based one.
+    A host past `leaseEndsAt` whose last sync reported the envelope exhausted is `paused-envelope`.
+    While it is not `linked`, the Today popover shows its "does not include work on <host>" line.
 26. Owed pause (R78): pausing an automation installed on an unlinked fake host adds
     `{ what: 'pause', count: 1 }` to `owedOnHosts` for that host; it disappears after the host
     reconciles. With `autonomy_max_offline_days` = 2, `leaseEndsAt` is the last reconcile + 2 days.
+27. `terminals` counts live PTYs on every host: opening two terminals locally and one on a fake
+    host gives 3; `terminal.exited` of one gives 2.
+28. `hostsOnline`/`hostsTotal`: the local machine counts as one online host; with two fake hosts,
+    one `online` and one `offline`, the values are 2 and 3, and `host.status_changed` to `online`
+    makes them 3 and 3 within 250 ms.
+29. `notificationsUnread` equals L25 `inbox.counts` unread (not snoozed) after an item is created,
+    read and snoozed.
+30. `remote` is absent before remote access was ever set up; after it is enabled with one device
+    connected it carries `enabled = true`, `devicesConnected = 1` and L24's state.
+31. `syncDetail`: with two jobs whose `last_success_at` are 10:00 and 10:05,
+    `syncDetail.lastSuccessAt` = 10:00; with a third job that never succeeded it is `null`;
+    `failing` counts the failing jobs without a network error.
+32. `paused-envelope`: an unlinked fake host whose last sync reported the budget envelope exhausted
+    shows `paused-envelope` with the "Raise" action, not `running-on-its-own`.
+33. Stale process metrics (§4.1): after all subscribers hide, a client connecting 40 s later
+    receives the last `memoryBytes` with the old `sampledAt` and renders it as unknown; at 20 s it
+    renders the value.
 
 ## 11. Open contract additions
 
@@ -519,9 +542,13 @@ the envelope state (L24b §5.33.9), and L17 owns `task-sync:<tsl_id>` rows (L17 
 
 Round 6: L24b's `HostOwedView` carries the owed-pause and owed-control counts read by §5.8.
 
+Round 8 (review 06): tasks-usage #15 (§3.1, §3.2, §5.8, §9, ACs 13, 25, 27–33).
+
 ### Contracts (coordinator, at the owning milestone)
 
 - The view and contract type changes of §9.1 (R18) and the error codes of §6 (R17).
+- Round 8: `autonomousHosts.offlineLimitAt` is removed (never shipped); message key
+  `status.today_excludes_host` (en, pt-BR).
 - Not yet in §9.1: `StatusSnapshot.autonomousHosts` (with `leaseEndsAt`), `guardrails.owedOnHosts`
   (with `what` `pause` and `control`),
   `processes[].cpuPercent`; `sync_jobs.kind` values `task-sync` and `host-autonomy`.

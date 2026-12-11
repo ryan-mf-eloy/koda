@@ -863,10 +863,13 @@ Where no sandbox confines a process Koda started (Windows with `allowUnsandboxed
 shell is unmediated, `full-access`), that process can open `koda.db` and widen its own permissions
 (core#28). Rows whose only purpose is to widen access therefore carry a MAC. This is **tamper
 evidence**, not a boundary (core3#7): it is meaningful on macOS, where the Keychain ACL keeps the
-wrapped key and the anchor below from other processes of the user; on Windows (DPAPI) and Linux
-(secret service) any process of the same user, including an approved unsandboxed command, can
-unwrap the vault key, compute valid MACs and rewrite the anchor. The `guardrails.unsandboxed.ack`
-text (L09 §5.10) states this residual.
+wrapped key and the anchor below from other processes of the user. Off macOS the anchor is stored
+in `koda.db` with the rows, so it detects nothing that a writer of the database does, whatever the
+wrap method: with DPAPI or a secret service any process of the same user, including an approved
+unsandboxed command, can unwrap the vault key, compute valid MACs and rewrite the anchor; with a
+passphrase vault such a process cannot sign, but it can still write back an older anchor value
+together with the older rows, or a clear anchor with a `reset` marker, and both verify
+(storage-secrets #12). The `guardrails.unsandboxed.ack` text (L09 §5.10) states this residual.
 
 **Covered-row registry (core4#3).** `core/secrets/covered-rows.ts` exports `COVERED_ROWS`, the single
 list of covered tables. Each owner registers its entry from its own module (wired in
@@ -923,15 +926,28 @@ an agent row before its mode was lowered). So:
   calls `vault.anchorRead` / `vault.anchorWrite` (L01 §3.6; they need no vault key), so its ACL
   admits only Koda. Windows, Linux and a headless Core: the `kernel_meta` value `guardrail.anchor`,
   AES-256-GCM under the data key with AAD `koda-anchor-v1|<instance.id>` (a sealing step that runs
-  while the vault is locked writes it in clear, and the next write re-seals it); it adds nothing
-  against a process that can unwrap the data key, which on those platforms is any process of the
-  user (stated residual, T15).
+  while the vault is locked writes it in clear, and the next write re-seals it; a re-key re-seals it
+  under the new key in its first transaction, §5.2); being stored with the rows, it detects nothing
+  a writer of the database does (stated residual above and in T15).
 - **Write protocol** (crash-safe): (1) anchor ← `{ epoch: E, stateHash: H, pending: { epoch: E+1,
 stateHash: H′ } }`; (2) commit the transaction; (3) anchor ← `{ epoch: E+1, stateHash: H′ }`.
-  Covered writes are serialised on the writer (L02 §5.3); steps 1 and 3 are bridge calls of ≤ 5 ms
-  (macOS) or a row write in the same database (elsewhere). If main does not answer step 1 within
-  2 s, a narrowing takes the overlay path of item 1 and any other covered write fails
-  `vault.locked`; nothing is committed to a covered row.
+  Because `db.write(fn)` runs `fn` synchronously and may not await (L02 §5.3), the port is split
+  (storage-secrets #3): the owner first awaits `vault.prepareCovered(changes)` (§3.1), which takes
+  the in-process covered-write mutex, reads the current epoch `E` and `row_versions`, computes the
+  next `guardrail_state` bytes and `H′` from the changed keys and ops alone (the hash covers
+  `epoch`, `row_versions` and `guardrail_state`'s own covered values, not the other rows' content)
+  and performs step 1; it then runs its `db.write`, in which `vault.rowMac(…, tx, ticket)` signs
+  each row with version `E+1` synchronously and fails `db.conflict` (the command retries) if the
+  stored epoch is no longer `E`. Step 3 runs after the commit and is not awaited by the command;
+  the mutex is released after step 3, or 5 s after an unused ticket was issued. A ticket that is
+  never committed is harmless: the load accepts `stateHash` as well as `pending.stateHash`. On
+  macOS steps 1 and 3 are bridge calls of ≤ 5 ms; on other platforms the anchor row is written in
+  the same transaction as the rows and `prepareCovered` returns at once (it still takes the mutex
+  and computes the ticket). This awaited pre-step is the one sanctioned exception to "a write does
+  not await" (L02 §5.3); no other work runs inside the covered transaction. If main does not answer
+  step 1 within 2 s, a narrowing or a revocation takes the overlay path of item 1 and any other
+  covered write fails `vault.locked` with `params.reason = 'anchor_unavailable'`; nothing is
+  committed to a covered row.
 - **Sealing step** (seed, import, foreign restore, vault reset; core5#1). These are the only paths
   that write covered rows without signing them. Each applies the registry reset actions, marks every
   covered row `unsigned`, writes `guardrail_state` `unsigned` with `epoch = 0` and `row_versions =
@@ -939,11 +955,12 @@ stateHash: H′ } }`; (2) commit the transaction; (3) anchor ← `{ epoch: E+1, 
   `vault.anchorWrite`): the sealed state `{ epoch: 0, reset: <data.epoch>, stateHash: <SHA-256 of
 that guardrail_state> }` goes in as `pending` of the current anchor (write-protocol step 1), and
   the first load that finds that state finishes step 3, so a crash before the swap still boots the
-  old database against the old `stateHash`. For import and restore this is L02 §4.4's `sealing`
-  state, and a failed anchor write aborts the replacement (the old `koda.db` stays); for the seed it
-  is the creation of the fresh database (L02 §2.2, no previous anchor) and for a vault reset the
-  reset itself (§5.2), where a failed anchor write leaves the "Anchor unreadable" row of the
-  lifecycle.
+  old database against the old `stateHash`. On macOS the item written is the one named by the
+  `instance.id` the replaced database will carry (L02 §4.4 step 8). For import and restore this is
+  L02 §4.4's `sealing` state, and a failed anchor write aborts the replacement (the old `koda.db`
+  stays); for the seed it is the creation of the fresh database (L02 §2.2, no previous anchor) and
+  for a vault reset the reset itself (§5.2); at the seed and at a vault reset a failed anchor write
+  leaves the "Anchor unreadable" row of the lifecycle (storage-secrets #12).
 - **Verification at load** (cache build and `vault.unlocked`). Exactly two outcomes exist for
   `guardrail_state`:
   - **Verified**: its MAC verifies and its hash equals the anchor's `stateHash` (or
@@ -959,7 +976,9 @@ that guardrail_state> }` goes in as `pending` of the current anchor (write-proto
     `guardrail_state` is rewritten with their versions through the write protocol.
 
   With `guardrail_state` verified, every covered row's MAC verifies and its `(key, ver)` equals the
-  entry in `row_versions`. A key in `row_versions` with no row is a **deleted** row; a row whose key
+  entry in `row_versions`. A key in `row_versions` with no row is a **deleted** row, unless a
+  revocation overlay row (item 1) names it, which makes it an expected delete that the merge
+  records; a row whose key
   is absent is an **inserted** row (in the reset case, every row); a row whose `ver` is lower than
   recorded is a **replayed** row.
 

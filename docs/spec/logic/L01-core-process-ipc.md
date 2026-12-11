@@ -745,6 +745,8 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 | Data dir locked                   | boot step 2                  | "data folder in use" dialog                                | Quit / Retry                                                        |
 | DB newer than app                 | boot step 4                  | native dialog with the version that wrote it               | install newer Koda, or L29's guided "restore the pre-update backup" |
 | Migration failed                  | boot step 5                  | native dialog: Restore backup and quit · Open logs         | L02 §5.4                                                            |
+| Long backup or migration          | `boot.progress` (§3.6)       | "Updating your data…" window until `ready`                 | none needed: the supervisor waits while progress arrives (§4.1)     |
+| Bridge call unanswered / failed   | §3.6 timeout                 | the caller's own degraded state                            | `core.host_timeout` (retryable) to the caller                       |
 | Data set replaced                 | hello `dataEpoch` differs    | window reloads                                             | §5.4 step 3                                                         |
 | Renderer reload                   | port closed                  | nothing (reload)                                           | new port, hello, resubscribe                                        |
 | Port message too large            | adapter                      | toast `rpc.payload_too_large`                              | caller uses blobs                                                   |
@@ -767,7 +769,10 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 - Dev attach: loopback bind only, development data dirs only unless `--i-know`, `Origin` check,
   token outside `koda.lock.json`, one connection at a time, 256-bit token compared in constant time
   (§5.13, core#45). The Vite side is L30 §5.1 rule 2.
-- `sensitive` procedures never log inputs or outputs; `detail` never contains secrets (L03 §5.6).
+- `sensitive` procedures never log inputs or outputs and never write the idempotency store (§5.10);
+  `detail` never contains secrets (L03 §5.6).
+- Main opens a URL in the OS only when it passes L03 §5.12's external-URL allow-list, whoever
+  supplied it (§3.6).
 - Crash files and diagnostics are redacted and contain no DB content.
 - Shared threats (remote server, TLS, device scopes) are in L24; vault and hardening in L03.
 
@@ -813,7 +818,10 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
    `safeMode: true`; the scheduler has no armed timers.
 6. A Core that misses 3 pongs is killed and restarted (fake clock test).
 7. Cmd+Q with a running run and `confirmClose = true` shows the three-button dialog; "Keep running
-   in background" closes windows and leaves the run running.
+   in background" closes windows and leaves the run running. On Linux (and `windows-ci`), closing the
+   last window with no active run keeps the app in the tray while the remote server is `listening`,
+   and while one run is `held` with a reset time; with none of the stay-alive conditions it quits
+   (core6#15).
 8. With an active run, a downloaded update is not installed on quit until the run ends (signed
    track); on the unsigned track a newer version only produces the "Download" toast.
 9. `powerSaveBlocker` is started when the first run enters `running` and stopped 30 s after the last
@@ -822,17 +830,25 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `scope` (static test over the router).
 11. A `device:` principal calling a `local-only` procedure gets `rpc.forbidden` and the handler
     is not invoked; a device without the procedure's scope gets `rpc.forbidden` (`reason: scope`).
+    A `pairing` principal may call `remote.pairing.claim` and `remote.pairing.result` and gets
+    `rpc.forbidden` on `system.hello`; the bridge-internal `system` client may call `feed.changes`
+    and `settings.all` and gets `rpc.forbidden` on any other procedure (core6#13).
 12. An input with an unknown key is rejected with `rpc.invalid_input`; the log line contains the
     issue path and no value.
 13. A command repeated with the same `idempotencyKey` returns the same result and `changeSeq` and
-    writes no second change.
+    writes no second change; the same key with another input fails `idempotency.conflict` and runs
+    nothing.
 14. A command writes its `change_feed` rows in the same transaction: a forced rollback leaves no
     feed row.
 15. A subscriber with `after` older than the retained window receives `resync { head }`; a
     subscriber with `after` greater than the head (after a restore fixture) receives
     `resync { head }`.
-16. A session-stream subscriber that does not read for 2 000 items receives `lagged` and, after
-    re-subscribing, the full sequence without gaps or duplicates.
+16. Credit (core6#3), on the MessagePort adapter and on the WebSocket adapter: a session-stream
+    subscriber that stops acknowledging (`streams.ack`) receives `lagged` once 2 000 items (or
+    1 MiB) are unacknowledged, the Core sends nothing more on that stream, and after re-subscribing
+    the client gets the full sequence without gaps or duplicates; a `feed.changes` subscriber that
+    stops acknowledging gets `resync` when its coalesced backlog passes 2 000 entries; one that
+    acknowledges every 100 frames never does.
 17. `system.hello` with a different contract minor (pre-1.0) fails with `contract.incompatible`;
     `system.v1.version` and `system.v1.listRuns` called by a `host:` client with a different major
     succeed.
@@ -857,8 +873,10 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     paragraph plus `sessions.rewind`, and calls each as a device with a widening and a narrowing
     input against a fake stored row: widening is refused with `rpc.forbidden` (or parked as a
     `remote_call` approval for `sessions.rewind { files: 'restore' }`) and the handler never runs;
-    narrowing runs. A procedure whose `accessFor` returns a tag less strict than `access` fails the
-    contract test.
+    narrowing runs. The list is extended automatically by every procedure whose metadata declares
+    `accessFor` (L18's `automations.create`/`update` with `precheck` and `setEnabled` on an
+    import-paused row included; automations6#8). A procedure whose `accessFor` returns a tag less
+    strict than `access` fails the contract test.
 27. Approval panel (R54): with a fake desktop computer session live, a new approval for its run
     sends `computer.approvalPanel.show` with that approval id; answering it through the panel's
     client (principal `local-desktop`) sends `.update` with an empty list and `.hide`; no
@@ -871,6 +889,36 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     memory holds a canary string, the next launch writes one envelope to `crash/outbox/` holding
     only the crashing thread's module names and offsets; the canary is absent from it and the
     minidump is not in the outbox. With the setting off, nothing is written.
+30. Boot progress (core6#4; fake Core with a fake supervisor clock): a Core that sends
+    `boot.progress` every 10 s for 90 s and then `ready` is not killed, main shows the "Updating
+    your data…" window from the first message and closes it on `ready`; a Core that goes silent for
+    30 s before `ready` is killed and counted as a crash; the same holds in `safe-starting`.
+31. Supervisor gaps (core6#14; fake Core): a `safe-running` Core that misses 3 pongs is killed and
+    counted; `fatal core.invalid_config` and `fatal db.sqlite_too_old` go straight to `failed` with
+    no retry; quit requested in `backoff` reaches `stopped` with no Core start; a bridge call the fake
+    main never answers fails with `core.host_timeout` after 10 s; the 257th stream of one client
+    fails `rpc.rate_limited`; `requestPort()` sent while the supervisor is `backoff` is answered with
+    a port once `ready` arrives, and never before.
+32. Sensitive procedures are never stored (storage6#1): `secrets.reveal`, `vault.setup`,
+    `vault.unlock`, `vault.setRecoveryPassphrase` and `secrets.submitRequested`, each called with an
+    `idempotencyKey`, leave no `idempotency_keys` row; a scan of every table of `koda.db`, and of a
+    backup taken afterwards, finds neither the fixture values nor the SHA-256 of their canonical
+    inputs; a repeated `vault.unlock` with the same key runs again (idempotent by itself) and the
+    renderer's `runCommand` sent no key for any of them (L30).
+33. Bridge guards (integrations6#6, agents6#3): `os.openExternal` with `file:///tmp/x`, `smb://h/s`,
+    `javascript:x` or `http://example.com` is refused by main with `net.blocked_scheme` and nothing
+    is opened (spy on `shell.openExternal`); `https://example.com` and `http://127.0.0.1:5173` open.
+    The Core never sends `os.openPath` for a file that fails L14 §5.10's executable test (spy).
+34. Guarantees with no criterion so far (core6#18): a drain that aborts a started fake `send` call
+    leaves it `unknown` (§5.5); closing `parentPort` makes the Core drain with a 5 s deadline and exit
+    (§6); `suspend` pauses the scheduler's timers and `resume` recomputes missed fires (fake clock,
+    §5.6); 401 calls in one burst from `local-desktop` get `rpc.rate_limited` with `retryAfterMs`, and
+    a 17 MiB message `rpc.payload_too_large` (§5.10); a handler that returns a field outside its
+    output schema fails `core.internal` and the client receives no such field (§5.10); two upserts and
+    a delete of one `(topic, entityId)` within one coalescing window reach a `feed.changes` subscriber
+    as one `delete` (§5.7); a stream with no items receives a `heartbeat` every 15 s and a client that
+    hears nothing for 45 s treats it as dead and re-subscribes (§5.7); "Stop koda-core" sends no
+    signal when the lock's pid now belongs to a process with another start time (§5.1).
 
 ## 11. Open contract additions
 
@@ -885,10 +933,17 @@ native crash envelopes; L03 anchor and L30 legacy import bridge calls) are appli
 - HostBridge messages in `src/contracts/host-bridge.ts` (§3.6): `computer.approvalPanel.*` and
   `computer.selfTest` (M9); `loginItem.remove`, `power.scheduleWake`, `power.cancelWake`,
   `power.cancelAllWakes` (M7).
-- Round 6: `vault.anchorRead` / `vault.anchorWrite` (L03 §5.14, M7; macOS needs L29's
+- Round 6: `vault.anchorRead` / `vault.anchorWrite` (L03 §5.14, M3 with the row MAC — one
+  milestone for the row MAC in L00 §7, L01 and L03 §11, storage6#23; macOS needs L29's
   `koda-keychain` addon) and `legacy.readUiSettings` (L30 §5.10.1, M1); removal of
   `system.exportDiagnostics` from the procedure list (L29's `app.exportDiagnostics` is the only
   one; residual round 5 item 4).
+- Round 8 (review 06), M1: HostBridge `boot.progress` (core6#4) and the supervisor rows of §4.1;
+  `streams.ack` and the fallback envelope's `ack` message (core6#3); metadata field `principals`
+  (core6#13); error code `core.host_timeout` (core6#14); `sensitive` procedures excluded from the
+  idempotency store and the HMAC `input_hash` (storage6#1, core6#16; L02 §2.2 notes both). M3:
+  `vault.anchorDelete` (storage6#21). The `os.openExternal` allow-list check in main
+  (integrations6#6; L03 §5.12 owns the list), M1.
 
 **Not yet implemented in the Core walking skeleton, due M1** (the spec above is the target; the
 skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do these):
@@ -904,3 +959,5 @@ skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do t
 - HostBridge `ping`/`pong` liveness and the missed-pong kill (§3.6, §4.1).
 - HostBridge request/response correlation ids and the 10 s timeout (§3.6); the skeleton has only
   `attachClient`, `detachClient`, `prepareShutdown`, `ready` and `fatal`.
+- `boot.progress` and the supervisor's progress-aware 30 s timer (§3.6, §4.1); `streams.ack` and
+  the credit-based buffer (§5.7); the queued `requestPort()` before `ready` (§3.1).

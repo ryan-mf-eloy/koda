@@ -1376,7 +1376,12 @@ L09 registers and how decisions treat the result (core4#1–3, R74).
   merged and signed at the first cache build while unlocked (core5#1). Rules (an `ask` rule
   included), egress entries and an `allowUnsandboxed` that turns on or is acknowledged wait for
   unlock (`vault.locked`); `approvals.answer` with `always-allow` while locked is §5.8.2 item 5.
-  Nothing that widens is accepted while locked.
+  Nothing that widens is accepted while locked. Revocations (deleting an allow rule or a user
+  egress entry, revoking an acknowledgement, turning a target's `allowUnsandboxed` off) and system
+  deletes of covered rows are narrowings too: whenever a signed delete is not possible (locked, or
+  main does not answer the anchor call) they take the overlay shape `col = '*'`,
+  `value = 'revoked'` of L03 §5.14 item 1, the decision cache treats the row as absent at once, and
+  the merge at unlock performs the signed delete (storage #13). They never fail `vault.locked`.
 - **Reset, never ignore.** A covered row found unsigned, with a bad MAC, replayed, inserted or
   deleted, and every covered row when `guardrail_state` itself fails (L03 §5.14 "Full failure"), is
   **reset** by L03 §5.14 item 2: a grant row (an `allow` rule, acknowledgement, user egress entry)
