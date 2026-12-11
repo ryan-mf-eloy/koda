@@ -9,3 +9,6 @@ e2e/__screenshots__
 *.log
 .DS_Store
 .env*
+
+# agent worktrees (local only)
+.claude/worktrees/
