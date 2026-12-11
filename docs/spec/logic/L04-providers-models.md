@@ -124,7 +124,10 @@ corrections: `code` tags, effort lists models.dev lacks, CLI aliases).
 
 Append-only, versioned; L21 snapshots `(id, version)` on every ledger row. The first rule of each
 `catalogue_key` gets `effective_from = 0`, so no call after install is unpriced through clock skew
-(R102); later versions take effect at fetch or edit time.
+(R102); later versions take effect at fetch or edit time. `providers.setPriceOverride` and
+`providers.setModelOverride` accept only a key the catalogue has or a `models` row still carries
+(else `provider.override_invalid`); a price override equal to the newest `user` rule appends nothing
+and answers that rule's `{ id, version }`, so a retry does not add versions.
 
 | Column           | Type    | Null | Notes                                                             |
 | ---------------- | ------- | ---- | ----------------------------------------------------------------- |

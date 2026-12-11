@@ -55,6 +55,12 @@ export function modelDirectoryOf(providers: Late<Pick<Providers, 'directory'>>):
         local: connection.defaultCredentialKind === 'local',
       };
     },
+    hasCatalogueKey(catalogueKey) {
+      return providers
+        .get()
+        .directory.models()
+        .some((model) => model.catalogueKey === catalogueKey);
+    },
   };
 }
 

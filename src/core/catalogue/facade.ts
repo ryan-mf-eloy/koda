@@ -9,7 +9,7 @@ import { resolveEffort } from './effort';
 import { brandOfProvider } from './map-entry';
 import type { UserOverrides } from './overrides';
 import type { MergedProfile, ModelDirectory, ModelRowInfo, ProfileSources } from './ports';
-import type { PriceRuleStore } from './price-rules';
+import { canonical, type PriceRuleStore } from './price-rules';
 import type { CatalogueReader } from './reader';
 import type { RefreshOutcome } from './refresh';
 import { modelView } from './views';
@@ -77,6 +77,15 @@ export function createCatalogueApi(deps: {
 }): CatalogueApi {
   const { db, feed, reader, priceRules, directory } = deps;
 
+  /** An override names a key the catalogue has, or one a model row still carries (L04 §3). */
+  const assertKnownKey = (catalogueKey: string) => {
+    const known =
+      reader.lookup(providerOfKey(catalogueKey), slugOfKey(catalogueKey)) === catalogueKey ||
+      directory.hasCatalogueKey(catalogueKey);
+    if (!known)
+      throw new KodaError('provider.override_invalid', { detail: 'unknown catalogue key' });
+  };
+
   const row = (modelId: string) => {
     const found = directory.model(modelId);
     if (!found) throw new KodaError('provider.model_not_found', { params: { modelId } });
@@ -118,6 +127,7 @@ export function createCatalogueApi(deps: {
       return resolveEffort(effort, rowProfile(reader, found).profile.efforts);
     },
     setModelOverride({ catalogueKey, patch }) {
+      assertKnownKey(catalogueKey);
       const request = {
         brand: brandOfProvider(providerOfKey(catalogueKey)),
         catalogueKey,
@@ -139,10 +149,21 @@ export function createCatalogueApi(deps: {
       const ascending = tiers.every(
         (tier, i) => i === 0 || (tiers[i - 1]?.aboveTokens ?? 0) < tier.aboveTokens,
       );
-      if (!ascending || !PriceRuleSchema.safeParse(rule).success) {
+      if (!PriceRuleSchema.safeParse(rule).success) {
+        throw new KodaError('provider.override_invalid', {
+          detail: 'rule does not fit the schema',
+        });
+      }
+      if (!ascending) {
         throw new KodaError('provider.override_invalid', {
           detail: 'tiers must ascend by aboveTokens',
         });
+      }
+      assertKnownKey(catalogueKey);
+      // A retry of the same rule is not a new version (L04 §2.5): answer with the stored one.
+      const last = priceRules.lastUser(catalogueKey);
+      if (last && canonical(last.rule) === canonical(rule)) {
+        return { value: { id: last.id, version: last.version }, changeSeq: feed.head() };
       }
       const { ref, changeSeq } = db.write((tx) => {
         const added = priceRules.append(tx, catalogueKey, 'user', rule);
