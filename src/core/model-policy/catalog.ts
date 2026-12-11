@@ -22,7 +22,10 @@ export function createCatalog(deps: ResolveDeps & { dir: PolicyDirectory }): Pol
   return {
     status(providerId, modelId) {
       const model = dir.model(modelId);
-      if (!model?.available || model.connectionId !== providerId) return 'missing';
+      // A model the user disabled cannot be called (§5.8): shown like one no longer listed.
+      if (!model?.available || !model.enabled || model.connectionId !== providerId) {
+        return 'missing';
+      }
       return dir.connection(providerId)?.status === 'connected' ? 'ok' : 'provider-disconnected';
     },
     isModelAvailable: (modelId, providerId) => isAvailable(dir, modelId, providerId),

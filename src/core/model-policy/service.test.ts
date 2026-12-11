@@ -48,14 +48,15 @@ describe('providers.defaults and the setters (L04 §5.8, §5.9, §2.9)', () => {
     expect(h.changes()).toHaveLength(1);
   });
 
-  it('L06/L04 §6: setDefault refuses with model.unavailable a model with no row, not available or on a disconnected connection', () => {
+  it('L06/L04 §6: setDefault refuses with model.unavailable a model with no row, not available, not enabled or on a disconnected connection', () => {
     h = policyHarness();
     h.dir.addConnection(OPENAI);
     h.dir.addConnection(OLLAMA, { status: 'error', source: 'local' });
     const gone = h.dir.addModel(OPENAI, 'gpt-4', { available: false });
     const down = h.dir.addModel(OLLAMA, 'llama3');
     const embed = h.dir.addModel(OPENAI, 'embed', { kind: 'embedding' });
-    for (const modelId of [model(OPENAI, 'nope'), gone, down, embed]) {
+    const off = h.dir.addModel(OPENAI, 'gpt-5-pro', { enabled: false });
+    for (const modelId of [model(OPENAI, 'nope'), gone, down, embed, off]) {
       expect(code(() => h.module.service.setDefault({ role: 'coding', modelId }, LOCAL))).toBe(
         'model.unavailable',
       );
@@ -93,6 +94,11 @@ describe('providers.defaults and the setters (L04 §5.8, §5.9, §2.9)', () => {
         h.module.service.setFallback({ modelId: model(OPENAI, 'x'), enabled: true }, LOCAL),
       ),
     ).toBe('model.unavailable');
+    // L10 §5.1: a model the user never enabled is not a choice.
+    const off = h.dir.addModel(OPENAI, 'gpt-5-pro', { enabled: false });
+    expect(code(() => h.module.service.setFallback({ modelId: off, enabled: true }, LOCAL))).toBe(
+      'model.unavailable',
+    );
     // The fallback is not a role: no `provider.defaults_changed`.
     expect(h.changes()).toEqual([]);
   });
