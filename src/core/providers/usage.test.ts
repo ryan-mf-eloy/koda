@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EVENT_NAMES } from '@koda/contracts/events';
+import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { providersHarness } from './test-harness';
+import { nextReset } from './usage-windows';
+
+const LOCAL = { principal: 'local-desktop' as const };
+const MIN = 60_000;
+// 2026-12-10T12:00:00Z: a Thursday.
+const START = Date.UTC(2026, 11, 10, 12);
+
+let db: MigratedTestDb;
+let h: ReturnType<typeof providersHarness>;
+
+beforeEach(() => {
+  db = migratedTestDb();
+  db.clock.set(START);
+  h = providersHarness(db);
+  h.providers.start({ safeMode: false });
+});
+afterEach(async () => {
+  h.providers.stop();
+  await h.providers.settled();
+  db.close();
+});
+
+const f = () => h.providers.facade;
+const openrouter = () => {
+  const row = f()
+    .list({}, LOCAL)
+    .find((p) => p.brand === 'openrouter');
+  if (!row) throw new Error('no openrouter row');
+  return row;
+};
+const windows = () =>
+  db.db.conn.prepare('select window_key, used, source, resets_at from usage_windows').all();
+
+async function connectedOpenRouter() {
+  const conn = openrouter();
+  const cred = f().addCredential(
+    {
+      connectionId: conn.id,
+      kind: 'api-key',
+      label: 'Main',
+      secretFormId: h.vault.form('sk-or-v1-0123456789abcdef'),
+    },
+    LOCAL,
+  ).value;
+  await h.providers.settled();
+  expect(openrouter().status).toBe('connected');
+  return { conn, cred };
+}
+
+describe('OpenRouter credits window (L04 §5.11)', () => {
+  it('L04 AC 43: limit, usage and reset create one credits window; polled every 15 min while connected', async () => {
+    h.net.state.openRouter = { limit: 20, usage: 5, limitReset: 'monthly' };
+    await connectedOpenRouter();
+    expect(windows()).toEqual([]);
+
+    db.clock.advance(15 * MIN);
+    await h.providers.settled();
+    expect(windows()).toEqual([
+      {
+        window_key: 'credits',
+        used: 0.25,
+        source: 'provider-api',
+        resets_at: Date.UTC(2027, 0, 1),
+      },
+    ]);
+    const view = openrouter();
+    expect(view.usage).toEqual([
+      expect.objectContaining({ id: 'credits', used: 0.25, stale: false }),
+    ]);
+    expect(view.usageState).not.toBe('not-applicable');
+
+    h.net.state.openRouter = { limit: 20, usage: 10, limitReset: 'monthly' };
+    db.clock.advance(15 * MIN);
+    await h.providers.settled();
+    expect(windows()).toEqual([expect.objectContaining({ used: 0.5 })]);
+    expect(h.net.calls.filter((c) => c.method === 'openRouterKey')).toHaveLength(2);
+  });
+
+  it('L04 AC 43: a key without a limit or a reset period has no window and usageState not-applicable', async () => {
+    await connectedOpenRouter();
+    for (const info of [
+      { limit: null, usage: 3, limitReset: 'monthly' as const },
+      { limit: 10, usage: 3, limitReset: null },
+    ]) {
+      h.net.state.openRouter = info;
+      const conn = openrouter();
+      const out = await f().refreshUsage({ connectionId: conn.id }, LOCAL);
+      expect(out.value).toEqual([]);
+      expect(windows()).toEqual([]);
+      expect(openrouter().usageState).toBe('not-applicable');
+    }
+  });
+
+  it('L04 AC 33: no threshold_crossed event; one usage_window.updated per report, one providers change per second', async () => {
+    expect(EVENT_NAMES).not.toContain('usage_window.threshold_crossed');
+    const { conn } = await connectedOpenRouter();
+    const updated: unknown[] = [];
+    h.bus.on('usage_window.updated', (e) => updated.push(e));
+    const head = db.feed.head();
+    for (const usage of [1, 2, 3]) {
+      h.net.state.openRouter = { limit: 10, usage, limitReset: 'daily' };
+      await f().refreshUsage({ connectionId: conn.id }, LOCAL);
+    }
+    expect(updated).toHaveLength(3);
+    const changes = () =>
+      db.db.conn
+        .prepare("select count(*) from change_feed where change_seq > ? and topic = 'providers'")
+        .pluck()
+        .get(head);
+    expect(changes()).toBe(1);
+    db.clock.advance(1_000);
+    expect(changes()).toBe(2);
+  });
+
+  it('reaching the limit records usage.limit_reached once, and the reset moves the peak to history', async () => {
+    const { conn, cred } = await connectedOpenRouter();
+    h.net.state.openRouter = { limit: 10, usage: 10, limitReset: 'daily' };
+    await f().refreshUsage({ connectionId: conn.id }, LOCAL);
+    await f().refreshUsage({ connectionId: conn.id }, LOCAL);
+    const reached = () =>
+      db.db.conn
+        .prepare("select count(*) from events where name = 'usage.limit_reached'")
+        .pluck()
+        .get();
+    expect(reached()).toBe(1);
+    expect(h.providers.selection.limitResetAt(cred.id)).toBe(Date.UTC(2026, 11, 11));
+
+    db.clock.set(Date.UTC(2026, 11, 11) + MIN);
+    db.clock.advance(MIN);
+    expect(windows()).toEqual([expect.objectContaining({ used: null })]);
+    expect(db.db.conn.prepare('select peak_used from usage_window_history').pluck().all()).toEqual([
+      1,
+    ]);
+    expect(h.providers.selection.limitResetAt(cred.id)).toBeNull();
+  });
+
+  it('nextReset uses UTC day, Monday and month boundaries', () => {
+    expect(nextReset('daily', START)).toBe(Date.UTC(2026, 11, 11));
+    expect(nextReset('weekly', START)).toBe(Date.UTC(2026, 11, 14));
+    expect(nextReset('monthly', START)).toBe(Date.UTC(2027, 0, 1));
+  });
+});
