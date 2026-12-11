@@ -109,7 +109,8 @@ const text = await source();
 if (Buffer.byteLength(text) > MAX_BODY_BYTES) fail('the body is larger than 25 MB');
 const filtered = filter(JSON.parse(text));
 const gz = gzipSync(Buffer.from(JSON.stringify(filtered)), { level: 9 });
-if (gz.byteLength > BUDGET_BYTES) fail(`snapshot is ${gz.byteLength} bytes, over the 600 KB budget`);
+if (gz.byteLength > BUDGET_BYTES)
+  fail(`snapshot is ${gz.byteLength} bytes, over the 600 KB budget`);
 await writeFile(OUT, gz);
 const counts = Object.entries(filtered).map(
   ([id, p]) => `${id} ${Object.keys((p as { models: Json }).models).length}`,
