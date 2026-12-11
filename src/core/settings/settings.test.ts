@@ -1,5 +1,5 @@
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
 import { tempDir } from '../kernel/testing';
@@ -31,7 +31,8 @@ function setup(over: Partial<SettingsDeps> = {}) {
     host: fakeHostBridge(),
     osUser: fakeOsUser(),
     gitConfig: fakeGitConfig(),
-    platform: 'linux',
+    // The folder rules (§5.8) check links and writability on this machine's file system.
+    platform: process.platform,
     folders: { dataDir: join(t.dir, 'data'), logsDir: '/d/logs', crashDir: '/d/crash' },
     build: {
       version: '1.0.0',
@@ -167,7 +168,10 @@ describe('workspace folder (§5.8)', () => {
     const { service, dir } = setup({
       agents: { ...NO_AGENTS, outputFolders: () => Promise.resolve([agentFolder]) },
     });
-    for (const value of [join(dir, 'data'), join(dir, 'data', 'x'), '/', agentFolder, '/usr/x']) {
+    // This machine's filesystem root and one of its system folders (§5.8).
+    const root = parse(dir).root;
+    const system = process.platform === 'win32' ? join(root, 'Windows', 'x') : '/usr/x';
+    for (const value of [join(dir, 'data'), join(dir, 'data', 'x'), root, agentFolder, system]) {
       const error = await failure(service.set({ key: 'workspaceFolder', value }, 'local-desktop'));
       expect(error.code, value).toBe('settings.invalid_value');
     }
@@ -185,8 +189,9 @@ describe('workspace folder (§5.8)', () => {
       agents: { ...NO_AGENTS, outputFolders: () => Promise.resolve([agentFolder]) },
     });
     mkdirSync(join(dir, 'data'), { recursive: true });
-    symlinkSync(join(dir, 'data'), join(home.path, 'to-data'));
-    symlinkSync(agentFolder, join(home.path, 'to-rune'));
+    // Junctions on Windows: directory links that need no symlink privilege.
+    symlinkSync(join(dir, 'data'), join(home.path, 'to-data'), 'junction');
+    symlinkSync(agentFolder, join(home.path, 'to-rune'), 'junction');
     for (const value of [join(home.path, 'to-data', 'ws'), join(home.path, 'to-rune')]) {
       const error = await failure(service.set({ key: 'workspaceFolder', value }, 'local-desktop'));
       expect(error.code, value).toBe('settings.invalid_value');
