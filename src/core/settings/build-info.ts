@@ -5,8 +5,8 @@ import type { BuildInfo } from './ports';
 
 /**
  * `app.about`'s build part before L29's build manifest exists (M11): only what this process
- * really knows. `commit` is `unknown`; the build date is when this Core file was built (its
- * modification time); a build without a manifest is a development build: unsigned, channel
+ * really knows. `commit` is `null` (unknown); the build date is when this Core file was built (its
+ * modification time), `null` when that cannot be read; a build without a manifest is a development build: unsigned, channel
  * `dev`, updates `off` (§5.10 "Updates are off in development builds").
  */
 export function localBuildInfo(args: {
@@ -16,16 +16,16 @@ export function localBuildInfo(args: {
   electron?: string | undefined;
   schemaHead: string | null;
 }): BuildInfo {
-  let built: Date;
+  let built: string | null;
   try {
-    built = statSync(fileURLToPath(import.meta.url)).mtime;
+    built = statSync(fileURLToPath(import.meta.url)).mtime.toISOString();
   } catch {
-    built = new Date(0);
+    built = null;
   }
   return {
     version: args.version,
-    commit: 'unknown',
-    buildDate: built.toISOString(),
+    commit: null,
+    buildDate: built,
     channel: 'dev',
     signingTrack: 'unsigned',
     updateMode: 'off',

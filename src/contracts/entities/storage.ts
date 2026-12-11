@@ -48,7 +48,8 @@ export const StorageStatsSchema = z.object({
   /** Managed runtimes under `<MCP root>/runtime/` (L15 §5.17); M5, `null` until then. */
   runtimeBytes: Bytes.nullable(),
   workspaceBytes: Bytes,
-  freeDiskBytes: Bytes,
+  /** `null` when the volume cannot be measured. */
+  freeDiskBytes: Bytes.nullable(),
   diskState: DiskStateSchema,
 });
 

@@ -17,8 +17,8 @@ export function sizeOf(path: string): number {
 
 /**
  * `storage.stats` (L02 §3, §5.12), measured on the Core thread (no read workers in M1).
- * `mcpBytes` and `runtimeBytes` are `null` until M5. `freeDiskBytes` is 0 when the volume cannot
- * be measured (the contract field is not nullable; reported as a contract change).
+ * `mcpBytes` and `runtimeBytes` are `null` until M5. `freeDiskBytes` is `null` when the volume
+ * cannot be measured.
  */
 export function storageStats(deps: {
   db: Db;
@@ -45,7 +45,7 @@ export function storageStats(deps: {
     runtimeBytes: null,
     workspaceBytes:
       blobsBytes + cacheBytes + browserProfilesBytes + sizeOf(deps.workspaceAgentsDir),
-    freeDiskBytes: Math.max(0, Math.trunc(free ?? 0)),
+    freeDiskBytes: free === undefined ? null : Math.max(0, Math.trunc(free)),
     diskState: deps.disk.state(),
   };
 }

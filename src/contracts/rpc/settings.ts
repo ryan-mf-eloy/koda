@@ -71,8 +71,9 @@ export type Shortcut = z.infer<typeof ShortcutSchema>;
 /** L29 build manifest plus runtime versions and folders. */
 export const AppAboutFullSchema = z.object({
   version: z.string().max(64),
-  commit: z.string().max(64),
-  buildDate: z.iso.datetime(),
+  /** `null` when unknown (a build without L29's manifest). */
+  commit: z.string().max(64).nullable(),
+  buildDate: z.iso.datetime().nullable(),
   channel: z.string().max(32),
   signingTrack: z.enum(['signed', 'unsigned']),
   updateMode: z.enum(['install', 'notify', 'off']),

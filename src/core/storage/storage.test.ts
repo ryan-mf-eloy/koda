@@ -79,6 +79,17 @@ describe('disk guard (L02 §5.12)', () => {
     data.cleanup();
   });
 
+  it('storage.stats reports freeDiskBytes null when the volume cannot be measured', async () => {
+    const data = tempDir();
+    const a = boot(data.path);
+    await expect(a.client.storage.stats({})).resolves.toMatchObject({ freeDiskBytes: null });
+    free = 900 * MIB;
+    kernel.clock.advance(60_000);
+    await expect(a.client.storage.stats({})).resolves.toMatchObject({ freeDiskBytes: 900 * MIB });
+    a.t.close();
+    data.cleanup();
+  });
+
   it('L02 AC 15: at 400 MiB backups fail storage.disk_full', async () => {
     const data = tempDir();
     free = 400 * MIB;

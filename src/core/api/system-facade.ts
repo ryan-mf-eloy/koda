@@ -105,8 +105,6 @@ export function createSystemFacade(deps: SystemFacadeDeps): SystemFacade {
     }),
     metrics() {
       const free = (deps.freeDiskBytes ?? defaultFreeDiskBytes)(deps.dataDir);
-      // The frozen schema has no "unknown" for disk space; failing beats inventing a number.
-      if (free === undefined) throw new KodaError('core.internal', { detail: 'disk free unknown' });
       const up = uptimeMs();
       const cpuMs = deps.processStats.cpuMicros() / 1_000;
       return {
@@ -115,7 +113,7 @@ export function createSystemFacade(deps: SystemFacadeDeps): SystemFacade {
         cpuPercent: up > 0 ? Math.max(0, (cpuMs / up) * 100) : 0,
         eventLoopLagMs: lagMs(),
         runningRuns: deps.activity().runningRuns,
-        diskFreeBytes: Math.max(0, Math.floor(free)),
+        diskFreeBytes: free === undefined ? null : Math.max(0, Math.floor(free)),
       };
     },
   };

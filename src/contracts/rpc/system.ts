@@ -126,7 +126,8 @@ export const V1MetricsSchema = z.object({
   cpuPercent: z.number().min(0),
   eventLoopLagMs: z.number().min(0),
   runningRuns: z.number().int().min(0),
-  diskFreeBytes: z.number().int().min(0),
+  /** `null` when the volume cannot be measured. */
+  diskFreeBytes: z.number().int().min(0).nullable(),
 });
 
 export const v1 = {

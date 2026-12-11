@@ -35,7 +35,7 @@ function setup(over: Partial<SettingsDeps> = {}) {
     folders: { dataDir: join(t.dir, 'data'), logsDir: '/d/logs', crashDir: '/d/crash' },
     build: {
       version: '1.0.0',
-      commit: 'unknown',
+      commit: null,
       buildDate: '2026-01-01T00:00:00.000Z',
       channel: 'dev',
       signingTrack: 'unsigned',

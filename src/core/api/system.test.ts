@@ -247,8 +247,8 @@ describe('health, activity and metrics (L01 §3.3)', () => {
       diskFreeBytes: 9_000,
     });
     const unknownDisk = core({}, undefined, { ports: { freeDiskBytes: () => undefined } });
-    const error = await failure(createInProcessClient(unknownDisk.core).system.v1.metrics({}));
-    expect(error.code).toBe('core.internal');
+    const metrics = await createInProcessClient(unknownDisk.core).system.v1.metrics({});
+    expect(metrics.diskFreeBytes).toBeNull();
   });
 });
 

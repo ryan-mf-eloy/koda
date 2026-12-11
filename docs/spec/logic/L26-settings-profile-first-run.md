@@ -476,7 +476,8 @@ at start-up.
 
 - Version, commit, build date, signing track and update mode come from `app.about` (build
   manifest, L29). Until the L29 manifest exists (M11) the Core reports what it knows: `commit`
-  `unknown`, `buildDate` the modification time of the Core's own file, channel `dev`, track
+  `null` (unknown; the UI shows "unknown"), `buildDate` the modification time of the Core's own file
+  (`null` when that cannot be read), channel `dev`, track
   `unsigned`, update mode `off`. "Copy details" copies the full `app.about` block as text for bug reports.
 - "Check for updates" drives `updates.check` (L29 §5.5) and shows its states. Install mode:
   checking → up to date / update available (version, notes link) → downloading (percent) → ready

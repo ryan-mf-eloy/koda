@@ -63,8 +63,8 @@ export interface OsUser {
  */
 export interface BuildInfo {
   version: string;
-  commit: string;
-  buildDate: string;
+  commit: string | null;
+  buildDate: string | null;
   channel: string;
   signingTrack: 'signed' | 'unsigned';
   updateMode: 'install' | 'notify' | 'off';
