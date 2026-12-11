@@ -64,7 +64,23 @@ describe('system procedures', () => {
       'system.info@0.1',
       'system.boot@0.1',
       'feed.changes@0.1',
+      'app.storageStats@0.2',
+      'storage.stats@0.2',
+      'storage.listBackups@0.2',
+      'storage.backup@0.2',
+      'storage.restore@0.2',
+      'storage.deleteBackup@0.2',
+      'storage.export@0.2',
+      'storage.inspectImport@0.2',
+      'storage.import@0.2',
+      'storage.lastImportReport@0.2',
+      'storage.wipe@0.2',
+      'storage.checkIntegrity@0.2',
+      'storage.rebuildProjections@0.2',
+      'storage.clearCache@0.2',
+      'jobs.watch@0.2',
     ]);
+    expect(hello.capabilities).not.toContain('storage.recount@0.2');
   });
 
   it('rejects invalid input with rpc.invalid_input, naming the path but not the value (L01 §10.12)', async () => {

@@ -1,5 +1,5 @@
 import type { DiskState } from '@koda/contracts/entities/storage';
-import { KodaError } from '../kernel';
+import { KodaError, type Clock } from '../kernel';
 import type { DiskMonitor } from './ports';
 
 const MIB = 1024 * 1024;
@@ -44,4 +44,20 @@ export function createDiskMonitor(deps: {
  */
 export function diskGuardState(state: DiskState): 'ok' | 'low' | 'critical' {
   return state === 'full' ? 'low' : state;
+}
+
+/** L02 §5.12: the guard re-reads free space at most once a minute (every command asks it). */
+export const DISK_GUARD_TTL_MS = 60_000;
+
+export function createDiskGuard(disk: DiskMonitor, clock: Clock) {
+  let cached: { at: number; state: 'ok' | 'low' | 'critical' } | undefined;
+  return {
+    state(): 'ok' | 'low' | 'critical' {
+      const now = clock.now();
+      if (!cached || now - cached.at >= DISK_GUARD_TTL_MS) {
+        cached = { at: now, state: diskGuardState(disk.state()) };
+      }
+      return cached.state;
+    },
+  };
 }

@@ -1,8 +1,13 @@
 import type { Readable } from 'node:stream';
 import type { BridgeParams, BridgeResult } from '@koda/contracts/host-bridge';
 import type {
+  AppStorageStats,
+  Backup,
   DiskState,
   ImportReport,
+  InspectImportResult,
+  Projection,
+  StorageStats,
   JobProgress,
   JobSnapshot,
   JobStatus,
@@ -171,9 +176,14 @@ export interface PathGrants {
   redeem(token: string, clientId: string): { path: string; kind: 'file' | 'directory' };
 }
 
-/** What the vault does on "delete everything" (P2): forget its in-memory key and caches. */
-export interface VaultForget {
+/**
+ * What storage needs from the secrets module (P2, L03): on "delete everything" the vault forgets
+ * its in-memory key and caches (L02 §5.11 step 7); exports also empty the tables it names (on top
+ * of L02 §5.10's list, which already holds `secrets`, `vault_keys` and `secure_forms`).
+ */
+export interface SecretsForStorage {
   forget(): Promise<void> | void;
+  exportExcludedTables(): readonly string[];
 }
 
 /**
@@ -221,4 +231,35 @@ export interface StorageSettings {
   backupAuto(): boolean;
   backupKeep(): number;
   workspaceFolder(): Promise<string>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Offered: the facade the RPC routes call (`api/routes/storage.ts`)
+
+export type StorageJobFrame =
+  { type: 'snapshot'; value: JobSnapshot; cursor: number } | { type: 'end'; reason: 'completed' };
+
+export interface StorageService {
+  stats(): StorageStats;
+  appStorageStats(): AppStorageStats;
+  listBackups(): { items: Backup[] };
+  lastImportReport(): ImportReport | null;
+  backup(): { jobId: string };
+  /** Native confirm, then the §4.4 replacement; the Core restarts. */
+  restore(backupId: string): Promise<{ ok: true }>;
+  deleteBackup(id: string): Promise<{ ok: true; freedBytes: number }>;
+  exportData(args: {
+    destination: string;
+    includeWorkspaceFiles: boolean;
+    clientId: string;
+  }): Promise<{ jobId: string }>;
+  inspectImport(args: { archive: string; clientId: string }): Promise<InspectImportResult>;
+  importData(args: { archiveId: string; clientId: string }): Promise<{ jobId: string }>;
+  wipe(args: { alsoWorkspaceFiles: boolean }): Promise<{ results: WipeStepResult[] }>;
+  checkIntegrity(full: boolean): { jobId: string };
+  rebuildProjections(which: readonly Projection[]): { jobId: string };
+  clearCache(agentId: string | undefined): { freedBytes: number };
+  watchJob(jobId: string, signal: AbortSignal | undefined): AsyncGenerator<StorageJobFrame>;
+  /** The feed head, for commands that publish nothing (`CommandResult.changeSeq`). */
+  changeSeq(): number;
 }

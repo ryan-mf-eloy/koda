@@ -1,0 +1,149 @@
+import { join } from 'node:path';
+import { ImportReportSchema, type ImportReport } from '@koda/contracts/entities/storage';
+import type { ChangeFeed, KernelMeta } from '../db';
+import { KodaError } from '../kernel';
+import { inspectArchive } from './archive-inspect';
+import type { BackupFile, Backups } from './backups';
+import type { ArchiveRegistry, ImportDeps } from './imports';
+import { sizeOf } from './stats';
+import { appStorageStats, storageStats } from './stats';
+import type { StorageLayout } from './layout';
+import type { PathGrants, StorageBridge, StorageService } from './ports';
+import type { Jobs, DiskMonitor } from './ports';
+import { runRestore } from './restore';
+import type { KnownSchemas } from './schema-hash';
+import { watchJob } from './watch';
+import { runWipe, type WipeDeps } from './wipe';
+import { rmSync } from 'node:fs';
+import { checkDestination } from './export';
+
+export interface ServiceDeps {
+  layout: StorageLayout;
+  db: Parameters<typeof storageStats>[0]['db'];
+  feed: ChangeFeed;
+  meta: KernelMeta;
+  jobs: Jobs;
+  poke: () => void;
+  disk: DiskMonitor;
+  backups: Backups;
+  registry: ArchiveRegistry;
+  schemas: KnownSchemas;
+  bridge: StorageBridge;
+  paths: PathGrants | undefined;
+  importDeps: ImportDeps;
+  wipeDeps: WipeDeps;
+  /** Last measured `<workspace>/agents` path (stats are synchronous). */
+  workspaceAgentsDirSync: () => string;
+}
+
+/** Native confirmation through main (L03 §3); No fails `rpc.cancelled`. */
+async function confirm(bridge: StorageBridge, action: string, params?: Record<string, number>) {
+  const { confirmed } = await bridge.call('os.confirm', {
+    titleKey: `storage.confirm.${action}.title`,
+    detailKey: `storage.confirm.${action}.detail`,
+    ...(params ? { params } : {}),
+  });
+  if (!confirmed) throw new KodaError('rpc.cancelled', { detail: action });
+}
+
+function redeem(paths: PathGrants | undefined, token: string, clientId: string) {
+  if (!paths) throw new KodaError('path.grant_invalid', { detail: 'no path grants' });
+  return paths.redeem(token, clientId);
+}
+
+/** The `storage.*` / `jobs.watch` / `app.storageStats` facade (L02 §3). */
+export function createStorageService(deps: ServiceDeps): StorageService {
+  const { layout, jobs, disk, backups, registry, bridge } = deps;
+  const enqueue = (kind: string, payload: Record<string, string | boolean> = {}) => {
+    const { id } = jobs.enqueue({ kind, payload });
+    deps.poke();
+    return { jobId: id };
+  };
+  const stats = () =>
+    storageStats({
+      db: deps.db,
+      layout,
+      disk,
+      workspaceAgentsDir: deps.workspaceAgentsDirSync(),
+    });
+
+  return {
+    stats,
+    appStorageStats: () => appStorageStats(stats(), layout),
+    listBackups: () => ({
+      items: backups.list().map(({ id, kind, bytes, schemaHead, appVersion, createdAt }) => ({
+        id,
+        kind,
+        bytes,
+        schemaHead,
+        appVersion,
+        createdAt,
+      })),
+    }),
+    lastImportReport(): ImportReport | null {
+      const parsed = ImportReportSchema.safeParse(deps.meta.get('import.lastReport'));
+      return parsed.success ? parsed.data : null;
+    },
+    backup() {
+      disk.assertWritable();
+      return enqueue('storage.backup', { kind: 'manual' });
+    },
+    async restore(backupId) {
+      const backup: BackupFile | undefined = backups.find(backupId);
+      if (!backup) throw new KodaError('rpc.not_found', { detail: 'backup' });
+      if (!deps.schemas.isKnown(backup.schemaHead)) {
+        throw new KodaError('db.newer_than_app', { params: { appVersion: backup.appVersion } });
+      }
+      await confirm(bridge, 'restore', { devices: 0 });
+      await runRestore({ ...deps.importDeps, schemas: deps.schemas }, backup);
+      return { ok: true };
+    },
+    async deleteBackup(id) {
+      if (!backups.find(id)) throw new KodaError('rpc.not_found', { detail: 'backup' });
+      await confirm(bridge, 'delete_backup');
+      return { ok: true, ...backups.remove(id) };
+    },
+    async exportData({ destination, includeWorkspaceFiles, clientId }) {
+      const grant = redeem(deps.paths, destination, clientId);
+      if (grant.kind !== 'file') throw new KodaError('storage.invalid_destination');
+      checkDestination(layout.root, grant.path);
+      await confirm(bridge, 'export');
+      disk.assertWritable();
+      return enqueue('storage.export', { dest: grant.path, includeWorkspaceFiles });
+    },
+    async inspectImport({ archive, clientId }) {
+      const grant = redeem(deps.paths, archive, clientId);
+      if (grant.kind !== 'file') throw new KodaError('export.invalid_archive');
+      const dir = join(layout.tmp, `inspect-${deps.importDeps.ids.ulid()}`);
+      const inspected = await inspectArchive({
+        zipPath: grant.path,
+        dir,
+        freeBytes: disk.freeBytes(),
+        schemas: deps.schemas,
+      });
+      const archiveId = registry.add(inspected, clientId);
+      return { archiveId, ...inspected.result };
+    },
+    async importData({ archiveId, clientId }) {
+      registry.get(archiveId, clientId);
+      await confirm(bridge, 'import');
+      disk.assertWritable();
+      return enqueue('storage.import', { archiveId, clientId });
+    },
+    async wipe({ alsoWorkspaceFiles }) {
+      await confirm(bridge, 'wipe');
+      return { results: await runWipe(deps.wipeDeps, { alsoWorkspaceFiles }) };
+    },
+    checkIntegrity: (full) => enqueue('storage.checkIntegrity', { full }),
+    rebuildProjections: (which) =>
+      enqueue('storage.rebuildProjections', { which: which.join(',') }),
+    clearCache(agentId) {
+      const dir = agentId ? join(layout.agentCache, agentId) : layout.agentCache;
+      const freedBytes = sizeOf(dir);
+      rmSync(dir, { recursive: true, force: true });
+      return { freedBytes };
+    },
+    watchJob: (jobId, signal) => watchJob(jobs, jobId, signal),
+    changeSeq: () => deps.feed.head(),
+  };
+}

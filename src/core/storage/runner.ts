@@ -14,10 +14,12 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
   let running: Promise<number> | undefined;
   let timer: CancelTimer | undefined;
   let started = false;
+  let stopped = false;
 
   async function runOnce(): Promise<number> {
     let count = 0;
     for (;;) {
+      if (stopped) return count;
       const job = jobs.leaseNext();
       if (!job) return count;
       count++;
@@ -54,7 +56,9 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
     timer?.();
     timer = clock.setTimer(ms, () => {
       timer = undefined;
-      void drain().finally(() => schedule(RUNNER_POLL_MS));
+      void drain()
+        .catch((error: unknown) => logger.error('job runner failed', { error }))
+        .finally(() => schedule(RUNNER_POLL_MS));
     });
   }
 
@@ -66,10 +70,12 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
     poke: () => schedule(0),
     start() {
       started = true;
+      stopped = false;
       schedule(0);
     },
     stop() {
       started = false;
+      stopped = true;
       timer?.();
       timer = undefined;
     },
