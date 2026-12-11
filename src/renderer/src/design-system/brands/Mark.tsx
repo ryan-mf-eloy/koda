@@ -42,9 +42,11 @@ export function Mark({ mark, name, size, label, color, className }: MarkProps) {
   }
 
   const art: LogoArt = (color && mark.color) || mark.mono;
-  const fill = color && !mark.color && isChromatic(mark.hex) ? mark.hex : 'currentColor';
-  // Gradient ids in packaged artwork are fixed; make them unique per instance.
-  const body = art.body.replaceAll('lobe-icons-', `k${uid}-`);
+  // Multicolour artwork carries its own fills; unfilled shapes keep SVG's default (black).
+  const fill =
+    color && mark.color ? undefined : color && isChromatic(mark.hex) ? mark.hex : 'currentColor';
+  // Ids in packaged artwork (gradients, clips, masks) are fixed; make them unique per instance.
+  const body = art.body.replace(/(\bid="|url\(#|href="#)/g, `$1k${uid}-`);
 
   return (
     <svg

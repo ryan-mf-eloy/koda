@@ -12,13 +12,16 @@ export interface BrandIconProps {
   size?: number;
   /** Accessible name; defaults to the brand's name. `null` makes it decorative. */
   label?: string | null;
-  /** Draw in the vendor's colour (catalog tiles). Default: monochrome `currentColor`. */
+  /**
+   * Draw the vendor's original logo in its own colours (default). `false` gives the single-colour
+   * `currentColor` mark, for places where a logo is only a quiet hint.
+   */
   color?: boolean;
   className?: string;
 }
 
-/** The integration's real logo, monochrome by default. */
-export function BrandIcon({ brand, size = 16, label, color = false, className }: BrandIconProps) {
+/** The integration's real logo, in the vendor's colours by default. */
+export function BrandIcon({ brand, size = 16, label, color = true, className }: BrandIconProps) {
   const key = brand.startsWith('mcp-') ? 'mcp' : brand;
   const name = brandLabel(brand);
   return (
