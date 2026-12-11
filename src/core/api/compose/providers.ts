@@ -62,6 +62,7 @@ function defaultsHooksOf(policy: Late<ModelPolicyModule>): DefaultsHooks {
     onConnectionRemoved: (tx, id, principal) =>
       policy.get().hooks.onConnectionRemoved(tx, id, principal),
     onFirstConnected: (tx, id, principal) => policy.get().hooks.onFirstConnected(tx, id, principal),
+    onModelsUsable: (tx, id, principal) => policy.get().hooks.onModelsUsable(tx, id, principal),
     onModelsWithdrawn: (tx, ids, principal) =>
       policy.get().hooks.onModelsWithdrawn(tx, ids, principal),
   };

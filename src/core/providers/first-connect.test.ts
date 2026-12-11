@@ -7,12 +7,18 @@ const LOCAL = { principal: 'local-desktop' as const };
 let db: MigratedTestDb;
 let h: ReturnType<typeof providersHarness>;
 let firsts: string[];
+let usable: string[];
 
 beforeEach(() => {
   db = migratedTestDb();
   firsts = [];
+  usable = [];
   h = providersHarness(db, {
-    defaults: { ...noDefaultsHooks, onFirstConnected: (_tx, id) => firsts.push(id) },
+    defaults: {
+      ...noDefaultsHooks,
+      onFirstConnected: (_tx, id) => firsts.push(id),
+      onModelsUsable: (_tx, id) => usable.push(id),
+    },
   });
   h.providers.start({ safeMode: false });
 });
@@ -72,6 +78,30 @@ describe('first connect is the first sync while connected (L04 §5.4 step 4, §5
     );
     await h.providers.settled();
     expect(h.providers.directory.isConnected(id)).toBe(true);
+    expect(firsts).toEqual([id]);
+  });
+
+  it('R99: a passing test or an enabled model on a connected connection fills unset roles, without a second first connect', async () => {
+    const id = rowOf('openrouter');
+    h.net.state.listing = [{ slug: 'fake/model' }];
+    f().addCredential(
+      {
+        connectionId: id,
+        kind: 'api-key',
+        label: 'Main',
+        secretFormId: h.vault.form('sk-or-v1-0123456789abcdef'),
+      },
+      LOCAL,
+    );
+    await h.providers.settled();
+    // The system test passed (usable) and the first connected sync ran (first connect).
+    expect(firsts).toEqual([id]);
+    expect(usable).toEqual([id]);
+    // OpenRouter enables nothing on the first connect: the user's enable fills the roles.
+    const [model] = f().models({ connectionId: id, kind: 'chat' }, LOCAL);
+    if (!model) throw new Error('nothing listed');
+    f().setModelEnabled({ modelId: model.id, enabled: true }, LOCAL);
+    expect(usable).toEqual([id, id]);
     expect(firsts).toEqual([id]);
   });
 });

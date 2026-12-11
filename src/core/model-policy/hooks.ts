@@ -45,6 +45,16 @@ export function createHooks(deps: ResolveDeps & { store: DefaultsStore }): Defau
   const { store, dir } = deps;
   const onConnection = (modelId: string | null, connectionId: string) =>
     modelId !== null && splitModelId(modelId)?.connectionId === connectionId;
+  // R99: unset `chat`/`coding` take the connection's first enabled flagship; set roles stay.
+  const fillUnset = (tx: WriteTx, connectionId: string, principal: Principal): void => {
+    if (!dir) return;
+    const stored = store.read();
+    const first = firstOf(dir, connectionId);
+    if (!first) return;
+    const next: Partial<Record<Role, string | null>> = {};
+    for (const role of AGENT_ROLES) if (stored[role] === null) next[role] = first.id;
+    setRoles(store, tx, principal, next);
+  };
   return {
     onConnectionRemoved(tx, connectionId, principal) {
       const stored = store.read();
@@ -59,15 +69,8 @@ export function createHooks(deps: ResolveDeps & { store: DefaultsStore }): Defau
       setRoles(store, tx, principal, next);
     },
 
-    onFirstConnected(tx, connectionId, principal) {
-      if (!dir) return;
-      const stored = store.read();
-      const first = firstOf(dir, connectionId);
-      if (!first) return;
-      const next: Partial<Record<Role, string | null>> = {};
-      for (const role of AGENT_ROLES) if (stored[role] === null) next[role] = first.id;
-      setRoles(store, tx, principal, next);
-    },
+    onFirstConnected: fillUnset,
+    onModelsUsable: fillUnset,
 
     onModelsWithdrawn(tx, modelIds, principal) {
       const withdrawn = new Set(modelIds);

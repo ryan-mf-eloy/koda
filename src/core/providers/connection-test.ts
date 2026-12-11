@@ -148,7 +148,7 @@ function record(
     if (result.ok) ctx.boot.okThisBoot.add(cred.id);
     // R99: a passing test may connect a connection first synced while it was not connected.
     if (result.ok && statusOf(ctx, cred.connection_id) === 'connected') {
-      ctx.defaults.onFirstConnected(tx, cred.connection_id, principal);
+      ctx.defaults.onModelsUsable(tx, cred.connection_id, principal);
     }
     const failed = next === 'error' || next === 'signed-out';
     if (failed && next !== cred.status && !result.ok) {

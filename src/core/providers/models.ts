@@ -61,7 +61,7 @@ export function setModelEnabled(
     // R99: an unset `chat`/`coding` takes the first model enabled on a connected connection
     // (a first sync may have enabled nothing: OpenRouter, custom endpoints).
     else if (statusOf(ctx, row.connection_id) === 'connected') {
-      ctx.defaults.onFirstConnected(tx, row.connection_id, principal);
+      ctx.defaults.onModelsUsable(tx, row.connection_id, principal);
     }
     const changeSeq = ctx.feed.append(tx, [providersChange(row.connection_id)]);
     return { value: modelView(ctx, { ...row, enabled: value }), changeSeq };

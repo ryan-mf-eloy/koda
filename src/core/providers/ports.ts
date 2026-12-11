@@ -201,7 +201,10 @@ export interface AgentModelRefs {
 /** model-policy's hooks, run in the providers transaction (L04 §5.8, breakdown §6 Q2). */
 export interface DefaultsHooks {
   onConnectionRemoved(tx: WriteTx, connectionId: string, principal: Principal): void;
+  /** Once per connection, at its first sync while `connected` (L04 §5.4 step 4). */
   onFirstConnected(tx: WriteTx, connectionId: string, principal: Principal): void;
+  /** A model was enabled on, or a test passed for, a connected connection (R99; idempotent). */
+  onModelsUsable(tx: WriteTx, connectionId: string, principal: Principal): void;
   /** Models disabled by the user or no longer listed by a sync (`fast`/`title` become null). */
   onModelsWithdrawn(tx: WriteTx, modelIds: readonly string[], principal: Principal): void;
 }

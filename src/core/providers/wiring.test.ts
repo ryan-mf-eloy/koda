@@ -31,6 +31,7 @@ beforeEach(() => {
   const defaults: DefaultsHooks = {
     onConnectionRemoved: () => {},
     onFirstConnected: () => {},
+    onModelsUsable: () => {},
     onModelsWithdrawn: (_tx, ids) => {
       withdrawn.push([...ids]);
     },

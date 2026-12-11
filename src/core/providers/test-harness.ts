@@ -287,6 +287,7 @@ export function fakeJobs() {
 export const noDefaultsHooks: DefaultsHooks = {
   onConnectionRemoved: () => {},
   onFirstConnected: () => {},
+  onModelsUsable: () => {},
   onModelsWithdrawn: () => {},
 };
 

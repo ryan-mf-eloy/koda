@@ -124,11 +124,17 @@ export interface DefaultsHooks {
   /** §5.8: `chat`/`coding` on the connection re-resolve by the chain; `fast`/`title` become null. */
   onConnectionRemoved(tx: WriteTx, connectionId: string, principal: Principal): void;
   /**
-   * R99: an unset `chat`/`coding` becomes the connection's first enabled flagship (else model).
-   * Called at the first sync of a connected connection, and again when a model is enabled on, or
-   * a test passes for, a connected connection (§5.8); roles already set are never changed.
+   * R99: the connection's first connect (L04 §5.4 step 4: its first sync while `connected`; once
+   * per connection). An unset `chat`/`coding` becomes its first enabled flagship (else model);
+   * roles already set are never changed.
    */
   onFirstConnected(tx: WriteTx, connectionId: string, principal: Principal): void;
+  /**
+   * R99, §5.8: a model became usable on a connected connection after its first connect (the user
+   * enabled one, or a test passed). Same rule as `onFirstConnected`: fills only unset
+   * `chat`/`coding`; idempotent, so it may run any number of times.
+   */
+  onModelsUsable(tx: WriteTx, connectionId: string, principal: Principal): void;
   /** §5.8: a `fast`/`title` default naming a model now disabled or unavailable becomes null. */
   onModelsWithdrawn(tx: WriteTx, modelIds: readonly string[], principal: Principal): void;
 }

@@ -79,6 +79,16 @@ describe('DefaultsHooks (L04 §5.8, R99)', () => {
     expect(h.changes()).toHaveLength(2);
   });
 
+  it('R99: onModelsUsable fills unset chat and coding like the first connect and is idempotent', () => {
+    h = policyHarness();
+    h.dir.addConnection(OPENAI);
+    const gpt = h.dir.addModel(OPENAI, 'gpt-5', { tier: 'flagship' });
+    inTx((tx) => h.module.hooks.onModelsUsable(tx, OPENAI, 'system'));
+    inTx((tx) => h.module.hooks.onModelsUsable(tx, OPENAI, 'system'));
+    expect(h.module.service.defaults()).toMatchObject({ chat: gpt, coding: gpt });
+    expect(h.changes()).toHaveLength(2);
+  });
+
   it('without a flagship the first enabled model is taken', () => {
     h = policyHarness();
     h.dir.addConnection(OLLAMA, { source: 'local' });
