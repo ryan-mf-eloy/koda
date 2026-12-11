@@ -395,7 +395,9 @@ outside the workspace folder `~/Koda` must also be a trusted folder (L03 §5.13)
 update fails `folder.untrusted` and the editor opens the trust dialog. Changing the output folder
 does not move existing files; tracked artifacts keep their paths, because moving user files
 silently can break links the user made. Extra folders follow the same rules; `read` folders need
-only be readable.
+only be readable. A run whose instruction comes from outside (L09 §5.6.1) sees neither: its only
+file root is `<outputDir>/external/<cnv_id>/`, so files the owner wants it to share with outside
+senders are put there (core5#5, L14 §5.6).
 
 ### 5.6 Derived view fields
 

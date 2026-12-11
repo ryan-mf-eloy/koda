@@ -30,44 +30,44 @@ denormalised from the state's `category` and written in the same statement.
 
 ### 2.1 `tasks`
 
-| Column                      | Type    | Null | Default   | Notes                                                                                                                         |
-| --------------------------- | ------- | ---- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `id`                        | TEXT    | no   |           | PK, `tsk_`                                                                                                                    |
-| `key_n`                     | INTEGER | no   |           | UNIQUE; shown as `KODA-<key_n>`                                                                                               |
-| `title`                     | TEXT    | no   |           | 1–200 chars after trim                                                                                                        |
-| `description`               | TEXT    | no   | `''`      | markdown, ≤ 50,000 chars                                                                                                      |
-| `state_id`                  | TEXT    | no   |           | FK `workflow_states.id` ON DELETE RESTRICT                                                                                    |
-| `status`                    | TEXT    | no   |           | category of `state_id`; CHECK in the seven kinds                                                                              |
-| `pre_wait_state_id`         | TEXT    | yes  |           | state to return to when a needs-you wait ends (§5.4)                                                                          |
-| `rank`                      | TEXT    | no   |           | fractional index; board order inside a state                                                                                  |
-| `priority`                  | TEXT    | no   | `'none'`  | `urgent·high·medium·low·none`                                                                                                 |
-| `assignee_agent_id`         | TEXT    | yes  |           | FK `agents.id` ON DELETE SET NULL                                                                                             |
-| `waiting_reason`            | TEXT    | yes  |           | ≤ 500 chars; model text; cleared when leaving needs-you                                                                       |
-| `repo_id`                   | TEXT    | yes  |           | FK `repos.id` ON DELETE SET NULL (L20)                                                                                        |
-| `host_id`                   | TEXT    | yes  |           | execution target, inherited from the repo (L00 §4.8)                                                                          |
-| `source`                    | TEXT    | no   | `'koda'`  | `koda·github·gitlab·linear·jira` (§5.10)                                                                                      |
-| `external_ref`              | TEXT    | yes  |           | immutable upstream id: `<repo_id>#<number>`, `linear:<organizationId>:<issueId>`, `jira:<siteId>:<issueId>`                   |
-| `external_key`              | TEXT    | yes  |           | the key people see (`#412`, `ENG-123`, `PROJ-7`); updated when the issue moves                                                |
-| `external_url`              | TEXT    | yes  |           | https URL of the issue (validated as `task_links.href`)                                                                       |
-| `external_link_id`          | TEXT    | yes  |           | FK `task_source_links.id` ON DELETE SET NULL; null for a one-off import                                                       |
-| `external_account_id`       | TEXT    | yes  |           | FK `integration_accounts.id` ON DELETE SET NULL                                                                               |
-| `external_updated_at`       | INTEGER | yes  |           | upstream `updated_at` watermark                                                                                               |
-| `external_state_id`         | TEXT    | yes  |           | upstream state or status id last seen                                                                                         |
-| `external_assignee`         | TEXT    | yes  |           | JSON `{ id, name }` of the upstream assignee last seen; display only                                                          |
-| `external_hashes`           | TEXT    | yes  |           | JSON: SHA-256 per synced field (title, description, state, priority, due, labels, assignee) at the last agreed sync (§5.10.6) |
-| `external_field_times`      | TEXT    | yes  |           | JSON: per synced field, the upstream time of its last change (Linear issue history, Jira changelog; §5.10.4, §5.10.6)         |
-| `due_at`                    | INTEGER | yes  |           | display only (§5.2)                                                                                                           |
-| `origin_principal`          | TEXT    | no   |           | principal of the last provenance write (§5.13), L00 §4.2                                                                      |
-| `origin_source`             | TEXT    | no   | `'owner'` | `owner·agent`: instruction source given to runs of this task (§5.13)                                                          |
-| `origin_run_id`             | TEXT    | yes  |           | run whose agent made the last provenance write                                                                                |
-| `origin_root_run_id`        | TEXT    | yes  |           | root of that run's tree (L19); counts toward the L09 fan-out cap                                                              |
-| `origin_tainted`            | INTEGER | no   | 0         | 1 when that run was tainted, or for imported issues (and after any inbound sync, §5.13)                                       |
-| `origin_mode_cap`           | TEXT    | yes  |           | effective permission mode of that run; caps runs of this task                                                                 |
-| `chain_depth`               | INTEGER | no   | 0         | §5.13: 0 for user-created; agent-written = writing run's depth + 1                                                            |
-| `routing_principal`         | TEXT    | yes  |           | principal that requested `'lead'` routing; cleared when routing ends                                                          |
-| `version`                   | INTEGER | no   | `1`       | bumped on every write; optimistic concurrency                                                                                 |
-| `created_at` / `updated_at` | INTEGER | no   |           |                                                                                                                               |
-| `closed_at`                 | INTEGER | yes  |           | set when status enters `done`/`cancelled`, cleared on leave                                                                   |
+| Column                      | Type    | Null | Default   | Notes                                                                                                                                                          |
+| --------------------------- | ------- | ---- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                        | TEXT    | no   |           | PK, `tsk_`                                                                                                                                                     |
+| `key_n`                     | INTEGER | no   |           | UNIQUE; shown as `KODA-<key_n>`                                                                                                                                |
+| `title`                     | TEXT    | no   |           | 1–200 chars after trim                                                                                                                                         |
+| `description`               | TEXT    | no   | `''`      | markdown, ≤ 50,000 chars                                                                                                                                       |
+| `state_id`                  | TEXT    | no   |           | FK `workflow_states.id` ON DELETE RESTRICT                                                                                                                     |
+| `status`                    | TEXT    | no   |           | category of `state_id`; CHECK in the seven kinds                                                                                                               |
+| `pre_wait_state_id`         | TEXT    | yes  |           | state to return to when a needs-you wait ends (§5.4)                                                                                                           |
+| `rank`                      | TEXT    | no   |           | fractional index; board order inside a state                                                                                                                   |
+| `priority`                  | TEXT    | no   | `'none'`  | `urgent·high·medium·low·none`                                                                                                                                  |
+| `assignee_agent_id`         | TEXT    | yes  |           | FK `agents.id` ON DELETE SET NULL                                                                                                                              |
+| `waiting_reason`            | TEXT    | yes  |           | ≤ 500 chars; model text; cleared when leaving needs-you                                                                                                        |
+| `repo_id`                   | TEXT    | yes  |           | FK `repos.id` ON DELETE SET NULL (L20)                                                                                                                         |
+| `host_id`                   | TEXT    | yes  |           | execution target, inherited from the repo (L00 §4.8)                                                                                                           |
+| `source`                    | TEXT    | no   | `'koda'`  | `koda·github·gitlab·linear·jira` (§5.10)                                                                                                                       |
+| `external_ref`              | TEXT    | yes  |           | immutable upstream id: `<repo_id>#<number>`, `linear:<organizationId>:<issueId>`, `jira:<siteId>:<issueId>`                                                    |
+| `external_key`              | TEXT    | yes  |           | the key people see (`#412`, `ENG-123`, `PROJ-7`); updated when the issue moves                                                                                 |
+| `external_url`              | TEXT    | yes  |           | https URL of the issue (validated as `task_links.href`)                                                                                                        |
+| `external_link_id`          | TEXT    | yes  |           | FK `task_source_links.id` ON DELETE SET NULL; null for a one-off import                                                                                        |
+| `external_account_id`       | TEXT    | yes  |           | FK `integration_accounts.id` ON DELETE SET NULL                                                                                                                |
+| `external_updated_at`       | INTEGER | yes  |           | upstream `updated_at` watermark                                                                                                                                |
+| `external_state_id`         | TEXT    | yes  |           | upstream state or status id last seen                                                                                                                          |
+| `external_assignee`         | TEXT    | yes  |           | JSON `{ id, name }` of the upstream assignee last seen; display only                                                                                           |
+| `external_hashes`           | TEXT    | yes  |           | JSON: SHA-256 per synced field (title, description, state, priority, due, labels, assignee) at the last agreed sync (§5.10.6)                                  |
+| `external_field_times`      | TEXT    | yes  |           | JSON: per synced field, the upstream time of its last change (Linear issue history, Jira changelog; §5.10.4, §5.10.6)                                          |
+| `due_at`                    | INTEGER | yes  |           | display only (§5.2)                                                                                                                                            |
+| `origin_principal`          | TEXT    | no   |           | principal of the last provenance write (§5.13), L00 §4.2                                                                                                       |
+| `origin_source`             | TEXT    | no   | `'owner'` | `owner·agent`: instruction source given to runs of this task (§5.13)                                                                                           |
+| `origin_run_id`             | TEXT    | yes  |           | run whose agent made the last provenance write                                                                                                                 |
+| `origin_root_run_id`        | TEXT    | yes  |           | root of that run's tree (L19); counts toward the L09 fan-out cap                                                                                               |
+| `origin_tainted`            | INTEGER | no   | 0         | 1 once any agent provenance write came from a tainted run, for imported issues, and after any inbound sync; never cleared by an agent or sync write (§5.13)    |
+| `origin_mode_cap`           | TEXT    | yes  |           | lowest effective mode of the agent runs that made provenance writes (`auto-edit` for imports); never widened by an agent or sync write; caps runs of this task |
+| `chain_depth`               | INTEGER | no   | 0         | §5.13: 0 for user-created; agent-written = the highest writing run's depth + 1; never lowered                                                                  |
+| `routing_principal`         | TEXT    | yes  |           | principal that requested `'lead'` routing; cleared when routing ends                                                                                           |
+| `version`                   | INTEGER | no   | `1`       | bumped on every write; optimistic concurrency                                                                                                                  |
+| `created_at` / `updated_at` | INTEGER | no   |           |                                                                                                                                                                |
+| `closed_at`                 | INTEGER | yes  |           | set when status enters `done`/`cancelled`, cleared on leave                                                                                                    |
 
 Indexes: `(state_id, rank)`, `(status, updated_at DESC)`, `(assignee_agent_id, status)`,
 `(source, external_ref)` UNIQUE where `external_ref` not null (the dedup key of an imported issue:
@@ -259,7 +259,8 @@ task than the run's own, and an agent comment when `push_agent_comments` is off 
 user (§5.10.5); closed values on the run's own task are pushed.
 
 **Host runs** (R29, R70 4). These tools reach the desktop through home services (L24b §5.19, inputs
-`{ rootRunId, runId, callId }`); the desktop applies this section with the root run's agent. While
+`{ rootRunId, runId, callId }`); the desktop applies this section with the calling run's agent (`runId`); `rootRunId` is used only
+for the fan-out count (work5#13). While
 the Core link is down, `task_get` and `task_list` fail with the retryable `host.home_unreachable`,
 and `task_create`, `task_update` and `task_comment` are deferred (L18 §5.13.5): the model receives
 `{ status: 'deferred' }`, and at the next link the write is replayed with its `callId` and decided
@@ -279,7 +280,7 @@ Emitted (catalogue and payloads in L18 §2.6): `task.created`, `task.updated`,
 mentions[] }`), `task.run_linked`, `task.routing_failed` (`{ taskId, runId?, reason }`),
 `task.external_linked` (`{ taskId, source, externalRef, linkId? }`), `task.sync_conflict`
 (`{ taskId, linkId, field, kept }`), `task.push_pending` (`{ taskId, linkId, outboxId, field,
-reason }`, reason `held_text·other_issue·agent_comment`), `task.push_resolved` (`{ taskId, linkId,
+reason }`, reason `held_text·other_issue·agent_comment·send_failed`), `task.push_resolved` (`{ taskId, linkId,
 outboxId, outcome: pushed·discarded·replaced, expired }`),
 `task_source.changed` (`{ linkId, source, accountId, from, to, reason? }`).
 
@@ -408,30 +409,36 @@ Rewritten to match §5.10.6 (R81, work4#9, #11). Final states: `sent`, `dropped`
 labels); title and description are not. "Upstream changed" means the upstream field's hash differs
 from the row's `base_hash` in the whole-issue read taken before the push (§5.10.5).
 
-| State           | Event                                                                           | Next                                                                                                                                         |
-| --------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| —               | a Koda write to a synced field of a task whose link has `two_way = 1` (§5.10.5) | `awaiting-user` when §5.10.5 holds the value (a `task_field_holds` row), else `pending`                                                      |
-| `awaiting-user` | `tasks.resolvePush { push }` (optionally with an edited value)                  | `pending`; the hold row is deleted                                                                                                           |
-| `awaiting-user` | `tasks.resolvePush { discard }`, or 30 days pass                                | `dropped` (`task.push_resolved` `discarded`, `expired` on the timeout); the Koda value stays in Koda and so does the hold                    |
-| `pending`       | link `active`, upstream unchanged                                               | `sending` (written before the call), then `sent` when the vendor accepts it; the issue is re-read and §5.10.4 step 2 applied (§5.10.5)       |
-| `pending`       | upstream changed, auto-resolvable field, Koda's write later (§5.10.6)           | stays `pending`, re-based: `base_hash` = the upstream hash just read; then as the row above                                                  |
-| `pending`       | upstream changed, auto-resolvable field, upstream later or tie                  | `dropped`; upstream value applied in Koda; `::external:conflict:<field>` records Koda's value                                                |
-| `pending`       | upstream changed, labels                                                        | stays `pending` with the merged set of §5.10.6 as its value and the upstream hash as `base_hash`                                             |
-| `pending`       | upstream changed, title or description                                          | `conflict` (`conflict_since` = now); upstream value applied in Koda; `task.sync_conflict`                                                    |
-| `pending`       | transient vendor error (429, 5xx, network)                                      | `pending`, retried with ×2 backoff up to 1 h; 10 attempts then `conflict` with `last_error`                                                  |
-| `pending`       | permanent vendor error (403, 404, validation, Jira `no_transition`)             | `conflict` with `last_error`                                                                                                                 |
-| `sending`       | the vendor's answer is lost (crash, timeout) — field write                      | `pending`; the write is repeated (a field write is idempotent)                                                                               |
-| `sending`       | the vendor's answer is lost — comment                                           | the marker is looked up upstream (§5.10.5): found → `sent`, `remote_id` adopted; not found → `pending` and retried                           |
-| `conflict`      | `tasks.resolveConflict` keep `koda`                                             | `pending` with `base_hash` = the current upstream hash                                                                                       |
-| `conflict`      | `tasks.resolveConflict` keep `upstream`                                         | `dropped`; the upstream value stays in Koda                                                                                                  |
-| `conflict`      | a newer Koda write to the same field                                            | the old row is `dropped` (`replaced`); the new row inherits `conflict` and `conflict_since` (held if §5.10.5 holds it, then `awaiting-user`) |
-| `conflict`      | 30 days pass                                                                    | `dropped` with an inbox notice (`task.push_resolved`, `expired`)                                                                             |
-| `pending`       | a newer Koda write to the same field (not comments)                             | the old row is `dropped` (`replaced`); the new row starts as in the first row                                                                |
-| `awaiting-user` | a newer Koda write to the same field (not comments)                             | the old row is `dropped` (`replaced`); the new row is `awaiting-user` while the field's hold exists (§5.10.5), whoever wrote it              |
-| any non-final   | link removed or `two_way` turned off                                            | `dropped`                                                                                                                                    |
+| State               | Event                                                                                                                                          | Next                                                                                                                                                                                         |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| —                   | a Koda write to a synced field of a task whose link has `two_way = 1` (§5.10.5)                                                                | `awaiting-user` when §5.10.5 holds the value (a `task_field_holds` row), else `pending`                                                                                                      |
+| `pending`·`sending` | the whole-issue read before a push (or the read after a lost answer) shows the upstream field's hash equal to the row's `value_hash` (work5#8) | `sent`; `external_hashes[field]` and `external_updated_at` advanced as after an accepted push; no conflict, no history entry                                                                 |
+| `awaiting-user`     | `tasks.resolvePush { push }` (optionally with an edited value)                                                                                 | `pending`; the hold row is deleted                                                                                                                                                           |
+| `awaiting-user`     | upstream changed (§5.10.4 step 2 or the pre-push read), auto-resolvable field or labels (work5#7)                                              | as the matching `pending` rows below (re-based, merged, or `dropped` with the upstream value applied, which ends the hold, §5.10.4 step 2); a row that stays non-final stays `awaiting-user` |
+| `awaiting-user`     | upstream changed, title or description (work5#7)                                                                                               | `conflict` with the hold kept (`conflict_since` = now); the upstream value is applied in Koda and the held text is kept in history (`::external:conflict:<field>`); `task.sync_conflict`     |
+| `awaiting-user`     | `tasks.resolvePush { discard }`, or 30 days pass                                                                                               | `dropped` (`task.push_resolved` `discarded`, `expired` on the timeout); the Koda value stays in Koda and so does the hold                                                                    |
+| `pending`           | link `active`, upstream unchanged                                                                                                              | `sending` (written before the call), then `sent` when the vendor accepts it; the issue is re-read and §5.10.4 step 2 applied (§5.10.5)                                                       |
+| `pending`           | upstream changed, auto-resolvable field, Koda's write later (§5.10.6)                                                                          | stays `pending`, re-based: `base_hash` = the upstream hash just read; then as the row above                                                                                                  |
+| `pending`           | upstream changed, auto-resolvable field, upstream later or tie                                                                                 | `dropped`; upstream value applied in Koda; `::external:conflict:<field>` records Koda's value                                                                                                |
+| `pending`           | upstream changed, labels                                                                                                                       | stays `pending` with the merged set of §5.10.6 as its value and the upstream hash as `base_hash`                                                                                             |
+| `pending`           | upstream changed, title or description                                                                                                         | `conflict` (`conflict_since` = now); upstream value applied in Koda; `task.sync_conflict`                                                                                                    |
+| `pending`           | transient vendor error (429, 5xx, network)                                                                                                     | `pending`, retried with ×2 backoff up to 1 h; 10 attempts then `conflict` with `last_error` (a comment: `awaiting-user`, below)                                                              |
+| `pending`           | permanent vendor error (403, 404, validation, Jira `no_transition`), field write                                                               | `conflict` with `last_error`                                                                                                                                                                 |
+| `pending`           | permanent vendor error, or the 10th transient one, comment (work5#9)                                                                           | `awaiting-user` with `last_error`, no hold row; "Not sent — Retry / Discard" through `tasks.resolvePush`; `task.push_pending` (`send_failed`)                                                |
+| `sending`           | the vendor's answer is lost (crash, timeout) — field write                                                                                     | `pending`; the write is repeated (a field write is idempotent)                                                                                                                               |
+| `sending`           | the vendor's answer is lost — comment                                                                                                          | the marker is looked up upstream (§5.10.5): found → `sent`, `remote_id` adopted; not found → `pending` and retried                                                                           |
+| `conflict`          | `tasks.resolveConflict` keep `koda`                                                                                                            | `pending` with `base_hash` = the current upstream hash; a hold of the field is deleted (the user chose to send that text)                                                                    |
+| `conflict`          | `tasks.resolveConflict` keep `upstream`                                                                                                        | `dropped`; the upstream value stays in Koda                                                                                                                                                  |
+| `conflict`          | a newer Koda write to the same field                                                                                                           | the old row is `dropped` (`replaced`); the new row inherits `conflict` and `conflict_since` (held if §5.10.5 holds it, then `awaiting-user`)                                                 |
+| `conflict`          | 30 days pass                                                                                                                                   | `dropped` with an inbox notice (`task.push_resolved`, `expired`)                                                                                                                             |
+| `pending`           | a newer Koda write to the same field (not comments)                                                                                            | the old row is `dropped` (`replaced`); the new row starts as in the first row                                                                                                                |
+| `awaiting-user`     | a newer Koda write to the same field (not comments)                                                                                            | the old row is `dropped` (`replaced`); the new row is `awaiting-user` while the field's hold exists (§5.10.5), whoever wrote it                                                              |
+| any non-final       | link removed or `two_way` turned off                                                                                                           | `dropped`                                                                                                                                                                                    |
 
 Only one non-final row exists per `(task_id, field)` except for comments. Comments never conflict
-(§5.10.6): a comment row goes `pending → sending → sent`, or `awaiting-user` first when held.
+(§5.10.6) and `conflict` is never a comment state: a comment row goes `pending → sending → sent`,
+`awaiting-user` first when held, and `awaiting-user` (with `last_error`) when the vendor refuses it.
+The upstream-changed rows apply to field writes only.
 
 ## 5. Rules and limits
 
@@ -790,21 +797,24 @@ these column names.
 A **provenance write** is the creation of a task, or a write to its title, description or assignee.
 Each one sets the `origin_*` columns from its principal:
 
-| Writer                                                                                                          | `origin_source`               | `origin_tainted`        | `origin_mode_cap`          | `chain_depth`           |
-| --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------- | -------------------------- | ----------------------- |
-| user (`local-desktop`, `device:*`)                                                                              | unchanged (`owner` on create) | unchanged (0 on create) | unchanged (null on create) | unchanged (0 on create) |
-| agent run R (`task_create`, `task_update`)                                                                      | `agent`                       | R's taint               | R's effective mode         | depth(R) + 1            |
-| lead routing run assigning the task it routes                                                                   | unchanged                     | unchanged               | unchanged                  | unchanged               |
-| `system` import (`tasks.importIssue`, `work.importIssue`, `tasks.importExternal`, auto-import of a link, §5.10) | `owner`                       | 1                       | `auto-edit`                | 0                       |
-| inbound sync of an imported or linked task (§5.10.4)                                                            | unchanged                     | 1                       | min(current, `auto-edit`)  | unchanged               |
+| Writer                                                                                                          | `origin_source`               | `origin_tainted`        | `origin_mode_cap`                         | `chain_depth`              |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------- | ----------------------------------------- | -------------------------- |
+| user (`local-desktop`, `device:*`)                                                                              | unchanged (`owner` on create) | unchanged (0 on create) | unchanged (null on create)                | unchanged (0 on create)    |
+| agent run R (`task_create`, `task_update`)                                                                      | `agent`                       | max(current, R's taint) | min(current when set, R's effective mode) | max(current, depth(R) + 1) |
+| lead routing run assigning the task it routes                                                                   | unchanged                     | unchanged               | unchanged                                 | unchanged                  |
+| `system` import (`tasks.importIssue`, `work.importIssue`, `tasks.importExternal`, auto-import of a link, §5.10) | `owner`                       | 1                       | `auto-edit`                               | 0                          |
+| inbound sync of an imported or linked task (§5.10.4)                                                            | unchanged                     | 1                       | min(current, `auto-edit`)                 | unchanged                  |
 
 **depth(R)** is R's own `chain_depth` (L06 `runs.chain_depth`), fixed when R starts: a task run
 takes its task's `chain_depth`; an automation or routine run takes L18 §5.12's value (so a routine an
 agent wrote counts in the same chain, R55); a worker or delegated run takes its caller's (L19 §5.4);
 every other run — a person's message in a conversation, a channel request — has 0. A user edit
-never clears agent provenance: text an agent wrote may still be in the description. Inbound sync
-never lowers `chain_depth` or widens `origin_mode_cap` (work4#13): an upstream edit of an issue
-keeps the depth and cap an agent's earlier write put on the task. An imported task is the user's
+never clears agent provenance: text an agent wrote may still be in the description. **No write by
+an agent or by sync ever clears taint, widens the cap or lowers the depth of a task** (work4#13,
+work5#2): an upstream edit of an issue keeps the depth and cap an agent's earlier write put on the
+task, and a clean `full-access` run that renames or reassigns an imported or tainted task leaves it
+tainted, capped and as deep as before (its text may still be in the description). `origin_run_id`
+and `origin_root_run_id` follow the latest agent write, for the fan-out count. An imported task is the user's
 instruction about third-party text: `origin_source = owner` (the user chose to import or link it),
 `origin_tainted = 1` (its text is delimited data), and `origin_mode_cap = 'auto-edit'` so a run the
 user did not start on it cannot run in `full`.
@@ -1062,6 +1072,26 @@ type `TaskSourceLink`.
     upstream edit of its issue.
 53. Needs-you rebuild: after L25's `needs-you.rebuild`, a task with two held pushes still has one
     `push:<tsk_id>` row (`HeldPushSource`).
+54. Monotonic provenance (work5#2): a clean `full-access` run edits the title of an imported
+    task (`origin_tainted = 1`, cap `auto-edit`); the task keeps `origin_tainted = 1` and
+    `origin_mode_cap = 'auto-edit'`, and the next task run (user Start or routing) still starts
+    tainted and capped at `auto-edit`. A clean run at depth 0 reassigning a task with
+    `chain_depth = 2` leaves `chain_depth = 2`.
+55. Held row and upstream change (work5#7): a held description (`awaiting-user`) whose upstream
+    text changes ends `conflict` with the hold kept, the upstream text in Koda and the held text in
+    history; a held state whose upstream changes later than Koda's write is `dropped` with the
+    upstream value applied and the hold deleted; one whose Koda write is later stays
+    `awaiting-user`, re-based.
+56. Lost answer, write applied (work5#8): the fake vendor applies a title push and drops the
+    answer; the retry's pre-push read finds the upstream hash equal to the row's `value_hash`; the
+    row ends `sent` with no `conflict`, no `task.sync_conflict` and no `::external:conflict` entry.
+57. Refused comment (work5#9): a comment push answered 403 ends `awaiting-user` with `last_error`
+    and one `task.push_pending` (`send_failed`), never `conflict`; "Retry" through
+    `tasks.resolvePush` sends it, "Discard" drops it.
+58. Host caller (work5#13): a host worker of agent B under root run of agent A calls
+    `task_update(assignee)` on a task assigned to B; the desktop accepts it as B's hand-off, and the
+    same call on a task assigned to A is refused `guardrail.denied`; a `task_comment` replay is
+    authored by B.
 
 ## 11. Open contract additions
 

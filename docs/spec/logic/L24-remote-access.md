@@ -394,6 +394,7 @@ has its own limit.
 | Inbound transport messages per connection                     | 50 / s sustained, burst 200              | connection closed                                                                                 |
 | RPC message size                                              | 4 MiB (L01); blob chunks 256 KiB (§5.12) | connection closed                                                                                 |
 | Unauthenticated connection lifetime                           | 5 s                                      | closed                                                                                            |
+| Relay device sockets per room (enforced by the relay, §5.8)   | 4 verified + 4 unverified                | unverified: closed after 5 s, the oldest evicted by a new one; a 5th verified stream is closed    |
 
 Lockout never applies per IP to a known device key: a paired device on a blocked network address
 is refused only while that address is blocked, and a device key is never suspended by failures of
@@ -433,10 +434,22 @@ from then on chats, answers approvals and receives push notifications from anywh
 - **Version skew.** The shell checks the handshake's `contractVersion` (L01): a different major shows
   "Update the relay" (relay older) or "Update Koda on your computer" (Core older) instead of
   connecting; a minor difference works, with features the older side lacks hidden.
-- **Traffic.** `WS /r/<roomId>/rpc` is a device socket (≤ 4 per room). Frames from a device go to
-  the core socket tagged with a relay-assigned stream id; frames from the core carry the stream id.
-  The relay forwards Noise transport messages it cannot read, forge or replay (§5.5); it can drop or
-  delay them and see timing and sizes.
+- **Traffic.** `WS /r/<roomId>/rpc` is a device socket. Frames from a device go to the core socket
+  tagged with a relay-assigned stream id; frames from the core carry the stream id. The relay
+  forwards Noise transport messages it cannot read, forge or replay (§5.5); it can drop or delay
+  them and see timing and sizes.
+- **Verified and unverified streams (edge5#7).** The room id is not a secret, so a slot cap applied
+  before any handshake could be held by strangers. The Core sends the control frame
+  `{ type: 'stream-verified', streamId }` on the core socket once that stream's Noise handshake
+  (§5.5) completes with an `active` device key. The relay keeps two pools per room: **verified**
+  streams (≤ 4; the cap that bounds a room's paired traffic) and **unverified** streams (≤ 4, each
+  closed by the relay 5 s after it opened unless the Core verified it; when the pool is full a new
+  socket evicts the oldest unverified one). A stream moves from the unverified to the verified pool
+  only on `stream-verified`; when four verified streams are already live, the relay closes that
+  stream instead. Strangers who know the room id can therefore occupy only the unverified
+  pool, and each of their sockets lives at most 5 s or until a newer socket evicts it, so a paired
+  device always gets a slot within one eviction. The Core's own 5 s unauthenticated lifetime (§5.7)
+  still applies on its side.
 - **Limits.** Frames ≤ 65 535 bytes + 16 bytes of header; 100 frames/s per socket; pings every
   25 s, idle close 60 s. The relay stores nothing on disk and logs only counts and errors, never
   payloads or room keys.
@@ -728,6 +741,11 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
     attribute is exactly `allow-scripts` and whose first element is the CSP meta; a `fetch` from
     inside it to any origin fails; reading `localStorage` or `indexedDB` inside it throws.
     `linux-ci` (Playwright on the PWA)
+35. Relay slots (edge5#7): four stranger sockets on `/r/A/rpc` that never complete a handshake are
+    each closed by the relay within 5 s of opening, and a fifth evicts the oldest; while strangers
+    reopen sockets continuously, a paired fake device connects, receives `stream-verified` at the
+    relay, and answers a pending approval; with four verified streams live, a fifth stream is closed
+    by the relay when the Core verifies it. `linux-ci`
 
 Not verifiable on Linux CI (manual checklist, L28): `tailscale serve` against a real tailnet, iOS
 Safari PWA install and push, WebAuthn with a real platform authenticator.
@@ -742,7 +760,8 @@ listener keys, L18 §5.5, L26 §5.1) are satisfied there. Nothing is open.
 ### Contracts (coordinator, at the owning milestone)
 
 - Relay frame type `ingress` and the attach flag `ingress` in `packages/relay`'s protocol types;
-  (Round 6, edge4#14) attach field `ingressPaths` and the control frame `ingress-paths`;
+  (Round 6, edge4#14) attach field `ingressPaths` and the control frame `ingress-paths`; (round 7,
+  edge5#7) the control frame `stream-verified { streamId }`;
   `mcp.appToolCall` remote-allowed with scope `chat` (L15 §11).
 
 ### Other documents

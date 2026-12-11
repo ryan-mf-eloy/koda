@@ -156,6 +156,11 @@ that contradicts the sniffed type is corrected to the sniffed one. File write/ed
 an output folder call the same registration. `read_attachment { messageId, ord, pages? }` returns
 text or page images of an attachment (§5.4).
 
+In an external-instruction run (L09 §5.6.1) the output folder is the per-thread subfolder
+`<outputDir>/external/<cnv_id>/` (created on first use): `create_artifact`'s `path`, `from_path` and
+the write tools resolve against it, and every artifact tool the run can call sees only artifacts
+whose origin is that conversation (core5#5).
+
 ### 3.5 Domain events
 
 Names follow L18 §2.6 (work#23).
@@ -310,6 +315,12 @@ off has them. Artifacts a host-fired run creates are registered at sync exactly 
 session event, lazy fetch, "on host" until read), and their sizes count in the host's storage, not
 the agent's local quota (L10 §5.12). A dictation or speech request from a mirror conversation runs
 on the desktop (the provider credential is here).
+
+**External-instruction runs** (core5#5, L09 §5.6.1). Their files live in
+`<outputDir>/external/<cnv_id>/` and are registered by the rules above with origin that
+conversation; they are the agent's artifacts like any other (Artifacts section, quota). A file the
+owner wants such a run to send to an outside sender is moved or copied into that folder; the run
+cannot read the rest of the output folder.
 
 Every other file counts only as untracked bytes (L10 §5.7). `artifacts.track` lets the user track
 one skipped file explicitly (rules 1 and 2 still apply). Files in extra folders are not artifacts.
@@ -578,6 +589,10 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
     attached as audio with `bridge.voice_not_transcribed` and makes no transcription call; with it
     on, one `transcription` ledger row is charged to the agent and the transcript is delimited as
     untrusted; with the agent-day budget exhausted, no call is made.
+28. External-instruction runs (core5#5): a `create_artifact` from an `anyone` agent's
+    external-instruction run in conversation C writes under `<outputDir>/external/<C>/` and
+    registers an artifact with origin C; an artifact the owner's own run wrote at the top of the
+    output folder is not listed or readable from that run.
 
 ## 11. Open contract additions
 

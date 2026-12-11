@@ -149,9 +149,10 @@ Unique: `(host_id, remote_host, remote_port) WHERE state='open'`.
 | `pending_closes`     | TEXT    | no   | `'[]'`  | JSON host session ids whose `hostlink.sessions.close` is still owed (§5.23)                           |
 | `pending_deletes`    | TEXT    | no   | `'[]'`  | JSON `{ hostSessionId, messageId, controlId }[]` owed `hostlink.messages.delete` calls (§5.24)        |
 | `automation_cursor`  | TEXT    | yes  | NULL    | opaque cursor into the host's `automation_runs` (§5.33.9)                                             |
-| `runs_cursor`        | TEXT    | yes  | NULL    | opaque cursor into the host's run headers (`hostlink.runs.after`, §5.28 step 4)                       |
+| `runs_cursor`        | INTEGER | no   | 0       | `runSeq` of the last host run header processed (`hostlink.runs.after`); compared with the watch's `runsHead` (§5.16) |
 | `reconciled_at`      | INTEGER | yes  | NULL    | last successful `hostlink.automations.reconcile` (§5.33.4); the lease of every install renews from it |
 | `autonomy_sent`      | TEXT    | yes  | NULL    | JSON of the last `hostlink.autonomy.set` the host acknowledged; NULL = never sent (§5.33)             |
+| `deferred_acked_seq` | INTEGER | no   | 0       | the last `storedThrough` a flush answer reported; sent back as `ackedSeq` (§5.19)                     |
 
 ### 2.4 `host_runs` (phase 2) — dispatch record and outbox
 
@@ -160,10 +161,10 @@ in the same transaction as the local `runs` row (§5.25); every **worker** run o
 host run delegates to on the host (§5.32), created when the desktop builds its bundle, or at run
 sync for a worker the host decided while offline; every **autonomous** run an installed automation
 started on the host (§5.33); and every **sub**-agent run of the same agent the host starts inside a
-run. Autonomous, sub and offline-decided worker rows are created by the run sync of reconnect step 4
-(§5.28) from `hostlink.runs.after`, in `accepted` or, for a run that already ended, `ended` (R77),
-before any event, ledger row or deferred home call of that run is processed. The `home.*` check
-(§5.19) reads only these rows.
+run. Autonomous, sub and host-decided worker rows are created by the one run-header feed
+(`hostlink.runs.after`, §5.16 "Run headers"; reconnect step 4 is its first execution, §5.28), in
+`accepted` or, for a run that already ended, `ended` (R77), before any event, ledger row, approval
+or home call of that run is processed. The `home.*` check (§5.19) reads only these rows.
 
 | Column                  | Type    | Null | Default    | Notes                                                                                                                                                                                                      |
 | ----------------------- | ------- | ---- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -187,8 +188,12 @@ before any event, ledger row or deferred home call of that run is processed. The
 | `start_sent_at`         | INTEGER | yes  | NULL       | first time `hostlink.runs.start` was sent; NULL = the host has never seen this run                                                                                                                         |
 | `dispatched_at`         | INTEGER | yes  | NULL       | when the host accepted                                                                                                                                                                                     |
 | `ended_at`              | INTEGER | yes  | NULL       |                                                                                                                                                                                                            |
+| `created_at`            | INTEGER | no   | —          | when the desktop created the row (at send, at bundle build, or by the run-header feed)                                                                                                                    |
 
-Index `(host_id, state)`, `(session_id)`. Rows are kept 30 days after `ended_at`.
+Index `(host_id, state)`, `(session_id)`. A row is kept 30 days after the later of `ended_at` and
+`created_at` (a run that ended long before a late reconnect still gets its full 30 days, edge5#13),
+and never while a `deferred_home_calls` row the host still lists or a `host_home_calls` row with
+outcome `needs_user` or `pending_approval` names the run.
 
 ### 2.5 Columns owned by other documents
 
@@ -230,6 +235,7 @@ L05, L15, L20 and L23 link here.
   n/<namespace>/               0700, one per (desktop, host) pair
     run/                       0700: <prc_id>.pid .status .out .err .in ; <id>.cred.d/ (L20 §5.6) ;
                                core.sock (0600) or core.port (Windows fallback, §5.30) ;
+                               desk.sock (0600, macOS hosts with computer use, L23 §5.11) ;
                                egress-<prc_id>.sock (§5.7) ;
                                rts/<prc_id>/ (0700) per CLI process, named by its L06 `processes` id
     cli/<crd_id>/              isolated CLI config dirs for host sign-ins (§5.31, L05 §5.5)
@@ -253,13 +259,14 @@ L05, L15, L20 and L23 link here.
 | `vault.key`, `vault.key.next`        | the host Core (L03 §5.1.1)                                                                                                               | 0600, checked at every load                                                                                                    | L03 §5.1.1                                                        | turning autonomy off, the orphan timer (§5.33.8), `hosts.forget`                                          |
 | `cli/<crd_id>/`                      | the CLI's own login in a sign-in terminal (§5.31)                                                                                        | the CLI's own                                                                                                                  | —                                                                 | `runtimes.removeLogin` (L05), `hosts.forget`                                                              |
 | `desk/Koda Desk.app/`                | the desktop over SFTP, replaced only when its own hash changes (L23 §5.11, L29 §5.2)                                                     | 0700                                                                                                                           | SHA-256 at every first use per connect                            | `hosts.forget` when no other namespace uses computer use on that host                                     |
+| `run/desk.sock`                      | `koda-desk` (L23 §5.11 item 3), listening for this namespace's host Core                                                                 | 0600 in the 0700 `run/`; every connection presents the per-start token                                                         | per-start token (L23 §5.11)                                       | `koda-desk` on exit; `hosts.forget`                                                                       |
 
 Boot-service files written only with the §5.33.5 opt-in, outside `~/.koda/`: the systemd user unit
 `~/.config/systemd/user/koda-core-<ns>.service` (Linux), the launch agent
 `~/Library/LaunchAgents/dev.koda.core.<ns>.plist` (macOS), the scheduled task `\Koda\core-<ns>`
-(Windows). The `koda-desk` launch agent `~/Library/LaunchAgents/dev.koda.desk.plist` (L23 §5.11) is
-written when desktop use on that macOS host is set up. Each is removed by turning its opt-in off,
-`hosts.forget` and `hosts.archive`.
+(Windows). The `koda-desk` launch agent `~/Library/LaunchAgents/dev.koda.desk.<ns>.plist` (one per
+namespace, L23 §5.11) is written when desktop use on that macOS host is set up. Each is removed, for
+its namespace only, by turning its opt-in off, `hosts.forget` and `hosts.archive`.
 
 ### 2.7 Host Core tables (phase 2, in the host Core's own database)
 
@@ -270,7 +277,7 @@ written when desktop use on that macOS host is set up. Each is removed by turnin
 | `link_dedupe`         | `kind` TEXT, `id` TEXT, `result_json` TEXT, `at`; PK `(kind,id)`                                                                                                                                                                                              | results of `runs.control` by `controlId` and `approvals.answer` by `approvalId`; kept 24 h                                                                                                                                                                         |
 | `host_vault`          | `ref` TEXT PK, `kind` TEXT, `nonce` BLOB, `ciphertext` BLOB, `scope_json` TEXT, `expires_at` INTEGER NULL, `updated_at`                                                                                                                                       | only with "Run on its own" (§5.33.3): credentials of installed automations, AES-256-GCM under the key in `vault.key`; `scope_json` = the automation ids allowed to use the entry                                                                                   |
 | `autonomy_state`      | `key` TEXT PK, `value` TEXT                                                                                                                                                                                                                                   | `enabled`, `orphanAfterMs`, `envelope` (budget envelope, §5.33.7), `lastDesktopAt`, `quiesced` (§5.22)                                                                                                                                                             |
-| `deferred_home_calls` | `call_id` TEXT PK, `seq` INTEGER UNIQUE, `root_run_id`, `run_id`, `service`, `input_json`, `recorded_at`, `taint_state`, `taint_sources_json`, `instruction_source`, `unattended`, `chain_depth`, `mode`, `result_json` NULL, `state` (`pending` \| `stored`) | §5.19: home writes made while the link was down, with the caller's provenance at call time (R77); replayed in `seq` order at reconnect step 6; a row is deleted only after its result is stored and the desktop listed it as acknowledged (§5.19); ≤ 500 `pending` |
+| `deferred_home_calls` | `call_id` TEXT PK, `seq` INTEGER UNIQUE, `root_run_id`, `run_id`, `service`, `input_json`, `recorded_at`, `taint_state`, `taint_sources_json`, `instruction_source`, `unattended`, `chain_depth`, `mode`, `result_json` NULL, `state` (`pending` \| `stored`) | §5.19: home writes made while the link was down or in flight when it dropped, with the caller's provenance at call time (R77); replayed in `seq` order at reconnect step 6; a row is deleted only when it is `stored` and a flush request's `ackedSeq` covers its `seq` (§5.19); ≤ 500 `pending` |
 | `host_oauth_grants`   | `ref` TEXT PK (vault ref), `token_url`, `client_json`, `access_expires_at` INTEGER                                                                                                                                                                            | only with "Run on its own": OAuth grants made for this host (L16 §5.11 `authorizeHost`); the refresh token is a `host_vault` entry, refreshed by the host itself                                                                                                   |
 | `worker_results`      | `call_id` TEXT PK, `worker_run_id` TEXT, `result_json` TEXT, `at`                                                                                                                                                                                             | results of desktop-side workers delivered by `hostlink.workers.result` (§5.32); kept until the caller's root run has been terminal 30 days (no shorter time limit, so a result re-sent days later applies once)                                                    |
 | `link_installs`       | `install_id` TEXT PK, `automation_id`, `generation` INTEGER, `desired` (`installed` \| `paused` \| `removed`), `desired_reason`, `rev`, `template_sha256`, `lease_until` NULL, `resume_after`, `applied_at`                                                   | the desired state as last reconciled (§5.33.4); L18's host tables hold the definition; a lower `generation` than the stored one is ignored                                                                                                                         |
@@ -292,7 +299,7 @@ The desktop owns the desired state; the host reports what it observes; the two m
 | `install_id`          | TEXT    | no   | —              | PK, `hin_`; minted by the desktop; never reused (a re-install after a removal mints a new one)                                                                                                                                              |
 | `automation_id`       | TEXT    | no   | —              | FK `automations.id` ON DELETE RESTRICT (deletion first owes an uninstall); unique among rows whose `desired` is not `removed`                                                                                                               |
 | `host_id`             | TEXT    | no   | —              | FK `hosts.id`; index                                                                                                                                                                                                                        |
-| `state`               | TEXT    | no   | `'installing'` | §4.8 (derived from the columns below and kept in the same transaction; L18 §4.4 and the UI read it)                                                                                                                                         |
+| `state`               | TEXT    | no   | `'installing'` | `installing` \| `installed` \| `uninstall_owed` \| `desktop` (§4.8): never set on its own, always recomputed from `desired`, `generation_acked`, `uninstall_owed` and `forced_at` in the transaction that changes them (L18 §4.4 and the UI read it) |
 | `generation`          | INTEGER | no   | 1              | bumped in the transaction of every change of `desired`, `desired_reason`, `rev_wanted` or the lease                                                                                                                                         |
 | `generation_acked`    | INTEGER | yes  | NULL           | the highest generation the host reported applied                                                                                                                                                                                            |
 | `desired`             | TEXT    | no   | `'installed'`  | `installed` \| `paused` \| `removed`                                                                                                                                                                                                        |
@@ -306,11 +313,19 @@ The desktop owns the desired state; the host reports what it observes; the two m
 | `host_last_scheduled` | INTEGER | yes  | NULL           | the newest occurrence the host reported                                                                                                                                                                                                     |
 | `forced_at`           | INTEGER | yes  | NULL           | set by "Take over now" (§5.33.4): the desktop fires again before the host confirmed the removal                                                                                                                                             |
 | `intake_json`         | TEXT    | yes  | NULL           | the host's intake state returned with the removal (R82), adopted by L18 in the transaction that moves the row to `desktop`                                                                                                                  |
+| `removed_at`          | INTEGER | yes  | NULL           | when a reconcile answer reported the install `removed`, `tombstoned` or `unknown` for a desired removal (§4.8); starts the deletion rule below                                                                                             |
 | `updated_at`          | INTEGER | no   | —              |                                                                                                                                                                                                                                             |
 
-A row is deleted only when `desired = 'removed'`, `uninstall_owed = 0` and its intake state has been
-adopted; until then it is listed in every reconcile so the host's tombstone and the desktop's record
-agree.
+**Deletion (edge5#1).** A row whose `install_sent_at` is NULL is deleted at once when its removal is
+decided (nothing ever left the desktop). Any other row is deleted only when all of these hold:
+`desired = 'removed'`, `uninstall_owed = 0`, its intake has been adopted, `removed_at` is set, and
+the run-header feed (`runs_cursor`), the automation-run pull (`automation_cursor`) and the ledger
+pull (`usage_cursor`) have each been read to the host's head by a pull that **started after
+`removed_at`** (§5.28 step 5's completion condition, or the same three heads reached while linked).
+The host stops firing an install before it answers the reconcile that removes it (§5.33.4), so
+every run it fired for that install, and every ledger row of those runs, has been synced by then;
+until the deletion the row is listed in every reconcile, so the host's tombstone and the desktop's
+record agree, and the run-header feed accepts autonomous runs naming it (§4.6 rule 5).
 
 `host_vault_index` — what the desktop has pushed to a host vault (never a value): `host_id`, `ref`,
 `kind`, `scope_json`, `pushed_at`, `expires_at`, `state` (`present` \| `put_owed` \| `delete_owed`),
@@ -324,11 +339,15 @@ caller ended, L19 §5.4; §4.9), `result_json` (NULL until the worker ends), `cr
 `delivered_at`. Kept 30 days after `delivered`.
 
 `host_home_calls` — the desktop's record of every `home.*` command a host made (R77, §5.19):
-`host_id`, `call_id` (PK together), `service`, `root_run_id`, `run_id`, `replayed` (bool),
-`outcome` (`applied` \| `pending_approval` \| `denied` \| `failed` \| `needs_user` \| `discarded`),
-`result_json`, `payload_json` (kept only while `outcome = 'needs_user'`), `at`. A repeat of a
-`callId` returns `result_json` and executes nothing. A row is pruned only when no repeat of the `callId` can
-come (§5.19); there is no time-based expiry.
+`host_id`, `call_id` (PK together), `service`, `root_run_id`, `run_id`, `replayed` (bool), `seq`
+(the host's `deferred_home_calls.seq` for a replayed call, else NULL), `outcome` (`applied` \|
+`pending_approval` \| `denied` \| `failed` \| `needs_user` \| `discarded`), `result_json`,
+`payload_json` (kept while `outcome` is `needs_user` or `pending_approval`: what "Apply now" or the
+answered approval executes), `at`. A repeat of a `callId` returns `result_json`, or re-attaches to the
+parked approval while `pending_approval`, and executes nothing new. A row is pruned only when no
+repeat of the `callId` can come **and** its `outcome` is `applied`, `denied`, `failed` or
+`discarded` (§5.19); `needs_user` and `pending_approval` rows stay until `hosts.resolveDeferred` or
+the approval resolves them. There is no time-based expiry.
 
 ## 3. Contract
 
@@ -365,7 +384,7 @@ come (§5.19); there is no time-based expiry.
 | `hosts.installRuntime`      | command | `{ id, kind: 'node' \| 'uv' }` → `{ jobId }`: managed runtime on the host after consent (§5.34)                                                                                                                                                                                                  | local-only                                                                                                                         | `host.offline`, `host.install_failed`, `host.unsupported_platform`                                      |
 | `hosts.setAutonomy`         | command | `{ id, enabled, ackVersion?, bootService?: boolean, webhookBase?: string \| null, maxOfflineDays?: number \| null, orphanDays?: number \| null, orphanAckVersion? }` → view (§5.33); `maxOfflineDays` is the install lease (R78)                                                                 | local-only                                                                                                                         | `host.autonomy_requires_core`, `host.autonomy_ack_required`, `host.offline`, `host.boot_service_failed` |
 | `hosts.autonomyStatus`      | query   | `{ id }` → `{ enabled, bootService, installs: { installId, automationId, state, desired, desiredReason, revWanted, revInstalled, observed, uninstallOwed, leaseUntil }[], vaultRefs: number, envelope, lastSyncAt, quiesced }`                                                                   | remote-allowed                                                                                                                     | —                                                                                                       |
-| `hosts.takeOverAutomation`  | command | `{ automationId, ack: true }` → `{ ok }`: "Take over now" from any state in which the host may fire (§4.8): the install becomes `removed` (`taken_over`), the desktop fires at once, and the dialog's statement (`automations.force_takeover_risk`) says both may fire until the host reconnects | local-only                                                                                                                         | `host.autonomy_not_installed`                                                                           |
+| `hosts.takeOverAutomation`  | command | `{ automationId, ack: true }` → `{ ok }`: "Take over now" from any state in which the host may fire (§4.8): the install becomes `removed` (`taken_over`), the desktop may fire from now on (occurrences before the take-over are never caught up on the desktop, L18 §5.13.3), and the dialog's statement (`automations.force_takeover_risk`) says both may fire until the host reconnects | local-only                                                                                                                         | `host.autonomy_not_installed`                                                                           |
 
 `TestStep = { id: 'resolve' | 'proxy' | 'tcp' | 'jump' | 'hostkey' | 'auth' | 'platform' | 'shell'
 | 'probe' | 'core', ok: boolean, ms: number, errorCode?: string, detail?: { key, params } }`
@@ -424,7 +443,7 @@ each is pruned only when the other side has confirmed it will not repeat.
 | `system.v1.stopRuns`               | d→h  | command | as L01 §3.3 — frozen; used while `frozen` or `newer_on_host` (§5.22)                                                                                                                                                                                                                                                                                                     | stopping a stopped run is a no-op                                                                         | owed stops stay in `pending_control`                                                                                                                                         |
 | `system.v1.metrics`                | d→h  | query   | as L01 §3.3 — frozen                                                                                                                                                                                                                                                                                                                                                     | read                                                                                                      | metrics shown as unknown                                                                                                                                                     |
 | `hostlink.hello`                   | d→h  | query   | `{ contractVersion, desktopVersion, maxOfflineMs, idleExitMs, closedSessionRetentionMs }` → `{ changeSeqHead, schemaVersion, dataDirId, killSwitch, offlinePausedRunIds, vault: 'none' \| 'ok' \| 'key_file_insecure' \| 'host_key_mismatch' \| 'orphan_deleted', quiesced: boolean }`                                                                                   | read; the host stores `maxOfflineMs`, sets `lastLinkedAt` and `lastDesktopAt`                             | Core link → `absent`                                                                                                                                                         |
-| `hostlink.runs.after`              | d→h  | query   | `{ cursor?, limit ≤ 500 }` → `{ runs: { runId, rootRunId, parentRunId?, kind: 'root' \| 'sub' \| 'worker' \| 'autonomous', agentId, hostSessionId, state, installId?, occurrenceKey?, createdAt, endedAt? }[], cursor }` — every run the namespace holds, in creation order, any state (§5.28 step 4)                                                                    | read                                                                                                      | pull resumes from `host_sync.runs_cursor`                                                                                                                                    |
+| `hostlink.runs.after` | d→h | query | `{ after: runSeq, limit ≤ 500 }` → `{ runs: { runSeq, runId, rootRunId, parentRunId?, kind: 'root' \| 'sub' \| 'worker' \| 'autonomous', agentId, hostSessionId, state, installId?, occurrenceKey?, createdAt, endedAt? }[], more }` — every run the namespace holds, in creation order, any state; `runSeq` is assigned in the transaction that creates the run, so a run exists on the host only with its header (§5.16 "Run headers") | read | pull resumes from `host_sync.runs_cursor` |
 | `hostlink.killSwitch`              | d→h  | command | `{ engaged: boolean }` → `{ ok, pausedRunIds }`                                                                                                                                                                                                                                                                                                                          | sets a state; repeating it is a no-op                                                                     | owed: `host_sync.kill_switch_sent` differs from the desktop state; sent first on reconnect (§5.26, §5.28)                                                                    |
 | `hostlink.blobs.have`              | d→h  | query   | `{ ids }` → `{ missing }`                                                                                                                                                                                                                                                                                                                                                | read                                                                                                      | dispatch waits in `outbox`                                                                                                                                                   |
 | `hostlink.blobs.put`               | d→h  | command | `{ id, offset, chunk (≤ 256 KiB), final }` → `{ ok }`; SHA-256 verified on `final`                                                                                                                                                                                                                                                                                       | by `(id, offset)`; a complete blob answers `ok` at once                                                   | dispatch waits in `outbox`; partial uploads are resumed from `have`                                                                                                          |
@@ -433,7 +452,7 @@ each is pruned only when the other side has confirmed it will not repeat.
 | `hostlink.runs.credentials`        | d→h  | command | `{ runId, credentials: { ref, kind, value, expiresAt?, fillCallId? }[] }` → `{ ok }`; values held in memory only; `kind: 'vault-fill'` carries one approved fill (§5.20)                                                                                                                                                                                                 | replaces values by `ref`                                                                                  | not owed: re-sent on reconnect only for `accepted` rows without `pending_control` (§5.10); an undelivered fill is not re-sent (the tool fails `computer.secret_not_on_host`) |
 | `hostlink.runs.control`            | d→h  | command | `{ runId, controlId, action: 'stop' \| 'pause' \| 'resume' \| 'steer' \| 'promote', payload? }` → `{ ok, known: boolean }`                                                                                                                                                                                                                                               | by `controlId` (`link_dedupe`); `stop` of an unknown run records a tombstone and returns `known: false`   | `stop`: owed (`pending_control`); others fail with `host.offline` (§5.24)                                                                                                    |
 | `hostlink.runs.budget`             | d→h  | command | `{ runId, periodCapMicroUsd }` → `{ ok }` — a new period cap after the desktop's budget changed (§5.17)                                                                                                                                                                                                                                                                  | sets a value                                                                                              | owed: re-sent on reconnect while the host run is held `budget`                                                                                                               |
-| `hostlink.sessions.watch`          | d→h  | stream  | `{ after: changeSeq }` → `{ changeSeq, sessions: { hostSessionId, lastSeq }[], usageHead, approvals }`                                                                                                                                                                                                                                                                   | resumable by `after`                                                                                      | mirrors → `behind` (§4.5)                                                                                                                                                    |
+| `hostlink.sessions.watch` | d→h | stream | `{ after: changeSeq }` → `{ changeSeq, runsHead, sessions: { hostSessionId, lastSeq }[], usageHead, approvals }`; `runsHead` = the newest `runSeq` (§5.16 "Run headers") | resumable by `after` | mirrors → `behind` (§4.5) |
 | `hostlink.sessions.events`         | d→h  | query   | `{ hostSessionId, after, limit ≤ 500 }` → `{ events, lastSeq, more }`                                                                                                                                                                                                                                                                                                    | read                                                                                                      | pull resumes from `last_seq`                                                                                                                                                 |
 | `hostlink.sessions.ack`            | d→h  | command | `{ hostSessionId, seq }` → `{ ok }`                                                                                                                                                                                                                                                                                                                                      | monotonic: a lower `seq` is ignored                                                                       | re-sent after the next page                                                                                                                                                  |
 | `hostlink.sessions.close`          | d→h  | command | `{ hostSessionId, delete: boolean }` → `{ ok }`                                                                                                                                                                                                                                                                                                                          | closing a closed or unknown session is `ok`                                                               | owed in `host_sync.pending_closes` (§5.23)                                                                                                                                   |
@@ -447,7 +466,7 @@ each is pruned only when the other side has confirmed it will not repeat.
 | `hostlink.workers.result`          | d→h  | command | `{ callId, workerRunId, result }` → `{ ok }`: the result of a desktop-side worker for a host caller (§5.32)                                                                                                                                                                                                                                                              | by `callId` (`worker_results`, kept until the caller's root has been terminal 30 days)                    | owed: `host_delegations.state = 'result_owed'`, sent in the reconnect sequence (§5.28)                                                                                       |
 | `hostlink.autonomy.set`            | d→h  | command | `{ enabled, orphanAfterMs \| null, envelope: { agentDay: Record<agt, micro>, workspaceMonth: micro }, webhookBind?, rotateKey?: boolean, policy: PolicySnapshotV1 }` → `{ ok, vaultKey: 'created' \| 'present' \| 'rotated' }`                                                                                                                                           | sets a state                                                                                              | owed while the desktop state differs from the last acknowledged one (§5.33)                                                                                                  |
 | `hostlink.vault.put`               | d→h  | command | `{ ref, kind, value, scope: autId[], expiresAt?, oauth?: { grantId, tokenUrl, client, accessExpiresAt } }` → `{ ok }` — only while autonomy is enabled (§5.33.3)                                                                                                                                                                                                         | replaces by `ref`                                                                                         | owed: `host_vault_index.state = 'put_owed'`                                                                                                                                  |
-| `hostlink.deferred.flush`          | d→h  | command | `{ limit ≤ 50, desktopHeld: callId[] }` → `{ replayed, failed: { callId, code }[], remaining, stored: callId[] }` — one page: the host replays up to `limit` `pending` rows in `seq` order through their `home.*` procedure and answers when each has a result; `stored` lists every `desktopHeld` id the host no longer holds `pending` (§5.19). Timeout `limit` × 40 s | by `callId` on both sides: a replayed call answered from `host_home_calls`, a stored row is not replayed  | a page timeout is retried up to 3 times before the link is dropped; the rows stay `pending` (§5.28 step 6)                                                                   |
+| `hostlink.deferred.flush` | d→h | command | `{ limit ≤ 50, ackedSeq }` → `{ replayed, failed: { callId, code }[], remaining, storedThrough }` — one page: the host first deletes its `stored` rows with `seq` ≤ `ackedSeq`, then replays up to `limit` `pending` rows in `seq` order through their `home.*` procedure and answers when each has a result; `storedThrough` = the highest `seq` with no `pending` row at or below it (§5.19). Timeout `limit` × 40 s | by `callId` on both sides: a replayed call is answered from `host_home_calls`, a stored row is not replayed; `ackedSeq` is monotonic | a page timeout is retried up to 3 times before the link is dropped; the rows stay `pending` (§5.28 step 6) |
 | `hostlink.computer.screencast`     | d→h  | stream  | `{ sessionId }` → `{ frameBlobId \| jpeg chunk, width, height, seq }` — live view of a host browser for take-over (L23 §5.11)                                                                                                                                                                                                                                            | resumable by `seq`; ends with the take-over                                                               | the live view shows "reconnecting"; the take-over ends                                                                                                                       |
 | `hostlink.computer.input`          | d→h  | command | `{ sessionId, inputId, event }` → `{ ok }` — a click, scroll or key from the desktop's take-over card, dispatched by CDP on the host                                                                                                                                                                                                                                     | by `inputId`                                                                                              | `host.offline`                                                                                                                                                               |
 | `hostlink.vault.delete`            | d→h  | command | `{ refs }` → `{ ok }`                                                                                                                                                                                                                                                                                                                                                    | deleting an absent ref is `ok`                                                                            | owed: `host_vault_index.state = 'delete_owed'`                                                                                                                               |
@@ -457,23 +476,25 @@ each is pruned only when the other side has confirmed it will not repeat.
 | `hostlink.automations.runNow`      | d→h  | command | `{ installId, controlId, kind: 'run_now' \| 'test' }` → `{ ok, arnId }` — `automations.runNow`/`test` of an installed automation (L18)                                                                                                                                                                                                                                   | by `controlId` (`link_dedupe`)                                                                            | `host.offline`: never run on the desktop instead                                                                                                                             |
 | `hostlink.automations.runsAfter`   | d→h  | query   | `{ cursor?, limit ≤ 200 }` → `{ rows: automation_runs rows (with `install_id`, `generation`, `occurrence_key`), cursor }`                                                                                                                                                                                                                                                | read; L18 inserts with `origin = 'host'` under its unique keys                                            | pull resumes from `host_sync.automation_cursor`                                                                                                                              |
 | `home.memory.search`               | h→d  | query   | `{ rootRunId, runId, query, limit }` → L11 search result                                                                                                                                                                                                                                                                                                                 | read                                                                                                      | answered from pinned memory and the memory snapshot when there is one, else `host.home_unreachable` (retryable, §5.19)                                                       |
-| `home.memory.write`                | h→d  | command | `{ rootRunId, runId, callId, op, input }` → L11 write result (approvals per L11 and L09 apply on the desktop)                                                                                                                                                                                                                                                            | `callId`: kept in `host_home_calls` until the host lists it stored (§5.19); no 24 h expiry for host calls | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                           |
+| `home.memory.write`                | h→d  | command | `{ rootRunId, runId, callId, op, input }` → L11 write result (approvals per L11 and L09 apply on the desktop)                                                                                                                                                                                                                                                            | `callId`: kept in `host_home_calls` until no repeat can come (§5.19); no 24 h expiry for host calls | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                           |
 | `home.knowledge.search`            | h→d  | query   | `{ rootRunId, runId, query, itemIds?, limit }` → L13 search result                                                                                                                                                                                                                                                                                                       | read                                                                                                      | answered from the installed knowledge copy when there is one, else `host.home_unreachable` (§5.19)                                                                           |
-| `home.tasks.call`                  | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → the L17 task tool's result                                                                                                                                                                                                                                                                                                 | `callId` as above                                                                                         | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                           |
+| `home.tasks.call`                  | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → the L17 task tool's result, decided with the calling run's agent (`runId`; `rootRunId` only for the fan-out count, L17 §3.4)                                                                                                                                                                                                                                                                                                 | `callId` as above                                                                                         | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                           |
 | `home.blobs.read`                  | h→d  | query   | `{ rootRunId, runId, id, offset, length ≤ 256 KiB }` → bytes (only blobs referenced by that root run's inputs)                                                                                                                                                                                                                                                           | read                                                                                                      | `host.home_unreachable` (retryable)                                                                                                                                          |
 | `home.skills.write`                | h→d  | command | `{ rootRunId, runId, callId, op: 'create' \| 'revise', input }` → the L12 tool result (approvals per L12 and L09 on the desktop; `pending_approval` returned as such)                                                                                                                                                                                                    | `callId`                                                                                                  | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                           |
 | `home.routines.call`               | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → the L18 §5.15 routine tool result                                                                                                                                                                                                                                                                                          | `callId`                                                                                                  | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                           |
 | `home.workers.start`               | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → `{ workerRunId, where: 'host', hostSessionId }` or `{ workerRunId, where: 'desktop' }` or the L19 tool result (§5.32)                                                                                                                                                                                                      | `callId`: a repeat returns the first answer and starts nothing                                            | installed delegate targets decided on the host; otherwise deferred as above (§5.32, L19 §5.4)                                                                                |
-| `home.mcp.call`                    | h→d  | command | `{ rootRunId, runId, callId, serverId, tool, input, hostDecision }` → the L15 tool result of a desktop-side MCP server or integration tool (§5.20); the desktop decides it with its own L09 (R79); an ask parks the call. Timeout: L09 approval expiry + the server's `call_timeout_ms` + 10 s                                                                           | `callId`; a tool outside `read` is never re-sent by the desktop after a lost reply (L08 §4.1 decides)     | `host.home_unreachable` (retryable)                                                                                                                                          |
-| `home.vault.requestFill`           | h→d  | command | `{ rootRunId, runId, callId, secretRef, origin, frameOrigin, fields: ('username' \| 'password' \| 'totp')[] }` → `{ status: 'filled_sent' }` or `{ status: 'denied', code }`; the desktop decides and, if allowed, sends the values with `hostlink.runs.credentials` (`kind: 'vault-fill'`) before answering (§5.20, R79). Timeout: L09 approval expiry + 30 s           | `callId`: a repeat after an answer sends nothing again                                                    | `computer.secret_not_on_host` (L23) with the take-over offer; never deferred                                                                                                 |
+| `home.mcp.call` | h→d | command | `{ rootRunId, runId, callId, serverId, tool, input, hostDecision }` → the L15 tool result of a desktop-side MCP server or integration tool (§5.20); the desktop decides it with its own L09 (R79); an ask parks the call. Timeout: L09 approval expiry + the server's `call_timeout_ms` + 10 s while linked (§5.19 for a link drop) | `callId`: a repeat returns the stored result or re-attaches to the parked approval (§5.19) | first made while not linked: `host.home_unreachable` (retryable); in flight when the link dropped: kept open and repeated with the same `callId` after reconnect step 6 (§5.19) |
+| `home.vault.requestFill` | h→d | command | `{ rootRunId, runId, callId, secretRef, origin, frameOrigin, fields: ('username' \| 'password' \| 'totp')[] }` → `{ status: 'filled_sent' }` or `{ status: 'denied', code }`; the desktop decides and, if allowed, sends the values with `hostlink.runs.credentials` (`kind: 'vault-fill'`) before answering (§5.20, R79). Timeout: L09 approval expiry + 30 s | `callId`: a repeat returns the stored answer and sends nothing again (§5.19) | first made while not linked: `computer.secret_not_on_host` (L23) with the take-over offer; in flight: repeated after step 6 (§5.19); never deferred |
 
 Every `home.*` call is checked on the desktop before its handler (§5.19): `rootRunId` is a
 `host_runs` row of this host of kind `root`, `worker` or `autonomous` in state `accepted`, or —
 only for a call replayed from `deferred_home_calls` (`replay: true`, §5.19) — in `accepted` or
-`ended`; `runId` is a `host_runs` row of this host whose `root_run_id` is `rootRunId` (rows of every
-run the host has exist before any replay, §5.28 step 4); the tool is in the root's `home_grants`;
+`ended`; `runId` is a `host_runs` row of this host whose `root_run_id` is `rootRunId`; the tool is in
+the root's `home_grants`;
 and the target (agent memory scope, knowledge item ids, task id, skill id, routine id, worker agent
-id, MCP server and tool, vault entry) is one `home_grants` names. Anything else gets
+id, MCP server and tool, vault entry) is one `home_grants` names. A run id with no row is first
+looked up by reading the run-header feed to its head once (§5.16 "Run headers": the host creates a
+run's header with the run, so a run that can call has one); anything still failing gets
 `rpc.forbidden` and a `host.home_denied` audit event. A call that passes is **decided by the
 desktop** (R79): the desktop's own L09 with the desktop's rules, the caller treated as tainted with
 source `{ kind: 'host', ref: <hst_id> }` (L09 §5.15) whatever the host reports, and the host's reported taint, verdict and
@@ -612,8 +633,10 @@ Triggers: install/update — `local-desktop` or the automatic rule of §5.22 (`s
 
 `handshaking` starts with the mutual challenge of §5.14 step 2. A challenge the other end fails ends
 the attempt (`absent`, `host.link_auth_failed` audit event) before any `system.v1.*` or `hostlink.*`
-frame is sent; the next attempt follows the §5.11 backoff. The challenge also exchanges both contract
-majors, so a host Core learns a different desktop major before anything else (§5.22 `quiesced`).
+frame is sent; the next attempt follows the §5.11 backoff. The challenge also carries the desktop's
+contract major and `schemaVersion`; the host acts on them (§5.22 `quiesced`) and counts the link as
+its namespace's one link only after `proofD` has verified, so an unauthenticated client can neither
+quiesce the host nor hold the link (§5.14).
 
 ### 4.5 Mirror session (`sessions.sync_state`, phase 2)
 
@@ -676,16 +699,18 @@ Rules (edge3#2, R50 a):
 4. Mirrored events of a `tombstoned` run (the host ran briefly before the stop arrived) are still
    appended to the mirror, so the log shows what happened; they never move the local run out of
    `cancelled`, and its ledger rows are mirrored and counted (§5.17).
-5. **Run sync (R77).** Reconnect step 4 (§5.28) reads `hostlink.runs.after` before anything else
-   about runs. A `dispatching` row the host lists moves to `accepted` (the host accepted and the reply
+5. **Run sync (R77).** The run-header feed (`hostlink.runs.after`, §5.16) is read before anything
+   else about runs. A `dispatching` row the host lists moves to `accepted` (the host accepted and the reply
    was lost); one it does not list stays `dispatching` and is re-sent. Runs the desktop has no row for
-   — sub-agent runs, workers the host decided while offline, autonomous runs — get a `host_runs` row
-   (kind from the header, `root_run_id` from the header and checked against an existing root of this
-   host, autonomous rows only for an `installId` this host's `host_installs` names) and a local
-   `runs` row in `accepted`, or `ended` when the header is terminal, in one transaction per page;
-   their mirrors are created `behind` (§4.5). A header that fails these checks is skipped and
-   audited (`host.home_denied` with reason `unknown_run`); nothing else of that run is accepted later
-   (§5.27).
+   — sub-agent runs, workers the host decided, autonomous runs — get a `host_runs` row (kind from
+   the header, `root_run_id` from the header and checked against an existing root of this host,
+   autonomous rows only for an `installId` of a `host_installs` row of this host in any state,
+   including removed rows not yet deleted, §2.8) and a local `runs` row in `accepted`, or `ended`
+   when the header is terminal, in one transaction per page; their mirrors are created `behind`
+   (§4.5). A header that fails these checks is skipped and audited (`host.home_denied` with reason
+   `unknown_run`); nothing else of that run is accepted later (§5.27). The same rule runs at
+   reconnect step 4 and, while linked, whenever the watch's `runsHead` passes `runs_cursor` (§5.16
+   "Run headers").
 
 Triggers: the user's stop and `removeQueued` — the run's principal; everything else — `system`.
 
@@ -707,17 +732,30 @@ An install is desired state, not a message (R78). The desktop changes `desired`,
 `rev_wanted` or the lease and bumps `generation` in the same transaction; the host reports what it
 applied in `hostlink.automations.reconcile` (§5.33.4). No acknowledgement can be lost in a way that
 splits state: a reconcile that loses its reply is repeated with the same generations, and the host
-ignores generations it already applied. The column "Desktop fires" is the conflict rule: at every
-moment exactly one side may fire an occurrence, except after a "Take over now" the user chose
-knowingly.
+ignores generations it already applied.
 
-| State \ Event    | reconcile: host applied the current generation    | reconcile: host reports `removed` or `tombstoned` (with intake)                                                                     | `generation` bumped (edit → new `rev`, pause, resume, lease change) | removal decided (`desired = removed`: unmark, automation or agent deleted, autonomy off, host archived)           | host reports an auto-pause (`observed.pausedReason`)                | `hosts.takeOverAutomation`                                                | Desktop fires |
-| ---------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------- |
-| `installing`     | `installed` (`rev_installed`, `generation_acked`) | `tombstoned`: the row is replaced by a new `install_id` and stays `installing`                                                      | `installing`                                                        | `install_sent_at` NULL: row deleted (nothing ever left the desktop); else `uninstall_owed` (`uninstall_owed = 1`) | —                                                                   | `desktop`, `forced_at` set; `uninstall_owed = 1` if `install_sent_at` set | no ¹          |
-| `installed`      | stays                                             | the host lost it (data dir replaced): `installing` again                                                                            | `update_owed`                                                       | `uninstall_owed`                                                                                                  | `desired = paused` (`auto_pause`), generation bumped: `update_owed` | `desktop`, `forced_at` set, `uninstall_owed = 1`                          | no            |
-| `update_owed`    | `installed`                                       | as `installed`                                                                                                                      | stays (newer generation)                                            | `uninstall_owed`                                                                                                  | as `installed`                                                      | as `installed`                                                            | no            |
-| `uninstall_owed` | —                                                 | `desktop`; `uninstall_owed = 0`; L18 adopts the intake and `last_scheduled_at` = max(desktop, host) ²                               | — (a re-install creates a new row, §2.8)                            | stays                                                                                                             | —                                                                   | `desktop`, `forced_at` set (uninstall still owed)                         | no            |
-| `desktop`        | —                                                 | `uninstall_owed = 0`; host runs for occurrences the desktop also fired sync as duplicates ³; row deleted once L18 merged the intake | —                                                                   | —                                                                                                                 | —                                                                   | —                                                                         | yes           |
+`state` is **derived**, never set on its own (edge5 simplification): four values computed from the
+columns, so no transition can leave it out of step with them.
+
+| `state`          | Condition                                                                                                         | Desktop fires |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- | ------------- |
+| `installing`     | `desired` is `installed` or `paused` and `generation_acked` is NULL or below `generation` (an install, edit, pause or resume the host has not applied) | no ¹          |
+| `installed`      | `desired` is `installed` or `paused` and `generation_acked = generation`                                          | no            |
+| `uninstall_owed` | `desired = 'removed'`, `uninstall_owed = 1`, `forced_at` NULL                                                     | no            |
+| `desktop`        | `desired = 'removed'` and (`uninstall_owed = 0` or `forced_at` set)                                               | yes           |
+
+"Desktop fires" is the conflict rule: at every moment exactly one side may fire an occurrence,
+except after a "Take over now" the user chose knowingly. A `paused` install stays installed on the
+host and fires nothing there.
+
+Transitions (each cell names the column changes; the new `state` follows from the table above):
+
+| State \ Event    | reconcile: host applied the current generation    | reconcile: host reports `removed` or `tombstoned` (with intake)                                                                                                     | reconcile: host reports `unknown` (§5.33.4)                                                                                    | `generation` bumped (edit → new `rev`, pause, resume, lease change) | removal decided (`desired = removed`: unmark, automation or agent deleted, autonomy off, host archived)              | host reports an auto-pause (`observed.pausedReason = 'failures'`)   | `hosts.takeOverAutomation`                                                |
+| ---------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `installing`     | `rev_installed`, `generation_acked` set           | `tombstoned`: the row is replaced by a new `install_id` and stays `installing` (`removed` is never reported for a desired install)                                  | stays; the template is re-sent under the same `install_id` (the id is in `needsTemplate`)                                      | stays (newer generation)                                            | `install_sent_at` NULL: row deleted (nothing ever left the desktop); else `uninstall_owed = 1`                        | `desired = paused` (`auto_pause`), generation bumped                | `desired = removed` (`taken_over`), `forced_at` set; `uninstall_owed = 1` if `install_sent_at` set |
+| `installed`      | stays                                             | as `installing`                                                                                                                                                     | the host lost it (data dir replaced): `installing`; template re-sent under the same `install_id`                               | `installing`                                                        | `uninstall_owed = 1`                                                                                                 | `desired = paused` (`auto_pause`), generation bumped: `installing`  | `desired = removed` (`taken_over`), `forced_at` set, `uninstall_owed = 1` |
+| `uninstall_owed` | —                                                 | `uninstall_owed = 0`, `removed_at` set: `desktop`; L18 adopts the intake and `last_scheduled_at` = max(desktop, host) ²                                            | `uninstall_owed = 0`, `removed_at` set: `desktop`, with an empty intake (the install never arrived or the data dir was replaced) | — (a re-install creates a new row, §2.8)                            | stays                                                                                                                | —                                                                   | `forced_at` set: `desktop` (uninstall still owed)                         |
+| `desktop`        | —                                                 | `uninstall_owed = 0`, `removed_at` set; L18 merges the intake; host runs for occurrences the desktop also fired sync as duplicates ³; the row is deleted per §2.8 | as the previous cell, with an empty intake                                                                                      | —                                                                   | —                                                                                                                    | —                                                                   | —                                                                         |
 
 Rules:
 
@@ -730,10 +768,15 @@ Rules:
    `desired = paused` (`auto_pause`). Re-enabling is only the desktop's: it sets `desired = installed`
    with a new generation, which also clears the host's auto-pause. Unarchiving an agent re-installs
    what its archive paused (`desired_reason = agent_archived` → `installed`).
-2. **Lease** (R78). Every reconcile gives each install `leaseUntil = now + autonomy_max_offline_days`
-   (or `null` for "until I change it"). A host stops firing an install whose lease ran out and reports
-   `pausedReason: 'lease_expired'`; that is an observed state, not a desired-state change, and the next
-   reconcile renews the lease; the stopped period is never replayed (L18 §5.13.5).
+2. **Host-side stops are observed, never adopted** (R78, edge5#6). Every reconcile gives each install
+   `leaseUntil = now + autonomy_max_offline_days` (or `null` for "until I change it"); while linked
+   the desktop repeats the reconcile at least once a day, so a lease never runs out under a live
+   link. A host that stops firing an install on its own for a reason other than `failures` reports
+   it as `observed.pausedReason`: `lease_expired` (the lease passed without a reconcile) or
+   `orphan_stopped` (the orphan timer deleted the vault, §5.33.8). These are observed states, never
+   adopted as a desired pause and never shown as one; the first reconcile after the step-3 vault puts
+   are acknowledged (§5.28) clears them on the host, and the stopped period is never replayed (L18
+   §5.13.5).
 3. **`runNow` and `test`** of an installed automation are dispatched to the host with
    `hostlink.automations.runNow` while linked and refused `host.offline` otherwise; they never run on
    the desktop while the host may fire (work4#4).
@@ -741,18 +784,23 @@ Rules:
    `installed` for a tombstoned id is answered `tombstoned`, so an install that crossed its own removal
    can never be revived. The desktop mints a new `install_id` for any later install.
 
-¹ While `installing`, occurrences that fall due are **held** by the desktop scheduler, not fired;
-the host fires them after applying the install if L18's missed-run policy says so (`resume_after` =
-the desktop's last fired occurrence, so the host never repeats one the desktop ran). An install not
-applied within 24 h raises an inbox item offering "Run on this computer instead", which is
-`hosts.takeOverAutomation`: when `install_sent_at` is NULL nothing can fire on the host and no
-uninstall is owed; otherwise the take-over statement below applies and the uninstall is owed (edge4#3).
+¹ While `installing` an install the host has never applied (`generation_acked` NULL), occurrences
+that fall due are **held** by the desktop scheduler, not fired; the host fires them after applying
+the install if L18's missed-run policy says so (`resume_after` = the desktop's last fired occurrence,
+so the host never repeats one the desktop ran). While `installing` a later generation, the host keeps
+firing what it last applied. A generation not applied within 24 h raises an inbox item naming what
+is waiting (install, update, pause or resume); for an install never applied it offers "Run on this
+computer instead", which is `hosts.takeOverAutomation`: when `install_sent_at` is NULL nothing can
+fire on the host and no uninstall is owed; otherwise the take-over statement below applies and the
+uninstall is owed (edge4#3).
 ² L18's unique occurrence keys make a run both sides recorded count once.
 ³ "Take over now" while the host may fire: the dialog (`automations.force_takeover_risk`) states that
-both may fire until the host reconnects. Every host-fired run carries its `occurrence_key` (L18
-§5.13.3 owns the format: the scheduled time, event key or delivery id); at sync-back a host run whose
-key the desktop also fired is stored as a duplicate ("Also ran on <host>", L18 §5.13.3), never hidden.
-The owed removal is the first thing the host applies at reconnect (§5.28 step 3).
+both may fire until the host reconnects. The desktop may fire from the take-over on; occurrences
+before it are never caught up on the desktop (L18 §5.13.3). Every host-fired run carries its
+`occurrence_key` (L18 §5.13.3 owns the format: the scheduled time, event key or delivery id); at
+sync-back a host run whose key the desktop also fired is stored as a duplicate ("Also ran on
+<host>", L18 §5.13.3), never hidden. The owed removal is the first thing the host applies at
+reconnect (§5.28 step 3).
 
 Triggers: reconcile and the host's reports — `system`; marks, pauses, the opt-in and "Take over now"
 — `local-desktop` (pauses also from a device with `manage`, L18).
@@ -932,9 +980,17 @@ next connect. The host row states "Work on this host stops if it restarts".
 **Streaming mode (edge3#12, R73).** A long-lived bidirectional process — an MCP stdio server
 (JSON-RPC over stdin/stdout), an agent CLI (§5.31) or a PTY — cannot use files capped at 8 MiB.
 `spawn({ streaming: true })` sends the same stdin script (environment, `cd`, `q`-escaped argv), which
-then runs the command **under the supervisor** `koda-hook supervise` (from `~/.koda/bin/<sha256>/`,
-verified per connect, §2.6) instead of `exec`ing it. Nothing a streaming spawn starts outlives the
-link:
+then runs the command **under a supervisor** instead of `exec`ing it. A streaming spawn is never
+started without one. POSIX hosts have two tiers, as Windows hosts do (§5.30), chosen per host by the
+probe and stored as `capabilities.posix.supervisor` (core5#6):
+
+| Tier | `posix.supervisor` | Chosen when                                                                                                       | Implementation                                                                                                                                                                                                                                                         |
+| ---- | ------------------ | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | `hook`             | a `koda-hook` build exists for the host's platform and passes its self-test from `~/.koda/bin/<sha256>/` (§2.6) | `koda-hook supervise`, verified per connect                                                                                                                                                                                                                            |
+| 2    | `sh`               | no build for the platform (other POSIX, an unusual architecture), or it cannot execute (a `noexec` home)          | a pure `/bin/sh` supervisor inside the stdin script: it starts the command with `setsid` (or `set -m` job control where `setsid` is absent), reads the same line-framed stream, touches a heartbeat stamp in `run/` per frame, and a watchdog subshell applies item 3 |
+
+The difference is a host capability shown on the host card ("Supervisor: shell"); the guarantees
+below are the same for both tiers. Nothing a streaming spawn starts outlives the link:
 
 1. The supervisor starts the command in its own process group (`setsid`) with stdout and stderr
    connected to the channel and prints `<pgid> <start time>` on stderr first; the Core records both
@@ -945,7 +1001,9 @@ link:
 3. The supervisor kills the whole process group (`TERM`, `KILL` after 2 s) when the channel's stdin
    reaches EOF, on `SIGHUP`, or when no heartbeat arrived for 15 s, then exits. A link loss therefore
    ends every streaming process on the host within 15 s, whether or not the desktop reconnects.
-4. Windows: `koda-winsup run --stream` (tier 1) or the tier-2 PowerShell supervisor (§5.30) applies
+4. Tier 2 (`sh`): the watchdog kills the process group on stdin EOF, on `SIGHUP`, or when the stamp
+   is older than 15 s, checked every second.
+5. Windows: `koda-winsup run --stream` (tier 1) or the tier-2 PowerShell supervisor (§5.30) applies
    the same frame stream, heartbeat and 15 s rule, and its kill-on-close Job Object covers the tree.
 
 At the next connect the Core still marks the recorded group `lost` and kills it if a process with
@@ -990,8 +1048,8 @@ wraps only the `tmux attach` client, so the tmux session survives and re-attache
   (§5.30).
 - **Agent CLI runtimes** run on agentless hosts under the stream supervisor (§5.6), driven by the
   desktop Core over an exec channel, with the `koda` bridge reached through a stream-local forward
-  to a socket in the process's 0700 directory, or a loopback TCP forward with per-call HMAC where
-  sshd refuses stream-local forwarding (§5.31, R59, R73).
+  to a socket in the process's 0700 directory, or a loopback TCP forward authenticated by the §5.14
+  mutual challenge where sshd refuses stream-local forwarding (§5.31, R59, R73).
 - **MCP stdio servers** whose `host_id` is this host (every launch kind, L15 §5.15, R70 (2)) spawn
   through `SshWorkspace.spawn` in streaming mode (§5.6); npm and PyPI servers use the managed or
   system runtime on the host (§5.34). Their env values travel in the stdin script per spawn and are
@@ -1019,8 +1077,8 @@ needs: a `streamlocal-forward@openssh.com` of a socket in `run/` and a `tcpip-fo
 Stored as `{ platform, os, arch, shell, glibc?, git?: version, tmux, rg, docker, watch: 'native' |
 'polling', sandbox: { mechanism: 'bwrap' | 'seatbelt' | null, relay: boolean, reason? },
 forwards: { remoteTcp: boolean, streamLocal: boolean }, display: DisplayCaps, node?: version,
-uv?: version, agentClis: { name, version, path }[], forgeClis, windows?: WindowsCaps, cpus,
-memTotalBytes, probedAt }`. `sandbox` is the agentless result of §5.7; in remote-core mode the host
+uv?: version, agentClis: { name, version, path }[], forgeClis, windows?: WindowsCaps, posix?: {
+supervisor: 'hook' | 'sh' }, cpus, memTotalBytes, probedAt }` (`posix.supervisor`: §5.6). `sandbox` is the agentless result of §5.7; in remote-core mode the host
 Core reports its own L09 OS row in the same shape. `relay` is true when the egress relay below can
 be built (stream-local or TCP remote forwarding allowed and, on Linux, `koda-netbridge` verified);
 L09 §5.10 reads `{ mechanism, relay }` per host. `display` (`{ kind: 'aqua' | 'win-interactive' |
@@ -1165,17 +1223,27 @@ Availability while a host run executes:
    that file is alive with the recorded creation time, through `koda-winsup proc` or the tier-2
    equivalent, §5.30; a mismatch means the Core exited and the port may be anyone's, so the desktop
    starts the Core instead of connecting), performs a WebSocket upgrade with no credential, and runs
-   the **mutual challenge** (edge4#13) before anything else:
-   - desktop → host: `{ v: 1, role: 'desktop', nonceD (32 bytes), contractMajor }`;
-   - host → desktop: `{ nonceH, contractMajor, proofH = HMAC-SHA256(K, "koda-link-v1" ‖ ns ‖ nonceD ‖ nonceH ‖ "host") }`;
-   - the desktop verifies `proofH` in constant time and **sends nothing else** until it verifies;
+   the **mutual challenge** (edge4#13) before anything else. This is Koda's one loopback challenge
+   protocol: the CLI bridge's TCP fallback uses it unchanged under its own key and label (§5.31
+   item 4). With key `K`, label `L` (`"koda-link-v1"` here) and context `ctx` (the namespace here):
+   - client → server: `{ v: 1, role: 'client', nonceC (32 bytes), meta }`, where `meta` is
+     `{ contractMajor, schemaVersion }` for the link (the desktop's values);
+   - server → client: `{ nonceS, meta, proofS = HMAC-SHA256(K, L ‖ ctx ‖ nonceC ‖ nonceS ‖ "server") }`
+     (`meta` = the host's `{ contractMajor, schemaVersion }`);
+   - the client verifies `proofS` in constant time and **sends nothing else** until it verifies;
      on failure it closes, emits `host.link_auth_failed` (`side: 'host'`) and never sends a frame
      that names a run, a credential or a blob;
-   - desktop → host: `proofD = HMAC-SHA256(K, "koda-link-v1" ‖ ns ‖ nonceD ‖ nonceH ‖ "desktop")`;
-     the host verifies in constant time and closes on mismatch (audit row on the host).
+   - client → server: `proofC = HMAC-SHA256(K, L ‖ ctx ‖ nonceC ‖ nonceS ‖ "client")`; the server
+     verifies in constant time and closes on mismatch (audit row on the host).
      Each nonce is fresh per attempt, so a recorded exchange cannot be replayed, and a listener that
-     is not the host Core learns nothing usable: it receives a nonce, never the token or `K`.
-3. Only one link per namespace may be live; a second upgrade gets `host.link_busy`.
+     is not the real server learns nothing usable: it receives a nonce, never the token or `K`.
+     For the link the desktop is the client and the host Core the server (`proofH` = `proofS`,
+     `proofD` = `proofC`).
+   - **Nothing is acted on before `proofD` verifies (edge5#9).** The host neither reacts to the
+     desktop's `meta` (§5.22 `quiesced`) nor counts the connection as its namespace's link until
+     `proofD` has verified. An unfinished challenge is closed after 5 s and never occupies the link.
+3. Only one authenticated link per namespace may be live; a second connection whose `proofD`
+   verifies while one is live gets `host.link_busy`.
 4. `system.v1.version` (frozen v1, L01) runs first. A different contract major → Core link `frozen`:
    only `system.v1.*` works (§5.22). Otherwise `hostlink.hello`.
 5. Messages are the L01 RPC envelope with a direction flag: the desktop calls `hostlink.*` and
@@ -1240,18 +1308,30 @@ applied on the desktop and takes effect with the next bundle; a running host run
   payload; `session_id` becomes the local mirror's id, and reference fields that name desktop
   entities (conversation, agent) are overwritten with the mirror's own values. Hence the pull
   cursor is the mirror's own `sessions.last_seq` and no extra column is needed.
+- **Run headers: one feed (edge5#2).** Every run the host creates, of any kind, gets its header and
+  the next `runSeq` in the transaction that creates it. The desktop learns of host runs only from
+  `hostlink.runs.after`, never from a session page or a watch payload: on every watch item whose
+  `runsHead` is past `host_sync.runs_cursor`, it reads `hostlink.runs.after` until `more` is false
+  (§4.6 rule 5 creates the rows), then, for a host with installs, `hostlink.automations.runsAfter`
+  until exhausted (§5.33.9), **before** it pulls any session page or ledger page of that item,
+  accepts any approval copy of it, and before the next flush page (§5.19). A `home.*` call naming a
+  run without a row triggers the same read once (§3.2). Reconnect step 4 is the first execution of
+  this rule (§5.28).
 - **Pull:** the desktop keeps `hostlink.sessions.watch({ after: remote_change_seq })` open while
-  linked. For every mirror whose host `lastSeq` exceeds its `last_seq`, it pulls
+  linked. After the run-header rule above, for every mirror whose host `lastSeq` exceeds its
+  `last_seq`, it pulls
   `hostlink.sessions.events({ after: last_seq, limit: 500 })`, validates each event with the L06
   schema of its type and version **and** the namespace check of §5.27, appends the page in one
   transaction (projections updated as for local events, L06), then `hostlink.sessions.ack`. A gap,
   a duplicate `seq`, an invalid event or a foreign id rejects the whole page — nothing from it is
-  applied — and moves the mirror to `detached` (`host.mirror_invalid`, §4.5).
+  applied — and moves the mirror to `detached` (`host.mirror_invalid`, §4.5). Then, when the item's
+  `usageHead` is past `usage_cursor`, it pulls the ledger (§5.17).
 - **Runs:** the local `runs` row of a root run exists from the send (§5.25); every other run the
-  host has (sub-agent, offline-decided worker, autonomous) gets its `host_runs` and `runs` rows from
-  the run sync of reconnect step 4 (§4.6 rule 5), or, while linked, from the watch stream's run
-  headers, before its first event is applied; a mirrored `run.created` for a run without such a
-  row rejects the page (§5.27). After acceptance a mirrored run changes
+  host has (sub-agent, host-decided worker, autonomous) gets its `host_runs` and `runs` rows from the
+  run-header feed above (§4.6 rule 5) before its first event is applied, so a linked host run that
+  spawns a sub-agent keeps its mirror `live`; a mirrored `run.created` for a run without such a row
+  still rejects the page (§5.27), which can only happen when the host sent an event of a run it gave
+  no header. After acceptance a mirrored run changes
   state only from mirrored `run.state_changed` events; the local scheduler never dispatches it and
   only the host's limits apply. Mirrored runs keep no local `steps` or `tool_calls` rows: their work
   rows are projected from the mirrored `step.*` and `tool.*` events.
@@ -1287,9 +1367,11 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   only for a run of a mirror of that host (L21 §5.12). Each row carries L21's `MirroredUsageRow`
   fields, including `cost_source`, `cost_micro`, `image_count`, `tool_fees_json`, `price_rule_id`
   and `price_rule_version` (L21 §5.12 rule 3, work4#19). Replays and re-pulls change no sum.
-- **Order and model check (L21 §5.12 rules 2 and 2a).** In the reconnect sequence the `host_runs` rows and
-  mirrors of every host run (sub-agent, worker, autonomous) are created by the run sync (§5.28 step 4) before the ledger pull (step 5), so their rows find their run. Each `host_runs` row keeps the model ids of
-  the bundle it ran from in `model_ids` (§2.4); L21 checks every mirrored row's model against it.
+- **Order and model check (L21 §5.12 rules 2 and 2a).** The `host_runs` rows and mirrors of every
+  host run are created by the run-header feed (§5.16) before any ledger page that names them is
+  pulled, at reconnect and while linked, so their rows find their run. Each `host_runs` row keeps the
+  model ids of the bundle it ran from in `model_ids` (§2.4); L21 checks every mirrored row's model
+  against it.
 - **Two caps.** At dispatch L09 computes `runCapMicroUsd` (what remains of the run budget, in its
   basis) and `periodCapMicroUsd` (the smallest remaining amount among the agent-day and
   workspace-month budgets that apply, or null). The host Core's L09 enforces both on the root run
@@ -1331,10 +1413,12 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
 
 - `home.*` calls are made by the host Core's tools that act on desktop-owned state, over the same
   link (§3.2). Each carries `{ rootRunId, runId }` and is authorised by the check of §3.2 (edge3#7):
-  the root and the calling run are `host_runs` rows of this host (rows of every host run exist
-  before any replay, §5.28 step 4), and the tool and target are in the root's `home_grants`.
+  the root and the calling run are `host_runs` rows of this host (the run-header feed creates them
+  before any home call of the run is decided, §5.16), and the tool and target are in the root's
+  `home_grants`.
 - **The desktop decides (R79, edge4#4, edge4#12).** A call that passes the check is evaluated by the
-  desktop's own L09 with the desktop's rules, as for a local run of that agent, with these inputs:
+  desktop's own L09 with the desktop's rules, as for a local run of the **calling run's agent**
+  (`runId`: for a worker of agent B under a root of agent A, B; work5#13), with these inputs:
   - **taint:** always tainted, source `{ kind: 'host', ref: <hst_id> }` (L09 §5.15), plus every source the host reports and the
     mirror's own taint (L09 §5.20). A host that reports `taint: none` changes nothing;
   - **instruction source, unattended, chain depth, mode:** the stricter of what the host reports
@@ -1350,7 +1434,7 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   | ------------------------ | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | `home.memory.*`          | `recall`, `remember`, `forget`, … (L08 §5.10)             | L11; memory-write approvals and the R67 pin approval are created on the desktop and answered there or from a device; `pending_approval` is returned as such |
   | `home.knowledge.search`  | `knowledge_search`                                        | L13                                                                                                                                                         |
-  | `home.tasks.call`        | task tools                                                | L17                                                                                                                                                         |
+  | `home.tasks.call`        | task tools                                                | L17 §3.4, with the calling run's agent (assignee and author checks); `rootRunId` only for the fan-out count                                                |
   | `home.skills.write`      | `create_skill`, `revise_skill`                            | L12; the `skill.write` approval is created on the desktop; a new skill version reaches host runs with the next bundle                                       |
   | `home.routines.call`     | routine tools (L18 §5.15)                                 | L18 §5.15 (agent-written routines start paused or tainted per L18; chain depth as above)                                                                    |
   | `home.workers.start`     | `delegate`, `channel_*` (L19)                             | L19 §5.3 checks and R57 model rule on the desktop; the worker starts tainted (§5.32); where it runs: §5.32                                                  |
@@ -1359,17 +1443,46 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   | `home.blobs.read`        | reading a blob of the run's inputs                        | L14                                                                                                                                                         |
 
 - **Idempotency without expiry (R77, edge4#6).** Commands carry `callId` (the host tool call id). The
-  desktop writes `host_home_calls` in the transaction that applies the effect, so a call repeated
-  after a lost reply — minutes or weeks later — returns the stored result and executes nothing. A row
-  is pruned only when no repeat can come: a replayed call when the host lists its `callId` in a flush
-  answer's `stored` (below); a live call once its calling run's `host_runs` row has been `ended` for
-  30 days (a terminal run makes no further calls, and its deferred rows are covered by `stored`).
-  L00 §4.3's 24 h window does not apply to host calls.
-- **While the Core link is not `linked`** (L18 §5.13.5, R70 (4)): reads use what the host holds
+  desktop writes `host_home_calls` in the transaction that applies the effect, or that parks the call
+  on an approval (`pending_approval`, with the payload), so a call repeated after a lost reply —
+  minutes or weeks later — returns the stored result or re-attaches to the parked approval, and
+  executes nothing new. A row may be pruned once no repeat can come — a replayed call when a flush
+  answer's `storedThrough` covers its `seq` (below); a live call once its calling run's `host_runs`
+  row has been `ended` for 30 days (a terminal run makes no further calls) — and it is pruned only
+  when its `outcome` is `applied`, `denied`, `failed` or `discarded` (edge5#4): a `needs_user` row
+  stays until `hosts.resolveDeferred` answers it and a `pending_approval` row until its approval
+  resolves, whatever the flush says. L00 §4.3's 24 h window does not apply to host calls.
+- **A call in flight when the link drops is not failed (edge5#3).** One rule for every `home.*`
+  command the host sent while linked and had no answer for when the link dropped: it keeps its
+  `callId` and is never re-issued under a new one.
+  - A deferrable write (the table below) becomes a `deferred_home_calls` row with its call-time
+    provenance; the host records these before it accepts any new call as deferred, so `seq` keeps
+    call order. It is replayed at reconnect step 6 like any deferred write, and the desktop answers
+    it from `host_home_calls` if it had already applied it.
+  - `home.mcp.call` and `home.vault.requestFill`: the host keeps the tool call open and repeats it
+    with the same `callId` as the first item after reconnect step 6; the repeat receives the stored
+    result or re-attaches to the parked approval. On the desktop a parked call whose link dropped
+    keeps its approval; when it is answered meanwhile the desktop executes the call and stores the
+    result for the repeat. For a fill, the desktop stores `filled_sent` only once the
+    `hostlink.runs.credentials` delivery was acknowledged; an approved fill whose values could not
+    be delivered is stored as `{ status: 'denied', code: 'computer.secret_not_on_host' }`, so a fill
+    value is never sent twice.
+  - If the run's own limits end the wait first (wall time, stop, kill switch, its approval expiry),
+    L08 §4.1 settles the call: a class outside `read` becomes outcome unknown and asks; it is never
+    retried automatically under a new id.
+  - `host.home_unreachable` and `computer.secret_not_on_host` apply only to calls **first made**
+    while not linked.
+- **While the Core link is not `linked`, and until the reconnect sequence has replayed the backlog**
+  (L18 §5.13.5, R70 (4)): the host treats home commands as offline from link loss until it has
+  answered a flush page with `remaining: 0` on the new link (§5.28 step 6), so writes made during
+  the reconnect sequence join the backlog in `seq` order instead of overtaking it; reads go live as
+  soon as `hostlink.hello` has been answered. Meanwhile reads use what the host holds
   (pinned memory and the memory snapshot for `recall`/`memory_search`, the knowledge copy when the
   installed automation has one, skills from the bundle); a read only the desktop can answer fails at
-  once with `host.home_unreachable` (retryable) and the run continues. `home.mcp.call` fails the same
-  way; `home.vault.requestFill` fails `computer.secret_not_on_host` (L23 §5.11). **Writes are
+  once with `host.home_unreachable` (retryable) and the run continues. While the link is down
+  `home.mcp.call` fails the same way and `home.vault.requestFill` fails `computer.secret_not_on_host`
+  (L23 §5.11); one of them first made after the link is back but before the backlog is replayed
+  waits for it like an in-flight call (above). **Writes are
   deferred**, never failed and never silently dropped. The host records each in `deferred_home_calls`
   with the caller's provenance **at call time** (R77, core4#16, work4#5): `taint_state`,
   `taint_sources`, `instruction_source`, `unattended`, `chain_depth` and the effective `mode`, plus
@@ -1388,11 +1501,12 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   `{ status: 'deferred_full' }` and the host holds the calling run with reason `home` (L06 §4.2) until
   the backlog drains at the next link; nothing is dropped (core4#16).
 
-- **Replay (reconnect step 6, §5.28).** After the run sync (step 4) and the event and ledger pull
-  (step 5), so the root, the calling run and its mirror exist whatever happened offline (edge4#1),
-  the desktop pages through `hostlink.deferred.flush { limit: 50, desktopHeld }` until `remaining`
-  is 0. In each page the host replays its `pending` rows in `seq` order through the same `home.*`
-  procedure with `replay: true` and the recorded provenance. The desktop:
+- **Replay (reconnect step 6, §5.28).** The desktop pages through `hostlink.deferred.flush { limit:
+  50, ackedSeq: host_sync.deferred_acked_seq }` until `remaining` is 0, applying the run-header rule
+  (§5.16) before each page, so the root, the calling run and its mirror exist whatever happened
+  offline or during the sequence (edge4#1, edge5#2). In each page the host first deletes its `stored`
+  rows with `seq` ≤ `ackedSeq`, then replays its `pending` rows in `seq` order through the same
+  `home.*` procedure with `replay: true`, the row's `seq` and the recorded provenance. The desktop:
   1. runs the §3.2 check, accepting a root in `ended` for a replay (a run that finished offline still
      delivers its writes);
   2. answers a `callId` already in `host_home_calls` from it;
@@ -1403,9 +1517,13 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
      the host's, and the desktop receives the event by the normal pull, never writing a
      `session_events` row into a mirror. When the calling run is still non-terminal, the host delivers
      the result to the model at its next step (L08 §5.10: a tool-result addendum; CLI runtimes: the
-     next `TurnInput.preamble`, L05). A `stored` row is deleted once a later flush answer has listed it
-     in `stored` (the desktop passes the ids it holds as `desktopHeld`; the host answers which of them it
-     no longer holds `pending`), and the desktop then prunes its `host_home_calls` row.
+     next `TurnInput.preamble`, L05).
+     **Acknowledgement by `seq` (edge5 simplification).** Each answer carries `storedThrough`, the
+     highest `seq` with no `pending` row at or below it on the host; the desktop stores it in
+     `host_sync.deferred_acked_seq` and sends it back as the next request's `ackedSeq`, and the host
+     then deletes its `stored` rows up to it. Replayed `host_home_calls` rows with `seq` ≤
+     `storedThrough` can never be repeated and are pruned under the outcome rule above. Two integers
+     replace any list of ids, so a page stays small after any absence.
 - **A write that fails on replay is never dropped (R77).** A `deny`, a validation error, or a target
   that no longer exists is answered to the host as `{ status: 'failed', code }` (the host appends it
   in `home.deferred_result`), and the desktop keeps the payload in `host_home_calls`
@@ -1414,7 +1532,8 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   now" re-runs the decision attended, the user as principal (approvals as for a local call); "Discard"
   records `discarded`. Either answer emits `host.deferred_resolved { hostId, callId, outcome }`
   (`applied` \| `discarded`), which closes the needs-you row (L25 §5.13); an "Apply now" that asks
-  again keeps the row until its approval is answered. An `ask` is not a failure: the result is `pending_approval` and the approval
+  again keeps the row until its approval is answered. The payload stays applicable for as long as
+  the row is `needs_user`, however many flush pages pass (edge5#4). An `ask` is not a failure: the result is `pending_approval` and the approval
   lives on the desktop like any other. A retryable failure (`internal`, timeout) leaves the row
   `pending` for the next page.
 - **Deferred `delegate`.** Replay starts a worker only under L19 §5.4's rule for a caller that ended

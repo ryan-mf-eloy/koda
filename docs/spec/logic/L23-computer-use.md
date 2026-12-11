@@ -529,10 +529,11 @@ permissions }`).
      that does not change with the core version, `~/.koda/desk/Koda Desk.app` (L24b §2.6), replaced
      only when its own SHA-256 changes (L29 §5.2 builds it, Developer-ID signed on the signed
      track), so a Koda update that does not change `koda-desk` keeps the grants.
-  2. It runs as its **own launch agent** (`dev.koda.desk.<namespace>`, loaded by the host Core at
-     the first desktop session), so macOS attributes it to itself as the responsible process, not
-     to the Core.
-  3. It talks to the Core over a Unix socket in `~/.koda/rts/` with mode 0600, and every
+  2. It runs as its **own launch agent** (`~/Library/LaunchAgents/dev.koda.desk.<ns>.plist`, one
+     per namespace, loaded by the host Core at the first desktop session; path and removal rule:
+     L24b §2.6), so macOS attributes it to itself as the responsible process, not to the Core.
+  3. It talks to the Core over the Unix socket `~/.koda/n/<ns>/run/desk.sock` (L24b §2.6) with mode
+     0600, and every
      connection presents a per-start token that the Core writes to the launch agent's environment
      file (0600) at load and rotates at each start; a connection without it is closed.
   4. The host Core spawns every other child (shell commands, CLIs, MCP servers, browsers) with

@@ -451,6 +451,16 @@ list. L09 decides.
   server, L16). Redirects are not followed for MCP requests.
 - Static auth (`auth_kind='headers'`): header values from the vault, sent only to the configured
   origin.
+- **Every OAuth request goes through the SSRF guard (edge5#8).** Each request to a URL taken from
+  server or AS metadata — `resource_metadata`, the PRM `authorization_servers`, AS and OpenID
+  metadata, `registration_endpoint`, `token_endpoint`, `revocation_endpoint`,
+  `registration_client_uri` — goes through `net.guardedFetch('mcp-oauth')` (L03 §5.11: https only,
+  port 443, no redirects, no cookies, its size and time limits), so a server or AS that names a
+  private, loopback, link-local or metadata address fails with `net.ssrf_blocked` before any
+  request leaves. The only exemption is a URL whose origin equals the user-configured server origin
+  (so a loopback server with its own AS, such as a desktop app's server, keeps working). The issuer
+  confirmation below comes after discovery, so the guard, not the confirmation, is what protects
+  discovery.
 - OAuth discovery: on 401, read `resource_metadata` from `WWW-Authenticate`; else try
   `/.well-known/oauth-protected-resource<path>` then `/.well-known/oauth-protected-resource`
   (RFC 9728). The PRM `resource` must equal the server URL or be a path prefix of it on the same
@@ -914,6 +924,12 @@ Criteria not verifiable on Linux CI are marked so.
     major asks for consent again; `mcp.removeRuntime` stops the servers using it. `linux-ci`
 35. With `mcp.runtime.preferManaged` off and a system `node` 22 present, no download happens; with
     it on, the managed runtime is used. `linux-ci`
+36. OAuth requests under the SSRF guard (edge5#8): a fixture server whose 401 names
+    `resource_metadata="https://169.254.169.254/x"`, or whose PRM names an authorization server on
+    `https://10.0.0.5/`, fails with `net.ssrf_blocked` and the network spy records no request to
+    that address; a DCR `registration_endpoint` on a private address is refused the same way; a
+    loopback server at `http://127.0.0.1:<port>` whose AS metadata lives on that same origin
+    completes the flow (the same-origin exemption). `linux-ci`
 
 ## 11. Open contract additions
 

@@ -81,6 +81,21 @@ from a `ui` form are unowned until the owner command claims them (§5.4).
 
 In memory only: path grants (§5.8), the redactor automaton (§5.6), the data key and the row-MAC key.
 
+**`guardrail_narrowings`** (the overlay of §5.14 item 1; not MAC-covered, by design: a row can only
+narrow, core5#1)
+
+| Column | Type    | Null | Default | Notes                                                                    |
+| ------ | ------- | ---- | ------- | ------------------------------------------------------------------------ |
+| id     | INTEGER | no   | —       | PK AUTOINCREMENT                                                         |
+| tbl    | TEXT    | no   | —       | a `COVERED_ROWS` table of kind `default`                                 |
+| row_key | TEXT   | no   | —       | the row's registry key                                                   |
+| col    | TEXT    | no   | —       | a covered column of that entry                                           |
+| value  | TEXT    | no   | —       | JSON; applied only through the owner's `narrower`                        |
+| at     | INTEGER | no   | —       |                                                                          |
+| by     | TEXT    | no   | —       | principal (fills `engaged_by`/`engaged_at` for the kill switch at merge) |
+
+Index `(tbl, row_key)`. Emptied by every sealing step (§5.14).
+
 Outside `koda.db`: the **guardrail anchor** of §5.14 (macOS: a Keychain item written by main; other
 platforms: the sealed `kernel_meta` value `guardrail.anchor`, L02 §2.2).
 
@@ -134,7 +149,7 @@ renderer cannot answer it.
 | `redactor.redact(text)` → `{ text, hits }`                              | logs, events, L08 §5.3 step 7 | §5.6                                                                                                                                                                    |
 | `redactor.containsSecret(text)` → boolean                               | L11 `remember`                | true if a known value or a pattern matches                                                                                                                              |
 | `redactor.prime(scopeId, values)` / `release(scopeId)`                  | L23 (page life), L15, L22     | adds exact values for one scope (a browser page, a child's stderr); released when the scope ends                                                                        |
-| `vault.rowMac(table, key, canonicalBytes, tx)` / `verifyRowMac`         | L05, L09, L10, L16, L26       | §5.14: signs inside the caller's transaction, bumps the guardrail epoch, records the row version; refused while not `unlocked` except for the narrowing writes of §5.14 |
+| `vault.rowMac(table, key, canonicalBytes, tx)` / `verifyRowMac`         | L05, L09, L10, L16, L26       | §5.14: signs inside the caller's transaction, bumps the guardrail epoch, records the row version; refused while not `unlocked` (narrowings go to `guardrail_narrowings` instead, §5.14 item 1) |
 | `COVERED_ROWS` registry (`core/secrets/covered-rows.ts`)                | L02 (import, restore), owners | §5.14: the single list of covered tables, their canonical columns, defaults, `narrower` order and sanitize action                                                       |
 | `net.guardedFetch(consumer, url, { etag?, lastModified?, sessionId? })` | L03, L08, L13, L14            | §5.11; returns `304` without a body when the conditional request matches (L13)                                                                                          |
 | `paths.grant(paths, clientId)` / `paths.redeem(token)`                  | L01 bridge, L14               | §5.8                                                                                                                                                                    |
@@ -669,6 +684,7 @@ consumer.
 | `block-resolve` (`render_block`) | L08   | 80, 443             | 3         | 3 s / 8 s                  | as `link-preview`                                  | `Koda-Preview/1`   | allow-listed hosts only (§5.10)                                          |
 | `web-fetch` (`web_fetch` tool)   | L08   | 80, 443, 8080, 8443 | 5         | 5 s / 30 s                 | `max_bytes`, ≤ 10 MiB                              | `Koda-Agent/1`     | loopback exception below                                                 |
 | `knowledge-link` (links, feeds)  | L13   | 80, 443             | 5         | 5 s / 30 s                 | 10 MiB; types per L13 §5                           | `Koda-Knowledge/1` | conditional requests with `etag` / `lastModified`; `304` returns no body |
+| `mcp-oauth` (MCP OAuth requests) | L15   | 443, `https` only   | 0         | 5 s / 15 s                 | 256 KiB                                            | `Koda-MCP/1`       | every OAuth request to a URL taken from server or authorization-server metadata (L15 §5.8); no cookies; the only exemption is a URL whose origin equals the user-configured server origin (edge5#8) |
 
 **Loopback for `web_fetch`**: a coding agent may fetch its own dev server. `web-fetch` may reach
 `127.0.0.1`, `::1` or `localhost` only on a port that `Workspace.listListeningPorts` (L08) reports
@@ -726,24 +742,26 @@ text (L09 §5.10) states this residual.
 **Covered-row registry (core4#3).** `core/secrets/covered-rows.ts` exports `COVERED_ROWS`, the single
 list of covered tables. Each owner registers its entry from its own module (wired in
 `core/api/compose.ts`): `{ table, owner, key, columns (canonical order), kind, defaults, narrower,
-sanitize }`. `kind = 'default'` rows have a compiled-in default for every covered column;
-`kind = 'grant'` rows grant something by existing. `narrower(column, a, b)` returns the value that
-allows less (owner-defined order: mode `plan` < `ask` < `auto-edit` < `full-access`, a flag 0 before
-1, `ask_first` 1 before 0, `reply_in_place` 0 before 1, a lower budget limit, kill switch engaged,
-`allow_unsandboxed` 0, a longer denylist).
+sanitize }`. `kind = 'default'` rows have a compiled-in default for every covered column (a table
+may hold the default as a seeded row or by the row's absence); `kind = 'grant'` rows grant something
+by existing. `narrower(column, a, b)` returns the value that allows less (owner-defined order: mode
+`plan` < `ask` < `auto-edit` < `full-access`, a flag 0 before 1, `ask_first` 1 before 0,
+`reply_in_place` 0 before 1, a lower budget limit, kill switch engaged, `allow_unsandboxed` 0, an
+`ack_at` of NULL, a longer denylist, a tool disabled, more effective tool classes).
 
-| Table / rows                          | Owner              | Kind      | Reset action (import, foreign restore, vault reset, row found unsigned or failing)                   |
-| ------------------------------------- | ------------------ | --------- | ---------------------------------------------------------------------------------------------------- |
-| `trusted_folders`                     | §5.13              | `grant`   | deleted                                                                                              |
-| `guardrail_rules`                     | L09 §2.1           | `grant`   | deleted                                                                                              |
-| `egress_hosts`                        | L09 §2.4           | `grant`   | user and approval rows deleted; `default` rows reset to the compiled list                            |
-| `unsandboxed_targets`                 | L09 §2.4           | `grant`   | deleted                                                                                              |
-| `runtime_full_access_acks`            | L05 §2.5           | `grant`   | deleted                                                                                              |
-| `budgets`                             | L09 §2.3           | `default` | seeded rows set to the narrower of found and seeded; per-agent rows deleted (the seeded row applies) |
-| `guardrail_state`                     | L09 §2.4           | `default` | narrower of found and default per column; `epoch` and `row_versions` rebuilt                         |
-| `agents` covered columns (`perm_mac`) | L10 §2             | `default` | narrower of found and default per column (L10 "Covered columns and their defaults")                  |
-| `integration_grants`                  | L16 §2.2           | `default` | narrower of found and `access = 'off'`, `ask_first = 1`, `reply_in_place = 0`                        |
-| `settings` rows `guardrails.*`        | L26 §2.1, L09 §2.5 | `default` | narrower of found and the registry default                                                           |
+| Table / rows                                       | Owner              | Kind      | Reset action (sealing step of seed, import, foreign restore and vault reset; a row found unsigned or failing, item 2)                                                                                                                             |
+| -------------------------------------------------- | ------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trusted_folders`                                  | §5.13              | `grant`   | deleted                                                                                                                                                                                                                                           |
+| `guardrail_rules`                                  | L09 §2.1           | `grant`   | `allow` rows deleted; `ask` rows kept (an `ask` rule can only narrow) and signed                                                                                                                                                                  |
+| `egress_hosts`                                     | L09 §2.4           | `grant`   | user and approval rows deleted; `default` rows reset to the compiled list                                                                                                                                                                         |
+| `runtime_full_access_acks`                         | L05 §2.5           | `grant`   | deleted                                                                                                                                                                                                                                           |
+| `unsandboxed_targets`                              | L09 §2.4           | `default` | per-target compiled default (`local` on `win32`: `allow_unsandboxed = 1`; every other target 0; `ack_at`, `ack_source` NULL), no seeded row (absent = default); narrower of found and default with `ack_at`/`ack_source` cleared; a row equal to its default is deleted |
+| `budgets`                                          | L09 §2.3           | `default` | seeded rows set to the narrower of found and seeded; per-agent rows set to the narrower of found and the seeded row of their scope, so a lower per-agent limit is kept (core5#11)                                                                |
+| `guardrail_state`                                  | L09 §2.4           | `default` | kill switch engaged if found engaged; `review_pending` as below; `epoch` and `row_versions` are never taken from a found row: they are written by the sealing step or by the reset that follows a full failure (below)                          |
+| `agents` covered columns (`perm_mac`)              | L10 §2             | `default` | narrower of found and default per column (L10 "Covered columns and their defaults")                                                                                                                                                               |
+| `integration_grants`                               | L16 §2.2           | `default` | narrower of found and `access = 'off'`, `ask_first = 1`, `reply_in_place = 0`                                                                                                                                                                     |
+| `settings` rows `guardrails.*`                     | L26 §2.1, L09 §2.5 | `default` | narrower of found and the registry default                                                                                                                                                                                                        |
+| `tool_definitions` (`classes_override`, `enabled`) | L08 §2.1           | `default` | default `classes_override = NULL`, `enabled = 1`; `classes_override` set to NULL unless the found override only adds classes to the effective set (L08 §5.3 step 3); `enabled` narrower of found and 1 (a disabled tool stays disabled) (core5#2) |
 
 Reset by the same sanitize step but not MAC-covered, because each only gates a widening the user
 re-consents to elsewhere: `runtime_disclosures` (L05 §2.4, deleted) and the user rows of
@@ -755,7 +773,9 @@ lacks `defaults` (for `default`) or a sanitize action.
 **MAC.** `mac = <vk_id>:<ver>:base64(HMAC-SHA256(rowMacKey, table ‖ 0x00 ‖ key bytes ‖ 0x00 ‖ ver ‖
 0x00 ‖ canonical row bytes))`, where the canonical bytes are the owner's columns in the registered
 order and `ver` is the guardrail epoch of the write (below). Computed in the same transaction as the
-write, through `vault.rowMac`. The literal `unsigned` marks a row Koda wrote while it could not sign.
+write, through `vault.rowMac`. The literal `unsigned` marks a row Koda wrote while it could not
+sign: a `default` row inserted at its defaults while locked (item 1), or a row written by a sealing
+step (lifecycle).
 
 **Freshness (R74, core4#2).** A valid MAC alone does not stop a process from writing back rows it
 copied while they were wider (an acknowledgement before its revocation, an allow rule since deleted,
@@ -764,74 +784,120 @@ an agent row before its mode was lowered). So:
 - There is one monotonic **guardrail epoch**. Every covered insert, update and delete increments it
   in its transaction; a written row's `ver` is the new epoch.
 - `guardrail_state` (L09 §2.4) holds, under its own MAC, `epoch` and `row_versions` = for each
-  covered table `{ key: ver }` of every live row (this replaces the earlier signed row counts).
-- The vault keeps the **anchor** `{ epoch, stateHash, pending? }` outside `koda.db`, where
+  covered table `{ key: ver }` of every live signed row (this replaces the earlier signed row
+  counts). `row_versions` is written only by a signed write, by a reset that re-signs rows (item 2)
+  and by a sealing step; it is **never rebuilt from the rows as found** (core5#1).
+- The vault keeps the **anchor** `{ epoch, stateHash, pending?, reset? }` outside `koda.db`, where
   `stateHash` = SHA-256 of `guardrail_state`'s canonical bytes. It is the highest version seen for
   every table and the exact set of live versions. macOS: a Keychain generic-password item
   `dev.koda.guardrail-anchor.<instance.id>`, created and written only by main through the bridge
-  calls `vault.anchorRead` / `vault.anchorWrite` (L01 §3.6), so its ACL admits only Koda. Windows,
-  Linux and a headless Core: the `kernel_meta` value `guardrail.anchor`, AES-256-GCM under the data
-  key with AAD `koda-anchor-v1|<instance.id>`; it adds nothing against a process that can unwrap the
-  data key, which on those platforms is any process of the user (stated residual, T15).
+  calls `vault.anchorRead` / `vault.anchorWrite` (L01 §3.6; they need no vault key), so its ACL
+  admits only Koda. Windows, Linux and a headless Core: the `kernel_meta` value `guardrail.anchor`,
+  AES-256-GCM under the data key with AAD `koda-anchor-v1|<instance.id>` (a sealing step that runs
+  while the vault is locked writes it in clear, and the next write re-seals it); it adds nothing
+  against a process that can unwrap the data key, which on those platforms is any process of the
+  user (stated residual, T15).
 - **Write protocol** (crash-safe): (1) anchor ← `{ epoch: E, stateHash: H, pending: { epoch: E+1,
 stateHash: H′ } }`; (2) commit the transaction; (3) anchor ← `{ epoch: E+1, stateHash: H′ }`.
   Covered writes are serialised on the writer (L02 §5.3); steps 1 and 3 are bridge calls of ≤ 5 ms
   (macOS) or a row write in the same database (elsewhere). If main does not answer step 1 within
-  2 s the write fails `vault.locked` and nothing is committed.
-- **Verification at load** (cache build and `vault.unlocked`): `guardrail_state`'s MAC verifies and
-  its hash equals the anchor's `stateHash` (or `pending.stateHash`, which finishes step 3); every
-  covered row's MAC verifies and its `(key, ver)` equals the entry in `row_versions`. A key in
-  `row_versions` with no row is a **deleted** row; a row whose key is absent is an **inserted** row;
-  a row whose `ver` is lower than recorded is a **replayed** row. A `guardrail_state` that does not
-  match the anchor fails every covered table at once.
+  2 s, a narrowing takes the overlay path of item 1 and any other covered write fails
+  `vault.locked`; nothing is committed to a covered row.
+- **Sealing step** (seed, import, foreign restore, vault reset; core5#1). These are the only paths
+  that write covered rows without signing them. Each applies the registry reset actions, marks every
+  covered row `unsigned`, writes `guardrail_state` `unsigned` with `epoch = 0` and `row_versions =
+  {}`, empties `guardrail_narrowings`, and writes the anchor itself (macOS through
+  `vault.anchorWrite`): the sealed state `{ epoch: 0, reset: <data.epoch>, stateHash: <SHA-256 of
+  that guardrail_state> }` goes in as `pending` of the current anchor (write-protocol step 1), and
+  the first load that finds that state finishes step 3, so a crash before the swap still boots the
+  old database against the old `stateHash`. For import and restore this is L02 §4.4's `sealing`
+  state, and a failed anchor write aborts the replacement (the old `koda.db` stays); for the seed it
+  is the creation of the fresh database (L02 §2.2, no previous anchor) and for a vault reset the
+  reset itself (§5.2), where a failed anchor write leaves the "Anchor unreadable" row of the
+  lifecycle.
+- **Verification at load** (cache build and `vault.unlocked`). Exactly two outcomes exist for
+  `guardrail_state`:
+  - **Verified**: its MAC verifies and its hash equals the anchor's `stateHash` (or
+    `pending.stateHash`, which finishes step 3); or it is `unsigned` **and** the anchor (or its
+    `pending`) carries `reset` equal to the current `data.epoch` **and** its hash equals that
+    `stateHash` (the **reset case**: `row_versions` is the sealed `{}`; the unlock that signs the
+    rows writes a normal anchor, which consumes the marker).
+  - **Full failure**: anything else — `unsigned` without that marker and hash, a bad MAC, a hash
+    that differs from the anchor (an older copy, a replay). Every covered table fails at once:
+    every `grant` row is reset (deleted, or kept for an `ask` rule), every `default` row takes the
+    narrower of found and default, `review_pending = 1` (modes capped at `ask`), and each row emits
+    `row_mac.invalid` (`guardrail_state` with its own cause). The reset rows are signed and
+    `guardrail_state` is rewritten with their versions through the write protocol.
 
-**Unlock never signs a row as found (R74, core4#1).** No path signs a value wider than its compiled
-default unless a person chose it through the owner's local-desktop command:
+  With `guardrail_state` verified, every covered row's MAC verifies and its `(key, ver)` equals the
+  entry in `row_versions`. A key in `row_versions` with no row is a **deleted** row; a row whose key
+  is absent is an **inserted** row (in the reset case, every row); a row whose `ver` is lower than
+  recorded is a **replayed** row.
+
+**Unlock never signs a row as found (R74, core4#1, core5#1).** No path signs a value wider than its
+compiled default unless a person chose it through the owner's local-desktop command:
 
 1. **Writes while not `unlocked`.** A command that would write a covered row while the vault is not
-   `unlocked` fails `vault.locked`, except a **narrowing** of a `default` row (the owner's `narrower`
-   gives the new value for every changed column): engaging the kill switch, lowering a mode,
-   turning a flag or a grant off, raising `ask_first`, and creating an agent whose covered columns
-   are the defaults. A narrowing is stored with `mac = 'unsigned'` and kept in the Core's memory
-   with the row bytes it wrote; at unlock it is signed as a normal write when the stored bytes
-   still equal them. A `grant` row is never written while locked (L05 `acknowledgeFullAccess`,
-   L09 rules, L03 trust all fail `vault.locked`). Seed rows written by migrations before any vault
-   key are unsigned defaults.
+   `unlocked` fails `vault.locked`, with two exceptions; no other path writes a covered row while
+   locked, and a `grant` row is never written while locked (L05 `acknowledgeFullAccess`, L09 rules,
+   L03 trust all fail `vault.locked`).
+   - **Narrowings never touch a covered row.** A change for which the owner's `narrower` gives the
+     new value for every changed column of an existing `default` row (engaging the kill switch,
+     lowering a mode or a budget limit, turning a flag, a grant or `allowUnsandboxed` off, raising
+     `ask_first`, lengthening `denylistExtra`, disabling a tool) is written in the command's
+     transaction to the uncovered overlay table `guardrail_narrowings` (§2), never to the covered
+     row. The decision cache reads every covered value as `narrower(column, stored, overlay)`, so an
+     overlay row can only narrow, whoever wrote it. At the first cache build while `unlocked` with
+     the anchor reachable, each overlay row is merged into its covered row as a normal signed write
+     (the narrower of stored and overlay) and deleted in the same transaction. Overlay rows survive
+     restarts; one whose covered row no longer exists is deleted at the merge. The same path is taken
+     when main does not answer the anchor call. `guardrails.engageKillSwitch` therefore never fails
+     (L09 §3.2).
+   - **A `default` row inserted at its defaults** (creating an agent, a tool row from an MCP or
+     integration sync) is written with `mac = 'unsigned'`; at unlock item 2 signs it at its
+     defaults with a `debug` report only.
 2. **Unsigned or failing rows.** At unlock, and whenever verification fails later, each `unsigned`
-   row not covered by item 1's memory and each row that fails (bad MAC, replayed, inserted) is
-   **reset**: `default` rows take, column by column, the narrower of the found value and the
-   compiled default and are signed; `grant` rows are deleted. A deleted row of a `default` table is
-   re-created at its default; a deleted `grant` row stays deleted.
+   row and each row that fails (bad MAC, replayed, inserted) is **reset** with its registry action:
+   `default` rows take, column by column, the narrower of the found value and the compiled default
+   and are signed; `grant` rows are deleted (an `ask` rule is kept and signed). A deleted row of a
+   `default` table that holds its default as a seeded row is re-created at its default; a deleted
+   `grant` row stays deleted. `row_versions` then records the versions of the rows as signed by
+   the reset.
 3. **Report.** Every reset writes `row_mac.invalid { table, id, cause, action, found }` (audit,
    inbox; L09's tables also `guardrails.integrity_failed`). `found` keeps the covered values as they
-   were found, so the user can see them. A reset of a row that never had a signed version (its key
-   is absent from `row_versions`: a seed or an import) whose found values are equal to or narrower
-   than the default is reported at `debug` only and caps nothing. Every other reset — any row that
-   had a signed version (bad MAC, replayed, or `unsigned` where a signed version is recorded),
-   any row with wider found values — and every deleted row caps every effective mode at `ask`
-   until the user reviews it (L09 §5.19), because the lost signed value may have been narrower than
-   the default (a longer denylist, a lower mode, an `ask` rule).
+   were found, so the user can see them. A reset of an **inserted** row (its key absent from a
+   verified `row_versions`: a row inserted at its defaults while locked, or every row of the reset
+   case) whose found values are equal to or narrower than the default (a kept `ask` rule counts as
+   narrower) is reported at `debug` only and caps nothing. Every other reset — any row that had a
+   signed version (bad MAC, replayed, or `unsigned` where a signed version is recorded), any row
+   with wider found values, every deleted row, and the full failure — caps every effective mode at
+   `ask` until the user reviews it (L09 §5.19), because the lost signed value may have been
+   narrower than the default (a longer denylist, a lower mode, an `ask` rule). Because the reset
+   case requires the anchor's marker, a database edited into the import shape without it is a full
+   failure, never a silent return to defaults.
 4. **Review never re-signs found values.** `guardrails.reviewIntegrity` (L09 §3.2) shows each reset
    row with its `found` values and offers "Set again", which opens the owner's normal editor
    prefilled; saving is a normal local-desktop write, signed as such. There is no "accept".
 
 While the vault is not `unlocked` the decision cache reads every `default` row as the narrower of
-its stored value and its default, applies no `grant` row, and caps every effective mode at `ask`
-(L09 §5.19).
+its stored value, its default and its overlay rows, applies no `grant` row, and caps every effective
+mode at `ask` (L09 §5.19). Within one process the cache never lowers a narrowing it has applied (an
+overlay row deleted by another process keeps its effect until the next restart).
 
 **Lifecycle.**
 
-| Event                                                                                              | Covered rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Signed when                                                        |
-| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Seed (migration, before any vault key or before unlock)                                            | written with their defaults and `mac = 'unsigned'`                                                                                                                                                                                                                                                                                                                                                                                                                          | at the first unlock (item 2: the narrower of a default and itself) |
-| Normal write (an owner's command)                                                                  | written and signed in the same transaction; epoch, `row_versions` and anchor per the write protocol                                                                                                                                                                                                                                                                                                                                                                         | at once                                                            |
-| Narrowing while locked                                                                             | item 1                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | at unlock, or reset by item 2 after a restart                      |
-| Import (`import.sanitize`, L02 §5.10)                                                              | registry reset actions applied to the archive's rows, all left `unsigned`; `runtime_disclosures` deleted, `media_allowlist` user rows removed                                                                                                                                                                                                                                                                                                                               | at the first unlock after the import (no cap: values ≤ defaults)   |
-| Restore of a backup whose `vault_keys` this machine cannot unwrap                                  | same as import (the archive's MACs are under an unknown key)                                                                                                                                                                                                                                                                                                                                                                                                                | at the first unlock after the restore                              |
-| Restore on the same machine and account                                                            | the backup's rows verify under the key but are older than the anchor. Before the swap, L02 §5.8 lists the covered rows of the backup that allow more than the current ones (rules, acknowledgements, trusted folders, unsandboxed targets, modes, flags and grants above the current values) in the native confirm; on Yes they are re-versioned and re-signed in the sealing step as a local-desktop write and the anchor advances; rows that fail their MAC follow import | at the restore                                                     |
-| Vault reset (§5.2)                                                                                 | registry reset actions, `unsigned`; never re-signed as found                                                                                                                                                                                                                                                                                                                                                                                                                | at the reset's unlock                                              |
-| Re-key (§5.2)                                                                                      | re-signed in the re-key batches with the same `ver` after verifying under the old key; a row that fails follows item 2                                                                                                                                                                                                                                                                                                                                                      | in the batch; a retired key id is accepted until done              |
-| Anchor unreadable (macOS: the Keychain item denied or missing, e.g. after a signature change, R31) | rows are verified by MAC only; every effective mode is capped at `ask` and `guardrails.anchor_unconfirmed` lists the covered rows that allow more than their defaults; "Confirm these permissions" (local-desktop, native confirm) writes a new anchor at the current epoch, the user having seen the list                                                                                                                                                                  | at the confirmation (the anchor; rows keep their MACs)             |
+| Event                                                                                              | Covered rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Signed when                                                                                     |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Seed (creation of a fresh database, L02 §2.2)                                                      | seeded rows written with their defaults; sealing step (anchor with the `reset` marker)                                                                                                                                                                                                                                                                                                                                                                                      | at the first unlock (reset case; nothing reported)                                              |
+| Normal write (an owner's command)                                                                  | written and signed in the same transaction; epoch, `row_versions` and anchor per the write protocol                                                                                                                                                                                                                                                                                                                                                                         | at once                                                                                         |
+| Narrowing while not `unlocked`, or while main does not answer the anchor call                      | an overlay row in `guardrail_narrowings`; the covered row is untouched (item 1)                                                                                                                                                                                                                                                                                                                                                                                             | merged and signed at the first cache build while unlocked; survives restarts                    |
+| `default` row inserted at its defaults while locked                                                | `unsigned`, key absent from `row_versions` (item 1)                                                                                                                                                                                                                                                                                                                                                                                                                         | at unlock, `debug` report only                                                                  |
+| Import (`import.sanitize`, L02 §5.10)                                                              | registry reset actions applied to the archive's rows, then the sealing step; `runtime_disclosures` deleted, `media_allowlist` user rows removed                                                                                                                                                                                                                                                                                                                            | at the first unlock after the import (reset case, no cap: every value is at or below its default, and the archive's narrower values — lower budgets, `ask` rules, lower modes, a longer denylist, disabled tools — are kept) |
+| Restore of a backup whose `vault_keys` this machine cannot unwrap                                  | same as import (the archive's MACs are under an unknown key)                                                                                                                                                                                                                                                                                                                                                                                                                | at the first unlock after the restore                                                           |
+| Restore on the same machine and account                                                            | the backup's rows verify under the key but are older than the anchor. Before the swap, L02 §5.8 lists the covered rows of the backup that allow more than the current ones (rules, acknowledgements, trusted folders, unsandboxed targets, modes, flags and grants above the current values) in the native confirm; on Yes they are re-versioned and re-signed in the sealing step as a local-desktop write and the anchor advances; rows that fail their MAC follow import | at the restore                                                                                  |
+| Vault reset (§5.2)                                                                                 | registry reset actions, then the sealing step; never re-signed as found                                                                                                                                                                                                                                                                                                                                                                                                     | at the reset's unlock (reset case)                                                              |
+| Re-key (§5.2)                                                                                      | re-signed in the re-key batches with the same `ver` after verifying under the old key; a row that fails follows item 2                                                                                                                                                                                                                                                                                                                                                      | in the batch; a retired key id is accepted until done                                           |
+| Anchor unreadable (macOS: the Keychain item denied or missing, e.g. after a signature change, R31) | rows are verified by MAC only (an `unsigned` `guardrail_state` waits for the confirmation); every effective mode is capped at `ask` and `guardrails.anchor_unconfirmed` lists the covered rows that allow more than their defaults; "Confirm these permissions" (local-desktop, native confirm) writes a new anchor at the current epoch (after processing an `unsigned` state as the reset case), the user having seen the list | at the confirmation (the anchor; rows keep their MACs)                                          |
 
 ## 6. Failure and recovery
 
@@ -851,7 +917,7 @@ its stored value and its default, applies no `grant` row, and caps every effecti
 | Preview blocked by SSRF guard                                | link shows without preview                                                                                                         | none                                                                                        |
 | Row MAC invalid, row unsigned, replayed, inserted or deleted | inbox item naming the table and the found values; the row is reset or deleted (§5.14) and modes are capped at `ask` until reviewed | review, then "Set again" through the owner's editor                                         |
 | Guardrail anchor unreadable (macOS)                          | "Koda can't confirm your permissions weren't rolled back"; modes capped at `ask`                                                   | review the list and confirm (§5.14 lifecycle)                                               |
-| Covered write while main does not answer the anchor call     | the command fails `vault.locked`                                                                                                   | retried by the user; main is restarted by the supervisor                                    |
+| Covered write while main does not answer the anchor call     | a narrowing (kill switch, a lower mode, a flag off) is stored in the overlay and applies at once; any other write fails `vault.locked` | retried by the user; main is restarted by the supervisor; the overlay merges at the next cache build |
 | Re-key interrupted                                           | nothing visible; mixed key ids remain readable                                                                                     | re-key resumes at next boot                                                                 |
 | Host `vault.key` wrong owner, mode or type                   | host row shows `vault.key_file_insecure`; runs of its installed automations are held `credentials`                                 | re-enable "Run on its own" (new key, credentials pushed again)                              |
 | Host crash during key rotation                               | nothing; load picks the key by `key_id` (§5.1.1)                                                                                   | load finishes or rolls back the rotation                                                    |
@@ -875,7 +941,7 @@ its stored value and its default, applies no `grant` row, and caps every effecti
 | T12 | Malicious import archive                                                           | filesystem, DB, code execution           | L02 §5.10: path, link and size checks, schema-hash check, `import.sanitize` disables everything that runs or widens access                                                                                                                                                                                                                                         | imported transcripts, memory and instructions are trusted afterwards                                                                                                                                 |
 | T13 | Malicious project config (`.mcp.json`, scripts)                                    | code execution                           | folder trust + disabled-until-reviewed (§5.13, L15)                                                                                                                                                                                                                                                                                                                | user approving without reading                                                                                                                                                                       |
 | T14 | Other local OS user                                                                | data dir                                 | 0700/0600 modes                                                                                                                                                                                                                                                                                                                                                    | administrators                                                                                                                                                                                       |
-| T15 | A process running as the same OS user                                              | everything                               | for processes Koda starts unsandboxed: row MAC as tamper evidence (§5.14), per-row versions with the anchor outside `koda.db` (replays and deletions detected), unlock never signing a value above its default, and L09's per-target acknowledgement before `full-access` or `applies_unattended` on unsandboxed targets; writer waits on foreign locks (L02 §5.2) | full for malware the user runs; such a process can read the DB and transcripts; on Windows and Linux it can also unwrap the key, re-sign rows and rewrite the anchor (stated in the acknowledgement) |
+| T15 | A process running as the same OS user                                              | everything                               | for processes Koda starts unsandboxed: row MAC as tamper evidence (§5.14), per-row versions with the anchor outside `koda.db` (replays and deletions detected), unlock never signing a value above its default, and L09's per-target acknowledgement before `full-access` or `applies_unattended` on unsandboxed targets; writer waits on foreign locks (L02 §5.2) | full for malware the user runs; such a process can read the DB and transcripts; on Windows and Linux it can also unwrap the key, re-sign rows and rewrite the anchor (stated in the acknowledgement). Decision inputs that are not covered (core5#8): `session_taint`, `tainted_files`, `guardrail_first_use`, `guardrail_recipients`, `run_budget_extensions` (L09 §2.3–§2.4), `integration_account_agents` (L16) and unmerged `guardrail_narrowings` rows; such a process can untaint a session, remove a first-use or new-recipient ask, add a run-budget extension or drop a narrowing made while locked before the Core reads them. Within one process the decision cache never lowers a taint state or an applied narrowing and never raises a run's extension total on a re-read; only `/clear`, `clearFileTaint` and an answered `budget` approval change them (L09 §5.19) |
 | T16 | Secret leaks into logs/events/crash files                                          | secrets                                  | redactor (§5.6) primed at unlock, `sensitive` procedures, lint + scan test                                                                                                                                                                                                                                                                                         | transformed secrets                                                                                                                                                                                  |
 | T17 | Remote device or web page abusing the API                                          | everything                               | principals and access tags (L01 §5.9), reveal and Secure Form submit never remote; server auth in L24                                                                                                                                                                                                                                                              | see L24                                                                                                                                                                                              |
 | T18 | Compromised dependency (npm)                                                       | everything                               | lockfile, pinned versions, `onlyBuiltDependencies`, review of native deps (L29)                                                                                                                                                                                                                                                                                    | supply-chain compromise of a pinned version                                                                                                                                                          |
@@ -1049,6 +1115,32 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     a TOTP field sends a 6-digit code and the seed canary never appears in any link message; a
     mirrored snapshot of the filled page holds `[filled:password]`.
 
+42. Locked narrowings (core5#1): with a passphrase vault locked, `guardrails.engageKillSwitch`
+    succeeds, writes one `guardrail_narrowings` row and no covered row, and decides `killed` at once;
+    kill the Core, boot, unlock → the switch is engaged, signed, the overlay row is gone, every rule
+    is still present and no `row_mac.invalid` or integrity report exists. With main not answering
+    `vault.anchorWrite` (fake, unlocked), engaging takes the same path and merges once main answers.
+    An overlay row that says `perm_mode = 'full-access'` for an agent signed at `ask` decides as
+    `ask` and merges as `ask`.
+43. Reset marker (core5#1): a database edited by a foreign connection into the import shape (every
+    covered row `unsigned`, `guardrail_state` `unsigned` with `row_versions = {}`) without the
+    anchor's `reset` marker is a full failure: grant rows deleted, modes capped at `ask`, one
+    `row_mac.invalid` per row; an `ask` rule and a per-agent budget of $1 signed before the edit are
+    reported, not silently returned to defaults. A real import of the same rows with the marker
+    boots with no cap and no report above `debug`. Copying an `allow` rule with its old MAC back
+    after it was deleted and setting `guardrail_state.mac = 'unsigned'` deletes the rule and caps.
+44. Registry actions (core5#7, #11): `import.sanitize` of an archive holding a per-agent `agent-day`
+    budget of $1, an `ask` rule, an `allow` rule, a `local` `unsandboxed_targets` row with
+    `allow_unsandboxed = 0` on `win32`, and a disabled `tool_definitions` row keeps the $1 budget,
+    the `ask` rule (signed at unlock), the target at 0 with `ack_at` NULL and the tool disabled,
+    deletes the `allow` rule, and caps nothing after unlock. A fresh `win32` database has no
+    `unsandboxed_targets` row, decides the local target as `allow_unsandboxed = 1`, and its first
+    unlock produces no report.
+45. `mcp-oauth` (edge5#8): a fixture MCP server whose protected-resource metadata names
+    `https://169.254.169.254/` as its authorization server fails with `net.ssrf_blocked` and no
+    request leaves; an `http://` or port-8443 metadata URL and a redirect are refused; a loopback
+    server whose metadata URLs share its user-configured origin is not blocked.
+
 ## 11. Open contract additions
 
 Requests other documents made of this one are applied: L13 `knowledge-link` row, L15 MCP App
@@ -1060,8 +1152,12 @@ versions and the anchor, the covered-row registry, crash-safe host key rotation.
 round 6 answered by their owners: L01 §3.6 carries `vault.anchorRead`/`vault.anchorWrite` and L29
 §5.2 builds the `koda-keychain` addon; L10 §2, L16 §2.2 and L26 §2.1 register their `COVERED_ROWS`
 entries (the `mac` value embeds `ver`, so no version column is added, R84); L24b §5.28 step 3
-carries the owed `vault.host_key_mismatch` report and L24b §3.2 `home.vault.requestFill`. Nothing
-is open.
+carries the owed `vault.host_key_mismatch` report and L24b §3.2 `home.vault.requestFill`. Round 7
+(review 05: core5#1, #2, #7, #8, #11, edge5#8): the narrowing overlay `guardrail_narrowings`, the
+sealing step that writes the anchor with a `reset` marker, `row_versions` never rebuilt from rows as
+found, `unsandboxed_targets` and `tool_definitions` as `default` entries, kept `ask` rules and lower
+per-agent budgets, the uncovered decision inputs in T15, and the `mcp-oauth` consumer (L15 §5.8
+applies it). Nothing is open.
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -1069,6 +1165,7 @@ is open.
   `secret.kind_not_host_allowed` (M9) (§3.3); procedure `secrets.setAllowOnHosts` and
   `allowOnHosts` in `secrets.list` (M9); secret kind `token` and owner kind `computer` (M9).
 - `src/contracts/security/frame-csp.ts` with `frameCsp` and `ARTIFACT_CSP` (§5.10), M4.
+- Schema (M7): table `guardrail_narrowings` (§2); `tool_definitions.mac` (L08 §2.1).
 - Events `row_mac.invalid` (new payload), `guardrails.anchor_unconfirmed`,
   `vault.host_key_mismatch` in L18 §2.6 (M1, M10).
 - Strings in `en.json`/`pt-BR.json`: `guardrails.unsandboxed.ack` states the Windows/Linux

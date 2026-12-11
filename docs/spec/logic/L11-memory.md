@@ -249,10 +249,11 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
    any scope and mode; no rule or "Always allow" covers it, and the entry is `tainted = 1`.
 
 4. Near-duplicate check when an embedding space is active: cosine ≥ 0.92 against active entries of
-   the same scope, agent and kind. If the match is `source = 'agent'` and untainted, the write
-   **updates** that entry (old text to `memory_revisions`, `changed_by = agent`) and returns
-   `updated`. If the match is user-authored, a new entry is created (agents never overwrite a
-   person's words) and both are left for consolidation to report.
+   the same scope, agent and kind. If the match is `source = 'agent'`, untainted and not pinned,
+   the write **updates** that entry (old text to `memory_revisions`, `changed_by = agent`) and
+   returns `updated`. If the match is user-authored, or pinned (the user approved that text as
+   pinned, §5.2 step 3a, R67), a new unpinned entry is created (agents never overwrite a person's
+   words or a text the user pinned) and both are left for consolidation to report (work5#11).
 5. Insert with provenance (`run_id`, `session_id`, `conversation_id`, `message_id` of the assistant
    message being produced), `tainted` from the run, `author_agent_id`.
 6. Append a `memory` block to the assistant message (L06): `{ type: 'memory', text: title,
@@ -525,7 +526,9 @@ unless tagged otherwise (core#42).
    that entry (R67).
 5. Exact duplicate user creates return `memory.duplicate` with the existing id.
 6. A near-duplicate (fake embedder cosine 0.95) agent write updates the existing agent entry and
-   stores a revision; against a user entry it creates a new entry.
+   stores a revision; against a user entry, or against an agent entry the user approved as pinned,
+   it creates a new unpinned entry and leaves the matched entry's text and `pinned = 1` unchanged
+   (work5#11).
 7. Pinned entries appear in every context of the agent within 2 000 tokens; with memory disabled,
    neither pinned nor recalled entries appear and the memory tools are not offered.
 8. Recall returns the admitted, RRF-fused top 5 for a fixture corpus and matches a reference

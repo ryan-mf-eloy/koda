@@ -293,20 +293,23 @@ for every public release on both tracks.
   (`update.verify_failed`). This binds the version: an older genuine AppImage offered under a newer
   version number is refused.
 - **Feed freshness (edge4#19).** Every feed `.minisig` carries the trusted comment
-  `koda-feed <channel> <version> <feedSeq> <signedAt>` (`channel` = `stable` | `beta`, `signedAt`
-  ISO 8601 UTC). `feedSeq` is strictly increasing per channel across every feed ever signed
-  (release, each rollout step, halts and re-signs); `release.yml` and `rollout.yml` read the current
-  value from the signed `feed-seq-<channel>` release asset of the latest release (its own
-  `.minisig` verified), add 1 and publish the new value with the feeds. The client accepts a feed
+  `koda-feed <channel> <version> <feedSeq>` (`channel` = `stable` | `beta`). `feedSeq` is the
+  signing time in Unix seconds (UTC), so it is also the feed's `signedAt`; nothing else stores it,
+  and no release asset carries it (edge5#12: a replaceable asset could be swapped for an older signed
+  one and make the next legitimate feed carry a lower value). It is strictly increasing per channel
+  across every feed ever signed (release, each rollout step, halts and re-signs): `release.yml` and
+  `rollout.yml` read the trusted comment of the feed they are replacing (its `.minisig` verified)
+  and refuse to sign when the new value is not above that feed's `feedSeq` (a second signing within
+  the same second waits for the next one). The client accepts a feed
   only when the trusted comment parses, its `channel` and `version` match the feed's content, and
   `feedSeq` is **≥** the highest value it has accepted for that channel (stored by main in
   `userData/update-state.json`, written after acceptance; equal is allowed so a re-fetch of the same
   feed works); a lower `feedSeq` is `update.verify_failed` and the feed is not used. So a 10 % or
   100 % feed re-uploaded after a halt at 0, or an older version's feed, is refused by every client
-  that has seen the newer one. A verified feed whose `signedAt` is more than 45 days old is still
-  used, but About shows "Update information may be out of date"; `rollout.yml` runs on a monthly
-  schedule that re-signs the latest feed of each channel with a new `feedSeq` and `signedAt`, so
-  this notice appears only when the project has stopped signing.
+  that has seen the newer one. A verified feed whose `feedSeq` (its signing time) is more than 45
+  days before now is still used, but About shows "Update information may be out of date";
+  `rollout.yml` runs on a monthly schedule that re-signs the latest feed of each channel with a new
+  `feedSeq`, so this notice appears only when the project has stopped signing.
 - Install: `quitAndInstall` only through the L01 quit gate: with active runs the user sees "N
   agents are working — Restart anyway / Restart when idle". "When idle" installs as soon as no run
   is active.
@@ -432,8 +435,7 @@ environment (required reviewer):
 6. Generate the migration fixture `test/fixtures/db/v<schema>.sqlite` (L28) and open a PR adding it.
 7. Perf release run on `ref-mac` and `ref-win` (L27 §5.4); result table attached to the draft.
 8. Create a **draft** GitHub Release with installers, blockmaps, feed files, core bundles,
-   managed-runtime and Chromium mirror archives (§5.10), the signed `feed-seq-<channel>` asset
-   (§5.5), checksums, signatures, the first-launch steps for each unsigned platform, and release notes
+   managed-runtime and Chromium mirror archives (§5.10), checksums, signatures, the first-launch steps for each unsigned platform, and release notes
    generated from Conventional Commits by `git-cliff` (edited by hand before publishing).
 9. If `HOMEBREW_TAP_TOKEN` exists, open the cask PR (§5.4).
 10. Build the `koda-relay` Docker image and npm package with the release's static `pwa` bundle
@@ -447,10 +449,10 @@ signature cannot be reused for another version.
 files from the published release, refuses if the version is not the latest published one on its
 channel, sets `stagingPercentage`, re-signs each feed with `RELEASE_SIGNING_KEY` (new `.minisig`)
 and re-uploads feed and signature together, replacing the old assets. Each re-sign writes the
-`koda-feed` trusted comment of §5.5 with the next `feedSeq` and uploads the new signed
-`feed-seq-<channel>` asset. Percentage 0 halts (§4.2); 100 completes the rollout. A monthly
-`schedule` run (no inputs) re-signs the latest feed of each channel unchanged except for `feedSeq`
-and `signedAt` (edge4#19). Installers, checksums and their signatures are not touched.
+`koda-feed` trusted comment of §5.5 with `feedSeq` = the signing time, after checking that it is
+above the replaced feed's (edge5#12). Percentage 0 halts (§4.2); 100 completes the rollout. A
+monthly `schedule` run (no inputs) re-signs the latest feed of each channel unchanged except for
+`feedSeq` (edge4#19). Installers, checksums and their signatures are not touched.
 
 **`.github/workflows/pages.yml`** — publishes `site/` (including `site/oauth/client.json`, L16) to
 the project's Pages site on pushes to `main` that touch `site/**`; a test in `check` fails if
@@ -584,7 +586,7 @@ orphan timer that will clean it up on its own (L24b §5.23).
 | Feed answers 404                                | nothing (logged)                                                        | next scheduled check                                                |
 | Feed or download signature mismatch             | "Update failed verification"                                            | download discarded; retried at next check                           |
 | Feed with a lower `feedSeq` than already seen   | "Update failed verification"                                            | feed ignored; the next check fetches again (edge4#19)               |
-| Feed `signedAt` older than 45 days              | About: "Update information may be out of date"                          | monthly re-sign by `rollout.yml`                                    |
+| Feed signed more than 45 days ago (`feedSeq`)   | About: "Update information may be out of date"                          | monthly re-sign by `rollout.yml`                                    |
 | Chromium archive does not match `browserBuilds` | "Browser download failed verification" (L23)                            | not retried with that pin; next app update brings a new pin         |
 | Quit during download                            | nothing                                                                 | partial file discarded; next launch checks again                    |
 | Install fails (permissions, AV lock on Windows) | error toast on next launch with the installer log path                  | manual download link                                                |
@@ -705,10 +707,12 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
     `stagingPercentage: 100` whose new `.minisig` verifies, and a notify-mode client with bucket 50
     is offered the version; → 0 produces a verifying feed that no bucket is offered; `SHA256SUMS`
     lists no feed file and still verifies after both runs (edge3#24). Each step's feed carries a
-    `koda-feed` trusted comment with a `feedSeq` one higher than the step before; a client that
-    accepted the halted (0) feed refuses the 10 % feed replayed afterwards with
-    `update.verify_failed`; a feed with `signedAt` 46 days before the fake clock is used and sets the
-    "may be out of date" notice (edge4#19).
+    `koda-feed` trusted comment whose `feedSeq` (its signing time in Unix seconds) is above the
+    step before's; the dry-run refuses to sign when the fake clock is not past the replaced feed's
+    `feedSeq`, and no `feed-seq-*` asset exists in the release (edge5#12); a client that accepted the
+    halted (0) feed refuses the 10 % feed replayed afterwards with `update.verify_failed`; a feed
+    whose `feedSeq` is 46 days before the fake clock is used and sets the "may be out of date"
+    notice (edge4#19).
 24. Real first launch of unsigned artifacts per OS and real updates per mode are covered by L28
     manual items M3 and M4 `[manual]`.
 25. The build manifest's `browserBuilds` lists every desktop and host platform with a SHA-256
@@ -733,7 +737,8 @@ item 1 (`koda-keychain`) and L30 §11 (the read-only leveldb reader) are in §5.
   download page); dev dependency `git-cliff` and the commitlint config; `.koda-dev-data/` in
   `.gitignore`.
 - (Round 6, edge4#16, #18, #19) build-manifest field `browserBuilds`; `hostHelpers` entry for the
-  `Koda Desk.app` bundle; the `koda-feed` trusted-comment format and the `feed-seq-<channel>` asset;
+  `Koda Desk.app` bundle; the `koda-feed` trusted-comment format (round 7, edge5#12: `feedSeq` = signing time; no
+  `feed-seq-<channel>` asset);
   `userData/update-state.json` (main) for the highest accepted `feedSeq`; error
   `update.verify_failed` reused for a replayed feed.
 - (R65, R66, R60) build-manifest fields `hostHelpers`, `managedRuntimes`, `crashDefaultDsn`;

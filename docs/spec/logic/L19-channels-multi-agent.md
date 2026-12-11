@@ -309,11 +309,11 @@ at call time, taint being the stricter of recorded and desktop-known; L24b §5.1
 section's rules, as a live call would be decided. Then, by the caller's state when the replay is
 applied (after the run rows are synced, L24b §5.28 step 4):
 
-| Caller at replay                                    | Behaviour                                                                                                                                                                                                                                                                                                       |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| non-terminal (waiting with `wait: true` or running) | an ordinary worker; its result reaches the caller as the tool result (waiting) or as a tool-result addendum at its next step (L24b §5.19)                                                                                                                                                                       |
-| terminal, `recorded_at` within the last 24 h        | a **detached** worker (`detached = 1`): it runs once, charged to the caller root's remaining run cap (L09 §5.13; refused `budget` when none is left, which makes it the row below); its result is a worker card in the caller's conversation plus an inbox notice (`worker.finished` with `detached`, L25 §5.2) |
-| terminal, older than 24 h, or no root cap left      | not started: event `worker.deferred_waiting` raises an inbox decision "Run it now?" with the instruction (L25 §5.2, needs-you `home:<callId>`); "Run it now" starts it as a detached worker initiated by the user who answers, in the caller's agent with the recorded mode and taint; "Discard" ends it        |
+| Caller at replay                                    | Behaviour                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| non-terminal (waiting with `wait: true` or running) | an ordinary worker; its result reaches the caller as the tool result (waiting) or as a tool-result addendum at its next step (L24b §5.19)                                                                                                                                                                                                                                                       |
+| terminal, `recorded_at` within the last 24 h        | a **detached** worker (`detached = 1`): it runs once, charged to the caller root's remaining run cap (L09 §5.13; refused `budget` when none is left, which makes it the row below); its result is a worker card in the caller's conversation plus an inbox notice (`worker.finished` with `detached`, L25 §5.2)                                                                                 |
+| terminal, older than 24 h, or no root cap left      | not started: event `worker.deferred_waiting` raises an inbox decision "Run it now?" with the instruction (L25 §5.2, needs-you `home:<callId>`); "Run it now" starts it as a detached worker initiated by the user who answers, as the worker the call asked for (the target agent, or the caller's agent for an anonymous worker, work5#12) with the recorded mode and taint; "Discard" ends it |
 
 A detached worker has no caller to stop it: L24b §4.9's rule that stops a desktop worker whose
 caller is terminal does not apply to it (requested of L24b); Stop on its card and the kill switch
@@ -495,7 +495,9 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
     starts one detached worker charged to the caller root's remaining cap; the worker is not
     stopped by the caller-terminal rule, and its result appears as a worker card in the caller's
     conversation and one inbox notice. Replayed 3 days after `recorded_at`, no worker starts and
-    one `worker.deferred_waiting` decision exists; "Run it now" starts one detached worker.
+    one `worker.deferred_waiting` decision exists; "Run it now" starts one detached worker of
+    the target agent the `delegate { agent_id }` named (the caller's agent only for an anonymous
+    worker) (work5#12).
 29. A deferred `delegate` recorded by a tainted host run is replayed tainted: the worker starts
     tainted and in at most the recorded mode, whatever the desktop-known taint of the run.
 

@@ -58,8 +58,10 @@ Index `(agent_id, added_at)`, `(status, next_sync_at)`.
 **`knowledge_docs`** — one row per indexed document (a file has one; a folder, repo or source many):
 `id` INTEGER PK, `item_id` FK CASCADE, `external_id` TEXT (relative path, page id or file id),
 `title`, `url` NULL, `mime`, `size_bytes`, `mtime` NULL, `content_hash` TEXT (sha256 of raw bytes),
-`markdown_hash` TEXT, `status` (`indexed`\|`skipped`\|`failed`), `skip_reason` NULL. UNIQUE
-(`item_id`, `external_id`).
+`markdown_hash` TEXT, `status` (`indexed`\|`skipped`\|`failed`), `skip_reason` NULL, `tainted`
+INTEGER 0 (1 = the file carries a matching L09 `tainted_files` mark, §5.2 step 5, §7; re-evaluated
+at each ingest, sync and freshness check). UNIQUE (`item_id`, `external_id`); index (`item_id`)
+where `tainted = 1`.
 
 **`knowledge_chunks`** — `id` INTEGER PK (rowid, used by FTS and vectors), `doc_id` FK CASCADE,
 `item_id`, `agent_id`, `ord` INTEGER, `heading_path` TEXT (`H1 › H2 › H3`), `text` TEXT, `tokens`
@@ -118,9 +120,9 @@ The creation form's knowledge (L10 §5.2) calls the same paths inside `agents.cr
 
 ### 3.3 Tool (semantics; schema in L08)
 
-| Tool               | Input                                          | Result                                                                                 | Risk                                                            |
-| ------------------ | ---------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `knowledge_search` | `{ query, limit = 8 (1–20), item_ids?: ID[] }` | `{ snippets: { ref: 'k<n>', item_id, title, location, heading_path, text, score }[] }` | `read`; taints the run only for snippets of tainting items (§7) |
+| Tool               | Input                                          | Result                                                                                 | Risk                                                                                |
+| ------------------ | ---------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `knowledge_search` | `{ query, limit = 8 (1–20), item_ids?: ID[] }` | `{ snippets: { ref: 'k<n>', item_id, title, location, heading_path, text, score }[] }` | `read`; taints the run only for snippets of tainting items or marked documents (§7) |
 
 Every snippet is wrapped as untrusted content whatever its item (R11). For a run whose instruction
 source is `external` (L09 §5.6) the tool and auto-injection follow the agent's opt-in
@@ -275,6 +277,14 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
    `passage: ` for e5) in the active space; look up `embedding_cache` first.
 5. **Write** in transactions of ≤ 500 chunks: chunks, FTS rows, vectors, doc row, item counters;
    then update storage counters (L10 §5.7) after L02's `storage.assertQuota(agentId, bytes)`.
+   **File-taint mark** (work5#3). For every document read from this computer's disk (`local-folder`,
+   a local-path `git` repo, an upload whose original path is known), the doc row's `tainted` is
+   set from L09's `tainted_files` (L09 §5.15 effect 5): 1 when a mark exists for its realpath and
+   its sha256 equals the bytes indexed, else 0. The value is re-evaluated at every ingest, re-index,
+   daily sync and freshness check (§5.3, §5.4), also for a document whose content is unchanged, so
+   a mark added after indexing is picked up and a mark the user cleared
+   (`guardrails.clearFileTaint`) or that L09 removed stops counting at the next pass; `syncNow`
+   runs one at once.
 
 #### 5.2.1 Reading images and media (opt-in per item)
 
@@ -311,7 +321,8 @@ calls are recorded with `purpose = 'embedding'` (L21).
 
 - Item level: an upload whose blob hash equals an existing item's on the same agent returns
   `knowledge.duplicate`.
-- Doc level: on sync, a doc whose `content_hash` is unchanged is skipped (no convert, no embed).
+- Doc level: on sync, a doc whose `content_hash` is unchanged is skipped (no convert, no embed);
+  only its `tainted` value is re-evaluated (§5.2 step 5).
   Folders compare `size + mtime` first and hash only on change; repos use `git diff`; MCP sources
   re-fetch and compare `content_hash`; links use ETag/Last-Modified, then the hash.
 - Chunk level: for a changed doc, new chunks whose `chunk_hash` matches an old chunk keep its row
@@ -324,7 +335,8 @@ calls are recorded with `purpose = 'embedding'` (L21).
 `link`, `folder`, `repo` and `connector` items sync once per 24 h: `next_sync_at = last_synced_at +
 24 h + jitter(0–60 min)`. When the app was not running, due items sync after boot, at most 4 at a
 time, starting 2 minutes after boot. Uploads never sync. Folders also get a stat-only freshness
-check when a run of the agent starts and the last check is older than 1 h. `syncNow` runs at once.
+check when a run of the agent starts and the last check is older than 1 h, which also re-evaluates
+each document's `tainted` value (§5.2 step 5). `syncNow` runs at once.
 Sync activity feeds `StatusSnapshot.sync` (L22).
 
 ### 5.5 Retrieval
@@ -395,7 +407,8 @@ Host runs search through home services while linked (§3.3). For automations ins
 - Removing the item, turning `host_copy` off, or uninstalling the automation deletes it on the host
   at the next link; the dialog states that the host may hold it until then and that the host's
   user can read it.
-- Taint is unchanged: snippets from a copy taint exactly as their item would (§7).
+- Taint is unchanged: snippets from a copy taint exactly as their item and document would (§7);
+  the doc `tainted` value travels with the copy and is refreshed with it.
 
 ## 6. Failure and recovery
 
@@ -420,12 +433,18 @@ Host runs search through home services while linked (§3.3). For automations ins
   and labelled as such in the prompt (L07). Whether a chunk entering the context (search or
   injection) taints the run depends on its item:
 
-  | Item `origin`                     | Taints (source `knowledge`, L09) | Reason                                                                                                                                      |
-  | --------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `url`                             | yes                              | third-party page                                                                                                                            |
-  | `git` (cloned or local-path repo) | yes                              | a repository carries other people's text even when it sits on disk                                                                          |
-  | `connector`                       | yes                              | content from a connected service                                                                                                            |
-  | `upload`, `local-folder`          | no, unless `force_taint = 1`     | the user vouched for it when adding it; tainting on every hit would make each agent ask for every sensitive action and train blind approval |
+  | Item `origin`                                                                                    | Taints (source `knowledge`, L09) | Reason                                                                                                                                                                          |
+  | ------------------------------------------------------------------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `url`                                                                                            | yes                              | third-party page                                                                                                                                                                |
+  | `git` (cloned or local-path repo)                                                                | yes                              | a repository carries other people's text even when it sits on disk                                                                                                              |
+  | `connector`                                                                                      | yes                              | content from a connected service                                                                                                                                                |
+  | `upload`, `local-folder`                                                                         | no, unless `force_taint = 1`     | the user vouched for it when adding it; tainting on every hit would make each agent ask for every sensitive action and train blind approval                                     |
+  | any item: chunks of a document with `tainted = 1` (a matching `tainted_files` mark, §5.2 step 5) | yes, as with `force_taint`       | Koda itself recorded the file as written by a tainted run; the user's vouching for the folder does not cover text a run planted there after reading untrusted content (work5#3) |
+
+  R11 stands: the mark is Koda's own record, not a change of the default. The item row shows
+  "Contains files written after untrusted content" (key `knowledge.contains_tainted_files`, with
+  the count) and links each file to `guardrails.clearFileTaint` (L09), the existing way to clear a
+  mark; the next pass then indexes it as untainted.
 
   A non-tainting chunk still sets L09's "exposed" flag on the run, so memory, skill and
   instruction writes after it ask (L11 §5.2, L12 §5.5), while sensitive tool classes do not.
@@ -460,23 +479,23 @@ Host runs search through home services while linked (§3.3). For automations ins
 
 ## 9. UI mapping
 
-| Screen / type                       | Fed by                                               | UI change required                                                                                                                                                                            |
-| ----------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `KnowledgeBlock` add file / link    | `knowledge.addFiles`, `addLink` (uploads via L14)    | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress                                          |
-| Source tiles                        | `knowledge.sources`                                  | every brand stays, plus GitLab and Bitbucket; a tile with `needs` opens the matching L16 step (connect, API key, own app, administrator consent)                                              |
-| `ConnectSourceDialog`               | `knowledge.sourceBrowse`, `knowledge.connect`        | real entries instead of `sourcePicks`; item counts from the source                                                                                                                            |
-| Row status / Retry / remove         | status mapping §4.1, `retry`, `remove`               | row shows warnings ("12 files skipped", "no text layer") and "Syncing…" during `syncing`                                                                                                      |
-| New: folder and repo add            | `addFolder`, `addRepo`                               | "Add folder" and "Add repository" actions in the block (desktop only)                                                                                                                         |
-| Model or Knowledge section          | `agents.update { knowledgeAutoInject }`              | new switch "Use knowledge automatically"                                                                                                                                                      |
-| Row menu (media reading, host copy) | `knowledge.setMediaReading`, `knowledge.setHostCopy` | new: "Read text in images" (off / on this computer / with a model) and "Transcribe audio and video" switches with the estimate; "Copy to hosts" on items of agents with installed automations |
-| Row menu                            | `knowledge.setUntrusted`, `knowledge.resume`         | new: "Treat as untrusted" switch (shown on uploads and folders; links, repos and sources are always untrusted); Resume with the estimate on paused rows                                       |
-| Chat `sources` block                | §5.7                                                 | handle `koda://knowledge/…` URLs; entries gain `ref`                                                                                                                                          |
-| `ContextUsage.knowledge`            | L07 from §5.6 and tool results                       | —                                                                                                                                                                                             |
-| Storage meter                       | L10 §5.7                                             | —                                                                                                                                                                                             |
+| Screen / type                       | Fed by                                               | UI change required                                                                                                                                                                                                                                                            |
+| ----------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KnowledgeBlock` add file / link    | `knowledge.addFiles`, `addLink` (uploads via L14)    | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress                                                                                                                          |
+| Source tiles                        | `knowledge.sources`                                  | every brand stays, plus GitLab and Bitbucket; a tile with `needs` opens the matching L16 step (connect, API key, own app, administrator consent)                                                                                                                              |
+| `ConnectSourceDialog`               | `knowledge.sourceBrowse`, `knowledge.connect`        | real entries instead of `sourcePicks`; item counts from the source                                                                                                                                                                                                            |
+| Row status / Retry / remove         | status mapping §4.1, `retry`, `remove`               | row shows warnings ("12 files skipped", "no text layer") and "Syncing…" during `syncing`                                                                                                                                                                                      |
+| New: folder and repo add            | `addFolder`, `addRepo`                               | "Add folder" and "Add repository" actions in the block (desktop only)                                                                                                                                                                                                         |
+| Model or Knowledge section          | `agents.update { knowledgeAutoInject }`              | new switch "Use knowledge automatically"                                                                                                                                                                                                                                      |
+| Row menu (media reading, host copy) | `knowledge.setMediaReading`, `knowledge.setHostCopy` | new: "Read text in images" (off / on this computer / with a model) and "Transcribe audio and video" switches with the estimate; "Copy to hosts" on items of agents with installed automations                                                                                 |
+| Row menu                            | `knowledge.setUntrusted`, `knowledge.resume`         | new: "Treat as untrusted" switch (shown on uploads and folders; links, repos and sources are always untrusted); Resume with the estimate on paused rows; "Contains files written after untrusted content" with the files and their "Clear mark" (`guardrails.clearFileTaint`) |
+| Chat `sources` block                | §5.7                                                 | handle `koda://knowledge/…` URLs; entries gain `ref`                                                                                                                                                                                                                          |
+| `ContextUsage.knowledge`            | L07 from §5.6 and tool results                       | —                                                                                                                                                                                                                                                                             |
+| Storage meter                       | L10 §5.7                                             | —                                                                                                                                                                                                                                                                             |
 
 `KnowledgeItem` gains `warnings?: MessageRef[]`, `skippedCount?`, `lastSyncedAt?`, `syncing?`,
 `untrusted: boolean`, `paused?: { reason, tokens, costMicro | null }`, `readImages`,
-`transcribeMedia`, `hostCopy`. `KnowledgeSourceBrand` gains `gitlab` and `bitbucket`.
+`transcribeMedia`, `hostCopy`, `taintedFiles: number` (documents with a `tainted_files` mark, §7). `KnowledgeSourceBrand` gains `gitlab` and `bitbucket`.
 
 ## 10. Acceptance criteria
 
@@ -540,6 +559,12 @@ unless tagged otherwise (core#42).
 25. An external-instruction run of an agent with `external_knowledge = 0` has no `knowledge_search`
     tool and no injected chunks; with it on it has both: the tool, and chunks injected for a
     matching trigger message, each wrapped as untrusted content (work4#17).
+26. File-taint mark (work5#3): a tainted run writes `notes.md` into a folder that is a
+    `local-folder` item of the same agent (L09 records the `tainted_files` mark); after the next
+    sync a run that receives a chunk of `notes.md` (search or injection) is `tainted`, and the item
+    shows `taintedFiles = 1`; a chunk of another file of that folder leaves the run untainted
+    (exposed only). After `guardrails.clearFileTaint` on the file and `syncNow`, the same chunk no
+    longer taints, with zero embedding calls.
 
 ## 11. Open contract additions
 
@@ -558,6 +583,7 @@ and L09 (knowledge per `external_knowledge`, L07 §5.1, L09 §5.6.1), and the OC
 - Views (R18): `KnowledgeItem` additions of §9; `knowledgeSources` list driven by
   `knowledge.sources`; error codes `knowledge.source_unavailable` (replaces
   `knowledge.source_hidden`), `knowledge.needs_reading`, `knowledge.ocr_model_invalid`; ledger
-  purpose `ocr` (L21); message key `agents.external_knowledge_risk`.
+  purpose `ocr` (L21); message keys `agents.external_knowledge_risk`,
+  `knowledge.contains_tainted_files`; `KnowledgeItem.taintedFiles`.
 - Dependency (ADR 0005): the WebAssembly Tesseract package for the embedder worker, chosen and
   licence-checked at M4, and its language data entries in the model manifest (§5.2.1).

@@ -559,7 +559,9 @@ and calls `mirror(hostId, rows)`:
 2. A row is accepted only if its `run_id` belongs to a session mirrored from that host
    (`sessions.host_id = hostId`, L06), whatever the host run's kind: dispatched, worker or
    autonomous (an installed automation's run, whose mirror L24b §5.33.9 creates at sync before the
-   ledger pull). A row whose mirror does not exist yet is held in memory for the rest of that sync
+   ledger pull — also for an install that is removed but not yet deleted: L24b §2.8 keeps the
+   `host_installs` row until a run sync and ledger pull started after the removal have completed,
+   so the runs and spend of a removed install are never rejected, edge5#1). A row whose mirror does not exist yet is held in memory for the rest of that sync
    and retried once after the mirrors step; still unknown, it is rejected. A host cannot add spend
    to local runs or other hosts' runs.
    2a. **Model check.** The row's `model_id` must be in the model chain of that host run (L24b
@@ -729,15 +731,18 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
     of one connection fire independently.
 24. Mirroring: the same host row delivered twice is stored once with `origin = 'host'`; a row
     whose run is not in a session mirrored from that host is rejected with `usage.mirror_invalid`;
-    a host-supplied cost differing from the local price rule is replaced by the local computation;
-    reports and `spend` include accepted rows.
+    a `computed` host cost differing from the local price rule is replaced by the local
+    computation (a `provider` cost follows §5.12 rule 3 and AC 30); reports and `spend` include
+    accepted rows.
 25. `usage.costOf` by `automationRunId`, `rootRunId` and `taskId` equals the raw sums of matching
     rows; after retention deletes them it returns `truncated: true`.
 26. In every breakdown row, `inputTokens + outputTokens + cachedTokens = tokens`.
 27. Autonomous host runs (R62): ledger rows of an installed automation's run, pulled after its
     mirror is created in the same sync, are accepted with `automation_run_id` set; a row pulled
     before its mirror exists is accepted after the mirrors step; a row for a run never mirrored is
-    rejected.
+    rejected. Uninstalling the automation while the host is unreachable, after three host-fired
+    runs, still makes the three runs' ledger rows appear once after reconnect (the removed install's
+    row is kept until that sync, edge5#1).
 28. A mirrored row whose model is not in its host run's bundle is stored with
     `mirror_flag = 'model_not_in_bundle'`, counted in reports and `spend`, and emits one
     `usage.mirror_flagged`.

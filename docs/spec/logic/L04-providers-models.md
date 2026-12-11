@@ -929,6 +929,8 @@ ISODate` and `stale: boolean`.
     starts on the fallback until the reset.
 36. A host whose CLI runtime is not signed in gets a bundle without the `cli` hop and the run's first
     mirrored event is `model.fallback_blocked` naming it.
+37. Only the first connect enables models (§5.4 step 4, §7): a later sync or catalogue refresh that
+    lists a new flagship model on a connected connection adds its row with `enabled = 0`.
 
 ## 11. Open contract additions
 

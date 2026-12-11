@@ -56,8 +56,10 @@ only on "delete everything". `data.epoch`
 (ULID) identifies the timeline of the data: it is minted on create and again whenever the database
 is replaced by a restore or an import (§5.8, §5.10). `system.hello` returns both (L01 §3.3).
 `guardrail.anchor` (Windows, Linux and headless Cores only) is L03 §5.14's sealed anchor of the
-guardrail epoch; on macOS the anchor lives in the Keychain instead. It is excluded from exports,
-and a restore or an import replaces it by the anchor L03 §5.14's lifecycle computes.
+guardrail epoch; on macOS the anchor lives in the Keychain instead. It is excluded from exports.
+Creating a fresh database, a restore and an import write it in their sealing step (L03 §5.14
+"Sealing step": `{ epoch: 0, reset: <data.epoch>, stateHash }`); on macOS through
+`vault.anchorWrite`, and a failed anchor write aborts a restore or an import (§4.4).
 
 **`schema_migrations`**
 
@@ -233,7 +235,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | settings, device_settings                                                                                                                                                                                                                   | L26 (kernel tables)                                       | setting values                                                                                           | `key` / `principal`+`key`                                                                        |
 | change_feed, idempotency_keys                                                                                                                                                                                                               | L01                                                       | kernel                                                                                                   | §2.2                                                                                             |
 | secrets, vault_keys                                                                                                                                                                                                                         | L03 (columns in §2.2 here)                                | vault                                                                                                    | §2.2                                                                                             |
-| trusted_folders, media_allowlist, secure_forms                                                                                                                                                                                              | L03                                                       | folder trust; image hosts; pending secret requests                                                       | `path` / `host` / `id` `sfm_`                                                                    |
+| trusted_folders, media_allowlist, secure_forms, guardrail_narrowings                                                                                                                                                                        | L03                                                       | folder trust; image hosts; pending secret requests; narrowings made while locked                         | `path` / `host` / `id` `sfm_` / `id`                                                             |
 | provider_connections, provider_credentials, models, catalogue_snapshots, model_overrides, price_rules, usage_windows, usage_window_history                                                                                                  | L04                                                       | providers and models                                                                                     | `id` `prv_` / `id`, `connection_id`, `secret_id`, `config_dir` / …                               |
 | runtime_installs, acp_agents, runtime_sessions, runtime_disclosures, runtime_full_access_acks                                                                                                                                               | L05                                                       | CLIs; per-session runtime state                                                                          | `kind` / `id` `acp_` / `session_id`+`agent_id` (core#22) / per L05                               |
 | conversations, sessions, runs, steps, session_events                                                                                                                                                                                        | L06                                                       | conversations, runtime contexts, turns, the log                                                          | `id` `cnv_` / `id` `ses_` / `id` `run_` / `id` `stp_` / `session_id`+`seq`                       |
@@ -411,7 +413,14 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    `pending`; `event_keys` kept (L18 §5.2 "Restore and import"); every `sync_jobs` row deleted
    (L22 §2.1); `automations.runs_on_host` and `host_installs` are kept and reconciled with each
    host at its next link (L24b §4.8);
-5. `processes` rows are closed (`ended_at` set) so boot reaps nothing that belongs to the source.
+5. `processes` rows are closed (`ended_at` set) so boot reaps nothing that belongs to the source;
+6. guardrail rows (core5#1): a foreign restore and an import apply L03 §5.14's sealing step —
+   registry reset actions (already applied by `import.sanitize` for an import), every covered row
+   `unsigned`, `guardrail_state` `unsigned` with `epoch = 0` and `row_versions = {}`,
+   `guardrail_narrowings` emptied — and write the anchor with the `reset` marker for the new
+   `data.epoch` as the `pending` part of the current anchor (so a crash before the swap still boots
+   the old database); a same-machine restore instead re-signs the confirmed rows and advances the anchor
+   (§5.8). If the anchor write fails, the replacement is aborted (the `any` row of the table).
 
 Step 3's non-portable kinds are those whose `jobs.portable = 0`; L18 and L22 write no `jobs` rows
 of their own. A static test checks that every table and column named in steps 3–4 exists.
@@ -660,7 +669,9 @@ memory) stays in that backup until it rotates out. Settings → Privacy & data s
   runs of 03:00, and they must not run again. Migrations then run at boot if the backup is older.
   Covered guardrail rows follow L03 §5.14's lifecycle: when the restored rows' MACs are under a
   vault key this machine cannot unwrap, the registry reset actions of `import.sanitize` (§5.10)
-  run in the sealing step ("Restore of a backup…" row); when they verify under the current key,
+  and L03's sealing step run in the sealing state (step 6 of §4.4: rows `unsigned`, `row_versions`
+  sealed empty, the anchor written with the `reset` marker; "Restore of a backup…" row); when they
+  verify under the current key,
   the native confirm of the restore first lists the covered rows of the backup that allow more
   than the current ones, and on Yes the sealing step re-signs them with new versions and advances
   the anchor ("Restore on the same machine" row). Because `data.epoch` changes,
@@ -723,18 +734,28 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   in the `sanitizing` step it runs **`import.sanitize`** in `koda.db.next` before the imported data
   ever boots (core#18), because an archive is untrusted input that could otherwise start code:
   - **guardrail rows, from L03 §5.14's `COVERED_ROWS` registry** (core4#3; the registry, not this
-    list, is what the code iterates): `grant` tables deleted — `trusted_folders` (repos show
-    "trust this folder" again), `guardrail_rules`, user and approval rows of `egress_hosts`,
-    `unsandboxed_targets` (L09 §2.4), `runtime_full_access_acks` (L05 §2.5); `default` tables set,
+    list, is what the code iterates): `grant` rows deleted — `trusted_folders` (repos show
+    "trust this folder" again), `allow` rows of `guardrail_rules`, user and approval rows of
+    `egress_hosts`, `runtime_full_access_acks` (L05 §2.5); `default` tables set,
     column by column, to the narrower of the archive's value and the compiled default and marked
-    `unsigned` (so the first unlock signs nothing wider than a default, L03 §5.14 "Import" row):
-    `guardrail_state` (kill switch as found if engaged; `epoch` and `row_versions` rebuilt), the
+    `unsigned` (so the first unlock signs nothing wider than a default and nothing the archive held
+    narrower is lost, L03 §5.14 "Import" row); the sealing step (§4.4 step 6) then writes
+    `guardrail_state` with `epoch = 0` and `row_versions = {}` and the anchor's `reset` marker —
+    `row_versions` is never rebuilt from the rows as found (core5#1): `guardrail_state` (kill switch
+    as found if engaged), the
     agent columns covered by `perm_mac` (L10 §2 "Covered columns and their defaults": `perm_mode`
     at most `ask`, `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` = 0,
     `perm_audience = 'only-me'`, `external_memory = 'off'`, `external_knowledge = 0`,
     `fallback_allow_crossing = 0`), every `integration_grants` row (`access = 'off'`,
     `ask_first = 1`, `reply_in_place = 0`, L16 §2.2), every `guardrails.*` row of `settings` (the
-    narrower of the archive's value and its L26 registry default), the seeded `budgets` rows (per-agent rows deleted, L09 §5.13);
+    narrower of the archive's value and its L26 registry default), the `budgets` rows (seeded rows
+    and per-agent rows each the narrower of found and the seeded row of their scope, so a lower
+    per-agent limit is kept, core5#11), `unsandboxed_targets` (the narrower of found and the
+    target's default with the acknowledgement cleared; a row equal to its default is deleted,
+    core5#7), and every `tool_definitions` row (`classes_override = NULL` unless it only adds
+    classes, `enabled` as the narrower of found and 1; MCP and integration `classes` are re-derived
+    at re-consent or reconnect, L08 §5.3; core5#2); `ask` rows of `guardrail_rules` are kept,
+    `unsigned`, and signed at the first unlock (an `ask` rule only narrows, core5#11);
   - delete every `runtime_disclosures` row (L05 §2.4: each CLI flag needs its disclosure accepted
     again) and empty the user rows of the media allow-list (L03 §5.10);
   - set `acp_agents.trusted_at = NULL` (L05);
@@ -956,7 +977,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     approval and an agent with `perm_send = 1`, `perm_audience = 'anyone'`,
     `external_memory = 'pinned'` and a `write` grant with `ask_first = 0` boots with no run
     dispatched, both runs `cancelled` with `data.replaced`, the approval cancelled, `perm_send = 0`,
-    `perm_audience = 'only-me'`, `external_memory = 'off'`, `perm_mac = 'unsigned'`, the grant
+    `perm_audience = 'only-me'`, `external_memory = 'off'`, `perm_mac = 'unsigned'` (signed at the
+    first unlock with no report above `debug`, the anchor carrying the `reset` marker), the grant
     `access = 'off'` with `ask_first = 1`, and each change in `storage.lastImportReport`. Restoring a backup that holds a
     `running` run whose schedule fired at 03:00 boots with that run `cancelled` and no catch-up
     firing of the schedule.
@@ -982,7 +1004,10 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     row, a grant with `reply_in_place = 1` and `guardrails.denylistExtra = []` boots with no
     acknowledgement, no disclosure (the CLI flag needs the disclosure again), no target, the grant
     at `reply_in_place = 0`, the setting at its registry default, and after unlock no
-    `guardrails.integrity_failed` cap (core4#3).
+    `guardrails.integrity_failed` cap (core4#3). The same archive with a `tool_definitions` row
+    `shell` carrying `classes_override = '[]'`, an `ask` rule and a per-agent budget below the seeded
+    one boots with `classes_override = NULL`, the `ask` rule and the lower budget kept, and no cap
+    (core5#2, #11).
 34. Same-machine restore of a backup that holds an allow rule deleted since lists it in the
     native confirm (fake `os.confirm`); No keeps the current database; Yes restores it signed with
     a new version (L03 §10 #39).
@@ -990,10 +1015,18 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     is deleted; the confirmation listed the unreachable host's `HostOwedView` and offered to save
     it; the host OAuth grants authorised for it were revoked through L16's stored revoke secret;
     the fresh database holds no `hosts` row and no secret.
+36. Sealing writes the anchor (core5#1): after an import and after a foreign restore the anchor
+    holds `{ epoch: 0, reset: <new data.epoch>, stateHash }` (as `pending` until the first load of
+    the new database finishes it) equal to the hash of the sealed
+    `guardrail_state` (`row_versions = {}`) and `guardrail_narrowings` is empty; with the fake
+    `vault.anchorWrite` failing, the replacement is aborted and the old database boots.
 
 ## 11. Open contract additions
 
-Round 6: `import.sanitize` follows L03's covered-row registry (core4#3, R74), the anchor key and
+Round 7 (core5#1, #2, #7, #11): sealing step 6 writes the anchor with the `reset` marker and never
+rebuilds `row_versions` from found rows; `import.sanitize` keeps `ask` rules and lower per-agent
+budgets, treats `unsandboxed_targets` as a `default` table and resets `tool_definitions` overrides;
+`guardrail_narrowings` in the index (§2.3). Round 6: `import.sanitize` follows L03's covered-row registry (core4#3, R74), the anchor key and
 same-machine restore confirm (§2.2, §5.8), owed host wipes (§5.11, R78, edge4#10). Requests other
 documents made of this one are applied: L10 and L16 column names and L18/L24b/L16
 host and event rows in `import.sanitize` (§5.10), L18 and L22 sealing columns (§4.4), L14 artifact
