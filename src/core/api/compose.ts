@@ -33,6 +33,7 @@ import { buildIdentity, buildKernel } from './compose/kernel';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
+import { buildUsage } from './compose/usage';
 import type { Core, CoreOverrides, CorePorts, Opened } from './compose/types';
 
 export {
@@ -167,6 +168,10 @@ function compose(
   // 2. catalogue (package A, `compose/catalogue.ts`): bundled snapshot from `resources/`,
   //    `CatalogueFetch` from provider-net (late), `Jobs` from storage, settings reader.
   // 3. usage (package F, `compose/usage.ts`): `PriceRules` from catalogue, `timezone`, clock.
+  // --- usage (package F) ---
+  // The ledger's `record` is provider-net's `UsageRecorder` at step 4 (drop the `_` when wired).
+  const _usage = buildUsage(k);
+  // --- end usage ---
   // 4. provider-net (package D, `compose/provider-net.ts`): `SecretStore` from secrets,
   //    `UsageRecorder` from usage, the egress allow-list (compiled hosts + user base URLs, late).
   // 5. providers (package B, `compose/providers.ts`): catalogue, provider-net, secrets, `Jobs`,
