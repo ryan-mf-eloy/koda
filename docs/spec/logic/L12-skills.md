@@ -120,6 +120,8 @@ paired device cannot plant a script that agents then run on the desktop (work#16
 | `revise_skill`    | `{ name, note, title?, description?, instructions?, tools?, files? }`                | `{ version, status: 'created'\|'pending_approval' }`                  | `write` |
 
 `create_skill` and `revise_skill` are not offered to external-instruction runs (L09 §5.6).
+They are not offered on remote-core host runs either: the host has no `home.skills.*` procedure
+(L24b §3.2, edge3#7), so skills reach a host only in the run bundle (§5.6).
 
 ### 3.4 Streams
 
@@ -277,10 +279,15 @@ output folder), so materialisations belong to the root, not to a session (work#1
   mutex, so two sessions never rewrite the same folder at once. On `skill.revised` or
   `skill.enabled_changed` while `ref_count > 0`, the folder is rewritten; CLIs pick it up on their
   next skill lookup.
-- Before rewriting or removing, the Core compares the folder's tree hash to `tree_hash` (under the
-  same mutex). A difference means something outside Koda (the CLI agent itself, or the user)
-  edited it: the folder is preserved as `koda-<name>.external-<ts>`, a fresh copy is written, and
-  `skill.external_edit_detected` raises an inbox item. `resolveExternalEdit { accept: true }`
+- The Core compares the folder's tree hash to `tree_hash` (under the same mutex) before rewriting
+  or removing it, on every reuse (each CLI process start on that root), and at the start of each
+  turn of a CLI session on that root (work3#9). A difference means something outside Koda (the CLI
+  agent itself, a shell command, or the user) edited it: the folder is preserved as
+  `koda-<name>.external-<ts>`, a fresh copy of the stored version is written before the process
+  or turn starts, `skill.external_edit_detected` raises an inbox item, and every session with a
+  live CLI process on that root is marked tainted (L09 §4.3, source kind `skill_external_edit`),
+  because one of them may have written the edit and all of them may have read it. A session
+  starting on the root therefore always loads the stored version, never another session's edit. `resolveExternalEdit { accept: true }`
   imports the edit as a new version with `author = external`, `tainted = 1`, and the skill
   untrusted. Reason: a CLI agent editing its own skill bypasses Koda's tools, so its edit is
   treated like an untrusted import.
@@ -422,6 +429,10 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 16. Two concurrent fake-CLI sessions of one agent in its output folder share one materialised
     folder per skill; when the first process exits the folder stays and is unchanged, and it is
     removed when the second exits; after a simulated Core crash, boot removes it.
+17. Session A (fake CLI) edits `SKILL.md` of a materialised folder in place; session B starting a
+    CLI process on the same root gets the stored version, the edit is preserved as
+    `.external-<ts>`, one `skill.external_edit_detected` is emitted, and session A is tainted; the
+    same edit made between two turns of A is detected at A's next turn start (work3#9).
 
 ## 11. Open contract additions
 
@@ -429,3 +440,6 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
   spike (§5.6 materialises into them). Owner: L05 (M6 spike).
 - Contracts (views, R18): `Skill` gains `version`, `scriptsTrusted`, `available`, `missingTools`.
   Owner: coordinator.
+- **L09** (Round 4, work3#9): §5.15 taint sources add "a materialised skill folder edited outside
+  Koda (L12 §5.6): every session with a live CLI process on that root", source kind
+  `skill_external_edit`. Owner: L09.

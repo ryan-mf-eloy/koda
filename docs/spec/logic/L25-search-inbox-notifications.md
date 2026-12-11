@@ -124,19 +124,19 @@ PK `(inbox_item_id, target)`. Conversation read markers are L06's (`conversation
 One row per thing blocked on the user, rebuilt from runs and approvals by `needs-you.rebuild` at
 boot when the consumer's cursor is missing.
 
-| Column                                   | Type    | Null | Notes                                                                                   |
-| ---------------------------------------- | ------- | ---- | --------------------------------------------------------------------------------------- |
-| `key`                                    | TEXT    | no   | PK: `run:<run_id>`, or `apr:<approval_id>` for an approval without a run                |
-| `reason`                                 | TEXT    | no   | `approval·input·expired·budget·credentials·runtime·storage·unknown·interrupted` (§5.13) |
-| `run_id`                                 | TEXT    | yes  |                                                                                         |
-| `approval_id`                            | TEXT    | yes  | the open approval, when `reason = approval`                                             |
-| `agent_id`, `conversation_id`, `task_id` | TEXT    | yes  |                                                                                         |
-| `inbox_item_id`                          | TEXT    | yes  | the item that shows it                                                                  |
-| `title_key`                              | TEXT    | no   | as the inbox item                                                                       |
-| `title_params`                           | TEXT    | no   | JSON                                                                                    |
-| `href`                                   | TEXT    | no   |                                                                                         |
-| `pending_since`                          | INTEGER | no   | when the run first became blocked on the user in this episode                           |
-| `expires_at`                             | INTEGER | yes  | approval expiry (L09 §5.8), when known                                                  |
+| Column                                   | Type    | Null | Notes                                                                                        |
+| ---------------------------------------- | ------- | ---- | -------------------------------------------------------------------------------------------- |
+| `key`                                    | TEXT    | no   | PK: `run:<run_id>`, or `apr:<approval_id>` for an approval that does not block a run (§5.13) |
+| `reason`                                 | TEXT    | no   | `approval·input·expired·budget·credentials·runtime·storage·unknown·interrupted` (§5.13)      |
+| `run_id`                                 | TEXT    | yes  |                                                                                              |
+| `approval_id`                            | TEXT    | yes  | the open approval, when `reason = approval`                                                  |
+| `agent_id`, `conversation_id`, `task_id` | TEXT    | yes  |                                                                                              |
+| `inbox_item_id`                          | TEXT    | yes  | the item that shows it                                                                       |
+| `title_key`                              | TEXT    | no   | as the inbox item                                                                            |
+| `title_params`                           | TEXT    | no   | JSON                                                                                         |
+| `href`                                   | TEXT    | no   |                                                                                              |
+| `pending_since`                          | INTEGER | no   | when the run first became blocked on the user in this episode                                |
+| `expires_at`                             | INTEGER | yes  | approval expiry (L09 §5.8), when known                                                       |
 
 Index `(pending_since)`.
 
@@ -288,7 +288,9 @@ id.
 | `skill.external_edit_detected`                                                    | `notice`                      | `inbox.skill_external_edit` `{ skill, agent? }`                            | `skill:<skl>`               | `/agents/<id>` (or `/skills`)   |
 | `task.routing_failed`                                                             | `failed`                      | `inbox.routing_failed` `{ key }`                                           | `routing:<tsk>`             | `/tasks/<tsk>`                  |
 | `task.assigned` by an agent with `startsRun = false`                              | `notice`                      | `inbox.task_handoff` `{ agent, key }`                                      | `handoff:<tsk>`             | `/tasks/<tsk>`                  |
-| `computer.permission_missing`                                                     | `failed`                      | `inbox.computer_permission` `{ permission }`                               | `computer:permission`       | `/settings/general`             |
+| `automation.created`, `automation.updated` with `author = agent` (L18 §5.15)      | `notice`                      | `inbox.routine_written` `{ agent, routine }`                               | `routine-written:<rtn>`     | `/agents/<id>`                  |
+| `host.mirror_state_changed` with `to = detached` (L24b)                           | `failed`                      | `inbox.mirror_detached` `{ host }`                                         | `mirror:<ses>`              | `/chat/<cnv>`                   |
+| `computer.permission_missing`                                                     | `failed`                      | `inbox.computer_permission` `{ permission, state }`                        | `computer:permission`       | `/settings/general`             |
 | `worktree.setup_failed`                                                           | `failed`                      | `inbox.worktree_setup_failed` `{ repo }`                                   | `worktree:<wt>`             | `/code/<rep>`                   |
 | `worktree.cleanup_scheduled`                                                      | `notice`                      | `inbox.worktree_cleanup` `{ repo }`                                        | `worktree-cleanup:<rep>`    | `/code/<rep>`                   |
 | `pr.review_requested` with the user's forge account as reviewer                   | `review`                      | `inbox.review_requested` `{ number }`                                      | `pr:<rep>#<n>`              | `/code/<rep>/pulls/<n>`         |
@@ -304,13 +306,13 @@ devices read-only: no option buttons, body key `inbox.answer_on_desktop`.
 
 #### 5.2.1 Item actions
 
-| Variant            | Actions (command, owner)                                                                                        |
-| ------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `approval-expired` | Retry (`approvals.retry`, L09), Continue without it (`approvals.continueWithout`, L09), Stop (`runs.stop`, L06) |
-| `budget`           | Open budgets (route `/reports`), Stop (`runs.stop`, L06); the hold clears per L09 §5.13                         |
-| `run-failed`       | Retry (`runs.retry { messageId }`, L06, with the item's `message_id`), Open                                     |
-| `interrupted`      | Resume (`runs.resume`, L06), Stop (`runs.stop`)                                                                 |
-| none               | Open                                                                                                            |
+| Variant            | Actions (command, owner)                                                                                                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approval-expired` | Retry (`approvals.retry`, L09; shown only when L06 §4.1 offers it — not for a run on an external runtime, core3#3), Continue without it (`approvals.continueWithout`, L09), Stop (`runs.stop`, L06) |
+| `budget`           | Open budgets (route `/reports`), Stop (`runs.stop`, L06); the hold clears per L09 §5.13                                                                                                             |
+| `run-failed`       | Retry (`runs.retry { messageId }`, L06, with the item's `message_id`), Open                                                                                                                         |
+| `interrupted`      | Resume (`runs.resume`, L06), Stop (`runs.stop`)                                                                                                                                                     |
+| none               | Open                                                                                                                                                                                                |
 
 ### 5.3 Commands and settings in search
 
@@ -408,21 +410,28 @@ number up to 9 and `9+`. `notifications.badge` off: count 0.
 
 ### 5.13 Needs-you projection
 
-The `needs-you` consumer keeps exactly one row per run that waits on the user, and one per
-approval that has no run (for example `remote_call`, L09). Row reason, by priority when several
-apply to one run (the first wins):
+The `needs-you` consumer keeps exactly one row per run that waits on the user (key `run:<run_id>`),
+and one row per pending approval that does not block a run (key `apr:<approval_id>`, reason
+`approval`, work3#4): an approval without a run (for example `remote_call`), and an approval whose
+kind L09 §5.8.1 marks "Blocks the run: no" (`memory.write`, `memory.delete`, `skill.write`: the
+tool returned `pending_approval` and the run went on). An `apr:` row exists from
+`approval.requested` until `approval.resolved` or `approval.expired`, whatever the state of its
+run, including after the run ended; it counts in `needsYou.count`, the badge, the status bar and
+escalation like any row. Run-row reason, by priority when several apply to one run (the first
+wins):
 
 | Priority | `reason`                              | Present while                                                                   | Source events                                                   |
 | -------- | ------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| 1        | `approval`                            | the run is `waiting_approval`, or an approval without a run is pending          | `approval.requested` / `approval.resolved` / `approval.expired` |
+| 1        | `approval`                            | the run is `waiting_approval` on an approval that blocks it                     | `approval.requested` / `approval.resolved` / `approval.expired` |
 | 2        | `input`                               | the run is `waiting_input` (form, choice, sign-in, elicitation, Secure Form)    | `run.waiting` / `run.resumed`                                   |
-| 3        | `unknown`                             | the run is `interrupted` with a step in `unknown` (L06 §6.2)                    | `step.outcome_unknown`, `run.*`                                 |
+| 3        | `unknown`                             | the run has a step in `unknown` (L06 §6.2; when a step becomes unknown: R52)    | `step.outcome_unknown`, `run.*`                                 |
 | 4        | `interrupted`                         | the run is `interrupted` and was not auto-resumed (L06 §6.1)                    | `run.interrupted` (`autoResume = false`)                        |
 | 5        | `expired`                             | the run is `held` with reason `approval-expired`                                | `run.held`, `approval.expired`                                  |
 | 6        | `budget`                              | the run is `held` with reason `budget`                                          | `run.held`, `budget.exceeded`                                   |
 | 7        | `credentials` / `runtime` / `storage` | the run is `held` with reason `credentials`, `runtime-unavailable` or `storage` | `run.held`                                                      |
 
-A row is removed when the run reaches a state outside this table or ends. Read, snooze and
+A run row is removed when the run reaches a state outside this table or ends; an `apr:` row only
+when its approval resolves or expires. Read, snooze and
 notification preferences never affect the projection. `pending_since` is kept while the run moves
 between rows of the table and reset when it leaves the table. Holds that clear by themselves
 (`agent-busy`, `task-limit`, `channel-limit`, `usage-limit`, `offline`, `agent-paused`,
@@ -506,9 +515,10 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
 11. While the user is active, no OS notification is shown; a toast event is emitted instead.
 12. During a DnD window crossing midnight (22:00–08:00), no OS notification occurs at 23:30 and
     07:59; notifications resume at 08:00.
-13. The needs-you projection has one row per blocked run: a run with a pending approval and an
-    open form counts once; a run `held` with `budget` counts; a run `held` with `task-limit` does
-    not; reading or snoozing the item changes neither `needsYou.count` nor the badge.
+13. The needs-you projection has one row per blocked run and one per non-blocking pending approval:
+    a run with a pending approval and an open form counts once; a run `held` with `budget` counts; a
+    run `held` with `task-limit` does not; reading or snoozing the item changes neither
+    `needsYou.count` nor the badge.
 14. Snoozing a pending decision for 7 days returns `until` = the approval's `expires_at`; the item
     stays in `needsYou.count`.
 15. The badge equals `needsYou.count.count` and becomes 0 when `notifications.badge` is off.
@@ -535,6 +545,11 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
     `approvals.answer` from that device is refused by L09.
 26. A message appended to a mirror session by the fake host link is found by `search.query` and
     opens the mirror conversation; deleting that conversation removes its rows.
+27. A pending `memory.write` approval of a run that has since ended `completed` counts in
+    `needsYou.count` (key `apr:<approval_id>`) and in the badge; approving or expiring it removes
+    the row (work3#4).
+28. An `approval-expired` item of a run on an external (CLI) runtime offers Continue without it and
+    Stop but no Retry; on the native runtime it offers all three (core3#3).
 
 ## 11. Open contract additions
 

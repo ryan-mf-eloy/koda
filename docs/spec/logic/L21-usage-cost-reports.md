@@ -308,8 +308,9 @@ persisted evaluation state, the pre-call estimate formula and the hold, approval
   the current rule; which tokens L09 passes is L09's formula.
 - External runtimes report after each turn; L09 calls `spend` on `usage.recorded` (L05 §5.9 hard
   kill).
-- Mirrored host rows count when they arrive (§5.12); during a host run the host enforces the
-  remaining budget the run bundle carried (L24b, R29).
+- Mirrored host rows are returned by `spend` when they arrive (§5.12). How L09 combines them with
+  the cap committed for a live host run, so that a run's spend is never counted twice, and which
+  caps the bundle carries, are L09's (§5.13, §5.20; edge3#8); L21 adds no host-specific rule.
 
 ### 5.5 Projection (`budget.projected`)
 
@@ -563,7 +564,9 @@ and calls `mirror(hostId, rows)`:
    at-least-once safe: a row pulled twice is stored once.
 
 While the desktop is off or the link is down, host rows wait on the host and appear in reports when
-they arrive; budgets count them from then on (§5.4).
+they arrive; `spend` returns them from then on (§5.4). Everything else about the link and the host
+run (dispatch, states, delivery order) is L24b's (R50); rule 2 above is this module's application
+of L24b §5.16's rule that every id in mirrored data belongs to that host's mirror.
 
 ## 6. Failure and recovery
 
@@ -688,7 +691,8 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
     sum of steps plus `overhead` equals the session's totals.
 20. No `UPDATE usage_events SET` touching fact columns exists (static check).
 21. A schema test finds no money field in `UsageReport`, `UsagePoint`, `TodayUsage`, `AgentStats`
-    or `SessionUsageRow` other than billed/equivalent pairs; a subscription-only fixture reports
+    (as L10 assembles it), `AutomationRun` (L18 §3.1) or `SessionUsageRow` other than
+    billed/equivalent pairs (work3#2); a subscription-only fixture reports
     `totals.billedUsd = 0` and `equivalentUsd > 0`.
 22. Plan cost: a period with a user-entered $100/month covering 15 of 30 days of a range gives
     `plan.costUsd = 50`; a period without a price gives `null`, never a list price; removing the

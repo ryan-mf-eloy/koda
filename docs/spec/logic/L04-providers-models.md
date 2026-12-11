@@ -586,6 +586,18 @@ skipped exactly like a missing fallback. Credential rotation follows the same ru
 `rotate_on_limit` (§5.2). Unattended runs (L09 §5.14) follow the same rule; there is no path by
 which an unattended run reaches a billed or different-provider model without that flag.
 
+**Reachable models** (R57). A model M is _reachable_ from a run whose current model is P when the
+hop P → M is not crossing, or M is the run's agent fallback model (or the workspace fallback, for a
+run whose agent has none) and that fallback carries `allowCrossing = true`. Every path by which a
+model chooses another model is limited to reachable models: `delegate { model }` (L19 §5.4,
+refused with `worker.model_not_allowed`) is the only such path in M7; a new one must cite this
+rule.
+
+**Host runs** (R50). On a run executing on a remote-core host, which models the run may call —
+primary, fallback, role models — and with which prices and credentials is fixed by the run bundle
+(L24b §5.15, edge3#9); a model the bundle does not list is never called there, whatever this section
+would choose on the desktop.
+
 **End of chain** (no fallback left, or only skipped ones): `provider.usage_limit` and
 `provider.billing` → run `held` with reason `usage-limit` and `hold_until = limitResetAt(...)`
 (null when unknown); auth failure → `held` with reason `credentials`; any other trigger → the run
@@ -886,6 +898,9 @@ ISODate` and `stale: boolean`.
     credential is `cli` and 4 otherwise, unless set.
 33. No `usage_window.threshold_crossed` event exists; `usage_window.updated` is emitted once per
     accepted report (coalesced into one `providers` change per second).
+34. Reachable models (R57): for a run on a local Ollama model, a model of the same connection is
+    reachable, an `api-key` cloud model is not, and the agent's cloud fallback is reachable only
+    while its `allowCrossing` is on; `delegate { model }` follows the same answer (L19 AC 24).
 
 ## 11. Open contract additions
 

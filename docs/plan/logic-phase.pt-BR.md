@@ -541,3 +541,13 @@ device:<id> | host:<id> | webhook`) desde o M0. Servidor HTTP/WS: bind em loopba
   rebuild ABI), `safeStorage` real, ConPTY, sandbox do Windows, Seatbelt, permissões de computer use,
   download do navegador do Playwright no pacote, assinatura/notarização.
 - A spec é escrita por inteiro no M0, como pedido, e **revisada no início de cada marco**.
+
+## 9. Diretriz do dono (2026-12-11): corrigir sem cortar
+
+- Tudo o que a revisão adversarial levantar é corrigido com a melhor solução de projeto, sem limitar
+  o app nem remover funcionalidade. Restrição só vale quando é limite legal/de termos do fornecedor
+  ou quando o usuário pode levantá-la conscientemente (opt-in com o risco declarado).
+- O limite de três rodadas adversariais por marco deixa de existir: o ciclo revisão → correção
+  continua até uma rodada não devolver achado bloqueante nem importante.
+- As decisões ficam registradas em `docs/spec/logic/RECONCILIATION.md` (R58 em diante) e em ADRs
+  quando forem estruturais.

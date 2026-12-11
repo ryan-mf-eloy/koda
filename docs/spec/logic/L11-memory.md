@@ -251,7 +251,11 @@ returns `memory.duplicate` with the existing id so the UI can scroll to it.
 ### 5.5 What enters the context
 
 Order and placement are L07's; the content is defined here. Nothing is loaded when the agent's
-`memoryEnabled` is false.
+`memoryEnabled` is false, and nothing — neither pinned entries nor recall, of the agent or the
+workspace — is loaded for a run whose `instruction_source` is `external` (L09 §5.6.1, core3#4): the
+memory provider returns empty sections for such a run, so "It never sees your memory" holds even
+when the agent replies in place to the stranger who wrote to it. L07 §5.1 omits the sections; this
+rule makes the provider itself return nothing, so an L07 change cannot reintroduce it.
 
 1. **Pinned:** all `active` pinned entries of the agent, then of the workspace, as
    `- [kind] title: content`, within the §5.1 budget.
@@ -482,6 +486,11 @@ unless tagged otherwise (core#42).
 24. A `home.memory.write` from a tainted fake host run creates a `pending`, `tainted = 1` entry with
     provenance on the mirror session and is not a consolidation candidate; the same write from an
     untainted host run is `active` and is a candidate like a local entry.
+25. For an `anyone` agent with a pinned workspace memory and a pinned agent memory, and an agent
+    memory that recall would match, a run with `instruction_source = 'external'` gets empty pinned
+    and recall sections from the memory provider, and none of the three strings appears in the
+    assembled request (fake provider capture); the same agent's owner run contains all three
+    (core3#4).
 
 ## 11. Open contract additions
 

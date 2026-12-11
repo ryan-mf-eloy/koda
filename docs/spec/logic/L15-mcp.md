@@ -181,7 +181,7 @@ reveal a credential is `local-only`. Starting an already-consented server is `re
 
 | Name                                     | Input                                                                                                           | Output                                                                                                                         | Principal                                               | Errors                                                                                          |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `mcp.createServer`                       | `McpServerDraft` (name, transport, scope, launch, args, env `{key,value}[]`, url, headers, sandbox)             | `McpServer` (disabled, needs consent)                                                                                          | local-only                                              | `mcp.name_taken`, `mcp.invalid_config`, `mcp.shell_refused`, `mcp.shim_refused`, `mcp.unpinned` |
+| `mcp.createServer`                       | `McpServerDraft` (name, transport, scope, launch, args, env `{key,value}[]`, url, headers, sandbox)             | `McpServer` (disabled, needs consent)                                                                                          | local-only                                              | `mcp.name_taken`, `mcp.invalid_config`, `mcp.shell_refused`, `mcp.shim_refused`, `mcp.unpinned`, `mcp.host_kind_unsupported` |
 | `mcp.updateServer`                       | `{ id, patch }` (env values write-only; omitted value keeps the secret)                                         | `McpServer`                                                                                                                    | local-only                                              | as above                                                                                        |
 | `mcp.removeServer`                       | `{ id }`                                                                                                        | `{ ok }` — stops, revokes grants (§5.8), deletes secrets                                                                       | local-only                                              | `mcp.not_found`                                                                                 |
 | `mcp.consent`                            | `{ id, configHash }` (for stdio npm/pypi the review install of §5.1 has run and its `lock_hash` is in the hash) | `McpServer`                                                                                                                    | local-only                                              | `mcp.hash_stale`, `mcp.install_failed`                                                          |
@@ -601,20 +601,36 @@ MCP Apps ship in M5 behind the setting `labs.mcpApps` (default off, local-only; 
 | Core-internal calls (§5.9)              | 60 per minute per server or account                                                                                      | fixed                                    |
 | Log ring per server                     | 3 × 1 MiB                                                                                                                | fixed                                    |
 
-### 5.15 Remote hosts and remote-core runs (R29)
+### 5.15 Remote hosts and remote-core runs (R29, R50)
 
-- **Agentless host** (L24b): a stdio server with `host_id` is spawned through that host's
-  `Workspace` (L08 §5.7); env values are resolved on the desktop per spawn and sent with the spawn
-  request, never stored on the host (L24b owns the transport). HTTP servers always run from the
-  desktop.
+L24b owns the transport, the run bundle and the credential channel; this section owns which servers
+may run on a host and how they are pinned there.
+
+- **Launch kinds on a host (edge3#12).** A stdio server with `host_id` set may use only the `binary`
+  and `oci` kinds in v1. `npm` and `pypi` servers are refused for a host target
+  (`mcp.host_kind_unsupported`): their review install, lock verification and interpreter lookup
+  (§5.1) are defined for the desktop only. Way back: a later version adds host install through the
+  host `Workspace` into `~/.koda/n/<ns>/mcp/pkgs` with the same lock check. HTTP servers always run
+  from the desktop.
+  - `binary`: the absolute path is a path on the host; at review the Core computes
+    `package_integrity` and `file_hashes_json` on the host through its `Workspace` (`sha256sum` /
+    `shasum -a 256` over SFTP-read bytes), and recomputes them before every start; a difference →
+    `needs-consent`, as locally.
+  - `oci`: the host's `docker` (the L24b probe reports it), always by digest; `--network none`
+    unless hosts are listed, as locally.
+- **Agentless host** (L24b §5.7): the server is spawned through that host's `Workspace` in
+  streaming mode (L24b §5.6: channel pipes, no files, killed on link loss); env values are resolved
+  on the desktop per spawn and sent only in the spawn's stdin script, never stored on the host.
 - **Remote-core run** (M10 phase 2): only servers "marked to run on that host" are available, i.e.
   stdio servers whose `host_id` equals the run's host and that the agent may use. The run bundle
-  (L24b) carries each such server's consented launch config and resolved env values; the host Core
-  holds them in memory for the run only. Tool definitions are taken from the desktop's
-  `mcp_tools` (approved state only); a definition hash that differs on the host makes the tool
-  unavailable for that run (`mcp.tool_changed`) until reviewed on the desktop. All other servers
-  (desktop-local stdio, HTTP, integration servers) are absent from the run's tool list; their
-  credentials never leave the desktop.
+  (L24b §5.15) carries each such server's consented launch config and its env **names**; the value
+  of every `secret://` env entry is a credential ref delivered only by `hostlink.runs.credentials`
+  and held in the host Core's memory for the run (L24b §5.10, R50 e). No env secret value is ever in
+  the bundle, which the host persists. Tool definitions are taken from the desktop's `mcp_tools`
+  (approved state only); a definition hash that differs on the host makes the tool unavailable for
+  that run (`mcp.tool_changed`) until reviewed on the desktop. All other servers (desktop-local
+  stdio, HTTP, integration servers) are absent from the run's tool list; their credentials never
+  leave the desktop.
 
 ### 5.16 Process interpreter summary
 
@@ -790,7 +806,13 @@ Criteria not verifiable on Linux CI are marked so.
     its data dir fail) `macos-ci` (not verifiable on Linux CI); the real Ubuntu 24.04 behaviour
     `manual` (L28 checklist).
 32. A remote-core run bundle contains only servers whose `host_id` is the run's host; an HTTP
-    server's token is absent from it. `linux-ci` (M10)
+    server's token is absent from it, and a host server's `secret://` env value is absent from the
+    bundle and from the host's disk, reaching the host only through `hostlink.runs.credentials`
+    (L24b §10 #34). `linux-ci` (M10)
+33. Creating a stdio server of kind `npm` or `pypi` with `host_id` set fails with
+    `mcp.host_kind_unsupported`; a `binary` server on a host whose file changed on the host since
+    review moves to `needs-consent` at its next start; a server on an agentless host runs in L24b
+    streaming mode (no `.in`/`.out` files). `linux-ci` (M10)
 
 ## 11. Open contract additions
 
@@ -802,3 +824,5 @@ toolCallId? }`; constant `KODA_OAUTH_REDIRECTS` in `src/contracts`. Owner: coord
   bootstrap script of §5.13 is prepended by the frame handler. Owner: L03.
 - L03 §5.5: the MCP stdio consumer row sets `TMPDIR`/`TEMP`/`TMP` to `<MCP root>/tmp/<server_id>/`.
   Owner: L03.
+- Contracts (coordinator): error code `mcp.host_kind_unsupported` (§5.15, edge3#12). Owner:
+  coordinator.

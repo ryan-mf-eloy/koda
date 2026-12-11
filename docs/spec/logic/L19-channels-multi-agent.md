@@ -108,16 +108,16 @@ workspace and are reversible or bounded).
 
 ### 3.2 Commands
 
-| Name                    | Input                                                  | Output               | Rule | Errors                                                |
-| ----------------------- | ------------------------------------------------------ | -------------------- | ---- | ----------------------------------------------------- |
-| `channels.create`       | `{ title (1–80), tag?, agentIds (1–12), leadAgentId }` | `Conversation`       | R    | `channel.lead_not_member`, `channel.too_many_members` |
-| `channels.addMember`    | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.too_many_members`                            |
-| `channels.removeMember` | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.cannot_remove_lead`                          |
-| `channels.setLead`      | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.not_member`                                  |
-| `workers.stop`          | `{ workerId }`                                         | `{ ok }`             | R    | `worker.not_active`                                   |
-| `workers.continue`      | `{ workerId, text? (≤ 4,000) }`                        | `{ runId }`          | R    | `worker.not_stopped`, limits of §5.3                  |
-| `workers.reassign`      | `{ workerId, agentId }`                                | `{ workerId }` (new) | R    | `channel.not_member`, `worker.final`                  |
-| `workers.cancel`        | `{ workerId }`                                         | `{ ok }`             | R    | `worker.final`                                        |
+| Name                    | Input                                                  | Output               | Rule | Errors                                                 |
+| ----------------------- | ------------------------------------------------------ | -------------------- | ---- | ------------------------------------------------------ |
+| `channels.create`       | `{ title (1–80), tag?, agentIds (1–12), leadAgentId }` | `Conversation`       | R    | `channel.lead_not_member`, `channel.too_many_members`  |
+| `channels.addMember`    | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.too_many_members`, `agent.archived`           |
+| `channels.removeMember` | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.cannot_remove_lead`                           |
+| `channels.setLead`      | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.not_member`, `agent.archived`                 |
+| `workers.stop`          | `{ workerId }`                                         | `{ ok }`             | R    | `worker.not_active`                                    |
+| `workers.continue`      | `{ workerId, text? (≤ 4,000) }`                        | `{ runId }`          | R    | `worker.not_stopped`, limits of §5.3                   |
+| `workers.reassign`      | `{ workerId, agentId }`                                | `{ workerId }` (new) | R    | `channel.not_member`, `worker.final`, `agent.archived` |
+| `workers.cancel`        | `{ workerId }`                                         | `{ ok }`             | R    | `worker.final`                                         |
 
 `sessions.send` (L06) is the entry point for user messages; routing (§5.1) happens inside it.
 Only these user commands (a `local-desktop` or `device:*` principal) add members; agents cannot.
@@ -201,6 +201,16 @@ Direct responders in `mentioned`/`everyone` mode, and a transfer target, are wor
 session, whose FIFO queue (L06 §5.3) makes them answer one after another. Agent-written mentions
 never start runs (loop guard).
 
+**Archived members** (work3#8; L10 §4.1: no run of any kind starts for an archived agent). An
+archived agent keeps its `conversation_members` row (unarchive restores it) but takes no part:
+it is left out of the roster, `@everyone`, the `@` menu and mention resolution (its name is plain
+text); `channel_assign`/`channel_transfer` to it return `channel.not_member`, `delegate` to it
+`worker.target_not_allowed`, `workers.reassign` and `channels.setLead` to it `agent.archived`, and
+`channels.addMember` of an archived agent `agent.archived`. A message with no mention in a
+conversation whose lead is archived is refused by `sessions.send` with `agent.archived` (the user
+picks another lead with `channels.setLead`). Archiving cancels the agent's active workers (L10 runs
+cancel).
+
 ### 5.2 Lead work
 
 The lead may answer itself, call `channel_reply` to acknowledge, `channel_assign` members,
@@ -208,8 +218,9 @@ The lead may answer itself, call `channel_reply` to acknowledge, `channel_assign
 cannot add members. After assigning, the lead's run may end; it is not held while workers run.
 `synthesize` defaults to `true` when the request has two or more assignments and `false` for one.
 When every `synthesize` worker of a request is final, the Core queues one lead follow-up run whose
-input is the workers' results (summary plus final message, ≤ 8,000 chars each); its output closes
-the request. Transfer: the target's run gets the user message, `note`, and the lead's handoff
+input is the workers' results (summary plus final message, ≤ 8,000 chars each), delimited as
+untrusted data; it starts tainted when any of those worker runs ended tainted (R56). Its output
+closes the request. Transfer: the target's run gets the user message, `note`, and the lead's handoff
 summary; the target becomes the request's responder (a `mention` worker) and cannot transfer again
 (one transfer per request).
 
@@ -244,20 +255,28 @@ Consent (work#6; L09 §5.6 owns the audience table and applies this rule):
   an automation destination the user configured (§5.5), so every member was chosen by the user for
   this conversation and the assignment is accepted whatever the member's `audience`.
 - `delegate { agent_id }` targets only members of the caller's conversation, or agents named by an
-  `@Agent` token in the prompt of the automation that started the root run (L18 §5.8). Any other
-  `agent_id` is refused with `worker.target_not_allowed`. `delegate` without `agent_id` starts an
-  anonymous worker as the caller's own agent.
+  `@Agent` token in the user-written prompt of the automation that started the root run (L18 §5.8;
+  tokens in an agent-written routine grant nothing). Any other `agent_id`, or an archived agent, is
+  refused with `worker.target_not_allowed`. `delegate` without `agent_id` starts an anonymous worker
+  as the caller's own agent.
+- `delegate { model }` (R57, work3#7) is accepted only for a model the caller's run could reach
+  without crossing a billing or provider boundary: the hop from the calling run's current model to
+  `model` is not a crossing hop under L04 §5.9, or `model` is the caller agent's fallback model and
+  that fallback has `allowCrossing` on (L04 §5.9 "Reachable models"). Any other value is refused
+  with tool error `worker.model_not_allowed` and nothing starts. `model` is ignored for an agent
+  worker (it runs on the target agent's model).
 
 Permissions of a worker run (instruction source `agent`, L09 §5.6):
 
 | Aspect                                                 | Value                                                                                                                                                 |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Instructions, memory, tools, grants, accounts, folders | the target agent's (an anonymous worker: the caller's agent's)                                                                                        |
-| Permission mode                                        | min(root run's effective mode, the target agent's mode)                                                                                               |
-| Taint                                                  | tainted from the start when the caller run is tainted                                                                                                 |
+| Permission mode                                        | min(the calling run's effective mode, the target agent's mode) (R57; L09 §5.6.2 owns the rule)                                                        |
+| Taint                                                  | starts in the calling run's taint state at least; a worker started by Reassign or Continue also in the previous worker run's (R56, L09 §4.3)          |
 | Unattended                                             | as the root run (an automation tree stays under L09 §5.14)                                                                                            |
+| Chain depth                                            | the calling run's `chain_depth` (L17 §5.13), so tasks or routines a worker writes count in the same chain                                             |
 | Integration tools of class `read`                      | ask when the caller run's agent has no grant for that integration account, so a worker cannot read for the caller what the caller may not read itself |
-| Model                                                  | the target agent's, or `model` for an anonymous worker                                                                                                |
+| Model                                                  | the target agent's; for an anonymous worker the caller agent's, or `model` when allowed (above)                                                       |
 
 The worker's first input is the instruction plus the parent's handoff summary (≤ 8,000 chars, L06).
 The worker card links to `/chat/<workerConversationId>`, which opens read-only with its history and
@@ -289,7 +308,8 @@ place through L06 block snapshots: `event`, `at` (time of the last change), `sum
 - Continue: a new run in the same worker session with the optional text; counts against the active
   limit, not against automatic assignments.
 - Reassign: only for member workers; cancels and starts a new worker for another member with the
-  old worker's handoff summary; counts as an automatic assignment of the request.
+  old worker's handoff summary (delimited as data; the new worker starts in the old worker run's
+  taint state at least, R56); counts as an automatic assignment of the request.
 - Cancel: final; partial output stays in the worker conversation.
 
 ### 5.8 Cost attribution
@@ -328,6 +348,7 @@ tainting as L07 §5.11 specifies (catch-up injection, core#22).
 | Caller of `delegate` interrupted | the child keeps its lent slots until final; Continue of the caller sees the child's result     | `stopped` card on the caller                             |
 | Assigned agent deleted           | its workers cancelled                                                                          | `cancelled` card                                         |
 | Delegate target not allowed      | `worker.target_not_allowed` tool error; nothing started                                        | tool error in the caller's run                           |
+| Delegate model not allowed (R57) | `worker.model_not_allowed` tool error; nothing started                                         | tool error in the caller's run                           |
 | Limit queue starvation           | queued workers start in FIFO order as slots free; a queued worker older than 24 h is cancelled | `cancelled` card                                         |
 | Follow-up input too large        | results truncated to the limits of §5.2 with a notice                                          |                                                          |
 
@@ -337,9 +358,12 @@ tainting as L07 §5.11 specifies (catch-up injection, core#22).
   delimited as data; a worker that read untrusted content taints its result and so the lead's
   follow-up run (L09).
 - Confused deputy (work#6): a caller can reach only agents the user put in the conversation (or
-  named in the automation prompt); a worker never gets a wider permission mode than its root run or
-  its own agent; a tainted caller makes a tainted worker; reading through another agent's
-  integration account asks when the caller has no grant for it (§5.4).
+  named in a user-written automation prompt); a worker never gets a wider permission mode than the
+  run that called it or its own agent, at any depth, so a restricted agent cannot launder work
+  through a wider one (work3#3); a tainted caller makes a tainted worker; reading through another
+  agent's integration account asks when the caller has no grant for it (§5.4).
+- `delegate { model }` cannot move the conversation to a billed or different-provider model the
+  user did not consent to (R57, L04 §5.9).
 - `audience` and remote rules for who may message an agent (L09, L24) apply per mentioned agent;
   channel membership by the user is the consent for assignment (§5.4).
 - Agent mentions in agent text do not start runs, bounding ping-pong loops; depth, assignment and
@@ -388,7 +412,9 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
 12. A worker's tokens are recorded with `purpose = 'sub-agent'`, its own agent id, and the root's
     `task_id`; the request's cost equals the ledger sum over `root_run_id`.
 13. An agent message mentioning another member starts no run.
-14. A worker whose agent mode is `full-access` under a root run in `ask` runs in `ask`.
+14. A worker whose agent mode is `full-access` under a root run in `ask` runs in `ask`. Depth 2
+    (work3#3): root run `full-access`; its depth-1 worker of agent A (mode `ask`) delegates to
+    member B (mode `full-access`); B's worker runs in `ask`.
 15. After a Core restart, an interrupted worker shows `stopped` and can be continued.
 16. Removing a member cancels its active workers; removing the lead is refused.
 17. In a new channel whose members all have `audience = only-me` (the L10 default), the lead's
@@ -406,6 +432,16 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
     transfer target is recorded as a `mention` worker.
 23. A CLI-runtime member in a channel receives, on its turn, the other members' messages since its
     last turn as attributed, delimited text.
+24. `delegate { model }` from an agent on a `cli` subscription credential naming an `api-key` model
+    of another connection returns `worker.model_not_allowed` and starts nothing; the same call
+    naming the agent's fallback with `allowCrossing` on starts the worker on it; naming another
+    enabled model of the same connection and source is accepted (R57).
+25. With a member archived: `@everyone` queues runs for the other members only; `channel_assign` to
+    it returns `channel.not_member`; `delegate { agent_id }` to it returns
+    `worker.target_not_allowed`; a no-mention message in a channel whose lead is archived returns
+    `agent.archived` (work3#8).
+26. Taint (R56): reassigning a worker whose run is tainted starts the new worker tainted; a lead
+    follow-up run whose input includes a tainted worker's result starts tainted.
 
 ## 11. Open contract additions
 
@@ -415,3 +451,8 @@ conversations, `@everyone`, `conversation_members` owned here), L08 (`delegate` 
 L26 (`channels.*` settings).
 
 - `domain/chat.ts` (coordinator, R18): worker block changes of §9.
+- **L06** (Round 4, work3#8): `sessions.send` in a multi-agent conversation refuses with
+  `agent.archived` a message that would start a run only for an archived agent (no-mention message
+  with an archived lead; L19 §5.1). Owner: L06.
+- **L09** (Round 4, R56): §4.3 lists a reassigned worker (previous worker run's taint) and the lead
+  follow-up run (taint of any worker result in its input) among the seeded-text cases. Owner: L09.

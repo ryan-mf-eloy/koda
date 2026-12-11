@@ -18,7 +18,27 @@ Delivery is in two phases of M10:
 | M10 phase 2 | remote-core mode (§5.12–§5.23), after phase 1's agentless mode and durable remote shell jobs pass their acceptance criteria                  |
 
 Until phase 2 ships, `hosts.mode` accepts only `agentless` (`host.mode_unavailable`) and the
-`hostlink.*`/`home.*` procedures do not exist.
+`hostlink.*`/`home.*` procedures do not exist. Hosts are POSIX only in v1 (Linux and macOS, §5.29,
+R50); the desktop itself may run on any supported OS.
+
+**Single owner (R50).** This document owns the mirror model, the `hostlink.*`/`home.*` protocol and
+every state machine of a host run. Other documents adopt it and link here instead of restating it:
+
+| Topic                                                   | Section here |
+| ------------------------------------------------------- | ------------ |
+| Link procedures (direction, idempotency, failure)       | §3.2         |
+| Mirror session state machine                            | §4.5         |
+| Host run dispatch, outbox and tombstones                | §4.6, §5.25  |
+| Proxied approvals                                       | §4.7, §5.18  |
+| Run bundle (no secret ever persisted)                   | §5.15        |
+| Mirror filling and origin                               | §5.16        |
+| Ledger mirroring and budget caps (adopted from L09)     | §5.17        |
+| Home services                                           | §5.19        |
+| Commands on a mirror session                            | §5.24        |
+| Kill switch and offline limit (`hosts.maxOfflineHours`) | §5.26        |
+| Namespace check on mirrored ids                         | §5.27        |
+| Reconnect sequence                                      | §5.28        |
+| Host platforms (POSIX only)                             | §5.29        |
 
 Not covered: the `Workspace` port's interface and how tools use it (L08 §5.7), run states, hold
 mechanics, recovery and the session and run tables (L06), guardrail decisions and approvals (L09),
@@ -62,7 +82,7 @@ picker in new conversation / task / worktree dialogs, the mirror banner on host 
 | `core_state`               | TEXT    | no   | `'none'`      | §4.3 (phase 2)                                                                                |
 | `core_version`             | TEXT    | yes  | NULL          | installed `koda-core` version for this namespace (phase 2)                                    |
 | `core_link_token_secret`   | TEXT    | yes  | NULL          | FK `secrets.id`; token the desktop presents to the host Core (phase 2)                        |
-| `agent_forwarding`         | INTEGER | no   | 0             | bool                                                                                          |
+| `agent_forwarding`         | INTEGER | no   | 0             | bool; the forwarded agent reaches only Koda's own git calls on the host (§5.2)                |
 | `keep_connected`           | INTEGER | no   | 0             | bool; when 0 the link closes 10 min after its last use                                        |
 | `capabilities`             | TEXT    | yes  | NULL          | JSON, §5.8                                                                                    |
 | `probed_at`                | INTEGER | yes  | NULL          |                                                                                               |
@@ -92,29 +112,42 @@ Unique: `(host_id, remote_host, remote_port) WHERE state='open'`.
 
 ### 2.3 `host_sync` (phase 2)
 
-| Column               | Type    | Null | Default | Notes                                                             |
-| -------------------- | ------- | ---- | ------- | ----------------------------------------------------------------- |
-| `host_id`            | TEXT    | no   | —       | PK, FK `hosts.id` ON DELETE CASCADE                               |
-| `remote_data_dir_id` | TEXT    | yes  | NULL    | the host Core's data-dir identity; a change detaches every mirror |
-| `remote_change_seq`  | INTEGER | no   | 0       | last host change-feed position processed                          |
-| `usage_cursor`       | TEXT    | yes  | NULL    | opaque cursor into the host ledger (§5.17)                        |
-| `last_sync_at`       | INTEGER | yes  | NULL    |                                                                   |
+| Column               | Type    | Null | Default | Notes                                                                                           |
+| -------------------- | ------- | ---- | ------- | ----------------------------------------------------------------------------------------------- |
+| `host_id`            | TEXT    | no   | —       | PK, FK `hosts.id` ON DELETE CASCADE                                                             |
+| `remote_data_dir_id` | TEXT    | yes  | NULL    | the host Core's data-dir identity; a change detaches every mirror                               |
+| `remote_change_seq`  | INTEGER | no   | 0       | last host change-feed position processed                                                        |
+| `usage_cursor`       | TEXT    | yes  | NULL    | opaque cursor into the host ledger (§5.17)                                                      |
+| `last_sync_at`       | INTEGER | yes  | NULL    |                                                                                                 |
+| `kill_switch_sent`   | TEXT    | yes  | NULL    | `engaged` \| `off`: the last kill-switch state the host acknowledged; NULL = never sent (§5.26) |
+| `pending_closes`     | TEXT    | no   | `'[]'`  | JSON host session ids whose `hostlink.sessions.close` is still owed (§5.23)                     |
 
-### 2.4 `host_runs` (phase 2)
+### 2.4 `host_runs` (phase 2) — dispatch record and outbox
 
-Desktop-side record of each run dispatched to a host Core.
+Desktop-side record of each **root** run the desktop starts on a host Core, created in the same
+transaction as the local `runs` row (§5.25). Sub-agent runs the host starts inside a root run have no
+row here; they are authorised through their root (§5.19).
 
-| Column                  | Type    | Null | Default         | Notes                                                          |
-| ----------------------- | ------- | ---- | --------------- | -------------------------------------------------------------- |
-| `run_id`                | TEXT    | no   | —               | PK, FK `runs.id`; the host uses the same run id                |
-| `host_id`               | TEXT    | no   | —               | FK `hosts.id`; index `(host_id, state)`                        |
-| `bundle_sha256`         | TEXT    | no   | —               | of the run bundle (§5.15)                                      |
-| `state`                 | TEXT    | no   | `'dispatching'` | §4.6                                                           |
-| `cap_micro_usd`         | INTEGER | no   | —               | budget hard cap sent with the bundle                           |
-| `credentials_expire_at` | INTEGER | yes  | NULL            | earliest expiry among credentials sent; drives refresh (§5.10) |
-| `pending_control`       | TEXT    | yes  | NULL            | `stop` queued while the link was down                          |
-| `dispatched_at`         | INTEGER | no   | —               |                                                                |
-| `ended_at`              | INTEGER | yes  | NULL            |                                                                |
+| Column                  | Type    | Null | Default    | Notes                                                                                                                                             |
+| ----------------------- | ------- | ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run_id`                | TEXT    | no   | —          | PK, FK `runs.id`; generated on the desktop; the host uses the same run id                                                                         |
+| `host_id`               | TEXT    | no   | —          | FK `hosts.id`; index `(host_id, state)`                                                                                                           |
+| `session_id`            | TEXT    | no   | —          | FK `sessions.id`: the mirror session the run belongs to                                                                                           |
+| `state`                 | TEXT    | no   | `'outbox'` | §4.6                                                                                                                                              |
+| `input_json`            | TEXT    | yes  | NULL       | the outbox: `{ text, attachmentBlobIds, replyToId? }` of the user's message; cleared when the host's `message.created` for it is mirrored (§5.25) |
+| `bundle_sha256`         | TEXT    | yes  | NULL       | of the run bundle (§5.15); set when the bundle is built                                                                                           |
+| `home_grants`           | TEXT    | no   | `'{}'`     | JSON copy of the bundle's `home` targets and granted home tools; the only input of the `home.*` check (§5.19)                                     |
+| `run_cap_micro_usd`     | INTEGER | no   | —          | run budget cap sent with the bundle (§5.17)                                                                                                       |
+| `period_cap_micro_usd`  | INTEGER | yes  | NULL       | smallest remaining agent-day / workspace-month amount sent with the bundle; NULL = none applies (§5.17)                                           |
+| `cap_basis`             | TEXT    | no   | —          | `billed` \| `equivalent` (L09 §5.13)                                                                                                              |
+| `credentials_expire_at` | INTEGER | yes  | NULL       | earliest expiry among credentials sent; drives refresh (§5.10)                                                                                    |
+| `credentials_sent`      | INTEGER | no   | 0          | bool; set after the first successful `hostlink.runs.credentials`                                                                                  |
+| `pending_control`       | TEXT    | yes  | NULL       | `stop` owed to the host (link down when the user stopped, or stopped before acceptance)                                                           |
+| `start_sent_at`         | INTEGER | yes  | NULL       | first time `hostlink.runs.start` was sent; NULL = the host has never seen this run                                                                |
+| `dispatched_at`         | INTEGER | yes  | NULL       | when the host accepted                                                                                                                            |
+| `ended_at`              | INTEGER | yes  | NULL       |                                                                                                                                                   |
+
+Index `(host_id, state)`, `(session_id)`. Rows are kept 30 days after `ended_at`.
 
 ### 2.5 Columns owned by other documents
 
@@ -125,7 +158,8 @@ Desktop-side record of each run dispatched to a host Core.
 | `sessions.sync_state`                                              | L06 (R29) | `live` \| `behind` \| `detached` (§4.5)                          |
 | `processes.host_id`, `pid`, `pgid`, `proc_start_time`, `exit_code` | L06 §2.6  | durable remote commands (§5.6)                                   |
 | `usage_events.host_id`                                             | L21 (R22) | mirrored ledger rows (§5.17)                                     |
-| `approvals.host_id`, forward state                                 | L09       | proxied approvals (§5.18)                                        |
+| `approvals.host_id`, forward state                                 | L09       | proxied approvals (§4.7, §5.18)                                  |
+| `integration_accounts.allow_on_hosts`                              | L16       | non-expiring integration tokens on host runs (L16 §5.11)         |
 | `tasks.host_id`, `automations.host_id`, `routines.host_id`         | L17, L18  | inherited target                                                 |
 | `repos.host_id`, `worktrees.host_id`, `terminals.host_id`          | L20       | where the project lives                                          |
 | `mcp_servers.host_id`                                              | L15       | stdio servers that run on a host; the "run on host" mark (§5.20) |
@@ -139,41 +173,53 @@ under this desktop's namespace, so two desktops using one host never share state
 ~/.koda/                       0700
   core/<version>/              phase 2: immutable unpacked bundle, shared by namespaces
   n/<namespace>/               0700, one per (desktop, host) pair
-    run/                       0700: <prc_id>.pid .status .out .err .in .cred* ; core.sock (0600)
+    run/                       0700: <prc_id>.pid .status .out .err .in ; <id>.cred.d/ (L20 §5.6) ;
+                               core.sock (0600)
     data/                      phase 2: the host Core's data directory (L02 layout)
     trash/                     L08 deletes on this host
     core-version               phase 2: "<current> <previous>"
 ```
 
+### 2.7 Host Core tables (phase 2, in the host Core's own database)
+
+| Table             | Columns                                                          | Use                                                                                           |
+| ----------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `link_tombstones` | `run_id` TEXT PK, `at` INTEGER                                   | runs the desktop cancelled; a later `runs.start` with the id is refused (§5.25); kept 30 days |
+| `link_state`      | `key` TEXT PK, `value` TEXT                                      | `lastLinkedAt`, `maxOfflineMs`, `killSwitch` (§5.26)                                          |
+| `link_dedupe`     | `kind` TEXT, `id` TEXT, `result_json` TEXT, `at`; PK `(kind,id)` | results of `runs.control` by `controlId` and `approvals.answer` by `approvalId`; kept 24 h    |
+
+The host Core's other tables are the normal L02 schema. None of them ever holds a credential value
+(§5.15).
+
 ## 3. Contract
 
 ### 3.1 Procedures (desktop RPC)
 
-| Name                        | Shape   | Input → Output                                                                                                                 | Principal            | Errors                                                                        |
-| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------- | ----------------------------------------------------------------------------- |
-| `hosts.list`                | query   | `{ includeArchived?, includeHidden? }` → `HostView[]`                                                                          | remote-allowed       | —                                                                             |
-| `hosts.get`                 | query   | `{ id }` → `HostDetailView`                                                                                                    | remote-allowed       | `host.not_found`                                                              |
-| `hosts.sshConfigAliases`    | query   | `{}` → `{ alias, hostName, user?, port?, proxyJump?, proxyCommand?, unsupported: string[] }[]`                                 | local-only           | `host.ssh_config_unreadable`                                                  |
-| `hosts.create`              | command | `HostInput` → `HostDetailView` (not yet trusted)                                                                               | local-only           | `host.name_taken`, `host.invalid`, `host.jump_cycle`, `host.mode_unavailable` |
-| `hosts.update`              | command | `{ id, patch, resetNamespace? }` → view                                                                                        | local-only           | as above, `host.busy` (connection or mode change with active runs)            |
-| `hosts.archive`             | command | `{ id }` → `{ ok, cleanup: 'done' \| 'pending' }`                                                                              | local-only           | `host.in_use` (lists runs, worktrees, automations)                            |
-| `hosts.forget`              | command | `{ id }` → `{ removed: boolean, unreachable: boolean }` — removes this namespace's host-side state (§5.23)                     | local-only           | `host.busy`                                                                   |
-| `hosts.test`                | command | `{ id } \| { draft: HostInput }` → `{ steps: TestStep[], hostKey?: {alg, sha256, known: 'match' \| 'unknown' \| 'mismatch'} }` | local-only           | never throws; failures are steps                                              |
-| `hosts.trustKey`            | command | `{ id, sha256 }` (must equal the presented key) → view                                                                         | local-only           | `host.key_mismatch_unconfirmed`                                               |
-| `hosts.confirmProxyCommand` | command | `{ id, sha256 }` (must equal the expanded command shown) → view                                                                | local-only           | `host.proxy_command_unconfirmed`                                              |
-| `hosts.connect`             | command | `{ id }` → view; the user action that leaves `failed` and `needs_user`                                                         | local-only           | `host.untrusted_key`, `host.auth_failed`, … §6                                |
-| `hosts.disconnect`          | command | `{ id }` → view                                                                                                                | remote-allowed       | —                                                                             |
-| `hosts.installCore`         | command | `{ id }` → `{ jobId }` (phase 2)                                                                                               | local-only           | `host.unsupported_platform`, `host.install_failed`                            |
-| `hosts.updateCore`          | command | `{ id, whenIdle: boolean }` → `{ jobId }` (phase 2)                                                                            | local-only           | `host.busy`                                                                   |
-| `hosts.job`                 | stream  | `{ jobId }` → `{ step, pct, done, error? }`                                                                                    | local-only           | —                                                                             |
-| `hosts.probe`               | command | `{ id }` → `HostCapabilities`                                                                                                  | remote-allowed       | `host.offline`                                                                |
-| `hosts.metrics`             | stream  | `{ id }` → `{ cpuPct, memUsedBytes, memTotalBytes, diskFreeBytes, diskTotalBytes, load1, at }`                                 | remote-allowed       | `host.offline`                                                                |
-| `hosts.browse`              | query   | `{ id, path }` → `{ entries: {name, kind}[] }` (directories only, for pickers)                                                 | local-only           | `host.offline`, `host.path_denied`                                            |
-| `hosts.forwards.list`       | query   | `{ hostId? }` → `ForwardView[]`                                                                                                | remote-allowed       | —                                                                             |
-| `hosts.forwards.open`       | command | `{ hostId, remotePort, remoteHost? }` → `ForwardView` (`localUrl`)                                                             | remote-allowed       | `host.offline`, `host.forward_limit`, `host.local_port_unavailable`           |
-| `hosts.forwards.close`      | command | `{ id }` → `{ ok }`                                                                                                            | remote-allowed       | —                                                                             |
-| `hosts.reattachMirror`      | command | `{ conversationId }` → `{ sessionId }` — opens a new mirror session re-seeded on the host (§4.5) (phase 2)                     | remote-allowed       | `host.offline`, `host.core_incompatible`                                      |
-| `code.cloneOnHost`          | command | `{ hostId, url, dir?, gitProfileId? }` → `Repo` (L20 owns the repo record and the argument and URL rules of L20 §5.1)          | remote-with-approval | `host.offline`, `code.clone_failed`, L20 §5.1 errors                          |
+| Name                        | Shape   | Input → Output                                                                                                                 | Principal                                                                                                                          | Errors                                                                              |
+| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `hosts.list`                | query   | `{ includeArchived?, includeHidden? }` → `HostView[]`                                                                          | remote-allowed                                                                                                                     | —                                                                                   |
+| `hosts.get`                 | query   | `{ id }` → `HostDetailView`                                                                                                    | remote-allowed                                                                                                                     | `host.not_found`                                                                    |
+| `hosts.sshConfigAliases`    | query   | `{}` → `{ alias, hostName, user?, port?, proxyJump?, proxyCommand?, unsupported: string[] }[]`                                 | local-only                                                                                                                         | `host.ssh_config_unreadable`                                                        |
+| `hosts.create`              | command | `HostInput` → `HostDetailView` (not yet trusted)                                                                               | local-only                                                                                                                         | `host.name_taken`, `host.invalid`, `host.jump_cycle`, `host.mode_unavailable`       |
+| `hosts.update`              | command | `{ id, patch, resetNamespace? }` → view                                                                                        | local-only                                                                                                                         | as above, `host.busy` (connection or mode change with active runs)                  |
+| `hosts.archive`             | command | `{ id }` → `{ ok, cleanup: 'done' \| 'pending' }`                                                                              | local-only                                                                                                                         | `host.in_use` (lists runs, worktrees, automations)                                  |
+| `hosts.forget`              | command | `{ id }` → `{ removed: boolean, unreachable: boolean }` — removes this namespace's host-side state (§5.23)                     | local-only                                                                                                                         | `host.busy`                                                                         |
+| `hosts.test`                | command | `{ id } \| { draft: HostInput }` → `{ steps: TestStep[], hostKey?: {alg, sha256, known: 'match' \| 'unknown' \| 'mismatch'} }` | local-only                                                                                                                         | never throws; failures are steps                                                    |
+| `hosts.trustKey`            | command | `{ id, sha256 }` (must equal the presented key) → view                                                                         | local-only                                                                                                                         | `host.key_mismatch_unconfirmed`                                                     |
+| `hosts.confirmProxyCommand` | command | `{ id, sha256 }` (must equal the expanded command shown) → view                                                                | local-only                                                                                                                         | `host.proxy_command_unconfirmed`                                                    |
+| `hosts.connect`             | command | `{ id }` → view; the user action that leaves `failed` and `needs_user`                                                         | local-only                                                                                                                         | `host.untrusted_key`, `host.auth_failed`, … §6                                      |
+| `hosts.disconnect`          | command | `{ id }` → view                                                                                                                | remote-allowed                                                                                                                     | —                                                                                   |
+| `hosts.installCore`         | command | `{ id }` → `{ jobId }` (phase 2)                                                                                               | local-only                                                                                                                         | `host.unsupported_platform`, `host.install_failed`                                  |
+| `hosts.updateCore`          | command | `{ id, whenIdle: boolean }` → `{ jobId }` (phase 2)                                                                            | local-only                                                                                                                         | `host.busy`                                                                         |
+| `hosts.job`                 | stream  | `{ jobId }` → `{ step, pct, done, error? }`                                                                                    | local-only                                                                                                                         | —                                                                                   |
+| `hosts.probe`               | command | `{ id }` → `HostCapabilities`                                                                                                  | remote-allowed                                                                                                                     | `host.offline`                                                                      |
+| `hosts.metrics`             | stream  | `{ id }` → `{ cpuPct, memUsedBytes, memTotalBytes, diskFreeBytes, diskTotalBytes, load1, at }`                                 | remote-allowed                                                                                                                     | `host.offline`                                                                      |
+| `hosts.browse`              | query   | `{ id, path }` → `{ entries: {name, kind}[] }` (directories only, for pickers)                                                 | local-only                                                                                                                         | `host.offline`, `host.path_denied`                                                  |
+| `hosts.forwards.list`       | query   | `{ hostId? }` → `ForwardView[]`                                                                                                | remote-allowed                                                                                                                     | —                                                                                   |
+| `hosts.forwards.open`       | command | `{ hostId, remotePort, remoteHost? }` → `ForwardView` (`localUrl`)                                                             | remote-allowed; `accessFor` (L01 §3.2): `remote-with-approval` unless `remoteHost` is loopback and `remotePort` is detected (§5.9) | `host.offline`, `host.forward_limit`, `host.local_port_unavailable`, `host.invalid` |
+| `hosts.forwards.close`      | command | `{ id }` → `{ ok }`                                                                                                            | remote-allowed                                                                                                                     | —                                                                                   |
+| `hosts.reattachMirror`      | command | `{ conversationId }` → `{ sessionId }` — opens a new mirror session re-seeded on the host (§4.5) (phase 2)                     | remote-allowed                                                                                                                     | `host.offline`, `host.core_incompatible`                                            |
+| `code.cloneOnHost`          | command | `{ hostId, url, dir?, gitProfileId? }` → `Repo` (L20 owns the repo record and the argument and URL rules of L20 §5.1)          | remote-with-approval                                                                                                               | `host.offline`, `code.clone_failed`, L20 §5.1 errors                                |
 
 `TestStep = { id: 'resolve' | 'proxy' | 'tcp' | 'jump' | 'hostkey' | 'auth' | 'shell' | 'probe' |
 'core', ok: boolean, ms: number, errorCode?: string }`.
@@ -183,47 +229,68 @@ additions (§9): `mode`, `linkState`, `lastSeenAt`, `error?: { key }`, `metrics?
 `activeRuns`, `sandbox`, `cleanupPending`.
 
 Ports offered (`core/hosts/ports.ts`): `Workspaces.for(target)` → the L08 `Workspace` for a target;
-`HostForwards.list()` (L22 status ports); `HostRuns` (phase 2; consumed by L06 to dispatch and
-control runs whose session is a mirror); `HostsPort.wipeRemoteData() → { hostId, removed, unreachable }[]` (L02's name; used by "Delete all
-data", L02 §5.11, L26 §5.6).
+`HostForwards.list()` (L22 status ports); `HostsPort.wipeRemoteData() → { hostId, removed, unreachable }[]` (L02's name; used by "Delete all
+data", L02 §5.11, L26 §5.6); and, phase 2, `HostRuns`, consumed by L06 for every command on a
+mirror session (§5.24):
+
+| `HostRuns` member                       | Behaviour                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `send(tx, { sessionId, runId, input })` | inserts the `host_runs` outbox row in L06's transaction that creates the local `runs` row (§5.25)            |
+| `stop(runId)`, `removeQueued(runId)`    | tombstone or `runs.control(stop)`; never fails because the link is down (§5.25)                              |
+| `control(runId, action, payload?)`      | `pause`, `resume`, `steer`, `promote` through `hostlink.runs.control`; `host.offline` while the link is down |
+| `pendingInputs(sessionId)`              | the outbox rows whose message the host has not yet echoed, for L06's message list (§5.25)                    |
+| `isSupported(command)`                  | the §5.24 table; L06 returns `host.unsupported_operation` for every command it marks unsupported             |
 
 ### 3.2 Link protocol (phase 2)
 
 The link between the desktop Core and a host Core carries the contract in both directions over one
-WebSocket (§5.14). `hostlink.*` and the frozen `system.v1.*` subset (L01 §5.9) are served by the host Core to its
-namespace's desktop only (principal `host:<namespace>` on the host side). `home.*` is served by the
-desktop to that host Core (principal `host:<hst_id>` on the desktop side) and nothing else.
+WebSocket (§5.14). `hostlink.*` and the frozen `system.v1.*` subset (L01 §5.9) are served by the
+host Core to its namespace's desktop only (principal `host:<namespace>` on the host side). `home.*`
+is served by the desktop to that host Core (principal `host:<hst_id>` on the desktop side) and
+nothing else. **This table is the complete list:** an operation on a host run or a mirror session
+that has no row here cannot be forwarded (§5.24, R50).
 
-| Name                        | Direction      | Shape   | Input → Output                                                                                                 |
-| --------------------------- | -------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
-| `system.v1.version`         | desktop → host | query   | as L01 §3.3 (`{ coreVersion, contractVersion, buildId, platform, arch }`) — frozen                             |
-| `system.v1.listRuns`        | desktop → host | query   | as L01 §3.3 — frozen                                                                                           |
-| `system.v1.stopRuns`        | desktop → host | command | as L01 §3.3 — frozen                                                                                           |
-| `system.v1.metrics`         | desktop → host | query   | as L01 §3.3 — frozen                                                                                           |
-| `hostlink.hello`            | desktop → host | query   | `{ contractVersion, desktopVersion }` → `{ changeSeqHead, schemaVersion, dataDirId }`                          |
-| `hostlink.blobs.have`       | desktop → host | query   | `{ ids }` → `{ missing }`                                                                                      |
-| `hostlink.blobs.put`        | desktop → host | command | `{ id, offset, chunk (≤ 256 KiB), final }` → `{ ok }`; SHA-256 verified on `final`                             |
-| `hostlink.blobs.read`       | desktop → host | query   | `{ id, offset, length ≤ 256 KiB }` → bytes                                                                     |
-| `hostlink.runs.start`       | desktop → host | command | `{ bundle: RunBundleV1 }` → `{ hostSessionId, accepted: true }`; idempotent by `bundle.run.id`                 |
-| `hostlink.runs.credentials` | desktop → host | command | `{ runId, credentials: { ref, kind, value, expiresAt? }[] }` → `{ ok }`; held in memory only                   |
-| `hostlink.runs.control`     | desktop → host | command | `{ runId, action: 'stop' \| 'pause' \| 'resume' \| 'steer', payload? }` → `{ ok }`                             |
-| `hostlink.sessions.watch`   | desktop → host | stream  | `{ after: changeSeq }` → `{ changeSeq, sessions: { hostSessionId, lastSeq }[], usageHead, approvals }`         |
-| `hostlink.sessions.events`  | desktop → host | query   | `{ hostSessionId, after, limit ≤ 500 }` → `{ events, lastSeq, more }`                                          |
-| `hostlink.sessions.ack`     | desktop → host | command | `{ hostSessionId, seq }` → `{ ok }`                                                                            |
-| `hostlink.sessions.close`   | desktop → host | command | `{ hostSessionId, delete: boolean }` → `{ ok }`                                                                |
-| `hostlink.usage.after`      | desktop → host | query   | `{ cursor?, limit ≤ 1000 }` → `{ rows, cursor }`                                                               |
-| `hostlink.approvals.answer` | desktop → host | command | `{ approvalId, answer, answeredBy, answeredAt }` → `{ outcome: 'applied' \| 'expired' \| 'already_resolved' }` |
-| `hostlink.shutdown`         | desktop → host | command | `{ drain: boolean }` → `{ ok }`                                                                                |
-| `home.memory.search`        | host → desktop | query   | `{ runId, query, limit }` → L11 search result                                                                  |
-| `home.memory.write`         | host → desktop | command | `{ runId, op, input }` → L11 write result (approvals per L11 and L09 apply on the desktop)                     |
-| `home.knowledge.search`     | host → desktop | query   | `{ runId, query, itemIds?, limit }` → L13 search result                                                        |
-| `home.tasks.call`           | host → desktop | command | `{ runId, tool, input }` → the L17 task tool's result                                                          |
-| `home.blobs.read`           | host → desktop | query   | `{ runId, id, offset, length ≤ 256 KiB }` → bytes (only blobs referenced by that run's inputs)                 |
+Every call has a 30 s timeout unless stated. "Link down" means the Core link (§4.4) is not
+`linked`; the column says what the caller does then. Idempotency is what makes a retry after a lost
+reply safe; every command below may be retried after reconnect.
 
-Every `home.*` call is checked on the desktop before its handler: the `runId` is a `host_runs` row
-of this host in a non-terminal state, the tool is granted in that run's bundle, and the target
-(agent memory, knowledge items, task id) is the one the bundle names. Anything else gets
-`rpc.forbidden` and a `host.home_denied` audit event.
+| Name                        | Dir. | Shape   | Input → Output                                                                                                                                                             | Idempotency                                                                                             | Link down / failure                                                                                       |
+| --------------------------- | ---- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `system.v1.version`         | d→h  | query   | as L01 §3.3 (`{ coreVersion, contractVersion, buildId, platform, arch }`) — frozen                                                                                         | read                                                                                                    | Core link → `absent`                                                                                      |
+| `system.v1.listRuns`        | d→h  | query   | as L01 §3.3 — frozen; the only run listing while `frozen`                                                                                                                  | read                                                                                                    | —                                                                                                         |
+| `system.v1.stopRuns`        | d→h  | command | as L01 §3.3 — frozen; used while `frozen` or `newer_on_host` (§5.22)                                                                                                       | stopping a stopped run is a no-op                                                                       | owed stops stay in `pending_control`                                                                      |
+| `system.v1.metrics`         | d→h  | query   | as L01 §3.3 — frozen                                                                                                                                                       | read                                                                                                    | metrics shown as unknown                                                                                  |
+| `hostlink.hello`            | d→h  | query   | `{ contractVersion, desktopVersion, maxOfflineMs, idleExitMs, closedSessionRetentionMs }` → `{ changeSeqHead, schemaVersion, dataDirId, killSwitch, offlinePausedRunIds }` | read; the host stores `maxOfflineMs` and sets `lastLinkedAt`                                            | Core link → `absent`                                                                                      |
+| `hostlink.killSwitch`       | d→h  | command | `{ engaged: boolean }` → `{ ok, pausedRunIds }`                                                                                                                            | sets a state; repeating it is a no-op                                                                   | owed: `host_sync.kill_switch_sent` differs from the desktop state; sent first on reconnect (§5.26, §5.28) |
+| `hostlink.blobs.have`       | d→h  | query   | `{ ids }` → `{ missing }`                                                                                                                                                  | read                                                                                                    | dispatch waits in `outbox`                                                                                |
+| `hostlink.blobs.put`        | d→h  | command | `{ id, offset, chunk (≤ 256 KiB), final }` → `{ ok }`; SHA-256 verified on `final`                                                                                         | by `(id, offset)`; a complete blob answers `ok` at once                                                 | dispatch waits in `outbox`; partial uploads are resumed from `have`                                       |
+| `hostlink.blobs.read`       | d→h  | query   | `{ id, offset, length ≤ 256 KiB }` → bytes                                                                                                                                 | read                                                                                                    | the viewer shows "available when mac-mini reconnects"                                                     |
+| `hostlink.runs.start`       | d→h  | command | `{ bundle: RunBundleV1 }` → `{ hostSessionId, accepted: true }`                                                                                                            | by `bundle.run.id`: a repeat returns the first answer; a tombstoned id → `host.run_tombstoned`          | row stays `dispatching` and is re-sent on reconnect (§4.6)                                                |
+| `hostlink.runs.credentials` | d→h  | command | `{ runId, credentials: { ref, kind, value, expiresAt? }[] }` → `{ ok }`; values held in memory only                                                                        | replaces values by `ref`                                                                                | not owed: re-sent on reconnect only for `accepted` rows without `pending_control` (§5.10)                 |
+| `hostlink.runs.control`     | d→h  | command | `{ runId, controlId, action: 'stop' \| 'pause' \| 'resume' \| 'steer' \| 'promote', payload? }` → `{ ok, known: boolean }`                                                 | by `controlId` (`link_dedupe`); `stop` of an unknown run records a tombstone and returns `known: false` | `stop`: owed (`pending_control`); others fail with `host.offline` (§5.24)                                 |
+| `hostlink.runs.budget`      | d→h  | command | `{ runId, periodCapMicroUsd }` → `{ ok }` — a new period cap after the desktop's budget changed (§5.17)                                                                    | sets a value                                                                                            | owed: re-sent on reconnect while the host run is held `budget`                                            |
+| `hostlink.sessions.watch`   | d→h  | stream  | `{ after: changeSeq }` → `{ changeSeq, sessions: { hostSessionId, lastSeq }[], usageHead, approvals }`                                                                     | resumable by `after`                                                                                    | mirrors → `behind` (§4.5)                                                                                 |
+| `hostlink.sessions.events`  | d→h  | query   | `{ hostSessionId, after, limit ≤ 500 }` → `{ events, lastSeq, more }`                                                                                                      | read                                                                                                    | pull resumes from `last_seq`                                                                              |
+| `hostlink.sessions.ack`     | d→h  | command | `{ hostSessionId, seq }` → `{ ok }`                                                                                                                                        | monotonic: a lower `seq` is ignored                                                                     | re-sent after the next page                                                                               |
+| `hostlink.sessions.close`   | d→h  | command | `{ hostSessionId, delete: boolean }` → `{ ok }`                                                                                                                            | closing a closed or unknown session is `ok`                                                             | owed in `host_sync.pending_closes` (§5.23)                                                                |
+| `hostlink.usage.after`      | d→h  | query   | `{ cursor?, limit ≤ 1000 }` → `{ rows, cursor }`                                                                                                                           | read; L21 inserts by `id` (§5.17)                                                                       | pull resumes from `usage_cursor`                                                                          |
+| `hostlink.approvals.answer` | d→h  | command | `{ approvalId, answer, answeredBy, answeredAt }` → `{ outcome: 'applied' \| 'expired' \| 'already_resolved' }`                                                             | first answer wins on the host; a repeat returns the stored outcome                                      | copy stays `forwarding`, re-sent on reconnect (§4.7)                                                      |
+| `hostlink.shutdown`         | d→h  | command | `{ drain: boolean }` → `{ ok }`                                                                                                                                            | a stopping Core answers `ok`                                                                            | `hosts.forget` falls back to killing the pid file's group (§5.23)                                         |
+| `home.memory.search`        | h→d  | query   | `{ rootRunId, runId, query, limit }` → L11 search result                                                                                                                   | read                                                                                                    | host tool fails `host.home_unreachable` (retryable, §5.19)                                                |
+| `home.memory.write`         | h→d  | command | `{ rootRunId, runId, callId, op, input }` → L11 write result (approvals per L11 and L09 apply on the desktop)                                                              | `callId` is the L00 §4.3 idempotency key (24 h)                                                         | same                                                                                                      |
+| `home.knowledge.search`     | h→d  | query   | `{ rootRunId, runId, query, itemIds?, limit }` → L13 search result                                                                                                         | read                                                                                                    | same                                                                                                      |
+| `home.tasks.call`           | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → the L17 task tool's result                                                                                                   | `callId` as above                                                                                       | same                                                                                                      |
+| `home.blobs.read`           | h→d  | query   | `{ rootRunId, runId, id, offset, length ≤ 256 KiB }` → bytes (only blobs referenced by that root run's inputs)                                                             | read                                                                                                    | same                                                                                                      |
+
+Every `home.*` call is checked on the desktop before its handler (§5.19): `rootRunId` is a
+`host_runs` row of this host in state `accepted`; `runId` is that root or a run whose mirrored
+`run.created` names that root; the tool is in the row's `home_grants`; and the target (agent memory
+scope, knowledge item ids, task id) is one `home_grants` names. Anything else gets `rpc.forbidden`
+and a `host.home_denied` audit event.
+
+There is no host → desktop procedure other than `home.*`: the host cannot ask for credentials,
+create approvals on the desktop or change desktop rules; it can only publish its own log, which the
+desktop pulls and checks (§5.16, §5.27).
 
 ### 3.3 Domain events
 
@@ -232,9 +299,11 @@ to }`, `to` ∈ `online` \| `connecting` \| `offline`; the event consumers use f
 online/went offline"), `host.connected`, `host.disconnected` (`reason`), `host.needs_user`,
 `host.key_trusted`, `host.key_mismatch`, `host.core_installed`, `host.core_updated`, `host.exec`
 (audit, §7), `host.home_denied`, `host.forward_opened`, `host.forward_closed`,
-`host.mirror_state_changed` (`{ sessionId, from, to }`). Consumed: `run.started` and `run.completed`/`run.failed`/`run.cancelled` (link
-reference counting), `power.resumed`, `network.changed` (from main via L01: immediate reconnect
-attempt).
+`host.mirror_state_changed` (`{ sessionId, from, to, reason? }`, `reason` on `detached`: one of
+`invalid_page`, `foreign_id`, `session_unknown`, `data_dir_changed`, `namespace_reset`,
+`host_removed`). Consumed: `run.started` and `run.completed`/`run.failed`/`run.cancelled` (link
+reference counting), `guardrails.kill_engaged` / `guardrails.kill_released` (L09; §5.26),
+`power.resumed`, `network.changed` (from main via L01: immediate reconnect attempt).
 
 ### 3.4 Error codes (owned here)
 
@@ -247,7 +316,9 @@ attempt).
 `host.unsupported_platform`, `host.install_failed`, `host.core_down`, `host.core_incompatible`,
 `host.core_newer`, `host.link_busy`, `host.bundle_too_large`, `host.provider_unreachable`,
 `host.home_unreachable` (retryable), `host.home_denied`, `host.credential_expired` (retryable),
-`host.mirror_invalid`.
+`host.mirror_invalid`, `host.unsupported_operation` (a command on a mirror session with no link
+procedure, §5.24), `host.run_tombstoned` (internal: the host refused a start the desktop had
+cancelled; never shown, §5.25).
 
 ## 4. State machines
 
@@ -281,16 +352,18 @@ attempt).
 
 ### 4.2 Durable remote command (phase 1; per `processes` row with `host_id`)
 
-| State \ Event              | wrapper wrote `.pid`                     | `.status` written | link lost  | reconnect: `.status` present | reconnect: alive, same start time                                                               | reconnect: gone, no `.status` | cancel / abort                        |
-| -------------------------- | ---------------------------------------- | ----------------- | ---------- | ---------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------- |
-| `starting`                 | `running`                                | —                 | `unknown`  | —                            | —                                                                                               | —                             | `killed`                              |
-| `running`                  | —                                        | `exited`          | `detached` | —                            | —                                                                                               | —                             | `killed` (TERM group, KILL after 5 s) |
-| `detached`                 | —                                        | —                 | —          | `exited` (outcome known)     | tool call: `killed`, then outcome unknown (L06); shell job or terminal: `running` (re-attached) | `lost` (outcome unknown, L06) | `killed` on reconnect                 |
-| `unknown`                  | —                                        | —                 | —          | `exited`                     | as `detached`                                                                                   | `lost`                        | —                                     |
+| State \ Event              | wrapper wrote `.pid`                     | `.status` written | link lost  | reconnect: `.status` present | reconnect: alive, same start time                                                                         | reconnect: gone, no `.status`  | cancel / abort                        |
+| -------------------------- | ---------------------------------------- | ----------------- | ---------- | ---------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------- |
+| `starting`                 | `running`                                | —                 | `unknown`  | —                            | —                                                                                                         | —                              | `killed`                              |
+| `running`                  | —                                        | `exited`          | `detached` | —                            | —                                                                                                         | —                              | `killed` (TERM group, KILL after 5 s) |
+| `detached`                 | —                                        | —                 | —          | `exited` (outcome known)     | tool call: `killed`, then L08 §4.1 decides the call (R52); shell job or terminal: `running` (re-attached) | `lost` (L08 §4.1 decides, R52) | `killed` on reconnect                 |
+| `unknown`                  | —                                        | —                 | —          | `exited`                     | as `detached`                                                                                             | `lost`                         | —                                     |
 | `exited`, `killed`, `lost` | terminal; files removed after collection |
 
-The kill happens before L06 asks "outcome unknown", so a confirmed re-run never overlaps the
-original. Triggers: the wrapper and the link — `system`; cancel — the run's principal.
+The kill happens before L08 §4.1 settles the call, so nothing re-runs while the original lives. Under
+R52 a killed or lost `execute` call ends `cancelled` with result `terminated` and the output so far
+(the model is told it may have partly run); only a call whose classes include `send`, `spend`,
+`publish` or `delete` becomes outcome unknown and asks. Triggers: the wrapper and the link — `system`; cancel — the run's principal.
 
 ### 4.3 Host Core install (phase 2; `hosts.core_state`)
 
@@ -308,45 +381,83 @@ Triggers: install/update — `local-desktop` or the automatic rule of §5.22 (`s
 
 ### 4.4 Core link (phase 2; in memory, only while §4.1 is `online`)
 
-| State \ Event                 | SSH `online`                                                                                   | socket answers | no socket / dead pid | start ok  | 3 failed starts in 10 min | hello ok | hello: contract major differs | hello: `host.link_busy` | ping timeout 45 s / channel closed |
-| ----------------------------- | ---------------------------------------------------------------------------------------------- | -------------- | -------------------- | --------- | ------------------------- | -------- | ----------------------------- | ----------------------- | ---------------------------------- |
-| `absent`                      | `probing`                                                                                      | —              | —                    | —         | —                         | —        | —                             | —                       | —                                  |
-| `probing`                     | —                                                                                              | `handshaking`  | `starting`           | —         | —                         | —        | —                             | —                       | `absent`                           |
-| `starting`                    | —                                                                                              | —              | —                    | `probing` | `core_down`               | —        | —                             | —                       | `absent`                           |
-| `handshaking`                 | —                                                                                              | —              | —                    | —         | —                         | `linked` | `frozen` (only `system.v1.*`) | `busy`                  | `absent`                           |
-| `linked`                      | —                                                                                              | —              | —                    | —         | —                         | —        | —                             | —                       | `absent` (mirrors → `behind`)      |
+| State \ Event                 | SSH `online`                                                                                   | socket answers | no socket / dead pid | start ok  | 3 failed starts in 10 min | hello ok | hello: contract major differs                        | hello: `host.link_busy` | ping timeout 45 s / channel closed |
+| ----------------------------- | ---------------------------------------------------------------------------------------------- | -------------- | -------------------- | --------- | ------------------------- | -------- | ---------------------------------------------------- | ----------------------- | ---------------------------------- |
+| `absent`                      | `probing`                                                                                      | —              | —                    | —         | —                         | —        | —                                                    | —                       | —                                  |
+| `probing`                     | —                                                                                              | `handshaking`  | `starting`           | —         | —                         | —        | —                                                    | —                       | `absent`                           |
+| `starting`                    | —                                                                                              | —              | —                    | `probing` | `core_down`               | —        | —                                                    | —                       | `absent`                           |
+| `handshaking`                 | —                                                                                              | —              | —                    | —         | —                         | `linked` | `frozen` (only `system.v1.*`; mirrors stay `behind`) | `busy`                  | `absent`                           |
+| `linked`                      | —                                                                                              | —              | —                    | —         | —                         | —        | —                                                    | —                       | `absent` (mirrors → `behind`)      |
 | `frozen`, `busy`, `core_down` | leave on SSH link loss (→ `absent`) or user action (`hosts.connect`, update, `resetNamespace`) |
 
 ### 4.5 Mirror session (`sessions.sync_state`, phase 2)
 
-| State \ Event | caught up (`last_seq` = host `lastSeq`) | host has newer events / link `absent` | invalid event, host session missing, `dataDirId` changed, namespace reset, contract `frozen` | `hosts.reattachMirror`                                                         |
-| ------------- | --------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `behind`      | `live`                                  | `behind`                              | `detached`                                                                                   | —                                                                              |
-| `live`        | `live`                                  | `behind`                              | `detached`                                                                                   | —                                                                              |
-| `detached`    | —                                       | —                                     | —                                                                                            | this session stays `detached` (read-only); a new mirror session opens `behind` |
+The one state machine of a mirror session; L06 §4.5 adopts it. `sync_state` is NULL on every
+non-mirror session.
 
-A new mirror session starts `behind`. Triggers: `system`, except `hosts.reattachMirror`
-(`local-desktop` or a device with `chat`).
+| State \ Event | created by the desktop (§5.25) | `last_seq` reaches the host's `lastSeq` while linked | host has newer events, Core link not `linked`, or Core link `frozen` | page rejected (§5.16), foreign id (§5.27), host reports the session unknown, `dataDirId` changed, namespace reset, host archived or forgotten | `hosts.reattachMirror`                                                             |
+| ------------- | ------------------------------ | ---------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| —             | `behind` (`mirror_of` NULL)    | —                                                    | —                                                                    | —                                                                                                                                             | —                                                                                  |
+| `behind`      | —                              | `live`                                               | `behind`                                                             | `detached`                                                                                                                                    | —                                                                                  |
+| `live`        | —                              | `live`                                               | `behind`                                                             | `detached`                                                                                                                                    | —                                                                                  |
+| `detached`    | —                              | —                                                    | —                                                                    | —                                                                                                                                             | this session stays `detached`; a new mirror session opens `behind` (§5.16 re-seed) |
+
+- A mirror is created by the desktop, never by the host: the first `sessions.send` on a conversation
+  targeting a remote-core host (or `sessions.clear`, or a re-seed) inserts the local `sessions` row
+  with `host_id`, `mirror_of = NULL` and `sync_state = 'behind'`. `mirror_of` is set from the
+  `hostSessionId` of the first accepted `hostlink.runs.start` and never changes. A host session the
+  desktop did not start is never mirrored.
+- `frozen` (contract major differs, §4.4) and `newer_on_host` keep mirrors `behind`, not
+  `detached`: the runs keep going on the host and, after the host Core is updated (it migrates its
+  own log), the pull resumes from `last_seq` and loses nothing (edge3#10).
+- `detached` is final for that session: it stays readable and every command on it returns
+  `run.invalid_transition`. Its non-terminal mirrored runs are shown "Disconnected"; their state is
+  no longer updated.
+- Every transition emits `host.mirror_state_changed`. Triggers: `system`, except
+  `hosts.reattachMirror` (`local-desktop` or a device with `chat`).
 
 ### 4.6 Host run dispatch (`host_runs.state`, phase 2)
 
-| State \ Event       | blobs pushed and `hostlink.runs.start` accepted | start rejected (validation, cap 0, unsupported provider) | link lost before acceptance                              | mirrored run end | desktop `stop` while link down                       |
-| ------------------- | ----------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- | ---------------- | ---------------------------------------------------- |
-| `dispatching`       | `accepted`                                      | `rejected` (run fails with the host's error code)        | `dispatching` (run held `offline`; retried idempotently) | —                | run stopped locally; nothing was started on the host |
-| `accepted`          | —                                               | —                                                        | — (run continues on host)                                | `ended`          | `pending_control = 'stop'`, sent on reconnect        |
-| `rejected`, `ended` | terminal                                        |                                                          |                                                          |                  |                                                      |
+One row per root run the desktop starts on a host (§2.4). The local `runs` row's state is given in
+brackets; from `accepted` on it is driven only by mirrored `run.state_changed` events (L06 adopts).
 
-The L06 run state of a host run is the mirrored state; `host_runs` only tracks dispatch.
+| State \ Event       | link `linked`, slot free (§5.11), blobs pushed → `runs.start` sent | `runs.start` answered `accepted`                         | `runs.start` rejected (validation, cap 0, unsupported provider) | `host.run_tombstoned` or `runs.control(stop)` answered | user `stop` / `removeQueued`                                                   | link lost                                                 | mirrored run reaches a terminal state |
+| ------------------- | ------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------- | ------------------------------------- |
+| `outbox`            | `dispatching` (`start_sent_at` set)                                | —                                                        | —                                                               | —                                                      | `tombstoned` [run `cancelled`]; nothing owed if `start_sent_at` is NULL        | stays [run held `offline`]                                | —                                     |
+| `dispatching`       | —                                                                  | `accepted` [mirrored]; then credentials (§5.10)          | `rejected` [run `failed` with the host's code]                  | —                                                      | `tombstoned` [run `cancelled`], `pending_control = 'stop'`                     | stays; `runs.start` re-sent on reconnect [held `offline`] | —                                     |
+| `accepted`          | —                                                                  | —                                                        | —                                                               | —                                                      | `runs.control(stop)` now, or `pending_control = 'stop'` while the link is down | stays (the run continues on the host)                     | `ended`                               |
+| `tombstoned`        | —                                                                  | `runs.control(stop)` sent at once; no credential is sent | —                                                               | `ended` (`pending_control` cleared)                    | —                                                                              | stays; the stop is owed                                   | `ended`                               |
+| `rejected`, `ended` | terminal                                                           |                                                          |                                                                 |                                                        |                                                                                |                                                           |                                       |
+
+Rules (edge3#2, R50 a):
+
+1. `hostlink.runs.start` is idempotent on the desktop-generated run id. Re-sending it after a lost
+   reply returns the first answer; the host never starts a second run for one id.
+2. A stop before acceptance cannot assume "nothing started on the host": the host may have accepted
+   the bundle just before the link dropped. So it is a **tombstone**: the local run is `cancelled`
+   at once and, if `start_sent_at` is set, `runs.control(stop)` is owed and is the first run
+   command sent after reconnect (§5.28). The host stops the run if it has it, or records a
+   `link_tombstones` row so a late or repeated `runs.start` for that id is refused
+   (`host.run_tombstoned`).
+3. Credentials are sent only to a row in `accepted` with `pending_control` NULL, never to a
+   `tombstoned` row, and never before the host's acceptance (§5.10).
+4. Mirrored events of a `tombstoned` run (the host ran briefly before the stop arrived) are still
+   appended to the mirror, so the log shows what happened; they never move the local run out of
+   `cancelled`, and its ledger rows are mirrored and counted (§5.17).
+
+Triggers: the user's stop and `removeQueued` — the run's principal; everything else — `system`.
 
 ### 4.7 Proxied approval (phase 2; the desktop's copy, L09 row with `host_id`)
 
-| State \ Event                     | answered on desktop or device | `hostlink.approvals.answer` → `applied` | → `expired` or `already_resolved`                         | host reports expiry or a resolution by `system` | link down at answer time   |
-| --------------------------------- | ----------------------------- | --------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- | -------------------------- |
-| `pending`                         | `forwarding`                  | —                                       | —                                                         | `expired` / `resolved` (host's outcome)         | `forwarding` (queued)      |
-| `forwarding`                      | —                             | `answered`                              | host's outcome; the user sees "reached mac-mini too late" | host's outcome                                  | stays, resent on reconnect |
-| `answered`, `expired`, `resolved` | terminal                      |                                         |                                                           |                                                 |                            |
+| State \ Event                     | copy created (checks of §5.18 pass) | answered on desktop or device | `hostlink.approvals.answer` → `applied` | → `expired` or `already_resolved`                         | host reports expiry or a resolution by `system` | link down at answer time   |
+| --------------------------------- | ----------------------------------- | ----------------------------- | --------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- | -------------------------- |
+| —                                 | `pending`                           | —                             | —                                       | —                                                         | —                                               | —                          |
+| `pending`                         | —                                   | `forwarding`                  | —                                       | —                                                         | `expired` / `resolved` (host's outcome)         | `forwarding` (queued)      |
+| `forwarding`                      | —                                   | —                             | `answered`                              | host's outcome; the user sees "reached mac-mini too late" | host's outcome                                  | stays, resent on reconnect |
+| `answered`, `expired`, `resolved` | terminal                            |                               |                                         |                                                           |                                                 |                            |
 
-The host row is authoritative; first answer wins on the host (L09).
+The host row is authoritative; first answer wins on the host (L09). A copy whose checks fail is
+never created; the watch page carrying it is rejected like an invalid event page (§5.27).
 
 ## 5. Rules and limits
 
@@ -387,7 +498,13 @@ The host row is authoritative; first answer wins on the host (L09).
   is shown as a form to the user during `hosts.connect` and moves background connects to
   `needs_user` (`host.auth_interactive_required`).
 - Agent forwarding is off by default; enabling it shows a warning that any process on the host
-  running as that user can use the agent while connected.
+  running as that user can use the agent while connected. **Consumer (edge3#16):** with
+  `agent_forwarding = 1`, the forwarded socket (`auth-agent-req@openssh.com` on the exec channel of
+  that call only) is exported as `SSH_AUTH_SOCK` to Koda's own git `fetch`, `push` and `clone` calls
+  on that host (L20 §5.1) and to nothing else: agent shell commands, shell jobs, MCP servers and
+  terminals never get it (§10 #8). With it off, git to an `ssh://` or scp-form remote on a host runs
+  with no agent and `BatchMode=yes` and fails fast with `git.ssh_auth_failed` and the guidance
+  "turn on agent forwarding for this host or use an HTTPS remote" (L20 §5.1).
 
 ### 5.3 Host-key verification
 
@@ -422,8 +539,8 @@ creation; a task's or automation's runs inherit it; a worktree lives on its repo
 `SshWorkspace` is used: tools run in the host Core on its own `LocalWorkspace`.
 
 **Every command is a script on stdin.** The SSH exec request is always the fixed string
-`/bin/sh -s` (Windows hosts: `pwsh -NoProfile -NonInteractive -Command -`), which every login shell
-— bash, zsh, fish, csh, nushell — runs unchanged. The script sent on stdin:
+`/bin/sh -s`, which every login shell — bash, zsh, fish, csh, nushell — runs unchanged (hosts are
+POSIX only, §5.29). The script sent on stdin:
 
 1. sets `umask 077` and exports the environment: the L01 §5.11 allow-list, the host's `env`
    entries, and secret values resolved per command — secrets appear only in this stdin stream and
@@ -436,24 +553,25 @@ POSIX `sh` reads a script from stdin one command at a time, so bytes sent after 
 command's stdin when the command reads stdin directly; the wrapper instead feeds it from
 `<id>.in` (§5.6).
 
-| `Workspace` member (L08 §5.7)                       | `SshWorkspace` implementation                                                                                                                                                                                                                                                                       |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `realpath`, `lstat`, `readFile`, `listDir`, `mkdir` | SFTP; path checks (L09 §5.9) use the host's `realpath`                                                                                                                                                                                                                                              |
-| `writeFileAtomic`                                   | SFTP write to `<path>.koda-tmp-<ulid>`, then `rename`                                                                                                                                                                                                                                               |
-| `moveToTrash`, `move`, `copy`, `symlink`            | SFTP `rename`; `cp -pR --` / `ln -s --` through the script path, both ends checked inside the root                                                                                                                                                                                                  |
-| `search`                                            | the host's `rg` when probed, else `grep -rn` (L08)                                                                                                                                                                                                                                                  |
-| `exec`, `spawn` (pipes)                             | script on stdin + durable wrapper; abort → `kill -TERM -<pgid>`, `-KILL` after 5 s                                                                                                                                                                                                                  |
-| `spawn` with PTY options                            | shell channel with `pty-req` (cols, rows, `TERM`); terminals use tmux (§5.7)                                                                                                                                                                                                                        |
-| `watch`                                             | no inotify over SSH: reports `mode: 'polling'` and polls a stat walk every 5 s (2–60 s) while a watcher exists, ≤ 20 000 entries per root, beyond which it reports unsupported                                                                                                                      |
-| `listListeningPorts`                                | `ss -ltnpH` (Linux), `lsof -iTCP -sTCP:LISTEN -nP` (macOS)                                                                                                                                                                                                                                          |
-| `forward`                                           | SSH `direct-tcpip` local forward (§5.9)                                                                                                                                                                                                                                                             |
-| credential side channel                             | per call: the git credential helper on the host writes `protocol`, `host`, `path` to `<id>.credreq` and reads `<id>.cred` (both FIFOs, 0600); the Core answers once per request only when the host matches the account's API host (L20), else `git.credential_host_mismatch`; FIFOs removed at exit |
+| `Workspace` member (L08 §5.7)                       | `SshWorkspace` implementation                                                                                                                                                                                                                                                                                        |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `realpath`, `lstat`, `readFile`, `listDir`, `mkdir` | SFTP; path checks (L09 §5.9) use the host's `realpath`                                                                                                                                                                                                                                                               |
+| `writeFileAtomic`                                   | SFTP write to `<path>.koda-tmp-<ulid>`, then `rename`                                                                                                                                                                                                                                                                |
+| `moveToTrash`, `move`, `copy`, `symlink`            | SFTP `rename`; `cp -pR --` / `ln -s --` through the script path, both ends checked inside the root                                                                                                                                                                                                                   |
+| `search`                                            | the host's `rg` when probed, else `grep -rn` (L08)                                                                                                                                                                                                                                                                   |
+| `exec`, `spawn` (pipes)                             | script on stdin + durable wrapper (§5.6); abort → `kill -TERM -<pgid>`, `-KILL` after 5 s                                                                                                                                                                                                                            |
+| `spawn` with `{ streaming: true }`                  | streaming mode (§5.6): exec channel pipes, no files; used for MCP stdio servers                                                                                                                                                                                                                                      |
+| `spawn` with PTY options                            | streaming mode on a shell channel with `pty-req` (cols, rows, `TERM`); terminals use tmux (§5.7)                                                                                                                                                                                                                     |
+| `watch`                                             | no inotify over SSH: reports `mode: 'polling'` and polls a stat walk every setting `hosts.watchPollSeconds` while a watcher exists, ≤ 20 000 entries per root, beyond which it reports unsupported                                                                                                                   |
+| `listListeningPorts`                                | `ss -ltnpH` (Linux), `lsof -iTCP -sTCP:LISTEN -nP` (macOS)                                                                                                                                                                                                                                                           |
+| `forward`                                           | SSH `direct-tcpip` local forward (§5.9)                                                                                                                                                                                                                                                                              |
+| credential side channel                             | the transport for L20 §5.6's git credential helper: L20 owns the helper, the host rule (the account's **forge** host, `getForgeCredential`) and the call dir; on a host the call dir is `~/.koda/n/<ns>/run/<id>.cred.d/` (0700) and its pipes are bridged over the SSH channel, so the token travels only inside it |
 
 ### 5.6 Durable remote commands (phase 1)
 
-Every process `SshWorkspace` starts for a tool call, a shell job (`shj_`, L08) or an MCP server is
-an L06 `processes` row with `host_id` set; its id names its files under
-`~/.koda/n/<namespace>/run/`.
+Every process `SshWorkspace` starts for a tool call or a shell job (`shj_`, L08) is an L06
+`processes` row with `host_id` set; its id names its files under `~/.koda/n/<namespace>/run/`.
+MCP servers and PTYs use the streaming mode below instead.
 
 1. The wrapper starts the command in its own process group (`setsid` on Linux, job control on
    macOS), with stdin from `<id>.in` (written first, when the call has input) and stdout/stderr to
@@ -466,21 +584,34 @@ an L06 `processes` row with `host_id` set; its id names its files under
 4. When the command exits the wrapper writes the exit status to `<id>.status.tmp` and renames it to
    `<id>.status`.
 5. On reconnect the Core walks its open `processes` rows for the host and applies §4.2: collect the
-   status and output tail, or — for a tool call still running — kill the group before L06 asks
-   about the unknown outcome. Shell jobs and terminals re-attach.
+   status and output tail, or — for a tool call still running — kill the group before L08 §4.1
+   settles the call (R52). Shell jobs and terminals re-attach.
 6. Collected files are deleted; files older than 7 days in `run/` are deleted at each connect.
 
 Nothing restarts after a host reboot: processes die with it, and their rows become `lost` at the
 next connect. The host row states "Work on this host stops if it restarts".
 
+**Streaming mode (edge3#12).** A long-lived bidirectional process — an MCP stdio server (JSON-RPC
+over stdin/stdout) or a PTY — cannot use files capped at 8 MiB. `spawn({ streaming: true })` sends
+the same stdin script (environment, `cd`, `q`-escaped argv) but the script then `exec`s the command
+in its own process group with stdin, stdout and stderr connected to the exec (or shell) channel's
+pipes; no `.in`/`.out` files exist. The script first prints `<pgid> <start time>` on stderr, which
+the Core records in the `processes` row. Streaming processes are **not durable**: when the link is
+lost the Core marks them `lost` and, at the next connect, kills the recorded group (start time
+checked) before anything else; an MCP server restarts on its next tool call (L15 §6), a terminal
+follows L20 (`lost`, or re-attach through tmux).
+
 ### 5.7 Agentless mode
 
 - The engine loop, context, ledger and approvals run locally; only `Workspace` operations go over
   SSH. Nothing is installed on the host beyond the files of §2.6.
-- **Sandbox:** if the probe's smoke test shows `srt` (sandbox-runtime) works on the host, shell
-  commands are wrapped in it; if `srt` is missing or fails (for example where unprivileged user
-  namespaces are restricted), only the tool-level directory scope applies and the host is labelled
-  "No sandbox" with the probe's reason.
+- **Sandbox (edge3#13):** agentless hosts never sandbox in v1. Nothing is installed on the host, so
+  there is no confinement tool and no egress proxy there, and Koda does not pretend otherwise. Every
+  host is labelled "No sandbox"; L09 §5.10 treats every `execute` on an agentless host as
+  unsandboxed (the "no sandbox" card; a tainted `execute` always asks; the L09 egress allow-list
+  is not enforced there and the card says so). Only the tool-level directory scope applies (L09
+  §5.9, `partial`). Remote-core hosts apply the host Core's own L09 OS row (bubblewrap on Linux
+  through the bundled sandbox runtime, Seatbelt on macOS) with the host Core's own egress proxy.
 - **Terminals:** with `tmux`, a terminal is `tmux new-session -A -s koda-<terminalId>`; after link
   loss the Core re-attaches with the same command on reconnect (L20 `lost` → `reattaching` →
   `running`), and closing or restarting a terminal runs `tmux kill-session -t koda-<terminalId>`.
@@ -490,21 +621,26 @@ next connect. The host row states "Work on this host stops if it restarts".
   loopback. The probe still lists the host's CLIs for information; they are not runnable, the
   target picker disables CLI-runtime agents for host targets (`host.runtime_unavailable`), and
   runs use the native runtime.
-- **MCP stdio servers** whose `host_id` is this host (L15) spawn through `SshWorkspace.spawn`; their
-  env values travel in the stdin script per spawn and are never stored on the host. They end with
-  the link and restart on the next tool call after reconnect.
+- **MCP stdio servers** whose `host_id` is this host (L15 §5.15 decides which launch kinds may run
+  on a host) spawn through `SshWorkspace.spawn` in streaming mode (§5.6); their env values travel in
+  the stdin script per spawn and are never stored on the host. They end with the link and restart
+  on the next tool call after reconnect.
 - **Link loss:** queued and new runs targeting the host are held `offline`; a run mid-tool gets the
-  §4.2 treatment and then the L06 recovery (classes `execute|send|spend|delete|publish` → outcome
-  unknown → confirmation); it resumes from `held:offline` when the link is `online` again.
+  §4.2 treatment and L08 §4.1 settles the call (R52: `cancelled`/`terminated`, or outcome unknown
+  only for `send`/`spend`/`publish`/`delete` classes); it resumes from `held:offline` when the link
+  is `online` again.
 
 ### 5.8 Capability probe
 
-One `/bin/sh -s` script per platform, run at first connect, on `hosts.probe`, after
-`hosts.updateCore`, and every 24 h while connected (never on an idle host): `uname -sm`, `$SHELL`,
-`command -v git tmux srt node rg gh glab claude codex copilot gemini`, `git --version`, glibc
-version on Linux, CPU count, memory total, free disk of `default_dir`, and `srt -- true` as a
-sandbox smoke test. Stored as `{ os, arch, shell, glibc?, git?: version, tmux, rg, sandbox:
-{ ok: boolean, reason? }, agentClis: {name, version}[], forgeClis, cpus, memTotalBytes, probedAt }`.
+One `/bin/sh -s` script, run at first connect, on `hosts.probe`, after `hosts.updateCore`, and
+every 24 h while connected (never on an idle host): `uname -sm`, `$SHELL`,
+`command -v git tmux bwrap rg docker gh glab claude codex copilot gemini`, `git --version`, glibc
+version on Linux, CPU count, memory total, free disk of `default_dir`, and, on Linux,
+`bwrap --ro-bind / / --unshare-user true` as a user-namespace smoke test (informational for
+remote-core mode, §5.7). Stored as `{ os, arch, shell, glibc?, git?: version, tmux, rg, docker,
+sandbox: { ok: boolean, reason }, agentClis: {name, version}[], forgeClis, cpus, memTotalBytes,
+probedAt }`; in agentless mode `sandbox` is always `{ ok: false, reason: 'agentless' }`. A host
+that is not Linux or macOS fails the probe with `host.unsupported_platform` (§5.29).
 `agentClis` is informational only: agent CLI runtimes do not run on any host in v1, agentless or
 remote-core (R34, §5.7); the Hosts page lists what it found. Koda never copies CLI credentials
 between machines.
@@ -516,6 +652,12 @@ between machines.
   only on `hosts.forwards.open` ("Open" in the Ports popover): a local listener on `127.0.0.1`,
   preferring the same port number, else a free one. ≤ 32 forwards per host. Forwards close with the
   link and reopen on reconnect if they were open.
+- **Forward targets (edge3#26).** `remoteHost` must be `127.0.0.1`, `::1` or `localhost`, and
+  `remotePort` a port currently in L20's detected list for that host; that is `remote-allowed`.
+  Any other address or port is accepted only from `local-desktop` directly, and from a device it is
+  `remote-with-approval` (`accessFor`, L01 §3.2), so a paired device cannot make the desktop tunnel
+  to cloud metadata endpoints or internal panels without the user confirming at the desktop. An
+  unparseable `remoteHost` → `host.invalid`.
 - Metrics sampled every 5 s while a `hosts.metrics` subscriber exists, otherwise every 60 s while
   online: `/proc/stat`, `/proc/meminfo`, `df -Pk` (Linux); `top -l 1 -n 0`, `vm_stat`, `sysctl`,
   `df -Pk` (macOS); in remote-core mode `system.v1.metrics`.
@@ -523,23 +665,31 @@ between machines.
 
 ### 5.10 Secrets policy
 
-| Secret                           | Agentless                                                         | Remote-core (phase 2)                                                                                                                                                              |
-| -------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Provider credentials             | stay on the desktop (model calls are local)                       | the run's provider credential only, sent with `hostlink.runs.credentials`, held in the host Core's memory for the run plus 10 min, zeroed after; never written to disk on the host |
-| Integration and MCP tokens       | stay on the desktop, except env values of host MCP servers (§5.7) | only for tools granted to that run, short-lived where the integration offers it (L16); same memory rule                                                                            |
-| Git push credentials             | per-call credential side channel (§5.5)                           | sent per run when a git push tool is granted; same memory rule                                                                                                                     |
-| SSH credentials for this host    | never leave the desktop                                           | same                                                                                                                                                                               |
-| Agent CLI logins on the host     | the host's own; never touched                                     | same                                                                                                                                                                               |
-| Env values with `secret://` refs | resolved per command, in the stdin script only                    | resolved per run, sent with the credentials                                                                                                                                        |
+| Secret                           | Agentless                                         | Remote-core (phase 2)                                                                                                                                                                                                    |
+| -------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Provider credentials             | stay on the desktop (model calls are local)       | the credential of the run's primary model connection only (§5.15 models), sent with `hostlink.runs.credentials`, held in the host Core's memory for the run plus 10 min, zeroed after; never written to disk on the host |
+| Integration tokens               | stay on the desktop                               | only for native integration tools granted to that run, and only tokens L16 §5.11 allows on hosts; same memory rule                                                                                                       |
+| MCP env values                   | per spawn, in the stdin script only (§5.7)        | values of `secret://` env entries of the run's host MCP servers, as credential refs only; the bundle carries the launch config without them (§5.15, L15 §5.15, R50 e)                                                    |
+| Git push credentials             | per-call credential side channel (§5.5, L20 §5.6) | sent per run when a git push tool is granted; the host Core's helper answers only for the account's forge host (L20 §5.6); same memory rule                                                                              |
+| SSH credentials for this host    | never leave the desktop                           | same                                                                                                                                                                                                                     |
+| Agent CLI logins on the host     | the host's own; never touched                     | same                                                                                                                                                                                                                     |
+| Env values with `secret://` refs | resolved per command, in the stdin script only    | resolved per run, sent with the credentials                                                                                                                                                                              |
 
+- **Credentials travel only in `hostlink.runs.credentials`, only in memory (R50 e).** No secret
+  value is ever in the run bundle, in a blob, in the host Core's database, logs, events or crash
+  reports. The bundle names refs (`credentialRefs`); values follow separately.
+- **When they are sent (edge3#2).** Only after `hostlink.runs.start` was answered `accepted`, only
+  to a `host_runs` row in `accepted` with `pending_control` NULL, never to a `tombstoned` row (§4.6).
+  After a host Core restart the host holds the run `credentials` (L00 §5.1); on reconnect the desktop
+  re-sends credentials for exactly the runs the host reports held `credentials` that pass the same
+  test (§5.28).
 - **No host-initiated credential request exists.** The desktop decides what to send from the run
   bundle's grants, never from a list the host supplies. The host can only hold a run with reason
-  `credentials` (L00 §5.1) and say which granted ref expired.
+  `credentials` and say which granted ref expired.
 - The desktop refreshes credentials while the link is up: 5 min before `credentials_expire_at` it
   sends new values for active runs. A credential that expires while the link is down makes the tool
   fail with `host.credential_expired` (retryable); the run continues.
-- The host Core is started with core dumps disabled (`ulimit -c 0`); credentials never enter its
-  database, logs, events or crash reports.
+- The host Core is started with core dumps disabled (`ulimit -c 0`).
 - There is no "store keys on the host" option: scheduled work never runs on a host while the
   desktop is off (§5.21).
 
@@ -555,34 +705,36 @@ between machines.
 
 The host Core is a headless `koda-core` (L29 §5.6) with its own database under this desktop's
 namespace. A host run starts from a self-contained **run bundle** (§5.15). The host Core owns that
-run's authoritative session log and run state; the desktop keeps a **mirror session** (§5.16),
-mirrors the ledger (§5.17), proxies approvals (§5.18) and serves **home services** (§5.19).
-Conversations, agents, memory, knowledge, tasks, automations and the UI stay on the desktop.
+run's authoritative session log and run state; the desktop keeps a **mirror session** (§4.5,
+§5.16), an outbox for messages not yet echoed (§5.25), mirrors the ledger (§5.17), proxies
+approvals (§5.18) and serves **home services** (§5.19). Conversations, agents, memory, knowledge,
+tasks, automations and the UI stay on the desktop.
 
 Availability while a host run executes:
 
-| Capability                                             | Link up                                            | Link down (desktop asleep, off, or unreachable)                         |
-| ------------------------------------------------------ | -------------------------------------------------- | ----------------------------------------------------------------------- |
-| Model calls                                            | on the host, with the run's credential             | continue until the budget cap, a limit or credential expiry             |
-| File, shell, git, search, web tools                    | host `LocalWorkspace` and network                  | same                                                                    |
-| Pinned memory, instructions, skills                    | from the bundle                                    | same                                                                    |
-| Memory search and write, knowledge search, task tools  | `home.*` calls to the desktop                      | fail with `host.home_unreachable` (retryable); the run continues        |
-| MCP servers with `host_id` = this host ("run on host") | spawned by the host Core from the bundle           | same                                                                    |
-| Other MCP servers, computer use (L23)                  | not offered                                        | not offered                                                             |
-| Native integration tools granted to the run            | on the host with a shipped token                   | until the token expires, then `host.credential_expired`                 |
-| Sub-agent runs of the same agent                       | on the host, inside the run's cap                  | same                                                                    |
-| Delegation to another agent                            | not offered on hosts                               | not offered                                                             |
-| Artifacts                                              | written on the host, imported from mirrored events | kept on the host; imported on reconnect                                 |
-| Attachments of a new message                           | pushed before the run starts                       | a new message cannot be dispatched: the run is held `offline`           |
-| Approvals                                              | proxied to the desktop and devices                 | wait on the host; L09 expiry applies (deny and hold `approval-expired`) |
-| Agent CLI runtimes                                     | not available in v1 (R34, L05 §1)                  | same                                                                    |
-| Automations and routines                               | fired by the desktop only                          | do not fire (§5.21)                                                     |
-| Budget                                                 | hard cap from the bundle                           | same                                                                    |
+| Capability                                             | Link up                                                   | Link down (desktop asleep, off, or unreachable)                                         |
+| ------------------------------------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Model calls                                            | on the host, primary model only (§5.15), run's credential | continue until the budget cap, a limit, credential expiry or the offline limit (§5.26)  |
+| File, shell, git, search, web tools                    | host `LocalWorkspace` and network                         | same                                                                                    |
+| Pinned memory, instructions, skills                    | from the bundle; skill writing tools not offered (§5.19)  | same                                                                                    |
+| Memory search and write, knowledge search, task tools  | `home.*` calls to the desktop                             | fail with `host.home_unreachable` (retryable); the run continues                        |
+| MCP servers with `host_id` = this host ("run on host") | spawned by the host Core from the bundle (L15 §5.15)      | same                                                                                    |
+| Other MCP servers, computer use (L23)                  | not offered                                               | not offered                                                                             |
+| Native integration tools granted to the run            | on the host with a token L16 §5.11 allows                 | until the token expires, then `host.credential_expired`                                 |
+| Sub-agent runs of the same agent                       | on the host, inside the root run's caps                   | same                                                                                    |
+| Delegation to another agent                            | not offered on hosts                                      | not offered                                                                             |
+| Artifacts                                              | written on the host, imported from mirrored events        | kept on the host; imported on reconnect                                                 |
+| Attachments of a new message                           | pushed before the run starts                              | the message waits in the outbox; the run is held `offline` (§5.25)                      |
+| Approvals                                              | proxied to the desktop and devices (§5.18)                | wait on the host; L09 expiry applies (deny and hold `approval-expired`)                 |
+| Kill switch                                            | `hostlink.killSwitch` at once (§5.26)                     | sent first on reconnect; runs pause by themselves after `hosts.maxOfflineHours` (§5.26) |
+| Agent CLI runtimes                                     | not available in v1 (R34, L05 §1)                         | same                                                                                    |
+| Automations and routines                               | fired by the desktop only                                 | do not fire (§5.21)                                                                     |
+| Budget                                                 | caps from the bundle (§5.17)                              | same                                                                                    |
 
 ### 5.13 Host Core install, upgrade and pinning (phase 2)
 
-- **Supported hosts:** Linux x64/arm64 with glibc ≥ 2.31 (the L29 build baseline) and macOS 13+
-  x64/arm64. Windows hosts are agentless only (`host.unsupported_platform`).
+- **Supported hosts:** §5.29 (POSIX only); a platform without a `koda-core` bundle gets
+  `host.unsupported_platform`.
 - **Pinning:** a namespace runs exactly the desktop's own app version. The desktop knows the URL,
   size and SHA-256 of each `koda-core-<version>-<os>-<arch>.tar.gz` from its build manifest
   (`coreBundles`, L29).
@@ -600,8 +752,8 @@ Availability while a host run executes:
   installed: after a host reboot the host Core starts again only when the desktop reconnects.
 - **Link token:** 32 random bytes generated at install; the host Core stores its SHA-256 in its data
   directory, the desktop keeps the value in the vault (`core_link_token_secret`).
-- **Idle exit:** the host Core exits after 24 h (range 1–168 h) with no link and no `running` run;
-  its data stays.
+- **Idle exit:** the host Core exits after setting `hosts.coreIdleExitHours` (sent in
+  `hostlink.hello`) with no link and no `running` run; its data stays.
 
 ### 5.14 Link protocol (phase 2)
 
@@ -618,110 +770,152 @@ Availability while a host run executes:
    Zod schemas.
 6. WebSocket pings every 15 s; no pong for 45 s → Core link `absent`.
 7. Messages ≤ 4 MiB (L01); blobs move in 256 KiB chunks.
+8. After `hello`, the reconnect sequence of §5.28 runs before any new dispatch.
 
 ### 5.15 Run bundle (phase 2)
 
 `RunBundleV1` is a JSON document validated by its Zod schema on both ends, ≤ 4 MiB
 (`host.bundle_too_large` otherwise); bytes it references (skill files, attachments, a seed
 history) are content-addressed blobs pushed first with `hostlink.blobs.have`/`put`. The host Core
-persists the bundle with the run so it can recover the run after its own restart; credentials are
-never part of it.
+persists the bundle with the run so it can recover the run after its own restart; **no secret value
+is ever part of it** (R50 e): every secret appears only as a ref in `credentialRefs`, and its value
+travels in `hostlink.runs.credentials` (§5.10).
 
-| Field            | Contents                                                                                                                                 |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `v`              | `1`                                                                                                                                      |
-| `run`            | `{ id, trigger, principal, instructionSource, unattended, input: { text, attachmentBlobIds } }` (L06, L09 fields)                        |
-| `session`        | `{ hostSessionId \| null, seed: 'none' \| { historyBlobId } }` — `null` + seed for a new or re-seeded host session                       |
-| `agent`          | snapshot: id, name, instructions, workspace instructions, runtime, model profile id, provider kind and base URL, effort, permission mode |
-| `skills`         | `{ id, version, files: { path, blobId }[] }[]` the agent may load (L12)                                                                  |
-| `memory`         | pinned memory items `{ id, text }[]` (L11)                                                                                               |
-| `tools`          | granted tool names and grants (L08, L16), MCP servers with `host_id` = this host and their launch spec without secret values (L15)       |
-| `guardrails`     | rules applying to this agent, limits, egress allow-list, taint state (L09)                                                               |
-| `home`           | targets the run may reach through `home.*`: agent memory scope, knowledge item ids, task id (L11, L13, L17)                              |
-| `budget`         | `{ capMicroUsd, maxWallMs, maxTurns }` (§5.17)                                                                                           |
-| `prices`         | the price rules of the run's model (L21), so the host ledger computes cost the same way                                                  |
-| `credentialRefs` | which refs the run will receive through `hostlink.runs.credentials`                                                                      |
+| Field            | Contents                                                                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v`              | `1`                                                                                                                                                                                                 |
+| `run`            | `{ id, trigger, principal, instructionSource, unattended, input: { text, attachmentBlobIds } }` (L06, L09 fields); `id` generated by the desktop                                                    |
+| `session`        | `{ hostSessionId \| null, seed: 'none' \| { historyBlobId } }` — `null` + seed for a new or re-seeded host session                                                                                  |
+| `agent`          | snapshot: id, name, instructions, workspace instructions, runtime (`native` only, §5.7), model profile id, provider kind and base URL, effort, permission mode                                      |
+| `skills`         | `{ id, version, files: { path, blobId }[] }[]` the agent may load (L12); read-only on the host                                                                                                      |
+| `memory`         | pinned memory items `{ id, text }[]` (L11)                                                                                                                                                          |
+| `tools`          | granted tool names and grants with the integration account each routes to (L08, L16 §5.11); host MCP servers with their launch config and env names, secret env values replaced by refs (L15 §5.15) |
+| `guardrails`     | rules applying to this agent, limits, egress allow-list, taint state (L09)                                                                                                                          |
+| `home`           | targets the run may reach through `home.*`: agent memory scope, knowledge item ids, task id, and the granted home tools (L11, L13, L17); copied to `host_runs.home_grants`                          |
+| `budget`         | `{ runCapMicroUsd, basis, periodCapMicroUsd \| null, maxWallMs, maxTurns }` (§5.17)                                                                                                                 |
+| `prices`         | the price rules of the primary model (L21), so the host ledger computes cost the same way                                                                                                           |
+| `credentialRefs` | every ref the run will receive through `hostlink.runs.credentials`: provider, integration accounts, git, host MCP env, `secret://` env                                                              |
 
 **Providers:** `api-key` and `none` (custom endpoint) connections run on the host with the shipped
 credential; a `local` connection runs only if its base URL is not a loopback or link-local address
 of the desktop and the host can reach it (checked at dispatch, else `host.provider_unreachable`);
-`cli` runtimes use the host's own logins (§5.8).
+`cli` connections are refused at dispatch (`host.runtime_unavailable`, R34, edge3#11).
+
+**Models (edge3#9).** A host run calls **one** model: the agent's primary model of the bundle. On
+hosts, role calls (titles, compaction, tool-model calls, L04 §5.9 / L07) use that same model, and
+the fallback model is disabled, so the bundle needs one credential and one price table and no run
+can reach another provider or a billed model it was not dispatched with. `conversations.switchModel`
+on a host conversation is applied on the desktop and takes effect with the next bundle; a running
+host run keeps its model (§5.24).
 
 ### 5.16 Mirror sessions and event pull (phase 2)
 
-- A conversation targeting a remote-core host has sessions with `host_id` set; each is a mirror:
-  `mirror_of` holds the host session id, assigned when the first run is accepted.
-- **Copying:** mirrored events keep the host's `seq`, `type`, `v`, `at`, `principal`, ids and
-  payload; only `session_id` becomes the local mirror's id. Hence the pull cursor is the mirror's
-  own `sessions.last_seq` and no extra column is needed.
+- A conversation targeting a remote-core host has sessions with `host_id` set; each is a mirror,
+  created by the desktop (§4.5). `mirror_of` holds the host session id from the first accepted
+  start.
+- **Copying:** mirrored events keep the host's `seq`, `type`, `v`, `at`, `principal`, entity ids and
+  payload; `session_id` becomes the local mirror's id, and reference fields that name desktop
+  entities (conversation, agent) are overwritten with the mirror's own values. Hence the pull
+  cursor is the mirror's own `sessions.last_seq` and no extra column is needed.
 - **Pull:** the desktop keeps `hostlink.sessions.watch({ after: remote_change_seq })` open while
   linked. For every mirror whose host `lastSeq` exceeds its `last_seq`, it pulls
   `hostlink.sessions.events({ after: last_seq, limit: 500 })`, validates each event with the L06
-  schema of its type and version, appends the page in one transaction (projections updated as for
-  local events, L06), then `hostlink.sessions.ack`. A gap, a duplicate `seq` or an invalid event
-  rejects the whole page and moves the mirror to `detached` (`host.mirror_invalid`).
+  schema of its type and version **and** the namespace check of §5.27, appends the page in one
+  transaction (projections updated as for local events, L06), then `hostlink.sessions.ack`. A gap,
+  a duplicate `seq`, an invalid event or a foreign id rejects the whole page — nothing from it is
+  applied — and moves the mirror to `detached` (`host.mirror_invalid`, §4.5).
+- **Runs:** the local `runs` row of a root run exists from the send (§5.25); sub-agent runs the host
+  starts get local rows from their mirrored `run.created`. After acceptance a mirrored run changes
+  state only from mirrored `run.state_changed` events; the local scheduler never dispatches it and
+  only the host's limits apply. Mirrored runs keep no local `steps` or `tool_calls` rows: their work
+  rows are projected from the mirrored `step.*` and `tool.*` events.
 - **Blobs** referenced by mirrored events are fetched lazily with `hostlink.blobs.read` when first
   viewed or imported.
-- **Commands on a mirror:** `sessions.send` dispatches a new bundle (§4.6); steer, pause and resume
-  go through `hostlink.runs.control` and fail with `host.offline` while the
-  link is down; `stop` is queued (`pending_control`) and sent on reconnect.
+- **Commands on a mirror** follow §5.24; the user's message before the host echoes it lives in the
+  outbox (§5.25).
 - **Origin and trust:** every mirrored event belongs to a session with `host_id` set, and every
   domain event the desktop emits from mirrored data carries `origin: 'host:<hst_id>'`. Desktop
-  consumers treat that content as untrusted: L18 event triggers fired by it run
-  tainted from the start (L18 §5.9, §5.13). Mirrored sessions are searchable like local ones
-  (L25 §2.1), and L11 treats memory written from host runs like that of a local session of the same
-  agent, keeping the run's taint (L11 §5.7).
+  consumers treat that content as untrusted: L18 event triggers fired by it run tainted from the
+  start (L18 §5.9, §5.13). Mirrored sessions are searchable like local ones (L25 §2.1), and L11
+  treats memory written from host runs like that of a local session of the same agent, keeping the
+  run's taint (L11 §5.7).
 - **Re-seed:** when a mirror is `detached` and the user continues, `hosts.reattachMirror` opens a
-  new local session (`opened_reason: 'handoff'`, L06) and the next bundle seeds a new host session
-  from the old mirror's model-visible history.
+  new local mirror session (`opened_reason: 'handoff'`, L06) and the next bundle seeds a new host
+  session from the old mirror's model-visible history; the new session starts in the old one's
+  taint state (L09 §4.3, R56).
 - The status bar job `host-log:<hst_id>` (L22 §5.6 `sync_jobs`) reflects the pull: L24b registers
   and updates the row and emits `sync_job.changed`.
 
 ### 5.17 Ledger mirroring and budgets (phase 2)
 
+L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
+
 - The host Core records its model calls in its own `usage_events` (L21) with `host_id` NULL and the
   bundle's price rules. The desktop pulls `hostlink.usage.after({ cursor: usage_cursor })` and
   hands each page to L21's `mirror(hostId, rows)` port, which inserts each row with the **same
-  `id`** and `idempotency_key`, `host_id = <hst_id>`, ignoring a conflict on `id` (L21 §5.12). Replays and re-pulls change no sum.
-- **Hard cap:** at dispatch L09 computes `capMicroUsd` = the smallest remaining amount among the
-  run's, the agent's day and the workspace's month budgets. The host Core's L09 enforces it as the
-  run budget: crossing it puts the run in `waiting_approval` with a `budget` approval (L09, R35), which is
-  proxied like any approval (§5.18); allowing it with `approvals.answer` forwards the new cap. Wall-time and turn limits are sent the same way.
-- Until a host run ends and its ledger rows are mirrored, the desktop counts its full cap as
-  committed spend in its own budget checks, then replaces it with the mirrored actual (L09).
+  `id`** and `idempotency_key`, `host_id = <hst_id>`, ignoring a conflict on `id`, and accepts a row
+  only for a run of a mirror of that host (L21 §5.12). Replays and re-pulls change no sum.
+- **Two caps.** At dispatch L09 computes `runCapMicroUsd` (what remains of the run budget, in its
+  basis) and `periodCapMicroUsd` (the smallest remaining amount among the agent-day and
+  workspace-month budgets that apply, or null). The host Core's L09 enforces both on the root run
+  and its sub-agents:
+  - crossing the **run cap** puts the run in `waiting_approval` with a `budget` approval, proxied
+    like any approval (§5.18); `extend` forwards the new run cap with the answer;
+  - crossing the **period cap** holds the run `budget` (L00 §5.1) on the host. It is never lifted
+    by an approval card: only `hostlink.runs.budget` with a new `periodCapMicroUsd`, which the
+    desktop sends when its own agent-day or workspace-month budget changes (raised by the user, or
+    rolled over, R35), lifts it. The desktop re-sends it on reconnect while the run is held.
+- **Committed spend.** While a host run is non-terminal, for each desktop budget it counts
+  against, the desktop adds `cap sent for that budget − the run's mirrored spend so far` (in that
+  budget's basis) as committed spend in its own checks (L09 §5.13), so the mirrored rows and the
+  cap are never counted twice; once the run is terminal and its rows are mirrored, only the rows
+  count.
   Concurrent local and host runs therefore cannot overshoot a budget together.
+- Wall-time and turn limits travel in `budget` and are enforced on the host.
 
 ### 5.18 Approvals proxying (phase 2)
 
 - The host Core's L09 creates approvals for host runs as usual; on the host nobody but the linked
   desktop can answer them.
-- The desktop creates its copy from the watch stream (same `apr_` id, kind, details, `answerableBy`,
-  `expires_at`, `host_id`), so it appears in decision blocks, the inbox and on paired devices under
-  the usual L09 and L24 rules.
+- **Accepting a copy (edge3#5, R50 f).** The desktop creates its copy from the watch stream only if
+  the approval's `run_id` is a run of a mirror of that host (a `host_runs` root or a mirrored
+  sub-agent of one) and its `apr_` id is unused locally or already that host's copy (§5.27). It takes
+  `kind`, `details` and `expires_at` from the host but **recomputes `answerableBy` on the desktop**
+  from the kind (L09 §5.8). A copy failing these checks is not created (§5.27).
 - An answer is applied locally (first answer wins locally) and forwarded with
   `hostlink.approvals.answer`; the host applies first-answer-wins again and reports the outcome,
-  which the desktop copy adopts (§4.7). "Always allow" creates the rule on the desktop (L09; pending
-  confirmation when it came from a device); the host run receives an allow-once now and the rule
-  with its next bundle.
+  which the desktop copy adopts (§4.7).
+- **"Always allow" on a host approval applies to that run only (R50 f).** The host run receives an
+  allow for the rest of that run (its sub-agents included); no rule is created or widened on the
+  desktop or in any later bundle. A host can therefore never create or widen a desktop rule. The
+  card says "for this run on mac-mini".
 - Expiry follows L09 and is decided by the host's clock; the desktop shows the host's `expires_at`.
 
 ### 5.19 Home services (phase 2)
 
-- `home.*` calls are made by the host Core's memory, knowledge and task tools for runs whose bundle
-  grants them, over the same link (§3.2). They are checked on the desktop against `host_runs` and
-  the bundle's `home` targets; the desktop's own L11, L13 and L17 rules (including approvals for
-  memory writes) then apply as for a local run of that agent.
+- `home.*` calls are made by the host Core's memory, knowledge and task tools, over the same link
+  (§3.2). Each carries `{ rootRunId, runId }` and is authorised on the root (edge3#7): `rootRunId`
+  is an `accepted` `host_runs` row of this host, `runId` is that root or a mirrored run under it,
+  and the tool and target are in the row's `home_grants`. The desktop's own L11, L13 and L17 rules
+  (including approvals for memory writes) then apply as for a local run of that agent.
+- Commands carry `callId` (the host tool call id) as their idempotency key, so a call retried after a
+  lost reply writes once.
+- Skill writing (`create_skill`, `revise_skill`) is **not offered** on host runs: skills travel
+  read-only in the bundle (L12) and there is no `home.skills.*`.
 - While the Core link is not `linked`, the tool fails at once with `host.home_unreachable`
   (retryable); the model sees the error and the run continues. No home call is queued.
 - Per run ≤ 10 concurrent home calls; each has a 30 s timeout.
 
 ### 5.20 MCP and integrations on hosts (phase 2)
 
-Only MCP servers whose `host_id` is the run's host are available ("run on host", L15); their
-launch spec comes in the bundle and their secret env values with the credentials. Servers that run
-on the desktop are not reachable from host runs (R7's bridge is local). CLI runtimes do not run on
-hosts in v1 (R34). Native integration tools run on the host with tokens per
-§5.10.
+- MCP: only servers whose `host_id` is the run's host are available ("run on host"); L15 §5.15 owns
+  which launch kinds may run on a host and how they are pinned there. Their launch config comes in
+  the bundle and their secret env values as credential refs (§5.10). Servers that run on the
+  desktop are not reachable from host runs (R7's bridge is local).
+- Integrations: native integration tools run on the host with the tokens L16 §5.11 allows; account
+  routing and grants are evaluated at dispatch and travel in the bundle. Remote-MCP integrations
+  (L16 "R" rows) are desktop MCP servers and are not offered.
+- CLI runtimes do not run on hosts in v1 (R34).
 
 ### 5.21 Automations and routines (phase 2)
 
@@ -736,14 +930,14 @@ Each desktop has its own namespace on a host (random, generated at `hosts.create
 data, socket, link token and pinned version; core binaries under `~/.koda/core/<version>/` are
 shared read-only. Two desktops at different versions therefore never update each other's host Core.
 
-| Host Core vs desktop                                                 | Active runs on host | Behaviour                                                                                                                                                         |
-| -------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| equal                                                                | any                 | normal                                                                                                                                                            |
-| same contract major, different version                               | none                | update automatically to the desktop's version                                                                                                                     |
-| same contract major, different version                               | some                | keep running; features the host's contract minor lacks are hidden; "Update when idle" scheduled                                                                   |
-| different contract major                                             | none                | update automatically                                                                                                                                              |
-| different contract major                                             | some                | `incompatible` / Core link `frozen`: the desktop can list and stop runs through `system.v1.*` only; new runs refused (`host.core_incompatible`)                   |
-| host database newer than the desktop's version (desktop rolled back) | any                 | the host Core stays on its version (`newer_on_host`); `system.v1.*` lists and stops runs; new runs refused with `host.core_newer`; "Update Koda on this computer" |
+| Host Core vs desktop                                                 | Active runs on host | Behaviour                                                                                                                                                                                                   |
+| -------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| equal                                                                | any                 | normal                                                                                                                                                                                                      |
+| same contract major, different version                               | none                | update automatically to the desktop's version                                                                                                                                                               |
+| same contract major, different version                               | some                | keep running; features the host's contract minor lacks are hidden; "Update when idle" scheduled                                                                                                             |
+| different contract major                                             | none                | update automatically                                                                                                                                                                                        |
+| different contract major                                             | some                | `incompatible` / Core link `frozen`: the desktop can list and stop runs through `system.v1.*` only; new runs refused (`host.core_incompatible`); mirrors stay `behind` and catch up after the update (§4.5) |
+| host database newer than the desktop's version (desktop rolled back) | any                 | the host Core stays on its version (`newer_on_host`); `system.v1.*` lists and stops runs; new runs refused with `host.core_newer`; "Update Koda on this computer"                                           |
 
 - A restored backup of the desktop on a second machine shares the namespace; the second link gets
   `host.link_busy` while the first is live. `hosts.update({ resetNamespace: true })` gives the
@@ -754,64 +948,195 @@ shared read-only. Two desktops at different versions therefore never update each
 ### 5.23 Cleanup and retention (phase 2 unless noted)
 
 - **Credentials:** zeroed 10 min after their run ends, at host Core exit, and on `hostlink.shutdown`.
-- **Host sessions:** archiving or deleting a conversation sends `hostlink.sessions.close` (queued
-  while offline); the host deletes a closed session's rows 7 days (range 1–30) after the desktop
-  acknowledged its last `seq`. Open sessions are never pruned on the host.
+- **Host sessions:** archiving or deleting a conversation, and `sessions.clear` on a mirror, add the
+  host session id to `host_sync.pending_closes`; `hostlink.sessions.close` is sent at once or on
+  reconnect (§5.28). The host deletes a closed session's rows setting `hosts.sessionRetentionDays`
+  after the desktop acknowledged its last `seq`. Open sessions are never pruned on the host.
+- **Tombstones** (`link_tombstones`) and `host_runs` rows are kept 30 days after they end.
 - **Blobs** on the host are garbage-collected with the sessions that reference them (L02 GC on the
   host Core).
 - **`hosts.forget`** (phase 1 and 2): stops the host Core of this namespace (`hostlink.shutdown`,
   else the pid file's group), kills leftover `processes` of the host, deletes
   `~/.koda/n/<namespace>/`, and deletes core versions no other namespace names. An unreachable host
   is reported (`unreachable: true`), `cleanup_pending` is set, and the cleanup runs at the next
-  connect; Settings shows what to delete by hand.
+  connect; Settings shows what to delete by hand. Its mirrors become `detached` (`host_removed`).
 - `hosts.archive` calls `hosts.forget` and deletes the host's vault entries (passphrase, password,
   link token) with `secrets.deleteOwned` (L03); "Delete all data" (L26 §5.6) calls
   `HostsPort.wipeRemoteData()` and lists unreachable hosts in its result.
 
+### 5.24 Commands on a mirror session (phase 2)
+
+Only operations with a `hostlink.*` procedure are forwarded (R50 c). L06 asks `HostRuns.isSupported`
+and returns `host.unsupported_operation` for every command this table marks unsupported; read
+queries always work on the mirror's local copy.
+
+| L06 command on a mirror                                                                          | Effect                                                                                                                                            | Link down                                                    |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `sessions.send` (`delivery: 'queue'`)                                                            | new desktop run id, local `runs` row and outbox row; dispatched by §4.6; the host queues it behind its active run                                 | outbox row waits; run held `offline`                         |
+| `sessions.send` (`delivery: 'steer'`)                                                            | `hostlink.runs.control(steer, { text, attachmentBlobIds })` on the head run; no outbox row: the message appears when the host's event is mirrored | `host.offline` (the composer keeps the text)                 |
+| `runs.stop`, `runs.removeQueued`                                                                 | before acceptance: tombstone; after: `runs.control(stop)` (§4.6)                                                                                  | owed (`pending_control = 'stop'`); the run shows "Stopping…" |
+| `runs.pause`, `runs.resume`, `runs.promote`                                                      | `hostlink.runs.control`                                                                                                                           | `host.offline`                                               |
+| `runs.retry` (last failed run)                                                                   | a new send with the failed run's input (new run id); never rewinds (`rewound: false`)                                                             | as `sessions.send`                                           |
+| `runs.retry` of an earlier message                                                               | unsupported (it needs a rewind)                                                                                                                   | —                                                            |
+| `sessions.clear`                                                                                 | local: a new mirror session (§4.5); the old host session is closed (§5.23); the next send starts a new host session with `seed: 'none'`           | works; the close is owed                                     |
+| `conversations.switchModel`, `conversations.update`                                              | local; takes effect with the next bundle; running host runs keep their model and mode (§5.15)                                                     | works                                                        |
+| `sessions.rewind`, `conversations.fork` of a mirror message, `messages.delete`, `queue.continue` | unsupported in v1                                                                                                                                 | —                                                            |
+| any other command that writes a mirror's log or a mirrored run                                   | unsupported                                                                                                                                       | —                                                            |
+
+Approvals of host runs are answered through L09 as usual and forwarded (§4.7, §5.18).
+
+### 5.25 Outbox and tombstones (phase 2)
+
+- **Send (R50 b).** `sessions.send` on a mirror creates, in one desktop transaction, the local
+  `runs` row (desktop-generated `run_` id, `host_id`, state `queued`, or held `offline` when the
+  link is not up) and the `host_runs` row in `outbox` with the user's message in `input_json`. No
+  `session_events` row is written for it: the mirror's log holds only the host's events, with the
+  host's `seq`.
+- **Where the message is shown.** L06's message list for a mirror is the mirrored messages followed
+  by `HostRuns.pendingInputs(sessionId)` — the outbox rows whose `input_json` is set — rendered as
+  user messages in state `sending` (or "Waiting for mac-mini" while the link is down). When the
+  mirrored `message.created` whose run id is the row's arrives, `input_json` is cleared in the same
+  transaction that appends it, so the message appears exactly once.
+- **Dispatch.** When the Core link is `linked` and the host's `concurrency` allows, the desktop
+  pushes missing blobs, builds the bundle, sets `start_sent_at` and sends `hostlink.runs.start`;
+  §4.6 governs the rest. Rows are dispatched in creation order per session.
+- **Tombstones (R50 a).** A stop or `removeQueued` before acceptance cancels the local run at once
+  and keeps the row as `tombstoned`; if the host may have seen it (`start_sent_at` set), a
+  `runs.control(stop)` is owed and sent first after reconnect. The host Core records a
+  `link_tombstones` row for an unknown run id it is told to stop, and refuses a later `runs.start`
+  for it with `host.run_tombstoned`, which the desktop treats as success. Credentials are never sent
+  for a tombstoned run.
+- **Removal from the outbox** of a tombstoned row clears `input_json`; the user's message then shows
+  as a cancelled message (L06 `removeQueued` semantics).
+
+### 5.26 Kill switch and offline limit (phase 2)
+
+- **While linked (R50 d).** On `guardrails.kill_engaged` the desktop sends
+  `hostlink.killSwitch({ engaged: true })` to every linked remote-core host at once; the host
+  applies L09 §5.16 to every run of the namespace (runs `paused` with `resume_to = queued`, calls
+  aborted and process groups killed, pending approvals cancelled, new starts refused with
+  `guardrail.killed`) and answers with the run ids it paused. `guardrails.kill_released` sends
+  `{ engaged: false }`; releasing resumes nothing (L09). Agentless hosts need nothing extra: their
+  processes are the desktop's (`kill -TERM -<pgid>`, §4.2).
+- **While not linked.** The state is owed: `host_sync.kill_switch_sent` differs from the desktop's
+  kill-switch state, and `hostlink.killSwitch` is the first call after `hostlink.hello` on reconnect
+  (§5.28). The kill switch does **not** reach a disconnected host before then; the status bar's
+  kill-switch item and the host row say "Will stop work on mac-mini when it reconnects".
+- **Offline limit (`hosts.maxOfflineHours`).** `hostlink.hello` sends the setting as
+  `maxOfflineMs`; the host stores it and `lastLinkedAt` (`link_state`). When the host has had no
+  linked desktop for `maxOfflineMs`, it pauses every non-terminal run of the namespace exactly like
+  the kill switch does (`paused`, `resume_to = queued`, reason `offline_limit` in the mirrored
+  event) and reports them in the next `hello` (`offlinePausedRunIds`). They resume only when the
+  user resumes them on the desktop. Default 24 h (L26).
+
+### 5.27 Namespace check on mirrored data (phase 2)
+
+Schema validation is not enough: a compromised host could send valid events that carry the ids of
+local rows (edge3#5, R50 f). Before a page is applied:
+
+1. Every entity id the projector would insert or update (`run_`, `msg_`, `apr_`, artifact, step and
+   tool-call ids, blob ids) must either be absent from the desktop database or already belong to a
+   mirror session of the same host (`sessions.host_id` = this host, through the row's session or
+   run). A root run id must be a `host_runs` row of this host.
+2. Reference fields that name desktop entities (conversation, agent) are not taken from the host;
+   the mirror's values are written instead (§5.16).
+3. An approval copy needs a `run_id` of a mirror of this host and an `apr_` id that is unused or
+   already this host's; `answerableBy` is recomputed on the desktop (§5.18).
+4. Ledger rows are checked by L21 §5.12 (run of a mirror of that host).
+
+A violation rejects the whole page (nothing applied), detaches the affected mirror with reason
+`foreign_id` (for an approval or a watch payload whose run cannot be attributed, every mirror of
+that host), and writes a `host.mirror_state_changed` audit event. The host is not trusted again
+until the user re-seeds (`hosts.reattachMirror`).
+
+### 5.28 Reconnect sequence (phase 2)
+
+After the Core link reaches `linked`, the desktop runs these steps in order; each step's failure
+drops the link and the sequence restarts from step 1 on the next connect.
+
+1. `hostlink.hello` (sends `maxOfflineMs`, `idleExitMs`, `closedSessionRetentionMs` from settings;
+   reads `dataDirId` — a change detaches every mirror of the host, §4.5).
+2. `hostlink.killSwitch` when `host_sync.kill_switch_sent` differs from the desktop's state.
+3. Owed stops: `runs.control(stop)` for every `tombstoned` row with `start_sent_at` set and every
+   `accepted` row with `pending_control = 'stop'`.
+4. `runs.start` re-sent for every `dispatching` row.
+5. Credentials for the `accepted` rows the host reports held `credentials` (§5.10), and owed
+   `hostlink.runs.budget` for runs held `budget`.
+6. `hostlink.sessions.watch` from `remote_change_seq`; pulls bring mirrors back to `live`;
+   `hostlink.usage.after` from `usage_cursor`.
+7. Approval answers still `forwarding` (§4.7).
+8. Owed `hostlink.sessions.close` calls.
+9. Outbox rows are dispatched (§5.25).
+
+While the Core link is `frozen` or the host is `newer_on_host` (§5.22), only `system.v1.*` exists:
+owed stops (step 3) and an engaged kill switch (stop every run) go through `system.v1.stopRuns`,
+nothing else is sent, and mirrors stay `behind`.
+
+### 5.29 Host platforms (R50 g)
+
+Hosts are POSIX only in v1, in both modes: Linux x64/arm64 (glibc ≥ 2.31 for remote-core, the L29
+build baseline) and macOS 13+ x64/arm64. Every mechanism here assumes a POSIX host: `/bin/sh -s`,
+`q`-escaping, the durable wrapper (`setsid`, `/proc`, `ps -o lstart`), `kill -TERM -<pgid>`, the
+probe, metrics, `ss`/`lsof`, named pipes, tmux. A host whose SSH server identifies as Windows
+(banner `OpenSSH_for_Windows`, or `uname` absent) fails `hosts.test` at the `shell` or `probe` step
+with `host.unsupported_platform`, and no run can target it. The desktop may be Windows: only the
+desktop-side pieces (ssh2, the Windows agent pipe and Pageant, §5.2) are Windows-aware.
+
 ## 6. Failure and recovery
 
-| Failure                                     | Code                                     | User sees                                                        | Recovery                                                                                                                                                          |
-| ------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| DNS/TCP failure                             | `host.unreachable`                       | dot offline, "Can't reach mac-mini"                              | backoff                                                                                                                                                           |
-| Host key unknown                            | `host.untrusted_key`                     | trust dialog                                                     | user confirms                                                                                                                                                     |
-| Host key changed                            | `host.key_mismatch`                      | blocking dialog + inbox item: old/new fingerprints               | user re-trusts or archives; no retry meanwhile                                                                                                                    |
-| Auth rejected                               | `host.auth_failed`                       | "Sign-in to mac-mini failed"                                     | `failed`; no automatic retry, also after restart; edit host or Connect                                                                                            |
-| Passphrase/password missing from vault      | `host.secret_missing`                    | host dialog asks for it (Secure Form)                            | `needs_user`                                                                                                                                                      |
-| Interactive auth during background connect  | `host.auth_interactive_required`         | inbox item "Connect mac-mini"                                    | `needs_user`; user connects                                                                                                                                       |
-| ProxyCommand new or changed                 | `host.proxy_command_unconfirmed`         | confirmation dialog with the exact command                       | `needs_user`                                                                                                                                                      |
-| Remote disk full                            | `host.disk_full` (ENOSPC from SFTP/exec) | tool error to the model; host row warning                        | —                                                                                                                                                                 |
-| Link lost mid-run (agentless)               | —                                        | run `held:offline`                                               | §4.2 then resume; unknown outcomes ask after the original was killed                                                                                              |
-| Host rebooted (agentless)                   | —                                        | interrupted commands `lost`; terminals without tmux session lost | outcome unknown → L06 asks                                                                                                                                        |
-| Host Core install fails                     | `host.install_failed` + step             | job log                                                          | retry; agentless offered                                                                                                                                          |
-| Host Core not running                       | `host.core_down`                         | —                                                                | the desktop starts it on connect; 3 failed starts in 10 min → Core link `core_down`, banner                                                                       |
-| Link lost (remote-core)                     | —                                        | runs keep going; mirrors `behind`, banner "reconnecting"         | pull on reconnect; home tools fail `host.home_unreachable` meanwhile                                                                                              |
-| Host rebooted (remote-core)                 | —                                        | runs `interrupted` on the host                                   | on reconnect the desktop starts the host Core; its L06 recovery holds runs `credentials`; the desktop resends credentials; unknown outcomes are proxied approvals |
-| Desktop gone for days                       | —                                        | on return: the mirrors catch up                                  | host runs stop at their cap or limits; approvals expire per L09 (held `approval-expired`); the host Core exits after 24 h idle; credentials zeroed                |
-| Version incompatible                        | `host.core_incompatible`                 | banner on the host; stop runs only                               | update when idle                                                                                                                                                  |
-| Desktop older than the host Core (rollback) | `host.core_newer`                        | "Update Koda on this computer to use mac-mini"                   | update the desktop                                                                                                                                                |
-| Second desktop on the same namespace        | `host.link_busy`                         | banner with "Use a new namespace"                                | `resetNamespace`                                                                                                                                                  |
-| Host data directory lost or replaced        | `host.mirror_invalid`                    | mirrors `detached`, read-only                                    | `hosts.reattachMirror` re-seeds                                                                                                                                   |
-| Invalid mirrored event                      | `host.mirror_invalid`                    | mirror `detached`                                                | re-seed; nothing from the bad page applied                                                                                                                        |
-| Credential expired while offline            | `host.credential_expired`                | tool error in the run                                            | desktop refreshes on reconnect; retryable                                                                                                                         |
-| Home call while link down                   | `host.home_unreachable`                  | tool error in the run                                            | retryable; run continues                                                                                                                                          |
-| Cleanup on an unreachable host              | —                                        | "Could not clean mac-mini" with the path                         | `cleanup_pending`, retried at next connect                                                                                                                        |
+| Failure                                     | Code                                     | User sees                                                                     | Recovery                                                                                                                                                                                                                                                           |
+| ------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DNS/TCP failure                             | `host.unreachable`                       | dot offline, "Can't reach mac-mini"                                           | backoff                                                                                                                                                                                                                                                            |
+| Host key unknown                            | `host.untrusted_key`                     | trust dialog                                                                  | user confirms                                                                                                                                                                                                                                                      |
+| Host key changed                            | `host.key_mismatch`                      | blocking dialog + inbox item: old/new fingerprints                            | user re-trusts or archives; no retry meanwhile                                                                                                                                                                                                                     |
+| Auth rejected                               | `host.auth_failed`                       | "Sign-in to mac-mini failed"                                                  | `failed`; no automatic retry, also after restart; edit host or Connect                                                                                                                                                                                             |
+| Passphrase/password missing from vault      | `host.secret_missing`                    | host dialog asks for it (Secure Form)                                         | `needs_user`                                                                                                                                                                                                                                                       |
+| Interactive auth during background connect  | `host.auth_interactive_required`         | inbox item "Connect mac-mini"                                                 | `needs_user`; user connects                                                                                                                                                                                                                                        |
+| ProxyCommand new or changed                 | `host.proxy_command_unconfirmed`         | confirmation dialog with the exact command                                    | `needs_user`                                                                                                                                                                                                                                                       |
+| Remote disk full                            | `host.disk_full` (ENOSPC from SFTP/exec) | tool error to the model; host row warning                                     | —                                                                                                                                                                                                                                                                  |
+| Link lost mid-run (agentless)               | —                                        | run `held:offline`                                                            | §4.2 then resume; a killed `execute` call returns `terminated` (R52); `send`/`spend`/`publish`/`delete` calls ask after the original was killed                                                                                                                    |
+| Host rebooted (agentless)                   | —                                        | interrupted commands `lost`; terminals without tmux session lost              | L08 §4.1 settles each call (R52)                                                                                                                                                                                                                                   |
+| Host Core install fails                     | `host.install_failed` + step             | job log                                                                       | retry; agentless offered                                                                                                                                                                                                                                           |
+| Host Core not running                       | `host.core_down`                         | —                                                                             | the desktop starts it on connect; 3 failed starts in 10 min → Core link `core_down`, banner                                                                                                                                                                        |
+| Link lost (remote-core)                     | —                                        | runs keep going; mirrors `behind`, banner "reconnecting"                      | pull on reconnect; home tools fail `host.home_unreachable` meanwhile                                                                                                                                                                                               |
+| Host rebooted (remote-core)                 | —                                        | runs `interrupted` on the host                                                | on reconnect the desktop starts the host Core; its L06 recovery holds runs `credentials`; the desktop resends credentials only for `accepted` rows without `pending_control` (§5.10); unknown outcomes (R52) are proxied approvals                                 |
+| Desktop gone for days                       | —                                        | on return: the mirrors catch up; runs paused "paused: this computer was away" | host runs pause after `hosts.maxOfflineHours` (§5.26) unless a cap, limit or credential expiry stopped them first; approvals expire per L09 (held `approval-expired`); the host Core exits after `hosts.coreIdleExitHours` with no running run; credentials zeroed |
+| Stop while the link is down                 | —                                        | run `cancelled` (before acceptance) or "Stopping…"                            | tombstone or owed stop sent first on reconnect (§4.6, §5.28); no credential is sent for the run                                                                                                                                                                    |
+| Kill switch while the link is down          | —                                        | "Will stop work on mac-mini when it reconnects"                               | `hostlink.killSwitch` first on reconnect; offline limit pauses runs meanwhile (§5.26)                                                                                                                                                                              |
+| Command a mirror cannot forward             | `host.unsupported_operation`             | the action is disabled with "Not available for runs on mac-mini"              | — (§5.24)                                                                                                                                                                                                                                                          |
+| Mirrored page names a local row             | `host.mirror_invalid`                    | mirror `detached` ("mac-mini sent data Koda could not accept")                | nothing applied; re-seed (§5.27)                                                                                                                                                                                                                                   |
+| Windows or other non-POSIX host             | `host.unsupported_platform`              | test fails at `shell`/`probe`                                                 | — (§5.29)                                                                                                                                                                                                                                                          |
+| Version incompatible                        | `host.core_incompatible`                 | banner on the host; stop runs only; mirrors `behind`                          | update when idle; the pull resumes from `last_seq` (§4.5)                                                                                                                                                                                                          |
+| Desktop older than the host Core (rollback) | `host.core_newer`                        | "Update Koda on this computer to use mac-mini"                                | update the desktop                                                                                                                                                                                                                                                 |
+| Second desktop on the same namespace        | `host.link_busy`                         | banner with "Use a new namespace"                                             | `resetNamespace`                                                                                                                                                                                                                                                   |
+| Host data directory lost or replaced        | `host.mirror_invalid`                    | mirrors `detached`, read-only                                                 | `hosts.reattachMirror` re-seeds                                                                                                                                                                                                                                    |
+| Invalid mirrored event                      | `host.mirror_invalid`                    | mirror `detached`                                                             | re-seed; nothing from the bad page applied                                                                                                                                                                                                                         |
+| Credential expired while offline            | `host.credential_expired`                | tool error in the run                                                         | desktop refreshes on reconnect; retryable                                                                                                                                                                                                                          |
+| Home call while link down                   | `host.home_unreachable`                  | tool error in the run                                                         | retryable; run continues                                                                                                                                                                                                                                           |
+| Cleanup on an unreachable host              | —                                        | "Could not clean mac-mini" with the path                                      | `cleanup_pending`, retried at next connect                                                                                                                                                                                                                         |
 
 ## 7. Security
 
-| Threat                                                    | Control                                                                                                                                                                                                                                         |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Man in the middle on first connect                        | fingerprint confirmation (or the user's own known_hosts); block on change; jump hosts verified on their own rows                                                                                                                                |
-| Arbitrary local command execution through `~/.ssh/config` | `LocalCommand`/`Match exec` never run; `ProxyCommand` only after confirming the exact expanded command, re-confirmed on change                                                                                                                  |
-| Remote shell injection through tool arguments             | fixed exec string `/bin/sh -s`; argv `q`-escaped inside the script; no SSH `env` requests; login shell never parses arguments                                                                                                                   |
-| Secrets in process lists                                  | secrets only in the stdin script and the child's environment, never argv or files                                                                                                                                                               |
-| Credential theft on a shared host                         | agentless keeps credentials local; remote-core holds only the run's granted credentials, in memory, zeroed after; files 0700/0600; agent forwarding off                                                                                         |
-| A compromised host asks for more credentials              | no host-initiated credential request; the desktop sends only what the bundle granted                                                                                                                                                            |
-| A compromised host abuses home services                   | each `home.*` call is bound to an active host run and the bundle's targets; others get `rpc.forbidden` and an audit event                                                                                                                       |
-| A compromised host injects content into the desktop       | mirrored events are schema-validated, carry `origin: host:<id>` and are untrusted to every consumer; the desktop never executes anything the host sends; event triggers on them run as `owner`, tainted from the start (§5.16, L18 §5.9, §5.13) |
-| A compromised host forges approvals or usage              | approvals are answered on the desktop and forwarded; the host cannot mark a desktop approval answered; mirrored usage rows carry `host_id` and are idempotent by `id`, and the desktop's budget used the cap until they arrive                  |
-| Socket hijack by other users on the host                  | socket 0600 in a 0700 directory, link token in the upgrade header                                                                                                                                                                               |
-| Guardrail bypass by running remotely                      | the same L09 policy runs on the host Core (rules shipped in the bundle) or locally (agentless); directory scope uses the host's realpath                                                                                                        |
-| Git credentials sent to the wrong host                    | credential side channel answers only for the account's API host (L20)                                                                                                                                                                           |
+| Threat                                                    | Control                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Man in the middle on first connect                        | fingerprint confirmation (or the user's own known_hosts); block on change; jump hosts verified on their own rows                                                                                                                                                                                                             |
+| Arbitrary local command execution through `~/.ssh/config` | `LocalCommand`/`Match exec` never run; `ProxyCommand` only after confirming the exact expanded command, re-confirmed on change                                                                                                                                                                                               |
+| Remote shell injection through tool arguments             | fixed exec string `/bin/sh -s`; argv `q`-escaped inside the script; no SSH `env` requests; login shell never parses arguments                                                                                                                                                                                                |
+| Secrets in process lists                                  | secrets only in the stdin script and the child's environment, never argv or files                                                                                                                                                                                                                                            |
+| Credential theft on a shared host                         | agentless keeps credentials local; remote-core holds only the run's granted credentials, in memory, zeroed after; files 0700/0600; agent forwarding off                                                                                                                                                                      |
+| A compromised host asks for more credentials              | no host-initiated credential request; the desktop sends only what the bundle granted                                                                                                                                                                                                                                         |
+| A compromised host abuses home services                   | each `home.*` call is bound to an active host run and the bundle's targets; others get `rpc.forbidden` and an audit event                                                                                                                                                                                                    |
+| A compromised host injects content into the desktop       | mirrored events are schema-validated, carry `origin: host:<id>` and are untrusted to every consumer; the desktop never executes anything the host sends; event triggers on them run as `owner`, tainted from the start (§5.16, L18 §5.9, §5.13)                                                                              |
+| A compromised host overwrites local rows                  | namespace check: every mirrored entity id is new or already this host's; a violation rejects the page and detaches (§5.27)                                                                                                                                                                                                   |
+| A compromised host forges approvals or usage              | approval copies only for runs of this host's mirrors, `answerableBy` recomputed on the desktop; "Always allow" applies to that run only and never creates a desktop rule (§5.18); mirrored usage rows carry `host_id`, are idempotent by `id` and accepted only for this host's runs; committed spend covers the gap (§5.17) |
+| A paired device tunnels through a host                    | forwards from devices reach only detected loopback ports; anything else needs desktop approval (§5.9)                                                                                                                                                                                                                        |
+| Host runs keep going after the kill switch                | kill switch sent at once while linked and first on reconnect; runs pause after `hosts.maxOfflineHours` without the desktop (§5.26)                                                                                                                                                                                           |
+| A cancelled run is revived after reconnect                | tombstones on both sides; credentials never sent to a tombstoned run (§4.6, §5.25)                                                                                                                                                                                                                                           |
+| Socket hijack by other users on the host                  | socket 0600 in a 0700 directory, link token in the upgrade header                                                                                                                                                                                                                                                            |
+| Guardrail bypass by running remotely                      | the same L09 policy runs on the host Core (rules shipped in the bundle) or locally (agentless); directory scope uses the host's realpath                                                                                                                                                                                     |
+| Git credentials sent to the wrong host                    | L20 §5.6's helper answers only for the account's forge host; the side channel only carries it (§5.5)                                                                                                                                                                                                                         |
+| Forwarded SSH agent used by agent code on the host        | the forwarded socket is given only to Koda's own git fetch, push and clone calls (§5.2)                                                                                                                                                                                                                                      |
+| Agentless host commands escape a sandbox                  | there is none: every host is labelled "No sandbox" and L09 treats host `execute` as unsandboxed (§5.7)                                                                                                                                                                                                                       |
 
 Audit: every `exec`/`spawn`/PTY start for a run or a user appends `host.exec` `{ hostId, runId?,
 principal, argv0, argvSha256, cwd, exitCode, durationMs }` (full argv only in the session event that
@@ -841,7 +1166,7 @@ mismatch, ProxyCommand confirmation, install, update and `host.home_denied` even
 | **New** Settings → Hosts                   | list with status, mode, version, "No sandbox" label, "Work stops if this host restarts", cleanup-pending warning; "Add host" dialog: name, address, port, user, auth (agent / key file + passphrase / password), jump host, `~/.ssh/config` alias (picker from `hosts.sshConfigAliases` with the unsupported list), default folder (browse), concurrency, environment variables, mode (Agentless / Koda on the host — phase 2), agent forwarding; "Test connection" shows `TestStep`s; trust-key and ProxyCommand dialogs; Forget host-side data |
 | New conversation / task / worktree dialogs | **new** "Run on" select (This computer + hosts); CLI-runtime agents disabled for every host target (R34)                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Automation dialog                          | host target shows "Runs only while this computer is awake" (phase 2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Host conversation header                   | mirror banner from `sync_state`: none (`live`), "Catching up with mac-mini" (`behind`), "Disconnected from mac-mini's copy · Continue" (`detached` → `hosts.reattachMirror`) (phase 2)                                                                                                                                                                                                                                                                                                                                                           |
+| Host conversation header                   | mirror banner from `sync_state`: none (`live`), "Catching up with mac-mini" (`behind`), "Disconnected from mac-mini's copy · Continue" (`detached` → `hosts.reattachMirror`) (phase 2); outbox messages shown as "sending" / "Waiting for mac-mini" (§5.25); commands of §5.24 marked unsupported are disabled with a tooltip                                                                                                                                                                                                                    |
 | Ports popover                              | host ports appear as `mac-mini:3000`; Open → forward + system browser                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Terminals                                  | remote terminals labelled with the host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
@@ -872,14 +1197,18 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
    `/tmp/x` survives, with the test user's login shell set to `sh`, `bash`, `fish` and `csh` in
    turn.
 8. A command run through `SshWorkspace` does not see `SSH_AUTH_SOCK` or the desktop's env; it sees
-   only allow-listed variables, the host's `env` entries and its resolved secrets.
+   only allow-listed variables, the host's `env` entries and its resolved secrets — also with
+   `agent_forwarding = 1`, where only Koda's own `git fetch` against a fixture SSH remote sees a
+   forwarded socket and succeeds; with it off that fetch fails with `git.ssh_auth_failed` within
+   10 s.
 9. While a command that received a canary secret in its environment runs, `ps -eo args` in the
    container and every file under `~/.koda/` contain no canary.
 10. Killing the link during an agentless run holds the run `offline`; restoring it resumes.
 11. Link dropped during `sh -c 'sleep 3; touch y'`: reconnecting after it finished collects the
     status and asks nothing; link dropped during `sh -c 'sleep 30; touch x'` and restored at 5 s
     (fake clock on the Core, real sleep in the container): the process group is killed before the
-    outcome-unknown question and `x` never appears.
+    call is settled, the call ends `cancelled` with result `terminated` (R52) and `x` never
+    appears.
 12. A reused pid with a different start time is not treated as the original command.
 13. After `auth rejected`, neither scheduled need nor a Core restart attempts authentication again
     until `hosts.connect` or a host edit.
@@ -892,14 +1221,15 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
 19. A jump-host chain of 2 connects; a cycle is rejected with `host.jump_cycle`.
 20. With `tmux`, a terminal survives link loss and re-attaches; closing it runs
     `tmux kill-session`, leaving no `koda-<id>` session.
-21. A probe where `srt -- true` fails reports `sandbox.ok: false` with a reason and the host is
-    labelled "No sandbox".
+21. Every agentless host reports `sandbox: { ok: false, reason: 'agentless' }`, is labelled "No
+    sandbox", and a tainted `execute` on it asks (L09 §5.10).
 22. A CLI runtime cannot be chosen for a run on any host, agentless or remote-core
     (`host.runtime_unavailable`).
 23. `code.cloneOnHost` with a URL using `ext::` or a value starting with `-` is rejected before any
     process starts on the host (L20 §5.1).
-24. The git credential side channel answers a request for the account's API host and refuses one
-    for another host with `git.credential_host_mismatch`.
+24. On a host, the L20 §5.6 helper answers through the side channel for the account's forge host
+    (`github.com` for a GitHub account) and refuses another host with `git.credential_host_mismatch`;
+    the call dir lives under `~/.koda/n/<ns>/run/<id>.cred.d/` and is gone after the call.
 25. `hosts.forget` on a reachable host removes `~/.koda/n/<namespace>/` and leaves another
     namespace's directory untouched; on an unreachable host it sets `cleanup_pending` and completes
     on the next connect.
@@ -915,38 +1245,105 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     `sync_state` returns to `live`.
 29. Replaying `hostlink.usage.after` from an earlier cursor leaves desktop ledger sums unchanged;
     mirrored rows keep the host's `id` and carry `host_id`.
-30. A run whose cap is reached on the host is held `budget` there; while it runs, the desktop's
-    budget check counts the full cap.
+30. Budget caps on the host: (a) crossing the run cap puts the host run in `waiting_approval` with
+    a `budget` approval that `extend` lifts; (b) crossing the period cap holds it `budget`, no
+    approval card can lift it, and `hostlink.runs.budget` with a higher cap after the desktop's
+    budget is raised does; (c) while the run is live the desktop's check counts cap − mirrored spend,
+    so the sum of committed spend and mirrored rows never exceeds the cap.
 31. A host approval appears on the desktop and on a paired device; answering on the device applies
-    once on the host; answering after the host expired it shows the host's outcome.
+    once on the host; answering after the host expired it shows the host's outcome. A host approval
+    claiming `answerableBy: 'any'` for a kind L09 makes `local-desktop` is answerable only at the
+    desktop; "Always allow" on it allows the rest of that run and creates no row in the desktop's
+    rules, and the next run on the host asks again.
 32. With the link down, `remember` and `knowledge_search` on the host return
     `host.home_unreachable` and the run continues to its next model call.
 33. A `home.*` call naming a run that is not an active host run, or a knowledge item outside the
-    bundle, gets `rpc.forbidden` and a `host.home_denied` event.
-34. The host never receives a credential that the bundle does not reference; the provider canary key
-    is absent from the container's filesystem after the run.
+    bundle, gets `rpc.forbidden` and a `host.home_denied` event; a call from a sub-agent run the host
+    started, with `rootRunId` of an accepted root and a target in its `home_grants`, succeeds; a
+    retried `home.memory.write` with the same `callId` writes once.
+34. The host never receives a credential that the bundle does not reference; the provider canary
+    key, an MCP env canary of a host MCP server and an integration-token canary are absent from the
+    container's filesystem (including the host Core's database and the persisted bundle) during and
+    after the run.
 35. Only MCP servers with `host_id` = the host are started for a host run.
 36. A mirrored event that fails schema validation rejects its page and detaches the mirror;
-    `hosts.reattachMirror` continues in a new session seeded with the old history.
+    `hosts.reattachMirror` continues in a new session seeded with the old history. A schema-valid
+    page whose `run.state_changed` or message names the id of a local session's run or message is
+    rejected the same way, and the local row is unchanged (§5.27).
 37. Two desktop namespaces on one host at different versions do not update each other; a second
     link to the same namespace gets `host.link_busy`.
 38. Version skew: different version, no runs → updated on connect; same major with an active run →
     `update_pending`; different major with an active run → new runs fail with
-    `host.core_incompatible` and `system.v1.stopRuns` still stops the run; host schema newer than the
-    desktop → `host.core_newer`, no downgrade attempted.
+    `host.core_incompatible`, `system.v1.stopRuns` still stops the run, and the mirror stays
+    `behind`; after the host Core is updated the pull resumes from `last_seq` and the mirror equals
+    the host log; host schema newer than the desktop → `host.core_newer`, no downgrade attempted.
 39. Rebooting the container mid-run: on reconnect the host Core is started, the run is held
     `credentials`, credentials are resent and the run resumes or asks about unknown outcomes.
 40. An automation targeting a remote-core host does not fire while the desktop Core is stopped and
     nothing is written to the host's scheduler.
+41. Stop during dispatch (edge3#2): the link is dropped after the host accepted the bundle but before
+    the reply; the user stops the run; on reconnect the host run is cancelled before anything else,
+    no `hostlink.runs.credentials` call was ever made for it, and a re-sent `runs.start` for the
+    same id is refused (`host.run_tombstoned`) without a second run.
+42. A repeated `hostlink.runs.start` with the same run id after a lost reply returns the first
+    `hostSessionId` and the host has one run.
+43. Outbox: a message sent while the link is down appears once in the conversation as "Waiting for
+    mac-mini", is dispatched on reconnect, and after the host's `message.created` is mirrored the
+    conversation still shows it exactly once and `input_json` is NULL.
+44. Commands of §5.24 marked unsupported (`sessions.rewind`, `messages.delete`) on a mirror return
+    `host.unsupported_operation` and send nothing over the link; `conversations.switchModel` changes
+    the model of the next bundle only.
+45. Kill switch: engaged while linked, the host pauses its runs within 1 s of the call and refuses
+    new starts; engaged while the link is down, `hostlink.killSwitch` is the first call after
+    `hello` on reconnect; with the link down for `hosts.maxOfflineHours` (fake clock on the host)
+    the host pauses its runs by itself, and they stay paused after reconnect until resumed.
+46. A host run never calls a model other than the bundle's primary model: a title or compaction
+    call uses it, and a failure that would trigger the fallback locally fails the call instead.
 
-Not verifiable on Linux CI (manual checklist, L28): macOS and Windows hosts (process groups,
-`lsof`, `pwsh` script path), the Windows agent pipe and Pageant, real hardware-key and 1Password
-agents through `IdentityAgent`.
+**Phase 1, added after review 03**
+
+47. A fixture MCP stdio server spawned on the host in streaming mode answers `initialize` and a
+    tool call over the channel pipes, no `.in`/`.out` file is created, and after a link drop its
+    process group is killed on reconnect (start time checked).
+48. `hosts.forwards.open` from a device with `manage` for `127.0.0.1` and a detected port opens at
+    once; for `169.254.169.254:80` or an undetected port it creates a `remote_call` approval and
+    opens nothing until it is answered at the desktop.
+49. A server whose banner is `OpenSSH_for_Windows` fails `hosts.test` with
+    `host.unsupported_platform`, and a run cannot target it.
+
+Not verifiable on Linux CI (manual checklist, L28 M15): macOS hosts (process groups, `lsof`), the
+Windows desktop's agent pipe and Pageant, real hardware-key and 1Password agents through
+`IdentityAgent`.
 
 ## 11. Open contract additions
 
 - L01 §5.9: the link envelope's direction flag (§5.14), so one WebSocket carries `hostlink.*` and
   `system.v1.*` one way and `home.*` the other. Owner: L01.
-- Contracts (coordinator): `RunBundleV1` Zod schema in `src/contracts`, `hostlink.*` and `home.*`
-  procedures; `secretFormId` in `HostInput` for the passphrase and password, claimed with
-  `secrets.claimForm` (L03). Owner: coordinator.
+- Contracts (coordinator): `RunBundleV1` Zod schema in `src/contracts` (with the `budget` shape of
+  §5.15), the `hostlink.*` and `home.*` procedures of §3.2 (including `hostlink.killSwitch`,
+  `hostlink.runs.budget`, `controlId`, `rootRunId`, `callId`); `secretFormId` in `HostInput` for
+  the passphrase and password, claimed with `secrets.claimForm` (L03); error codes
+  `host.unsupported_operation`, `host.run_tombstoned`. Owner: coordinator.
+- L06 §4.5, §5.17, §10 #45 (R50, edge3#1): replace the restated mirror model by links: the sync
+  state machine is §4.5 here (created by the desktop `behind`; `frozen` → `behind`; the detach
+  causes listed there); a send creates the local `runs` row and the `host_runs` outbox row in one
+  transaction (§5.25) and no `session_events` row; the message list appends
+  `HostRuns.pendingInputs`; commands follow §5.24 (`host.unsupported_operation` for the others,
+  `stop` owed rather than refused while the link is down); add the offline-limit pause (§5.26) as a
+  trigger of row 19 with reason `offline_limit`. Owner: L06.
+- L09 §5.20, §5.13, §5.10 (R50 d/f, edge3#3, #5, #6, #8, #13): kill switch per §5.26 (no "link
+  watchdog"; not reaching a disconnected host before reconnect is stated); approval copies are
+  accepted and `answerableBy` recomputed per §5.18/§5.27; "Always allow" on a host copy allows the
+  rest of that run only and creates no desktop rule; budgets: the run cap asks, the period cap holds
+  `budget` and is lifted only by `hostlink.runs.budget`, committed spend = cap − mirrored spend
+  (§5.17 transports L09's rule); the §5.10 row "SSH host, agentless" reads "none in v1 — labelled
+  'No sandbox'; egress allow-list not enforced; tainted `execute` asks" (§5.7). Owner: L09.
+- L08 §5.7 (R24 port): `Workspace.spawn` gains `{ streaming: true }` (§5.6). L08 §5.10: the sentence
+  on host runs calling home drops "skill" — `create_skill`/`revise_skill` are not offered on host
+  runs (§5.19, edge3#7). Owner: L08.
+- L04 §5.9 and L07: on host runs, role calls (title, compaction, tool model) use the primary model
+  and the fallback is disabled (§5.15, edge3#9). Owner: L04.
+- L11, L13, L17: `home.*` inputs are `{ rootRunId, runId, callId? }` (§3.2); their handlers apply
+  the desktop rules for the root run's agent. Owner: L11, L13, L17 (no behaviour change).
+- L22: the kill-switch item shows "Will stop work on <host> when it reconnects" while a host's
+  kill-switch state is owed (§5.26). Owner: L22.

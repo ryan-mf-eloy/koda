@@ -181,6 +181,14 @@ earlier, may be outdated"); every knowledge snippet wrapped in an `untrusted_con
 (R11: every snippet is wrapped; whether it also taints is L13's origin rule); the reply-to quote; the
 trigger payload of webhook and event runs.
 
+**External-instruction runs** (`runs.instruction_source = 'external'`, L09 §5.6.1; core3#4). For
+these runs the request omits section 6 (project instructions), section 8 except the skills the
+reply needs (L09 §5.6.4), section 9 (sub-agents), section 10 (pinned memory) and the recalled
+memory and knowledge parts of section 13; section 12 holds only the delivering thread's own session
+(L06 §5.3 rule 8). Sections 11 and 13 otherwise apply. The omission is applied at assembly, whatever
+tools the run is offered, so no setting or agent flag re-enables it. This is the rule behind L09's
+promise that such a run "never sees your memory".
+
 History conversion per provider (done by the native runtime adapter, L05): reasoning blocks from
 another provider are dropped; tool calls are re-keyed to the provider's id format; messages of
 other agents in a channel are presented as user-role text prefixed `[Name]:` (L19);
@@ -197,7 +205,9 @@ Section 13 is assembled once per run, at the run's first model call, then frozen
    is part of section 12), until a compaction summarises the range that contains it. Memory or
    knowledge edits after the run do not change it.
 4. A run with no triggering user message (routine, automation) attaches its turn context to the
-   synthetic instruction message L18 creates.
+   synthetic instruction message L18 creates. Text from a previous run that L18 puts in that
+   message (`{{last_run}}`, the previous-run summary) is wrapped in an `untrusted_content` envelope
+   when that run was tainted (R56, L09 §4.3).
 
 This keeps BP3 valid across turns and keeps the snippets an answer cited in the context that follows.
 
@@ -467,6 +477,12 @@ A session's model-visible history depends on its `seed` (L06 §2.2):
 | `inherit` | (rewind; same conversation) the parent session's history up to `parent_seq`, resolved recursively, followed by its own events                                                                                                                                             |
 | `handoff` | the handoff summary in section 11, the last 6 messages of the predecessor (L06 §5.8), then its own events                                                                                                                                                                 |
 
+**Taint of seeded text** (R56; work3#5; L09 §4.3 owns the rule). A `copy`, `inherit` or `handoff`
+session copies the source's `session_taint` (L06 §2.2). When the source was tainted, the handoff
+summary in section 11 and the summary of an inherited compaction row are each wrapped in an
+`untrusted_content` envelope (source `session:<ses_id>`), because a summary written from tainted
+text can carry its instructions; copied messages keep the envelopes they had.
+
 **Effective boundary** for an `inherit` session: its own latest applied compaction if it has one;
 otherwise the latest applied compaction in the parent chain whose `boundary_seq ≤ parent_seq` in
 that parent's seq space (a compaction after the rewind point is ignored because it summarises
@@ -599,9 +615,22 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
 31. Only `tool_search` is named in the system prompt and tool list; no `mcp_tool_search` exists.
 32. Every knowledge snippet in section 13 is inside an `untrusted_content` envelope with a `[kN]`
     label, whatever its origin.
+33. External-instruction run (core3#4): with a pinned workspace memory string, a pinned agent
+    memory string, an `AGENTS.md` in the worktree and a recallable memory matching the incoming
+    text, the assembled request of an `instruction_source = 'external'` run contains none of the
+    four strings, no sub-agent section, and no message from any session other than the delivering
+    thread's; an internal run of the same agent contains all of them.
+34. Seeded taint (R56): a handoff from a tainted session sends the handoff summary inside an
+    `untrusted_content` envelope; from an untainted session it is not wrapped. An automation run
+    whose previous run was tainted carries `{{last_run}}` text inside an envelope.
 
 ## 11. Open contract additions
 
-None. The requests to L19 (channel section, `[Name]:` attribution: L19 §5.9) and L18 (the
-synthetic instruction message of a routine or automation run) are satisfied and were removed in the
-final consistency pass.
+The requests to L19 (channel section, `[Name]:` attribution: L19 §5.9) and L18 (the synthetic
+instruction message of a routine or automation run) are satisfied and were removed in the final
+consistency pass. Open (round 4):
+
+1. **L11 §5.5:** state that pinned and recalled memory are not injected for runs with
+   `instruction_source = 'external'` and link §5.1 here (core3#4).
+2. **L18:** the synthetic instruction message marks previous-run text (`{{last_run}}`, summary) so
+   §5.1.1 item 4 can wrap it when that run was tainted (R56).

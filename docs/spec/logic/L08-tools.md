@@ -87,7 +87,7 @@ L06 creates the `steps` row (kind `tool`, `ord`, timestamps) in the same transac
 | `args_blob`              | TEXT    | yes  | NULL      | `blb_…`                                                               |
 | `args_digest`            | TEXT    | no   | —         | sha256 of canonical args (loop detection, rules audit)                |
 | `classes`                | TEXT    | no   | —         | Effective classes for this call (JSON)                                |
-| `unknown_class`          | INTEGER | no   | 0         | 1 when the classes are in the unknown set (§4.1)                      |
+| `unknown_class`          | INTEGER | no   | 0         | 1 when the classes are in the remote-effect or process set (§4.1)     |
 | `status`                 | TEXT    | no   | `pending` | §4.1                                                                  |
 | `decision`               | TEXT    | yes  | NULL      | `allow` \| `ask` \| `deny` (L09)                                      |
 | `decision_reason`        | TEXT    | yes  | NULL      | L09 reason code                                                       |
@@ -212,34 +212,52 @@ for re-consent and by L07 for cache invalidation). Consumed: `run.cancelled`, `r
 
 ### 4.1 Tool call (`tool_calls.status`)
 
-**Unknown set.** A call is in the unknown set when its effective classes intersect `{send, spend,
-delete, publish, execute, computer}` or contain both `write` and `network`. This list is the only
-one in Koda; L06 §6.1–§6.2 references it.
+**Unknown set** (R52, core3#1). Whether an interrupted call's outcome is _unknown_ depends on its
+effective classes and on the cause. Two sets, defined only here (L06 §5.5, §6.1–§6.2 and L09 §5.8.1
+reference them):
 
-| State               | Event                                                                                                                                   | Next                                                       | Triggered by            |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------- |
-| `pending`           | input invalid / unknown tool                                                                                                            | `failed`                                                   | engine                  |
-| `pending`           | decision `allow`, or `ask` with a non-blocking approval kind (L09 §5.8.1: runs in proposal mode)                                        | `running`                                                  | guardrails              |
-| `pending`           | decision `ask` (blocking kind)                                                                                                          | `awaiting_approval`                                        | guardrails              |
-| `pending`           | decision `deny`                                                                                                                         | `denied`                                                   | guardrails              |
-| `awaiting_approval` | approval answered `allow-once` / `always-allow`                                                                                         | `running`                                                  | per L09 `answerable_by` |
-| `awaiting_approval` | approval answered `deny`, expired or superseded                                                                                         | `denied`                                                   | user or system          |
-| `awaiting_approval` | run stopped or kill switch                                                                                                              | `cancelled`                                                | user, system            |
-| `running`           | result                                                                                                                                  | `done`                                                     | executor                |
-| `running`           | error, or timeout of a call not in the unknown set                                                                                      | `failed`                                                   | executor                |
-| `running`           | abort (run stop, steer abort, kill switch, quit or shutdown drain, timeout) of a call **in the unknown set** whose executor had started | `unknown`                                                  | user, system            |
-| `running`           | abort of any other call                                                                                                                 | `cancelled`                                                | user, system            |
-| `running`           | Core crash detected at boot (L06 §6.1 reads `status = 'running'` only)                                                                  | `unknown` (unknown set) or `failed` (others)               | system                  |
-| `unknown`           | `outcome_unknown` approval answered `happened`                                                                                          | `done` (`resolution = happened`; synthetic success result) | `local-desktop` (L09)   |
-| `unknown`           | answered `run_again` (only `executor = koda`)                                                                                           | `running` (same `step_id` and idempotency key)             | `local-desktop`         |
-| `unknown`           | answered `skip`                                                                                                                         | `skipped` (synthetic "did not happen" result)              | `local-desktop`         |
+- **Remote-effect set**: the classes intersect `{send, spend, publish, delete}`. Such a call is
+  `unknown` whenever it ended without a result after its executor had started, whatever the cause
+  (abort or Core death), because the effect may already have happened somewhere Koda cannot see.
+- **Process set**: the classes contain `execute` or `computer` (and none of the remote-effect set).
+  Such a call is `unknown` only when the Core itself died while it ran (found `running` at boot).
+  When Koda terminated it — timeout, Stop, kill switch, quit or shutdown drain — Koda knows what it
+  did: it killed the process (or stopped the input driver). The call ends `cancelled` with error
+  `tool.terminated` and the model receives the output so far plus the fixed notice "terminated by
+  Koda after N s; it may have partly run; re-check state before retrying".
+
+Every other call ends `failed` (error or timeout) or `cancelled` (abort). `unknown_class` (§2.2) is 1
+for calls in either set: both need the durable start write. A **steer** never aborts a call: the
+running call finishes (bounded by its timeout) and the steer message is appended after its result
+(L06 §5.5).
+
+| State               | Event                                                                                                                       | Next                                                                  | Triggered by            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------- |
+| `pending`           | input invalid / unknown tool                                                                                                | `failed`                                                              | engine                  |
+| `pending`           | decision `allow`, or `ask` with a non-blocking approval kind (L09 §5.8.1: runs in proposal mode)                            | `running`                                                             | guardrails              |
+| `pending`           | decision `ask` (blocking kind)                                                                                              | `awaiting_approval`                                                   | guardrails              |
+| `pending`           | decision `deny`                                                                                                             | `denied`                                                              | guardrails              |
+| `awaiting_approval` | approval answered `allow-once` / `always-allow`                                                                             | `running`                                                             | per L09 `answerable_by` |
+| `awaiting_approval` | approval answered `deny`, expired or superseded                                                                             | `denied`                                                              | user or system          |
+| `awaiting_approval` | run stopped or kill switch                                                                                                  | `cancelled`                                                           | user, system            |
+| `running`           | result                                                                                                                      | `done`                                                                | executor                |
+| `running`           | error, or timeout of a call in neither set                                                                                  | `failed`                                                              | executor                |
+| `running`           | abort or timeout (run stop, kill switch, quit or shutdown drain) of a call **in the remote-effect set**                     | `unknown`                                                             | user, system            |
+| `running`           | abort or timeout of a call **in the process set**                                                                           | `cancelled` (`tool.terminated`, output so far, partial-effect notice) | user, system            |
+| `running`           | abort of any other call                                                                                                     | `cancelled`                                                           | user, system            |
+| `running`           | Core death detected at boot (L06 §6.1 reads `status = 'running'` only)                                                      | `unknown` (either set) or `failed` (others)                           | system                  |
+| `unknown`           | `outcome_unknown` approval answered `happened`                                                                              | `done` (`resolution = happened`; synthetic success result)            | `local-desktop` (L09)   |
+| `unknown`           | answered `run_again` (only `executor = koda`)                                                                               | `running` (same `step_id` and idempotency key)                        | `local-desktop`         |
+| `unknown`           | answered `skip`                                                                                                             | `skipped` (synthetic "did not happen" result)                         | `local-desktop`         |
 
 Terminal: `done`, `failed`, `denied`, `cancelled`, `skipped`. `unknown` is never retried or resolved
-automatically, by `full-access` or by a rule. `tool.started` is written in the same transaction that
-sets `running`, before any side effect; for calls in the unknown set that transaction uses
-`db.writeDurable` (L02 §5.3) so it survives power loss. A call that was `awaiting_approval` when the
-Core stopped never ran: it stays `awaiting_approval`, and for native-runtime runs the answer
-re-enters the pipeline at §5.3 step 5 (L06 §6.1 rehydration).
+automatically, by `full-access` or by a rule. Each `unknown` call raises one `outcome_unknown`
+approval (L09 §5.8.1 owns its answerers and expiry); what the run does meanwhile is L06 §4.1 and
+§6.2. `tool.started` is written in the same transaction that sets `running`, before any side effect;
+for calls in either set that transaction uses `db.writeDurable` (L02 §5.3) so it survives power
+loss. A call that was `awaiting_approval` when the Core stopped never ran: it stays
+`awaiting_approval`, and for native-runtime runs the answer re-enters the pipeline at §5.3 step 5
+(L06 §6.1 rehydration).
 
 `steps.status` (L06 §2.3) is a copy of `tool_calls.status`, written in the same transaction as every
 change of it; there is one enum for both.
@@ -345,7 +363,8 @@ For each call the model emits in a step (`executor = koda`):
 5. In one transaction (durable for the unknown set, §4.1): `status = running`, `started_at`,
    session event `tool.started` carrying the idempotency key (= `step_id`). Calls rehydrated after
    a restart and approved enter here.
-6. Execute with an `AbortSignal` fired by timeout, run stop, steer abort, quit drain or kill switch.
+6. Execute with an `AbortSignal` fired by timeout, run stop, quit drain or kill switch (never by a
+   steer, §4.1).
    Write tools whose target is inside an agent output folder call the L14 artifact registration
    and the L10 `storage.assertQuota` port.
 7. Post-process in order: secret redaction (L03), truncation to blob (§5.4), untrusted envelope
@@ -422,7 +441,8 @@ roots and uploads are otherwise not wrapped.
 | ask_user / request_decision / request_secret | no tool timeout; expiry per §5.9 | —                      |
 
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), 5 s grace, SIGKILL;
-result `tool.timeout` with the output so far (or `unknown` for the unknown set, §4.1). Background
+the call ends per §4.1: process set → `cancelled` with `tool.terminated` and the output so far;
+remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the output so far. Background
 jobs: max 8 running per session and 32 per workspace; output ring file 4 MB; all jobs of a session
 are killed when it is archived, and all jobs when the Core quits (pids are tracked in the L06
 `processes` table and reaped at boot).
@@ -623,7 +643,7 @@ running anything is governed by L09's `execute` rules.
 | `task_update`                                                                                 | `{ task_id, title?, description?, state_id?, priority?, assignee_agent_id?, labels?, due_at?, subtasks?, waiting_reason? }` | `{ task_id }`                                                                       | write                                                         | L17   |
 | `task_comment`                                                                                | `{ task_id, text }` (≤ 10,000 chars)                                                                                        | `{ event_id }`                                                                      | write                                                         | L17   |
 | `task_list` / `task_get`                                                                      | `{ filter?, cursor? }` / `{ task_id }`                                                                                      | tasks                                                                               | read                                                          | L17   |
-| `delegate`                                                                                    | `{ agent_id?, instruction, label? (≤ 60), model? }` (L19 §3.3)                                                              | `{ session_id, result }` → `worker` blocks; waits for the worker's result           | inert (L09 §5.6.2 targets, budgets and L19 §5.3 limits apply) | L19   |
+| `delegate`                                                                                    | `{ agent_id?, instruction, label? (≤ 60), model? }` (L19 §3.3)                                                              | `{ session_id, result }` → `worker` blocks; waits for the worker's result           | inert (L09 §5.6.2 targets, mode and models, budgets and L19 §5.3 limits apply) | L19   |
 | `channel_assign` / `channel_transfer` / `channel_reply` / `channel_result` / `channel_cancel` | per L19                                                                                                                     | per L19                                                                             | inert                                                         | L19   |
 | `request_secret`                                                                              | `{ name, purpose, host }` (`host` required)                                                                                 | `{ secret_ref: 'secret://sec_…' }` → `form` block (`sfm_…`) with one `secret` field | inert; not exposed while tainted; answer is local-only        | L03   |
 | `routine_list`                                                                                | `{}`                                                                                                                        | routines                                                                            | read                                                          | L18   |
@@ -631,12 +651,19 @@ running anything is governed by L09's `execute` rules.
 | `routine_delete`                                                                              | `{ routine_id }`                                                                                                            | `{ ok }`                                                                            | write; persistence `routine`                                  | L18   |
 | `routine_run_now`                                                                             | `{ routine_id }`                                                                                                            | `{ run_id }`                                                                        | write                                                         | L18   |
 
-Task tools, as the model sees them (rules owned by L17 §3.4 and L09 §5.6.3): `task_create` never
-starts a run — a task created or assigned by an agent waits for a person or a workflow rule, and
-only the lead's routing run may start one; at most 20 `task_create` per run. `task_update` may set
-`assignee_agent_id` only on a task assigned to the caller (hand-off) or when the caller is the
-lead. Every task an agent creates or reassigns records the run's provenance (taint, mode, chain
-depth), which a later run on it inherits.
+Task tools: the rules are L17's (§3.4 limits, §4.3 who starts a run, §5.13 provenance) and L09
+§5.6.3's (policy for agent-written work); this table fixes only the signatures. In particular no
+task tool starts a run: `task_create` never does, and the lead's routing run may only assign the
+task it routes (R55).
+
+Routine tools: the rules are L18's (agent routine tools: allowed triggers, limits, who confirms) and
+L09 §5.6.1/§5.6.3's. A routine whose instruction an agent wrote is agent-written work like an
+agent-created task: its runs have `instruction_source = agent`, start tainted and count in the
+chain depth (R55).
+
+`delegate { model }`: the worker's mode and which models it may use are decided by L09 §5.6.2 and
+L19 §5.4 (R57); a model the caller cannot reach without crossing providers or billing (L04
+`allowCrossing`) is refused.
 
 `request_secret`: the form shows `host`, the requesting agent and the run; the saved secret is
 usable only by this agent and only toward `host` (L03 §5.4; secret references in §5.1).
@@ -664,13 +691,18 @@ usable only by this agent and only toward `host` (L03 §5.4; secret references i
 These classes are the ones L09 evaluates for agent git and forge calls; actions a person takes in
 the code panel are not guarded tools (L20).
 
+Every ref, branch, revision, path, remote name and URL a git or forge tool receives from the model
+is validated with L20 §5.1's argument and URL rules (end-of-options placement, leading `-`,
+ref-format and URL-scheme checks) before git runs; a failure returns `git.invalid_ref` or
+`git.url_refused` and nothing runs. L08 does not restate those rules.
+
 **Browser and computer** (semantics, profiles, action sub-classes and take-over in L23)
 
 | Tool                                                                                                                                                                                                                  | Classes                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `browser_open { url, profile? }`, `browser_snapshot {}`, `browser_screenshot { fullPage? }`, `browser_extract { ref? }` (→ Markdown)                                                                                  | read, network; taint                                                                                                     |
-| `browser_tabs { op: list \| open \| switch \| close }`                                                                                                                                                                | network; taint                                                                                                           |
-| `browser_click { ref }`, `browser_hover { ref }`, `browser_type { ref, text, submit?=false }`, `browser_press { keys }`, `browser_select { ref, values }`, `browser_scroll { direction, amount? }`, `browser_back {}` | computer; _send_ / _spend_ / _publish_ when L23 classifies the target form                                               |
+| `browser_open { url, profile? }`, `browser_back {}`, `browser_snapshot {}`, `browser_screenshot { fullPage? }`, `browser_extract { ref? }` (→ Markdown)                                                                | read, network; taint                                                                                                     |
+| `browser_tabs { op: list \| open \| switch \| close }`                                                                                                                                                                | read, network; taint                                                                                                     |
+| `browser_click { ref }`, `browser_hover { ref }`, `browser_type { ref, text, submit?=false }`, `browser_press { keys }`, `browser_select { ref, values }`, `browser_scroll { direction, amount? }`                   | computer; _send_ / _spend_ / _publish_ when L23 classifies the target form                                               |
 | `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \| `totp` for a `login` entry, L23 §5.9)                                                                                         | computer, send; `acceptsSecretRefs` on `secret_ref`, destination = the page's origin (value never enters the transcript) |
 | `browser_upload { ref, uploadId \| artifactId }`                                                                                                                                                                      | computer, send                                                                                                           |
 | `browser_download { ref }` (→ `art_`, L14)                                                                                                                                                                            | write                                                                                                                    |
@@ -678,7 +710,12 @@ the code panel are not guarded tools (L20).
 | `computer { action, coordinate?, text?, keys?, scroll? }` (screenshot, click, double_click, type, key, scroll, move, drag, zoom, wait)                                                                                | computer; screenshot alone is read                                                                                       |
 
 When the model's profile has a provider-native computer tool (L04, L23), `computer` is presented in
-that native shape and mapped onto the same executor and classes.
+the native shape and mapped onto the same executor and classes.
+
+L08 owns these risk classes; L23 owns the action sub-classes (`navigate`, `observe`, `pointer`, …)
+that L09 uses to refine the `computer` cell, and links here for the risk classes. Navigation
+(`browser_open`, `browser_back`, `browser_tabs`) is `read, network` and taints: it fetches a page
+and changes nothing on it.
 
 **Meta**
 
@@ -689,9 +726,12 @@ that native shape and mapped onto the same executor and classes.
 There is **no tool** that changes an agent's instructions, permissions, mode, grants, guardrail
 rules, egress list, budgets, integration accounts or the kill switch. Those are user commands only.
 
-**Remote-Core hosts** (R29): in a run on a remote-Core host, memory, knowledge, skill and task tools
-call back to the desktop over the host link and fail with retryable `host.home_unreachable` while it
-is down (the run continues); only MCP servers marked "run on host" are exposed (L15, L24b).
+**Remote-Core hosts** (R29, R50): in a run on a remote-Core host, memory, knowledge and task tools
+call back to the desktop over the host link (L24b home services) and fail with retryable
+`host.home_unreachable` while it is down (the run continues). Skill read tools (`skill_search`,
+`load_skill`, `read_skill_file`) read the skills in the run bundle; `create_skill` and
+`revise_skill` are not exposed on host runs (edge3#7). Only MCP servers marked "run on host" are
+exposed (L15, L24b). Which operations a host run supports at all is L24b's list.
 
 ### 5.11 `render_block`
 
@@ -785,15 +825,16 @@ untrusted repository `run_hooks = true` fails `code.untrusted` (L20).
 | Guardrail deny                                  | `guardrail.denied` + reason                                     | row failed, "Denied: <reason>"                                             | no                          |
 | Approval denied / expired                       | `guardrail.denied` reason `user_denied` / `approval_expired`    | decision block resolved; on expiry the run is held (L09 §5.8.2)            | user retries from the inbox |
 | Agent input expired                             | `{ answered: false, reason: 'expired' }`                        | form/decision block shows "Expired"                                        | the run continues           |
-| Timeout                                         | `tool.timeout` + partial output                                 | row failed "Timed out after 120 s" (unknown-set calls: "Did this happen?") | model decides               |
-| Abort of an unknown-set call (stop, quit, kill) | —                                                               | "Did this happen?" (L06 §6.2)                                              | never automatic             |
+| Timeout, call in neither set                    | `tool.timeout` + partial output                                 | row failed "Timed out after 120 s"                                         | model decides               |
+| Timeout, stop, kill switch or quit, process set | `tool.terminated` + partial output + partial-effect notice      | row failed "Stopped after N s"                                             | model decides               |
+| Timeout or abort, remote-effect set             | — (no result until answered)                                    | "Did this happen?" (L06 §6.2)                                              | never automatic             |
 | Workspace host offline                          | `tool.host_offline`                                             | run held `offline` (L06)                                                   | resumes on reconnect        |
 | Desktop unreachable from a remote-Core host     | `host.home_unreachable` (retryable)                             | row failed with reason                                                     | model may retry later       |
 | MCP server down / integration expired           | `tool.unavailable`                                              | row failed; integration needs-attention (L16)                              | no automatic retry          |
 | Stale or ambiguous edit                         | `tool.stale_file`, `tool.edit_not_unique`, `tool.edit_no_match` | row failed with reason                                                     | model re-reads and retries  |
 | Disk full / storage limit                       | `guardrail.storage_full`                                        | agent Storage shows "full"                                                 | after the user frees space  |
 | Secret ref toward another origin                | `secret.origin_mismatch`                                        | row failed                                                                 | no                          |
-| Core crash mid-call                             | L06 marks `unknown` or `failed`                                 | "Did this happen?" for unknown-set calls                                   | never automatic             |
+| Core crash mid-call                             | L06 marks `unknown` or `failed`                                 | "Did this happen?" for calls in either set                                 | never automatic             |
 | Result > 64 MB                                  | truncated result with `lost_bytes`                              | row shows "output truncated"                                               | —                           |
 
 ## 7. Security
@@ -811,8 +852,9 @@ untrusted repository `run_hooks = true` fails `code.untrusted` (L20).
   reference bound to a host and an agent; only tools declaring `acceptsSecretRefs` resolve refs,
   and only toward the bound origin; results are redacted against the vault values used in the run
   and known token patterns (L03).
-- A side effect is never repeated silently: aborted or crashed calls in the unknown set go to
-  `unknown`, and their `tool.started` is a durable write.
+- A side effect is never repeated silently: aborted or crashed remote-effect calls and crashed
+  process calls go to `unknown`; process calls Koda terminated tell the model they may have partly
+  run; `tool.started` of both sets is a durable write (§4.1).
 - No tool can widen its own permissions (§5.10).
 - Tool definition changes of MCP servers are detected by `definition_hash` and require re-consent
   before the tool is exposed again (L15).
@@ -950,6 +992,21 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
     that port and fails the SSRF guard otherwise.
 27. A `write_file` into an agent output folder registers an artifact version (L14) and is refused
     `guardrail.storage_full` when the agent's quota is exhausted.
+28. Unknown set by cause (R52), table-driven over §4.1: a foreground `shell` call that hits its
+    timeout, and one stopped with `runs.stop` from a device, each end `cancelled` with
+    `tool.terminated`, the output so far and the partial-effect notice, and raise no approval; a
+    fake `pr_create` (`network, send`) that times out ends `unknown` with one `outcome_unknown`
+    approval; a `shell` call running when the Core is killed is `unknown` at the next boot; a
+    `web_fetch` that times out is `failed` with `tool.timeout`. A steer during a running `shell`
+    call lets it finish and records its result before the steer message.
+29. `git_show { rev: '--output=/tmp/x' }`, `git_switch { name: '-x' }` and `git_fetch` of a remote
+    whose URL is `ext::sh -c x` fail with `git.invalid_ref` / `git.url_refused` and spawn no git
+    process (shared fixtures with L20 §10).
+30. The registry declares `browser_open`, `browser_back` and `browser_tabs` with classes
+    `[read, network]` and `taints`; in `plan` mode `browser_open` of a URL is allowed by the base
+    table (L09 §5.3) and its result taints the session.
+31. On a remote-Core host run, `create_skill` and `revise_skill` are absent from the definitions
+    sent to the model, and `load_skill` reads a skill from the run bundle without a home call.
 
 ## 11. Open contract additions
 
@@ -958,4 +1015,11 @@ L04, L13, L26, and L05's "CLI runtimes are local-only in v1", R34) were removed 
 pass. Open:
 
 1. **Contracts** — `FormField.kind = 'secret'`, `koda-blob://` sources and the placeholder state
-   (§9.3) are not yet in `src/contracts`. Owner: coordinator.
+   (§9.3) are not yet in `src/contracts`; error code `tool.terminated` (§4.1, R52) is added to the
+   error catalogue. Owner: coordinator.
+2. **L23 §3.2** — the "Risk classes" column of its browser table must match §5.10 (L08 owns tool
+   classes): `browser_open`, `browser_back`, `browser_tabs` → `read, network` (taints);
+   `browser_snapshot`, `browser_screenshot`, `browser_extract` → `read, network` (taints). Better:
+   drop the column and link to L08 §5.10, keeping only the action-class column. Owner: L23.
+3. **L18** — R55 and work3#6: the agent routine tools section (allowed triggers, limits, provenance
+   columns, `routine_run_now` principal and depth) that §5.10 links to. Owner: L18.

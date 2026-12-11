@@ -98,7 +98,7 @@ disclosure_version))` — a flag can be turned on only after the current version
   is written there (`status`, `last_tested_at`, `last_error`).
 - L06: every spawned CLI is a `processes` row with `owner = 'runtime'` (process group, start time,
   session) so orphans are reaped at boot (L06 §6.1).
-- L02 §5.1: the directory layout. CLI config homes are `<dataDir>/cli-homes/<runtime>/<crd_id>/`;
+- L02 §5.1: the directory layout. CLI config homes are `<dataDir>/runtimes/<runtime>/<crd_id>/` (core3#15);
   per-run files (bridge token, instruction file, hook settings) live in the run temp dir L02 §5.1
   defines (outside the data dir, mode 0700).
 
@@ -147,12 +147,21 @@ interface RuntimeCapabilities {
   enforcement: EnforcementRow[]; // §5.9; exposed to clients only through L09 `guardrails.enforcement`
 }
 type InterruptReason =
-  'user' | 'budget' | 'loop-limit' | 'shutdown' | 'kill-switch' | 'approval-expired';
+  'user' | 'budget' | 'loop-limit' | 'shutdown' | 'kill-switch' | 'approval-expired' | 'hold';
 ```
 
+How L06 uses `interrupt` on an external runtime (L06 §4.1 "External runtimes"; core3#3): a CLI
+blocked on a permission or input callback keeps its turn open, so the run keeps its slot while
+`waiting_*` and an answer resumes it. Parking such a run ends the turn first: `user` for Stop and
+Pause (rows 17a, 24), `approval-expired` when a pending approval expires (row 12a), `kill-switch`,
+`budget`, `shutdown`, and `hold` for any other mid-run hold of L06 §4.2 (row 31a). After an
+interrupt the CLI's open request no longer exists; the next dispatch starts a new turn on the same
+CLI session, with a fixed notice in `TurnInput.preamble` when the user continued without an
+answer.
+
 `TurnInput` = user text + attachments (L14) + optional `effort` / `model` change for this turn +
-optional `preamble` (the catch-up block of L07 §5.11 or the interrupted-call notice of L06 §6.2,
-prepended to the user text).
+optional `preamble` (the catch-up block of L07 §5.11, the interrupted-call notice of L06 §6.2, or
+the "denied: approval expired" notice of L06 §4.1 row 14, prepended to the user text).
 
 There is no `mcpServers` input: a CLI runtime never receives the user's MCP servers (R7, core#11).
 
@@ -181,7 +190,8 @@ Every runtime emits only these; L06 maps them 1:1 to session events.
 | `runtime.error`                     | `KodaError`                                                                              | —                       | process exit, protocol error, auth error                                                                        |
 
 - `tool.requested` from an external runtime carries `riskClasses` from the tool-kind map of §5.9.2.
-  Its step has `origin = 'runtime'` in L06 (`steps.origin`).
+  Its `tool_calls` row has `executor = 'runtime'` (L08 §2.2; L06 keeps no separate column,
+  core3#15).
 - `usage.reported`: `reportKind` is `'per-call'` (native: one model call), `'per-turn'` (CLI
   runtimes reporting a turn's own usage) or `'cumulative'` (thread totals, codex when per-turn
   values are absent), in which case `threadRef` names the CLI thread; `calls` is the number of model
@@ -232,8 +242,11 @@ skills in the working root), `runtime.process_exited { sessionId, agentId, code,
 | `exited`      | —          | —             | restart → `starting` (resume) | —              | —           | —              | —                      | —             | `disposed` |
 | `failed`      | —          | —             | —                             | —              | —           | —              | —                      | —             | `disposed` |
 
-Triggers: `start`/`send`/`dispose` from L06 (user or `system`); `interrupt` from the user, L09
-(budget, loop limit, kill switch, approval expiry) or shutdown. `killing` sends SIGTERM to the
+Triggers: `start`/`send`/`dispose` from L06 (user or `system`); `interrupt` from L06 with an
+`InterruptReason` (§3.1): the user's stop or pause (`user`), L09 (budget, loop limit, kill switch,
+approval expiry), an L06 hold arising mid-run (`hold`) or shutdown. While the handle is `busy` on a
+pending permission or input callback, the L06 run is `waiting_*` and keeps its slot; `interrupt`
+ends the turn and the callback with it (L06 §4.1 rows 12a, 17a, 31a). `killing` sends SIGTERM to the
 process group (Windows: Job Object terminate), then SIGKILL. Idle CLI processes are disposed after
 10 min (range 1–60) and resumed on the next `send` when `resumable`. `runtime_sessions.state` is
 `live` while the handle is `starting`, `idle`, `busy`, `stopping` or `killing`; `idle` after
@@ -319,7 +332,7 @@ $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, 
 
 ### 5.5 Multi-account through isolated config dirs
 
-- A `cli` credential's `config_dir` is `<dataDir>/cli-homes/<runtime>/<crd_id>/` (mode 0700, L02
+- A `cli` credential's `config_dir` is `<dataDir>/runtimes/<runtime>/<crd_id>/` (mode 0700, L02
   §5.1), passed as `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, or the Copilot SDK config-dir option.
   `config_dir = null` is the CLI's default login, labelled "System login"; at most one per runtime.
 - Grok Build and generic ACP agents support only the system login until a config-dir variable is
@@ -438,8 +451,13 @@ Additional rules, applied in this order:
    `kodaSandbox` is `true` for that runtime and the current OS (§5.9.1). Until the M6 spike sets it,
    `full-access` is **not offered** for any external runtime.
 2. A `claude-cli` session whose mediation is `none` (§5.6) offers `plan` only.
-3. Unattended runs (L09 §5.14) are capped at `auto-edit` on every runtime and at `ask` on `acp`
-   runtimes. L09 applies this cap and does not define a different one.
+3. Unattended runs (L09 §5.14) and runs that start tainted (L09 §4.3) are capped at `auto-edit` on
+   `claude-cli` and `copilot`, and at `ask` on `codex` and `acp` runtimes (core3#9): Codex's
+   `auto-edit` (`on-request · workspace-write`) runs in-sandbox commands with no callback (§5.9
+   "Per-tool approval" N), which L09 §5.14 and §5.2 step 14 forbid for these runs. A `codex`
+   session that becomes tainted mid-run is restarted on the `untrusted` policy at the next turn
+   (`thread/resume` with the new `approvalPolicy`, or a new thread with a handoff when resume is
+   not supported). L09 applies this cap and does not define a different one.
 
 Koda never passes `bypassPermissions`, `--dangerously-skip-permissions`, `danger-full-access` or
 `--allow-all-tools`.
@@ -567,7 +585,7 @@ read through `guardrails.enforcement`. Modes not offered (§5.7) are disabled wi
 | per-turn duration cap without usage reports | 30 min  | 1–240 min                                                          |
 | stdout line from a CLI                      | 8 MB    | fixed; longer lines fail the session with `runtime.protocol_error` |
 | version / detection command timeout         | 5 s     | fixed                                                              |
-| hook / permission answer deadline           | 10 s    | fixed; no answer → deny                                            |
+| hook / permission answer deadline           | 10 s    | fixed; the bridge must accept and start answering in 10 s, else deny; a decision that is `ask` keeps the request open until the approval is answered or expires (L06 §4.1 row 12a), so the hook's own timeout is set above L09's longest expiry |
 
 ### 5.13 One-shot role calls
 
@@ -605,7 +623,7 @@ Restart and recovery:
   `runtime_sessions.state = 'lost'` and the next turn starts a new runtime session with a handoff
   (L06 §5.8).
 - A tool call the CLI had started when it died is resolved per L06 §6.2 with the two options for
-  `origin = 'runtime'`; on resume the adapter prepends L06's fixed interrupted-call notice to the
+  `tool_calls.executor = 'runtime'`; on resume the adapter prepends L06's fixed interrupted-call notice to the
   next turn (`TurnInput.preamble`).
 
 ## 7. Security
@@ -618,7 +636,9 @@ Restart and recovery:
   rotated per process.
 - The bridge is the only route from a CLI to the user's MCP servers; their secrets, consent hashes
   and per-call logs stay in the Core (R7, L15).
-- The hook fails closed: no answer in 10 s or a malformed answer → deny.
+- The hook fails closed: no response from the bridge within 10 s, a malformed answer or a dropped
+  connection → deny. A pending approval is not a missing answer: the bridge holds the request open
+  (§5.12).
 - ACP agents: first launch requires the user to confirm the exact command, args and env (secret
   values masked); a change to command or args resets `trusted_at`.
 - CLI output is untrusted content: tool results from external runtimes mark the run tainted (L09).
@@ -677,7 +697,7 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
 6. Spawned CLIs receive no env var outside L03 §5.5's allow-list plus the config-dir and bridge-token
    variables (fake binary dumps its env).
 7. An isolated credential spawns with `CLAUDE_CONFIG_DIR`/`CODEX_HOME` set to its dir under
-   `cli-homes/`; the system login spawns without them.
+   `runtimes/` (the L02 §5.1 path); the system login spawns without them.
 8. The hook (HTTP hook fake and helper fake) denies when the bridge is down (fail closed).
 9. For each Koda mode the spawned argv/params match §5.7; no test argv contains
    `bypassPermissions`, `--dangerously-skip-permissions`, `danger-full-access` or `--allow-all-tools`.
@@ -716,6 +736,13 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     evaluated as `[execute, write, network]`.
 25. `runtime.process_started` and `runtime.process_exited` are emitted once per process with the
     agent id and `cwd`.
+26. A webhook-triggered (unattended, tainted from the start) run on a fake `codex` agent whose mode
+    is `auto-edit` spawns with `approvalPolicy = untrusted`; an attended codex run that becomes
+    tainted mid-run uses `untrusted` from its next turn (fixture params spy). (core3#9)
+27. External runtime interrupts (fake ACP agent): an approval that expires while the agent waits on
+    `request_permission` produces `interrupt('approval-expired')` and a `turn.completed` with
+    `stopReason = 'interrupted'`; the next `send` carries the denial notice in `TurnInput.preamble`;
+    pause produces `interrupt('user')`; a storage hold mid-turn produces `interrupt('hold')`.
 
 ### 10.1 Manual checklist (per pinned CLI version, before each release that changes `runtimes.json`)
 
@@ -741,3 +768,7 @@ runtimes not runnable on hosts in v1, R34) and L20 (`terminals.spawnForSignIn`) 
 2. **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
    confirms the §5.9.2 tool names per pinned CLI and the skill directory each CLI reads in its
    working root (used by L12 §5.6). Owner: M6 lead.
+3. **Contracts** — `InterruptReason` gains `'hold'` (§3.1, L06 §4.1 row 31a). Owner: coordinator.
+4. **M6 spike** — confirm each CLI's permission-callback timeout can be set above L09's longest
+   approval expiry (§5.12); where it cannot, the adapter records the limit in `runtimes.json` and
+   L06 treats the callback's own timeout like row 12a. Owner: M6 lead.

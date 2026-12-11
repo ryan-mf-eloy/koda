@@ -292,7 +292,10 @@ tracked when **all** of these hold:
 desktop from the mirrored session event that announces it (an `artifact` block), with origin the
 mirror session and `author = 'agent'`; its version blob is fetched lazily with `hostlink.blobs.read`
 the first time its content is read, and the row shows "on host" until then. While the host is
-offline the content query fails with `host.offline` (L24b).
+offline the content query fails with `host.offline` (L24b). The artifact id in the event is accepted
+only when it is new or already belongs to that mirror session (same `host_id`); a host that names a
+local artifact, or another host's, has the whole page rejected and the mirror detached by L24b
+§5.16's id rule (edge3#5), and no artifact row changes.
 
 Every other file counts only as untracked bytes (L10 §5.7). `artifacts.track` lets the user track
 one skipped file explicitly (rules 1 and 2 still apply). Files in extra folders are not artifacts.
@@ -507,6 +510,9 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
     returns nothing afterwards (with L25's `search` consumer).
 24. When the watcher fails to start with `ENOSPC` (fault injection), the folder is scanned every
     10 min and a file created there is tracked by the next scan.
+25. A mirrored `artifact` block from a fake host whose artifact id is a local artifact's id is
+    rejected: the local row is unchanged and the mirror detaches; a new id registers an "on host"
+    artifact (edge3#5).
 
 ## 11. Open contract additions
 

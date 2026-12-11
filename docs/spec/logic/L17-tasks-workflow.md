@@ -27,36 +27,36 @@ denormalised from the state's `category` and written in the same statement.
 
 ### 2.1 `tasks`
 
-| Column                      | Type    | Null | Default   | Notes                                                                      |
-| --------------------------- | ------- | ---- | --------- | -------------------------------------------------------------------------- |
-| `id`                        | TEXT    | no   |           | PK, `tsk_`                                                                 |
-| `key_n`                     | INTEGER | no   |           | UNIQUE; shown as `KODA-<key_n>`                                            |
-| `title`                     | TEXT    | no   |           | 1–200 chars after trim                                                     |
-| `description`               | TEXT    | no   | `''`      | markdown, ≤ 50,000 chars                                                   |
-| `state_id`                  | TEXT    | no   |           | FK `workflow_states.id` ON DELETE RESTRICT                                 |
-| `status`                    | TEXT    | no   |           | category of `state_id`; CHECK in the seven kinds                           |
-| `pre_wait_state_id`         | TEXT    | yes  |           | state to return to when a needs-you wait ends (§5.4)                       |
-| `rank`                      | TEXT    | no   |           | fractional index; board order inside a state                               |
-| `priority`                  | TEXT    | no   | `'none'`  | `urgent·high·medium·low·none`                                              |
-| `assignee_agent_id`         | TEXT    | yes  |           | FK `agents.id` ON DELETE SET NULL                                          |
-| `waiting_reason`            | TEXT    | yes  |           | ≤ 500 chars; model text; cleared when leaving needs-you                    |
-| `repo_id`                   | TEXT    | yes  |           | FK `repos.id` ON DELETE SET NULL (L20)                                     |
-| `host_id`                   | TEXT    | yes  |           | execution target, inherited from the repo (L00 §4.8)                       |
-| `source`                    | TEXT    | no   | `'koda'`  | `koda·github·gitlab` (§5.10)                                               |
-| `external_ref`              | TEXT    | yes  |           | `<repo_id>#<number>` for imported issues                                   |
-| `external_updated_at`       | INTEGER | yes  |           | upstream `updated_at` watermark                                            |
-| `due_at`                    | INTEGER | yes  |           | display only (§5.2)                                                        |
-| `origin_principal`          | TEXT    | no   |           | principal of the last provenance write (§5.13), L00 §4.2                   |
-| `origin_source`             | TEXT    | no   | `'owner'` | `owner·agent`: instruction source given to runs of this task (§5.13)       |
-| `origin_run_id`             | TEXT    | yes  |           | run whose agent made the last provenance write                             |
-| `origin_root_run_id`        | TEXT    | yes  |           | root of that run's tree (L19); counts toward the L09 fan-out cap           |
-| `origin_tainted`            | INTEGER | no   | 0         | 1 when that run was tainted, or for imported issues                        |
-| `origin_mode_cap`           | TEXT    | yes  |           | effective permission mode of that run; caps runs of this task              |
-| `chain_depth`               | INTEGER | no   | 0         | 0 for user-created tasks; agent-created = creating run's depth + 1 (max 2) |
-| `routing_principal`         | TEXT    | yes  |           | principal that requested `'lead'` routing; cleared when routing ends       |
-| `version`                   | INTEGER | no   | `1`       | bumped on every write; optimistic concurrency                              |
-| `created_at` / `updated_at` | INTEGER | no   |           |                                                                            |
-| `closed_at`                 | INTEGER | yes  |           | set when status enters `done`/`cancelled`, cleared on leave                |
+| Column                      | Type    | Null | Default   | Notes                                                                |
+| --------------------------- | ------- | ---- | --------- | -------------------------------------------------------------------- |
+| `id`                        | TEXT    | no   |           | PK, `tsk_`                                                           |
+| `key_n`                     | INTEGER | no   |           | UNIQUE; shown as `KODA-<key_n>`                                      |
+| `title`                     | TEXT    | no   |           | 1–200 chars after trim                                               |
+| `description`               | TEXT    | no   | `''`      | markdown, ≤ 50,000 chars                                             |
+| `state_id`                  | TEXT    | no   |           | FK `workflow_states.id` ON DELETE RESTRICT                           |
+| `status`                    | TEXT    | no   |           | category of `state_id`; CHECK in the seven kinds                     |
+| `pre_wait_state_id`         | TEXT    | yes  |           | state to return to when a needs-you wait ends (§5.4)                 |
+| `rank`                      | TEXT    | no   |           | fractional index; board order inside a state                         |
+| `priority`                  | TEXT    | no   | `'none'`  | `urgent·high·medium·low·none`                                        |
+| `assignee_agent_id`         | TEXT    | yes  |           | FK `agents.id` ON DELETE SET NULL                                    |
+| `waiting_reason`            | TEXT    | yes  |           | ≤ 500 chars; model text; cleared when leaving needs-you              |
+| `repo_id`                   | TEXT    | yes  |           | FK `repos.id` ON DELETE SET NULL (L20)                               |
+| `host_id`                   | TEXT    | yes  |           | execution target, inherited from the repo (L00 §4.8)                 |
+| `source`                    | TEXT    | no   | `'koda'`  | `koda·github·gitlab` (§5.10)                                         |
+| `external_ref`              | TEXT    | yes  |           | `<repo_id>#<number>` for imported issues                             |
+| `external_updated_at`       | INTEGER | yes  |           | upstream `updated_at` watermark                                      |
+| `due_at`                    | INTEGER | yes  |           | display only (§5.2)                                                  |
+| `origin_principal`          | TEXT    | no   |           | principal of the last provenance write (§5.13), L00 §4.2             |
+| `origin_source`             | TEXT    | no   | `'owner'` | `owner·agent`: instruction source given to runs of this task (§5.13) |
+| `origin_run_id`             | TEXT    | yes  |           | run whose agent made the last provenance write                       |
+| `origin_root_run_id`        | TEXT    | yes  |           | root of that run's tree (L19); counts toward the L09 fan-out cap     |
+| `origin_tainted`            | INTEGER | no   | 0         | 1 when that run was tainted, or for imported issues                  |
+| `origin_mode_cap`           | TEXT    | yes  |           | effective permission mode of that run; caps runs of this task        |
+| `chain_depth`               | INTEGER | no   | 0         | §5.13: 0 for user-created; agent-written = writing run's depth + 1   |
+| `routing_principal`         | TEXT    | yes  |           | principal that requested `'lead'` routing; cleared when routing ends |
+| `version`                   | INTEGER | no   | `1`       | bumped on every write; optimistic concurrency                        |
+| `created_at` / `updated_at` | INTEGER | no   |           |                                                                      |
+| `closed_at`                 | INTEGER | yes  |           | set when status enters `done`/`cancelled`, cleared on leave          |
 
 Indexes: `(state_id, rank)`, `(status, updated_at DESC)`, `(assignee_agent_id, status)`,
 `(source, external_ref)` UNIQUE where `external_ref` not null, `(due_at)` where not null,
@@ -185,16 +185,18 @@ one transaction (§5.6).
 The tools, their input schemas and risk class `write` are registered in L08 §5.10. This document
 owns their effect:
 
-| Tool                    | Effect                                                                                                                                                                                                                                                                                      | Limits                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `task_create`           | `tasks.create` as `agent:<id>`; may set an assignee but never starts a run, except from the lead's routing run (§4.3); records agent provenance (§5.13)                                                                                                                                     | 20 per run; refused `tasks.chain_limit` when the new depth would be > 2 |
-| `task_get`, `task_list` | read                                                                                                                                                                                                                                                                                        |                                                                         |
-| `task_update`           | state, priority, labels, due, subtasks, title, description, `waitingReason` (only when moving to needs-you); assignee only on a task assigned to the caller (hand-off) or from the lead's routing run for the task it routes; title, description or assignee writes record agent provenance | needs-you requires `waitingReason`; refusals are `guardrail.denied`     |
-| `task_comment`          | comment as the agent; mentions parsed; starts no run (§5.11)                                                                                                                                                                                                                                | 10,000 chars                                                            |
+| Tool                    | Effect                                                                                                                                                                                                                                                                                      | Limits                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `task_create`           | `tasks.create` as `agent:<id>`; may set an assignee but never starts a run, from any run including the lead's routing run (§4.3, R55); records agent provenance (§5.13)                                                                                                                     | 20 per run; refused `tasks.chain_limit` when the new depth would exceed `guardrails.tasks.maxChainDepth` |
+| `task_get`, `task_list` | read                                                                                                                                                                                                                                                                                        |                                                                                                          |
+| `task_update`           | state, priority, labels, due, subtasks, title, description, `waitingReason` (only when moving to needs-you); assignee only on a task assigned to the caller (hand-off) or from the lead's routing run for the task it routes; title, description or assignee writes record agent provenance | needs-you requires `waitingReason`; refusals are `guardrail.denied`                                      |
+| `task_comment`          | comment as the agent; mentions parsed; starts no run (§5.11)                                                                                                                                                                                                                                | 10,000 chars                                                                                             |
 
 How many tasks one run tree may get started (the fan-out cap) and what an `agent` instruction
 source allows are L09's rules (L09 §5.6, §5.12); this document supplies the counts
-(`origin_root_run_id`) and the provenance (§5.13). In remote-core mode (R29, L24b) these tools call
+(`origin_root_run_id`) and the provenance (§5.13). The lead's routing run only assigns the task it
+routes (R55): its `task_create` calls start nothing, and its `task_update(assignee)` on any other
+task is refused `guardrail.denied`, so text inside a routed task cannot start work elsewhere. In remote-core mode (R29, L24b) these tools call
 back to the desktop over the link and fail with the retryable `host.home_unreachable` while it is
 down; the run continues.
 
@@ -257,19 +259,23 @@ exists is ignored (UNIQUE on `task_events`).
 ### 4.3 Assignment and linked run
 
 Only these start a task run: a user assignment, move, `tasks.start`, `tasks.create { start }` or
-user comment as listed below, and the lead's routing run assigning the task it routes. Moves and
-assignments by `system` (rules, external sync, undo, imports) and by any other agent never start
-one.
+user comment as listed below, and the lead's routing run assigning the task it routes (the only
+thing a routing run can start, R55). Moves and assignments by `system` (rules, external sync, undo,
+imports) and by any other agent never start one. No run of any kind starts for an archived agent
+(L10 §4.1): every row below that would start a run refuses with `agent.archived` instead when the
+assignee is archived, and the task stays as it was.
 
 | State         | Event                                                                                     | Next                                                                             | Who                    |
 | ------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------- |
 | unassigned    | assign agent, task kind ∈ `planned·in-progress·in-review·needs-you`                       | running (run queued)                                                             | user, lead routing run |
 | unassigned    | assign agent, kind ∈ `backlog·done·cancelled`                                             | assigned-idle                                                                    | user, lead routing run |
 | unassigned    | assign agent                                                                              | assigned-idle (`task.assigned` with `startsRun: false`)                          | other agent, system    |
+| unassigned    | assign agent that is archived                                                             | refused `agent.archived`; unchanged                                              | user, lead routing run |
 | unassigned    | assign `'lead'`                                                                           | routing (lead run queued, `routing_principal` = the requester)                   | user                   |
 | routing       | the routing run calls `task_update(assignee)` on this task                                | as "assign agent" by the user in `routing_principal`                             | lead routing run       |
 | routing       | routing run ends without assigning, or `'lead'` has no agent (`agent.no_lead`, L10 §5.11) | unassigned; `task.routing_failed` (inbox `failed`, L25)                          | system                 |
 | assigned-idle | `tasks.start`, or a move into `planned·in-progress`                                       | running                                                                          | user                   |
+| assigned-idle | `tasks.start`, a user move or a user comment, assignee archived                           | `tasks.start` refused `agent.archived`; a move or comment is applied, no run     | user                   |
 | assigned-idle | move into any state                                                                       | assigned-idle (no run)                                                           | system, agent          |
 | running       | run `completed` / `failed`                                                                | assigned-idle                                                                    | system                 |
 | running       | `tasks.stop`, or any move into a `cancelled` state                                        | assigned-idle (run cancelled, outcome `stopped`)                                 | user, system           |
@@ -329,9 +335,11 @@ execution target (L00 §4.8). Initiating principal, instruction source, taint an
 Concurrency is L06 §5.4: over the agent's `taskLimit` the run is `held` with reason `agent-busy`;
 over the global, provider-connection or host limit it is `held` with `task-limit` (L00 §5.1, R5);
 the drawer shows `waiting`. Many tasks may run in parallel across agents and, up to `taskLimit`,
-on one agent. Reassignment passes L06's handoff summary (≤ 8,000 chars). "Let Nova decide"
-(`'lead'`) starts a run of the workspace lead (L10 §5.11) with the roster of agents and the task
-tools; the mock `pickAssignee` is removed.
+on one agent. Reassignment passes L06's handoff summary (≤ 8,000 chars) inside untrusted-data
+delimiters, and B's run starts in A's run's taint state at least (R56: taint follows text; L09 §4.3
+owns the rule), whatever the task's own provenance. "Let Nova decide" (`'lead'`) starts a run of the
+workspace lead (L10 §5.11) with the roster of non-archived agents and the task tools; the mock
+`pickAssignee` is removed.
 
 ### 5.4 Needs you
 
@@ -448,6 +456,10 @@ inaccessible id renders the block's unavailable state.
 
 ### 5.13 Provenance of task runs
 
+This section is the single definition of task provenance and chain depth (work3#1); L09 §5.6.3
+keeps only the policy that reads it (instruction source, taint, mode cap, the two limits) and uses
+these column names.
+
 A **provenance write** is the creation of a task, or a write to its title, description or assignee.
 Each one sets the `origin_*` columns from its principal:
 
@@ -458,26 +470,33 @@ Each one sets the `origin_*` columns from its principal:
 | lead routing run assigning the task it routes             | unchanged                     | unchanged               | unchanged                  | unchanged               |
 | `system` import (`tasks.importIssue`, `work.importIssue`) | `agent`                       | 1                       | null                       | 0                       |
 
-depth(R) is the `chain_depth` of the task linked to R's root run (L19 `root_run_id`), else 0. A user
-edit never clears agent provenance: text an agent wrote may still be in the description.
+**depth(R)** is R's own `chain_depth` (L06 `runs.chain_depth`), fixed when R starts: a task run
+takes its task's `chain_depth`; an automation or routine run takes L18 §5.12's value (so a routine an
+agent wrote counts in the same chain, R55); a worker or delegated run takes its caller's (L19 §5.4);
+every other run — a person's message in a conversation, a channel request — has 0. A user edit
+never clears agent provenance: text an agent wrote may still be in the description.
 
 A task run records, at start:
 
 - initiating principal = the user who started it (`task_runs.started_by`), or `routing_principal`
   for a run started by the lead's routing assignment; the run is attended or unattended per L09
   §5.14 from that principal;
-- tainted from the start when `origin_tainted = 1` (L09 §4.3), whoever starts it;
-- started by a person (`local-desktop`, `device:*`): `instruction_source = owner` and the
-  assignee's mode, the Start being the consent (L09 §5.6.3 rule 4);
-- started by `system` (the lead's routing assignment) on a task with `origin_source = agent`:
+- `chain_depth` = the task's;
+- tainted from the start when `origin_tainted = 1`, and when it receives a reassignment handoff from
+  a tainted run (§5.3), whoever starts it (L09 §4.3);
+- started by a person (`local-desktop`, `device:*`): `instruction_source = owner` and the assignee's
+  mode with L09 §5.1's device cap applied, the Start being the consent;
+- started by the lead's routing assignment on a task with `origin_source = agent`:
   `instruction_source = agent`, mode = min(the assignee's mode, `origin_mode_cap`), `unattended`
-  inherited from the origin root run (L09 §5.6.3 rule 2).
+  inherited from the origin root run.
 
-Chain and fan-out limits are L09's (§5.6.3 rule 3): a system start is refused when the task's
-`chain_depth` exceeds setting `guardrails.tasks.maxChainDepth`, or when the origin root run
-(`origin_root_run_id`) already caused `guardrails.tasks.maxSystemStartsPerRootRun` system-started
-task runs. The task then moves to needs-you with `waiting_reason = 'chain_limit'`, a reserved value
-the UI renders with key `tasks.waiting_chain_limit` instead of showing it as text.
+Rules, external sync, imports and agents other than the routing lead never start a task run (§4.3),
+so the routing assignment is the only system start. Chain and fan-out limits are L09's (§5.6.3): it
+refuses a system start when the task's `chain_depth` exceeds setting
+`guardrails.tasks.maxChainDepth`, or when the origin root run (`origin_root_run_id`) already caused
+`guardrails.tasks.maxSystemStartsPerRootRun` system-started task runs. The task then moves to
+needs-you with `waiting_reason = 'chain_limit'`, a reserved value the UI renders with key
+`tasks.waiting_chain_limit` instead of showing it as text.
 
 ## 6. Failure and recovery
 
@@ -502,7 +521,10 @@ the UI renders with key `tasks.waiting_chain_limit` instead of showing it as tex
   creator's taint, system starts of them carry `instruction_source = agent` and the creator's mode
   cap, and L09 limits their chain depth and fan-out (L09 §5.6.3), so one
   injected run cannot fan out into full-mode runs on other agents (work#1). Runs started by rules or
-  automations do not exist: rules and system moves never start runs (§4.3).
+  automations do not exist: rules and system moves never start runs (§4.3). The lead's routing run
+  can start only the task it routes, by assigning it (R55).
+- A reassigned run inherits the previous run's taint with its handoff summary (R56, §5.3); no run
+  starts for an archived agent (§4.3).
 - Agents cannot edit the workflow, delete anything, or start work on arbitrary agents (§3.4).
 - Branch and PR links by key match are limited to the user's own PRs and Koda branches; strangers
   get a suggestion, never a link, so a PR titled "koda-41" by an outside contributor cannot move a
@@ -588,9 +610,9 @@ Domain change: `TaskDevelopment.run.state` gains `'stopped'`; `Task` gains optio
     `instruction_source = 'owner'`; a routing start of a task whose `chain_depth` exceeds
     `guardrails.tasks.maxChainDepth` starts no run and moves the task to needs-you with
     `waiting_reason = 'chain_limit'`.
-25. A lead routing run that creates and starts tasks starts at most
-    `guardrails.tasks.maxSystemStartsPerRootRun` of them; each over-cap task moves to needs-you with
-    `waiting_reason = 'chain_limit'`.
+25. A lead routing run (R55) that calls `task_create` three times with assignees starts zero runs;
+    its `task_update(assignee)` on a task other than the one it routes returns `guardrail.denied`;
+    assigning the routed task starts exactly one run.
 26. A PR by another forge user whose title contains `koda-41` creates a pending suggestion, no
     link, and fires no trigger; accepting it links the PR.
 27. Two PRs linked to one task: closing one while the other is open fires no `pr-closed`; closing
@@ -602,6 +624,14 @@ Domain change: `TaskDevelopment.run.state` gains `'stopped'`; `Task` gains optio
     stays.
 31. `'lead'` routing that ends without an assignment leaves the task unassigned and emits one
     `task.routing_failed`.
+32. Archived assignee (work3#8): `tasks.start` returns `agent.archived`; a user move into `planned`
+    and a user comment are applied and start no run; assigning an archived agent returns
+    `agent.archived`; the routing roster omits archived agents.
+33. Reassignment taint (R56): A's run is tainted, the task has `origin_tainted = 0`; reassigning to
+    B starts B's run tainted with the handoff summary inside untrusted-data delimiters.
+34. Depth: a run of an agent-written routine with `chain_depth = 1` calls `task_create`; the task
+    has `chain_depth = 2`; a run of that task (depth 2) calling `task_create` is refused
+    `tasks.chain_limit` at the default limit of 2.
 
 ## 11. Open contract additions
 
@@ -609,3 +639,10 @@ Domain change: `TaskDevelopment.run.state` gains `'stopped'`; `Task` gains optio
   `Task.repoId?`, `Task.version`, `Task.linkSuggestions?`; `TaskEvent.undoable?`,
   `TaskEvent.actor` adds `{ kind: 'system' }`; `Task.source` narrowed in the UI filter to
   `koda·github·gitlab`.
+- **L09** (Round 4, work3#1, R55): §5.6.3 keeps only the policy and points to L17 §5.13 for
+  provenance and depth, using the column names `origin_tainted` and `origin_mode_cap`; rule 1 reads
+  "never starts a run by itself; the lead's routing run starts only the task it routes, by
+  assigning it"; rule 2 drops "workflow rule, schedule" (the only system start is the routing
+  assignment); rule 4 reads "the assignee's mode, with the device cap of §5.1". Owner: L09.
+- **L06** (Round 4): `runs.chain_depth` note reads "set at start by L17 §5.13 (task runs), L18 §5.12
+  (automation runs) and L19 §5.4 (workers inherit the caller's); 0 otherwise". Owner: L06.
