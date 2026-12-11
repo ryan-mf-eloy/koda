@@ -56,7 +56,8 @@ export function secretsHarness(base: HarnessBase, options: HarnessOptions = {}):
     keyWrapper: options.keyWrapper,
     dataDir: options.dataDir ?? base.dir,
     homeDir: () => Promise.resolve(options.home ?? '/home/ada'),
-    platform: options.platform ?? 'linux',
+    // The machine's own platform: folder trust realpaths on this file system (L03 §5.13).
+    platform: options.platform ?? process.platform,
     redactor,
     scryptCost: options.scryptCost ?? TEST_SCRYPT_COST,
     ...(options.fault ? { fault: options.fault } : {}),
