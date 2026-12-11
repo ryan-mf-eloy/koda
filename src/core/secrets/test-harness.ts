@@ -32,6 +32,8 @@ export interface HarnessOptions {
   home?: string;
   dataDir?: string;
   scryptCost?: ScryptCost;
+  /** Crash injection at named points (`rekey.afterBatch`). */
+  fault?: (point: string) => void;
 }
 
 const noBridge: SecretsHostBridge = {
@@ -57,6 +59,7 @@ export function secretsHarness(base: HarnessBase, options: HarnessOptions = {}):
     platform: options.platform ?? 'linux',
     redactor,
     scryptCost: options.scryptCost ?? TEST_SCRYPT_COST,
+    ...(options.fault ? { fault: options.fault } : {}),
   });
 }
 

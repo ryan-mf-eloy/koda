@@ -1104,7 +1104,16 @@ Where the sections above leave a choice open for M1, `core/secrets` does the nar
   `rpc.cancelled` when the native confirm answers No; nothing is returned, written or audited.
 - **Unreadable reads.** A read of a row that is not `ok`, or whose AEAD fails under its key, fails
   `vault.unreadable` with `params.status`; an AEAD failure also marks the row `unreadable`
-  (`secret.updated`, `vault` topic).
+  (`secret.updated`, `vault` topic). A row whose key this process does not hold fails
+  `vault.unreadable` and is **not** marked: that is a re-key not finished yet, not a damaged row.
+- **Re-key resume.** Every unlock (boot keychain, retry, passphrase, recovery) also unwraps each
+  `retired` key that a secret still references, with the same means (the keychain for a
+  `safe-storage` wrap, the passphrase or recovery passphrase just entered for a scrypt wrap), then
+  re-encrypts what is still under it in batches of 200 and retires it. A retired key that cannot
+  be unwrapped is left as it is (its rows read `vault.unreadable` without being marked) and tried
+  again at the next unlock. `vault.rekey` and a method change from `unlocked` finish an
+  unfinished re-key first. Re-encryption never moves a readable row to a key it was not sealed
+  under. Crash injection: `rekey.afterBatch` (tests only).
 - **Delete of a held secret.** `secrets.delete` fails `secret.in_use` while the row's owner is a
   `provider`, `account`, `mcp`, `host`, `automation` or `remote`; those owners remove their secrets
   with `deleteOwned` in their own transaction.

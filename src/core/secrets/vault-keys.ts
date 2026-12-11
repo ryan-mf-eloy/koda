@@ -78,10 +78,19 @@ export interface RecoveryWrap {
 
 export function createKeyRows(db: Db) {
   const active = db.conn.prepare("select * from vault_keys where status = 'active'");
+  const referencedRetired = db.conn.prepare(
+    `select * from vault_keys where status = 'retired'
+       and exists (select 1 from secrets where secrets.key_id = vault_keys.id)
+     order by created_at`,
+  );
   return {
     active(): KeyRow | undefined {
       const raw = active.get() as RawRow | undefined;
       return raw ? fromRaw(raw) : undefined;
+    },
+    /** Retired keys a secret still references: an interrupted re-key (L03 §6). */
+    referencedRetired(): KeyRow[] {
+      return (referencedRetired.all() as RawRow[]).map(fromRaw);
     },
     insert(
       tx: WriteTx,

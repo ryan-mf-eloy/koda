@@ -1,11 +1,11 @@
-import { Buffer } from 'node:buffer';
+import type { Buffer } from 'node:buffer';
 import { PASSPHRASE_MIN_CHARS, type VaultState } from '@koda/contracts/entities/vault';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import { KodaError } from '../kernel';
-import { DATA_KEY_BYTES, verifyCheckValue } from './crypto';
 import { vaultTopic } from './emit';
 import type { KeyRow, Wrap } from './vault-keys';
+import type { Reencrypt } from './vault-reencrypt';
 import { isHostUnavailable, type VaultContext, type WrapChoice } from './vault-state';
 
 /**
@@ -28,7 +28,7 @@ export function invalidState(ctx: VaultContext): KodaError {
   return new KodaError('vault.invalid_state', { params: { state: ctx.state } });
 }
 
-export function createVaultCommands(ctx: VaultContext) {
+export function createVaultCommands(ctx: VaultContext, re: Reencrypt) {
   const { deps, rows, attempts } = ctx;
 
   /** Unwraps through `safeStorage`: unlocked, unreadable, or still locked while main is away. */
@@ -37,18 +37,16 @@ export function createVaultCommands(ctx: VaultContext) {
       ctx.state = 'locked';
       return;
     }
-    let key: Buffer | null = null;
+    let key: Buffer | null;
     try {
-      key = Buffer.from(await deps.keyWrapper.unwrap(row.wrappedKey.toString('base64')), 'base64');
+      key = await ctx.unwrapKeychain(row);
     } catch (error) {
-      if (isHostUnavailable(error)) {
-        ctx.state = 'locked';
-        deps.logger.warn('vault unwrap deferred: main did not answer');
-        return;
-      }
+      if (!isHostUnavailable(error)) throw error;
+      ctx.state = 'locked';
+      deps.logger.warn('vault unwrap deferred: main did not answer');
+      return;
     }
-    if (!key || key.length !== DATA_KEY_BYTES || !verifyCheckValue(key, row.id, row.checkValue)) {
-      key?.fill(0);
+    if (!key) {
       ctx.state = 'unreadable';
       deps.db.write((tx) => {
         deps.emit.emit(tx, 'vault.unlock_failed', principal, {
@@ -60,10 +58,12 @@ export function createVaultCommands(ctx: VaultContext) {
       return;
     }
     const unwrapped = key;
+    await re.holdRetired({});
     deps.db.write((tx) => {
       ctx.activate(tx, row.id, unwrapped);
       deps.emit.emit(tx, 'vault.unlocked', principal, { via });
     });
+    re.resume();
   }
 
   async function createFirstKey(choice: WrapChoice, principal: Principal) {
@@ -114,7 +114,9 @@ export function createVaultCommands(ctx: VaultContext) {
       input.method === 'passphrase' ? { passphrase: input.passphrase } : 'safe-storage';
 
     if (ctx.state === 'unlocked') {
-      // Change passphrase or switch method: the same data key, re-wrapped (L03 §5.2).
+      // Change passphrase or switch method: the same data key, re-wrapped (L03 §5.2). A re-key
+      // left unfinished is finished first, so no retired key keeps the old wrap.
+      re.resume();
       const row = rows.active();
       const key = row ? ctx.keys.get(row.id) : undefined;
       if (!row || !key) throw new KodaError('core.internal', { detail: 'unlocked without key' });
@@ -178,11 +180,17 @@ export function createVaultCommands(ctx: VaultContext) {
       }
     }
     const unwrapped = key;
+    await re.holdRetired(
+      'passphrase' in input
+        ? { passphrase: input.passphrase }
+        : { recoveryPassphrase: input.recoveryPassphrase },
+    );
     deps.db.write((tx) => {
       if (rewrap) rows.setWrap(tx, row.id, rewrap);
       ctx.activate(tx, row.id, unwrapped);
       deps.emit.emit(tx, 'vault.unlocked', principal, { via });
     });
+    re.resume();
   }
 
   async function setRecoveryPassphrase(input: RecoveryInput, principal: Principal) {

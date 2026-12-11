@@ -6,6 +6,7 @@ import { KodaError, toIso } from '../kernel';
 import type { VaultInfo } from './ports';
 import { createVaultCommands } from './vault-commands';
 import { createVaultLifecycle } from './vault-lifecycle';
+import { createReencrypt } from './vault-reencrypt';
 import { createVaultContext, methodOf, type VaultDeps } from './vault-state';
 
 /**
@@ -38,8 +39,9 @@ const M3 = 'row MAC arrives in M3 (L03 §5.14, R98)';
 
 export function createVault(deps: VaultDeps): Vault {
   const ctx = createVaultContext(deps);
-  const commands = createVaultCommands(ctx);
-  const lifecycle = createVaultLifecycle(ctx);
+  const re = createReencrypt(ctx);
+  const commands = createVaultCommands(ctx, re);
+  const lifecycle = createVaultLifecycle(ctx, re);
 
   let tail: Promise<unknown> = Promise.resolve();
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
