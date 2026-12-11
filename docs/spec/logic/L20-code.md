@@ -705,25 +705,40 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
   polling stops until reset and `forgeStatus` is `rate-limited`. Secondary limits (403/429 with
   `retry-after`) wait `retry-after` + up to 5 s jitter. At most 4 concurrent requests per account.
 - Mutating commands invalidate the affected rows and poll them once immediately.
-- Webhooks are not used (no public endpoint); L18 event triggers read these same events.
+- Webhooks are not used (no public endpoint). L18's `EventSource.poll(resource, etag)` (§3.2 ports)
+  is served from the same `forge_sync` rows, so a resource polled for the UI and for a trigger is
+  fetched once; the first poll after a trigger is enabled stores a watermark and emits nothing
+  (L18 §5.7).
 
 ### 5.13 Terminals
 
-- PTY via `node-pty` locally (ConPTY on Windows) and via an `ssh2` shell channel with a pty on
-  hosts, both behind `Workspace.spawn(argv, { pty: { cols, rows }, cwd, env })` (L08 §5.7). Shell:
-  the user's login shell (`$SHELL -l`; Windows `pwsh.exe`, else `powershell.exe`).
+- **PTY host process** (edge#16). Local PTYs (`node-pty`, ConPTY on Windows) and every terminal's
+  `@xterm/headless` instance live in a dedicated `pty-host` process, not on the Core thread: an
+  Electron utility process forked and supervised by main, connected to the Core by a MessagePort
+  (L01). It runs on Electron's own utility-process Node, so it does not depend on the `RunAsNode`
+  fuse. Intake cap 5 MiB/s per terminal: above it the PTY is paused until the parser catches up.
+  If `pty-host` crashes, its terminals become `exited` with saved scrollback and main restarts it
+  (L01 backoff).
+- On hosts, PTYs are an `ssh2` shell channel with a pty; both kinds sit behind
+  `Workspace.spawn(argv, { pty: { cols, rows }, cwd, env })` (L08 §5.7). On agentless hosts with
+  `tmux`, a terminal runs inside `tmux new-session -d -s koda-<trm id>` and is attached through the
+  channel, so it survives a link loss (§4.3). Shell: the user's login shell (`$SHELL -l`; Windows
+  `pwsh.exe`, else `powershell.exe`).
 - User terminals start from the L03 base child env; because the shell is a login shell, the user's
   own profile scripts rebuild their PATH and tools as in any terminal. Koda adds
   `TERM=xterm-256color` and never injects secrets. Agents do not read user terminals; agent shell
   commands use the L08 shell tool.
-- The Core keeps each terminal's screen in an `@xterm/headless` instance (scrollback default 10 000
-  lines, range 1 000–100 000) so a renderer reload reattaches with `code.attachTerminal({ after })`:
+- `pty-host` keeps each terminal's screen in an `@xterm/headless` instance (scrollback setting
+  `terminal.scrollback`, default 10 000 lines, range 1 000–100 000) so a renderer reload reattaches
+  with `code.attachTerminal({ after })`:
   the Core sends a serialised snapshot when the client's `seq` is older than its 1 MiB replay
   buffer, else the missed chunks.
 - Output is coalesced into chunks of ≤ 16 ms or 64 KiB. When a client lags more than 2 MiB the PTY
   is paused (`pause()`/`resume()`), never dropped.
-- PTYs do not survive a Core restart: terminals become `exited` with their last 2 000 lines saved;
-  "Restart" opens a new shell in the same cwd.
+- Local PTYs do not survive a Core or `pty-host` restart: terminals become `exited` with their last
+  2 000 lines saved; "Restart" opens a new shell in the same cwd. Host terminals with tmux survive a
+  link loss as `lost` and reattach (§4.3); closing one kills its tmux session, so none is left
+  orphaned on the host.
 - Limits: 20 terminals per worktree, 64 in total; input ≤ 64 KiB per write.
 
 ### 5.14 Port detection
@@ -731,11 +746,14 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 - Listening TCP ports owned by processes in each terminal's process tree (and by agent shell
   background processes, L08): Linux `/proc/net/tcp{,6}` inode ↔ `/proc/<pid>/fd`; macOS
   `lsof -nP -iTCP -sTCP:LISTEN -a -p <pids>`; Windows `Get-NetTCPConnection -State Listen` with
-  owning PIDs. Sampled every 3 s while the window is visible and a terminal runs, 15 s when hidden,
-  never when no terminal runs. A `http://localhost:<port>` line in output triggers an immediate
-  sample.
+  owning PIDs, served by one persistent PowerShell helper process started on first need (not one
+  spawn per sample). Interval while the window is visible and a terminal runs: 3 s on Linux
+  (`/proc` reads, no spawn), 10 s on macOS and Windows; 15 s when hidden; never when no terminal
+  runs. A `http://localhost:<port>` line in output triggers an immediate sample. All of this goes
+  through `Workspace.listListeningPorts(pids)` (R24).
 - `label` = process name (`node`, `vite`, `python`). Results feed `StatusSnapshot.ports` (L22) and
-  emit `ports.changed`. Ports on hosts are forwarded on demand by L24b.
+  emit `ports.changed`. Ports on hosts come from L24b's detection and are merged into the same list
+  with `hostId` and, when L24b has an open forward, its `localUrl` (L22 reads this one list).
 
 ### 5.15 Coding sessions tied to worktrees
 
