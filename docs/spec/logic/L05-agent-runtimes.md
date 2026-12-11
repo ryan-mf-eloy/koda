@@ -404,8 +404,9 @@ equals the account of the agent's credential; (3) H's oldest credential of that 
 - Provider options: effort per L04 §5.6; prompt-cache breakpoints per L07; provider-native
   computer-use tool when `profile.computerUse` is set and the agent has the `computer` grant (L23).
 - Steering: a steer message arriving during a step is appended after the current step's tool
-  results (`steer = 'native'`); during a pending approval it closes the approval as superseded
-  (L06 §4.1 row 12).
+  results (`steer = 'native'`); during a pending approval it closes the approval as superseded,
+  except while an `outcome_unknown` approval of the run is pending, when nothing is superseded and
+  the message waits for the answer (L06 §4.1 rows 16, 16a).
 - `compact`: delegates to L07. `resume`: rebuilds messages from the session log; no process.
 - Usage: `usage.reported` per step from `usage` with `inputTokenDetails` and `outputTokenDetails`
   (`reportKind = 'per-call'`, `calls = 1`); OpenRouter `usage.cost` is passed as `costMicro` (L21 prefers it).
