@@ -292,6 +292,37 @@ describe('catalogue procedures (L04 §3)', () => {
     expect(module.api.profile({ modelId: `${PRV}:sonnet` }).contextWindow).toBe(200_000);
   });
 
+  it('L04 §7: a stored override whose effort param walks the prototype is ignored and pollutes nothing', () => {
+    const { t, module } = harness();
+    // The hostile row, as a restored archive could carry it (the import sanitizer keeps it).
+    const patch = {
+      efforts: ['high'],
+      defaultEffort: 'high',
+      effortMap: { high: { kind: 'effort', param: '__proto__.polluted', value: 'yes' } },
+    };
+    t.db.write((tx) =>
+      tx.conn
+        .prepare(
+          'INSERT INTO model_overrides (catalogue_key, patch_json, updated_at) VALUES (?, ?, 0)',
+        )
+        .run('anthropic/sonnet', JSON.stringify(patch)),
+    );
+    const profile = module.api.profile({ modelId: `${PRV}:sonnet` });
+    expect(profile.efforts).toEqual([]);
+    const call = module.effort.native({ ...profile, ...patch } as ModelProfile, 'high');
+    expect(call.providerOptions).toEqual({});
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+    expect(
+      syncCode(() =>
+        module.api.setModelOverride({
+          catalogueKey: 'anthropic/sonnet',
+          patch: patch as unknown as Parameters<typeof module.api.setModelOverride>[0]['patch'],
+        }),
+      ),
+    ).not.toBe('returned');
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+  });
+
   it('appends a user price rule that wins, and rejects tiers out of order', () => {
     const { module, events } = harness();
     const rule = { base: { input: 2_000_000, output: 9_000_000 }, currency: 'USD' as const };

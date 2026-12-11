@@ -228,6 +228,11 @@ are maintained. A model whose `kind` is not `chat` never appears in `ModelSelect
 There is no separate `nativeComputerTool` flag (L08 §11): `computerUse` plus `computerUseTool` carry
 it.
 
+`NativeEffort.param` is the dotted `providerOptions` path (§5.6): one to five identifiers
+(`[A-Za-z][A-Za-z0-9]*`), never `__proto__`, `constructor` or `prototype`. Overrides, the Koda
+overrides file and rows restored from an archive are untrusted input (§7): a patch or row that
+fails the schema is ignored when read, and the path is never walked through an object's prototype.
+
 ### 2.7 `usage_windows` and `usage_window_history`
 
 | Column          | Type    | Null | Notes                                                                       |

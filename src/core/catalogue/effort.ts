@@ -1,5 +1,6 @@
 import {
   EFFORT_LEVELS,
+  UNSAFE_PATH_KEYS,
   type EffortLevel,
   type ModelProfile,
   type NativeEffort,
@@ -45,11 +46,15 @@ export function resolveEffort(
   return { effective: best ?? null, adjusted: true };
 }
 
-/** Writes `value` at the dotted `path` of `target`, creating objects on the way. */
+/**
+ * Writes `value` at the dotted `path` of `target`, creating objects on the way. A path with a key
+ * that would reach the prototype writes nothing (the schema already refuses it; L04 §7).
+ */
 function setPath(target: Record<string, JsonValue>, path: readonly string[], value: JsonValue) {
+  if (path.length === 0 || path.some((key) => UNSAFE_PATH_KEYS.has(key))) return;
   let node = target;
   for (const key of path.slice(0, -1)) {
-    const next = node[key];
+    const next = Object.hasOwn(node, key) ? node[key] : undefined;
     if (typeof next === 'object' && next !== null && !Array.isArray(next)) node = next;
     else {
       const created: Record<string, JsonValue> = {};

@@ -70,7 +70,23 @@ export const FIELD_SOURCES = [
 export const FieldSourceSchema = z.enum(FIELD_SOURCES);
 export type FieldSource = z.infer<typeof FieldSourceSchema>;
 
-const Param = z.string().min(1).max(64);
+/** Keys that would reach `Object.prototype` when a path is walked on a plain object. */
+export const UNSAFE_PATH_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+/**
+ * The dotted `providerOptions` path of a native effort (L04 §5.6): one to five identifiers, never
+ * a key that walks the prototype (L04 §7: overrides and restored rows are untrusted input).
+ */
+const Param = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*){0,4}$/)
+  .refine((param) => param.split('.').every((key) => !UNSAFE_PATH_KEYS.has(key)), 'unsafe key');
 const Tokens = z.number().int().min(0).max(1_000_000);
 
 /** L04 §2.6 `NativeEffort`: the exact native parameter one level maps to (§5.6). */

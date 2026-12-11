@@ -249,3 +249,14 @@ describe('native effort mapping (L04 §5.6, AC 9 unit half)', () => {
     expect(a).toEqual({ google: { thinkingConfig: { thinkingLevel: 'low' } } });
   });
 });
+
+describe('providerOptionsOf never writes through the prototype (L04 §7)', () => {
+  it('drops a param with a __proto__, constructor or prototype segment', () => {
+    for (const param of ['__proto__.polluted', 'openai.constructor.prototype.x', 'prototype']) {
+      const native = { kind: 'effort', param, value: 'yes' } as const;
+      expect(providerOptionsOf(native), param).toEqual({});
+    }
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+    expect(({} as Record<string, unknown>)['x']).toBeUndefined();
+  });
+});
