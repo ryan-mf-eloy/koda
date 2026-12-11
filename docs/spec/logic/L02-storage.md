@@ -6,13 +6,15 @@ delete everything). Depends on: L00, L01.
 ## 1. Purpose and scope
 
 This document specifies where Koda keeps data and how: the directory layout per OS, the SQLite
-database and its connection model, the **canonical catalogue of every table in the app**, full
-schemas of the kernel tables, migrations, full-text and vector tables, the content-addressed blob
-store, retention, backup, export/import, "delete everything", integrity checks and disk quotas.
+database and its connection model, the **index of every table in the app** (owners are
+authoritative for columns, R20), full schemas of the kernel tables, migrations, full-text and
+vector tables, the content-addressed blob store, retention, backup and restore, export/import,
+"delete everything", integrity checks and disk quotas.
 
 It does not cover: what each module stores beyond the key columns listed here (the owning document
 is authoritative for the rest of its columns), the vault's cryptography (L03), session-event
-retention (L06), embedding model choice (L13), usage ledger semantics (L21).
+retention and message deletion (L06), embedding spaces and model choice (L11), usage ledger
+semantics (L21).
 
 Screens served: Settings → Privacy & data ("Store conversations locally (path, size)", "Export all
 data", "Delete all data"), Agent editor → Storage (usage breakdown, limit, "Clear cache"), the
@@ -25,6 +27,12 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 - One database file `koda.db`. All tables are `STRICT`. Primary keys are `TEXT` prefixed ULIDs
   (L00 §4.1) unless stated; time is `INTEGER` UTC ms; money is `INTEGER` micro-USD; booleans are
   `INTEGER` 0/1 with `CHECK (x IN (0,1))`; JSON is `TEXT` with `CHECK (json_valid(x))`.
+- An owner may declare a table `WITHOUT ROWID` (for example L06's `session_events`) or use
+  generated stored columns (L21); both are supported by the driver (§5.2).
+- A table that an FTS5 external-content table or a `vec0` table indexes must have an explicit
+  `INTEGER PRIMARY KEY` column (a rowid alias), and the index keys on that column. An implicit rowid
+  is never used as a key, because `VACUUM` and `VACUUM INTO` (backups, exports) may renumber it
+  (work#14). Static test over the schema.
 - Every mutable entity table has `created_at`, `updated_at` and an integer version column (`rev`,
   or `version` where the owner named it so) incremented on every update; clients send it back as
   `expectedRev` and a mismatch fails with `db.conflict`.
@@ -37,11 +45,15 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 
 **`kernel_meta`** — key/value facts about this data directory.
 
-| Column     | Type    | Null | Default | Notes                                                                                                                                            |
-| ---------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| key        | TEXT    | no   | —       | PK. `instance.id`, `boot.lastShutdown`, `boot.count`, `boot.lastCrashAt`, `schema.head`, `created.appVersion`, `backup.lastAt`, `recount.lastAt` |
-| value      | TEXT    | no   | —       | JSON                                                                                                                                             |
-| updated_at | INTEGER | no   | —       |                                                                                                                                                  |
+| Column     | Type    | Null | Default | Notes                                                                                                                                                                       |
+| ---------- | ------- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| key        | TEXT    | no   | —       | PK. `instance.id`, `data.epoch`, `boot.lastShutdown`, `boot.count`, `boot.lastCrashAt`, `boot.stable`, `schema.head`, `created.appVersion`, `backup.lastAt`, `recount.lastAt` |
+| value      | TEXT    | no   | —       | JSON                                                                                                                                                                        |
+| updated_at | INTEGER | no   | —       |                                                                                                                                                                             |
+
+`instance.id` identifies the data directory and changes only on "delete everything". `data.epoch`
+(ULID) identifies the timeline of the data: it is minted on create and again whenever the database
+is replaced by a restore or an import (§5.8, §5.10). `system.hello` returns both (L01 §3.3).
 
 **`schema_migrations`**
 
@@ -53,28 +65,10 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 | app_version | TEXT    | no   | —       | binary that applied it               |
 | duration_ms | INTEGER | no   | —       |                                      |
 
-**`settings`** — workspace-scope settings (owner of keys, schemas and defaults: L26 §5.1).
-
-| Column     | Type    | Null | Default | Notes                                                       |
-| ---------- | ------- | ---- | ------- | ----------------------------------------------------------- |
-| key        | TEXT    | no   | —       | PK, dotted registry key, e.g. `confirmClose`, `backup.keep` |
-| value      | TEXT    | no   | —       | JSON, validated by the key's Zod schema on write            |
-| updated_at | INTEGER | no   | —       |                                                             |
-| updated_by | TEXT    | no   | —       | principal                                                   |
-
-A key without a row has its registry default; rows are written only when the value differs from the
-default (L26 §2.1).
-
-**`device_settings`** — per-device settings (owner of keys: L26).
-
-| Column     | Type    | Null | Default | Notes                                                                         |
-| ---------- | ------- | ---- | ------- | ----------------------------------------------------------------------------- |
-| principal  | TEXT    | no   | —       | `local-desktop` or `device:<dev_id>`; rows deleted when the device is revoked |
-| key        | TEXT    | no   | —       | registry key with scope `device`                                              |
-| value      | TEXT    | no   | —       | JSON                                                                          |
-| updated_at | INTEGER | no   | —       |                                                                               |
-
-PK `(principal, key)`.
+**`settings`** and **`device_settings`** — storage for setting values; the registry of keys,
+schemas, defaults and the full column list are L26's (L26 §2, R26). A key without a row has its
+registry default; rows are written only when the value differs from the default. `device_settings`
+rows of a device are deleted when the device is revoked.
 
 **`events`** — persisted domain events (audit, inbox, triggers, activity). The event catalogue and
 consumer cursors are L18's (L18 §2.4–2.6); the table is a kernel table because every module writes
@@ -100,13 +94,13 @@ Indexes: `(name, seq)`, `(agent_id, seq)`, `(task_id, seq)`, `(entity_kind, enti
 
 **`change_feed`** (owner L01)
 
-| Column     | Type    | Null | Default | Notes                            |
-| ---------- | ------- | ---- | ------- | -------------------------------- |
-| change_seq | INTEGER | no   | —       | PK AUTOINCREMENT                 |
-| topic      | TEXT    | no   | —       | collection (L01 §5.8)            |
-| entity_id  | TEXT    | yes  | —       | null = whole collection          |
-| op         | TEXT    | no   | —       | `upsert \| delete \| invalidate` |
-| at         | INTEGER | no   | —       |                                  |
+| Column     | Type    | Null | Default | Notes                                                                |
+| ---------- | ------- | ---- | ------- | -------------------------------------------------------------------- |
+| change_seq | INTEGER | no   | —       | PK AUTOINCREMENT                                                     |
+| topic      | TEXT    | no   | —       | stored collection name (L01 §5.8)                                    |
+| entity_id  | TEXT    | yes  | —       | entity id, or the scope of a scoped topic; null = whole collection   |
+| op         | TEXT    | no   | —       | `upsert \| delete \| invalidate`                                     |
+| at         | INTEGER | no   | —       |                                                                      |
 
 Index `(at)` for pruning.
 
@@ -124,37 +118,31 @@ Index `(at)` for pruning.
 **`jobs`** — durable background work queue (ingestion, GC, backups, sync, exports). Runs have their
 own queue (L06); scheduler fires are rows here (L18).
 
-| Column                                | Type    | Null      | Default    | Notes                                                     |
-| ------------------------------------- | ------- | --------- | ---------- | --------------------------------------------------------- |
-| id                                    | TEXT    | no        | —          | PK `job_` ULID                                            |
-| kind                                  | TEXT    | no        | —          | `blobs.gc`, `storage.backup`, `knowledge.ingest`…         |
-| payload                               | TEXT    | no        | `'{}'`     | JSON                                                      |
-| status                                | TEXT    | no        | `'queued'` | `queued \| leased \| done \| failed \| dead \| cancelled` |
-| priority                              | INTEGER | no        | 0          | higher first                                              |
-| run_at                                | INTEGER | no        | —          | not before                                                |
-| attempts                              | INTEGER | no        | 0          |                                                           |
-| max_attempts                          | INTEGER | no        | 5          | 1–20                                                      |
-| lease_owner                           | TEXT    | yes       | —          | worker id                                                 |
-| lease_expires_at                      | INTEGER | yes       | —          | lease 60 s, heartbeat every 20 s                          |
-| progress                              | TEXT    | yes       | —          | JSON `{ done, total, phase }`                             |
-| dedup_key                             | TEXT    | yes       | —          | UNIQUE among non-terminal rows (partial index)            |
-| last_error                            | TEXT    | yes       | —          | JSON `KodaError`                                          |
-| created_at / updated_at / finished_at | INTEGER | no/no/yes | —          |                                                           |
+| Column                                | Type    | Null      | Default    | Notes                                                                      |
+| ------------------------------------- | ------- | --------- | ---------- | -------------------------------------------------------------------------- |
+| id                                    | TEXT    | no        | —          | PK `job_` ULID                                                             |
+| kind                                  | TEXT    | no        | —          | `blobs.gc`, `blobs.reconcile`, `storage.backup`, `knowledge.ingest`…       |
+| payload                               | TEXT    | no        | `'{}'`     | JSON                                                                       |
+| status                                | TEXT    | no        | `'queued'` | `queued \| leased \| done \| failed \| dead \| cancelled`                  |
+| priority                              | INTEGER | no        | 0          | higher first                                                               |
+| run_at                                | INTEGER | no        | —          | not before                                                                 |
+| attempts                              | INTEGER | no        | 0          |                                                                            |
+| max_attempts                          | INTEGER | no        | 5          | 1–20                                                                       |
+| progress                              | TEXT    | yes       | —          | JSON `{ done, total, phase }`                                              |
+| dedup_key                             | TEXT    | yes       | —          | UNIQUE among non-terminal rows (partial index)                             |
+| portable                              | INTEGER | no        | 0          | 1 = kept in exports (§5.10)                                                |
+| last_error                            | TEXT    | yes       | —          | JSON `KodaError`                                                           |
+| created_at / updated_at / finished_at | INTEGER | no/no/yes | —          |                                                                            |
 
 Indexes: `(status, run_at, priority)`, unique `(dedup_key) WHERE status IN ('queued','leased')`.
-Retry backoff: `min(2^attempts × 1 s, 1 h)` ± 20 % jitter; after `max_attempts` → `dead`. Expired
-leases at boot return to `queued` with `attempts + 1`.
+`leased` means "taken by a worker of this process". There are no lease timeouts or heartbeats: the
+Core is the only process that runs jobs, and at boot every `leased` row returns to `queued` with
+`attempts + 1` (core#43). Retry backoff: `min(2^attempts × 1 s, 1 h)` ± 20 % jitter; after
+`max_attempts` → `dead`.
 
-**`locks`** — named in-Core mutual exclusion that must survive a crash for diagnosis.
-
-| Column      | Type    | Null | Default | Notes                                     |
-| ----------- | ------- | ---- | ------- | ----------------------------------------- |
-| name        | TEXT    | no   | —       | PK, e.g. `compaction:ses_…`, `sync:acc_…` |
-| owner       | TEXT    | no   | —       | job id or run id                          |
-| acquired_at | INTEGER | no   | —       |                                           |
-| expires_at  | INTEGER | no   | —       | 5 min default, renewed by holder          |
-
-All rows are deleted at boot (the Core is the only holder). The data-dir lock is a file (L01 §4.3).
+Named mutual exclusion inside the Core (per compaction, per account sync, per blob hash) uses
+in-memory mutexes from `kernel/mutex`; there is no `locks` table (core#43). The data-dir lock is a
+file (L01 §4.3).
 
 **`blobs`** — columns shared with L14 (L14 §2 uses the same table; L02 owns the store mechanics).
 
@@ -173,35 +161,42 @@ reference count is a query (`SELECT count(*) FROM blob_refs WHERE blob_id = ?`).
 
 **`blob_refs`**
 
-| Column     | Type    | Null | Default | Notes                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------- | ------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| blob_id    | TEXT    | no   | —       | FK `blobs(id)` ON DELETE RESTRICT                                                                                                                                                                                                                                                                                                                                       |
-| owner_type | TEXT    | no   | —       | registered in `src/contracts/blob-owners.ts`; today: `attachment`, `derivative`, `artifact_version`, `knowledge_item`, `skill_version`, `template_skill`, `upload_pending`, `audio_block` (L14), `tool_result` (L08), `file_preimage` (L06), `compaction_summary` (L07), `avatar` (L16, L26), `terminal_scrollback` (L20), `automation_payload` (L18), `export` (§5.10) |
-| owner_id   | TEXT    | no   | —       |                                                                                                                                                                                                                                                                                                                                                                         |
-| created_at | INTEGER | no   | —       |                                                                                                                                                                                                                                                                                                                                                                         |
+| Column     | Type    | Null | Default | Notes                                                                                                         |
+| ---------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| blob_id    | TEXT    | no   | —       | FK `blobs(id)` ON DELETE RESTRICT                                                                             |
+| owner_kind | TEXT    | no   | —       | registered in `src/contracts/blob-owners.ts` by the owning document (list below)                             |
+| owner_id   | TEXT    | no   | —       |                                                                                                               |
+| created_at | INTEGER | no   | —       |                                                                                                               |
 
-PK `(blob_id, owner_type, owner_id)`; index `(owner_type, owner_id)`. Owners insert and delete refs in
-the same transaction as the owning row; L14's `blobs.reconcile` job repairs drift.
+PK `(blob_id, owner_kind, owner_id)`; index `(owner_kind, owner_id)`. Owners insert and delete refs
+in the same transaction as the owning row; the `blobs.reconcile` job (L14, §5.6) repairs drift.
+Registered `owner_kind` values: `upload`, `attachment`, `derivative`, `artifact_version`,
+`knowledge_item`, `template_skill`, `audio_block` (L14); `skill_file` (L12); `tool_result` (L08);
+`file_preimage`, `session_event` (L06); `compaction_summary`, `turn_context` (L07); `avatar` (L16,
+L26); `terminal_scrollback` (L20); `automation_payload` (L18); `export` (§5.10). A document adding
+a value adds it here in the same change.
 
-**`secrets`** (behaviour in L03 §5.1–5.3)
+**`secrets`** (behaviour in L03 §5.1–5.4)
 
-| Column                  | Type    | Null | Default | Notes                                                                                                                  |
-| ----------------------- | ------- | ---- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
-| id                      | TEXT    | no   | —       | PK `sec_` ULID; referenced as `secret://sec_…`                                                                         |
-| kind                    | TEXT    | no   | —       | `api-key \| oauth-token \| oauth-refresh \| password \| ssh-key \| ssh-passphrase \| env \| webhook-secret \| generic` |
-| label                   | TEXT    | no   | —       | shown name, e.g. "Anthropic key"                                                                                       |
-| owner_kind              | TEXT    | yes  | —       | `provider \| account \| mcp \| host \| automation \| agent \| workspace`                                               |
-| owner_id                | TEXT    | yes  | —       |                                                                                                                        |
-| hint                    | TEXT    | yes  | —       | last 4 chars for masking, only for `api-key`/`env`; null otherwise                                                     |
-| key_id                  | TEXT    | no   | —       | FK `vault_keys(id)`                                                                                                    |
-| nonce                   | BLOB    | no   | —       | 12 bytes                                                                                                               |
-| ciphertext              | BLOB    | no   | —       | AES-256-GCM output incl. 16-byte tag                                                                                   |
-| revealable              | INTEGER | no   | 0       | L03 §5.3                                                                                                               |
-| status                  | TEXT    | no   | `'ok'`  | `ok \| unreadable \| orphaned`                                                                                         |
-| expires_at              | INTEGER | yes  | —       | OAuth tokens                                                                                                           |
-| last_used_at            | INTEGER | yes  | —       |                                                                                                                        |
-| created_at / updated_at | INTEGER | no   | —       |                                                                                                                        |
-| rev                     | INTEGER | no   | 1       |                                                                                                                        |
+| Column                  | Type    | Null | Default | Notes                                                                                                                                      |
+| ----------------------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| id                      | TEXT    | no   | —       | PK `sec_` ULID; referenced as `secret://sec_…`                                                                                             |
+| kind                    | TEXT    | no   | —       | `api-key \| oauth-token \| oauth-refresh \| password \| login \| ssh-key \| ssh-passphrase \| env \| webhook-secret \| link-token \| generic` |
+| label                   | TEXT    | no   | —       | shown name, e.g. "Anthropic key"                                                                                                           |
+| owner_kind              | TEXT    | yes  | —       | `provider \| account \| mcp \| host \| automation \| agent \| remote \| workspace`                                                         |
+| owner_id                | TEXT    | yes  | —       |                                                                                                                                            |
+| hint                    | TEXT    | yes  | —       | L03 §5.3; only for `api-key`/`env`; null otherwise                                                                                         |
+| allowed_origins         | TEXT    | yes  | —       | JSON array of origins the value may be sent to (L03 §5.4); required for agent-requested and `login` secrets                               |
+| requested_by_agent      | TEXT    | yes  | —       | `agt_` id when an agent requested it through `request_secret`; only that agent's runs may use the ref (L03 §5.4)                          |
+| key_id                  | TEXT    | no   | —       | FK `vault_keys(id)`                                                                                                                        |
+| nonce                   | BLOB    | no   | —       | 12 bytes                                                                                                                                   |
+| ciphertext              | BLOB    | no   | —       | AES-256-GCM output incl. 16-byte tag                                                                                                       |
+| revealable              | INTEGER | no   | 0       | L03 §5.3                                                                                                                                   |
+| status                  | TEXT    | no   | `'ok'`  | `ok \| unreadable \| orphaned`                                                                                                             |
+| expires_at              | INTEGER | yes  | —       | OAuth tokens                                                                                                                               |
+| last_used_at            | INTEGER | yes  | —       |                                                                                                                                            |
+| created_at / updated_at | INTEGER | no   | —       |                                                                                                                                            |
+| rev                     | INTEGER | no   | 1       |                                                                                                                                            |
 
 Index `(owner_kind, owner_id)`.
 
@@ -211,8 +206,8 @@ Index `(owner_kind, owner_id)`.
 | -------------------- | ------- | ---- | ---------- | -------------------------------------------------------------- |
 | id                   | TEXT    | no   | —          | PK `vk_` ULID                                                  |
 | status               | TEXT    | no   | `'active'` | `active \| retired`; exactly one active (partial unique index) |
-| wrap_method          | TEXT    | no   | —          | `safe-storage \| passphrase-scrypt`                            |
-| wrapped_key          | BLOB    | no   | —          |                                                                |
+| wrap_method          | TEXT    | no   | —          | `safe-storage \| passphrase-scrypt \| key-file` (L03 §5.1)     |
+| wrapped_key          | BLOB    | yes  | —          | null for `key-file` (the key is in the file)                   |
 | kdf_params           | TEXT    | yes  | —          | JSON `{ N, r, p, salt }` for passphrase                        |
 | recovery_wrapped_key | BLOB    | yes  | —          | optional second wrap by recovery passphrase (L03 §5.2)         |
 | recovery_kdf_params  | TEXT    | yes  | —          |                                                                |
@@ -220,103 +215,55 @@ Index `(owner_kind, owner_id)`.
 | created_at           | INTEGER | no   | —          |                                                                |
 | retired_at           | INTEGER | yes  | —          |                                                                |
 
-### 2.3 Table catalogue (whole app)
+### 2.3 Table index (whole app)
 
-The owner column names the L-doc whose schema is authoritative for every column not listed here.
-"Key columns" lists the primary key, foreign keys and the columns other modules rely on. A document
-that adds, renames or drops a table updates this catalogue in the same change (static test, §10).
+An index only (R20): the owner column names the L-doc whose §2 is authoritative for every column.
+"Key columns" lists the primary key and the columns other modules rely on. A document that adds,
+renames or drops a table updates this index in the same change (static test, §10).
 
-| Table                                                                                                                                    | Owner                                                         | Purpose                                              | Key columns                                                                                                                           |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| kernel_meta, schema_migrations, settings, device_settings, events, jobs, locks, blobs, blob_refs                                         | L02 (settings keys L26, event catalogue L18, blob owners L14) | kernel                                               | §2.2                                                                                                                                  |
-| change_feed, idempotency_keys                                                                                                            | L01                                                           | kernel                                               | §2.2                                                                                                                                  |
-| secrets, vault_keys                                                                                                                      | L03 (schema §2.2)                                             | vault                                                | §2.2                                                                                                                                  |
-| trusted_folders                                                                                                                          | L03                                                           | folder trust (source of truth for `repos.trust`)     | `path` PK, `granted_at`, `config_hash`, `revoked_at`                                                                                  |
-| media_allowlist                                                                                                                          | L03                                                           | hosts whose images and previews load without a click | `host` PK, `source`                                                                                                                   |
-| secure_forms                                                                                                                             | L03                                                           | pending secret requests                              | `id` `sfm_`, `run_id`, `fields`, `state`, `expires_at`                                                                                |
-| provider_connections                                                                                                                     | L04                                                           | ways of reaching models                              | `id` `prv_`, `brand`, `base_url`, `default_credential_id`, `enabled`                                                                  |
-| provider_credentials                                                                                                                     | L04                                                           | keys and CLI accounts per connection                 | `id`, `connection_id`, `kind`, `secret_id`, `runtime`, `config_dir`, `status`, `plan_*`                                               |
-| models                                                                                                                                   | L04 (projection)                                              | model profiles per connection                        | `id`, `connection_id`, `slug`, `catalogue_key`, `profile_json`, `enabled`, `price_rule_id`                                            |
-| catalogue_snapshots, model_overrides                                                                                                     | L04                                                           | models.dev snapshots and local patches               | `id`, `sha256`, `active` / `catalogue_key` PK                                                                                         |
-| price_rules                                                                                                                              | L04                                                           | versioned prices with tiers                          | `id`, `catalogue_key`, `version`, `effective_from`, `rule_json`                                                                       |
-| usage_windows, usage_window_history                                                                                                      | L04                                                           | subscription windows (`used` null = unknown)         | `credential_id`, `window_key`, `used`, `resets_at`, `source`                                                                          |
-| runtime_installs                                                                                                                         | L05 (projection)                                              | detected agent CLIs                                  | `kind`, `path`, `version`, `supported`                                                                                                |
-| acp_agents                                                                                                                               | L05                                                           | user/registry ACP agents                             | `id`, `connection_id`, `command`, `args_json`, `trusted_at`                                                                           |
-| runtime_sessions                                                                                                                         | L05                                                           | CLI session per Koda session                         | `session_id`, `runtime`, `credential_id`, `external_id`, `guarantee_level`                                                            |
-| runtime_disclosures                                                                                                                      | L05                                                           | accepted subscription-runtime disclosures            | per L05 §2.4                                                                                                                          |
-| conversations                                                                                                                            | L06                                                           | dm / channel / coding session                        | `id` `cnv_`, `kind`, `lead_agent_id`, `worktree_id`, `host_id`, `pinned`, `muted`, `archived_at`, `active_session_id`, `unread_count` |
-| conversation_members                                                                                                                     | L19 (declared in L06)                                         | agents in a conversation                             | `conversation_id`, `agent_id`, `role`, `position`                                                                                     |
-| sessions, runtime_threads                                                                                                                | L06                                                           | runtime contexts                                     | `id` `ses_`, `conversation_id`, `parent_session_id`, `last_seq` / `session_id`+`agent_id`                                             |
-| runs, steps                                                                                                                              | L06                                                           | turns and their steps                                | `id` `run_`, `session_id`, `status`, `hold_reason`, `queue_ord`, `task_id` / `id` `stp_`, `run_id`, `kind`, `status`                  |
-| session_events                                                                                                                           | L06                                                           | append-only per-session log                          | `session_id`+`seq` PK, `type`, `v`, `payload`                                                                                         |
-| messages, message_reactions                                                                                                              | L06 (projections)                                             | transcript                                           | `id` `msg_`, `conversation_id`, `ord`, `run_id`, `blocks`, `text` / `message_id`+`emoji`+`actor`                                      |
-| processes                                                                                                                                | L06                                                           | every child process, reaped at boot                  | `id` `prc_`, `owner`, `run_id`, `pid`, `pgid`, `win_job`, `proc_start_time`, `boot_id`                                                |
-| checkpoints, file_preimages                                                                                                              | L06                                                           | rewind points                                        | `id` `chk_`, `session_id`, `ref`, `tree_sha` / `checkpoint_id`+`path`, `blob_id`                                                      |
-| compactions, context_prunes                                                                                                              | L07                                                           | compaction records                                   | `id` `cmp_`, `session_id`, `strategy`, `summary_blob`                                                                                 |
-| context_snapshots                                                                                                                        | L07 (projection)                                              | latest `ContextUsage` per session                    | `session_id` PK                                                                                                                       |
-| message_token_estimates, section_token_cache, token_calibration                                                                          | L07 (caches)                                                  | token accounting                                     | `message_id` PK / content hash / model                                                                                                |
-| tool_definitions                                                                                                                         | L08                                                           | every known tool                                     | `name` PK, `origin`, `classes`, `definition_hash`                                                                                     |
-| tool_calls                                                                                                                               | L08                                                           | one row per tool call                                | `step_id`, `run_id`, `tool_name`, `status`, `approval_id`, `result_blob`                                                              |
-| shell_jobs                                                                                                                               | L08                                                           | background shell processes                           | `id`, `session_id`, `pid`, `status`, `output_path`                                                                                    |
-| session_tools                                                                                                                            | L08                                                           | deferred tools loaded per session                    | `session_id`+`tool_name`                                                                                                              |
-| guardrail_rules                                                                                                                          | L09                                                           | allow/ask rules                                      | `id`, `agent_id`, `effect`, `matcher`, `tool_name`                                                                                    |
-| approvals                                                                                                                                | L09                                                           | human decisions                                      | `id` `apr_`, `run_id`, `step_id`, `state`, `expires_at`, `answered_by`                                                                |
-| guardrail_decisions                                                                                                                      | L09                                                           | decision audit                                       | `id`, `run_id`, `decision`, `rule_id`, `approval_id`                                                                                  |
-| session_taint, run_hosts, guardrail_first_use, guardrail_recipients, egress_hosts, budget_limits, run_budget_extensions, guardrail_state | L09                                                           | taint, egress, budgets, kill switch                  | per L09 §2.3                                                                                                                          |
-| agents                                                                                                                                   | L10                                                           | agent records                                        | `id` `agt_`, `name_key`, `provider_id`, `model_id`, `effort`, `perm_*`, storage columns                                               |
-| agent_instruction_versions, agent_extra_dirs                                                                                             | L10                                                           | instruction history; extra folders                   | `agent_id`+`version` / `agent_id`+`path`                                                                                              |
-| agent_storage_usage                                                                                                                      | L10 (projection)                                              | per-agent byte counters for quotas (§5.12)           | `agent_id` PK, `*_bytes`, `status`, `recounted_at`                                                                                    |
-| agent_activity                                                                                                                           | L10 (projection)                                              | recent activity                                      | `id`, `agent_id`, `at`, `kind`, `key`                                                                                                 |
-| agent_templates, agent_template_skills                                                                                                   | L10                                                           | saved templates                                      | `id` `tpl_`, `name_key`                                                                                                               |
-| agent_drafts, agent_imports, agent_tombstones                                                                                            | L10                                                           | drafts, staged imports, deleted names                | `id` `drf_` / `imp_` / former `agt_`                                                                                                  |
-| memories, memory_revisions                                                                                                               | L11                                                           | memory entries                                       | `id` `mem_`, `scope`, `agent_id`, `pinned`, `tainted`, `run_id` / `memory_id`+`rev`                                                   |
-| memories_fts                                                                                                                             | L11 (FTS5)                                                    | memory search                                        | external content `memories`                                                                                                           |
-| embedding_spaces                                                                                                                         | L11 (shared with L13)                                         | embedding model + dimension versions                 | `id`, `provider_id`, `model`, `dimensions`, `state`                                                                                   |
-| vec_memory_<space>                                                                                                                       | L11 (`vec0`)                                                  | memory vectors                                       | `rowid` = `memories.rowid`                                                                                                            |
-| skills, skill_versions                                                                                                                   | L12                                                           | skills and versions                                  | `id` `skl_`, `scope`, `agent_id`, `current_version`, `scripts_trusted` / `skill_id`+`version`                                         |
-| agent_disabled_skills, skill_materializations                                                                                            | L12                                                           | per-agent opt-out; on-disk copies per session        | `agent_id`+`skill_id` / `session_id`, `root`                                                                                          |
-| skills_fts                                                                                                                               | L12 (FTS5)                                                    | skill search                                         | external content                                                                                                                      |
-| knowledge_items, knowledge_docs, knowledge_chunks                                                                                        | L13                                                           | sources, documents, chunks                           | `id` `kno_`, `agent_id`, `kind`, `status` / `doc_id` / chunk `id` INTEGER                                                             |
-| knowledge_chunks_fts                                                                                                                     | L13 (FTS5)                                                    | chunk search                                         | external content `knowledge_chunks`                                                                                                   |
-| vec_chunks_<space>                                                                                                                       | L13 (`vec0`)                                                  | chunk vectors                                        | `rowid` = chunk id                                                                                                                    |
-| embedding_cache, knowledge_jobs                                                                                                          | L13                                                           | vector cache; ingestion jobs                         | `space_id`+`text_hash` / `id`, `state`                                                                                                |
-| blob_derivatives                                                                                                                         | L14                                                           | thumbnails, model images, transcripts                | `source_blob_id`+`kind`+`params`, `blob_id`                                                                                           |
-| uploads_pending                                                                                                                          | L14                                                           | chunked uploads in progress                          | `id` `upl_`, `expires_at`                                                                                                             |
-| message_attachments                                                                                                                      | L14                                                           | attachments per message                              | `message_id`+`ord`, `blob_id`                                                                                                         |
-| artifacts, artifact_versions                                                                                                             | L14                                                           | tracked output files                                 | `id` `art_`, `agent_id`, `path`, `state` / `artifact_id`+`version`, `blob_id`                                                         |
-| mcp_servers, mcp_tools                                                                                                                   | L15                                                           | MCP servers and consented tools                      | `id` `mcp_`, `scope_kind`, `enabled`, `consented_hash` / `server_id`+`name`, `def_hash`, `approved_hash`                              |
-| mcp_oauth_clients, mcp_oauth_grants                                                                                                      | L15                                                           | OAuth registrations and token sets                   | `id`, `issuer` / `id`, `server_id`, `access_token_ref`                                                                                |
-| mcp_registry_cache, mcp_elicitations                                                                                                     | L15                                                           | registry listing; pending elicitations               | `server_name`+`version` / `id` `eli_`                                                                                                 |
-| integration_accounts                                                                                                                     | L16                                                           | signed-in identities                                 | `id` `acc_`, `integration_id`, `secret_ref`, `grant_id`, `status`, `is_default`                                                       |
-| integration_account_agents, integration_grants, integration_scope_policy                                                                 | L16                                                           | agent access per account/integration; scope toggles  | `account_id`+`agent_id` / `integration_id`+`agent_id` / `integration_id`+`scope_id`                                                   |
-| integration_activity                                                                                                                     | L16                                                           | calls through integrations                           | `id` `iac_`, `account_id`, `agent_id`, `run_id`, `action_key`, `at`                                                                   |
-| tasks                                                                                                                                    | L17                                                           | tasks                                                | `id` `tsk_`, `key_n`, `state_id`, `assignee_agent_id`, `rank`, `version`                                                              |
-| task_labels, task_subtasks, task_links, task_events, task_runs, task_conversations, task_key_counter                                     | L17                                                           | task satellites; `KODA-<n>` counter                  | `task_id` + per L17 §2.2                                                                                                              |
-| task_development                                                                                                                         | L17 (projection)                                              | branch/worktree/PR state                             | `task_id` PK                                                                                                                          |
-| workflow_states, workflow_labels, workflow_rules                                                                                         | L17                                                           | configurable workflow                                | `id`, `category`, `position` / `id` / `trigger`                                                                                       |
-| automations, automation_runs                                                                                                             | L18                                                           | routines and automations; run history                | `id` `aut_`/`rtn_`, `owner_kind`, `cron`, `tz`, `missed_policy`, `overlap` / `id`, `automation_id`, `scheduled_at`, `status`          |
-| webhook_deliveries, event_polls                                                                                                          | L18                                                           | webhook dedup and replay window; polling state       | `automation_id`+`delivery_id` / per L18 §2.3                                                                                          |
-| event_cursors                                                                                                                            | L18                                                           | durable consumer positions over `events`             | `consumer` PK, `last_seq`                                                                                                             |
-| channel_requests, workers                                                                                                                | L19                                                           | channel routing and worker runs                      | `id`, `conversation_id`, `root_run_id` / `run_id`, `parent_run_id`, `depth`                                                           |
-| repos, worktrees                                                                                                                         | L20                                                           | projects and worktrees                               | `id` `rep_`, `host_id`, `path`, `git_profile_id`, `trust` / `id` `wtr_`, `repo_id`, `branch`                                          |
-| git_profiles                                                                                                                             | L20                                                           | commit identities                                    | `id`, `provider`, `integration_account_id`, `is_default`                                                                              |
-| review_notes, forge_objects                                                                                                              | L20                                                           | local diff notes; forge cache                        | `id`, `scope` / `repo_id`+`kind`+`key`, `etag`                                                                                        |
-| terminals                                                                                                                                | L20                                                           | PTY sessions                                         | `id`, `repo_id`, `host_id`, `state`, `scrollback_blob_id`                                                                             |
-| usage_events                                                                                                                             | L21                                                           | ledger of every model call                           | `id`, `at`, `purpose`, `provider_id`, `model_slug`, `agent_id`, token columns, cost columns, `estimated`                              |
-| usage_hourly                                                                                                                             | L21 (projection)                                              | hourly rollup                                        | per L21 §2.2                                                                                                                          |
-| budgets, usage_alert_rules                                                                                                               | L21                                                           | report budgets and alerts                            | `id`, `scope`, `agent_id`, `limit_micro`                                                                                              |
-| sync_jobs                                                                                                                                | L22                                                           | what `StatusSnapshot.sync` summarises                | `id`, `kind`, `target_id`, `state`, `next_due_at`                                                                                     |
-| browser_profiles, computer_sessions                                                                                                      | L23                                                           | browser-use profiles; computer-use sessions          | `id`, `dir`, `agent_id` / `id`, `run_id`, `state`                                                                                     |
-| remote_devices, remote_pairings, remote_push_subscriptions, remote_blocks                                                                | L24                                                           | paired devices, pairing, push, lockouts              | `id` `dev_`, `token_hash`, `scopes`, `revoked_at` / …                                                                                 |
-| hosts, host_forwards, host_sync                                                                                                          | L24b                                                          | SSH hosts, forwards, remote-core sync cursor         | `id` `hst_`, `mode`, `host_key_sha256` / `host_id`                                                                                    |
-| search_docs, search_fts                                                                                                                  | L25                                                           | unified search source and FTS5 index                 | `rowid`, `kind`, `entity_id`                                                                                                          |
-| inbox_items                                                                                                                              | L25                                                           | inbox                                                | `id`, `kind`, `coalesce_key`, `event_seq`, `read_at`, `snoozed_until`                                                                 |
-| notification_log, conversation_reads                                                                                                     | L25                                                           | notifications sent; read markers                     | `id` / `conversation_id` PK, `last_read_message_id`                                                                                   |
-| profile                                                                                                                                  | L26                                                           | the local user                                       | `id` = `usr_local`, `name`, `email`, `avatar_blob`                                                                                    |
+| Table                                                                                                                                                  | Owner                                       | Purpose                                              | Key columns                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| kernel_meta, schema_migrations, events, jobs, blobs, blob_refs                                                                                         | L02 (event catalogue L18, blob owners L14)  | kernel                                               | §2.2                                                                                            |
+| settings, device_settings                                                                                                                              | L26 (kernel tables)                         | setting values                                       | `key` / `principal`+`key`                                                                       |
+| change_feed, idempotency_keys                                                                                                                          | L01                                         | kernel                                               | §2.2                                                                                            |
+| secrets, vault_keys                                                                                                                                    | L03 (columns in §2.2 here)                  | vault                                                | §2.2                                                                                            |
+| trusted_folders, media_allowlist, secure_forms                                                                                                         | L03                                         | folder trust; image hosts; pending secret requests   | `path` / `host` / `id` `sfm_`                                                                   |
+| provider_connections, provider_credentials, models, catalogue_snapshots, model_overrides, price_rules, usage_windows, usage_window_history              | L04                                         | providers and models                                 | `id` `prv_` / `id`, `connection_id`, `secret_id`, `config_dir` / …                              |
+| runtime_installs, acp_agents, runtime_sessions, runtime_disclosures                                                                                    | L05                                         | CLIs; per-session runtime state                      | `kind` / `id` `acp_` / `session_id`+`agent_id` (core#22) / per L05                              |
+| conversations, sessions, runs, steps, session_events                                                                                                   | L06                                         | conversations, runtime contexts, turns, the log      | `id` `cnv_` / `id` `ses_` / `id` `run_` / `id` `stp_` / `session_id`+`seq`                      |
+| messages, message_reactions                                                                                                                            | L06 (projections)                           | transcript                                           | `id` `msg_`, `conversation_id`, `ord` / `message_id`+`emoji`+`actor`                            |
+| processes, checkpoints, file_preimages                                                                                                                 | L06                                         | child processes; rewind points                       | `id` `prc_`, `boot_id` / `id` `chk_` / `checkpoint_id`+`path`                                   |
+| conversation_members                                                                                                                                   | L19                                         | agents in a conversation                             | `conversation_id`+`agent_id`                                                                    |
+| channel_requests, workers                                                                                                                              | L19                                         | channel routing and worker runs                      | `id` / `run_id`                                                                                 |
+| compactions, context_prunes, context_snapshots, message_token_estimates, section_token_cache, token_calibration                                        | L07                                         | compaction records and token caches                  | `id` `cmp_` / `session_id` / …                                                                  |
+| tool_definitions, tool_calls, shell_jobs, session_tools                                                                                                | L08                                         | tools, calls, background shell jobs                  | `name` / `step_id` / `id` `shj_` / `session_id`+`tool_name`                                     |
+| guardrail_rules, approvals, guardrail_decisions, session_taint, run_hosts, guardrail_first_use, guardrail_recipients, egress_hosts, budget_limits, run_budget_extensions, guardrail_state | L09 (R3: the only budget table)             | rules, approvals, taint, egress, budgets, kill switch | `id` `rul_` / `id` `apr_`, `kind`, `run_id` (nullable), `answerable_by` / … / `id` `bud_`       |
+| agents, agent_instruction_versions, agent_extra_dirs, agent_storage_usage, agent_activity, agent_templates, agent_template_skills, agent_drafts, agent_imports, agent_tombstones | L10 (`agent_storage_usage`, `agent_activity` projections) | agents                                               | `id` `agt_`, `storage_limit_bytes` / …                                                          |
+| memories, memory_revisions, memories_fts, embedding_spaces, vec_memory_&lt;ems&gt;, vec_chunks_&lt;ems&gt;                                             | L11 (R9: embedding spaces)                  | memory; embedding spaces and their vector tables     | `seq` INTEGER PK, `id` `mem_` / … / `id` `ems_` / `rowid` = `memories.seq` / `rowid` = chunk id |
+| skills, skill_versions, agent_disabled_skills, skill_materializations, skills_fts                                                                     | L12                                         | skills                                               | `id` `skl_` / `skill_id`+`version` / …                                                          |
+| knowledge_items, knowledge_docs, knowledge_chunks, knowledge_chunks_fts, embedding_cache                                                              | L13                                         | knowledge sources, documents, chunks                 | `id` `kno_`, `source_brand`, `source_account_id` / … / chunk `id` INTEGER PK                    |
+| blob_derivatives, uploads_pending, message_attachments, artifacts, artifact_versions                                                                   | L14                                         | derivatives, uploads, attachments, artifacts         | `source_blob_id`+`kind`+`params` / `id` `upl_` / `message_id`+`ord` / `id` `art_` / …           |
+| mcp_servers, mcp_tools, mcp_oauth_clients, mcp_oauth_grants, mcp_registry_cache, mcp_elicitations                                                      | L15                                         | MCP servers, tools, OAuth, registry, elicitations    | `id` `mcp_` / `server_id`+`name` / `id` `oac_` / `id` `ogr_` / … / `id` `eli_`                  |
+| integration_accounts, integration_account_agents, integration_grants, integration_scope_policy, integration_activity                                   | L16                                         | accounts and agent access                            | `id` `acc_` / … / `id` `iac_`                                                                   |
+| tasks, task_labels, task_subtasks, task_links, task_events, task_runs, task_conversations, task_key_counter, task_development, workflow_states, workflow_labels, workflow_rules | L17 (`task_development` projection)         | tasks and workflow                                   | `id` `tsk_`, `key_n` / `task_id` / …                                                            |
+| automations, automation_runs, webhook_deliveries, event_polls, event_cursors                                                                          | L18                                         | automations, routines, triggers, event consumers     | `id` `aut_`/`rtn_` / `id` `arn_` / … / `consumer`                                               |
+| repos, worktrees, git_profiles, review_notes, issue_links, pipeline_explanations, forge_objects, forge_sync, terminals                                  | L20                                         | code                                                 | `id` `rep_` / `id` `wtr_` / `id` `gpr_` / `id` `rvn_` / … / `id` `pxp_` / … / `id` `trm_`       |
+| usage_events, usage_hourly, usage_alert_rules                                                                                                         | L21 (`usage_hourly` projection)             | ledger and alerts                                    | `id` `use_`, `purpose`, `run_id`, `host_id` / …                                                 |
+| sync_jobs                                                                                                                                              | L22                                         | what `StatusSnapshot.sync` summarises                | `id`, `kind`, `target_id`                                                                       |
+| browser_profiles, computer_sessions                                                                                                                    | L23                                         | browser profiles; computer-use sessions              | `id` `bpr_` / `id` `cus_`                                                                       |
+| remote_devices, remote_pairings, remote_push_subscriptions, remote_blocks                                                                              | L24                                         | paired devices, pairing, push, lockouts              | `id` `dev_`, `token_hash`, `scopes`, `expires_at` / `id` `pai_` / …                             |
+| hosts, host_forwards, host_sync                                                                                                                        | L24b                                        | SSH hosts, forwards, remote-core sync cursor         | `id` `hst_` / `id` `pfw_` / `host_id`                                                           |
+| search_docs, search_fts, inbox_items, notification_log                                                                                                 | L25                                         | unified search; inbox; notifications sent            | `rowid` INTEGER PK / `id` `inb_`, `kind` / `inbox_item_id`+`target`                             |
+| profile                                                                                                                                                | L26                                         | the local user                                       | `id` = `usr_local`                                                                              |
+
+Retired names that must not appear in any schema or document: `locks` (core#43), `budgets` (R3),
+`runtime_threads` (core#22), `conversation_reads` (core#41; the read marker is L06's
+`conversations.last_read_ord`), `knowledge_jobs` (jobs live in `jobs`), `vec_<space_id>` (R9).
 
 Files that are not tables but are owned data: the integration catalogue
-(`resources/catalogue/integrations.json`, L16), the plan catalogue (L21), skills folders
-(`skills/`, L12), CLI config homes (`cli-homes/`, L04/L05), browser profiles (L23), MCP logs (L15).
+(`resources/catalogue/integrations.json`, L16), the plan catalogue (L21), CLI config homes
+(`runtimes/`, L05), browser profiles (L23), MCP package directories and logs (L15). Skills live only
+in the database and blobs (R12); files are materialised per session by L12.
 
 ### 2.4 Projections
 
@@ -325,49 +272,82 @@ sources by their owners; `storage.rebuildProjections` (§3) asks each owner to d
 
 ## 3. Contract
 
-| Name                         | Kind                     | Input                                                                                                         | Output                                                                                                                                                                                                                                | Access                     | Errors                                                                 |
-| ---------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------- |
-| `storage.stats`              | query                    | `{}`                                                                                                          | `{ dataDir, dbBytes, walBytes, blobsBytes, blobCount, backupsBytes, logsBytes, cacheBytes, browserProfilesBytes, workspaceBytes, freeDiskBytes, diskState: 'ok'\|'low'\|'full'\|'critical' }`; L26 `app.storageStats` is a view of it | local-only                 | —                                                                      |
-| `storage.listBackups`        | query                    | `{}`                                                                                                          | `{ items: { id, kind: 'pre-migrate'\|'daily'\|'manual', bytes, schemaHead, appVersion, createdAt }[] }`                                                                                                                               | local-only                 | —                                                                      |
-| `storage.backup`             | command                  | `{}`                                                                                                          | `{ jobId }` (kind `manual`)                                                                                                                                                                                                           | local-only                 | `storage.disk_full`                                                    |
-| `storage.restore`            | command                  | `{ backupId, confirm: 'restore' }`                                                                            | `{ ok: true }`, then the Core restarts                                                                                                                                                                                                | local-only, native confirm | `db.newer_than_app`, `db.corrupt`                                      |
-| `storage.export`             | command                  | `{ destination, includeWorkspaceFiles: boolean = false }` (destination from L26 `app.chooseFolder('export')`) | `{ jobId }`                                                                                                                                                                                                                           | local-only, native confirm | `storage.disk_full`, `fs.denied_path`                                  |
-| `storage.inspectImport`      | query                    | `{ path }`                                                                                                    | `{ manifest, warnings: string[] }`                                                                                                                                                                                                    | local-only                 | `export.invalid_archive`, `import.newer_than_app`                      |
-| `storage.import`             | command                  | `{ path, confirm: 'replace' }`                                                                                | `{ jobId }`, then the Core restarts                                                                                                                                                                                                   | local-only, native confirm | `export.invalid_archive`, `import.newer_than_app`, `storage.disk_full` |
-| `storage.wipe`               | command                  | `{ confirm: 'delete-all', alsoWorkspaceFiles: boolean = false }`                                              | `{ revokeFailures: string[] }`, then the Core restarts                                                                                                                                                                                | local-only, native confirm | —                                                                      |
-| `storage.checkIntegrity`     | command                  | `{ full: boolean = false }`                                                                                   | `{ jobId }`                                                                                                                                                                                                                           | local-only                 | —                                                                      |
-| `storage.rebuildProjections` | command                  | `{ which: ('fts'\|'vectors'\|'messages'\|'inbox'\|'usage'\|'agent-storage')[] }`                              | `{ jobId }`                                                                                                                                                                                                                           | local-only                 | —                                                                      |
-| `storage.recount`            | command                  | `{ agentId? }`                                                                                                | `{ jobId }` (L10 §5.7 categories)                                                                                                                                                                                                     | remote-allowed             | —                                                                      |
-| `storage.clearCache`         | command                  | `{ agentId? }`                                                                                                | `{ freedBytes }` (L10 §5.7 semantics)                                                                                                                                                                                                 | remote-allowed             | —                                                                      |
-| `jobs.watch`                 | stream                   | `{ jobId }`                                                                                                   | `snapshot` frames of `{ status, progress, error? }`, then `end`                                                                                                                                                                       | remote-allowed             | `rpc.not_found`                                                        |
-| `blobs.resolve`              | HostBridge (main → Core) | `{ id }`                                                                                                      | `{ path, mime, size }` or not-found                                                                                                                                                                                                   | internal                   | —                                                                      |
+| Name                         | Kind                     | Input                                                                                                         | Output                                                                                                                                                                                                                                | Access                     | Errors                                                                                              |
+| ---------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `storage.stats`              | query                    | `{}`                                                                                                          | `{ dataDir, dbBytes, walBytes, blobsBytes, blobCount, backupsBytes, logsBytes, cacheBytes, browserProfilesBytes, workspaceBytes, freeDiskBytes, diskState: 'ok'\|'low'\|'full'\|'critical' }`; L26 `app.storageStats` is a view of it | local-only                 | —                                                                                                   |
+| `storage.listBackups`        | query                    | `{}`                                                                                                          | `{ items: { id, kind: 'pre-migrate'\|'daily'\|'manual', bytes, schemaHead, appVersion, createdAt }[] }`                                                                                                                               | local-only                 | —                                                                                                   |
+| `storage.backup`             | command                  | `{}`                                                                                                          | `{ jobId }` (kind `manual`)                                                                                                                                                                                                           | local-only                 | `storage.disk_full`                                                                                 |
+| `storage.restore`            | command                  | `{ backupId, confirm: 'restore' }`                                                                            | `{ ok: true }`, then the Core restarts                                                                                                                                                                                                | local-only, native confirm | `db.newer_than_app`, `db.corrupt`                                                                   |
+| `storage.export`             | command                  | `{ destination, includeWorkspaceFiles: boolean = false }` (destination from L26 `app.chooseFolder('export')`) | `{ jobId }`                                                                                                                                                                                                                           | local-only, native confirm | `storage.disk_full`, `storage.invalid_destination`                                                  |
+| `storage.inspectImport`      | query                    | `{ path }`                                                                                                    | `{ manifest, warnings: string[] }`                                                                                                                                                                                                    | local-only                 | `export.invalid_archive`, `import.newer_than_app`, `import.schema_mismatch`                         |
+| `storage.import`             | command                  | `{ path, confirm: 'replace' }`                                                                                | `{ jobId }`, then the Core restarts; after restart `storage.lastImportReport` lists what was disabled                                                                                                                               | local-only, native confirm | `export.invalid_archive`, `import.newer_than_app`, `import.schema_mismatch`, `storage.disk_full`    |
+| `storage.lastImportReport`   | query                    | `{}`                                                                                                          | `{ importedAt, disabled: { kind, id, labelKey }[] } \| null`                                                                                                                                                                         | local-only                 | —                                                                                                   |
+| `storage.wipe`               | command                  | `{ confirm: 'delete-all', alsoWorkspaceFiles: boolean = false }`                                              | `{ results: { step, target, ok, errorKey? }[] }`, then the Core restarts (§5.11)                                                                                                                                                     | local-only, native confirm | —                                                                                                   |
+| `storage.checkIntegrity`     | command                  | `{ full: boolean = false }`                                                                                   | `{ jobId }`                                                                                                                                                                                                                           | local-only                 | —                                                                                                   |
+| `storage.rebuildProjections` | command                  | `{ which: ('fts'\|'vectors'\|'messages'\|'inbox'\|'usage'\|'agent-storage')[] }`                              | `{ jobId }`                                                                                                                                                                                                                           | local-only                 | —                                                                                                   |
+| `storage.recount`            | command                  | `{ agentId? }`                                                                                                | `{ jobId }` (L10 §5.7 categories)                                                                                                                                                                                                     | remote-allowed             | —                                                                                                   |
+| `storage.clearCache`         | command                  | `{ agentId? }`                                                                                                | `{ freedBytes }` (L10 §5.7 semantics)                                                                                                                                                                                                 | remote-allowed             | —                                                                                                   |
+| `jobs.watch`                 | stream                   | `{ jobId }`                                                                                                   | `snapshot` frames of `{ status, progress, error? }`, then `end`                                                                                                                                                                       | remote-allowed             | `rpc.not_found`                                                                                     |
+| `blobs.resolve`              | HostBridge (main → Core) | `{ id }`                                                                                                      | `{ path, mime, size }` or not-found                                                                                                                                                                                                   | internal                   | —                                                                                                   |
 
 `storage.export`, `storage.import`, `storage.wipe` and `storage.restore` require `local-desktop`, a
 typed confirmation value, and a native confirmation dialog shown by main through the main bridge
 `os.confirm` (L01 §3.6, L03 §3), so neither a stray call nor a compromised renderer can run them.
 Blob URLs for clients come from L14's `blobs.url`; desktop URLs are `koda-blob://<id>` (§5.6).
 
+Internal ports offered to other modules: `db.write(fn)`, `db.writeDurable(fn)`,
+`db.writeBatches(rows, opts)` (§5.3); `storage.assertQuota(agentId, bytes)` (§5.12);
+`blobs.put(stream, owner)` / `blobs.open(id)` (§5.6, used through L14).
+
 Domain events: `storage.migrated { from, to, ms }`, `storage.backup_created { kind, bytes }`,
 `storage.integrity_failed { check, detailKey }` (inbox), `storage.disk_low { freeBytes }` (inbox),
-`storage.exported` (audit),
-`storage.imported` (audit), `storage.restored` (audit), `storage.wiped` (audit, written into the new
+`storage.backup_failed` (inbox), `storage.exported` (audit), `storage.imported { disabledCount }`
+(audit, inbox), `storage.restored` (audit), `storage.wiped { results }` (audit, written into the new
 database). `storage.quota_warning`, `storage.quota_exceeded`, `storage.dir_unavailable` are L10's.
 
 Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdown changes).
+
+### 3.1 Error codes defined here
+
+| Code                          | Retryable | Meaning                                                                       |
+| ----------------------------- | --------- | ----------------------------------------------------------------------------- |
+| `db.newer_than_app`           | no        | the DB has a migration this binary does not know (`params.appVersion`)        |
+| `db.migration_tampered`       | no        | an applied migration's checksum differs                                       |
+| `db.migration_failed`         | no        | a migration threw or the FK check failed                                      |
+| `db.conflict`                 | no        | `expectedRev` mismatch                                                        |
+| `db.corrupt`                  | no        | integrity check failed or `SQLITE_CORRUPT`                                    |
+| `db.readonly`                 | yes       | disk state `critical` (§5.12)                                                 |
+| `db.busy`                     | yes       | a foreign process held the write lock for more than `busy_timeout` (§5.2)    |
+| `storage.disk_full`           | yes       | disk state `full` or `SQLITE_FULL`                                            |
+| `storage.workspace_full`      | no        | workspace quota reached (§5.12)                                               |
+| `storage.invalid_destination` | no        | export destination inside the data dir or not writable                        |
+| `storage.blob_missing`        | no        | blob file absent                                                              |
+| `storage.blob_corrupt`        | no        | blob hash mismatch                                                            |
+| `export.invalid_archive`      | no        | archive failed a §5.10 check (first problems in `params`)                     |
+| `import.newer_than_app`       | no        | archive schema head unknown to this binary                                    |
+| `import.schema_mismatch`      | no        | archive `sqlite_schema` differs from this binary's schema at that head        |
+| `search.vector_unavailable`   | yes       | `sqlite-vec` not loaded; callers fall back to FTS                             |
+
+`storage.quota_exceeded` is thrown by `storage.assertQuota`; its params and inbox item are L10's
+(§5.7 there).
 
 ## 4. State machines
 
 ### 4.1 Blob
 
-| State                    | Event                                                         | Next                                     | Trigger        |
-| ------------------------ | ------------------------------------------------------------- | ---------------------------------------- | -------------- |
-| (none)                   | write completes and first ref inserted, one transaction       | ok, referenced                           | owner module   |
-| ok, referenced           | last ref deleted                                              | ok, `zero_ref_since = now` (trigger)     | owner module   |
-| ok, `zero_ref_since` set | new ref inserted                                              | ok, referenced (`zero_ref_since = null`) | owner module   |
-| ok, `zero_ref_since` set | GC and `now − zero_ref_since ≥ 24 h` and not protected (§5.8) | deleted (row, then file)                 | `blobs.gc` job |
-| ok                       | verification hash mismatch                                    | corrupt                                  | integrity job  |
-| ok                       | file absent on read                                           | missing                                  | reader         |
-| corrupt / missing        | same content written again                                    | ok                                       | any writer     |
+All transitions that touch the file or the row of one hash run under that hash's in-process mutex
+(§5.6).
+
+| State                    | Event                                                         | Next                                                      | Trigger        |
+| ------------------------ | ------------------------------------------------------------- | --------------------------------------------------------- | -------------- |
+| (none)                   | write completes and first ref inserted, one transaction       | ok, referenced                                            | owner module   |
+| ok, referenced           | last ref deleted                                              | ok, `zero_ref_since = now` (trigger)                      | owner module   |
+| ok, `zero_ref_since` set | new ref inserted                                              | ok, referenced (`zero_ref_since = null`)                  | owner module   |
+| ok, `zero_ref_since` set | GC and `now − zero_ref_since ≥ 24 h` and not protected (§5.8) | deleted (file unlinked, then row deleted)                 | `blobs.gc` job |
+| ok                       | verification hash mismatch                                    | corrupt                                                   | integrity job  |
+| ok                       | file absent on read                                           | missing                                                   | reader         |
+| corrupt / missing        | same content written again                                    | ok (the writer replaces the file by rename)               | any writer     |
+| row present, no file     | GC finds it with zero refs (crash between unlink and delete)  | deleted (row)                                             | `blobs.gc` job |
 
 ### 4.2 Database health
 
@@ -393,6 +373,18 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | migrating  | all ok, `foreign_key_check` empty    | done                                                   |
 | migrating  | a migration throws or FK check fails | failed (that migration rolled back; earlier ones kept) |
 
+### 4.4 Database replacement (restore and import)
+
+| State      | Event                                                              | Next                                         |
+| ---------- | ------------------------------------------------------------------ | -------------------------------------------- |
+| requested  | Core drained, WAL checkpointed (`TRUNCATE`), DB closed             | staging                                      |
+| staging    | current DB copied to `backups/manual/pre-<restore\|import>-<ts>.db` and fsynced | preparing                     |
+| preparing  | source copied to `koda.db.next`, fsynced, `integrity_check` ok     | sanitizing (import) / sealing (restore)      |
+| sanitizing | `import.sanitize` (§5.10) committed in `koda.db.next`              | sealing                                      |
+| sealing    | new `data.epoch` written into `koda.db.next`, fsynced              | swapping                                     |
+| swapping   | `koda.db-wal`, `koda.db-shm` deleted; `koda.db.next` renamed over `koda.db`; directory fsynced | done → Core restarts |
+| any        | failure or crash before the rename                                 | aborted: old `koda.db` intact; `koda.db.next` deleted at next boot |
+
 ## 5. Rules and limits
 
 ### 5.1 Directories
@@ -404,49 +396,68 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | Headless data dir                                        | `~/Library/Application Support/koda-core` | `%LOCALAPPDATA%\koda-core`     | `${XDG_DATA_HOME:-~/.local/share}/koda-core` |
 | Workspace folder (user files, setting `workspaceFolder`) | `~/Koda`                                  | `%USERPROFILE%\Koda`           | `~/Koda`                                     |
 | Worktrees (setting `git.worktreePath`)                   | `~/Koda/worktrees`                        | `%USERPROFILE%\Koda\worktrees` | `~/Koda/worktrees`                           |
+| Run temp root                                            | `$TMPDIR/koda-<instance8>/`               | `%TEMP%\koda-<instance8>\`     | `${TMPDIR:-/tmp}/koda-<instance8>/`          |
 
-Overrides: `--data-dir` / `KODA_DATA_DIR` (headless and dev only; a packaged desktop ignores them).
+`<instance8>` is the first 8 characters of `instance.id`. Overrides: `--data-dir` / `KODA_DATA_DIR`
+(headless, unpackaged dev and test-hook builds only, L01 §5.1).
 
-Data dir layout (created with mode 0700, files 0600 on POSIX; on Windows the default ACL of the
-user profile):
+The data dir is created with mode 0700 and its files 0600 on POSIX; on Windows it keeps the default
+ACL of the user profile. Every directory Koda writes, with its owner, retention, the quota category
+it counts against (§5.12) and what "delete everything" does with it (core#37):
 
-```
-koda.db  koda.db-wal  koda.db-shm      database
-koda.lock  koda.lock.json              data-dir lock (L01 §4.3)
-blobs/sha256/<h0-1>/<h2-3>/<hex>       content-addressed blobs (L14 §2); blobs/.tmp/ for in-flight writes
-backups/pre-migrate/  backups/daily/  backups/manual/
-logs/  crash/                           L01
-cache/catalog/  cache/img/  cache/previews/  cache/models/   regenerable
-cache/agents/<agt_id>/                  per-agent cache category (L10 §5.7), incl. artifact previews
-skills/<slug>/                          global and agent skills (L12)
-cli-homes/<runtime>/<account>/          isolated CLI config dirs (L05)
-browser-profiles/<name>/                L23
-tmp/                                    emptied at boot
-```
+| Path (under the data dir unless absolute)  | Owner      | Content                                                         | Retention                                              | Quota category                | Wipe (§5.11)                  |
+| ------------------------------------------ | ---------- | --------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------- | ----------------------------- |
+| `koda.db`, `koda.db-wal`, `koda.db-shm`    | L02        | database (`koda.db.next` only during §4.4)                      | —                                                      | none (reported as `dbBytes`)  | deleted, recreated            |
+| `koda.lock`, `koda.lock.json`              | L01        | data-dir lock                                                   | while running                                          | none                          | kept (held)                   |
+| `dev-attach.token`, `.koda-dev`            | L01        | dev-attach token; development-dir marker                        | token: while `--dev-attach` runs                       | none                          | deleted                       |
+| `blobs/sha256/<h0-1>/<h2-3>/<hex>`         | L02 / L14  | content-addressed blobs                                         | zero-ref GC (§5.6)                                     | workspace                     | deleted                       |
+| `blobs/.tmp/`                              | L02        | in-flight blob writes                                           | emptied at boot; reconcile removes files > 1 h         | none                          | deleted                       |
+| `backups/pre-migrate/`, `daily/`, `manual/`| L02        | database backups                                                | §5.7                                                   | none (reported)               | deleted                       |
+| `logs/`                                    | L01        | Core logs                                                       | 14 days or 200 MiB                                     | none (reported)               | deleted except today's log, truncated |
+| `crash/`                                   | L01        | crash summaries written by main                                 | newest 20                                              | none                          | deleted                       |
+| `Crashpad/` (Electron crash dumps)         | L29        | local crash dumps (no upload, R32)                              | per L29                                                | none                          | deleted                       |
+| `cache/catalog/`, `cache/img/`, `cache/previews/`, `cache/models/` | L04, L03, L03, L11 | regenerable caches                  | §5.7                                                   | workspace (`cacheBytes`)      | deleted                       |
+| `cache/agents/<agt_id>/`                   | L10        | per-agent cache: artifact previews (L14), repo clones `repos/` (L13) | until `storage.clearCache` or agent deletion      | agent `cache` (L10 §5.7)      | deleted                       |
+| `runtimes/<runtime>/<crd_id>/`             | L05        | isolated CLI config homes (one name, core#37)                   | until the credential is removed                        | none                          | deleted                       |
+| `browser-profiles/<bpr_id>/`               | L23        | browser-use profiles                                            | until the profile is deleted                           | workspace (`browserProfilesBytes`) | deleted                  |
+| `mcp/`                                     | L15        | installed MCP server packages and their logs                    | until the server is removed                            | workspace                     | deleted                       |
+| `trash/<run_id>/`                          | L08        | files deleted by tools, restorable                              | 7 days                                                 | agent of the run (`trash`)    | deleted                       |
+| `shell-jobs/<shj_id>.log`                  | L08        | background shell job output ring files                          | per L08 §2.3 (deleted with the job row)                | agent of the run (`cache`)    | deleted                       |
+| `tmp/`                                     | L02        | Core scratch (exports in progress, import staging)              | emptied at boot                                        | none                          | deleted                       |
+| `<run temp root>/runs/<run_id>/` (OS temp) | L08        | run temp dir, the shell's `TMPDIR` (L03 §5.5)                   | deleted 24 h after the run ends; stale ones at boot    | none                          | root deleted                  |
+| updater cache (outside the data dir)       | L29        | downloaded updates                                              | per L29                                                | none                          | deleted                       |
 
-Workspace folder layout: `agents/<agent-slug>/` (agent outputs, L14), `worktrees/` (L20). These are
-the user's files: never deleted by GC, retention or "delete everything" unless the user opts in.
+The run temp root is outside the data dir so that the data dir stays entirely denied to tools and
+sandboxes (L09 §5.9); it is created 0700 and owned by the user. The workspace folder holds
+`agents/<agent-slug>/` (agent outputs, L14) and `worktrees/` (L20). These are the user's files:
+never deleted by GC, retention or "delete everything" unless the user opts in.
 
 ### 5.2 SQLite configuration
 
 Driver: `better-sqlite3` 13 with Drizzle ORM 0.45 behind the `SqliteDriver` port (ADR 0002 §3,
 spike S1: FTS5, `sqlite-vec`, `VACUUM INTO` and WAL pass; one N-API binary loads in Node and
 Electron 45; native files in `asarUnpack`). Fallback `node:sqlite` behind the same port. Both are
-synchronous; the rules below hold for either.
+synchronous; the rules below hold for either. Both support generated stored columns (SQLite ≥ 3.31)
+and `WITHOUT ROWID` tables.
 
-| PRAGMA               | Writer                        | Readers                |
-| -------------------- | ----------------------------- | ---------------------- |
-| `journal_mode`       | `WAL`                         | —                      |
-| `synchronous`        | `NORMAL`                      | —                      |
-| `foreign_keys`       | `ON`                          | `ON`                   |
-| `busy_timeout`       | 0 (single writer never waits) | 2 000 ms               |
-| `temp_store`         | `MEMORY`                      | `MEMORY`               |
-| `cache_size`         | `-65536` (64 MiB)             | `-16384` (16 MiB) each |
-| `mmap_size`          | 268 435 456                   | 268 435 456            |
-| `wal_autocheckpoint` | 1 000 pages                   | —                      |
-| `journal_size_limit` | 67 108 864                    | —                      |
-| `trusted_schema`     | `OFF`                         | `OFF`                  |
-| `query_only`         | —                             | `ON`                   |
+| PRAGMA               | Writer            | Readers                |
+| -------------------- | ----------------- | ---------------------- |
+| `journal_mode`       | `WAL`             | —                      |
+| `synchronous`        | `NORMAL` (§5.3)   | —                      |
+| `foreign_keys`       | `ON`              | `ON`                   |
+| `busy_timeout`       | 2 000 ms          | 2 000 ms               |
+| `temp_store`         | `MEMORY`          | `MEMORY`               |
+| `cache_size`         | `-65536` (64 MiB) | `-16384` (16 MiB) each |
+| `mmap_size`          | 268 435 456       | 268 435 456            |
+| `wal_autocheckpoint` | 1 000 pages       | —                      |
+| `journal_size_limit` | 67 108 864        | —                      |
+| `trusted_schema`     | `OFF`             | `OFF`                  |
+| `query_only`         | —                 | `ON`                   |
+
+The Core is the only intended writer, so in normal operation the writer never waits. The writer's
+`busy_timeout` is 2 000 ms rather than 0 so that a foreign process holding the write lock (a
+process started outside a sandbox, L03 §7 T15) delays a write instead of failing it at once; past
+2 s the write fails with `db.busy` (core#28).
 
 The minimum SQLite version is 3.45 (JSON functions, `STRICT`, `RETURNING`); checked at boot.
 
@@ -455,16 +466,27 @@ The minimum SQLite version is 3.45 (JSON functions, `STRICT`, `RETURNING`); chec
 - The **writer connection** lives on the Core thread. All writes go through `db.write(fn)`, which
   runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not await. Budget per
   transaction: **≤ 5 ms p99**, warning logged at 25 ms, test failure in the stall benchmark at 50 ms.
-- Bulk writes (ingestion, import, rebuilds) use `db.writeBatches(rows, { size: 500, budgetMs: 5 })`,
-  which commits each batch and yields with `setImmediate` between batches.
+- **Durability.** With `synchronous=NORMAL` in WAL mode a committed transaction survives a crash of
+  the Core or of the app, but the last transactions can be lost on OS crash or power loss.
+  `db.writeDurable(fn)` runs one transaction with `PRAGMA synchronous=FULL` (restored to `NORMAL`
+  after commit), so its commit is on disk when it returns. It is used only to record that a tool
+  call whose classes are in the unknown-outcome set is about to execute (`tool.started` and its
+  `tool_calls`/`steps` rows, L08 §4.1, L06 §6.2; core#8). It is exempt from the 5 ms budget and has
+  its own: **≤ 30 ms p95** on the L27 reference machine.
+- Bulk writes (ingestion, import, rebuilds, mirroring) use `db.writeBatches(rows, { size: 500,
+budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between batches.
 - The writer connection may also serve point reads by primary key or a covering index that finish
   in ≤ 2 ms (most queries and every command's own reads).
-- **Reader pool**: `min(4, max(1, cpus − 2))` worker threads, each with one read-only connection
-  (`SQLITE_OPEN_READONLY`, `query_only=ON`). Procedures tagged `heavy` (L01 §3.2) run there:
-  reports (L21), search (L25), KNN and hybrid retrieval (L13, L11), exports, integrity checks.
-  Workers return plain objects; results over 8 MiB are streamed in pages.
+- **Reader pool**: 2 worker threads by default (1 on a single-core machine), each with one read-only
+  connection (`SQLITE_OPEN_READONLY`, `query_only=ON`), as L27 sizes it. Procedures tagged `heavy`
+  (L01 §3.2) run there: reports (L21), search (L25), KNN and hybrid retrieval (L13, L11), exports,
+  integrity checks, backups. Workers return plain objects; results over 8 MiB are streamed in pages.
+  A worker that crashes fails its query with `core.internal` (retryable) and is respawned; 3 crashes
+  in 1 min fall back to a single worker (L27 §6).
+- **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
+  prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
 - WAL checkpoints: automatic at 1 000 pages; a `wal_checkpoint(PASSIVE)` every 5 min when idle;
-  `TRUNCATE` at shutdown and when the WAL exceeds 256 MiB.
+  `TRUNCATE` at shutdown, before a database replacement (§4.4) and when the WAL exceeds 256 MiB.
 
 ### 5.4 Migrations
 
@@ -472,52 +494,63 @@ The minimum SQLite version is 3.45 (JSON functions, `STRICT`, `RETURNING`); chec
   by `drizzle-kit generate` from `src/core/<module>/schema.ts`, then reviewed) or `.ts` exporting
   `up(tx: MigrationTx): void` for data changes. A migration touches only its module's tables, so
   migrations from parallel branches commute; the runner applies all unapplied IDs in ID order.
-- Forward-only: no down migrations. Downgrading means restoring a backup.
-- The binary embeds `KNOWN_MIGRATIONS: { id, checksum }[]`. At boot (L01 §5.2 step 4):
+- Forward-only: no down migrations. Downgrading means restoring a backup taken by the older version
+  (the pre-migrate backup of an update is that backup; L29 §5.5 guides it).
+- The binary embeds `KNOWN_MIGRATIONS: { id, checksum, schemaHash }[]`, where `schemaHash` is the
+  sha256 of the normalised `sqlite_schema` after that migration (generated at build time by applying
+  the migrations to an empty DB). At boot (L01 §5.2 step 4):
   1. any applied ID not in `KNOWN_MIGRATIONS` → refuse with `db.newer_than_app { appVersion }`
      (from that row's `app_version`); nothing is written;
   2. any applied ID whose checksum differs → refuse with `db.migration_tampered`;
   3. pending IDs → require free disk ≥ `db size × 1.1 + 256 MiB`, then
-     `VACUUM INTO backups/pre-migrate/<ts>_<head>.db`, then apply each in its own transaction, then
-     `PRAGMA foreign_key_check` (any row → fail).
+     `VACUUM INTO backups/pre-migrate/<ts>_<head>_<appVersion>.db`, then apply each in its own
+     transaction, then `PRAGMA foreign_key_check` (any row → fail).
 - Data migrations expected to take more than 1 s on a 1 GB DB are split: a fast schema migration
   plus a `jobs` backfill (`dedup_key = migration id`); readers handle the not-yet-backfilled state.
 - Keep the newest 3 pre-migrate backups.
-- CI test: migrating from every released schema head (fixtures under `src/core/db/fixtures/`) to
-  the current head succeeds, and the resulting schema equals a fresh install's schema.
+- CI test: migrating from every released schema head (fixtures under `src/core/db/fixtures/`, L28)
+  to the current head succeeds, and the resulting schema equals a fresh install's schema.
 
 ### 5.5 Full-text and vector tables
 
-- FTS5 tables use external content with triggers on the source table:
-  `tokenize = 'unicode61 remove_diacritics 2'`, `prefix = '2 3'`. Message text is indexed when a
-  message block closes, never per token delta (L06).
-- `sqlite-vec` 0.1.x `vec0` virtual tables, one per embedding space (`vec_<space_id>`,
-  `embedding float[<dim>] distance_metric=cosine`). The extension is loaded from an absolute path
-  inside `app.asar.unpacked` (desktop) or the package directory (headless), with extension loading
-  enabled only for that call. The dylib/DLL is signed with the app (L29).
+- FTS5 tables use external content with triggers on the source table, keyed on the source's
+  `INTEGER PRIMARY KEY` (§2.1): `tokenize = 'unicode61 remove_diacritics 2'`, `prefix = '2 3'`.
+  Message text is indexed when a message block closes, never per token delta (L06).
+- `sqlite-vec` 0.1.x `vec0` virtual tables, two per embedding space (R9): `vec_memory_<ems>` keyed by
+  `memories.seq` and `vec_chunks_<ems>` keyed by `knowledge_chunks.id`, each `embedding
+float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (create in `building`,
+  re-embed in a job, switch to `active` atomically, drop the old tables) are L11's. The extension is
+  loaded from an absolute path inside `app.asar.unpacked` (desktop) or the package directory
+  (headless), with extension loading enabled only for that call. The dylib/DLL is signed with the
+  app when the signed track is on (L29).
 - If `sqlite-vec` fails to load, the Core starts with capability `vector=false`; KNN queries fail
-  with `search.vector_unavailable` and callers fall back to FTS (L13, L11).
-- Changing the embedding model or dimension creates a new space in `building`, re-embeds in a
-  background job, switches to `active` atomically, then drops the old table (L13).
+  with `search.vector_unavailable` and callers fall back to FTS (L11, L13).
 - Budget: KNN over 100 000 vectors of 1 536 dims ≤ 150 ms p95 on a reader worker.
 
 ### 5.6 Blob store
 
-- Write: stream into `blobs/.tmp/<ulid>` while hashing SHA-256; `fsync`; if the final path exists,
-  delete the temp file, else `rename` into `blobs/sha256/<h[0..2]>/<h[2..4]>/<h>`; then insert the
-  `blobs` row (or no-op) and the `blob_refs` row in one transaction. Max blob size 4 GiB (module
-  limits are lower, L14).
+- **Per-hash mutex.** Writer, GC and reconcile take an in-process mutex keyed by the hash
+  (`kernel/mutex`) for every step that looks at or changes the final file or the `blobs` row of that
+  hash (core#19). Hashing and streaming to the temp file happen outside it.
+- Write: stream into `blobs/.tmp/<ulid>` while hashing SHA-256; `fsync`; then, under the mutex: if
+  the final path exists and the row is `ok`, delete the temp file; otherwise (no file, or a row in
+  `corrupt`/`missing`) `rename` the temp file into `blobs/sha256/<h[0..2]>/<h[2..4]>/<h>` and set
+  `status = 'ok'`; then insert the `blobs` row (or no-op) and the `blob_refs` row in one
+  transaction; release. Max blob size 4 GiB (module limits are lower, L14).
 - Reference counting is derived, not stored: a blob is referenced while at least one `blob_refs`
   row points to it. Triggers on `blob_refs` set `blobs.zero_ref_since = now` when the last ref is
   deleted and clear it when a ref is inserted (§4.1).
 - Read: by id through the Core; the renderer reads blobs through the `koda-blob://<id>` protocol,
   which main serves after `blobs.resolve` confirms the blob exists, is referenced
   (`zero_ref_since IS NULL`) and has `status = 'ok'` (L03 §5.9). Range requests are supported for
-  media.
-- GC: `blobs.gc` job every 6 h and 10 min after boot deletes rows whose `zero_ref_since` is older
-  than 24 h and not protected by a backup (§5.8), then unlinks files. L14's `blobs.reconcile`
-  (weekly) deletes files with no row and temp files older than 1 h; `tmp/` and `blobs/.tmp/` are
-  emptied at boot.
+  media. Remote clients read through L14's `blobs.url` and L24's chunked transfer.
+- GC: `blobs.gc` job every 6 h and 10 min after boot. For each candidate (zero refs for ≥ 24 h and
+  not protected by a backup, §5.8), under the mutex: re-check in the same tick that there are still
+  no refs, unlink the file, then delete the row. A crash between the two leaves a row without a file,
+  which the next GC deletes.
+- Reconcile: `blobs.reconcile` (weekly, L14) deletes files with no row only when the file is older
+  than 1 h (so a write between `rename` and its transaction is never touched), temp files older than
+  1 h, and marks rows whose file is absent `missing`. `tmp/` and `blobs/.tmp/` are emptied at boot.
 
 ### 5.7 Retention
 
@@ -528,7 +561,7 @@ The minimum SQLite version is 3.45 (JSON functions, `STRICT`, `RETURNING`); chec
 | `events` (audit = 0)         | 90 days or newest 1 000 000 rows, whichever keeps fewer, never past the slowest `event_cursors` row (L18 §2.4) | daily                     |
 | `events` (audit = 1)         | 365 days; exempt from the row cap                                                                              | daily                     |
 | `jobs` done/cancelled        | 7 days; failed/dead 30 days                                                                                    | daily                     |
-| `session_events`, `messages` | owned by L06 (never deleted while the conversation exists)                                                     | —                         |
+| `session_events`, `messages` | owned by L06 (never deleted while the conversation exists; message deletion rewrites payloads, L06)           | —                         |
 | `usage_events`               | kept while the workspace exists (L21)                                                                          | —                         |
 | logs                         | 14 days or 200 MiB total, oldest first                                                                         | daily                     |
 | crash files                  | newest 20                                                                                                      | at write                  |
@@ -536,9 +569,15 @@ The minimum SQLite version is 3.45 (JSON functions, `STRICT`, `RETURNING`); chec
 | `cache/img`                  | 500 MiB LRU                                                                                                    | on write                  |
 | `cache/previews`             | 7 days                                                                                                         | daily                     |
 | `cache/agents/<id>/`         | until `storage.clearCache` or agent deletion (L10)                                                             | —                         |
+| `trash/<run_id>/`            | 7 days                                                                                                         | daily                     |
+| run temp dirs                | 24 h after the run ends                                                                                        | hourly and at boot        |
 | blobs                        | zero-ref GC (§5.6)                                                                                             | 6 h                       |
 
-### 5.8 Backups
+Backups are full copies of the database: content deleted after a backup was taken (a message, a
+memory) stays in that backup until it rotates out. Settings → Privacy & data says so (key
+`settings.privacy.backups_keep_deleted`, core#35).
+
+### 5.8 Backups and restore
 
 - Daily backup (L26 setting `backup.auto`, default `true`; `backup.keep`, default 7, range 1–30):
   `VACUUM INTO backups/daily/<date>.db` from a reader worker using a separate read-only
@@ -551,8 +590,12 @@ The minimum SQLite version is 3.45 (JSON functions, `STRICT`, `RETURNING`); chec
   referenced by a kept backup by skipping deletion of blobs whose `zero_ref_since` is younger than
   the oldest daily backup kept, capped at 8 days (older backups may show "file damaged" for blobs
   deleted since).
-- Restore: Core drains (L01 §5.5), moves `koda.db` to `backups/manual/pre-restore-<ts>.db`, copies
-  the backup in, restarts; migrations then run if the backup is older.
+- Restore runs the replacement of §4.4 with the chosen backup as the source: the current database
+  is kept as `backups/manual/pre-restore-<ts>.db`, the backup is staged as `koda.db.next`, a new
+  `data.epoch` is sealed into it, and it is renamed over `koda.db` after the WAL and SHM files are
+  deleted. A crash at any point before the rename boots the old database; after it, the new one
+  (core#20). Migrations then run at boot if the backup is older. Because `data.epoch` changes,
+  every client drops its cache, cursors and pending commands (L01 §5.4, L30 §5.5).
 
 ### 5.9 Integrity checks
 
@@ -571,41 +614,71 @@ The minimum SQLite version is 3.45 (JSON functions, `STRICT`, `RETURNING`); chec
   (`{ format: 1, appVersion, contractVersion, schemaHead, createdAt, counts, entries: { path,
 sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-slug>/…` when
   `includeWorkspaceFiles`.
-- The exported database is a `VACUUM INTO` copy in which these tables are emptied: `secrets`,
-  `vault_keys`, `idempotency_keys`, `change_feed`, `processes`, `locks`, `remote_devices`,
-  `remote_pairings`, `remote_push_subscriptions`, `secure_forms`, `device_settings`,
-  `event_cursors`; `jobs` keeps only `queued` rows of kinds marked portable.
-  `secret://` references stay in place and resolve to "missing" after import, so providers,
+- The exported database is built in `tmp/` in three steps (core#36): `VACUUM INTO` a copy; open the
+  copy with `PRAGMA secure_delete=ON` and empty these tables: `secrets`, `vault_keys`,
+  `idempotency_keys`, `change_feed`, `processes`, `remote_devices`, `remote_pairings`,
+  `remote_push_subscriptions`, `secure_forms`, `device_settings`, `event_cursors`, and `jobs` except
+  `queued` rows with `portable = 1`; then `VACUUM` the copy again so no freed page keeps old
+  content. `secret://` references stay in place and resolve to "missing" after import, so providers,
   accounts, MCP env and hosts show "needs reconnect".
 - Before writing, the UI states that transcripts, memory and tool outputs may contain secrets the
   user pasted (key `settings.privacy.export_warning`); the export is not encrypted.
 - Import only replaces the whole workspace (merging is not supported: IDs, counters and feed
-  sequences would collide; per-agent import is L10). `storage.inspectImport` validates first:
+  sequences would collide; per-agent import is L10). `storage.inspectImport` validates first,
+  writing nothing:
   - entry names: relative, no `..`, no absolute or drive paths, no backslashes, NFC, ≤ 512 bytes;
+  - entries are regular files or directories only: an entry whose external attributes mark a
+    symlink, device, FIFO or socket rejects the archive;
   - ≤ 1 000 000 entries; total uncompressed ≤ min(free disk − 1 GiB, 64 GiB); any entry over 1 MiB
     with compression ratio > 100:1 is rejected;
   - every entry's SHA-256 matches the manifest; `db/koda.db` passes `integrity_check`;
-  - `schemaHead` known by this binary (older is fine and migrates).
-- `storage.import` then: backs up the current DB to `backups/manual/pre-import-<ts>.db`, drains,
-  swaps the DB, adds blobs (union is safe because content-addressed), copies workspace files into
-  the workspace folder only where the target path does not exist, restarts.
+  - `schemaHead` known by this binary (older is fine and migrates), else `import.newer_than_app`;
+  - the archive's normalised `sqlite_schema` hashes to `KNOWN_MIGRATIONS[schemaHead].schemaHash`,
+    else `import.schema_mismatch` (an archive cannot carry extra triggers, views or tables).
+- `storage.import` then runs the replacement of §4.4 with the archive's database as the source;
+  in the `sanitizing` step it runs **`import.sanitize`** in `koda.db.next` before the imported data
+  ever boots (core#18), because an archive is untrusted input that could otherwise start code:
+  - delete every `trusted_folders` row (repos show "trust this folder" again; L03 §5.13);
+  - delete every `guardrail_rules` row and every `egress_hosts` row with `source != 'default'` (L09);
+  - set `acp_agents.trusted_at = NULL` (L05);
+  - set `mcp_servers.enabled = 0` and clear `consented_hash` and every `mcp_tools.approved_hash`
+    (L15);
+  - set `skills.scripts_trusted = 0` (L12);
+  - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18);
+  - cap every agent's `perm_mode` at `ask` (L10, L09);
+  - record each changed row as `{ kind, id, labelKey }` for `storage.lastImportReport`.
+
+  Each owner keeps the list of its columns in this step current (static test: every column named
+  here exists).
+- After the swap: blobs from the archive are added (union is safe because content-addressed),
+  workspace files are copied into the workspace folder only where the target path does not exist,
+  the Core restarts, and the first window shows the report of disabled items (inbox item
+  `storage.imported`).
 
 ### 5.11 Delete everything
 
-`storage.wipe` runs these steps in order, each logged; the command returns after step 7 and the
-Core restarts:
+`storage.wipe` runs these steps in order (edge#32). Steps 2–6 are best-effort: each target's
+outcome is recorded in `results` and shown to the user after the restart; a failure does not stop
+the wipe. The command returns after step 8 and the Core restarts.
 
-1. cancel all runs, stop scheduler, MCP servers, remote server, terminals; kill child groups;
-2. best-effort token revocation for connected integration accounts and providers that support it
-   (5 s per account, failures returned in `revokeFailures`, L16);
-3. remove git worktrees created by Koda from their repos' metadata (`git worktree remove --force`)
-   only if `alsoWorkspaceFiles`;
-4. close the DB and readers; delete `koda.db*`, `blobs/`, `backups/`, `cache/`, `skills/`,
-   `cli-homes/`, `browser-profiles/`, `tmp/`, `logs/` (except today's log, which is truncated);
-5. if `alsoWorkspaceFiles`: delete `<workspace>/agents/` and Koda-created worktree directories;
-6. create a fresh `koda.db` with a new `instance.id` and write the audit event `storage.wiped`;
-7. clear `localStorage` (including `koda.boot`) in every window (L30 §5.10) and reload windows to
-   onboarding.
+1. Cancel all runs; stop the scheduler, MCP servers, remote server, host links and terminals; kill
+   child groups.
+2. Revoke every OAuth grant and device-flow token at its vendor: L15 `McpPort.revokeAll()` and L16
+   `IntegrationsPort.revokeAll()`, 5 s per grant.
+3. Revoke every paired device (L24 `RemotePort.revokeAllDevices()`).
+4. On every reachable SSH host, delete the host-side Koda data (`~/.koda/`) through L24b
+   `HostsPort.wipeRemoteData()`, 10 s per host; unreachable hosts are listed in `results`.
+5. Remove the login item (bridge `os.setLoginItem { openAtLogin: false }`, L01 §3.6).
+6. If `alsoWorkspaceFiles`: remove Koda-created git worktrees from their repos' metadata
+   (`git worktree remove --force`), then delete `<workspace>/agents/` and Koda-created worktree
+   directories.
+7. Close the DB and readers; delete every path whose wipe column in §5.1 says "deleted", including
+   backups, `Crashpad/`, `mcp/`, `browser-profiles/`, caches, the run temp root and the updater
+   cache; truncate today's log.
+8. Create a fresh `koda.db` with a new `instance.id` and `data.epoch`; write the audit event
+   `storage.wiped { results }`.
+9. Clear `localStorage` (including `koda.boot`) in every window (L30 §2.3) and reload windows to
+   onboarding, which shows `results`.
 
 The vault's wrapped key is inside the DB, so its deletion makes any leftover ciphertext unusable.
 
@@ -619,8 +692,9 @@ The vault's wrapped key is inside the DB, so its deletion makes any leftover cip
 | < 100 MiB                        | critical | DB read-only: commands fail with `db.readonly` except deletes, archive, settings and `storage.*` cleanup |
 
 Checked every 60 s while runs are active, every 10 min otherwise, and before any write > 10 MiB.
+Leaving `critical` emits the event L06 uses to release runs held for `storage` (L00 §5.1).
 
-Per-agent quota: `agents.storage_limit_bytes` (default 5 GiB, `NULL` = unlimited, range
+Per-agent quota: `agents.storage_limit_bytes` (default 5 GiB per R8, `NULL` = unlimited, range
 100 MiB – 1 TiB) is owned by L10. `agent_storage_usage` is updated in the same transaction as the
 write that changes a category and recounted daily by `storage.recount`; the categories, the 80 %
 warning and `storage.quota_exceeded { agentId, usedBytes, limitBytes }` are defined in L10 §5.7.
@@ -628,34 +702,45 @@ This document provides the port `storage.assertQuota(agentId, bytes)` that file 
 artifact writes (L14) and ingestion (L13) call before writing.
 
 Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, range 1 GiB –
-10 TiB) caps blobs + `cache/` + agent workspace files, measured by `storage.stats`; past it,
-uploads fail `upload.quota` and artifact writes fail `storage.workspace_full` (L14 §5).
+10 TiB) caps the "workspace" category of §5.1 plus agent workspace files, measured by
+`storage.stats`; past it, uploads fail `upload.quota` and artifact writes fail
+`storage.workspace_full` (L14 §5).
 
 ## 6. Failure and recovery
 
-| Failure                    | User sees                                                  | Recovery                                             |
-| -------------------------- | ---------------------------------------------------------- | ---------------------------------------------------- |
-| DB newer than binary       | native dialog naming the newer version                     | install it; nothing was written                      |
-| Migration fails            | native dialog: **Restore backup and quit** · **Open logs** | restore pre-migrate backup; report                   |
-| Checksum tampered          | native dialog                                              | restore backup or reinstall                          |
-| `SQLITE_FULL` during write | toast `storage.disk_full`; state `critical`                | free space; automatic recovery at 200 MiB            |
-| `SQLITE_CORRUPT` on read   | banner "Your data needs attention"                         | restore backup, or export what reads, delete, import |
-| Crash mid-blob-write       | nothing                                                    | temp file removed at boot                            |
-| Blob missing/corrupt       | the attachment/artifact shows "file damaged"               | re-upload or regenerate                              |
-| Reader worker crash        | the heavy query fails `core.internal` (retryable)          | pool respawns worker                                 |
-| Backup fails               | inbox `storage.backup_failed`                              | retried next day; manual backup                      |
-| Import validation fails    | dialog lists the first 10 problems                         | nothing changed                                      |
-| sqlite-vec fails to load   | search shows "semantic search unavailable"                 | FTS only                                             |
+| Failure                           | User sees                                                  | Recovery                                             |
+| --------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------- |
+| DB newer than binary              | native dialog naming the newer version                     | install it, or restore a pre-migrate backup (L29)    |
+| Migration fails                   | native dialog: **Restore backup and quit** · **Open logs** | restore pre-migrate backup; report                   |
+| Checksum tampered                 | native dialog                                              | restore backup or reinstall                          |
+| `SQLITE_FULL` during write        | toast `storage.disk_full`; state `critical`                | free space; automatic recovery at 200 MiB            |
+| `SQLITE_CORRUPT` on read          | banner "Your data needs attention"                         | restore backup, or export what reads, delete, import |
+| Foreign process holds write lock  | the command fails `db.busy` after 2 s                      | retried by the caller; logged                        |
+| Crash mid-blob-write              | nothing                                                    | temp file removed at boot                            |
+| Crash during restore/import       | nothing; the old data opens                                | `koda.db.next` deleted at boot (§4.4)                |
+| Blob missing/corrupt              | the attachment/artifact shows "file damaged"               | re-upload or regenerate; a rewrite repairs it        |
+| Reader worker crash               | the heavy query fails `core.internal` (retryable)          | pool respawns worker                                 |
+| Backup fails                      | inbox `storage.backup_failed`                              | retried next day; manual backup                      |
+| Import validation fails           | dialog lists the first 10 problems                         | nothing changed                                      |
+| Wipe step fails (vendor, host)    | the result list names it                                   | revoke manually at the vendor or host                |
+| sqlite-vec fails to load          | search shows "semantic search unavailable"                 | FTS only                                             |
 
 ## 7. Security
 
 - Database and blobs are **plaintext at rest**; only secrets are encrypted (L03). This is stated in
   Settings → Privacy & data (key `settings.privacy.at_rest_note`); full-disk encryption is the
   recommended control.
-- Data dir mode 0700 / files 0600 on POSIX. File tools deny the data dir (L03 §5.7).
-- Exports carry no secrets or device tokens but may contain pasted secrets in transcripts (warned).
-- Import is a hostile-input parser: path traversal, zip bombs and hash mismatches are rejected
-  before any write (§5.10); the imported DB is opened only after `integrity_check`.
+- Data dir mode 0700 / files 0600 on POSIX. File tools and sandboxes deny the whole data dir (L09
+  §5.9); the run temp dir lives outside it (§5.1).
+- Exports carry no secrets, wrapped keys or device tokens, also not in free pages (§5.10), but may
+  contain pasted secrets in transcripts (warned).
+- Import is a hostile-input parser: path traversal, links and special files, zip bombs, hash
+  mismatches and foreign schemas are rejected before any write; the imported database is opened
+  only after `integrity_check` and boots only after `import.sanitize` (§5.10). Residual: content
+  (transcripts, memory, instructions) imported from an untrusted archive is trusted data afterwards;
+  the import dialog warns to import only archives the user made.
+- Restore and import are crash-safe and change `data.epoch`, so no client keeps a cursor or an
+  idempotent result from the replaced timeline.
 - `trusted_schema=OFF` and no runtime extension loading other than `sqlite-vec`.
 - Destructive commands are `local-only` with typed confirmation and audit events.
 
@@ -664,6 +749,7 @@ uploads fail `upload.quota` and artifact writes fail `storage.workspace_full` (L
 | Budget                         | Target                                    | Technique                                                          |
 | ------------------------------ | ----------------------------------------- | ------------------------------------------------------------------ |
 | Write transaction              | ≤ 5 ms p99                                | §5.3, prepared statements cached per connection                    |
+| Durable write (`writeDurable`) | ≤ 30 ms p95                               | one `synchronous=FULL` transaction, only for unknown-set calls     |
 | Core-thread stall from storage | ≤ 50 ms p99 under ingestion + report load | batches with yielding, heavy reads on workers (CI stall benchmark) |
 | Point read by id               | ≤ 1 ms p95                                | covering indexes                                                   |
 | FTS query (1 M messages)       | ≤ 100 ms p95 on worker                    | external-content FTS5, prefix index                                |
@@ -677,38 +763,49 @@ uploads fail `upload.quota` and artifact writes fail `storage.workspace_full` (L
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Settings → Privacy & data → "Store conversations locally (path, size)" | `storage.stats` via L26 `app.storageStats` (`dataDir`, sum of sizes)                                                                                                                                             |
 | "Export all data"                                                      | `storage.export` + `jobs.watch`; save dialog via `os.pickSave` (HostBridge, L01 §3.6)                                                                                                                            |
-| "Delete all data"                                                      | `storage.wipe`; ConfirmDialog adds the "Also delete agent output folders" checkbox (UI change) and typed confirmation, then main's native confirm                                                                |
+| "Delete all data"                                                      | `storage.wipe`; ConfirmDialog adds the "Also delete agent output folders" checkbox (UI change) and typed confirmation, then main's native confirm; onboarding shows the `results` list after the restart        |
 | New rows (UI change)                                                   | "Daily backup" switch (`backup.auto`), "Backups" list (`storage.listBackups`) with Restore (`storage.restore`), "Back up now" (`storage.backup`), "Import data…" (`storage.inspectImport` then `storage.import`) |
+| After an import (UI change)                                            | dialog listing `storage.lastImportReport.disabled` with links to re-enable each item                                                                                                                             |
 | Agent editor → Storage                                                 | `AgentStorage` from L10 using `agent_storage_usage`; "Clear cache" → `storage.clearCache`                                                                                                                        |
 | Status bar                                                             | disk `low`/`full`/`critical` and DB `damaged` surface as warnings (L22)                                                                                                                                          |
 | `StatusSnapshot.sync`                                                  | not a storage concept; redefined in L22                                                                                                                                                                          |
 
+View type changes: none.
+
 ## 10. Acceptance criteria
 
-1. A fresh data dir gets mode 0700 and `koda.db` 0600 on POSIX.
-2. With 4 reader workers running a 2 s report query, a command's write transaction completes in
+Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
+
+1. A fresh data dir gets mode 0700 and `koda.db` 0600 on POSIX; the run temp root is outside the
+   data dir with mode 0700.
+2. With 2 reader workers running a 2 s report query, a command's write transaction completes in
    ≤ 5 ms p99 and the Core event loop lag stays ≤ 50 ms p99.
 3. A DB containing a migration ID unknown to the binary is refused with `db.newer_than_app`; file
    bytes are unchanged.
 4. Pending migrations produce a pre-migrate backup before the first one runs; a failing migration
    leaves the DB at the previous head and the backup intact.
 5. Migrating every fixture schema head to the current head yields the same `sqlite_schema` as a
-   fresh install.
+   fresh install, and its hash equals `KNOWN_MIGRATIONS[head].schemaHash`.
 6. A changed checksum of an applied migration is refused with `db.migration_tampered`.
 7. Writing the same bytes twice for two owners stores one file, one `blobs` row and two
    `blob_refs` rows; `zero_ref_since` stays `NULL` until both refs are deleted.
-8. Deleting the last ref and advancing the fake clock 24 h makes `blobs.gc` remove the row and file;
+8. Deleting the last ref and advancing the fake clock 24 h makes `blobs.gc` remove the file and row;
    adding a ref before that cancels deletion.
 9. A crash between temp write and rename leaves no row; the temp file is removed at next boot.
 10. `change_feed`, `idempotency_keys`, `events` and `jobs` are pruned per §5.7 (fake clock test).
-11. An export contains no rows in `secrets`, `vault_keys`, `remote_devices`, `remote_pairings`;
-    a scan of the zip for a known secret value finds nothing.
-12. `storage.inspectImport` rejects entries with `../`, absolute paths, ratio > 100:1, hash
-    mismatch, and an unknown schema head, writing nothing.
-13. Export then import into an empty data dir reproduces every non-excluded table row-for-row.
-14. `storage.wipe` leaves a data dir with a new `instance.id`, only the fresh DB, lock and today's
-    log; files under `<workspace>/agents` remain unless `alsoWorkspaceFiles`; a call from a
-    `device:` principal fails `rpc.forbidden` and changes nothing.
+11. An export contains no rows in `secrets`, `vault_keys`, `remote_devices`, `remote_pairings`; a
+    byte scan of the exported `koda.db` for a known secret ciphertext, a known `wrapped_key` and a
+    known device `token_hash` finds none of them.
+12. `storage.inspectImport` rejects entries with `../`, absolute paths, a symlink entry, a
+    compression ratio over 100:1, a hash mismatch, an unknown schema head and an extra trigger in
+    the archive's schema, writing nothing.
+13. Export then import into an empty data dir reproduces every non-excluded table row-for-row,
+    except the columns `import.sanitize` changes.
+14. `storage.wipe` leaves a data dir with a new `instance.id` and `data.epoch`, only the fresh DB,
+    lock and today's log; files under `<workspace>/agents` remain unless `alsoWorkspaceFiles`; the
+    fake L15/L16/L24/L24b ports are called in the §5.11 order and a failing one appears in
+    `results` without stopping the wipe; a call from a `device:` principal fails `rpc.forbidden`
+    and changes nothing.
 15. With free disk simulated at 400 MiB, blob writes fail with `storage.disk_full` and a message
     send still succeeds; at 50 MiB, commands fail with `db.readonly` except deletes.
 16. An agent at its `storage_limit_bytes` gets `storage.quota_exceeded` from a file write tool
@@ -717,28 +814,41 @@ uploads fail `upload.quota` and artifact writes fail `storage.workspace_full` (L
     produces `storage.integrity_failed`.
 18. With `sqlite-vec` absent, the Core boots with `vector=false` and hybrid search returns FTS
     results.
-19. Every table in `sqlite_schema` (excluding FTS shadow tables) appears in §2.3 (static test over
-    a fresh install).
+19. Every table in `sqlite_schema` (excluding FTS and `vec0` shadow tables) appears in §2.3, and no
+    retired name of §2.3 appears in the schema or in `docs/spec/logic/*.md` outside §2.3 (static
+    test over a fresh install and the docs).
+20. Blob races (fault injection with the fake clock): GC deleting a hash while a writer for the same
+    bytes runs ends with the file present and one row with a ref; reconcile running between a
+    writer's `rename` and its transaction does not delete the file; writing bytes whose row is
+    `corrupt` replaces the file and sets `ok`.
+21. Restore and import with a crash injected after staging, after sealing and after the rename:
+    the Core boots the old database in the first two cases and the new one in the third; in the
+    third `system.hello.dataEpoch` differs from the previous value; `koda.db.next` never survives a
+    boot.
+22. An imported archive with an enabled consented stdio MCP server, a `trusted_folders` row, an
+    `applies_unattended` allow rule, an ACP agent with `trusted_at`, a `full-access` agent, a due
+    automation and a skill with `scripts_trusted = 1` boots with all of them disabled, untrusted or
+    capped at `ask`, and `storage.lastImportReport` lists each.
+23. `db.writeDurable` issues `synchronous=FULL` for its transaction only (driver spy) and meets
+    ≤ 30 ms p95 in the benchmark.
+24. A foreign connection holding `BEGIN IMMEDIATE` for 1 s delays a command, which then succeeds;
+    held for 3 s, the command fails `db.busy`.
+25. At boot, a `jobs` row in `leased` returns to `queued` with `attempts + 1`.
+26. Every FTS5 `content_rowid` and every `vec0` key column refers to an `INTEGER PRIMARY KEY` of its
+    source table (static test).
 
 ## 11. Open contract additions
 
-- L00 §4.1: ID prefixes `job_` (job) and `vk_` (vault key).
-- L00 §4.4: error codes `db.newer_than_app`, `db.migration_tampered`, `db.migration_failed`,
-  `db.conflict`, `db.corrupt`, `db.readonly`, `storage.disk_full`, `storage.quota_exceeded`,
-  `storage.blob_missing`, `storage.blob_corrupt`, `export.invalid_archive`,
-  `import.newer_than_app`, `search.vector_unavailable`.
-- L00 §4.7: every mutable entity carries `rev`; commands that update accept `expectedRev`.
-- L06: message FTS indexing on block close; `session_events` retention rule.
-- L10: `AgentStorage` computed from `agent_storage_usage`; quota checks in file tools (L08),
-  artifact writes (L14) and ingestion (L13) call the port `storage.assertQuota(agentId, bytes)`.
-- L14: the artifact preview cache lives under `cache/agents/<agt_id>/previews/` (this §5.1), not
-  `userData/agents/<id>/cache/previews`.
-- L18: `events.audit` column (this §2.2) and the audit-row exemption from the 1 000 000-row cap.
-- L20: `code.trustProject` records the repo realpath in L03's `trusted_folders` in the same
-  transaction; `repos.trust` is a cached copy of that row, never set on its own.
-- L13/L11: embedding-space lifecycle and the FTS fallback when `vector=false`.
-- L16: `revokeAccount(accountId)` port used by delete everything.
-- L26: settings `backup.auto`, `backup.keep` and `storage.workspaceLimitBytes` drive §5.8 and
-  §5.12; `app.storageStats` returns `storage.stats`.
-- Every owner doc: confirm the table names and key columns in §2.3 or send a change to this
-  catalogue.
+- L15: `McpPort.revokeAll()` (exists), L16: `IntegrationsPort.revokeAll()`, L24:
+  `RemotePort.revokeAllDevices()`, L24b: `HostsPort.wipeRemoteData()` returning per-target results,
+  used by §5.11 steps 2–4.
+- L05, L09, L10, L12, L15, L18: keep the `import.sanitize` column list of §5.10 in sync with their
+  schemas (static test enforces existence).
+- L06: uses `db.writeDurable` for `tool.started` of unknown-set calls; releases `held(storage)` runs
+  when the disk state leaves `critical`.
+- L28: migration fixtures per released schema head (used by §5.4 and criterion 5).
+- L29: names of the Crashpad and updater-cache directories per OS (deleted by §5.11 step 7) and the
+  guided "restore the pre-update backup" action that picks the newest `pre-migrate` backup whose
+  `appVersion` matches the reinstalled version.
+- L26: `storage.wipe` output is `results` (replaces `revokeFailures`); onboarding shows it;
+  Privacy & data shows `settings.privacy.backups_keep_deleted`.

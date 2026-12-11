@@ -17,13 +17,15 @@ L04 specifies how Koda reaches models and what it knows about each one:
   caching, computer use, and the per-model **reasoning-effort levels** with their native mapping;
 - how the UI effort control (`ReasoningEffort`, `EffortSlider`, `EffortPill`, `ModelSelect`) adapts
   to the profile, and how a saved effort the model lacks is rounded;
-- `ModelDefaults`, the fallback model, retry and backoff;
+- `ModelDefaults` and role models, the fallback model and when it may cross a billing or provider
+  boundary, retry and backoff;
 - **versioned price rules** (L21 applies them to the ledger);
+- **subscription plans**: the plan name and the monthly price the user entered, with their history;
 - **subscription usage windows** and the source of every number, with an explicit `unknown`.
 
 Out of scope: executing a turn (native loop and CLI runtimes, L05), runs, holds and the chat notice
-rendering (L06), the ledger and reports (L21), the status bar (L22), budgets enforcement (L09),
-secret storage (L03), embedding model selection (L13).
+rendering (L06), the ledger, plan cost in reports and usage alert rules (L21), the status bar (L22),
+budgets (L09), secret storage (L03), embedding space selection (L11, L13).
 
 Screens served: `/providers` (Providers, Models, Defaults tabs, Add provider dialog), every
 `ModelSelect` and `EffortSlider` (agent editor Model section, agent creation, chat composer
@@ -32,14 +34,15 @@ Reports Limits tab and plan tiles (via L21), onboarding "connect a provider" (L2
 
 ## 2. Data model
 
-All tables live in `koda.db` (L02). IDs follow L00 §4.1; `crd_` and `prc_` are added (§11).
+All tables live in `koda.db` (L02). IDs follow L00 §4.1: `prv_` connection, `crd_` credential,
+`prr_` price rule (R1; `prc_` is L06's process).
 
 ### 2.1 `provider_connections`
 
 | Column                      | Type    | Null | Default | Notes                                                      |
 | --------------------------- | ------- | ---- | ------- | ---------------------------------------------------------- |
 | `id`                        | TEXT PK | no   |         | `prv_…`                                                    |
-| `brand`                     | TEXT    | no   |         | `ProviderBrand` (§11 adds `copilot`, `acp`)                |
+| `brand`                     | TEXT    | no   |         | `ProviderBrand` (§9.1 adds `copilot`, `acp`, test `fake`)  |
 | `name`                      | TEXT    | no   |         | display name; unique (case-insensitive)                    |
 | `base_url`                  | TEXT    | yes  | null    | null = brand default (`features/providers/lib/catalog.ts`) |
 | `catalogue_provider`        | TEXT    | yes  | null    | models.dev provider id used for profiles (§5.3)            |
@@ -47,10 +50,14 @@ All tables live in `koda.db` (L02). IDs follow L00 §4.1; `crd_` and `prc_` are 
 | `enabled`                   | INTEGER | no   | 1       | 0 hides the connection from pickers without deleting it    |
 | `removable`                 | INTEGER | no   | 1       | 0 for the built-in brand rows the catalogue seeds          |
 | `models_synced_at`          | INTEGER | yes  | null    | ms                                                         |
+| `max_in_flight`             | INTEGER | no   | 4       | concurrent model calls, 1–32 (§5.10)                       |
+| `max_concurrent_runs`       | INTEGER | yes  | null    | 1–16; null = 4, or 2 when the default credential is `cli`  |
 | `created_at` / `updated_at` | INTEGER | no   |         | ms                                                         |
 
 Index: `UNIQUE(lower(name))`. One row per catalogue brand is seeded on first run with no
-credential (status `disconnected`); `custom`, `local` extras and ACP agents add rows.
+credential (status `disconnected`); `custom`, `local` extras and ACP agents add rows. The brand
+`fake` (deterministic fake model, L28) is registered only in test builds; the desktop build's Zod
+schema rejects it.
 
 ### 2.2 `provider_credentials`
 
@@ -68,10 +75,10 @@ credential (status `disconnected`); `custom`, `local` extras and ACP agents add 
 | `last_error`                | TEXT    | yes  | null         | `KodaError.code` of the last failure                                          |
 | `last_tested_at`            | INTEGER | yes  | null         | ms                                                                            |
 | `latency_ms`                | INTEGER | yes  | null         | last successful test                                                          |
-| `plan_key`                  | TEXT    | yes  | null         | `cli` only: key in the bundled plan list (`claude-max-20x`, `chatgpt-pro`…)   |
+| `plan_key`                  | TEXT    | yes  | null         | `cli` only: key in the bundled plan list (§2.8), if the user picked one       |
 | `plan_name`                 | TEXT    | yes  | null         | as shown ("Max 20x")                                                          |
-| `plan_monthly_micro`        | INTEGER | yes  | null         | list price, micro-USD; null = unknown                                         |
-| `plan_source`               | TEXT    | yes  | null         | `runtime` (CLI said so) \| `user` \| `bundled`                                |
+| `plan_name_source`          | TEXT    | yes  | null         | `runtime` (the CLI reported it) \| `user`                                     |
+| `plan_monthly_micro`        | INTEGER | yes  | null         | price the user entered or confirmed, micro-USD; null = unknown (§5.11)        |
 | `rotate_on_limit`           | INTEGER | no   | 0            | 1 = may be used when the default credential hits a limit (§5.9)               |
 | `created_at` / `updated_at` | INTEGER | no   |              | ms                                                                            |
 
@@ -112,7 +119,7 @@ Append-only, versioned; L21 snapshots `(id, version)` on every ledger row.
 
 | Column           | Type    | Null | Notes                                                             |
 | ---------------- | ------- | ---- | ----------------------------------------------------------------- |
-| `id`             | TEXT PK | no   | `prc_…`                                                           |
+| `id`             | TEXT PK | no   | `prr_…`                                                           |
 | `catalogue_key`  | TEXT    | no   | indexed with `effective_from`                                     |
 | `version`        | INTEGER | no   | 1, 2, … per `catalogue_key`                                       |
 | `effective_from` | INTEGER | no   | ms; a call uses the newest rule with `effective_from ≤ call time` |
@@ -162,11 +169,14 @@ type NativeEffort =
 interface ModelProfile {
   slug: string;
   name: string;
-  family: string;
+  family: string; // also selects L07's initial token-calibration ratio
   description?: string;
+  kind: 'chat' | 'embedding' | 'transcription' | 'speech'; // pickers list `chat` only
   tier: 'flagship' | 'balanced' | 'fast' | 'local';
   input: ('text' | 'image' | 'audio' | 'video' | 'pdf')[];
   output: ('text' | 'image' | 'audio')[];
+  pdfLimits?: { maxPages: number; maxBytes: number }; // when 'pdf' ∈ input (L14)
+  embedding?: { dimensions: number; queryPrefix?: string; documentPrefix?: string }; // kind 'embedding' (L11)
   tools: boolean;
   structuredOutput: boolean;
   code: boolean;
@@ -175,7 +185,14 @@ interface ModelProfile {
   maxInput?: number;
   promptCaching: 'none' | 'automatic' | 'explicit';
   cacheTtls: ('5m' | '1h')[]; // explicit caching only
-  computerUse: null | 'anthropic' | 'openai' | 'google';
+  nativeCompaction: null | 'anthropic' | 'openai'; // L07
+  contextEditing: boolean; // L07
+  nativeToolSearch: boolean; // L07, L08
+  tokenCountEndpoint: boolean; // L07
+  webSearch: boolean; // provider-native web search tool (L08)
+  computerUse: null | 'anthropic' | 'openai' | 'google'; // 'google' is treated as null until verified (L23)
+  computerUseTool?: string; // native tool version, e.g. 'computer_toolset_20260801' (L23)
+  computerUseScreenshot?: { maxW: number; maxH: number; maxPixels: number }; // defaults in L23 §5.3
   efforts: EffortLevel[]; // ascending; [] = no effort control
   defaultEffort: EffortLevel | null; // null iff efforts = []
   effortMap: Partial<Record<EffortLevel, NativeEffort>>;
@@ -187,21 +204,56 @@ interface ModelProfile {
 }
 ```
 
+Capability fields default to the "absent" value (`false`, `null`, omitted) when no source states
+them; the Koda overrides file (§2.4) is where verified values for `nativeCompaction`,
+`contextEditing`, `nativeToolSearch`, `tokenCountEndpoint`, `webSearch` and the computer-use fields
+are maintained. A model whose `kind` is not `chat` never appears in `ModelSelect`; L11/L13 list
+`embedding` models and L14 lists `transcription`/`speech` models through `providers.models({ kind })`.
+There is no separate `nativeComputerTool` flag (L08 §11): `computerUse` plus `computerUseTool` carry
+it.
+
 ### 2.7 `usage_windows` and `usage_window_history`
 
-| Column          | Type    | Null | Notes                                                    |
-| --------------- | ------- | ---- | -------------------------------------------------------- |
-| `credential_id` | TEXT    | no   | FK ON DELETE CASCADE; PK with `window_key`               |
-| `window_key`    | TEXT    | no   | `5h`, `week`, `opus-week`, `month`, `credits`            |
-| `label`         | TEXT    | no   | English fallback; UI translates `usageWindow.<key>`      |
-| `used`          | REAL    | yes  | 0–1; **null = unknown**                                  |
-| `resets_at`     | INTEGER | yes  | ms; null = unknown                                       |
-| `source`        | TEXT    | no   | `cli-event` \| `cli-request` \| `provider-api` \| `none` |
-| `observed_at`   | INTEGER | yes  | ms of the last report                                    |
+| Column          | Type    | Null | Notes                                                                       |
+| --------------- | ------- | ---- | --------------------------------------------------------------------------- |
+| `credential_id` | TEXT    | no   | FK ON DELETE CASCADE; PK with `window_key`                                  |
+| `window_key`    | TEXT    | no   | `5h`, `week`, `opus-week`, `month`, `credits`                               |
+| `label`         | TEXT    | no   | English fallback; UI translates `usageWindow.<key>`                         |
+| `used`          | REAL    | yes  | 0–1; **null = unknown**                                                     |
+| `peak_used`     | REAL    | yes  | highest `used` reported since the window period began; null = none reported |
+| `resets_at`     | INTEGER | yes  | ms; null = unknown                                                          |
+| `source`        | TEXT    | no   | `cli-event` \| `cli-request` \| `provider-api` \| `none`                    |
+| `observed_at`   | INTEGER | yes  | ms of the last report                                                       |
 
 `usage_window_history(credential_id, window_key, window_end INTEGER, peak_used REAL, PRIMARY KEY
-(credential_id, window_key, window_end))` — one row written when a window resets, so the Reports
-Limits sparkline shows the last 7 real windows. Retained 180 days.
+(credential_id, window_key, window_end))` — one row written when a window resets (§4.3), from
+`peak_used`, so the Reports Limits sparkline shows the last 7 real windows. Written only when
+`peak_used` is not null. Retained 180 days.
+
+### 2.8 Plans: `plan_periods` and the bundled plan list
+
+`resources/plans.json` (bundled, read-only): `{ key, brand, name, listMonthlyMicro, effectiveFrom
+}[]` (Claude Pro, Max 5x, Max 20x; ChatGPT Plus, Pro; Copilot Pro, Pro+; SuperGrok…). It is used
+**only to pre-fill** the plan fields in the credential dialog; a bundled price is never stored as the
+plan price until the user confirms it, because region, tax, annual and team pricing differ.
+
+`plan_periods` — the history of what the user said they pay, so reports survive edits and credential
+removal:
+
+| Column          | Type    | Null | Notes                                                                    |
+| --------------- | ------- | ---- | ------------------------------------------------------------------------ |
+| `id`            | INTEGER | no   | PK AUTOINCREMENT                                                         |
+| `credential_id` | TEXT    | no   | the credential id; **no FK** (the row outlives the credential)           |
+| `connection_id` | TEXT    | no   | snapshot, for grouping in reports                                        |
+| `plan_name`     | TEXT    | yes  | snapshot                                                                 |
+| `monthly_micro` | INTEGER | yes  | snapshot of `plan_monthly_micro`; null = unknown                         |
+| `valid_from`    | INTEGER | no   | ms                                                                       |
+| `valid_to`      | INTEGER | yes  | ms; null = current                                                       |
+
+Index `(connection_id, valid_from)`. A change of `plan_name` or `plan_monthly_micro` closes the open
+row (`valid_to = now`) and opens a new one in the same transaction; removing the credential closes
+its open row. Rows are never deleted while `usage_events` rows of the credential exist. L21 §5.9.3
+reads this table for plan cost.
 
 ## 3. Contract
 
@@ -210,22 +262,24 @@ Principal rules per L00 §4.2. Every command emits a change on topic `providers`
 | Name                             | Kind    | Input                                                                                              | Output                                                                       | Principal            | Errors                                                                                            |
 | -------------------------------- | ------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
 | `providers.list`                 | query   | —                                                                                                  | `Provider[]` (view, §9)                                                      | remote-allowed       | —                                                                                                 |
-| `providers.models`               | query   | `{ connectionId?, enabledOnly? }`                                                                  | `Model[]`                                                                    | remote-allowed       | —                                                                                                 |
+| `providers.models`               | query   | `{ connectionId?, enabledOnly?, kind? }` (`kind` default `chat`)                                   | `Model[]`                                                                    | remote-allowed       | —                                                                                                 |
+| `providers.modelUsage`           | query   | `{ modelId }`                                                                                      | `{ agents: { id, name, as: 'primary' \| 'fallback' }[], defaults: Role[] }`  | remote-allowed       | `provider.model_not_found`                                                                        |
+| `providers.subscriptionOptions`  | query   | —                                                                                                  | `{ brand, runtime, installed, signedIn }[]` (L05 detection, onboarding)      | local-only           | —                                                                                                 |
 | `providers.profile`              | query   | `{ modelId }`                                                                                      | `ModelProfile & { price: PriceRule \| null }`                                | remote-allowed       | `provider.model_not_found`                                                                        |
 | `providers.defaults`             | query   | —                                                                                                  | `ModelDefaults` (§5.8)                                                       | remote-allowed       | —                                                                                                 |
 | `providers.catalogue`            | query   | `{ brand }`                                                                                        | `Model[]` that would appear if connected (not-connected state)               | remote-allowed       | —                                                                                                 |
 | `providers.addConnection`        | command | `{ kind: 'catalog' \| 'custom' \| 'local' \| 'acp', brand?, name, baseUrl?, acp?: AcpAgentInput }` | `Provider`                                                                   | local-only           | `provider.name_taken`, `provider.invalid_url`                                                     |
-| `providers.updateConnection`     | command | `{ id, name?, baseUrl?, enabled? }`                                                                | `Provider`                                                                   | local-only           | `provider.invalid_url`, `provider.not_found`                                                      |
+| `providers.updateConnection`     | command | `{ id, name?, baseUrl?, enabled?, maxInFlight?, maxConcurrentRuns? }`                              | `Provider`                                                                   | local-only           | `provider.invalid_url`, `provider.not_found`                                                      |
 | `providers.removeConnection`     | command | `{ id }`                                                                                           | `{ ok }`                                                                     | local-only           | `provider.not_removable`, `provider.in_use` (lists agents; `force: true` re-points them per §5.8) |
 | `providers.addCredential`        | command | `{ connectionId, kind, label, secretFormId? }`                                                     | `Credential` view                                                            | local-only           | `provider.label_taken`                                                                            |
-| `providers.updateCredential`     | command | `{ id, label?, rotateOnLimit?, plan?: { key? , name?, monthlyUsd? } }`                             | `Credential`                                                                 | local-only           | —                                                                                                 |
+| `providers.updateCredential`     | command | `{ id, label?, rotateOnLimit?, plan?: { key?, name?, monthlyUsd?: number \| null } }`              | `Credential`                                                                 | local-only           | `provider.plan_invalid`                                                                           |
 | `providers.setDefaultCredential` | command | `{ connectionId, credentialId }`                                                                   | `Provider`                                                                   | local-only           | —                                                                                                 |
 | `providers.removeCredential`     | command | `{ id }`                                                                                           | `{ ok }`                                                                     | local-only           | — (secret deleted via L03; `cli` config dir deleted after confirm)                                |
 | `providers.test`                 | command | `{ credentialId }` or `{ draft: { brand, kind, baseUrl?, secretFormId? } }`                        | `{ ok: true, latencyMs, models: number } \| { ok: false, error: KodaError }` | remote-with-approval | never throws; error inside result                                                                 |
 | `providers.syncModels`           | command | `{ connectionId }`                                                                                 | `{ added, removed, updated }`                                                | remote-allowed       | `provider.*` from §6                                                                              |
 | `providers.setModelEnabled`      | command | `{ modelId, enabled }`                                                                             | `Model`                                                                      | remote-allowed       | `provider.model_not_found`                                                                        |
 | `providers.setDefault`           | command | `{ role: 'chat'\|'coding'\|'fast'\|'title', modelId }`                                             | `ModelDefaults`                                                              | remote-allowed       | `provider.model_unavailable`                                                                      |
-| `providers.setFallback`          | command | `{ modelId \| null, enabled }`                                                                     | `ModelDefaults`                                                              | remote-allowed       | —                                                                                                 |
+| `providers.setFallback`          | command | `{ modelId \| null, enabled, allowCrossing? }`                                                     | `ModelDefaults`                                                              | local-only           | —                                                                                                 |
 | `providers.setDefaultEffort`     | command | `{ effort: EffortLevel }`                                                                          | `ModelDefaults`                                                              | remote-allowed       | —                                                                                                 |
 | `providers.resolveEffort`        | query   | `{ modelId, effort }`                                                                              | `{ effective: EffortLevel \| null, adjusted: boolean }`                      | remote-allowed       | —                                                                                                 |
 | `providers.setModelOverride`     | command | `{ catalogueKey, patch }`                                                                          | `ModelProfile`                                                               | local-only           | `provider.override_invalid`                                                                       |
@@ -239,10 +293,29 @@ Principal rules per L00 §4.2. Every command emits a change on topic `providers`
 `secretFormId` is the Secure Form handle (L03): the key goes from the form to the vault and never
 crosses the RPC as a value.
 
-Domain events emitted: `provider.connected`, `provider.disconnected`, `provider.credential_failed
-{ credentialId, code }`, `provider.models_synced`, `catalogue.refreshed`, `price_rule.added`,
-`usage_window.updated`, `usage_window.threshold_crossed { credentialId, windowKey, used }`
-(at 0.8 and 0.95, once per window period), `usage_window.reset`.
+`allowCrossing` on `setFallback` (and the agent's equivalent, L10) is the consent of §5.9; it is
+`local-only` because it lets a run be billed or sent to another provider.
+
+**Internal ports** (not RPC; injected in `core/api/compose.ts`):
+
+| Port                                    | Used by  | Returns                                                                                    |
+| --------------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
+| `selectCredential(connectionId, agent)` | L05, L06 | the credential for the next call by §5.2, or `null`                                         |
+| `resolveRole(role)`                     | L06, L11 | `{ modelId, runtime }` callable one-shot by §5.8, or `null` (the caller applies its degraded rule) |
+| `limitResetAt(credentialId)`            | L06      | the earliest known `resets_at` of an exhausted window, or `null`; L06 stores it as `hold_until` |
+| `concurrency(connectionId)`             | L06      | `{ maxInFlight, maxConcurrentRuns }` (defaults §2.1)                                         |
+| `priceRuleAt(modelId, at)`              | L21, L09 | `{ id, version, rule } \| null` (§2.5)                                                       |
+| `profile(modelId)`                      | all      | `ModelProfile`                                                                              |
+
+**Domain events.** Persisted (listed in the catalogue, L18 §2.6): `provider.auth_failed
+{ providerId, credentialId, code }` (a credential moved to `error` or `signed-out`),
+`usage.limit_reached { providerId, credentialId, windowKey?, resetsAt? }` (a call failed with
+`provider.usage_limit`, or a window reported `used = 1`), `providers.defaults_changed { role, fromModelId,
+toModelId }` (§5.8). Bus-only (not persisted; clients use the `providers` change topic):
+`provider.connected`, `provider.disconnected`, `provider.models_synced`, `catalogue.refreshed`,
+`price_rule.added`, `usage_window.updated { credentialId, windowKey, used, resetsAt }`,
+`usage_window.reset { credentialId, windowKey, peakUsed }`. L04 evaluates no usage thresholds; the
+"Notify me at N%" rule is L21's (§5.11).
 Consumed: `runtime.usage_reported` and `runtime.rate_limit_reported` (L05), `secret.deleted` (L03).
 
 ## 4. State machines
@@ -270,13 +343,17 @@ round, else `error` (key `provider.local_unreachable`).
 
 ### 4.3 Usage window
 
-| State \ Event         | report with value | report without value | `resets_at` passes                                                     | 15 min without report (cli-event source) | credential removed |
-| --------------------- | ----------------- | -------------------- | ---------------------------------------------------------------------- | ---------------------------------------- | ------------------ |
-| `unknown` (used null) | `known`           | `unknown`            | `unknown`                                                              | `unknown`                                | deleted            |
-| `known`               | `known`           | `known`              | `reset`: write history row, `used := 0`, `resets_at := null` → `stale` | `stale`                                  | deleted            |
-| `stale`               | `known`           | `stale`              | `stale`                                                                | `stale`                                  | deleted            |
+| State \ Event         | report with value              | report without value | `resets_at` passes (reset)                                                                         | 15 min without report (cli-event source) | credential removed |
+| --------------------- | ------------------------------ | -------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------ |
+| `unknown` (used null) | `known`; `peak_used := used`   | `unknown`            | — (`resets_at` is null)                                                                            | `unknown`                                | deleted            |
+| `known`               | `known`; `peak_used := max`    | `known`              | write history row from `peak_used`, then `used := null`, `peak_used := null`, `resets_at := null` → `unknown` | `stale`                                  | deleted            |
+| `stale`               | `known`; `peak_used := max`    | `stale`              | same as `known` → `unknown`                                                                        | `stale`                                  | deleted            |
 
-`stale` keeps the last value and is shown with its age (L22). Only `system` triggers transitions.
+`stale` keeps the last value and is shown with its age (L22). After a reset nothing has reported the
+new period, so the window is `unknown` (never 0%) until the next report. A report whose `resets_at`
+is later than the stored one starts a new period: the old period is closed first (history row), then
+the report is applied. Only `system` triggers transitions; the reset is a scheduled check at
+`resets_at` (kernel clock) and is re-evaluated at boot.
 
 ## 5. Rules and limits
 
@@ -298,8 +375,8 @@ flag is on (L05 §5.10).
 
 - A connection holds 0–8 credentials; any mix of `api-key` and `cli` for brands that support both.
 - Exactly one is the default (`default_credential_id`); adding the first makes it the default.
-- Agents use the connection's default unless the agent pins a credential (`Agent.credentialId`,
-  §11). Each ledger row records the credential, so Reports split plan versus API spend per
+- Agents use the connection's default unless the agent pins a credential (`agents.credential_id`,
+  L10 §2). Each ledger row records the credential, so Reports split plan versus API spend per
   connection (L21).
 - Credential selection for a call: pinned → default → (only if the chosen one is unavailable by
   §5.9 and the next has `rotate_on_limit = 1`) other credentials of the same connection in
@@ -320,6 +397,11 @@ flag is on (L05 §5.10).
   body cap 25 MB, gzip accepted. The body is validated; on any failure the previous snapshot stays
   active and the next try is in 1 h (max 3 tries/day). Off when the user disables network
   catalogue refresh in Settings → Privacy (default on).
+- **Sync job:** the refresh registers the `sync_jobs` row `catalogue:models.dev` (L22 §2.1) and
+  updates it on start (`running`), success (`idle`, `last_success_at`) and failure (`failing`,
+  `last_error`, `network_error`), with `next_due_at` = the next scheduled refresh; it emits
+  `sync_job.changed`. "Sync now" (L22) runs a refresh no more than once per 30 s. Model sync of
+  connections (§5.4) is not a sync job (it is user-visible on the Providers page instead).
 - **Merge order** (later wins, field by field): bundled snapshot < remote snapshot < Koda overrides
   file < runtime/local-server reported data < user overrides. Each field keeps its winning source
   for display in the drawer ("From the CLI", "Edited by you").
@@ -422,29 +504,46 @@ Where it applies:
 
 ```ts
 interface ModelDefaults {
-  // contract (extends the existing UI type; §11)
+  // contract (extends the existing UI type; §9.1)
   chat: ID;
   coding: ID;
-  fast: ID;
-  title: ID;
-  fallback: { modelId: ID | null; enabled: boolean };
+  fast: ID | null;
+  title: ID | null;
+  fallback: { modelId: ID | null; enabled: boolean; allowCrossing: boolean }; // §5.9
   effort: EffortLevel; // default for new agents and conversations; default 'medium'
 }
 ```
 
-| Role     | Used for                                                                                                                             |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `chat`   | new agents and conversations without a model; DM agents created in onboarding                                                        |
-| `coding` | agents created from Code and code sessions without an agent model                                                                    |
-| `fast`   | memory consolidation (L11), automation prechecks that call a model (L18), tool-search ranking (L07), knowledge query rewriting (L13) |
-| `title`  | conversation titles, run and automation summaries, handoff summaries (L06)                                                           |
+| Role     | Used for                                                                    | Call shape |
+| -------- | --------------------------------------------------------------------------- | ---------- |
+| `chat`   | new agents and conversations without a model; DM agents created in onboarding | agent runs |
+| `coding` | agents created from Code and code sessions without an agent model           | agent runs |
+| `fast`   | memory consolidation (L11)                                                  | one-shot   |
+| `title`  | conversation and session titles, handoff summaries (L06)                    | one-shot   |
 
-Compaction uses the **session's own model** (it already fits the context and reuses the prompt
-cache; L07). Resolution when a role's model is missing, disabled or its connection is not
-`connected`: role → `chat` → the first enabled model with `tier = flagship` of the first connected
-connection in list order → error `provider.no_model`. When a connection is removed, defaults that
-pointed to it are re-resolved by this chain and a `providers.defaults_changed` inbox item names
-the old and new model.
+No role serves automation prechecks: prechecks make no model call (L18, R22). Compaction uses the
+**session's own model** (it already fits the context and reuses the prompt cache; L07).
+
+**One-shot role calls.** `fast` and `title` are single completions without tools, run outside any
+agent turn. A model qualifies for a one-shot role only if its runtime can make such a call: `native`
+always; a CLI runtime only when L05 declares the runtime capability `oneShot = true` for it. Role
+resolution (`resolveRole`) skips models that do not qualify.
+
+Resolution when a role's model is missing, disabled, not qualified or its connection is not
+`connected`: role → `chat` (if it qualifies) → the first enabled qualifying model with
+`tier = flagship` of the first connected connection in list order → for `chat`/`coding`, error
+`provider.no_model`; for `fast`/`title`, `null`, and the feature uses its **degraded rule**:
+
+| Feature                    | Degraded rule when no one-shot model exists                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| conversation/session title | the first 60 characters of the first user message, cut at a word boundary (L06)            |
+| handoff summary            | the last message, truncated to 8,000 characters, plus L06's last 6 messages (L06)          |
+| memory consolidation       | skipped (L11)                                                                              |
+
+A subscription-only user (only `cli` credentials, none with `oneShot`) therefore gets heuristic
+titles and no consolidation, and makes no hidden API call. When a connection is removed, defaults
+that pointed to it are re-resolved by this chain and `providers.defaults_changed` is emitted per
+changed role (L25 turns it into an inbox item naming the old and new model).
 
 ### 5.9 Fallback model
 
@@ -463,11 +562,27 @@ the old and new model.
 | invalid request (400 other than the above)                      | no                                     |
 | user cancel                                                     | no                                     |
 
-**Chain:** credential rotation (§5.2) → agent fallback model (`Agent.fallbackModelId`, §11) →
-workspace fallback (`defaults.fallback` when `enabled`) → none, the run is held (`held:usage-limit`
-or fails, L06). At most 2 model hops per run; a model already tried in this run is skipped. The
-fallback model's effort is rounded by §5.6. Each switch appends a `model.fallback { from, to,
-reason }` session event that renders as a quiet chat notice (L06).
+**Chain:** credential rotation (§5.2) → agent fallback model (`agents.fallback_model_id`, L10) →
+workspace fallback (`defaults.fallback` when `enabled`) → none. At most 2 model hops per run; a
+model already tried in this run is skipped. The fallback model's effort is rounded by §5.6. Each
+switch appends a `model.fallback { from, to, reason }` session event that renders as a quiet chat
+notice (L06).
+
+**Crossing a billing or provider boundary.** A hop is _crossing_ when the target model's
+connection differs from the current one, or when the current call is on a `subscription` or `local`
+source (L21 `source`) and the target is on an `api-key` or `custom` credential (billed). A crossing
+hop happens automatically only when the fallback that proposes it carries `allowCrossing = true`
+(workspace: `defaults.fallback.allowCrossing`; agent: L10's fallback consent column). The UI sets it
+with a switch labelled "May be billed, and may send this conversation to {provider}" next to each
+fallback picker (Defaults tab, agent Model section); default off. Without it the crossing hop is
+skipped exactly like a missing fallback. Credential rotation follows the same rule through
+`rotate_on_limit` (§5.2). Unattended runs (L09 §5.14) follow the same rule; there is no path by
+which an unattended run reaches a billed or different-provider model without that flag.
+
+**End of chain** (no fallback left, or only skipped ones): `provider.usage_limit` and
+`provider.billing` → run `held` with reason `usage-limit` and `hold_until = limitResetAt(...)`
+(null when unknown); auth failure → `held` with reason `credentials`; any other trigger → the run
+fails with the original code (L06).
 
 **Returning:** the next run starts on the primary again, except when the primary failed with a
 usage limit or `retry-after` whose reset time is known: the primary is skipped until that time
@@ -489,17 +604,20 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
 - Mid-stream failure: the model call is retried from the start (tools run only after a call
   completes, L06, so there is no side effect to repeat); the partial output is discarded from the
   live view with a notice, and the aborted call is written to the ledger with `estimated = 1` (L21).
-- The concurrency limit per connection (default 4 in-flight calls, range 1–32, setting per
-  connection) queues calls; 429s halve it for 60 s (AIMD), then it grows by 1 per successful minute.
+- The concurrency limit per connection (`max_in_flight`, default 4 in-flight calls, range 1–32)
+  queues calls; 429s halve it for 60 s (AIMD), then it grows by 1 per successful minute.
+- Separately, `max_concurrent_runs` (default 4, or 2 when the default credential is `cli`; range
+  1–16) bounds the runs L06 admits on the connection; over it L06 holds the run with `task-limit`
+  (L00 §5.1).
 
 ### 5.11 Usage windows: where each number comes from
 
 | Credential                       | Windows                                                 | Source of `used` and `resets_at`                                                                                                                     | Plan name                             | Plan price                                 |
 | -------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------ |
-| `cli` · `claude-cli`             | `5h`, `week`, model-weekly (`opus-week`…) when reported | `rate_limit_event` messages in the CLI's stream-json output during Koda sessions (`cli-event`)                                                       | user-entered                          | bundled plan list by `plan_key`, else user |
-| `cli` · `codex`                  | `5h` (primary), `week` (secondary)                      | `account/rateLimits/read` on demand and `account/rateLimits/updated` notifications (`usedPercent`, `windowDurationMins`, `resetsAt`) (`cli-request`) | `account/read` `planType` (`runtime`) | bundled by plan type                       |
-| `cli` · `copilot`                | `month` (premium requests)                              | the SDK's quota call if the M6 spike confirms it; else none                                                                                          | user-entered                          | bundled / user                             |
-| `cli` · `acp` (incl. Grok Build) | none                                                    | ACP has no usage-limit message                                                                                                                       | user-entered                          | user                                       |
+| `cli` · `claude-cli`             | `5h`, `week`, model-weekly (`opus-week`…) when reported | `rate_limit_event` messages in the CLI's stream-json output during Koda sessions (`cli-event`)                                                       | user-entered                          | user-entered (bundled list pre-fills)      |
+| `cli` · `codex`                  | `5h` (primary), `week` (secondary)                      | `account/rateLimits/read` on demand and `account/rateLimits/updated` notifications (`usedPercent`, `windowDurationMins`, `resetsAt`) (`cli-request`) | `account/read` `planType` (`runtime`) | user-entered (bundled list pre-fills)      |
+| `cli` · `copilot`                | `month` (premium requests)                              | the SDK's quota call if the M6 spike confirms it; else none                                                                                          | user-entered                          | user-entered (bundled list pre-fills)      |
+| `cli` · `acp` (incl. Grok Build) | none                                                    | ACP has no usage-limit message                                                                                                                       | user-entered                          | user-entered                               |
 | `api-key` OpenRouter             | `credits` when the key has a limit with a reset period  | `GET /api/v1/key` (`limit`, `usage`, `limit_reset`) every 15 min while connected                                                                     | —                                     | —                                          |
 | `api-key` others                 | none                                                    | rate-limit headers are per-minute; they drive §5.10 only and are not shown                                                                           | —                                     | —                                          |
 | `local`, `custom`                | none                                                    | —                                                                                                                                                    | —                                     | —                                          |
@@ -513,8 +631,15 @@ Rules:
 - `cli-event` windows are only refreshed while a session runs; after 15 min without a report the
   window is `stale` and displayed with its age. "Refresh" (`providers.refreshUsage`) only helps
   sources that answer on request (`cli-request`, `provider-api`).
-- `used` is clamped to 0–1. Thresholds 0.8 and 0.95 emit `usage_window.threshold_crossed` once per
-  window period (L25 decides notification; the Limits tab rule "Notify me at N%" is L21).
+- `used` is clamped to 0–1. Every accepted report emits `usage_window.updated`; L04 has no
+  thresholds of its own. The Limits tab rule "Notify me at N%" is evaluated by L21 (§5.11 there) on
+  that event; status-bar tones are L22's.
+- **Plan price.** `plan_monthly_micro` holds only a price the user typed or confirmed in the
+  credential dialog. Choosing a plan from the bundled list (§2.8) pre-fills name and list price; the
+  price is stored only when the user saves the dialog with the price field visible ("Monthly price
+  you pay"), so `plan_monthly_micro` is never a value Koda guessed. A plan name reported by the
+  runtime (`plan_name_source = runtime`) never sets a price. Each change writes `plan_periods`
+  (§2.8).
 
 ### 5.12 Limits
 
@@ -528,6 +653,9 @@ Rules:
 | test timeout                            | 20 s    | 5–60 s                        |
 | retries                                 | 4       | 0–8                           |
 | in-flight calls per connection          | 4       | 1–32                          |
+| concurrent runs per connection          | 4 (CLI 2) | 1–16                        |
+| fallback hops per run                   | 2       | fixed                         |
+| plan price                              | —       | $0–$10,000 per month          |
 
 ## 6. Failure and recovery
 
@@ -549,7 +677,19 @@ Rules:
 | `provider.catalogue_invalid`                       | refresh failed validation                                    | —          | nothing (Settings shows last refresh) | previous snapshot kept                     |
 | `provider.local_unreachable`                       | local server down                                            | yes        | row status line "Not running"         | rediscovery                                |
 | `provider.pull_failed`                             | pull error                                                   | no         | inline error                          | retry button                               |
+| `provider.insecure_url`                            | public `http://` base URL with a key (§7)                    | no         | field error                           | use `https`                                |
+| `provider.subscription_unsupported`                | `cli` credential for a brand without one (§5.1)              | no         | option not offered                    | —                                          |
+| `provider.plan_invalid`                            | plan price outside §5.12 or not a number                     | no         | field error                           | —                                          |
 | `runtime.not_installed`, `provider.cli_signed_out` | see L05 §6                                                   | no         | L05                                   | L05                                        |
+
+Command validation errors (not retryable, shown as field or dialog errors): `provider.name_taken`,
+`provider.label_taken`, `provider.not_found`, `provider.not_removable`, `provider.in_use`,
+`provider.override_invalid`, `provider.not_local`. This document is the catalogue entry for every
+`provider.*` code (R17).
+
+A fallback hop skipped for lack of `allowCrossing` (§5.9) is not an error: the chat notice
+`model.fallback_blocked { to, reason: 'crossing' }` (L06 renders it) says which fallback was not used
+and why, with a link to the setting.
 
 Crash during model sync leaves the projection partially updated; sync runs in one transaction per
 connection, so it is all or nothing. Crash during catalogue refresh: the new snapshot is inserted
@@ -572,6 +712,10 @@ with `active = 0` and flipped in one transaction after validation.
 - Provider error bodies pass the secret redactor before storage (L03).
 - Model sync never enables a model automatically after the first connect, so a remote catalogue
   change cannot route agents to a new model.
+- Billing and privacy boundary: no automatic path moves a conversation to a billed credential or to
+  another provider without a consent the user set at the desktop (`rotate_on_limit`,
+  `allowCrossing`, §5.2, §5.9). Both switches are `local-only`, so a paired device cannot widen
+  where conversations go or what is billed.
 
 ## 8. Performance
 
@@ -592,13 +736,13 @@ with `active = 0` and flipped in one transaction after validation.
 | `status`                         | §4.2                                                                                                 |
 | `auth`                           | default credential kind: `api-key`/`none` → `'api-key'`, `cli` → `'subscription'`, local → `'local'` |
 | `maskedKey`                      | default credential `masked`                                                                          |
-| `plan`                           | default `cli` credential `plan_name`                                                                 |
+| `plan`                           | default `cli` credential `plan_name`; its price only from `plan_monthly_micro` (null = unknown)      |
 | `usage`                          | `usage_windows` of the default `cli` credential (or the OpenRouter `credits` window)                 |
 | `models`                         | `models` rows of the connection                                                                      |
 
 `Model` view: `id`, `providerId`, `name`, `slug`, `enabled` from the row; `contextWindow` from the
 profile; `inputPricePerMTok`/`outputPricePerMTok` = base tier of the current rule ÷ 1e6 (USD), `0`
-for local, and `null` when unknown (§11); `capabilities`: `vision` ⇐ `image ∈ input`, `tools`,
+for local, and `null` when unknown (§9.1); `capabilities`: `vision` ⇐ `image ∈ input`, `tools`,
 `reasoning` ⇐ `efforts.length > 0`, `audio` ⇐ audio in input or output, `code` ⇐ `profile.code`,
 `fast` ⇐ `tier = fast`; `tier`, `description` from the profile.
 
@@ -624,13 +768,40 @@ for local, and `null` when unknown (§11); `capabilities`: `vision` ⇐ `image �
    a model" call `providers.discoverLocal` / `providers.pullModel`.
 7. Defaults tab: `fallback` and `defaultEffort` move from `useProviders` local state to
    `ModelDefaults`; `pickFallback` remains only as the initial suggestion when `fallback.modelId`
-   is null.
+   is null. Next to the fallback picker (and the agent Model section's), the switch "May be billed,
+   and may send this conversation to {provider}" (`allowCrossing`, default off) is shown whenever
+   the chosen fallback would be a crossing hop for any connected primary (§5.9). The `fast` and
+   `title` pickers list only models that qualify for one-shot calls; when none exists they read
+   "None — titles use the first message" / "None — consolidation is off".
 8. Usage card and Limits: a `cli` connection with `usageState: 'unknown'` shows "This CLI doesn't
    report usage limits" instead of meters; `stale` windows show "as of {time}".
 9. Models drawer: "Edit capabilities" (advanced) writes `providers.setModelOverride`; each field
-   shows its source.
+   shows its source. "Used by" lists `providers.modelUsage({ modelId })` (agents as primary or
+   fallback, and default roles).
 10. Mock data: API-key providers (`openai`, `xai` in `mocks/providers.ts`) lose their usage windows,
     since API keys report none (§5.11).
+11. Credential dialog (`cli`): plan picker pre-fills name and price from the bundled list; the
+    price field is labelled "Monthly price you pay" and may be cleared (unknown). Nothing shows a
+    plan price the user has not saved.
+12. Onboarding "Use my subscription" lists `providers.subscriptionOptions` (L26).
+
+### 9.1 Contract and view type changes (R18; applied by the coordinator at M2)
+
+1. `ProviderBrand` (`domain/platform.ts`): add `copilot` and `acp` (custom ACP agent connection);
+   `fake` exists only in the test build's schema (L28).
+2. `ReasoningEffort` (`domain/agent.ts`): widen to `'none' | 'minimal' | 'low' | 'medium' | 'high' |
+'xhigh' | 'max'`; contract type alias `EffortLevel`.
+3. `Model` view: `inputPricePerMTok` and `outputPricePerMTok` become `number | null`; add
+   `efforts: ReasoningEffort[]`, `available: boolean`, `profileSource`, `kind`.
+4. `Provider` view: add `credentials: { id; kind; label; masked?; status; isDefault;
+rotateOnLimit; plan?: { name; monthlyUsd: number | null; nameSource: 'runtime' | 'user' } }[]`,
+   `usageState: 'reported' | 'unknown' | 'stale' | 'not-applicable'`, `maxConcurrentRuns`.
+5. `UsageWindow`: `used: number | null`, `resetsInSeconds: number | null`, add `observedAt?:
+ISODate` and `stale: boolean`.
+6. `ModelDefaults`: add `fallback: { modelId: ID | null; enabled: boolean; allowCrossing: boolean }`
+   and `effort`; `fast` and `title` become `ID | null`.
+7. `ModelProfile` contract type as in §2.6.
+8. `KodaServices.providers` gains the queries, commands and streams of §3.
 
 ## 10. Acceptance criteria
 
@@ -655,9 +826,9 @@ for local, and `null` when unknown (§11); `capabilities`: `vision` ⇐ `image �
     (fake clock) with 2 attempts; with `retry-after: 120`, no sleep occurs and fallback triggers.
 11. Backoff delays for attempts 1–4 are within `[0, 1s]`, `[0, 2s]`, `[0, 4s]`, `[0, 8s]` with a
     seeded random.
-12. Fallback chain: primary returns `usage_limit` → agent fallback used, `model.fallback` event
-    appended; both failing → workspace fallback; three failing → run held with reason
-    `usage-limit`; never more than 2 hops.
+12. Fallback chain (all fallbacks on the primary's connection, or with `allowCrossing`): primary
+    returns `usage_limit` → agent fallback used, `model.fallback` event appended; both failing →
+    workspace fallback; three failing → run held with reason `usage-limit`; never more than 2 hops.
 13. After a usage-limit fallback with known reset R, the next run before R starts on the fallback;
     after R it starts on the primary.
 14. Credential rotation uses an `api-key` credential only if `rotate_on_limit = 1`.
@@ -670,9 +841,13 @@ for local, and `null` when unknown (§11); `capabilities`: `vision` ⇐ `image �
 19. Codex `account/rateLimits/updated` fixture updates `usage_windows` (`used`, `resets_at`,
     `source = cli-request`); a claude `rate_limit_event` fixture does the same with `cli-event`.
 20. A `cli` credential with no report has `usage = []` and `usageState = 'unknown'`; no code path
-    writes `used = 0` for an unknown window.
-21. A `cli-event` window without reports for 15 min becomes `stale`; when `resets_at` passes, a
-    `usage_window_history` row is written with the peak value.
+    writes `used = 0` unless a source reported 0 (a static check finds no other assignment of 0 to
+    `used`).
+21. A `cli-event` window without reports for 15 min becomes `stale`. With reports 0.3, 0.7, 0.5 in
+    one period, when `resets_at` passes (fake clock) a `usage_window_history` row is written with
+    `peak_used = 0.7`, and the window then has `used = null`, `resets_at = null` and is `unknown`;
+    the same holds when the reset passes while `stale`, and at boot after the reset time passed while
+    the Core was down.
 22. Removing a connection used by the chat default re-resolves `defaults.chat` by §5.8 and creates
     the inbox item.
 23. A public `http://` custom base URL with a key is refused with `provider.insecure_url`;
@@ -680,28 +855,52 @@ for local, and `null` when unknown (§11); `capabilities`: `vision` ⇐ `image �
 24. A redirect from the provider to another host is not followed with the key attached.
 25. `providers.addCredential` with kind `cli` for brand `google` is refused with
     `provider.subscription_unsupported`.
+26. Crossing hops: a run on a `cli` credential hits `usage_limit`; its fallback is on an `api-key`
+    connection with `allowCrossing = false` → no call is made to the fallback, a
+    `model.fallback_blocked` notice is appended, and the run is held `usage-limit` with
+    `hold_until` = the window's reset; with `allowCrossing = true` the hop happens. The same
+    fixture with a local Ollama primary and a cloud fallback behaves the same. An unattended
+    (schedule-initiated) run follows the same outcome in both cases.
+27. Auth failure at the end of the chain holds the run with `credentials`; a timeout at the end of
+    the chain fails it with `provider.timeout`.
+28. Role resolution: with only a `cli` credential whose runtime lacks `oneShot`, `resolveRole('title')`
+    and `resolveRole('fast')` return `null`, no model call is made for a new conversation's title
+    (the title is the first 60 characters of the first message), and consolidation is skipped; with
+    a native model connected, that model is used.
+29. Plan price: selecting a bundled plan and cancelling the dialog stores no price; saving stores
+    the confirmed price and opens a `plan_periods` row; changing the price closes it and opens a
+    new one; removing the credential closes the open row and the row remains readable by L21.
+    A runtime-reported plan name leaves `plan_monthly_micro` null.
+30. `providers.modelUsage` lists an agent using the model as primary and one using it as fallback,
+    and the default roles pointing to it.
+31. A catalogue refresh moves `sync_jobs` row `catalogue:models.dev` through `running` → `idle`
+    (success) and `running` → `failing` with `network_error = 1` when the fake host refuses.
+32. `concurrency(connectionId)` returns `maxConcurrentRuns = 2` for a connection whose default
+    credential is `cli` and 4 otherwise, unless set.
+33. No `usage_window.threshold_crossed` event exists; `usage_window.updated` is emitted once per
+    accepted report (coalesced into one `providers` change per second).
 
 ## 11. Open contract additions
 
-1. L00 §4.1: ID prefixes `crd_` (provider credential) and `prc_` (price rule).
-2. `ProviderBrand` (domain/platform.ts): add `copilot` and `acp` (custom ACP agent connection).
-3. `ReasoningEffort` (domain/agent.ts): widen to `'none' | 'minimal' | 'low' | 'medium' | 'high' |
-'xhigh' | 'max'`; contract type alias `EffortLevel`.
-4. `Model` view: `inputPricePerMTok` and `outputPricePerMTok` become `number | null`; add
-   `efforts: ReasoningEffort[]`, `available: boolean`, `profileSource`.
-5. `Provider` view: add `credentials: { id; kind; label; masked?; status; isDefault;
-rotateOnLimit; plan?: { name; monthlyUsd: number | null } }[]` and `usageState: 'reported' |
-'unknown' | 'stale' | 'not-applicable'`.
-6. `UsageWindow`: `used: number | null`, `resetsInSeconds: number | null`, add `observedAt?:
-ISODate` and `stale: boolean`.
-7. `ModelDefaults`: add `fallback: { modelId: ID | null; enabled: boolean }` and `effort`.
-8. L10 `Agent` / `AgentRecord`: add `fallbackModelId: ID | null` (the agent Model tab already
-   shows a fallback `ModelSelect`) and `credentialId: ID | null`.
-9. `KodaServices.providers` gains the commands and streams of §3.
-10. L06: session events `model.fallback { from, to, reason }` and `model.effort_adjusted { from,
-to, modelId }`; step records `effectiveEffort`.
-11. L03: error code `provider.insecure_url` and the Secure Form `secretFormId` handle for keys.
-12. L26: settings `catalogue.refreshHours`, `catalogue.networkRefresh` (Privacy), `providers.maxRetries`.
-13. Error codes to the L00 catalogue: all `provider.*` codes in §6 plus `provider.name_taken`,
-    `provider.label_taken`, `provider.not_found`, `provider.not_removable`, `provider.in_use`,
-    `provider.override_invalid`, `provider.not_local`, `provider.subscription_unsupported`.
+Contract and view type changes are listed in §9.1 (R18). Error codes are catalogued in §6 (R17).
+Resolved here: R1 (`prr_`), R22 (no `precheck`), L06 (per-connection run limit, reset time), L07
+and L08 (profile flags), L11 and L14 (model kinds, embedding and PDF fields), L23 (computer-use
+fields), L26 (subscription options query), L28 (`fake` brand). Still open, each with its owner:
+
+1. **L10** — `agents.fallback_allow_crossing INTEGER NOT NULL DEFAULT 0` (the agent fallback's
+   consent, §5.9, work#13) and its switch in the agent Model section; `Agent.fallbackAllowCrossing`.
+2. **L05** — a runtime capability `oneShot: boolean` (a single tool-less completion outside a
+   session) stated per CLI runtime, used by §5.8 role resolution (work#26); the detection port that
+   `providers.subscriptionOptions` reads (installed, signed in, per brand).
+3. **L06** — session events `model.effort_adjusted { from, to, modelId }` and
+   `model.fallback_blocked { to, reason: 'crossing' }` with their chat notices; steps record
+   `effective_effort`; `hold_until` for `usage-limit` holds is taken from `limitResetAt` (§3).
+4. **L26** — settings `catalogue.refreshHours` (24, 6–168), `catalogue.networkRefresh` (Privacy,
+   default on), `providers.maxRetries` (4, 0–8) (R26).
+5. **L03** — the Secure Form handle `secretFormId` must be obtainable outside a run (Providers
+   screen, onboarding), with the same local-only submission rule.
+6. **L18 §2.6** — catalogue rows: `provider.auth_failed { providerId, credentialId, code }` and
+   `usage.limit_reached { providerId, credentialId, windowKey?, resetsAt? }` with producer L04 only,
+   and `providers.defaults_changed { role, fromModelId, toModelId }`; the other L04 events are
+   bus-only (§3).
+7. **L25** — inbox kind for `providers.defaults_changed` (work#22).

@@ -9,9 +9,10 @@ document owns: source kinds and the decision per `KnowledgeSourceBrand`, the ing
 incremental re-index by content hash, the daily sync, the `knowledge_search` tool and optional
 auto-injection, citations (`sources` block), limits, cascade delete and taint.
 
-Not covered: embedding spaces and their versioning (L11 §5.9, shared), integration accounts and
-OAuth (L16), SSRF-guarded fetching (L03), blobs (L14), prompt placement and token accounting (L07),
-taint consequences (L09).
+Not covered: embedding spaces, their versioning and the provider-embedding cost guard (L11 §5.9,
+shared), integration accounts and OAuth (L16), SSRF-guarded fetching (L03 §5.11), git hardening
+(L20), blobs (L14), prompt placement and token accounting (L07), taint consequences (L09), the
+remote-host link (L24b).
 
 Screens served: the shared Knowledge block (editor Knowledge section, creation Abilities step),
 `ConnectSourceDialog`, the Home panel Files tab, the `sources` chat block, the `knowledge` category
@@ -41,6 +42,8 @@ of `ContextUsage`, the storage `knowledge` category.
 | `error_code`                      | TEXT                             | yes  |            | message key                                                                                                                       |
 | `warning_codes`                   | TEXT JSON                        | yes  |            | e.g. `["knowledge.no_text_layer"]`                                                                                                |
 | `skipped_count`                   | INTEGER                          | no   | 0          | unsupported or oversized documents skipped                                                                                        |
+| `force_taint`                     | INTEGER                          | no   | 0          | "Treat as untrusted" switch (R11): 1 makes snippets of this item taint the run even when its `origin` does not (§7)               |
+| `paused_reason`                   | TEXT                             | yes  |            | `confirm` \| `budget` while ingestion waits for the user (§5.2 cost guard)                                                        |
 | `etag` / `last_modified`          | TEXT                             | yes  |            | links                                                                                                                             |
 | `sync_cursor`                     | TEXT                             | yes  |            | repo HEAD commit                                                                                                                  |
 | `last_synced_at` / `next_sync_at` | INTEGER                          | yes  |            |                                                                                                                                   |
@@ -71,7 +74,9 @@ duplicate agent, same file on two agents). Rows unused for 30 days are pruned we
 
 **Jobs** use L02's `jobs` queue: kinds `knowledge.ingest`, `knowledge.sync`, `knowledge.delete`,
 payload `{ itemId }`, `dedup_key = 'knowledge:<itemId>'` (one open job per item), `max_attempts`
-5, progress `{ done, total, phase }` mirrored into the item's `stage`/`progress`.
+5, progress `{ done, total, phase }` mirrored into the item's `stage`/`progress`. Each ingest or
+sync job also registers the L22 `sync_jobs` row `knowledge:<itemId>` and updates it on start,
+progress, success and failure, emitting `sync_job.changed` (work#42).
 
 ## 3. Contract
 
@@ -93,20 +98,30 @@ payload `{ itemId }`, `dedup_key = 'knowledge:<itemId>'` (one open job per item)
 | `knowledge.addFiles`        | `{ agentId, uploads: UploadRef[] }` (L14)                                | `KnowledgeItem[]` | remote-allowed                                        | `knowledge.limit_reached`, `knowledge.unsupported_type`, `knowledge.too_large`, `storage.quota_exceeded` |
 | `knowledge.addLink`         | `{ agentId, url }`                                                       | `KnowledgeItem`   | remote-allowed                                        | `knowledge.invalid_url`, `knowledge.duplicate`                                                           |
 | `knowledge.addFolder`       | `{ agentId, path, include?: string[] }` (path from main's folder dialog) | `KnowledgeItem`   | local-only                                            | `storage.invalid_dir`, `knowledge.too_large`                                                             |
-| `knowledge.addRepo`         | `{ agentId, source: { path } \| { url, accountId? }, ref? }`             | `KnowledgeItem`   | local-only for `path`; remote-with-approval for `url` | `knowledge.repo_invalid`                                                                                 |
+| `knowledge.addRepo`         | `{ agentId, source: { path } \| { url, accountId? }, ref? }`             | `KnowledgeItem`   | local-only for `path`; remote-with-approval for `url` | `knowledge.repo_invalid`, `knowledge.repo_scheme` (URL not `https://`), `git.invalid_ref`                |
 | `knowledge.connect`         | `{ agentId, brand, accountId, selection: { externalId, name }[] }`       | `KnowledgeItem`   | remote-with-approval                                  | `knowledge.source_hidden`, `integration.not_connected`                                                   |
 | `knowledge.updateSelection` | `{ id, selection }`                                                      | `KnowledgeItem`   | remote-with-approval                                  | —                                                                                                        |
 | `knowledge.retry`           | `{ id }`                                                                 | `KnowledgeItem`   | remote-allowed                                        | `knowledge.not_failed`                                                                                   |
 | `knowledge.syncNow`         | `{ id }`                                                                 | `KnowledgeItem`   | remote-allowed                                        | `knowledge.busy`                                                                                         |
 | `knowledge.remove`          | `{ ids: ID[] }`                                                          | ok                | remote-allowed                                        | —                                                                                                        |
+| `knowledge.setUntrusted`    | `{ id, untrusted: boolean }`                                             | `KnowledgeItem`   | remote-allowed to turn on; local-only to turn off     | `knowledge.not_found`                                                                                    |
+| `knowledge.resume`          | `{ id, confirmEstimate: true }`                                          | `KnowledgeItem`   | local-only                                            | `knowledge.not_paused`                                                                                   |
 
 The creation form's knowledge (L10 §5.2) calls the same paths inside `agents.create`.
 
 ### 3.3 Tool (semantics; schema in L08)
 
-| Tool               | Input                                          | Result                                                                                 | Risk                   |
-| ------------------ | ---------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
-| `knowledge_search` | `{ query, limit = 8 (1–20), item_ids?: ID[] }` | `{ snippets: { ref: 'k<n>', item_id, title, location, heading_path, text, score }[] }` | `read`, taints the run |
+| Tool               | Input                                          | Result                                                                                 | Risk                                                            |
+| ------------------ | ---------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `knowledge_search` | `{ query, limit = 8 (1–20), item_ids?: ID[] }` | `{ snippets: { ref: 'k<n>', item_id, title, location, heading_path, text, score }[] }` | `read`; taints the run only for snippets of tainting items (§7) |
+
+Every snippet is wrapped as untrusted content whatever its item (R11). The tool is not offered to
+external-instruction runs (L09 §5.6).
+
+**Host runs (R29).** On a run executing on a remote-core host (L24b), `knowledge_search` and the
+run-start auto-injection call back to the desktop over the host link. While the link is down the
+tool fails with the retryable error `host.home_unreachable` (the model sees it and the run
+continues) and auto-injection is skipped for that run.
 
 ### 3.4 Streams
 
@@ -115,26 +130,36 @@ per 500 ms; `knowledge.list` returns `status`, `progress`.
 
 ### 3.5 Domain events
 
-Emitted: `knowledge.added`, `knowledge.indexed` (`docCount`, `chunkCount`), `knowledge.failed`
-(`code`), `knowledge.synced` (`added`, `changed`, `removed`), `knowledge.removed`.
-Consumed: `agent.deleted`, `agent.duplicated` (copy items, §5.3), `embedding.space_building`
-(backfill), `integration.account_expired` / `account_removed` (pause sync, §6).
+Names follow L18 §2.6 (work#23).
+
+| Event                                                                                                                                      | Persisted     | Payload                       | Consumers                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ----------------------------- | -------------------------- |
+| `knowledge.index_failed` (`code`)                                                                                                          | yes           | `{ itemId, agentId, code }`   | `inbox` (L25)              |
+| `knowledge.budget_paused`                                                                                                                  | yes           | `{ itemId, agentId, reason }` | `inbox` (L25 `notice`)     |
+| `knowledge.added`, `knowledge.indexed` (`docCount`, `chunkCount`), `knowledge.synced` (`added`, `changed`, `removed`), `knowledge.removed` | no (bus only) | ids, counts                   | change feed, storage (L10) |
+
+Consumed: `embedding.space_building` (L11, bus; backfill), `integration.account_expired` (L16,
+persisted; pause sync, §6) and L16's account-removed notification (bus). Agent delete and agent
+duplicate reach this module as port calls of L10 §5.4 and §5.3 (`knowledge.copyItems(fromAgent,
+toAgent)`), not as events.
 
 ## 4. State machines
 
 ### 4.1 Item status
 
-| From \ Event | job leased                    | stage done | all docs indexed | fatal error / attempts exhausted                             | `retry`  | `syncNow` / daily timer | `remove`   |
-| ------------ | ----------------------------- | ---------- | ---------------- | ------------------------------------------------------------ | -------- | ----------------------- | ---------- |
-| `queued`     | `indexing` (stage `fetching`) |            |                  |                                                              |          |                         | `deleting` |
-| `indexing`   |                               | next stage | `indexed`        | `failed`                                                     | —        | — (coalesced)           | `deleting` |
-| `indexed`    |                               |            |                  |                                                              | —        | `syncing`               | `deleting` |
-| `syncing`    |                               | next stage | `indexed`        | `indexed` + warning `knowledge.sync_failed` (old index kept) | —        | —                       | `deleting` |
-| `failed`     |                               |            |                  |                                                              | `queued` | —                       | `deleting` |
-| `deleting`   |                               |            |                  |                                                              |          |                         | removed    |
+| From \ Event | job leased                    | stage done | all docs indexed | fatal error / attempts exhausted                             | cost guard or budget (system, §5.2) | `retry` / `resume`  | `syncNow` / daily timer | `remove`   |
+| ------------ | ----------------------------- | ---------- | ---------------- | ------------------------------------------------------------ | ----------------------------------- | ------------------- | ----------------------- | ---------- |
+| `queued`     | `indexing` (stage `fetching`) |            |                  |                                                              |                                     |                     |                         | `deleting` |
+| `indexing`   |                               | next stage | `indexed`        | `failed` (`knowledge.index_failed`)                          | `paused`                            | —                   | — (coalesced)           | `deleting` |
+| `indexed`    |                               |            |                  |                                                              |                                     | —                   | `syncing`               | `deleting` |
+| `syncing`    |                               | next stage | `indexed`        | `indexed` + warning `knowledge.sync_failed` (old index kept) | `paused` (old index kept)           | —                   | —                       | `deleting` |
+| `paused`     |                               |            |                  |                                                              |                                     | `resume` → `queued` | — (stays paused)        | `deleting` |
+| `failed`     |                               |            |                  |                                                              |                                     | `retry` → `queued`  | —                       | `deleting` |
+| `deleting`   |                               |            |                  |                                                              |                                     |                     |                         | removed    |
 
-View mapping: `queued`, `indexing` → `indexing` with `progress`; `syncing` → `indexed` (the old
-index serves queries; a quiet "Syncing" line in the row, UI change); `failed` → `failed`.
+View mapping: `queued`, `indexing` → `indexing` with `progress`; `paused` → `indexing` with warning
+`knowledge.budget_paused` and a Resume action; `syncing` → `indexed` (the old index serves
+queries; a quiet "Syncing" line in the row, UI change); `failed` → `failed`.
 Progress = weighted stages: fetching 0–0.20, converting 0.20–0.40, chunking 0.40–0.50, embedding
 0.50–1.00, each proportional to documents (or chunks, for embedding) done.
 
@@ -177,14 +202,21 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
 
 1. **Fetch.**
    - `upload`: read the blob (L14).
-   - `url`: GET through the Core fetcher with SSRF guard (L03), `User-Agent: Koda`, redirects ≤ 5,
-     timeout 30 s, body ≤ 10 MB, `text/html`, `text/*`, `application/pdf` and the document types
-     below only; sends `If-None-Match`/`If-Modified-Since` on sync.
-   - `local-folder`: walk with realpath checks (no symlink escape, L09 denylist), honour
+   - `url`: GET through L03 §5.11's guard with its `knowledge-link` consumer row (redirects,
+     timeout, body cap and user agent are that row's; values requested in §11), accepting
+     `text/html`, `text/*`, `application/pdf` and the document types below only; sends
+     `If-None-Match`/`If-Modified-Since` on sync.
+   - `local-folder`: walk with realpath checks (no symlink escape, L09 §5.9 denylist), honour
      `.gitignore` and `.kodaignore`, skip hidden dirs, `node_modules`, `.git`; `include` globs
      optional.
-   - `git`: local path read at `HEAD` of the chosen ref, or `git clone --depth 1 --filter=blob:limit=1m`
-     into `cache/agents/<agentId>/repos/<kno>` (data dir); sync = `git fetch` + `git diff --name-status`.
+   - `git`: local path read at `HEAD` of the chosen ref, or a shallow clone
+     (`git clone --depth 1 --filter=blob:limit=1m --no-recurse-submodules`) into
+     `cache/agents/<agentId>/repos/<kno>` (data dir); sync is `git fetch` then
+     `git diff --name-status`. Hardening (work#35): a clone URL must be `https://` (anything else
+     fails `knowledge.repo_scheme` at add time); clone and fetch run with `GIT_ALLOW_PROTOCOL=https`;
+     submodules are never fetched; every git call on a knowledge repo, local-path repos included,
+     uses L20's neutralised configuration for untrusted reads and its `--end-of-options` rule, so a
+     ref starting with `-` fails `git.invalid_ref`.
    - `connector` (via MCP): call the fetch tool for each picked page and each descendant it
      reports; Notion returns Markdown, Confluence returns storage-format HTML (converted below).
      Tool calls are rate-limited to 3 per second per account.
@@ -212,7 +244,16 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
 4. **Embed** each chunk text prefixed with its heading path (document prefix per model, e.g.
    `passage: ` for e5) in the active space; look up `embedding_cache` first.
 5. **Write** in transactions of ≤ 500 chunks: chunks, FTS rows, vectors, doc row, item counters;
-   then update storage counters (L10 §5.7).
+   then update storage counters (L10 §5.7) after L02's `storage.assertQuota(agentId, bytes)`.
+
+**Cost guard on provider spaces (work#34).** When the active space is a provider space (L11 §5.9),
+before embedding an item the job estimates its embedding tokens from the chunk `tokens` it has
+produced (cache hits excluded) and the cost from L04's price rule. Above 1 000 000 tokens the item
+goes `paused` (reason `confirm`) and `knowledge.budget_paused` raises an inbox notice with the
+estimate; `knowledge.resume { confirmEstimate: true }` continues. Each embedding batch on a
+provider space first checks the workspace-month budget (L09 §5.13); a batch that would exceed it
+pauses the item with reason `budget`. Local spaces cost nothing and skip both checks. Embedding
+calls are recorded with `purpose = 'embedding'` (L21).
 
 ### 5.3 Incremental re-index
 
@@ -236,19 +277,20 @@ Sync activity feeds `StatusSnapshot.sync` (L22).
 
 ### 5.5 Retrieval
 
-`knowledge_search` and auto-injection use the same hybrid query as memory (L11 §5.6) over the
-agent's chunks: FTS5 top 50 + KNN top 50 in partition `agent_id` → RRF (k = 60) → top `limit`,
-at most 2 chunks per document, adjacent chunks of the same document merged. Text-only mode when no
+`knowledge_search` and auto-injection use the same hybrid query as memory (L11 §5.6: query-term
+filtering, cosine floor, RRF with k = 60) over the agent's chunks in partition `agent_id`, top
+`limit`, at most 2 chunks per document, adjacent chunks of the same document merged. Text-only mode when no
 space is active. Each result gets a run-local `ref` (`k1`, `k2`, …) stable within the run.
 
 ### 5.6 Auto-injection
 
 When `agents.knowledge_auto_inject = 1` (default) and the agent has at least one `indexed` item, at
-the start of each run the triggering message (≤ 512 tokens) is used as the query; results with
-fused score ≥ 0.02 (both lists) up to L07's budget (6 chunks, 4 000 tokens, L07 §5.8) are placed in
-the turn context (section 13, L07), each wrapped as untrusted content with its `ref`, title and heading path. The agent
-is told it may cite `[k1]`. Injection is skipped when the run is a routine whose instruction has no
-text query.
+the start of each run the triggering message (≤ 512 tokens) is used as the query; results that
+pass L11 §5.6's admission rule (both lists, or vector-only above the higher floor; work#31) up to
+L07's budget (6 chunks, 4 000 tokens, L07 §5.8) are placed in the turn context (section 13, L07,
+frozen at the run's first model call, core#29), each wrapped as untrusted content with its `ref`,
+title and heading path. The agent is told it may cite `[k1]`. Injection is skipped when the run is
+a routine whose instruction has no text query, and for external-instruction runs (L09 §5.6).
 
 ### 5.7 Citations
 
@@ -287,31 +329,52 @@ their entries; opening one of a removed item shows "removed".
 
 ## 6. Failure and recovery
 
-| Failure                                      | Behaviour                                                                                                                  | User sees                                             |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Network error / 429 / 5xx                    | retry with backoff (§4.1)                                                                                                  | progress pauses; after 5 attempts `failed` with Retry |
-| 401/403 on a connector or private repo       | item `failed` `integration.account_expired`; sync paused for that account                                                  | row failed; inbox item to reconnect (L16)             |
-| Converter throws or times out (60 s per doc) | doc `failed`; item continues                                                                                               | item indexed with warning "N files skipped"           |
-| Embedding fails                              | chunks saved without vectors; re-embed queue retries; FTS still serves                                                     | item `indexed`                                        |
-| Crash mid-ingest                             | the job lease expires (L02: 60 s, returned to `queued` at boot); job resumes; written batches are kept and deduped by hash | progress continues                                    |
-| Folder moved or deleted                      | sync fails `knowledge.location_missing`; old index kept                                                                    | row failed with Retry                                 |
-| Embedding space rebuild                      | backfill re-embeds all chunks (L11 §5.9)                                                                                   | items stay `indexed`                                  |
+| Failure                                      | Behaviour                                                                                                          | User sees                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| Network error / 429 / 5xx                    | retry with backoff (§4.1)                                                                                          | progress pauses; after 5 attempts `failed` with Retry |
+| 401/403 on a connector or private repo       | item `failed` `integration.account_expired`; sync paused for that account                                          | row failed; inbox item to reconnect (L16)             |
+| Converter throws or times out (60 s per doc) | doc `failed`; item continues                                                                                       | item indexed with warning "N files skipped"           |
+| Embedding fails                              | chunks saved without vectors; re-embed queue retries; FTS still serves                                             | item `indexed`                                        |
+| Crash mid-ingest                             | jobs `leased` at boot return to `queued` (L02, core#43); job resumes; written batches are kept and deduped by hash | progress continues                                    |
+| Ingest worker killed mid-item                | the attempt fails and is retried with L02's backoff; written batches are deduped by hash                           | progress pauses, then continues                       |
+| Host link down during a host run (R29)       | `knowledge_search` fails `host.home_unreachable` (retryable); auto-injection skipped; run continues                | the tool error in the run's work block                |
+| Provider embedding over threshold or budget  | item `paused`; old index (on sync) keeps serving                                                                   | row "Paused" with the estimate and Resume; inbox item |
+| Folder moved or deleted                      | sync fails `knowledge.location_missing`; old index kept                                                            | row failed with Retry                                 |
+| Embedding space rebuild                      | backfill re-embeds all chunks (L11 §5.9)                                                                           | items stay `indexed`                                  |
 
 ## 7. Security
 
-- **Taint (finding 15):** all knowledge content is untrusted data. Any chunk entering the context
-  (search or injection) marks the run tainted with source `knowledge` (L09); after that, memory,
-  skill and instruction writes need approval. Chunks are delimited and labelled in the prompt (L07).
+- **Taint (R11, work#15):** all knowledge content is untrusted data and every chunk is delimited
+  and labelled as such in the prompt (L07). Whether a chunk entering the context (search or
+  injection) taints the run depends on its item:
+
+  | Item `origin`                     | Taints (source `knowledge`, L09) | Reason                                                                                                                                      |
+  | --------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `url`                             | yes                              | third-party page                                                                                                                            |
+  | `git` (cloned or local-path repo) | yes                              | a repository carries other people's text even when it sits on disk                                                                          |
+  | `connector`                       | yes                              | content from a connected service                                                                                                            |
+  | `upload`, `local-folder`          | no, unless `force_taint = 1`     | the user vouched for it when adding it; tainting on every hit would make each agent ask for every sensitive action and train blind approval |
+
+  A non-tainting chunk still sets L09's "exposed" flag on the run, so memory, skill and
+  instruction writes after it ask (L11 §5.2, L12 §5.5), while sensitive tool classes do not.
+  The "Treat as untrusted" switch is on the item row; turning it off is local-only.
+
 - **SSRF:** links and redirects go through the L03 fetcher (private ranges, localhost and
   link-local addresses refused unless the user added a host exception).
-- **Local files:** folder and repo paths are realpath-checked against the denylist (`userData`,
-  `~/.ssh`, credential stores, CLI configs) at add time and at every sync; symlinks that leave the
+- **Local files:** folder and repo paths are realpath-checked against L09 §5.9's path denylist
+  (the data dir, `~/.ssh`, credential stores, CLI configs) at add time and at every sync; symlinks that leave the
   root are skipped.
 - **Connectors** call only read tools (MCP) or read git operations; tokens stay in the vault
   (L03/L16) and never reach the parsing workers. MCP tool output is untrusted like any page.
 - **Parsing hostile files:** parsers run in the ingest worker with a 60 s timeout and a 1 GB heap
   cap per worker; a crash kills only the worker, which restarts.
-- Remote principals cannot add local folders or local repos (`local-only`).
+- Remote principals cannot add local folders or local repos (`local-only`), and cannot clear the
+  "Treat as untrusted" switch.
+- **Repositories (work#35):** clone URLs are `https://` only, `GIT_ALLOW_PROTOCOL=https`, no
+  submodules, L20's neutralised git configuration for every call (local-path repos included), so a
+  repository's `.git/config` cannot make Koda run a program.
+- **Paid embeddings:** large provider-space ingestion needs confirmation and respects the
+  workspace-month budget (§5.2).
 
 ## 8. Performance
 
@@ -332,13 +395,18 @@ their entries; opening one of a removed item shows "removed".
 | Row status / Retry / remove      | status mapping §4.1, `retry`, `remove`            | row shows warnings ("12 files skipped", "no text layer") and "Syncing…" during `syncing`                                                                |
 | New: folder and repo add         | `addFolder`, `addRepo`                            | "Add folder" and "Add repository" actions in the block (desktop only)                                                                                   |
 | Model or Knowledge section       | `agents.update { knowledgeAutoInject }`           | new switch "Use knowledge automatically"                                                                                                                |
+| Row menu                         | `knowledge.setUntrusted`, `knowledge.resume`      | new: "Treat as untrusted" switch (shown on uploads and folders; links, repos and sources are always untrusted); Resume with the estimate on paused rows |
 | Chat `sources` block             | §5.7                                              | handle `koda://knowledge/…` URLs; entries gain `ref`                                                                                                    |
 | `ContextUsage.knowledge`         | L07 from §5.6 and tool results                    | —                                                                                                                                                       |
 | Storage meter                    | L10 §5.7                                          | —                                                                                                                                                       |
 
-`KnowledgeItem` gains `warnings?: MessageRef[]`, `skippedCount?`, `lastSyncedAt?`, `syncing?`.
+`KnowledgeItem` gains `warnings?: MessageRef[]`, `skippedCount?`, `lastSyncedAt?`, `syncing?`,
+`untrusted: boolean`, `paused?: { reason, tokens, costMicro | null }`.
 
 ## 10. Acceptance criteria
+
+All criteria run in the `node` Vitest project on `linux-ci` with the fake clock and fake embedder
+unless tagged otherwise (core#42).
 
 1. A DOCX, a PDF with text, an HTML page and a CSV each become Markdown and chunks of 400–800 tokens
    with heading paths; no chunk splits a code fence.
@@ -352,39 +420,57 @@ their entries; opening one of a removed item shows "removed".
 7. A link returning 304 updates `last_synced_at` and nothing else.
 8. Daily sync runs once per item per 24 h under a fake clock, and due items run after boot.
 9. `knowledge_search` for agent A never returns agent B's chunks.
-10. Auto-injection adds at most 6 chunks / 4 000 tokens and marks the run tainted; with the setting
-    off, no chunks are injected and the run stays untainted.
+10. Auto-injection adds at most 6 chunks / 4 000 tokens. Snippets from a link item taint the run;
+    snippets only from an uploaded file leave the run untainted but set the "exposed" flag, so a
+    `remember` afterwards asks; the same upload with "Treat as untrusted" on taints the run. With
+    the setting off, no chunks are injected and the run is neither tainted nor exposed.
 11. The final message of a run that used knowledge carries one `sources` block with at most 8
     distinct documents; with `[k2]` in the text, only `k2`'s document is listed.
 12. Removing an item leaves no chunks, FTS rows, vectors or docs, and releases its blob ref.
 13. A redirect to `127.0.0.1` or a private range fails without fetching.
 14. A folder containing a symlink to `~/.ssh` indexes nothing from it.
-15. Killing the ingest worker mid-item resumes after lease expiry with no duplicate chunks.
+15. Killing the ingest worker mid-item retries the job and finishes with no duplicate chunks; a
+    Core restart with a `leased` job returns it to `queued` at boot and it completes.
 16. `knowledge.sources` reports `google-drive`, `dropbox`, `onedrive` and `sharepoint` as `hidden`,
     and `connect` with them returns `knowledge.source_hidden`; with a fake Notion MCP server lacking
     a fetch tool, `notion` is `hidden` too.
 17. A daily sync of a Notion item whose fake MCP fetch returns unchanged pages makes zero embedding
     calls; one changed page re-embeds only that page's changed chunks.
 18. A 401 from a connector fails the item with `integration.account_expired` and raises one inbox item.
+19. `addRepo` with `ext::sh -c …`, `file://…` or `ssh://…` returns `knowledge.repo_scheme`; a ref
+    `--upload-pack=x` returns `git.invalid_ref`; a local-path repo whose `.git/config` sets
+    `core.fsmonitor` to a marker script is indexed without the marker running.
+20. With a fake provider space, adding a folder estimated at 1.2M embedding tokens pauses the item
+    with reason `confirm` and makes no embedding call; `resume { confirmEstimate: true }` embeds;
+    with the workspace-month budget nearly spent, the next batch pauses the item with reason
+    `budget`.
+21. An ingest job registers `sync_jobs` row `knowledge:<itemId>` and moves it through running,
+    success and failure with one `sync_job.changed` per change.
+22. On a host run with the link down (fake link), `knowledge_search` returns
+    `host.home_unreachable` with `retryable: true` and the run continues.
+23. `knowledge.setUntrusted { untrusted: false }` from a `device:` principal returns
+    `rpc.forbidden`.
 
 ## 11. Open contract additions
 
-- L00 §4.6: topic `knowledge:<agentId>`.
-- L02: ingest and embedder workers; job kinds `knowledge.ingest|sync|delete`; repo clone cache
-  `cache/agents/<agentId>/repos/`; the catalogue entry for `knowledge_items` lists the columns
-  in §2 (`source_id` is replaced by `source_brand`/`source_account_id`); `embedding_spaces` is owned
-  by L11 (L11 §11).
-- L03: SSRF-guarded fetcher API with conditional-request support; `koda://knowledge/` deep link.
-- L06: `sources` block entries gain `ref: string`; Core-appended blocks at run end.
-- L07: untrusted delimiters for section 13 snippets and the `[kN]` citation instruction.
-- L08: `knowledge_search` taints the run for **every** item kind, uploads and local folders
-  included (documents a person uploads often come from third parties); results carry `ref` and
-  `heading_path`.
-- L09: taint source `knowledge`.
-- L16: knowledge uses the Notion and Confluence MCP accounts and the GitHub native account; the
-  `m5-verify` gate must also check the search and fetch tools §5.1 relies on; a git credential
-  accessor for GitHub clones; `integration.account_expired` event.
+- L03 §5.11: a `knowledge-link` consumer row for the parameterised fetch guard (core#40) with
+  redirects ≤ 5, timeout 30 s, body ≤ 10 MB and user agent `Koda`; conditional-request support;
+  the `koda://knowledge/` deep link.
+- L09: taint source `knowledge` for the origins of §7 and the "exposed" flag for the others
+  (work#15, R11; L11 §11 asks L09 to name the flag).
+- L18 §2.6: add the persisted event `knowledge.budget_paused`; `knowledge.index_failed` stays
+  as catalogued with payload `{ itemId, agentId, code }`.
+- L20: the neutralised git configuration and `--end-of-options` rule exposed as a port L13 calls
+  for knowledge repos (work#35).
+- L24b: the host-link call path for `knowledge_search` and auto-injection, and
+  `host.home_unreachable` (R29).
+- L25: inbox mapping for `knowledge.index_failed` and `knowledge.budget_paused` (kind `notice`).
+- L08: `knowledge_search` declares `taints` per result (only snippets of tainting items) instead of
+  always; results carry `ref` and `heading_path`.
 - L15: a Core-internal call path to an account's MCP tools with principal `system`, risk `read`,
   outside any run, rate-limited per account.
-- L22: `StatusSnapshot.sync` counts knowledge syncs in progress and failed.
-- L30: `KnowledgeItem` additions above; `knowledgeSources` list driven by `knowledge.sources`.
+- L16: the `m5-verify` gate also checks the search and fetch tools §5.1 relies on; a git credential
+  accessor for GitHub clones.
+- L06: `sources` block entries gain `ref: string`; Core-appended blocks at run end.
+- Contracts (views, R18): `KnowledgeItem` additions of §9; `knowledgeSources` list driven by
+  `knowledge.sources`.

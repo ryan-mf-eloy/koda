@@ -3,10 +3,11 @@
 ## 1. Purpose and scope
 
 L07 defines what a model sees on every call of a native run: the order of the prompt sections, the
-Koda system prompt, where memory, skills, knowledge, tools and history go, prompt-cache breakpoints,
-real token accounting per `ContextCategoryId` feeding `ContextUsage`, and compaction (when, how, what
-it guarantees). It also defines how the same features behave on CLI runtimes, and the slash commands
-that change context.
+Koda system prompt, where memory, skills, knowledge, tools and history go, how the turn context is
+frozen and replayed, prompt-cache breakpoints, token accounting per `ContextCategoryId` feeding
+`ContextUsage`, how assembly walks inherited history (rewind, fork, handoff), and compaction (when,
+how, what it guarantees). It also defines how the same features behave on CLI runtimes, including
+the catch-up injection for CLI agents in channels, and the slash commands that change context.
 
 Not covered: what memory, skills, knowledge, artifacts and uploads contain (L11–L14); tool
 definitions, `tool_search` and result truncation (L08 §5.4, §5.8); MCP tool exposure (L15 §5.9);
@@ -25,33 +26,39 @@ figure (05, via L10), the `/` menu, and the transcript notices of compaction.
 | `context_prunes`          | source     | which tool results and attachments are pruned in a session |
 | `context_snapshots`       | projection | latest `ContextUsage` per session                          |
 | `message_token_estimates` | cache      | per-message token estimate                                 |
-| `section_token_cache`     | cache      | token counts of prompt sections by content hash            |
+| `section_token_cache`     | cache      | token estimates of prompt sections by content hash         |
 | `token_calibration`       | source     | per-model estimate-to-reported ratio                       |
+
+The frozen turn context of each run is a session event (`turn.context`, L06 §3.4) whose payload
+points at a blob; it has no table of its own.
 
 `compactions`:
 
-| Column                           | Type    | Null     | Default     | FK / index                                                  |
-| -------------------------------- | ------- | -------- | ----------- | ----------------------------------------------------------- |
-| `id`                             | TEXT    | no       | —           | PK, `cmp_`                                                  |
-| `session_id`                     | TEXT    | no       | —           | FK `sessions.id`; index `(session_id, created_at)`          |
-| `run_id`                         | TEXT    | yes      | null        | FK `runs.id` (null for manual compaction between runs)      |
-| `trigger`                        | TEXT    | no       | —           | `auto` \| `manual` \| `window_change` \| `overflow`         |
-| `strategy`                       | TEXT    | no       | —           | `native` \| `prune` \| `summary` \| `truncate` \| `runtime` |
-| `status`                         | TEXT    | no       | `'running'` | `running` \| `applied` \| `failed`                          |
-| `boundary_seq`                   | INTEGER | yes      | null        | history at or before this seq is represented by the summary |
-| `tail_from_seq`                  | INTEGER | yes      | null        | first seq kept verbatim                                     |
-| `tokens_before` / `tokens_after` | INTEGER | no / yes | —           |                                                             |
-| `focus`                          | TEXT    | yes      | null        | `/compact` instructions, ≤ 500 chars                        |
-| `summary_blob`                   | TEXT    | yes      | null        | FK blobs: structured summary (§5.6)                         |
-| `native_item_blob`               | TEXT    | yes      | null        | provider compaction item (opaque, provider-bound)           |
-| `native_provider`                | TEXT    | yes      | null        | provider id the item is valid for                           |
-| `reinjected`                     | JSON    | no       | `'[]'`      | kinds and ids re-injected (§5.7)                            |
-| `tainted`                        | INTEGER | no       | 0           | summarised range included untrusted content (L09)           |
-| `usage_event_id`                 | TEXT    | yes      | null        | ledger row, purpose `compaction` (L21)                      |
-| `error_code`                     | TEXT    | yes      | null        |                                                             |
-| `created_at` / `finished_at`     | INTEGER | no / yes | —           |                                                             |
+| Column                           | Type    | Null     | Default     | FK / index                                                                        |
+| -------------------------------- | ------- | -------- | ----------- | --------------------------------------------------------------------------------- |
+| `id`                             | TEXT    | no       | —           | PK, `cmp_`                                                                        |
+| `session_id`                     | TEXT    | no       | —           | FK `sessions.id`; index `(session_id, created_at)`; owner of the seq space below |
+| `run_id`                         | TEXT    | yes      | null        | FK `runs.id` (null for manual compaction between runs)                            |
+| `trigger`                        | TEXT    | no       | —           | `auto` \| `manual` \| `window_change` \| `overflow` \| `inherited`                |
+| `strategy`                       | TEXT    | no       | —           | `native` \| `prune` \| `summary` \| `truncate` \| `runtime`                       |
+| `summariser_model_id`            | TEXT    | yes      | null        | model that wrote the summary (§5.5)                                               |
+| `status`                         | TEXT    | no       | `'running'` | `running` \| `applied` \| `failed`                                                |
+| `boundary_seq`                   | INTEGER | yes      | null        | history at or before this seq is represented by the summary                       |
+| `tail_from_seq`                  | INTEGER | yes      | null        | first seq kept verbatim                                                           |
+| `copied_from_id`                 | TEXT    | yes      | null        | source row when L06 copied it into a fork (§5.13); not an FK                      |
+| `tokens_before` / `tokens_after` | INTEGER | no / yes | —           |                                                                                   |
+| `focus`                          | TEXT    | yes      | null        | `/compact` instructions, ≤ 500 chars                                              |
+| `summary_blob`                   | TEXT    | yes      | null        | FK blobs: structured summary (§5.6)                                               |
+| `native_item_blob`               | TEXT    | yes      | null        | provider compaction item (layer 1, deferred; §5.5)                                |
+| `native_provider`                | TEXT    | yes      | null        | provider id the item is valid for                                                 |
+| `reinjected`                     | JSON    | no       | `'[]'`      | kinds and ids re-injected (§5.7)                                                  |
+| `tainted`                        | INTEGER | no       | 0           | summarised range included untrusted content (L09)                                 |
+| `usage_event_id`                 | TEXT    | yes      | null        | ledger row, purpose `compaction` (L21)                                            |
+| `error_code`                     | TEXT    | yes      | null        |                                                                                   |
+| `created_at` / `finished_at`     | INTEGER | no / yes | —           |                                                                                   |
 
-`sessions.compaction_boundary_seq` (L06) mirrors the latest applied row's `boundary_seq`.
+`sessions.compaction_boundary_seq` (L06) mirrors the latest applied row's `boundary_seq` for rows of
+that session. The applied row is unique per `(session_id, boundary_seq)`.
 
 `context_prunes`: `session_id` + `step_id` or `message_id` + `kind` (`tool_result` \| `attachment`
 \| `reasoning`), `compaction_id` (FK), `tokens_freed`; PK `(session_id, kind, ref_id)`. Pruning is
@@ -64,8 +71,9 @@ JSON, `deferred` JSON, `dropped` JSON, `used_tokens`, `source` (`provider` \| `e
 
 `message_token_estimates`: `message_id` PK, `estimate` INTEGER (o200k count of the message as sent to
 models, attachments included), `updated_at`. `section_token_cache`: `hash` PK (sha256 of section
-text), `estimate`, `provider_count` (nullable), `model_family`, `created_at`; LRU-trimmed to 20,000
-rows. `token_calibration`: `model_slug` PK, `ratio` REAL, `samples` INTEGER, `updated_at`.
+text), `estimate`, `provider_count` (nullable; filled only when the model profile has
+`tokenCountEndpoint`, §5.3), `model_family`, `created_at`; LRU-trimmed to 20,000 rows.
+`token_calibration`: `model_slug` PK, `ratio` REAL, `samples` INTEGER, `updated_at`.
 
 ## 3. Contract
 
@@ -73,7 +81,7 @@ rows. `token_calibration`: `model_slug` PK, `ratio` REAL, `samples` INTEGER, `up
 
 | Name                  | Input                         | Output                                                                            | Principal      | Errors                   |
 | --------------------- | ----------------------------- | --------------------------------------------------------------------------------- | -------------- | ------------------------ |
-| `context.usage`       | `{ conversationId }`          | `ContextUsage` (with §11 additions)                                               | remote-allowed | `conversation.not_found` |
+| `context.usage`       | `{ conversationId }`          | `ContextUsage` (with §9 additions)                                                | remote-allowed | `conversation.not_found` |
 | `context.compactions` | `{ conversationId, cursor? }` | page of `{ id, trigger, strategy, status, tokensBefore, tokensAfter, createdAt }` | remote-allowed | —                        |
 | `context.summary`     | `{ compactionId }`            | `{ markdown, coversFrom, coversTo }`                                              | remote-allowed | `context.no_summary`     |
 | `context.inspect`     | `{ conversationId }`          | sections in order with hash, category, tokens, cache segment                      | local-only     | —                        |
@@ -91,6 +99,8 @@ rows. `token_calibration`: `model_slug` PK, `ratio` REAL, `samples` INTEGER, `up
 | `sessions.clear`                        | L06 §3.2                                 | —                                                    | remote-allowed | —                                                                                            |
 
 `scheduled` means a run is `running`; compaction happens at its next step boundary.
+`conversations.switchModel` (L06 §3.2) runs the `window_change` compaction of §4.1 before it
+commits.
 
 ### 3.3 Streams
 
@@ -102,8 +112,10 @@ refetch `context.usage`, at most once per 500 ms per conversation.
 Session events (L06 catalogue): `context.compacted` (v1)
 `{ compactionId, trigger, strategy, boundarySeq, tokensBefore, tokensAfter }` → notice message
 `compacted`; `context.compaction_failed` (v1) `{ compactionId, errorCode, fellBackTo }`;
-`context.cleared` (v1) `{ newSessionId }` written by L06 clear. Domain events: `context.compacted`,
-`context.near_limit` (once per session when crossing 95 %; L25 may notify).
+`context.cleared` (v1) `{ newSessionId }` written by L06 clear; `turn.context` (v1)
+`{ runId, blobId, sha256, tokens, categories }` written at the first model call of each native run
+(§5.1.1). Domain events: `context.compacted`, `context.near_limit` (once per session when crossing
+95 %; L25 may notify).
 
 Consumed: `run.state_changed`, `step.finished` (L06), `usage.recorded` (L21) for reported tokens,
 `tool.definition_changed`, `tools.loaded` (L08), `memory.*` (L11), `skill.*` (L12),
@@ -113,21 +125,24 @@ Consumed: `run.state_changed`, `step.finished` (L06), `usage.recorded` (L21) for
 
 ### 4.1 Compaction per session
 
-| From                    | Event                                                        | To                                                          | By           |
-| ----------------------- | ------------------------------------------------------------ | ----------------------------------------------------------- | ------------ |
-| `idle`                  | step boundary with projected usage ≥ threshold (§5.4)        | `running`                                                   | engine       |
-| `idle`                  | `context.compact` with no run `running`                      | `running`                                                   | user, device |
-| `idle`                  | `context.compact` while a run is `running`                   | `scheduled`                                                 | user, device |
-| `scheduled`             | next step boundary of that run                               | `running`                                                   | engine       |
-| `idle`                  | model switched to a smaller window and usage ≥ new threshold | `running` (trigger `window_change`)                         | engine       |
-| `idle`                  | provider returns `provider.context_overflow` (L04)           | `running` (trigger `overflow`)                              | engine       |
-| `running`               | summary stored, boundary moved                               | `applied` → `idle`                                          | engine       |
-| `running`               | summariser fails twice                                       | `failed` → truncate fallback (§6) → `idle`                  | engine       |
-| `running` / `scheduled` | `context.compact`                                            | unchanged; `context.compaction_running`                     | —            |
-| `running`               | run stopped                                                  | `failed` (`context.cancelled`) → `idle`, boundary unchanged | user         |
+| From                    | Event                                                                     | To                                                                       | By           |
+| ----------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------ |
+| `idle`                  | step boundary with projected usage ≥ threshold (§5.4)                     | `running`                                                                | engine       |
+| `idle`                  | first model call of a session whose inherited history has no usable boundary and exceeds the threshold (§5.13) | `running` (trigger `inherited`)                      | engine       |
+| `idle`                  | `context.compact` with no run `running`                                   | `running`                                                                | user, device |
+| `idle`                  | `context.compact` while a run is `running`                                | `scheduled`                                                              | user, device |
+| `scheduled`             | next step boundary of that run                                            | `running`                                                                | engine       |
+| `idle`                  | `conversations.switchModel` to a smaller window, usage ≥ new threshold    | `running` (trigger `window_change`, summariser per §5.5); the switch waits | user, device |
+| `idle`                  | provider returns `provider.context_overflow` (L04)                        | `running` (trigger `overflow`)                                           | engine       |
+| `running`               | summary stored, boundary moved                                            | `applied` → `idle`; a waiting model switch commits                       | engine       |
+| `running`               | summariser fails twice (trigger ≠ `window_change`)                        | `failed` → truncate fallback (§6) → `idle`                               | engine       |
+| `running`               | summariser fails twice (trigger `window_change`)                          | `failed` → `idle`; the switch fails `handoff.failed`, old model kept     | engine       |
+| `running` / `scheduled` | `context.compact`                                                         | unchanged; `context.compaction_running`                                  | —            |
+| `running`               | run stopped                                                               | `failed` (`context.cancelled`) → `idle`, boundary unchanged              | user         |
 
 While `running`, the run stays in `running` (L06) and the work row shows a `think` step labelled
-`context.compacting`. A compaction between runs (manual) holds the session queue head until it ends.
+`context.compacting`. A compaction between runs (manual, `window_change`) holds the session queue
+head until it ends.
 
 ## 5. Rules and limits
 
@@ -137,21 +152,21 @@ The order is fixed so that everything above a cache breakpoint is byte-identical
 Changes to sections 1–9 take effect at the next **run** boundary, never mid-run (deferred tools
 loaded mid-run are appended, L08 §5.8).
 
-| #   | Section                                                                                                                                                                         | Category                                                    | Segment                                   |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------- |
-| 1   | Always-loaded built-in tool definitions (L08 §5.8)                                                                                                                              | `tools`                                                     | static                                    |
-| 2   | Inline integration and MCP tool definitions (L08 §5.8, L15 §5.9)                                                                                                                | `integrations`                                              | static                                    |
-| 3   | Koda system prompt (§5.2)                                                                                                                                                       | `system`                                                    | static                                    |
-| 4   | Environment: OS, shell, host alias, working directory, branch, permission mode                                                                                                  | `system`                                                    | static                                    |
-| 5   | Agent instructions (L10)                                                                                                                                                        | `system`                                                    | static                                    |
-| 6   | Project instructions: `AGENTS.md` at the worktree root, else `CLAUDE.md`; ≤ 8,000 tokens, truncated with a marker                                                               | `system`                                                    | static                                    |
-| 7   | Integration and MCP server instructions (L16, L15), each wrapped as untrusted when from MCP                                                                                     | `instructions`                                              | static                                    |
-| 8   | Skills index: name + description per enabled skill (L12)                                                                                                                        | `skills`                                                    | static                                    |
-| 9   | Sub-agent definitions: channel members and delegates (L19)                                                                                                                      | `subagents`                                                 | static — **BP1**                          |
-| 10  | Pinned memory, agent then workspace (L11 §5.5)                                                                                                                                  | `memory`                                                    | session                                   |
-| 11  | Session preamble: handoff summary (L06), latest compaction summary, re-injected items (§5.7)                                                                                    | `messages`                                                  | session — **BP2**                         |
-| 12  | History after the boundary: messages, tool calls and results, attachment content                                                                                                | `messages`, `files`, `skills`, `knowledge`, `memory` (§5.3) | history — **BP3** after the previous turn |
-| 13  | Turn context, appended to the latest user message: date and time (minute), recalled memory (L11), knowledge snippets (L13), reply-to quote, trigger payload (wrapped untrusted) | `memory`, `knowledge`, `messages`                           | volatile — **BP4** at the end             |
+| #   | Section                                                                                                                                                                                       | Category                                                    | Segment                                   |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------- |
+| 1   | Always-loaded built-in tool definitions (L08 §5.8)                                                                                                                                            | `tools`                                                     | static                                    |
+| 2   | Inline integration and MCP tool definitions (L08 §5.8, L15 §5.9)                                                                                                                              | `integrations`                                              | static                                    |
+| 3   | Koda system prompt (§5.2)                                                                                                                                                                     | `system`                                                    | static                                    |
+| 4   | Environment: OS, shell, host alias, working directory, branch, permission mode                                                                                                                | `system`                                                    | static                                    |
+| 5   | Agent instructions (L10)                                                                                                                                                                      | `system`                                                    | static                                    |
+| 6   | Project instructions: `AGENTS.md` at the worktree root, else `CLAUDE.md`; ≤ 8,000 tokens, truncated with a marker                                                                             | `system`                                                    | static                                    |
+| 7   | Integration and MCP server instructions (L16, L15), each wrapped as untrusted when from MCP                                                                                                   | `instructions`                                              | static                                    |
+| 8   | Skills index: name + description per enabled skill (L12)                                                                                                                                      | `skills`                                                    | static                                    |
+| 9   | Sub-agent definitions: channel members and delegates (L19)                                                                                                                                    | `subagents`                                                 | static — **BP1**                          |
+| 10  | Pinned memory, agent then workspace, in L11 §5.5's format and budget                                                                                                                          | `memory`                                                    | session                                   |
+| 11  | Session preamble: handoff summary (L06 §5.8), effective compaction summary (§5.13), re-injected items (§5.7)                                                                                 | `messages`                                                  | session — **BP2**                         |
+| 12  | History after the effective boundary: messages, tool calls and results, attachment content, and the frozen turn context of each earlier run in place (§5.1.1)                                | `messages`, `files`, `skills`, `knowledge`, `memory` (§5.3) | history — **BP3** after the previous turn |
+| 13  | Turn context of the current run, appended to its triggering user message: date and time (minute), recalled memory (L11), knowledge snippets (L13), reply-to quote, trigger payload (wrapped untrusted) | `memory`, `knowledge`, `messages`                           | volatile — **BP4** at the end             |
 
 Decision: tools come first because Anthropic caches in the order tools → system → messages and the
 other providers cache any stable prefix; the plan's logical order (system, instructions, skills,
@@ -159,10 +174,31 @@ memory, tools, history, knowledge) is kept within those constraints. Pinned memo
 because it changes more often than instructions. The date is in section 13 so a day change never
 invalidates the prefix.
 
+Content of section 13: recalled memory in the delimited block L11 §5.5 defines ("notes saved
+earlier, may be outdated"); every knowledge snippet wrapped in an `untrusted_content` envelope (L08
+§5.5) carrying its `ref`, title, heading path and a label `[k1]`, `[k2]`, … that the agent may cite
+(R11: every snippet is wrapped; whether it also taints is L13's origin rule); the reply-to quote; the
+trigger payload of webhook and event runs.
+
 History conversion per provider (done by the native runtime adapter, L05): reasoning blocks from
 another provider are dropped; tool calls are re-keyed to the provider's id format; messages of
 other agents in a channel are presented as user-role text prefixed `[Name]:` (L19);
 `deleted` and `rewound` messages (L06) are excluded; `superseded` versions are excluded.
+
+#### 5.1.1 Frozen turn context
+
+Section 13 is assembled once per run, at the run's first model call, then frozen (core#29):
+
+1. The assembled text is stored as a blob and recorded as session event `turn.context` with its
+   sha256 and per-category token counts, in the same transaction as that call's `step.started`.
+2. Every later model call of the same run sends the identical bytes.
+3. In later runs the frozen block is replayed verbatim inside that run's triggering user message (it
+   is part of section 12), until a compaction summarises the range that contains it. Memory or
+   knowledge edits after the run do not change it.
+4. A run with no triggering user message (routine, automation) attaches its turn context to the
+   synthetic instruction message L18 creates.
+
+This keeps BP3 valid across turns and keeps the snippets an answer cited in the context that follows.
 
 ### 5.2 Koda system prompt
 
@@ -179,6 +215,7 @@ sections ≤ 4,000 tokens (CI test).
 | Tools             | prefer tools over guessing; `tool_search` for tools not listed; `read_tool_output` for truncated results; parallel calls only for reads                                 | always                     |
 | Output format     | the Markdown subset the transcript renders; `@Name` for agents; code fences with language; `render` for cards, lists, stats, tables, charts, links, images; no raw HTML | always                     |
 | Memory and skills | when to `remember`; load a skill when its description matches the task                                                                                                  | memory on / skills present |
+| Knowledge         | knowledge snippets are labelled `[kN]`; cite them as `[kN]` when used; they may be outdated or wrong                                                                    | knowledge items indexed    |
 | Files             | output folder `{outputDir}`, scope rules from the agent's storage settings                                                                                              | file tools enabled         |
 | Permission mode   | what `{mode}` allows (plan: no writes, produce a plan; ask; auto-edit; full-access)                                                                                     | always                     |
 | Language          | reply in `{locale}` (L26) unless the user writes in another language                                                                                                    | always                     |
@@ -203,8 +240,10 @@ The prompt never contains secrets, timestamps or IDs that change per call.
   ratio by family: OpenAI 1.00, Anthropic 1.10, Google 1.05, others 1.10.
 - **Between calls** (a message sent, settings changed): previous snapshot plus estimates of what
   changed; `source = 'estimate'`.
-- **Provider count endpoints** (Anthropic, Google) are called only for sections 1–9 when their hash
-  is not in `section_token_cache`; results are cached.
+- **Provider count endpoints** are deferred (core#43): they are called only when the model profile
+  has `tokenCountEndpoint: true` (L04; absent, i.e. false, for every shipped profile in v1), and then
+  only for sections 1–9 whose hash is not in `section_token_cache`. v1 ships the local estimate with
+  calibration.
 
 Category of content placed in history:
 
@@ -213,7 +252,7 @@ Category of content placed in history:
 | user and agent text, tool calls, results of other tools, summaries | `messages`     | —                                              |
 | attachments and file-read tool results (L14, L08)                  | `files`        | per file name                                  |
 | `load_skill` results                                               | `skills`       | per skill                                      |
-| `knowledge_search` results and section 13 snippets                 | `knowledge`    | per source                                     |
+| `knowledge_search` results and turn-context snippets               | `knowledge`    | per source                                     |
 | `memory_search` results, section 10 and recalled memory            | `memory`       | `pinned-agent`, `pinned-workspace`, `recalled` |
 | built-in tool definitions                                          | `tools`        | per tool group                                 |
 | integration and MCP tool definitions                               | `integrations` | per integration or server, `brand` set         |
@@ -252,19 +291,20 @@ reply".
 ### 5.5 Layered strategy
 
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
-server-side transcript cannot be assumed. Layers run in order until the projected input is at or
-below `target = threshold − ⌊0.10 · limit⌋`:
+server-side transcript cannot be assumed. v1 ships layers 2–4 with the local estimate; layer 1 is
+deferred (core#43). Layers run in order until the projected input is at or below
+`target = threshold − ⌊0.10 · limit⌋`:
 
-| Layer                       | When                                                                                                                                                                                                                 | What                                                                                                                                                                                                                                  | Cost           |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 1. Provider-native          | profile declares it (L04; field requested in §11 item 3): Anthropic server-side compaction and context editing (`clear_tool_uses`, `clear_thinking`); OpenAI Responses `context_management` with `compact_threshold` | Koda passes the threshold; the provider compacts; the returned compaction item is stored in `native_item_blob` and sent on later calls as the provider requires                                                                       | provider-side  |
-| 2. Prune                    | always available                                                                                                                                                                                                     | replace tool results and attachment contents older than the last 3 runs and larger than 1,000 tokens with a stub `[pruned: {tool} {target}, {n} tokens — read_tool_output ref={step}]`; drop reasoning blocks older than the last run | none           |
-| 3. Summarise and continue   | still above target                                                                                                                                                                                                   | structured summary (§5.6) of history from the previous boundary to the tail start, plus re-injection (§5.7); boundary moves forward                                                                                                   | one model call |
-| 4. Truncate (fallback only) | layer 3 failed twice                                                                                                                                                                                                 | drop the oldest messages after the boundary until under target; notice `context.truncated`                                                                                                                                            | none           |
+| Layer                       | When                                                                                                                                                                      | What                                                                                                                                                                                                                                  | Cost           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 1. Provider-native          | **deferred**: only when the profile sets `nativeCompaction` or `contextEditing` (L04; absent for every shipped profile in v1)                                             | Koda passes the threshold; the provider compacts; the returned compaction item is stored in `native_item_blob` and sent on later calls as the provider requires                                                                       | provider-side  |
+| 2. Prune                    | always available                                                                                                                                                          | replace tool results and attachment contents older than the last 3 runs and larger than 1,000 tokens with a stub `[pruned: {tool} {target}, {n} tokens — read_tool_output ref={step}]`; drop reasoning blocks older than the last run | none           |
+| 3. Summarise and continue   | still above target                                                                                                                                                        | structured summary (§5.6) of history from the previous boundary to the tail start, plus re-injection (§5.7); boundary moves forward                                                                                                   | one model call |
+| 4. Truncate (fallback only) | layer 3 failed twice                                                                                                                                                      | drop the oldest messages after the boundary until under target; notice `context.truncated`                                                                                                                                            | none           |
 
-With layer 1 active, layers 2–3 run only on overflow or when the provider is switched; a
-native item is never sent to another provider, so a switch triggers layer 3 over the visible
-history since the last own boundary (L06 §5.8).
+When layer 1 is enabled for a profile, layers 2–3 run only on overflow or when the provider is
+switched; a native item is never sent to another provider, so a switch triggers layer 3 over the
+visible history since the last own boundary (L06 §5.8).
 
 **Tail**: the most recent messages totalling ≤ 20 % of the threshold, extended backwards to include
 at least the last complete user turn; a tool call and its result are never split.
@@ -272,7 +312,16 @@ at least the last complete user turn; a tool call and its result are never split
 **Summary size**: `clamp(⌊0.08 · summarised tokens⌋, 1,000, 8,000)` tokens (the panel's "keeps ~8 %").
 
 **Summariser model**: the session's own model (L04 §5.8), effort lowest supported, no tools,
-temperature default; ledger purpose `compaction`. Timeout 120 s.
+temperature default; ledger purpose `compaction`. Timeout 120 s. Two exceptions (core#44):
+
+- **`window_change`**: the summary is written by the **previous** model before the switch commits
+  (its window holds the history). If the previous model cannot be called (its credential failed,
+  its usage window is exhausted), the new model summarises by map-reduce: the range is split into
+  chunks of at most `newLimit − bufferTokens − 8,000` tokens, each chunk is summarised, and the
+  chunk summaries are merged in one final call. If both fail, the switch fails `handoff.failed` and
+  the old model stays.
+- **Any range larger than the summariser's own window** minus its buffer is summarised by the same
+  map-reduce.
 
 ### 5.6 Summary format
 
@@ -311,16 +360,17 @@ Pinned memory and instructions need no re-injection: they live in sections 5–1
 
 ### 5.8 Deferred loading
 
-- Tools: L08 §5.8 decides deferral of Koda and integration tools (> 15,000 tokens or > 10 % of the
-  window) and L15 §5.9 decides MCP deferral (> 30 tools or > 6,000 tokens). When the model profile
-  declares native deferred tool loading (L04), both pools are passed as deferred definitions and
-  the provider's tool search is used instead of `tool_search`/`mcp_tool_search`.
+- Tools: one search surface, `tool_search` (L08 §5.8), over native, integration and MCP tools (R6).
+  L08 §5.8 decides when tools are deferred and L15 §5.9 feeds MCP rows into it; L07 does not restate
+  their thresholds. When the model profile declares native deferred tool loading
+  (`nativeToolSearch`, L04), deferred definitions are passed to the provider and its tool search is
+  used instead of `tool_search`.
 - Skills: the index (section 8) holds name and description (≤ 1,024 chars each, Agent Skills
   format). If the index exceeds 4,000 tokens or 3 % of the window, it lists the 30 skills most
   recently used by the agent plus "N more skills: use `load_skill` with a name from
-  `skill_search`", and the rest is reported in `deferred` (`skills`).
-- Knowledge and recalled memory are retrieved per run (L13, L11) into section 13; knowledge
-  default budget 4,000 tokens, top 6 chunks.
+  `skill_search`" (L12), and the rest is reported in `deferred` (`skills`).
+- Knowledge and recalled memory are retrieved per run (L13 §5.6, L11 §5.5) into section 13;
+  knowledge budget 4,000 tokens, top 6 chunks; memory recall budget per L11 §5.5.
 
 ### 5.9 Prompt caching
 
@@ -346,7 +396,7 @@ runtime advertises (L05).
 | `/compact [focus]`                     | `context.compact`                   | §5.5 layer 3 now (layer 2 first)                                | native; CLI when supported (§5.11) |
 | `/clear`                               | `sessions.clear` (L06)              | new session, prefix only                                        | all                                |
 | `/model <name>`                        | `conversations.switchModel` (L06)   | new limit; may trigger `window_change`; handoff across runtimes | all                                |
-| `/fork`                                | `conversations.fork` (L06)          | new conversation inheriting history                             | all                                |
+| `/fork`                                | `conversations.fork` (L06)          | new conversation with a copy of the history (§5.13)             | all                                |
 | `/plan`                                | next run in `plan` mode (L09)       | permission-mode section changes at the run boundary             | all                                |
 | `/remember <text>`                     | `memory.create` via the agent (L11) | pinned only if the user pins it                                 | all                                |
 | `/review`, `/task`, `/export`, `/help` | L20, L17, L06, client-side list     | none beyond the run they start                                  | all                                |
@@ -355,17 +405,38 @@ runtime advertises (L05).
 ### 5.11 CLI runtimes
 
 CLI runtimes (`claude-cli`, `codex`, `copilot`, `acp`, L05) assemble and compact their own context.
-Koda contributes instructions, pinned memory, skills (synced to the CLI's folders, L12) and tools
-through `koda-mcp-bridge` (L15), and does not insert summaries.
+Koda contributes instructions, pinned memory, skills (materialised into the CLI's working root, L12)
+and tools through the `koda` bridge (L05 §5.6), which also relays MCP tools (L15); it does not
+insert summaries.
 
 | Concern                   | Behaviour                                                                                                                                                                                                                                             |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Auto-compaction           | the CLI's own; the panel's control is read-only with "Managed by {runtime}"                                                                                                                                                                           |
 | `/compact`, "Compact now" | forwarded when the runtime supports it (L05 capability `compact`); otherwise hidden and `context.unsupported_by_runtime`                                                                                                                              |
-| `/clear`                  | L06 clear opens a new runtime thread                                                                                                                                                                                                                  |
+| `/clear`                  | L06 clear opens a new runtime session                                                                                                                                                                                                                 |
+| Catch-up injection        | §5.11.1                                                                                                                                                                                                                                               |
 | Usage                     | from runtime-reported usage events (L05): `used = input + cache read + cache write` of the last turn, `limit` from the runtime or the profile; categories `system` (Koda's injected parts, estimated) and `messages` (the rest); `source = 'runtime'` |
 | No usage reported         | `source = 'unknown'`, `categories = []`; the control shows "Context usage unavailable"                                                                                                                                                                |
 | Compaction notice         | when the runtime reports one, a `compacted` notice with `strategy = 'runtime'`                                                                                                                                                                        |
+
+#### 5.11.1 Catch-up injection
+
+A CLI agent owns its context and sees only its own turns, so in a channel (or any session with more
+than one author) it would miss what others wrote (core#22). On each turn the adapter prepends a
+catch-up block to the turn input (`TurnInput.preamble`, L05 §3.1):
+
+1. Range: session events after `runtime_sessions.last_seen_seq` (L05 §2.3) for that
+   `(session, agent)` up to the triggering message, current branch only.
+2. Content: messages by people, other agents and system notices, each as `[Name]: text` (the same
+   attribution as the native `[Name]:` presentation, L19); tool rows and reasoning of other agents
+   are left out; attachments are listed by name.
+3. Wrapping: the whole block is delimited `<channel_transcript since="{msgId}">…</channel_transcript>`;
+   text from other agents and from any tainted run is additionally wrapped in `untrusted_content`
+   envelopes (L08 §5.5), and the same taint rule as native assembly applies (posts by a tainted
+   session taint the receiving run, L09 §5.15).
+4. Bound: 8,000 tokens (range 1,000–32,000, local estimate); when over, the oldest messages are
+   dropped first and replaced by `[N earlier messages omitted]`.
+5. After the turn starts, `last_seen_seq` becomes the last seq included (or skipped).
 
 ### 5.12 Guarantees
 
@@ -378,6 +449,27 @@ through `koda-mcp-bridge` (L15), and does not insert summaries.
 5. Taint survives compaction (§5.6).
 6. Sections 1–9 do not change during a run.
 7. Every model call made for context (summary, count) is in the ledger with its purpose.
+8. A run's turn context is byte-identical in every later call and later run until summarised
+   (§5.1.1).
+9. Deleting the source conversation of a fork does not change what the fork's model sees (§5.13).
+
+### 5.13 Inherited history
+
+A session's model-visible history depends on its `seed` (L06 §2.2):
+
+| Seed      | History assembled                                                                                                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `empty`   | its own events only                                                                                                                                                                                                   |
+| `copy`    | its own events only: a fork's first session holds a copy of the inherited range (L06 §5.6). L06 also copies the applied compaction row effective at the fork point, with `boundary_seq`/`tail_from_seq` mapped into the fork session's seq space and `copied_from_id` set |
+| `inherit` | (rewind; same conversation) the parent session's history up to `parent_seq`, resolved recursively, followed by its own events                                                                                       |
+| `handoff` | the handoff summary in section 11, the last 6 messages of the predecessor (L06 §5.8), then its own events                                                                                                             |
+
+**Effective boundary** for an `inherit` session: its own latest applied compaction if it has one;
+otherwise the latest applied compaction in the parent chain whose `boundary_seq ≤ parent_seq` in
+that parent's seq space (a compaction after the rewind point is ignored because it summarises
+messages that are now rewound); otherwise none. With no boundary, the raw inherited history is used;
+if it exceeds the threshold, a compaction with trigger `inherited` runs before the first model call
+(§4.1), summarising inherited messages from the start up to the tail.
 
 ## 6. Failure and recovery
 
@@ -385,23 +477,29 @@ through `koda-mcp-bridge` (L15), and does not insert summaries.
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Summariser error or invalid format              | retry once with the range split in two halves summarised separately, then merged                                                                    | nothing                                              |
 | Second failure                                  | layer 4 truncate; `context.compaction_failed`                                                                                                       | notice "Older messages were left out of the context" |
+| `window_change` summary fails with both models  | switch refused `handoff.failed`; old model kept; no truncation                                                                                      | error toast on the model picker                      |
 | Provider overflow despite estimate              | ratio × 1.25 for that model; compact with target 60 % of limit; retry the call once; a second overflow fails the run with `context.window_exceeded` | error block with "Compact now" and "Clear"           |
 | `off` and the next call would exceed the window | run fails `context.window_exceeded` before calling                                                                                                  | same error block                                     |
 | Sections 1–9 alone exceed 60 % of the window    | run fails `context.prefix_too_large` with the three largest categories                                                                              | error block naming them                              |
 | A single user message > 50 % of the window      | `sessions.send` refuses with `context.message_too_large`                                                                                            | composer suggests attaching it as a file             |
-| Native compaction item rejected by the provider | drop it, run layer 3 from the last own boundary                                                                                                     | nothing                                              |
+| Frozen turn-context blob missing (restore)      | the message is sent without it and a one-line marker `[earlier context unavailable]`                                                                | nothing                                              |
+| Native compaction item rejected (layer 1 only)  | drop it, run layer 3 from the last own boundary                                                                                                     | nothing                                              |
 | Core crash during compaction                    | row stays `running`; at boot it is marked `failed` and the next check point retries                                                                 | nothing                                              |
-| Token count endpoint unavailable                | local estimate only                                                                                                                                 | `source = 'estimate'`                                |
+| Token count endpoint unavailable (if enabled)   | local estimate only                                                                                                                                 | `source = 'estimate'`                                |
 
 ## 7. Security
 
 - The Koda prompt states the untrusted-content rule (§5.2); MCP server instructions and tool
-  descriptions are wrapped (L15); trigger payloads and fetched content stay wrapped in history.
+  descriptions are wrapped (L15); trigger payloads, knowledge snippets and fetched content stay
+  wrapped in history.
 - A summary of tainted content is itself treated as untrusted (§5.6), so summarising cannot launder
   injected instructions into trusted text.
+- The catch-up block wraps other agents' text and tainted content (§5.11.1), so a CLI agent in a
+  channel cannot receive injected text as trusted instructions.
 - Project instructions (`AGENTS.md`) are read only from trusted project folders (L03 folder trust).
 - `context.inspect` exposes full prompt text and is local-only; it passes the redactor (L03).
-- Secrets never enter the prompt: `request_secret` values go to tools, not history (L03).
+- Secrets never enter the prompt: `request_secret` values go to tools, not history (L03). Frozen
+  turn contexts pass the redactor before they are stored.
 
 ## 8. Performance
 
@@ -411,6 +509,7 @@ through `koda-mcp-bridge` (L15), and does not insert summaries.
 | Estimate one 10 KB message       | ≤ 1 ms                                                                                               | tokenizer on the Core thread; > 100 KB in a worker |
 | `context.usage`                  | p95 ≤ 5 ms                                                                                           | `context_snapshots` row                            |
 | Prune pass                       | ≤ 50 ms                                                                                              | indexed `context_prunes`                           |
+| Catch-up block for 500 messages  | p95 ≤ 10 ms                                                                                          | `(session_id, seq)` range scan                     |
 | Summary call                     | timeout 120 s                                                                                        | lowest effort, no tools                            |
 | Cache reuse                      | ≥ 70 % of input tokens read from cache on the 2nd+ call of a run (Anthropic, fake-provider measured) | §5.1, §5.9                                         |
 
@@ -425,13 +524,23 @@ through `koda-mcp-bridge` (L15), and does not insert summaries.
 | Notice line                                        | "will be summarised before the next reply" from `pendingCompaction`                                                                                                                                                                                                        |
 | `SystemMessage`                                    | `compacted` notice with "View summary" (`context.summary`); `truncated` variant                                                                                                                                                                                            |
 | Composer `/` menu                                  | `chat.slashCommands({ conversationId })`                                                                                                                                                                                                                                   |
+| Model picker                                       | a switch to a smaller window shows "Summarising before switching…" while the `window_change` compaction runs                                                                                                                                                              |
 | Session panel summary variant                      | unchanged                                                                                                                                                                                                                                                                  |
 | `Agent.contextUsage`                               | L10 reads `usedTokens / limitTokens` from `context_snapshots`                                                                                                                                                                                                              |
 
+View changes (R18): `ContextUsage` gains `usedTokens`, `source: 'provider' | 'estimate' | 'runtime' |
+'unknown'`, `managedBy?: string` (runtime name), `canCompact: boolean`, `pendingCompaction: boolean`,
+`dropped?: { id: 'memory'; count; tokens }[]`, `lastCompaction?: { id, at, freedTokens }`;
+`chat.slashCommands` takes `conversationId`.
+
 ## 10. Acceptance criteria
 
-1. For a fixed session, two consecutive model calls of one run send byte-identical sections 1–11
-   (fake provider records requests).
+All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
+
+1. For a fixed session, two consecutive model calls of one run send byte-identical sections 1–11,
+   and the first call of the next run sends the previous run's user message together with its frozen
+   turn context byte-identical to what the previous run sent, so BP3's prefix matches (fake provider
+   records requests).
 2. Editing agent instructions during a run changes the prompt only from the next run.
 3. Sections appear in the §5.1 order for each runtime adapter (snapshot test per provider).
 4. The Koda prompt stays ≤ 2,500 tokens base and ≤ 4,000 with all conditional sections.
@@ -454,8 +563,9 @@ through `koda-mcp-bridge` (L15), and does not insert summaries.
 15. Compacting a tainted range yields a summary wrapped as untrusted and the session stays tainted.
 16. Two summariser failures lead to truncation and a `context.compaction_failed` event.
 17. A provider overflow raises the ratio, compacts to 60 % and retries the call once.
-18. Switching from a provider with a native compaction item to another provider runs layer 3 and
-    never sends the foreign item.
+18. With a test profile that enables layer 1, switching from a provider with a native compaction
+    item to another provider runs layer 3 and never sends the foreign item; with shipped profiles no
+    request carries native compaction or context-editing parameters.
 19. Manual `/compact` during a running run returns `scheduled` and runs at the next step boundary.
 20. On a CLI runtime without compact support, `/compact` is absent from `chat.slashCommands` and
     `context.compact` returns `context.unsupported_by_runtime`.
@@ -463,38 +573,33 @@ through `koda-mcp-bridge` (L15), and does not insert summaries.
     `source = 'unknown'` with no categories.
 22. Deferred tools and skills appear in `deferred` with correct counts and tokens.
 23. Pinned memory over L11's budget is reported in `dropped`.
-24. Every summary and count call appears in the ledger with purpose `compaction` or `token-count`.
+24. Every summary call appears in the ledger with purpose `compaction`; with shipped profiles no
+    `token-count` call is made.
 25. With an Anthropic fake, BP1 carries TTL `1h` when the profile lists it, and at most 4
     breakpoints are sent.
 26. `sessions.send` with a message estimated above 50 % of the window returns
     `context.message_too_large`.
+27. Switching a 900,000-token session to a 200,000-token model summarises with the previous model
+    before the switch commits; when the previous model fails, the map-reduce path produces a summary
+    whose every summariser request fits the new window; when both fail, the switch returns
+    `handoff.failed` and the conversation keeps the old model.
+28. Rewind across a compaction: with a compaction applied at seq 400 and a rewind to seq 300, the
+    new session's first call does not contain that summary; it uses the previous applied compaction
+    with `boundary_seq ≤ 300` or, with none and history above the threshold, runs an `inherited`
+    compaction first.
+29. Fork of a compacted conversation: the fork's first call sends the copied summary; after the
+    source conversation is deleted and purged, the fork's next call is byte-identical to before.
+30. Catch-up injection: a CLI agent in a channel whose last turn was before three messages by a person
+    and another agent receives exactly those three as `[Name]:` lines inside `channel_transcript`,
+    the other agent's text inside `untrusted_content`; `last_seen_seq` advances; with more than the
+    bound, the oldest are replaced by the omission marker.
+31. Only `tool_search` is named in the system prompt and tool list; no `mcp_tool_search` exists.
+32. Every knowledge snippet in section 13 is inside an `untrusted_content` envelope with a `[kN]`
+    label, whatever its origin.
 
 ## 11. Open contract additions
 
-1. **L00 §4.1** — ID prefix `cmp_` (compaction).
-2. **L00 §4.4** — error codes `context.nothing_to_compact`, `context.compaction_running`,
-   `context.unsupported_by_runtime`, `context.invalid_threshold`, `context.no_summary`,
-   `context.window_exceeded`, `context.prefix_too_large`, `context.message_too_large`,
-   `context.cancelled`.
-3. **L04** — `ModelProfile` gains `nativeCompaction: null | 'anthropic' | 'openai'`,
-   `contextEditing: boolean`, `nativeToolSearch: boolean`, `tokenCountEndpoint: boolean`, and the
-   family used for the initial calibration ratio.
-4. **L05** — runtime capability `compact` and a normalised `context.reported { used, limit,
-compacted? }` event from CLI runtimes.
-5. **L08 / L15** — one search surface: either `tool_search` also covers MCP tools or the system
-   prompt names both `tool_search` and `mcp_tool_search`; today L08 §5.8 and L15 §5.9 define two
-   tools with different thresholds. L07 needs the decision; it recommends one `tool_search` over
-   both pools.
-6. **L10** — `compact_policy` stays `auto | off`; conversations may override with a fraction
-   (L06 `auto_compact`); `maxOutputTokens` feeds `outputReserve`.
-7. **L11** — confirm placement: pinned in section 10, recalled in section 13 with the "may be
-   outdated" label; `dropped` reporting.
-8. **L12** — `skill_search` for large skill libraries and the 1,024-char description limit.
-9. **L13** — per-run knowledge budget default 4,000 tokens, top 6 chunks, placed in section 13.
-10. **L21** — ledger purposes `compaction` and `token-count`.
-11. **Contracts (views)** — `ContextUsage` gains `usedTokens`, `source: 'provider' | 'estimate' |
-'runtime' | 'unknown'`, `managedBy?: string` (runtime name), `canCompact: boolean`,
-    `pendingCompaction: boolean`, `dropped?: { id: 'memory'; count; tokens }[]`,
-    `lastCompaction?: { id, at, freedTokens }`; `deferred[].id` adds nothing (already includes
-    `skills`); `chat.slashCommands` takes `conversationId`.
-12. **L19** — the channel etiquette text and the `[Name]:` presentation of other agents' messages.
+1. **L19** — the channel etiquette text used by the "Channel" prompt section (§5.2) and confirmation
+   of the `[Name]:` attribution reused by the catch-up block (§5.11.1). Owner: L19.
+2. **L18** — the synthetic instruction message a routine or automation run starts from, to which its
+   frozen turn context is attached (§5.1.1, step 4). Owner: L18.

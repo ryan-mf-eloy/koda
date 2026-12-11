@@ -15,9 +15,11 @@ This document owns files that move between people, agents and models:
   `ArtifactType`s into `ArtifactContent`, opened in the OS, and HTML pages rendered in opaque-origin
   frames.
 
-Not covered: the blob tables, write path, GC job and disk states (L02 §2.2, §5.6, §5.12), the custom-protocol registration and CSP
-plumbing (L03), file and shell tools (L08), how attachments enter the prompt order (L07), model
-capability data (L04), per-agent storage totals and limits (L10 §5.7).
+Not covered: the blob tables, write path, GC job and disk states (L02 §2.2, §5.6, §5.12), the
+custom-protocol registration and CSP plumbing (L03), file and shell tools (L08), how attachments
+enter the prompt order (L07), model capability data (L04), per-agent storage totals and limits
+(L10 §5.7), the encrypted transport that carries blob bytes to paired devices (L24) and the PWA's
+blob resolver (L30).
 
 Screens served: composer attachments and voice button, user message attachments, `audio`, `images`
 and `artifact` chat blocks, the editor's Artifacts section, artifact tiles and thumbnails, the
@@ -73,9 +75,9 @@ artifact viewer, Home panel Files tab, the Storage section's artifact numbers.
 
 Indexes: (`agent_id`, `state`, `updated_at DESC`), (`file_key`), (`content_hash`).
 
-**`artifact_versions`** — `artifact_id` FK CASCADE, `version`, `blob_id`, `size_bytes`,
-`content_hash`, `author` (`agent`\|`external`\|`user`), `run_id` NULL, `created_at`. PK
-(`artifact_id`, `version`).
+**`artifact_versions`** — `artifact_id` FK CASCADE, `version`, `blob_id` NULL (NULL when the file
+was over the 50 MB versioning cap, §5.6, so no copy exists), `size_bytes`, `content_hash`, `author`
+(`agent`\|`external`\|`user`), `run_id` NULL, `created_at`. PK (`artifact_id`, `version`).
 
 **Preview cache** — files under the data dir's `cache/agents/<agentId>/previews/<art>-<version>.json`
 (counted as agent cache, L10 §5.7); no table.
@@ -98,8 +100,17 @@ An `UploadRef` is held by an `upload` ref for 24 h; sending the message, adding 
 saving a skill file converts it into the owner's ref.
 
 `blobs.url` checks that the principal can see an owner of the blob (a message in a conversation it
-can read, an artifact of a visible agent). Desktop URLs are L02's `koda-blob://<id>`; remote clients
-get a signed HTTPS URL (L24).
+can read, an artifact of a visible agent) and returns L02's `koda-blob://<id>` (with the derivative
+as a query parameter). Every DTO that carries an image or file source uses that same form for every
+principal. The desktop renderer loads it through the protocol handler (L03). A paired device has no
+such protocol and there is no HTTPS blob route (edge#23): the PWA's resolver (L30) parses the id and
+reads the bytes over the encrypted `/rpc` channel with `blobs.read` (owned by L24: chunked, ≤ 256
+KiB frames, same visibility check as `blobs.url`), then serves them as object URLs from its LRU.
+
+**Ports for other modules** (L08 and Core modules; not RPC): `blobs.putStream(stream, { maxBytes })
+→ { blobId, sizeBytes }` (fails `upload.too_large` past `maxBytes`; L08 passes its per-tool-result
+cap of 64 MB), `blobs.getStream(blobId)`, `derivatives.get(blobId, kind, params)` (image downscale,
+`pdf-text`, `transcript`, §5.4) and `audio.waveform(blobId, peaks = 64)`.
 
 ### 3.2 Voice
 
@@ -111,20 +122,21 @@ get a signed HTTPS URL (L24).
 
 ### 3.3 Artifacts
 
-| Name                       | Kind    | Input                                                                       | Output                                                 | Principal      | Errors                                         |
-| -------------------------- | ------- | --------------------------------------------------------------------------- | ------------------------------------------------------ | -------------- | ---------------------------------------------- |
-| `artifacts.list`           | query   | `{ agentId, type?, query?, sort?: ArtifactSort, cursor?, limit≤200 = 100 }` | page of `Artifact` (`state = 'present'`)               | remote-allowed | `agent.not_found`                              |
-| `artifacts.get`            | query   | `{ id }`                                                                    | `Artifact & { versions }`                              | remote-allowed | `artifact.not_found`                           |
-| `artifacts.content`        | query   | `{ id, version?, purpose: 'thumbnail'\|'viewer' }`                          | `ArtifactContent \| null`                              | remote-allowed | `artifact.not_found`                           |
-| `artifacts.frameUrl`       | query   | `{ id, version? }` (type `page`)                                            | `{ url }` (`koda-artifact://<token>/<entry>`, 10 min)  | local-only     | `artifact.not_page`                            |
-| `artifacts.open`           | command | `{ id }`                                                                    | ok                                                     | local-only     | `artifact.missing`, `artifact.path_forbidden`  |
-| `artifacts.reveal`         | command | `{ id }`                                                                    | ok                                                     | local-only     | `artifact.missing`                             |
-| `artifacts.download`       | command | `{ id, version? }`                                                          | desktop: `{ path }` via save dialog; remote: `{ url }` | remote-allowed | `artifact.not_found`                           |
-| `artifacts.rename`         | command | `{ id, title }`                                                             | `Artifact`                                             | remote-allowed | `artifact.name_invalid`, `artifact.name_taken` |
-| `artifacts.delete`         | command | `{ ids: ID[] }` (≤ 500)                                                     | `{ freedBytes }`                                       | remote-allowed | —                                              |
-| `artifacts.restore`        | command | `{ ids: ID[] }`                                                             | `Artifact[]`                                           | remote-allowed | `artifact.restore_conflict` (path now taken)   |
-| `artifacts.restoreVersion` | command | `{ id, version }`                                                           | `Artifact`                                             | remote-allowed | `artifact.not_found`                           |
-| `artifacts.rescan`         | command | `{ agentId }`                                                               | `{ added, changed, missing }`                          | remote-allowed | —                                              |
+| Name                       | Kind    | Input                                                                       | Output                                                                                             | Principal                                                                                | Errors                                           |
+| -------------------------- | ------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `artifacts.list`           | query   | `{ agentId, type?, query?, sort?: ArtifactSort, cursor?, limit≤200 = 100 }` | page of `Artifact` (`state = 'present'`)                                                           | remote-allowed                                                                           | `agent.not_found`                                |
+| `artifacts.get`            | query   | `{ id }`                                                                    | `Artifact & { versions }`                                                                          | remote-allowed                                                                           | `artifact.not_found`                             |
+| `artifacts.content`        | query   | `{ id, version?, purpose: 'thumbnail'\|'viewer' }`                          | `ArtifactContent \| null`                                                                          | remote-allowed                                                                           | `artifact.not_found`                             |
+| `artifacts.frameUrl`       | query   | `{ id, version? }` (type `page`)                                            | `{ url }` (`koda-artifact://<token>/<entry>`, 10 min)                                              | local-only (HTML artifacts are never rendered on devices; they get the extracted blocks) | `artifact.not_page`                              |
+| `artifacts.open`           | command | `{ id }`                                                                    | ok                                                                                                 | local-only                                                                               | `artifact.missing`, `artifact.path_forbidden`    |
+| `artifacts.reveal`         | command | `{ id }`                                                                    | ok                                                                                                 | local-only                                                                               | `artifact.missing`                               |
+| `artifacts.download`       | command | `{ id, version? }`                                                          | desktop: `{ path }` via save dialog; remote: `{ blobId, name, sizeBytes }`, read with `blobs.read` | remote-allowed                                                                           | `artifact.not_found`, `artifact.no_version_copy` |
+| `artifacts.rename`         | command | `{ id, title }`                                                             | `Artifact`                                                                                         | remote-allowed                                                                           | `artifact.name_invalid`, `artifact.name_taken`   |
+| `artifacts.delete`         | command | `{ ids: ID[] }` (≤ 500)                                                     | `{ freedBytes }`                                                                                   | remote-allowed                                                                           | —                                                |
+| `artifacts.restore`        | command | `{ ids: ID[] }`                                                             | `Artifact[]`                                                                                       | remote-allowed                                                                           | `artifact.restore_conflict` (path now taken)     |
+| `artifacts.restoreVersion` | command | `{ id, version }`                                                           | `Artifact`                                                                                         | remote-allowed                                                                           | `artifact.not_found`, `artifact.no_version_copy` |
+| `artifacts.track`          | command | `{ agentId, path }` (a file the automatic rules skip, §5.6)                 | `Artifact`                                                                                         | remote-allowed                                                                           | `artifact.not_found`, `artifact.path_forbidden`  |
+| `artifacts.rescan`         | command | `{ agentId }`                                                               | `{ added, changed, missing }`                                                                      | remote-allowed                                                                           | —                                                |
 
 The Artifacts "New" menu asks the agent to start a file: the renderer composes the request in the
 user's language and calls `sessions.send` on the agent's DM (L06); no artifact command is involved.
@@ -139,10 +151,17 @@ text or page images of an attachment (§5.4).
 
 ### 3.5 Domain events
 
-Emitted: `artifact.created`, `artifact.updated` (`version`, `author`), `artifact.moved`,
-`artifact.missing`, `artifact.deleted`, `artifact.restored`, `blob.gc_completed` (`freedBytes`).
-Change-feed topic `artifacts:<agentId>`. Consumed: `run.completed` (CLI-runtime output scan),
-`agent.updated` (output folder change → rewatch), `agent.deleted`.
+Names follow L18 §2.6 (work#23).
+
+| Event                                                                                               | Persisted     | Payload                            | Consumers                                   |
+| --------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------- | ------------------------------------------- |
+| `artifact.created`, `artifact.updated` (`version`, `author`), `artifact.moved`, `artifact.restored` | yes           | `{ artifactId, agentId }`          | `search` (L25 indexes title, summary, text) |
+| `artifact.deleted` (`reason: 'user' \| 'purged' \| 'untracked'`), `artifact.missing`                | yes           | `{ artifactId, agentId, reason? }` | `search` (removes the row, work#40)         |
+| `blob.gc_completed` (`freedBytes`)                                                                  | no (bus only) | counts                             | status, change feed                         |
+
+Change-feed topic `artifacts:<agentId>`. Consumed: `run.completed` (L06, CLI-runtime output scan),
+`agent.updated` with `fields` containing the output folder (L10; rewatch). Agent delete reaches
+this module as a port call of L10 §5.4.
 
 ## 4. State machines
 
@@ -249,27 +268,47 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call �
 
 ### 5.6 Artifact tracking
 
-An artifact is any regular file inside an agent's output folder, except hidden entries (names
-starting with `.`, which also excludes the `.claude/` and `.agents/` skill folders, L12 §5.6),
-temp files (`~$*`, `*.tmp`, `*.crdownload`, `.~lock.*`) and files whose type is not one of the 9
-types (they are counted as untracked bytes, L10 §5.7). Files in extra folders are not artifacts.
+Non-coding CLI sessions use the output folder as their working root, so a build or `npm install`
+there must not turn every file into an artifact (work#25). A file in an agent's output folder is
+tracked when **all** of these hold:
+
+1. It is a regular file whose type is one of the 9 types (§5.8).
+2. It is not ignored: no path component is hidden (starts with `.`; this also excludes the
+   `.claude/` and `.agents/` skill folders, L12 §5.6, and VCS dirs `.git`, `.hg`, `.svn`); no
+   component is `node_modules`, `dist`, `build`, `target`, `venv`, `__pycache__`; the path is not
+   matched by a `.gitignore` or `.kodaignore` inside the output folder; it is not a temp file
+   (`~$*`, `*.tmp`, `*.crdownload`, `.~lock.*`).
+3. It was written through `create_artifact` or a native write tool (any depth, rule 2 still
+   applies), or it sits at depth ≤ 2 (at most two directories between the output folder and the
+   file) when found by the CLI-runtime scan, the watcher or a rescan.
+
+Every other file counts only as untracked bytes (L10 §5.7). `artifacts.track` lets the user track
+one skipped file explicitly (rules 1 and 2 still apply). Files in extra folders are not artifacts.
+
+**Cap.** At most 5 000 `present` artifacts per agent. Registering one more stops tracking the
+least recently updated artifact: its row and version blob refs are deleted, the file stays on disk
+as untracked bytes, and `artifact.deleted { reason: 'untracked' }` is emitted. `artifacts.track` follows the same rule.
 
 Registration (`create_artifact`, write tools, CLI-runtime scan after each run, watcher, rescan):
 
-1. Stat, sniff type (§5.8), hash.
+1. Stat, sniff type (§5.8), apply the rules above, hash.
 2. Existing `present` row with the same path: if the hash changed, new version.
 3. Else, a `missing` row with the same `file_key` or `content_hash`: path updated, `present`.
 4. Else, new row: origin from the run (task wins over conversation; label from the task key or the
    conversation's display name at that time), or none for files placed by the user.
-5. Version: the file is copied into a blob (dedupe) and an `artifact_versions` row added, `author`
-   `agent` when written by a tool/run, `external` when found by the watcher, `user` for rename or
-   restore. Up to 20 versions and 500 MB of version blobs per artifact; the oldest beyond those
-   are dropped (version 1 is kept while under the byte cap).
+5. Version: a file ≤ 50 MB is copied into a blob (dedupe) and an `artifact_versions` row added;
+   a larger file gets a version row with `blob_id` NULL (no copy, so it cannot be restored).
+   `author` is `agent` when written by a tool/run, `external` when found by the watcher, `user`
+   for rename or restore. Up to 20 versions and 500 MB of version blobs per artifact; the oldest
+   beyond those are dropped (version 1 is kept while under the byte cap).
 
 ### 5.7 Reconciliation outside Koda
 
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive
-  watching on macOS, Windows and Linux), events debounced 500 ms per path.
+  watching on macOS, Windows and Linux), events debounced 500 ms per path; events under ignored
+  paths (§5.6 rule 2) are dropped before any stat or hash. When the watcher cannot start or fails
+  (for example the Linux inotify watch limit, `ENOSPC`), the folder falls back to scans every
+  10 min and the Artifacts section says live updates are off.
 - **Scans:** full scan at boot, every 6 h, on `artifacts.rescan`, and when the Artifacts section opens
   if the last scan is older than 10 min. Scans compare `size + mtime` first and hash only on change.
 - **Moves:** a disappearance followed within 5 s by an appearance with the same `file_key` (or same
@@ -330,11 +369,13 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 - `rename`: new basename validated (1–255 bytes UTF-8, no path separators, no control chars, no
   trailing dot or space, not a Windows reserved name), renamed in place; `artifact.name_taken` if the
   target exists.
-- `delete`: files go to the OS trash (`shell.trashItem` via main; headless: `<userData>/trash/`);
+- `delete`: files go to the OS trash (`shell.trashItem` via main; headless: the data dir's
+  `trash/`, whose retention and wipe behaviour L02 §5.1 defines);
   rows become `deleted`; storage drops by their size; the response returns `freedBytes` for the
   confirmation toast.
 - `restore` (Undo, and any time within 30 days): writes the last version blob back to the original
-  path (fails `artifact.restore_conflict` if a different file is there), row `present`.
+  path (fails `artifact.restore_conflict` if a different file is there, `artifact.no_version_copy`
+  if that version has no blob), row `present`.
 
 ## 6. Failure and recovery
 
@@ -346,6 +387,8 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 | Transcription fails                   | `voice.transcribe` error; audio blob kept 24 h for retry | inline error under the recording bar with Retry        |
 | Converter timeout or crash            | `null` content; worker restarted                         | "Can't preview" with Download                          |
 | Watcher error or overflow             | full scan scheduled within 1 min                         | nothing                                                |
+| Watcher cannot start (`ENOSPC`)       | scans every 10 min instead                               | "Live updates off" note in the Artifacts section       |
+| Artifact cap reached                  | least recently updated artifact untracked (§5.6)         | nothing; the file stays in the folder                  |
 | Output folder unavailable (unmounted) | artifacts `missing`; reattached when it returns          | artifacts hidden; Storage shows the folder error (L10) |
 | Trash unavailable                     | file left in place; delete reported partial              | toast with "Reveal"                                    |
 | Crash between blob write and row      | orphan file swept by L02's weekly sweep                  | nothing                                                |
@@ -353,8 +396,10 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 ## 7. Security
 
 - **Rendered content (finding 16):** HTML artifacts only in the sandboxed opaque-origin frame of
-  §5.9; images reach the renderer only through `koda-blob://` / `koda-artifact://` tokens bound to
-  the visible owner; SVG is rasterised, never inlined.
+  §5.9, on the desktop only; devices get the extracted blocks. Images reach the desktop renderer
+  only through `koda-blob://` / `koda-artifact://` tokens bound to the visible owner and reach
+  devices only as bytes over the authenticated `/rpc` channel (L24); SVG is rasterised, never
+  inlined.
 - **Path safety:** `uploads.fromPaths` accepts only grant tokens that main issued for files the user
   chose or dropped (via `webUtils.getPathForFile`), so the renderer cannot make the Core read an
   arbitrary path. Artifact operations re-check realpath against the agent's folders at use time.
@@ -385,7 +430,8 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 | Voice button and recording bar                                                    | `voice.capabilities`, `voice.transcribe`                              | button hidden when `dictation` is false; the simulated envelope is replaced by real input levels                                                                                      |
 | `AudioBlock`                                                                      | `audio` block with `blobId`                                           | plays the blob instead of a timer                                                                                                                                                     |
 | "Read aloud" (new, message `⋯`)                                                   | `voice.speak`                                                         | shown only when `speech` is true                                                                                                                                                      |
-| Artifacts section, toolbar, bulk delete                                           | `artifacts.list`, `delete`, `restore`                                 | list paged; `queryArtifacts` refines the loaded page; Undo calls `restore`                                                                                                            |
+| Artifacts section, toolbar, bulk delete                                           | `artifacts.list`, `delete`, `restore`, `track`                        | list paged; `queryArtifacts` refines the loaded page; Undo calls `restore`; "Live updates off" note when the watcher fell back to scans                                               |
+| Remote client (PWA) images, attachments, downloads                                | `blobs.read` (L24) through the L30 resolver                           | `koda-blob://` sources resolved to object URLs; page artifacts show blocks, never the frame                                                                                           |
 | Thumbnails (`ArtifactThumbnail`) and viewer                                       | `artifacts.content { purpose }`                                       | `image` content gains `src`; `ImageView`/`ImageArt` draw the real image and use `hue` only as a placeholder tint                                                                      |
 | `WebPageView`                                                                     | `artifacts.frameUrl`                                                  | renders the sandboxed iframe inside the browser frame; blocks remain the fallback                                                                                                     |
 | `PdfView`                                                                         | `pdf` content                                                         | — (page images via pdf.js are a later improvement, not required)                                                                                                                      |
@@ -396,6 +442,8 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 `Artifact` keeps its fields; the view adds `currentVersion` and `versions` count.
 
 ## 10. Acceptance criteria
+
+All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherwise (core#42).
 
 1. Uploading the same file twice and sending it in two messages stores one blob with two
    `attachment` refs; deleting both conversations and advancing the fake clock 24 h lets L02's GC
@@ -416,41 +464,58 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
    WAV.
 10. `create_artifact` registers an artifact with origin = the run's task when the run belongs to a
     task, else its conversation.
-11. Editing the file outside Koda creates version n+1 with `author = external` within 2 s.
+11. Editing the file outside Koda creates version n+1 with `author = external` within 2 s
+    (`linux-ci`, `macos-ci`, `windows-ci`: watch semantics differ per OS).
 12. Moving the file to a subfolder keeps the artifact id; moving it outside the folder makes it
-    `missing`; moving it back within 30 days restores it.
+    `missing`; moving it back within 30 days restores it (`linux-ci`, `macos-ci`, `windows-ci`:
+    file identity differs per OS).
 13. Each of the 9 types produces the expected `ArtifactContent` shape from a fixture file; an
     oversized or corrupt fixture returns `null` within 10 s.
 14. A page artifact loads in an iframe whose document cannot `fetch` any URL, read `parent`, or
-    navigate the top window (Electron e2e).
+    navigate the top window (Electron e2e, `linux-ci` under xvfb).
 15. `koda-artifact://` refuses `../` paths and expired tokens.
-16. Deleting artifacts moves files to the trash, returns `freedBytes` equal to their sizes, lowers
-    agent storage by that amount, and `restore` puts them back.
+16. Deleting artifacts moves files to the trash (headless data-dir `trash/` in CI; the OS trash
+    through main is `manual`), returns `freedBytes` equal to their sizes, lowers agent storage by
+    that amount, and `restore` puts them back.
 17. With the workspace limit reached, an upload fails with `upload.quota` and `create_artifact`
     with `storage.workspace_full`.
 18. `open` on a file whose hash no longer matches the row triggers a rescan instead of opening.
+19. A scan of an output folder holding `node_modules/` with 10 000 `.js` files, `dist/`, a folder
+    listed in `.gitignore` and a `.md` file at depth 3 creates no artifact; `create_artifact` of a
+    `.md` at depth 4 is tracked; `artifacts.track` on the depth-3 file tracks it.
+20. Registering the 5 001st artifact of an agent untracks the least recently updated one: its row
+    and version refs are gone, the file is still on disk, and `artifact.deleted { reason:
+'untracked' }` is persisted.
+21. A 60 MB tracked file gets a version row with `blob_id` NULL; `restoreVersion` of it returns
+    `artifact.no_version_copy`.
+22. For a `device:` principal, `artifacts.frameUrl` returns `rpc.forbidden`, `artifacts.download`
+    returns `{ blobId }`, and an image's `ArtifactContent.src` is a `koda-blob://` reference with no
+    HTTPS URL anywhere in the DTO.
+23. Deleting an artifact persists `artifact.deleted`, and a search for a term only in its text
+    returns nothing afterwards (with L25's `search` consumer).
+24. When the watcher fails to start with `ENOSPC` (fault injection), the folder is scanned every
+    10 min and a file created there is tracked by the next scan.
 
 ## 11. Open contract additions
 
-- L00 §4.1: prefix `upl_` (pending upload).
-- L00 §4.6: topic `artifacts:<agentId>`.
 - L02: `blob_refs.owner_kind` gains `attachment`, `derivative`, `template_skill`, `audio_block`
   (and `upload` keeps its meaning for pending uploads); job kind `blobs.reconcile` before the
   weekly sweep; catalogue entry `uploads` replaced by `uploads_pending` + `message_attachments`;
-  `blob_derivatives` table; ingest worker shared with L13; trash dir for headless.
+  `blob_derivatives` table; ingest worker shared with L13; the data-dir `trash/` used headless
+  (core#37).
 - L03: `koda-artifact:` protocol handler with its token map and the CSP in §5.9; `koda-blob:`
-  serving only display/thumbnail derivatives for images and never SVG inline;
-  path grant tokens issued by main for picked and dropped files; mic permission for the app origin.
-- L04: model profile fields `inputModalities` including `pdf` (with page and byte caps) and `audio`;
-  model kinds `transcription` and `speech`.
+  serving only display/thumbnail derivatives for images and never SVG inline; path grant tokens
+  issued by main for picked and dropped files; mic permission for the app origin.
+- L24: `blobs.read { blobId, derivative?, offset, length ≤ 256 KiB }` over `/rpc` with the
+  visibility check of §3.1 (edge#23).
+- L30: the PWA resolver from `koda-blob://` references to object URLs (LRU 64 MiB, edge#23).
+- L04: model profile fields `inputModalities` including `pdf` (with page and byte caps) and
+  `audio`; model kinds `transcription` and `speech`.
 - L06: `audio` block gains `blobId`; `message_attachments` owned here, linked from `messages`; a
   message action "Read aloud".
-- L07: asks L14 for the per-model rendering of each attachment (§5.4).
 - L08: `create_artifact`, `read_attachment`; write tools call artifact registration when the target
-  is inside an output folder.
-- L10: storage counters receive artifact bytes, version blob bytes and untracked output bytes.
-- L21: `purpose` values `transcription`, `speech`.
-- L24: HTTPS blob URLs for remote clients.
+  is inside an output folder; tool results use the §3.1 blob ports with the 64 MB cap.
+- L18 §2.6: add the persisted artifact events of §3.5.
 - L26: setting `storage.workspaceLimitBytes` (default unlimited, 1 GiB – 10 TiB).
-- L30: `MessageAttachment.url` from `blobs.url`; `ArtifactContent` image gains `src`; `Artifact`
-  gains `currentVersion`.
+- Contracts (views, R18): `MessageAttachment.url` from `blobs.url`; `ArtifactContent` image gains
+  `src`; `Artifact` gains `currentVersion`.

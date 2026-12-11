@@ -21,19 +21,19 @@ section, the creation Abilities step, template skill seeding, the `skills` categ
 
 **`skills`**
 
-| Column                      | Type                             | Null | Default    | Notes                                                                            |
-| --------------------------- | -------------------------------- | ---- | ---------- | -------------------------------------------------------------------------------- |
-| `id`                        | TEXT PK                          | no   |            | `skl_<ulid>`; built-ins use `skl_builtin_<name>` (stable across installs)        |
-| `name`                      | TEXT                             | no   |            | slug, §5.2                                                                       |
-| `scope`                     | TEXT                             | no   |            | `built-in` \| `global` \| `agent`                                                |
-| `agent_id`                  | TEXT FK→agents ON DELETE CASCADE | yes  |            | required iff `scope = 'agent'`                                                   |
-| `source`                    | TEXT                             | no   |            | `built-in` \| `custom` \| `imported`                                             |
-| `current_version`           | INTEGER                          | no   | 1          |                                                                                  |
-| `scripts_trusted`           | INTEGER                          | no   | 0          | built-in: 1; custom created in Koda: 1; imported/agent-created: 0 until trusted  |
-| `state`                     | TEXT                             | no   | `'active'` | `active` \| `pending` (awaiting approval) \| `deleted`                           |
-| `deleted_at`                | INTEGER                          | yes  |            | tombstone for Undo (24 h)                                                        |
-| `origin`                    | TEXT JSON                        | yes  |            | `{ kind: 'import', file } \| { kind: 'copy', from } \| { kind: 'agent', runId }` |
-| `created_at` / `updated_at` | INTEGER                          | no   |            |                                                                                  |
+| Column                      | Type                             | Null | Default    | Notes                                                                                                                                                  |
+| --------------------------- | -------------------------------- | ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                        | TEXT PK                          | no   |            | `skl_<ulid>`; built-ins use `skl_builtin_<name>` (stable across installs)                                                                              |
+| `name`                      | TEXT                             | no   |            | slug, §5.2                                                                                                                                             |
+| `scope`                     | TEXT                             | no   |            | `built-in` \| `global` \| `agent`                                                                                                                      |
+| `agent_id`                  | TEXT FK→agents ON DELETE CASCADE | yes  |            | required iff `scope = 'agent'`                                                                                                                         |
+| `source`                    | TEXT                             | no   |            | `built-in` \| `custom` \| `imported`                                                                                                                   |
+| `current_version`           | INTEGER                          | no   | 1          |                                                                                                                                                        |
+| `scripts_trusted`           | INTEGER                          | no   | 0          | built-in: 1; created by the user at `local-desktop`: 1; created from a device, by an agent, by import or from an external edit: 0 until trusted (§4.2) |
+| `state`                     | TEXT                             | no   | `'active'` | `active` \| `pending` (awaiting approval) \| `deleted`                                                                                                 |
+| `deleted_at`                | INTEGER                          | yes  |            | tombstone for Undo (24 h)                                                                                                                              |
+| `origin`                    | TEXT JSON                        | yes  |            | `{ kind: 'import', file } \| { kind: 'copy', from } \| { kind: 'agent', runId }`                                                                       |
+| `created_at` / `updated_at` | INTEGER                          | no   |            |                                                                                                                                                        |
 
 Name uniqueness is enforced by the Core (§5.2) because it spans scopes; index
 `ix_skills_name (name, state)` and `ix_skills_agent (agent_id, state)`.
@@ -62,15 +62,16 @@ Name uniqueness is enforced by the Core (§5.2) because it spans scopes; index
 **`skills_fts`** — FTS5 over the current version's `title`, `description`, `name` (for
 `skill_search` and the library search).
 
-**`skill_materializations`** — `session_id`, `root` (absolute dir), `skill_id`, `version`,
-`tree_hash`, `written_at`. PK (`session_id`, `skill_id`). Lets the Core clean up and detect
-external edits (§5.6).
+**`skill_materializations`** — `root` (absolute working root), `skill_id`, `dir` (absolute
+materialised folder), `version`, `tree_hash`, `ref_count` INTEGER (live CLI processes using this
+root), `written_at`. PK (`root`, `skill_id`). One folder per root is shared by every session that
+works in that root (work#17); the reference count, not a session, decides its lifetime (§5.6).
 
 File bytes live in the blob store (L02 §5.6), referenced by `skill_versions.files[].blobId` with
 `blob_refs.owner_kind = 'skill_file'` (L14 §2).
 
-L02's data-dir `skills/` folder is not used: skill content lives in the database and blobs, and
-folders exist only as materialised copies (§5.6).
+There is no `skills/` folder in the data dir (R12): skill content lives in the database and blobs,
+and folders exist only as materialised copies (§5.6).
 
 ## 3. Contract
 
@@ -100,10 +101,13 @@ folders exist only as materialised copies (§5.6).
 | `skills.export`                    | `{ ids: ID[] }` (≤ 50)                                                       | `{ path }` (zip written via main's save dialog) | local-only     | `export.write_failed`                                                            |
 | `skills.importStage`               | `{ path }` (zip or folder)                                                   | `SkillImportReview`                             | local-only     | `import.invalid`, `import.unsafe_path`, `import.too_large`                       |
 | `skills.importCommit`              | `{ importId, picks: { name, placement, rename?, trustScripts: boolean }[] }` | `Skill[]`                                       | local-only     | `import.expired`, `skill.name_taken`                                             |
-| `skills.resolveExternalEdit`       | `{ skillId, sessionId, accept: boolean }`                                    | `Skill`                                         | local-only     | —                                                                                |
+| `skills.resolveExternalEdit`       | `{ skillId, root, accept: boolean }`                                         | `Skill`                                         | local-only     | —                                                                                |
 
 `SkillForm` is `features/agents/lib/skills.ts` `SkillForm`; its validation (`validateSkillForm`,
 `validateSkillName`, `isNameTaken`) moves to `src/contracts/skills` and runs on both sides.
+`skills.create` and `skills.update` stay remote-allowed, but a version they create from a principal
+other than `local-desktop` that adds or changes any file leaves the skill untrusted (§4.2), so a
+paired device cannot plant a script that agents then run on the desktop (work#16).
 
 ### 3.3 Tools (semantics; schemas in L08)
 
@@ -113,7 +117,9 @@ folders exist only as materialised copies (§5.6).
 | `read_skill_file` | `{ name, file }`                                                                     | text (≤ 256 KB) or `skill.file_binary`                                | `read`  |
 | `skill_search`    | `{ query, limit≤10 = 5 }`                                                            | `{ name, title, description, available }[]`                           | `read`  |
 | `create_skill`    | `{ name, title, description, instructions, tools?: ID[], files?: { path, text }[] }` | `{ id, status: 'created'\|'pending_approval' }`                       | `write` |
-| `revise_skill`    | `{ name, note, title?, description?, instructions?, tools?, files? }`                | `{ version, status }`                                                 | `write` |
+| `revise_skill`    | `{ name, note, title?, description?, instructions?, tools?, files? }`                | `{ version, status: 'created'\|'pending_approval' }`                  | `write` |
+
+`create_skill` and `revise_skill` are not offered to external-instruction runs (L09 §5.6).
 
 ### 3.4 Streams
 
@@ -121,10 +127,17 @@ None. Change-feed topic `skills` (L00).
 
 ### 3.5 Domain events
 
-Emitted: `skill.created`, `skill.revised` (`version`, `author`), `skill.moved`, `skill.deleted`,
-`skill.restored`, `skill.enabled_changed` (`agentId`), `skill.scripts_trusted`, `skill.imported`,
-`skill.external_edit_detected`. Consumed: `agent.deleted` (cascade), `approval.answered`,
-`session.started` / `session.ended` (materialisation, L06), `integration.grant_changed` (availability).
+Names follow L18 §2.6 (work#23).
+
+| Event                                                                                                                                                                   | Persisted     | Payload                         | Consumers                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------- | -------------------------------- |
+| `skill.external_edit_detected`                                                                                                                                          | yes           | `{ skillId, agentId?, root }`   | `inbox` (L25, R27)               |
+| `skill.created` and `skill.revised` (`version`, `author`) when `author = agent`                                                                                         | yes           | `{ skillId, agentId, version }` | `activity` (L10 `tool` row)      |
+| the same two events for other authors, `skill.moved`, `skill.deleted`, `skill.restored`, `skill.enabled_changed` (`agentId`), `skill.scripts_trusted`, `skill.imported` | no (bus only) | ids                             | materialiser (§5.6), change feed |
+
+Consumed: `approval.resolved` (L09; pending skills and versions); the runtime process start and
+exit notifications of L05 (bus only; materialisation, §5.6); L16's grant-change notification (bus
+only; availability). Agent delete reaches this module as a port call of L10 §5.4.
 
 ## 4. State machines
 
@@ -142,9 +155,14 @@ proposed version as `pending` in the approval payload; approve appends it as the
 
 ### 4.2 Script trust (per skill)
 
-`untrusted` → `trusted` by `skills.trustScripts` (local user only). Any new version whose script
-files differ by hash from the trusted version, authored by `agent`, `import` or `external`, sets
-the skill back to `untrusted`. Edits by the user in the Koda editor keep trust.
+| From \ Event | `skills.trustScripts` (`local-desktop`) | new version that adds, removes or changes **any** file (not only files classified as scripts), authored by `agent`, `import` or `external`, or created by any principal other than `local-desktop` | new version by the user at `local-desktop` | new version that changes no file |
+| ------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------- |
+| `untrusted`  | `trusted`                               | `untrusted`                                                                                                                                                                                        | `untrusted`                                | `untrusted`                      |
+| `trusted`    | —                                       | `untrusted`                                                                                                                                                                                        | `trusted`                                  | `trusted`                        |
+
+Trust covers every file of the version, because a file not classified as a script (`helper.txt`)
+can still be run with `sh helper.txt` (work#16). The flag only decides what is materialised
+(§5.6); whether a command may run at all is L09's shell guardrail and sandbox, not this flag.
 
 ## 5. Rules and limits
 
@@ -177,7 +195,9 @@ not enforced (permissions are L09's).
 - A library name (built-in or global) is unique among every non-deleted skill. An agent skill's name
   differs from every library name and that agent's other skills; two agents may own the same name.
 - **Built-in** skills ship in `resources/skills/` with the app (initially `web-research`,
-  `summarize-document`, `create-document`, `create-spreadsheet`, `create-slides`, `create-chart`).
+  `summarize-document`, `create-document`, `create-spreadsheet`, `create-slides`, `create-chart`,
+  plus every skill an L16 catalogue entry references in its `skills` list, which also ships in the
+  bundle).
   At boot the Core upserts them by stable id; a changed bundle creates a new version authored
   `built-in`. They are read-only; "Duplicate to customise" uses `skills.copy`.
 - **Global** skills are custom library skills, on for every agent unless in `disabledSkills`.
@@ -198,9 +218,9 @@ skills stay listed in the UI with "Needs <tool>" and are left out of the prompt 
 2. **Load:** `load_skill` returns the instructions and the file list. Loaded instructions stay in the
    session's history like any tool result (compaction rules in L07).
 3. **Files:** `read_skill_file` returns one file. Scripts are run only through the shell tool (L08)
-   from the materialised copy (§5.6) when the skill's scripts are trusted and the agent's permission
-   mode allows `execute` (L09). An untrusted skill's script files are listed with `script: true` and
-   are not materialised, so they cannot be executed.
+   from the materialised copy (§5.6) when the skill is trusted and L09 allows the command. An
+   untrusted skill materialises `SKILL.md` only: its other files are listed (scripts with
+   `script: true`) and readable through `read_skill_file`, but no copy exists on disk to execute.
 
 ### 5.4 Versions
 
@@ -211,13 +231,16 @@ copy as a new version.
 
 ### 5.5 Agent-written skills
 
-| Tool           | Target          | Run untainted                                                                         | Run tainted         |
-| -------------- | --------------- | ------------------------------------------------------------------------------------- | ------------------- |
-| `create_skill` | own agent scope | allow; scripts untrusted                                                              | ask (`skill.write`) |
-| `create_skill` | global scope    | not offered (agents create only for themselves; a person promotes with `skills.move`) | —                   |
-| `revise_skill` | own agent skill | allow                                                                                 | ask                 |
-| `revise_skill` | global skill    | ask                                                                                   | ask                 |
-| `revise_skill` | built-in        | refused `skill.built_in_read_only`                                                    | refused             |
+"Exposed" is L09's run flag set when knowledge snippets or attachment content entered the context
+(work#15); it does not taint (R11) but gates these persistent writes like taint does.
+
+| Tool           | Target          | Run neither tainted nor exposed                                                       | Run tainted or exposed |
+| -------------- | --------------- | ------------------------------------------------------------------------------------- | ---------------------- |
+| `create_skill` | own agent scope | allow; skill untrusted                                                                | ask (`skill.write`)    |
+| `create_skill` | global scope    | not offered (agents create only for themselves; a person promotes with `skills.move`) | —                      |
+| `revise_skill` | own agent skill | allow                                                                                 | ask                    |
+| `revise_skill` | global skill    | ask                                                                                   | ask                    |
+| `revise_skill` | built-in        | refused `skill.built_in_read_only`                                                    | refused                |
 
 Every agent write records `author = agent`, `run_id`, `tainted`, `note`, appears in the run's `work`
 block as a tool call, and adds a `tool` activity entry (L10 §5.6.4). Limits: 10 skill writes per run,
@@ -225,33 +248,44 @@ block as a tool call, and adds a `tool` activity entry (L10 §5.6.4). Limits: 10
 
 ### 5.6 Materialising skills for agent CLIs
 
-The native runtime reads skills from the database. CLI runtimes (L05) read folders, so at session
-start the Core writes the effective, available skills of the agent:
+The native runtime reads skills from the database. CLI runtimes (L05) read folders, so when a CLI
+runtime process starts the Core writes the effective, available skills of the agent:
 
-| Runtime                   | Directory (under the session's working root) |
-| ------------------------- | -------------------------------------------- |
-| `claude-cli`              | `.claude/skills/koda-<name>/`                |
-| `codex`, `copilot`, `acp` | `.agents/skills/koda-<name>/`                |
+| Runtime                   | Directory (under the working root) |
+| ------------------------- | ---------------------------------- |
+| `claude-cli`              | `.claude/skills/koda-<name>/`      |
+| `codex`, `copilot`, `acp` | `.agents/skills/koda-<name>/`      |
 
 The working root is the session's worktree for coding sessions and the agent's output folder
-otherwise (L05). Rules:
+otherwise (L05). Several sessions of one agent can share a root (every non-coding session uses the
+output folder), so materialisations belong to the root, not to a session (work#17). Rules:
 
+- **Lifetime.** On CLI process start the Core writes (or reuses) the folder for each effective
+  skill and increments `ref_count` for (`root`, `skill_id`); on that process's exit it decrements.
+  "Session end" means the CLI process exited. At `ref_count = 0` the folder is removed. At boot,
+  every row is reset to 0 and its folder removed (no CLI process survives a Core restart, L05).
+- When a different skill already holds `koda-<name>` in that root (two agents with same-named own
+  skills working in one root), the later one is not written for that process and the chat shows
+  the `skills.materialize_failed` notice.
 - The `koda-` prefix avoids clobbering the user's own skills; a folder that exists without a
   `skill_materializations` row is never touched.
 - In a git worktree, `.claude/skills/koda-*` and `.agents/skills/koda-*` are appended to
   `.git/info/exclude` (never to `.gitignore`), so nothing is committed.
 - `SKILL.md` is written with `name: koda-<name>` so it matches its folder; other files are copied
-  from blobs; untrusted scripts are omitted.
-- Writes are atomic (temp dir + rename). On `skill.revised` or `skill.enabled_changed` during a
-  session, the folder is rewritten; CLIs pick it up on their next skill lookup.
-- At session end the folders are removed. At boot, orphan rows are cleaned up.
-- Before rewriting or removing, the Core compares the folder's tree hash to `tree_hash`. A
-  difference means something outside Koda (the CLI agent itself, or the user) edited it: the
-  folder is preserved as `koda-<name>.external-<ts>`, a fresh copy is written, and
+  from blobs only when the skill is trusted (§4.2); an untrusted skill gets `SKILL.md` alone.
+- Writes are atomic (temp dir + rename) and serialised per (`root`, `skill_id`) by an in-process
+  mutex, so two sessions never rewrite the same folder at once. On `skill.revised` or
+  `skill.enabled_changed` while `ref_count > 0`, the folder is rewritten; CLIs pick it up on their
+  next skill lookup.
+- Before rewriting or removing, the Core compares the folder's tree hash to `tree_hash` (under the
+  same mutex). A difference means something outside Koda (the CLI agent itself, or the user)
+  edited it: the folder is preserved as `koda-<name>.external-<ts>`, a fresh copy is written, and
   `skill.external_edit_detected` raises an inbox item. `resolveExternalEdit { accept: true }`
-  imports the edit as a new version with `author = external`, `tainted = 1` and scripts untrusted.
-  Reason: a CLI agent editing its own skill bypasses Koda's tools, so its edit is treated like an
-  untrusted import.
+  imports the edit as a new version with `author = external`, `tainted = 1`, and the skill
+  untrusted. Reason: a CLI agent editing its own skill bypasses Koda's tools, so its edit is
+  treated like an untrusted import.
+- On a remote-core host run the effective skills travel in the run bundle (R29, L24b) and the host
+  Core materialises them under the same rules.
 
 Home-directory skill folders (`~/.claude/skills`, `~/.agents/skills`) are never written.
 
@@ -260,7 +294,7 @@ Home-directory skill folders (`~/.claude/skills`, `~/.agents/skills`) are never 
 **Export** writes a zip with one folder per skill in the §5.1 layout. Multiple skills are allowed
 (≤ 50).
 
-**Import** stages into `userData/tmp/imports/<imp>/` with these checks (shared with L10 §5.9):
+**Import** stages into the data dir's `tmp/imports/<imp>/` (L02 §5.1) with these checks (shared with L10 §5.9):
 
 | Check       | Limit / rule                                                                                                                 | Error                |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------- |
@@ -299,26 +333,30 @@ the library original to that agent's `disabledSkills` in the same transaction.
 
 ## 6. Failure and recovery
 
-| Failure                                         | Behaviour                                         | User sees                                                    |
-| ----------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------ |
-| Materialisation write fails (disk, permissions) | session starts without that skill; error event    | warning notice in the chat (key `skills.materialize_failed`) |
-| Built-in bundle corrupt at boot                 | built-ins from the last good version stay; logged | nothing                                                      |
-| `load_skill` for a deleted or disabled skill    | tool error `skill.not_available`                  | the agent adapts                                             |
-| Name clash on move/copy/import                  | `skill.name_taken`                                | toast as today; import review suggests a rename              |
-| Crash during import commit                      | single transaction; staging kept until expiry     | retry commit                                                 |
-| Approval expires                                | proposed skill or version dropped                 | inbox item closes as expired                                 |
+| Failure                                                                              | Behaviour                                                                                          | User sees                                                    |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Materialisation write fails (disk, permissions) or folder name held by another skill | process starts without that skill; error event                                                     | warning notice in the chat (key `skills.materialize_failed`) |
+| Core crash with folders materialised                                                 | at boot every `ref_count` resets to 0 and the folders are removed (external edits preserved first) | nothing                                                      |
+| Built-in bundle corrupt at boot                                                      | built-ins from the last good version stay; logged                                                  | nothing                                                      |
+| `load_skill` for a deleted or disabled skill                                         | tool error `skill.not_available`                                                                   | the agent adapts                                             |
+| Name clash on move/copy/import                                                       | `skill.name_taken`                                                                                 | toast as today; import review suggests a rename              |
+| Crash during import commit                                                           | single transaction; staging kept until expiry                                                      | retry commit                                                 |
+| Approval expires                                                                     | proposed skill or version dropped                                                                  | inbox item closes as expired                                 |
 
 ## 7. Security
 
-- **Untrusted code (finding 15):** imported, agent-written and externally edited scripts are not
-  materialised until a local user trusts them after seeing their text; execution then still goes
-  through the shell tool's guardrails and sandbox (L08/L09).
+- **Untrusted code (finding 15, work#16):** a skill whose files were added or changed by an agent,
+  an import, an external edit or a remote principal materialises only `SKILL.md` until a local
+  user trusts the version after seeing its files. Trust is a materialisation switch, not an
+  execution control: every command still goes through the shell tool's guardrails and sandbox
+  (L08, L09), which are what actually decide whether code runs.
 - **Zip-slip and bombs:** §5.7 checks run before anything leaves staging.
 - **Persistent injection:** skill instructions are prompt text that reloads in every session;
-  agent writes after untrusted content ask; global writes by agents always ask; provenance and
-  `tainted` are stored per version and shown in the version list.
+  agent writes after untrusted content, knowledge or attachment content ask (§5.5, work#15); global
+  writes by agents always ask; provenance and `tainted` are stored per version and shown in the
+  version list.
 - **Repository hygiene:** materialised folders are excluded through `.git/info/exclude` and removed
-  at session end; Koda never writes home-directory skill folders.
+  when no CLI process uses them; Koda never writes home-directory skill folders.
 - Skill files are read through blobs, never from arbitrary paths; `read_skill_file` paths are
   matched against the version's manifest.
 
@@ -347,6 +385,8 @@ the library original to that agent's `disabledSkills` in the same transaction.
 
 ## 10. Acceptance criteria
 
+All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherwise (core#42).
+
 1. A `SKILL.md` whose `name` does not match its folder, or whose description is shorter than 12
    chars, fails import with `import.invalid`.
 2. Name rules: a global name equal to any agent skill name is `skill.name_taken`; two agents may own
@@ -357,17 +397,20 @@ the library original to that agent's `disabledSkills` in the same transaction.
    `missingTools`.
 5. `load_skill` returns instructions and the file manifest; `read_skill_file` with a path outside
    the manifest returns `skill.file_not_found`.
-6. `create_skill` in an untainted run creates an own-scope skill with untrusted scripts; in a
-   tainted run it creates a pending approval; `revise_skill` on a global skill always asks.
+6. `create_skill` in an untainted run creates an own-scope untrusted skill; in a tainted run, and
+   in an untainted run whose context received a knowledge snippet from an uploaded file, it
+   creates a pending `skill.write` approval; `revise_skill` on a global skill always asks.
 7. Saving creates version n+1; updating with an old `baseVersion` returns `db.conflict`; restore
    appends a copy.
 8. A zip with `../x`, an absolute path, a symlink or a 200:1 entry is rejected and nothing is written
    outside staging.
-9. Imported scripts are not present in the materialised folder until `trustScripts`; a later
-   agent-authored version with a changed script resets trust.
-10. For a `claude-cli` session in a worktree, effective skills appear under `.claude/skills/koda-*`,
-    the paths are in `.git/info/exclude`, `git status` is clean, and the folders are gone after the
-    session ends.
+9. An imported skill materialises only `SKILL.md` until `trustScripts`; a later agent-authored
+   version that only adds `helper.txt` resets trust; a version saved by `skills.update` from a
+   `device:` principal that changes any file leaves the skill untrusted, while the same edit from
+   `local-desktop` keeps trust.
+10. For a `claude-cli` process in a worktree (fake CLI), effective skills appear under
+    `.claude/skills/koda-*`, the paths are in `.git/info/exclude`, `git status` is clean, and the
+    folders are gone after the process exits.
 11. Editing a materialised folder externally preserves it as `.external-<ts>`, rewrites a clean
     copy and raises an inbox item; accepting imports it as a tainted version with untrusted scripts.
 12. Disabling a library skill for an agent removes it from that agent's next index only.
@@ -376,19 +419,24 @@ the library original to that agent's `disabledSkills` in the same transaction.
 14. Export then import round-trips frontmatter (including unknown keys), instructions and files
     byte for byte.
 15. Built-ins are read-only (`skill.built_in_read_only`) and a changed bundle at boot adds a version.
+16. Two concurrent fake-CLI sessions of one agent in its output folder share one materialised
+    folder per skill; when the first process exits the folder stays and is unchanged, and it is
+    removed when the second exits; after a simulated Core crash, boot removes it.
 
 ## 11. Open contract additions
 
 - L05: the working root per runtime and the skill directory each CLI reads (confirmed by the M6
-  spike); hook to call materialisation at session start and cleanup at end.
-- L06: `session.started` / `session.ended` events with `runtime` and working root.
-- L07: index placement and budget (§5.8) as referenced; `DeferredContext` for skills.
-- L08: add `skill_search` and a required `note` on `revise_skill`; `create_skill` returns `status`;
-  the shell tool refuses to run files from an untrusted skill's folder.
-- L09: approval kind `skill.write` with the proposed version as payload; §5.5 table.
-- L02: drop `skills/<slug>/` from the data-dir layout (content is in the DB and blobs).
-- L14: blob refs with `owner_kind = 'skill_file'`; artifact reconciliation ignores
-  `.claude/` and `.agents/` under output folders.
-- L16: `integration.grant_changed` event; "connected account exists" query.
-- L25: inbox kinds `skill.external_edit`, approvals for `skill.write`.
-- L30: `Skill` view gains `version`, `scriptsTrusted`, `available`, `missingTools`.
+  spike); process start and exit notifications carrying agent id and working root, used for the
+  reference count of §5.6.
+- L09: approval kind `skill.write` with the proposed version as payload (R23) applies the §5.5
+  table, including the "exposed" flag (work#15; L11 §11 asks L09 to name it).
+- L08: `skill_search`, a required `note` on `revise_skill`, `create_skill` and `revise_skill`
+  return `status`.
+- L14: blob refs with `owner_kind = 'skill_file'`; artifact tracking ignores `.claude/` and
+  `.agents/` under output folders (L14 §5.6 states it; confirm when L14's ignore rules land).
+- L16: a grant-change notification (bus) and a "connected account exists" query; ship the
+  catalogue's referenced skills in `resources/skills/`.
+- L18 §2.6: add the persisted events `skill.external_edit_detected`, and `skill.created` /
+  `skill.revised` with `author = agent` (§3.5).
+- L24b: the run bundle carries the agent's effective skills (R29).
+- Contracts (views, R18): `Skill` gains `version`, `scriptsTrusted`, `available`, `missingTools`.
