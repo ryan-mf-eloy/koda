@@ -137,6 +137,40 @@ describe('agents over RPC', () => {
     expect(same.value.rev).toBe(2);
   });
 
+  it('L01 §5.3: an interrupted delete cascade is not resumed in safe mode, and is after a normal start', async () => {
+    const data = tempDir('koda-agents-data-');
+    home = tempDir('koda-agents-home-');
+    const ports = { osUser: fakeOsUser({ homeDir: home.path }) };
+    const reopen = (safeMode: boolean, clockStart: number) => {
+      const opened = openTestCore({ safeMode }, data.path, { ports, clockStart });
+      t = opened;
+      return opened;
+    };
+    try {
+      const first = reopen(false, Date.UTC(2026, 0, 1));
+      const { value } = await createInProcessClient(first.core).agents.create({
+        form: validForm(),
+      });
+      first.core.db.write((tx) =>
+        tx.conn.prepare("update agents set state = 'deleting' where id = ?").run(value.id),
+      );
+      first.close();
+      const safe = reopen(true, Date.UTC(2026, 0, 2));
+      const stateIn = (core: typeof safe) => () =>
+        core.core.db.conn.prepare('select state from agents where id = ?').pluck().get(value.id);
+      // Let any boot recovery run to completion before looking.
+      for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+      expect(stateIn(safe)()).toBe('deleting');
+      safe.close();
+      const normal = reopen(false, Date.UTC(2026, 0, 3));
+      await expect.poll(stateIn(normal)).toBeUndefined();
+    } finally {
+      t?.close();
+      t = undefined;
+      data.cleanup();
+    }
+  });
+
   it('onboarding.createTeam requires its idempotencyKey; onboarding.* is local-only', async () => {
     const { local, device } = core(['read', 'manage']);
     const missing = await failure(

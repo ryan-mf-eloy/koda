@@ -472,7 +472,7 @@ directory); `settings.legacyReview` reads it, `dismissLegacyReview` removes entr
 `settings.set` of a listed key (the card's **Apply**) removes that entry. In the `skipped` list a
 field is named by its legacy name (`badge`, `shortcutOverrides.<id>`); `applied` names target
 keys. With a host attached the Core runs main's path (`legacy.readUiSettings`, L30 §5.10.1) once
-at start-up.
+at start-up, except in safe mode (L01 §5.3), where it waits for the next normal start.
 
 ### 5.10 About and updates
 

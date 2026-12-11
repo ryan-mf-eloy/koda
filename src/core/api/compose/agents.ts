@@ -62,6 +62,10 @@ export function buildAgents(
     skills: noSkills, // M4
     grants: noGrants, // M5
   });
-  agents.recover().catch((error: unknown) => k.logger.error('agents recovery failed', { error }));
+  // Boot recovery (delete cascades, template purge, missing output folders) does not run in safe
+  // mode (L01 §5.3): a cascade that crashed the Core is not replayed until a normal start.
+  if (!k.config.safeMode) {
+    agents.recover().catch((error: unknown) => k.logger.error('agents recovery failed', { error }));
+  }
   return agents;
 }

@@ -403,7 +403,8 @@ Until the needs-you projection exists (M7), needs-you = unread `decision` and `r
 a decision counts as pending while it has a `needs_you_key` and no resolved option. An item that
 wakes (or is unsnoozed) keeps its past `snoozed_until`; awake means `snoozed_until` is null or not
 after now. When the earliest snooze ends, a Core timer appends an `inbox` invalidation to the
-change feed and emits `inbox.changed`.
+change feed and emits `inbox.changed`. In safe mode (L01 §5.3) the timer is not armed: lists and
+counts still filter by time, so a woken item appears at the next read; search indexing runs.
 
 ### 5.5 Coalescing
 

@@ -177,4 +177,17 @@ describe('settings.importLegacy (L30 §5.10.1)', () => {
     const repeat = await local.settings.importLegacy({ preferences: { density: 'comfortable' } });
     expect(repeat.value.alreadyImported).toBe(true);
   });
+
+  it('L01 §5.3: in safe mode the UI-phase import does not run; the login item is still read', async () => {
+    const host = fakeHostBridge({
+      'legacy.readUiSettings': () => ({
+        preferences: JSON.stringify({ state: { density: 'compact' }, version: 0 }),
+        origin: 'file://',
+      }),
+      'os.getLoginItem': () => ({ openAtLogin: null }),
+    });
+    t = openTestCore({ safeMode: true }, undefined, { ports: { hostBridge: host } });
+    await expect.poll(() => host.calls.map((c) => c.method)).toContain('os.getLoginItem');
+    expect(host.calls.map((c) => c.method)).not.toContain('legacy.readUiSettings');
+  });
 });

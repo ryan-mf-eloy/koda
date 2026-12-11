@@ -55,10 +55,10 @@ export function buildSettings(
     activeRuns: NO_ACTIVE_RUNS,
   });
   if (ports.hostBridge) {
-    // L30 §5.10.1: the UI-phase settings are read from main and imported once; then L26 §5.7:
-    // the login item as the OS reports it.
-    void settings
-      .importLegacyFromHost()
+    // L30 §5.10.1: the UI-phase settings are read from main and imported once (not in safe mode,
+    // L01 §5.3); then L26 §5.7: the login item as the OS reports it.
+    const imported = k.config.safeMode ? Promise.resolve() : settings.importLegacyFromHost();
+    void imported
       .then(() => settings.syncLoginItem())
       .catch((error: unknown) => k.logger.warn('boot settings sync failed', { error }));
   }
