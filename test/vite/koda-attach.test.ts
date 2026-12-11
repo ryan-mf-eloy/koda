@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   ATTACH_PATH,
@@ -45,14 +45,19 @@ describe('kodaAttach (L30 §5.1 rule 2)', () => {
   });
 
   it('reads KODA_ATTACH_PORT and KODA_DATA_DIR, with the dev:core defaults', () => {
+    // `dataDir` is resolved like the dev:core script resolves it: an absolute path of this
+    // machine (`D:\repo\.koda-dev-data` on Windows for a `/repo` root on drive D).
     expect(attachConfigFromEnv({}, '/repo', 5173)).toEqual({
       corePort: DEFAULT_ATTACH_PORT,
-      dataDir: '/repo/.koda-dev-data',
+      dataDir: resolve('/repo', '.koda-dev-data'),
       serverPort: 5173,
     });
     expect(
       attachConfigFromEnv({ KODA_ATTACH_PORT: '7999', KODA_DATA_DIR: '/tmp/d' }, '/repo', 5173),
-    ).toMatchObject({ corePort: 7999, dataDir: '/tmp/d' });
+    ).toMatchObject({ corePort: 7999, dataDir: resolve('/tmp/d') });
+    expect(attachConfigFromEnv({ KODA_DATA_DIR: 'rel' }, '/repo', 5173).dataDir).toBe(
+      resolve('/repo', 'rel'),
+    );
     expect(attachConfigFromEnv({ KODA_ATTACH_PORT: 'x' }, '/repo', 5173).corePort).toBe(
       DEFAULT_ATTACH_PORT,
     );
