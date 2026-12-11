@@ -25,8 +25,9 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 - One database file `koda.db`. All tables are `STRICT`. Primary keys are `TEXT` prefixed ULIDs
   (L00 §4.1) unless stated; time is `INTEGER` UTC ms; money is `INTEGER` micro-USD; booleans are
   `INTEGER` 0/1 with `CHECK (x IN (0,1))`; JSON is `TEXT` with `CHECK (json_valid(x))`.
-- Every mutable entity table has `created_at`, `updated_at` and `rev INTEGER NOT NULL DEFAULT 1`
-  (incremented on every update; clients send `expectedRev` for conflict checks, `db.conflict`).
+- Every mutable entity table has `created_at`, `updated_at` and an integer version column (`rev`,
+  or `version` where the owner named it so) incremented on every update; clients send it back as
+  `expectedRev` and a mismatch fails with `db.conflict`.
 - Soft delete uses `archived_at INTEGER NULL` where the UI can restore; otherwise rows are deleted.
 - Foreign keys are declared and enforced (`foreign_keys=ON`); cross-module references use
   `ON DELETE` rules stated by the owner.
@@ -38,7 +39,7 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
-| key | TEXT | no | — | PK. `instance.id`, `boot.lastShutdown`, `boot.count`, `boot.lastCrashAt`, `task.counter`, `schema.head`, `created.appVersion` |
+| key | TEXT | no | — | PK. `instance.id`, `boot.lastShutdown`, `boot.count`, `boot.lastCrashAt`, `schema.head`, `created.appVersion`, `backup.lastAt`, `recount.lastAt` |
 | value | TEXT | no | — | JSON |
 | updated_at | INTEGER | no | — | |
 
@@ -52,37 +53,50 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 | app_version | TEXT | no | — | binary that applied it |
 | duration_ms | INTEGER | no | — | |
 
-**`settings`** — every persisted setting (schemas per key in L26).
+**`settings`** — workspace-scope settings (owner of keys, schemas and defaults: L26 §5.1).
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
-| scope | TEXT | no | — | `workspace`, `agent:<agt_id>`, `device:<dev_id>`, `desktop` (this machine's main process) |
-| key | TEXT | no | — | dotted, e.g. `confirmClose` |
+| key | TEXT | no | — | PK, dotted registry key, e.g. `confirmClose`, `backup.keep` |
 | value | TEXT | no | — | JSON, validated by the key's Zod schema on write |
 | updated_at | INTEGER | no | — | |
 | updated_by | TEXT | no | — | principal |
-| rev | INTEGER | no | 1 | |
 
-PK `(scope, key)`. A missing row means the default from the key's schema.
+A key without a row has its registry default; rows are written only when the value differs from the
+default (L26 §2.1).
 
-**`events`** — persisted domain events (audit, inbox, triggers, activity).
+**`device_settings`** — per-device settings (owner of keys: L26).
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
-| seq | INTEGER | no | — | PK AUTOINCREMENT (order) |
+| principal | TEXT | no | — | `local-desktop` or `device:<dev_id>`; rows deleted when the device is revoked |
+| key | TEXT | no | — | registry key with scope `device` |
+| value | TEXT | no | — | JSON |
+| updated_at | INTEGER | no | — | |
+
+PK `(principal, key)`.
+
+**`events`** — persisted domain events (audit, inbox, triggers, activity). The event catalogue and
+consumer cursors are L18's (L18 §2.4–2.6); the table is a kernel table because every module writes
+it.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| seq | INTEGER | no | — | PK AUTOINCREMENT, global order |
 | id | TEXT | no | — | `evt_` ULID, UNIQUE |
 | name | TEXT | no | — | `<entity>.<past-tense>` |
-| entity_kind | TEXT | yes | — | `agent`, `run`, `task`… |
-| entity_id | TEXT | yes | — | |
-| principal | TEXT | no | — | L00 §4.2 |
-| correlation_id | TEXT | yes | — | run/session/automation run that caused it |
-| payload | TEXT | no | `'{}'` | JSON, redacted (L03 §5.6); message keys, never prose |
-| payload_version | INTEGER | no | 1 | upcast on read by the owner |
-| audit | INTEGER | no | 0 | 1 for audit events (L03 §5.12) |
+| v | INTEGER | no | 1 | payload version; the owner upcasts older versions on read |
 | at | INTEGER | no | — | |
+| principal | TEXT | no | — | L00 §4.2 |
+| agent_id, conversation_id, task_id, automation_id, run_id | TEXT | yes | — | denormalised refs for indexes |
+| entity_kind, entity_id | TEXT | yes | — | for events about other entities (`secret`, `device`, `vault`, `repo`…) |
+| causation_id | TEXT | yes | — | event that caused this one |
+| chain_depth | INTEGER | no | 0 | automation chain depth (L18 §5.12) |
+| audit | INTEGER | no | 0 | 1 for audit events (L03 §5.12) |
+| payload | TEXT | no | `'{}'` | JSON ≤ 16 KiB, redacted (L03 §5.6); message keys, never prose |
 
-Indexes: `(name, at)`, `(entity_kind, entity_id, at)`, `(audit, at) WHERE audit = 1`,
-`(correlation_id) WHERE correlation_id IS NOT NULL`.
+Indexes: `(name, seq)`, `(agent_id, seq)`, `(task_id, seq)`, `(entity_kind, entity_id, seq)`,
+`(at)`, `(audit, at) WHERE audit = 1`.
 
 **`change_feed`** (owner L01)
 
@@ -142,44 +156,32 @@ leases at boot return to `queued` with `attempts + 1`.
 
 All rows are deleted at boot (the Core is the only holder). The data-dir lock is a file (L01 §4.3).
 
-**`child_processes`** (owner L01)
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| pid | INTEGER | no | — | PK |
-| pgid | INTEGER | yes | — | POSIX group; null on Windows |
-| job_name | TEXT | yes | — | Windows Job Object name |
-| kind | TEXT | no | — | `shell \| pty \| mcp \| cli-runtime \| git \| browser \| precheck` |
-| owner_id | TEXT | yes | — | run/mcp/terminal id |
-| process_start | TEXT | no | — | OS start time, to defeat pid reuse |
-| started_at | INTEGER | no | — | |
-
-**`blobs`**
+**`blobs`** — columns shared with L14 (L14 §2 uses the same table; L02 owns the store mechanics).
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | id | TEXT | no | — | PK `blb_<sha256 hex>` |
-| size | INTEGER | no | — | bytes |
-| mime | TEXT | no | — | sniffed (L14) |
-| ref_count | INTEGER | no | 0 | maintained by triggers on `blob_refs` |
-| zero_since | INTEGER | yes | — | set when `ref_count` drops to 0 |
-| status | TEXT | no | `'ok'` | `ok \| corrupt \| missing` |
+| size_bytes | INTEGER | no | — | |
+| mime | TEXT | no | — | sniffed (L14 §5.2) |
+| zero_ref_since | INTEGER | yes | — | set by trigger when the last `blob_refs` row is deleted; cleared when one is inserted |
+| status | TEXT | no | `'ok'` | `ok \| corrupt \| missing` (§5.9) |
 | verified_at | INTEGER | yes | — | last hash verification |
 | created_at | INTEGER | no | — | |
 
-Index `(zero_since) WHERE ref_count = 0`.
+Index `(zero_ref_since) WHERE zero_ref_since IS NOT NULL`. The reference set is the truth; a
+reference count is a query (`SELECT count(*) FROM blob_refs WHERE blob_id = ?`).
 
 **`blob_refs`**
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | blob_id | TEXT | no | — | FK `blobs(id)` ON DELETE RESTRICT |
-| owner_kind | TEXT | no | — | `upload \| artifact_version \| tool_result \| knowledge_item \| export \| avatar \| skill_file \| snapshot` |
+| owner_type | TEXT | no | — | registered in `src/contracts/blob-owners.ts`; today: `attachment`, `derivative`, `artifact_version`, `knowledge_item`, `skill_version`, `template_skill`, `upload_pending`, `audio_block` (L14), `tool_result` (L08), `file_preimage` (L06), `compaction_summary` (L07), `avatar` (L16, L26), `terminal_scrollback` (L20), `automation_payload` (L18), `export` (§5.10) |
 | owner_id | TEXT | no | — | |
 | created_at | INTEGER | no | — | |
 
-PK `(blob_id, owner_kind, owner_id)`; index `(owner_kind, owner_id)`. Owners delete their refs in
-the same transaction as the owning row.
+PK `(blob_id, owner_type, owner_id)`; index `(owner_type, owner_id)`. Owners insert and delete refs in
+the same transaction as the owning row; L14's `blobs.reconcile` job repairs drift.
 
 **`secrets`** (behaviour in L03 §5.1–5.3)
 
@@ -217,17 +219,6 @@ Index `(owner_kind, owner_id)`.
 | check_value | BLOB | no | — | AEAD of a constant; verifies an unwrap |
 | created_at | INTEGER | no | — | |
 | retired_at | INTEGER | yes | — | |
-
-**`storage_usage`** — incremental per-agent accounting for quotas (§5.11).
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| agent_id | TEXT | no | — | FK `agents(id)` ON DELETE CASCADE |
-| category | TEXT | no | — | `artifacts \| memory \| knowledge \| cache` (`StorageBreakdown`) |
-| bytes | INTEGER | no | 0 | |
-| recounted_at | INTEGER | yes | — | |
-
-PK `(agent_id, category)`.
 
 ### 2.3 Table catalogue (whole app)
 
