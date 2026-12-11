@@ -572,8 +572,9 @@ derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blo
   3. `sandbox="allow-scripts"` exactly: no `allow-same-origin`, `allow-top-navigation`,
      `allow-popups`, `allow-forms`, `allow-modals` or `allow-downloads`, so the frame has an opaque
      origin and reaches neither the PWA's storage, keys and IndexedDB nor its window.
-  4. The parent accepts `postMessage` only from that iframe's `contentWindow`, validates each
-     message (≤ 256 KiB) with L15's bridge schema and answers others with JSON-RPC `-32601`; a
+  4. The parent accepts `postMessage` only from that iframe's `contentWindow`, checks each
+     message (≤ 256 KiB) against L15's bridge message shapes (the Core validates the resulting
+     call again, §7) and answers others with JSON-RPC `-32601`; a
      `tools/call` becomes `mcp.appToolCall` with a one-use `gestureToken` issued for a click or key
      press inside the frame in the last 5 s (L15 §5.13); a link request goes through the PWA's link
      confirmation. HTML artifacts get no bridge.

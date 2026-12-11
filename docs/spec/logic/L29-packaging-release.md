@@ -494,10 +494,10 @@ integrations are off.
 
 **Path.** On crash, main (for native crashes at next launch) or the Core writes the scrubbed
 envelope to `crash/outbox/` — the scrubber is an allow-list builder, not a redactor, and a canary
-test proves content cannot reach it. The sender sends **only** the sanitised envelopes in
+test proves content cannot reach it. A sender in main sends **only** the sanitised envelopes in
 `crash/outbox/`: it never reads `Crashpad/`, minidumps, logs or any other file, so nothing that did
-not pass the scrubber can leave the machine. A sender in main posts outbox files to the DSN's
-envelope endpoint over HTTPS (proxy per L03), at most 10 per hour, and deletes each after a 2xx;
+not pass the scrubber can leave the machine. It posts each outbox file to the DSN's envelope
+endpoint over HTTPS (proxy per L03), at most 10 per hour, and deletes each after a 2xx;
 failures retry with backoff for 30 days, then the file is dropped. Turning the setting off deletes
 the outbox. The endpoint must be `https:` (a loopback `http:` endpoint is allowed for local
 testing).

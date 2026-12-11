@@ -956,11 +956,10 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 Requests other documents made of this one are applied: L10 and L16 column names and L18/L24b/L16
 host and event rows in `import.sanitize` (§5.10), L18 and L22 sealing columns (§4.4), L14 artifact
 trash, L15 MCP root and managed runtimes, L29 crash outbox and updater cache (§5.1, §5.7, §5.11),
-backup exclusions (§5.8), L24b table index (§2.3).
+backup exclusions (§5.8), L24b table index (§2.3). This document's request to L10 (`agents.importStage
+{ fromArchive }` and read-only imported history) is satisfied in L10 §3.2 and §5.9 and L06 §3.2.
+Open:
 
-- **L10:** `agents.importStage` accepts a package produced inside the Core from an archive's
-  database (`{ fromArchive: { path, agentId, include } }`), and conversations as read-only
-  history (§5.10, `storage.importAgents`). Owner: L10.
 - **Standing rule** (L03, L05, L09, L10, L12, L15, L16, L18, L24b): an owner that adds or renames
   a column reset by `import.sanitize` or by sealing updates §4.4 / §5.10 in the same change; the
   static test of §4.4 and §5.10 fails otherwise.

@@ -710,7 +710,7 @@ m5-verify record must hold.
 | Postgres connection lost during `LISTEN`             | reconnects with backoff; notifications sent meanwhile are lost (stated on the trigger)                                                                                                                                                                      | automatic                              |
 | Host grant refused by the vendor (no second grant)   | `integrations.host_grant_unsupported`; the dialog offers the copy option with its risk text                                                                                                                                                                 | user                                   |
 | Revoking a host grant while the host is offline      | row stays `active` with a pending revocation; done at the next link or by forget (L24b §5.23); listed in the wipe result                                                                                                                                    | automatic                              |
-| Vendor credential lacks a permission a feature needs | the call fails `integration.scope_missing` naming the missing scope (§5.13); the drawer links the integration's permission guide                                                                                                                            |
+| Vendor credential lacks a permission a feature needs | `integration.scope_missing` naming the missing scope (§5.13); the drawer links the integration's permission guide                                                                                                                                           | user grants it, then retries           |
 
 ## 7. Security
 
