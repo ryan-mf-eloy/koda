@@ -1,4 +1,6 @@
+import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -8,7 +10,7 @@ import { contract, meta, type ProcedurePath } from '@koda/contracts/rpc';
 import { createInProcessClient } from './client';
 import { canonicalJson } from './idempotency';
 import { createCallInterceptor, type CallInterceptor } from './interceptor';
-import { openTestCore } from './testing';
+import { fakeHostBridge, openTestCore, testKeyWrapper } from './testing';
 
 type CallOptions = Parameters<CallInterceptor>[0];
 const KEY = '01JF0000000000000000000001';
@@ -250,7 +252,7 @@ describe('sensitive procedures are never stored (L01 §5.10, R92)', () => {
     'secrets.submitRequested': { formId: 'sfm_01JF0000000000000000000000', value: CANARY },
   };
 
-  it('L01 AC 32: secrets.reveal, vault.setup, vault.unlock, vault.setRecoveryPassphrase and secrets.submitRequested leave no idempotency row, no value and no input hash in the database', async () => {
+  it('L01 AC 32: every sensitive procedure called with a key skips the store and runs again on a repeat (stand-in handlers)', async () => {
     for (const path of Object.keys(FIXTURES)) expect(SENSITIVE).toContain(path);
     let runs = 0;
     for (const path of SENSITIVE) {
@@ -286,6 +288,90 @@ describe('sensitive procedures are never stored (L01 §5.10, R92)', () => {
       }
     } finally {
       db.close();
+    }
+  });
+});
+
+describe('sensitive procedures through their real handlers (L01 §5.10, AC 32)', () => {
+  const PASS = 'ac32-canary-passphrase-one';
+  const RECOVERY = 'ac32-canary-recovery-passphrase';
+  const API_KEY = 'ac32-canary-api-key-0123456789';
+  const FORM_VALUE = 'ac32-canary-form-value-9876543210';
+
+  /** Every cell as text, BLOBs decoded, so a value stored as bytes is seen too. */
+  function dumpTables(db: Database.Database): string {
+    const tables = db
+      .prepare("select name from sqlite_master where type = 'table'")
+      .pluck()
+      .all() as string[];
+    return tables
+      .map((table) =>
+        JSON.stringify(db.prepare(`select * from "${table}"`).all(), (_key, value: unknown) =>
+          Buffer.isBuffer(value) ? value.toString('utf8') : value,
+        ),
+      )
+      .join('\n');
+  }
+
+  it('L01 AC 32: the five sensitive commands, called with a key, leave no row, value or input hash in koda.db or a backup', async () => {
+    t.close();
+    t = openTestCore({}, undefined, {
+      ports: {
+        keyWrapper: testKeyWrapper(),
+        hostBridge: fakeHostBridge({
+          'os.confirm': () => ({ confirmed: true }),
+          'os.clipboardWriteSecret': () => ({ ok: true }),
+        }),
+      },
+    });
+    const client = createInProcessClient(t.core);
+    const inputs: unknown[] = [];
+    const sent = <I>(input: I): I => {
+      inputs.push(input);
+      return input;
+    };
+    await client.vault.setup(
+      sent({ method: 'passphrase' as const, passphrase: PASS, idempotencyKey: KEY }),
+    );
+    await client.vault.setRecoveryPassphrase(sent({ passphrase: RECOVERY, idempotencyKey: KEY }));
+    await client.vault.unlock(sent({ passphrase: PASS, idempotencyKey: KEY }));
+    await client.vault.unlock(sent({ passphrase: PASS, idempotencyKey: KEY }));
+    const created = await client.secrets.set({ kind: 'api-key', label: 'AC 32', value: API_KEY });
+    const id = created.value.ref.slice('secret://'.length) as `sec_${string}`;
+    const revealed = await client.secrets.reveal(sent({ id, idempotencyKey: KEY }));
+    expect(revealed.value.value).toBe(API_KEY);
+    const form = await client.secrets.createForm({
+      purposeKey: 'providers.add.title',
+      fields: [
+        { name: 'key', label: 'Key', kind: 'secret', required: true, secretKind: 'api-key' },
+      ],
+      target: { kind: 'provider-credential' },
+    });
+    await client.secrets.submitRequested(
+      sent({ requestId: form.value.requestId, value: FORM_VALUE, idempotencyKey: KEY }),
+    );
+
+    const db = t.core.db.conn;
+    expect(db.prepare('select count(*) from idempotency_keys').pluck().get()).toBe(0);
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    const backup = join(t.dataDir, 'ac32-backup.db');
+    await db.backup(backup);
+    const needles = [PASS, RECOVERY, API_KEY, FORM_VALUE];
+    for (const input of inputs) {
+      needles.push(createHash('sha256').update(canonicalJson(input)).digest('hex'));
+      needles.push(createHash('sha256').update(JSON.stringify(input)).digest('hex'));
+    }
+    const copy = new Database(backup, { readonly: true });
+    try {
+      for (const text of [dumpTables(db), dumpTables(copy)]) {
+        for (const needle of needles) expect(text).not.toContain(needle);
+      }
+    } finally {
+      copy.close();
+    }
+    for (const file of [join(t.dataDir, 'koda.db'), backup]) {
+      const bytes = readFileSync(file);
+      for (const needle of needles) expect(bytes.includes(Buffer.from(needle))).toBe(false);
     }
   });
 });
