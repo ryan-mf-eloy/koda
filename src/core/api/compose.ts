@@ -39,6 +39,7 @@ export {
   BOOT_STABLE_AFTER_MS,
   type BootFacts,
   type BootProgress,
+  type ClientInfo,
   type Core,
   type CoreOverrides,
   type CorePorts,

@@ -13,6 +13,7 @@ export {
   BOOT_STABLE_AFTER_MS,
   type BootFacts,
   type BootProgress,
+  type ClientInfo,
   type CoreStopReason,
 } from './compose';
 export type { Lifecycle } from './lifecycle';

@@ -153,6 +153,29 @@ describe('dev attach server', () => {
     socket.close();
   });
 
+  it('L01 §3.5: stores client.connected and client.disconnected with kind dev-attach', async () => {
+    const { opened, layout, url } = await start();
+    const socket = await connect(url);
+    socket.send(readFileSync(layout.devAttachToken, 'utf8'));
+    await clientOf(socket).system.ping({});
+    const done = closed(socket);
+    socket.close();
+    await done;
+    const kinds = () =>
+      opened.core.db.conn
+        .prepare("select name, payload from events where name like 'client.%' order by seq")
+        .all()
+        .map((row) => {
+          const { name, payload } = row as { name: string; payload: string };
+          return `${name}:${(JSON.parse(payload) as { kind: string }).kind}`;
+        });
+    // The server sees the close a moment after the client does.
+    for (let i = 0; i < 1_000 && kinds().length < 2; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(kinds()).toEqual(['client.connected:dev-attach', 'client.disconnected:dev-attach']);
+  });
+
   it('L01 AC 22: a foreign Origin is refused even with the correct token', async () => {
     const { layout, url } = await start();
     const socket = await connect(url, 'http://evil.example');

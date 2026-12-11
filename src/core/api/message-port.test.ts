@@ -36,4 +36,53 @@ describe('message-port transport', () => {
     await stream.return?.();
     close();
   });
+
+  it('L01 §3.5: stores client.connected on attach and one client.disconnected on close or detach', async () => {
+    const events = () =>
+      t.core.db.conn
+        .prepare(
+          "select name, principal, payload from events where name like 'client.%' order by seq",
+        )
+        .all()
+        .map((row) => {
+          const { name, principal, payload } = row as {
+            name: string;
+            principal: string;
+            payload: string;
+          };
+          return { name, principal, payload: JSON.parse(payload) as unknown };
+        });
+    const server = createPortServer(t.core);
+    const desktop = new MessageChannel();
+    server.attach(desktop.port1, { principal: 'local-desktop', clientId: 'w1' });
+    const bridge = new MessageChannel();
+    server.attach(bridge.port1, { principal: 'system', clientId: 'sys' });
+    server.detach('sys');
+    desktop.port2.close();
+    await new Promise((resolve) => setImmediate(resolve));
+    server.detach('w1');
+    bridge.port2.close();
+    expect(events()).toEqual([
+      {
+        name: 'client.connected',
+        principal: 'local-desktop',
+        payload: { clientId: 'w1', principal: 'local-desktop', kind: 'desktop' },
+      },
+      {
+        name: 'client.connected',
+        principal: 'system',
+        payload: { clientId: 'sys', principal: 'system', kind: 'bridge' },
+      },
+      {
+        name: 'client.disconnected',
+        principal: 'system',
+        payload: { clientId: 'sys', principal: 'system', kind: 'bridge' },
+      },
+      {
+        name: 'client.disconnected',
+        principal: 'local-desktop',
+        payload: { clientId: 'w1', principal: 'local-desktop', kind: 'desktop' },
+      },
+    ]);
+  });
 });
