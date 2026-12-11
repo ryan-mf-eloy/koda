@@ -26,6 +26,11 @@ export interface HandlerDeps {
   exportDeps: ExportDeps;
   settings: StorageSettings;
   projections: ProjectionRebuilders;
+  /**
+   * Ids of the `storage.export` jobs this process enqueued from a redeemed path grant. A row from
+   * anywhere else (an archive, a backup, an earlier process) never writes a file (review M1 #4).
+   */
+  exportGrants: Set<string>;
 }
 
 const str = (job: JobRow, key: string) => {
@@ -76,6 +81,9 @@ export function registerHandlers(deps: HandlerDeps): void {
   });
 
   runner.register('storage.export', async (job, ctx) => {
+    if (!deps.exportGrants.delete(job.id)) {
+      throw new KodaError('path.grant_invalid', { detail: 'export job without a grant' });
+    }
     const includeWorkspaceFiles = job.payload['includeWorkspaceFiles'] === true;
     const bytes = await runExport(
       deps.exportDeps,

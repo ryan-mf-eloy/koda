@@ -32,6 +32,8 @@ export interface ServiceDeps {
   paths: PathGrants | undefined;
   importDeps: ImportDeps;
   wipeDeps: WipeDeps;
+  /** `storage.export` jobs enqueued here from a redeemed grant (`handlers.ts`). */
+  exportGrants: Set<string>;
   /** Last measured `<workspace>/agents` path (stats are synchronous). */
   workspaceAgentsDirSync: () => string;
 }
@@ -109,7 +111,13 @@ export function createStorageService(deps: ServiceDeps): StorageService {
       checkDestination(layout.root, grant.path);
       await confirm(bridge, 'export');
       disk.assertWritable();
-      return enqueue('storage.export', { dest: grant.path, includeWorkspaceFiles });
+      const { id } = jobs.enqueue({
+        kind: 'storage.export',
+        payload: { dest: grant.path, includeWorkspaceFiles },
+      });
+      deps.exportGrants.add(id);
+      deps.poke();
+      return { jobId: id };
     },
     async inspectImport({ archive, clientId }) {
       const grant = redeem(deps.paths, archive, clientId);

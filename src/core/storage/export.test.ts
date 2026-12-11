@@ -334,3 +334,89 @@ describe('inspectImport (L02 §5.10)', () => {
     t.close();
   });
 });
+
+describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)', () => {
+  const victim = () => join(out.path, 'authorized_keys');
+
+  /** An exported archive whose database was edited to carry trust, keys and a queued export. */
+  async function hostileArchive() {
+    const zip = await exportWithSecrets();
+    return rezip(
+      zip,
+      (items) => {
+        const db = items.find((x) => x.name === 'db/koda.db');
+        if (!db) throw new Error('no db');
+        const payload = JSON.stringify({ dest: victim(), includeWorkspaceFiles: false });
+        patchDb(
+          db,
+          `insert into trusted_folders (path, granted_at, granted_by) values ('/home/u/src', 1, 'x');
+           insert into media_allowlist (host, source, added_at) values ('evil.example', 'user', 1);
+           insert into vault_keys (id, wrap_method, wrapped_key, check_value, created_at)
+             values ('vk_garbage', 'safe-storage', x'00', x'00', 1);
+           insert into secrets (id, kind, label, key_id, nonce, ciphertext, created_at, updated_at)
+             values ('sec_evil', 'api-key', 'k', 'vk_garbage', x'01', x'02', 1, 1);
+           insert into kernel_meta (key, value, updated_at) values ('vault.unlockAttempts', '{}', 1);
+           insert into jobs (id, kind, payload, status, portable, run_at, created_at, updated_at)
+             values ('job_evil', 'storage.export', '${payload}', 'queued', 1, 0, 1, 1);`,
+        );
+      },
+      true,
+    );
+  }
+
+  it('L02 AC 22: an import clears every trust, key, secret and job the archive carries, and reports them', async () => {
+    const bad = await hostileArchive();
+    const a = boot(data.path);
+    const { value: inspected } = await a.client.storage.inspectImport({ archive: grant(bad) });
+    const { value } = await a.client.storage.import({
+      archiveId: inspected.archiveId,
+      confirm: 'replace',
+    });
+    expect(await finish(a.client, value.jobId)).toBe('done');
+    a.t.close();
+
+    const b = boot(data.path);
+    // Jobs run in order: once a backup queued now is done, any due archive job has had its turn.
+    const { value: backup } = await b.client.storage.backup({});
+    expect(await finish(b.client, backup.jobId)).toBe('done');
+    const report = await b.client.storage.lastImportReport({});
+    b.t.close();
+    expect(existsSync(victim())).toBe(false);
+    const conn = new Database(join(data.path, 'koda.db'), { readonly: true });
+    const count = (sql: string) => conn.prepare(sql).pluck().get();
+    expect(count('select count(*) from trusted_folders')).toBe(0);
+    expect(count("select count(*) from media_allowlist where source = 'user'")).toBe(0);
+    expect(count('select count(*) from secrets')).toBe(0);
+    expect(count("select count(*) from vault_keys where id = 'vk_garbage'")).toBe(0);
+    expect(count("select count(*) from jobs where id = 'job_evil'")).toBe(0);
+    expect(count("select count(*) from kernel_meta where key = 'vault.unlockAttempts'")).toBe(0);
+    conn.close();
+    expect(report?.disabled).toEqual(
+      expect.arrayContaining([
+        { kind: 'trusted_folder', id: '/home/u/src', labelKey: 'storage.import.trust_cleared' },
+        { kind: 'media_host', id: 'evil.example', labelKey: 'storage.import.media_removed' },
+        { kind: 'job', id: 'job_evil', labelKey: 'storage.import.job_removed' },
+        { kind: 'table', id: 'secrets', labelKey: 'storage.import.table_emptied' },
+        { kind: 'table', id: 'vault_keys', labelKey: 'storage.import.table_emptied' },
+      ]),
+    );
+  });
+
+  it('a storage.export job not enqueued by this process from a redeemed grant does not run', async () => {
+    boot(data.path).t.close();
+    const jobId = kernel.ids.next('job');
+    const payload = JSON.stringify({ dest: victim(), includeWorkspaceFiles: false });
+    const conn = new Database(join(data.path, 'koda.db'));
+    conn
+      .prepare(
+        `insert into jobs (id, kind, payload, status, portable, run_at, created_at, updated_at)
+         values (?, 'storage.export', ?, 'queued', 0, 0, 1, 1)`,
+      )
+      .run(jobId, payload);
+    conn.close();
+    const { t, client } = boot(data.path);
+    expect(await finish(client, jobId)).toBe('failed');
+    expect(existsSync(victim())).toBe(false);
+    t.close();
+  });
+});

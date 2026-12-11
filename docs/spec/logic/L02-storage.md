@@ -933,6 +933,20 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     (storage-secrets #24), so the report names each custom endpoint before a key is typed; the
     report is written to `kernel_meta` `import.lastReport` in the sanitizing transaction.
 
+  **Storage's own part** (M1, P3): an archive need not be one Koda wrote, so the sanitizing
+  transaction also deletes every `trusted_folders` row and the user rows of `media_allowlist`
+  (until L03's registry iterates them, M3), empties again every table and `kernel_meta` key the
+  export step above empties (a crafted archive can carry `vault_keys`, `secrets`,
+  `idempotency_keys`, `device_settings`, `vault.unlockAttempts`, …), and deletes **every** `jobs`
+  row (M1 has no portable job kind; the first one brings an allow-list of kinds whose payloads are
+  re-validated). Each table is touched only where it exists. Each cleared trusted folder
+  (`kind = 'trusted_folder'`, key `storage.import.trust_cleared`), media host (`media_host`,
+  `storage.import.media_removed`), job (`job`, `storage.import.job_removed`) and each emptied
+  table that held rows (`table`, `storage.import.table_emptied`) is a row of the report (at most
+  10 000; `storage.imported.disabledCount` carries the full count). Independently, a
+  `storage.export` job writes a file only when this process enqueued it from a redeemed path
+  grant (`storage.export`); any other row fails `path.grant_invalid`.
+
   Each owner keeps the list of its columns in this step current (static test: every column named
   here exists; and every table carrying a `mac` or `perm_mac` column is in L03's registry, so a new
   covered table cannot be missed).

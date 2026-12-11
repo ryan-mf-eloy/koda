@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import type { ImportReport } from '@koda/contracts/entities/storage';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
+import { clearImported } from './import-clear';
 import type { StorageLayout } from './layout';
 import type { ImportSanitizer } from './ports';
 
@@ -20,6 +21,9 @@ export interface SealOptions {
   /** Restore: devices revoked by L24's `sealRestore` (none before M10). */
   devicesRevoked?: number;
 }
+
+/** `ImportReportSchema.disabled` holds at most this many rows; the event carries the full count. */
+const REPORT_MAX_ITEMS = 10_000;
 
 export function hasTable(conn: Database.Database, name: string): boolean {
   return (
@@ -61,7 +65,9 @@ export function sealNext(
     const now = deps.clock.now();
     const has = (table: string) => hasTable(conn, table);
     const report = conn.transaction((): ImportReport => {
-      const disabled = options.sanitizers.flatMap((s) => [...s.sanitize(conn)]);
+      const found = options.sanitizers.flatMap((s) => [...s.sanitize(conn)]);
+      if (options.source === 'import') found.push(...clearImported(conn, has));
+      const disabled = found.slice(0, REPORT_MAX_ITEMS);
       const report: ImportReport = {
         source: options.source,
         importedAt: toIso(now),
@@ -74,9 +80,10 @@ export function sealNext(
          on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`,
       );
       meta.run('import.lastReport', JSON.stringify(report), now);
-      // Step 3: jobs that belong to the source machine's process.
-      if (has('jobs'))
+      // Step 3: jobs that belong to the source machine's process (an import kept none).
+      if (has('jobs')) {
         conn.prepare("delete from jobs where portable = 0 or status = 'leased'").run();
+      }
       // Step 8: machine-local keys.
       conn
         .prepare(
@@ -86,10 +93,10 @@ export function sealNext(
       meta.run('instance.id', JSON.stringify(options.instanceId), now);
       meta.run('data.epoch', JSON.stringify(deps.ids.ulid()), now);
       if (options.source === 'import') {
-        insertEvent(conn, deps, 'storage.imported', { disabledCount: disabled.length });
+        insertEvent(conn, deps, 'storage.imported', { disabledCount: found.length });
       } else {
         insertEvent(conn, deps, 'storage.restored', {
-          resetCount: disabled.length,
+          resetCount: found.length,
           devicesRevoked: report.devicesRevoked,
         });
       }

@@ -139,6 +139,7 @@ export function createStorage(deps: StorageDeps): Storage {
     restart: deps.restart,
     ...opt('fault', deps.fault),
   };
+  const exportGrants = new Set<string>();
   const runTempRoot = () => join(deps.osTmpDir ?? tmpdir(), `koda-${instanceId().slice(0, 8)}`);
 
   registerHandlers({
@@ -155,6 +156,7 @@ export function createStorage(deps: StorageDeps): Storage {
     importDeps,
     settings: deps.settings,
     projections: deps.projections ?? {},
+    exportGrants,
     exportDeps: {
       db,
       clock,
@@ -193,6 +195,7 @@ export function createStorage(deps: StorageDeps): Storage {
       stopStorage: () => runner.stop(),
       restart: deps.restart,
     },
+    exportGrants,
     workspaceAgentsDirSync: () => workspaceAgents,
   });
 
