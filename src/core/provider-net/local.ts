@@ -30,17 +30,24 @@ export function createLocal(deps: LocalDeps) {
     origin: string,
   ): Promise<DiscoveredServer> {
     // Ollama answers `/api/version` first (cheap); LM Studio's `/api/v0/models` is its own probe.
+    // One 800 ms budget per target covers both requests (L04 §5.7).
+    const deadline = deps.clock.now() + LIMITS.discoveryMs;
+    const left = () => {
+      const ms = deadline - deps.clock.now();
+      if (ms <= 0) throw new KodaError('provider.timeout', { detail: 'discovery budget' });
+      return ms;
+    };
     if (server === 'ollama') {
       const e = endpointOf(draft(server, origin), null, undefined);
       const policy = policyFor(e, null, {
-        totalMs: LIMITS.discoveryMs,
+        totalMs: left(),
         maxBytes: LIMITS.smallBytes,
         local: true,
       });
       await requestJson(deps, { url: `${origin}/api/version` }, policy, OllamaVersionSchema);
     }
     const listed = await deps.listing.list(draft(server, origin), null, {
-      totalMs: LIMITS.discoveryMs,
+      totalMs: left(),
       details: false,
     });
     return {

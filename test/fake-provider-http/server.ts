@@ -31,6 +31,8 @@ export type FakeReply =
       chunks?: readonly string[];
       stall?: boolean;
       headers?: Record<string, string>;
+      /** Answers only once this settles (a server that takes a while, on the test's terms). */
+      after?: Promise<unknown>;
     }
   | { hang: true }
   | { reset: true };
@@ -107,8 +109,9 @@ export async function startFakeProviderServer(
           (found, route) => found ?? route(recorded),
           undefined,
         ) ??
-        ({ status: 404, json: { error: { message: 'not found' } } } as const);
-      send(res, reply);
+        ({ status: 404, json: { error: { message: 'not found' } } } as FakeReply);
+      if ('status' in reply && reply.after) void reply.after.then(() => send(res, reply));
+      else send(res, reply);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

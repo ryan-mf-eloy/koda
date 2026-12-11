@@ -1,6 +1,6 @@
 import { BRANDS, TEST_PROVIDER_BRAND } from '@koda/contracts/providers/brands';
 import { PROVIDER_LIMITS } from '@koda/contracts/entities/provider';
-import { isKodaError } from '../kernel';
+import { KodaError, isKodaError } from '../kernel';
 import { httpStatusOf, requestJson, type JsonDeps } from './http-json';
 import {
   AnthropicListSchema,
@@ -262,8 +262,19 @@ export function createListing(deps: JsonDeps & { testBase: string | undefined })
         return ollama(endpoint, options, options.details ?? true);
       default:
         if (local) {
+          // The `/v1/models` fallback gets what is left of the same budget, not a second one.
+          const deadline = deps.clock.now() + (options.totalMs ?? LIMITS.listMs);
           const lm = await lmStudio(endpoint, options);
           if (lm) return lm;
+          const left = deadline - deps.clock.now();
+          if (left <= 0) throw new KodaError('provider.timeout', { detail: 'listing budget' });
+          return openAiCompatible(
+            endpoint,
+            credential,
+            { ...options, totalMs: left },
+            listPath(connection),
+            local,
+          );
         }
         return openAiCompatible(endpoint, credential, options, listPath(connection), local);
     }

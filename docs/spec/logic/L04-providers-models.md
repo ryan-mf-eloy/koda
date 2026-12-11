@@ -611,9 +611,10 @@ Where it applies:
   `{baseUrl}/v1`; the effort fragment `{ ollama: { think } }` is passed through unchanged as the
   body field `think`. LM Studio falls back to `/v1/models` only when `/api/v0/models` answers
   with an HTTP error, never after a timeout or a refused connection.
-- Probes only loopback (`127.0.0.1`, `::1`, as literals, never `localhost`); timeout 800 ms; on boot, when `/providers` opens, and
-  every 60 s while that page is visible. A LAN server is added by hand as `local` with a URL and is
-  probed with the same calls but a 3 s timeout.
+- Probes only loopback (`127.0.0.1`, `::1`, as literals, never `localhost`); timeout 800 ms per
+  target, for all its requests (Ollama's version probe and listing share it); on boot, when
+  `/providers` opens, and every 60 s while that page is visible. A LAN server is added by hand as
+  `local` with a URL and is probed with the same calls but a 3 s timeout.
 - A found server with no connection shows "Detected" in Add provider; Koda never creates a
   connection without the user's click.
 - "Pull a model" (Ollama only): `POST /api/pull { model, stream: true }`; progress is relayed on
