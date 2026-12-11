@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { EffortPill, EffortSlider, ModelSelect } from '@/design-system/primitives';
 import type { ReasoningEffort } from '@/domain';
+import { resolveModelEffort, useModelEfforts } from '@/features/providers';
 import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '@/shared/models';
 import { useChat } from '../chat-context';
 
@@ -18,6 +19,8 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
   const labels = useModelSelectLabels();
   const efforts = useEffortLabels();
   const ends = useEffortEnds();
+  const { levels } = useModelEfforts(modelId);
+  const noControl = levels !== undefined && levels.length === 0;
 
   return (
     <ModelSelect
@@ -28,24 +31,36 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
       providers={providers}
       value={modelId}
       onValueChange={(next) => {
-        if (next) onModelChange(next);
+        if (!next) return;
+        onModelChange(next);
+        // L04 §5.6: the composer's level follows the new model's ladder (toast when adjusted).
+        const name = providers.flatMap((p) => p.models).find((m) => m.id === next)?.name;
+        void resolveModelEffort(next, effort, name).then((resolved) => {
+          if (resolved !== effort) onEffortChange(resolved);
+        });
       }}
       labels={labels}
       aria-label={t('composer.model')}
       className="max-w-60 min-w-0 shrink"
       triggerAddon={
-        <EffortPill
-          effort={effort}
-          label={efforts[effort]}
-          size="sm"
-          className="hidden @md:inline-flex"
-        />
+        noControl ? undefined : (
+          <EffortPill
+            effort={effort}
+            label={efforts[effort]}
+            size="sm"
+            className="hidden @md:inline-flex"
+          />
+        )
       }
       footer={
         <div className="flex flex-col gap-2">
           <span className="text-xs font-medium text-fg-secondary">{t('composer.effort')}</span>
+          {noControl ? (
+            <span className="text-xs text-fg-muted">{t('providers:no_reasoning_control')}</span>
+          ) : null}
           <EffortSlider
             size="sm"
+            levels={levels}
             value={effort}
             onValueChange={onEffortChange}
             labels={efforts}

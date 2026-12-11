@@ -1,21 +1,25 @@
-import { Eye, EyeOff, KeyRound } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, IconButton, Input } from '@/design-system/primitives';
+import { Button, Input } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import { standInKey } from '../lib/connection';
-import { concealMasked, looksLikeKey } from '../lib/mask';
+import { useKeyInput } from '../lib/key-input';
+import { concealMasked } from '../lib/mask';
 
 export interface ApiKeyFieldProps {
   maskedKey?: string;
   /** Start in replace mode (e.g. from "Update key"). */
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
-  onSave: (key: string) => void;
+  /** Sends the key to the Core (Secure Form); resolves true once it is stored. */
+  onSave: (key: string) => Promise<boolean>;
   invalid?: boolean;
 }
 
-/** Saved key shown masked with reveal; "Replace" swaps in an input. */
+/**
+ * The saved key as the Core's masked hint (L04 §2.2: a key never comes back); "Replace" swaps in
+ * an uncontrolled input whose value goes straight to the Secure Form.
+ */
 export function ApiKeyField({
   maskedKey,
   editing,
@@ -24,9 +28,14 @@ export function ApiKeyField({
   invalid,
 }: ApiKeyFieldProps) {
   const { t } = useTranslation('providers');
-  const [revealed, setRevealed] = useState(false);
-  const [draft, setDraft] = useState('');
-  const valid = looksLikeKey(draft);
+  const {
+    attach,
+    onChange: onKeyChange,
+    valid: keyValid,
+    read: readKey,
+    clear: clearKey,
+  } = useKeyInput();
+  const [saving, setSaving] = useState(false);
 
   if (editing || !maskedKey) {
     return (
@@ -34,18 +43,22 @@ export function ApiKeyField({
         className="flex items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!valid) return;
-          onSave(draft.trim());
-          setDraft('');
+          if (!keyValid || saving) return;
+          setSaving(true);
+          void onSave(readKey())
+            .then((saved) => {
+              if (saved) clearKey();
+            })
+            .finally(() => setSaving(false));
         }}
       >
         <Input
+          ref={attach}
           autoFocus
           type="password"
           autoComplete="off"
           spellCheck={false}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={onKeyChange}
           placeholder={t('connection.pasteKey')}
           aria-label={t('connection.apiKey')}
           leading={<KeyRound strokeWidth={1.75} className="size-3.5" />}
@@ -56,14 +69,14 @@ export function ApiKeyField({
           <Button
             variant="ghost"
             onClick={() => {
-              setDraft('');
+              clearKey();
               onEditingChange(false);
             }}
           >
             {t('common:actions.cancel')}
           </Button>
         ) : null}
-        <Button type="submit" variant="primary" disabled={!valid}>
+        <Button type="submit" variant="primary" loading={saving} disabled={!keyValid || saving}>
           {t('common:actions.save')}
         </Button>
       </form>
@@ -83,16 +96,8 @@ export function ApiKeyField({
           className="min-w-0 flex-1 truncate font-mono text-xs text-fg-secondary"
           aria-label={t('connection.apiKey')}
         >
-          {revealed ? standInKey(maskedKey) : concealMasked(maskedKey)}
+          {concealMasked(maskedKey)}
         </span>
-        <IconButton
-          size="sm"
-          className="-mr-1.5"
-          label={revealed ? t('connection.hideKey') : t('connection.revealKey')}
-          onClick={() => setRevealed((value) => !value)}
-        >
-          {revealed ? <EyeOff strokeWidth={1.75} /> : <Eye strokeWidth={1.75} />}
-        </IconButton>
       </div>
       <Button variant="secondary" onClick={() => onEditingChange(true)}>
         {t('connection.replace')}

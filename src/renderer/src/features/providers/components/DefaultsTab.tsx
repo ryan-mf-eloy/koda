@@ -1,22 +1,41 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, EffortSlider, ModelSelect, PageBody, Switch } from '@/design-system/primitives';
-import { useProviders, type DefaultRole } from '../store';
+import {
+  Card,
+  EffortSlider,
+  ModelSelect,
+  PageBody,
+  Switch,
+  effortLevels,
+  sortEfforts,
+} from '@/design-system/primitives';
+import { setDefaultEffort, setFallback } from '../lib/actions';
+import { useProvidersData } from '../lib/data';
+import { allModels, pickFallback, type DefaultRole } from '../store';
 import { DefaultRoleRow } from './DefaultRoleRow';
 import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '@/shared/models';
 
 const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 
-/** Which model does what by default, the fallback, and default reasoning effort. */
+/** Which model does what by default, the fallback, and default reasoning effort (L04 §5.8). */
 export function DefaultsTab() {
   const { t } = useTranslation('providers');
-  const fallback = useProviders((state) => state.fallback);
-  const setFallback = useProviders((state) => state.setFallback);
-  const effort = useProviders((state) => state.defaultEffort);
-  const setDefaultEffort = useProviders((state) => state.setDefaultEffort);
+  const { providers, defaults } = useProvidersData();
+  const fallback = defaults.fallback;
   const effortLabels = useEffortLabels();
   const ends = useEffortEnds();
-  const providers = useProviders((state) => state.providers);
   const labels = useModelSelectLabels();
+  // Unset: a suggestion only, saved when the user picks it (the Core owns the fallback).
+  const shownFallback = fallback.modelId ?? pickFallback(providers, defaults);
+  // The default applies to every model (each rounds it, §5.6): the levels any enabled model has.
+  const levels = useMemo(() => {
+    const listed = sortEfforts(
+      allModels(providers)
+        .filter((model) => model.enabled)
+        .flatMap((model) => model.efforts),
+    ).filter((level) => level !== 'none');
+    return listed.length > 0 ? listed : effortLevels;
+  }, [providers]);
 
   return (
     <PageBody maxWidth="md" className="flex flex-col gap-10 px-8 pt-8 pb-12">
@@ -49,10 +68,10 @@ export function DefaultsTab() {
             <div className="flex items-center gap-3">
               <ModelSelect
                 providers={providers}
-                value={fallback.modelId}
+                value={shownFallback}
                 disabled={!fallback.enabled}
                 onValueChange={(modelId) => {
-                  if (modelId) setFallback({ modelId });
+                  if (modelId) void setFallback(fallback, { modelId });
                 }}
                 labels={labels}
                 align="end"
@@ -62,9 +81,25 @@ export function DefaultsTab() {
               <Switch
                 id="fallback-switch"
                 checked={fallback.enabled}
-                onCheckedChange={(enabled) => setFallback({ enabled })}
+                onCheckedChange={(enabled) =>
+                  void setFallback(fallback, { enabled, modelId: shownFallback })
+                }
               />
             </div>
+          </div>
+          <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <label htmlFor="fallback-crossing" className="text-sm font-medium">
+                {t('defaults.allowCrossing')}
+              </label>
+              <p className="text-sm text-fg-secondary">{t('defaults.allowCrossingHint')}</p>
+            </div>
+            <Switch
+              id="fallback-crossing"
+              checked={fallback.allowCrossing}
+              disabled={!fallback.enabled}
+              onCheckedChange={(allowCrossing) => void setFallback(fallback, { allowCrossing })}
+            />
           </div>
           <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
             <div className="flex min-w-0 flex-1 flex-col">
@@ -72,8 +107,9 @@ export function DefaultsTab() {
               <p className="text-sm text-fg-secondary">{t('defaults.effortHint')}</p>
             </div>
             <EffortSlider
-              value={effort}
-              onValueChange={setDefaultEffort}
+              levels={levels}
+              value={defaults.effort}
+              onValueChange={(effort) => void setDefaultEffort(effort)}
               labels={effortLabels}
               aria-label={t('defaults.effort')}
               startLabel={ends.start}

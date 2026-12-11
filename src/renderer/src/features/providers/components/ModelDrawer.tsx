@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { ModelIcon } from '@/design-system/brands';
 import { Drawer, KeyValue, Switch } from '@/design-system/primitives';
 import { formatContext, formatPrice } from '../lib/models';
+import { setModelEnabled } from '../lib/actions';
+import { useProviderList } from '../lib/data';
 import { allModels, useProviders } from '../store';
 import { CapabilityList } from './CapabilityList';
 import { ModelUsedBy } from './ModelUsedBy';
@@ -15,10 +17,9 @@ export function ModelDrawer() {
     const price = formatPrice(value, i18n.language);
     return price ? t('drawer.perMTok', { price }) : t('free');
   };
-  const providers = useProviders((state) => state.providers);
+  const providers = useProviderList();
   const drawerModelId = useProviders((state) => state.drawerModelId);
   const openModel = useProviders((state) => state.openModel);
-  const toggleModel = useProviders((state) => state.toggleModel);
   const model = allModels(providers).find((item) => item.id === drawerModelId);
   const provider = providers.find((item) => item.id === model?.providerId);
   const usable = provider?.status === 'connected';
@@ -74,7 +75,7 @@ export function ModelDrawer() {
               id="model-drawer-enabled"
               checked={model.enabled}
               disabled={!usable}
-              onCheckedChange={() => toggleModel(model.id)}
+              onCheckedChange={(enabled) => void setModelEnabled(model.id, enabled)}
             />
           </div>
           <KeyValue

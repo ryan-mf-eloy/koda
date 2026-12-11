@@ -11,7 +11,6 @@ import {
 } from '@/mocks/code';
 import { gitProfiles } from '@/mocks/git-profiles';
 import { integrations, mcpServers } from '@/mocks/integrations';
-import { modelDefaults, models, providers } from '@/mocks/providers';
 import { buildUsageReport } from '@/mocks/reports';
 import { skills } from '@/mocks/skills';
 import { automations } from '@/mocks/automations';
@@ -55,11 +54,6 @@ export const mockServices: KodaServices = {
   integrations: {
     list: () => ok(integrations),
     mcpServers: () => ok(mcpServers),
-  },
-  providers: {
-    list: () => ok(providers),
-    models: () => ok(models),
-    defaults: () => ok(modelDefaults),
   },
   code: {
     hosts: () => ok(hosts),

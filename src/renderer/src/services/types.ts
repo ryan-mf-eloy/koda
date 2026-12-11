@@ -10,10 +10,7 @@ import type {
   Issue,
   McpServer,
   Message,
-  Model,
-  ModelDefaults,
   Pipeline,
-  Provider,
   PullRequest,
   GitProfile,
   Repo,
@@ -83,11 +80,6 @@ export interface KodaServices {
   integrations: {
     list(): Promise<Integration[]>;
     mcpServers(): Promise<McpServer[]>;
-  };
-  providers: {
-    list(): Promise<Provider[]>;
-    models(): Promise<Model[]>;
-    defaults(): Promise<ModelDefaults>;
   };
   code: {
     hosts(): Promise<Host[]>;

@@ -9,7 +9,13 @@ import type {
   Task,
   TerminalSession,
 } from '@/domain';
-import { services, useAgentViews, useConversationViews, useResource } from '@/services';
+import {
+  services,
+  useAgentViews,
+  useConversationViews,
+  useProviderViews,
+  useResource,
+} from '@/services';
 
 export interface StatusData {
   status?: StatusSnapshot;
@@ -29,7 +35,7 @@ const none: never[] = [];
 /** Everything the status bar and its popovers read. Missing lists are empty while loading. */
 export function useStatusData(): StatusData {
   const status = useResource(() => services.session.status(), []);
-  const providers = useResource(() => services.providers.list(), []);
+  const providers = useProviderViews();
   const agents = useAgentViews();
   const conversations = useConversationViews();
   const tasks = useResource(() => services.tasks.list(), []);

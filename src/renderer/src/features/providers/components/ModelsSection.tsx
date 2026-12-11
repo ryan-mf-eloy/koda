@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { Button, toast } from '@/design-system/primitives';
-import { useTimeouts } from '@/shared/hooks/use-timeouts';
 import { cn } from '@/shared/lib/cn';
+import { syncModels } from '../lib/actions';
 import { enabledCount } from '../lib/models';
 import { ModelRow } from './ModelRow';
 
@@ -12,21 +12,17 @@ export interface ModelsSectionProps {
   provider: Provider;
 }
 
-const REFRESH_MS = 800;
-
 /** The provider's models as quiet rows with on/off switches. */
 export function ModelsSection({ provider }: ModelsSectionProps) {
   const { t } = useTranslation('providers');
   const [refreshing, setRefreshing] = useState(false);
-  const { later } = useTimeouts();
   const usable = provider.status === 'connected';
 
-  const refresh = () => {
+  const refresh = async () => {
     setRefreshing(true);
-    later(() => {
-      setRefreshing(false);
-      toast({ title: t('toast.modelsUpToDate', { name: provider.name }) });
-    }, REFRESH_MS);
+    const done = await syncModels(provider.id);
+    setRefreshing(false);
+    if (done !== undefined) toast({ title: t('toast.modelsUpToDate', { name: provider.name }) });
   };
 
   return (
@@ -49,7 +45,7 @@ export function ModelsSection({ provider }: ModelsSectionProps) {
           size="sm"
           variant="ghost"
           disabled={!usable || refreshing}
-          onClick={refresh}
+          onClick={() => void refresh()}
           icon={<RefreshCw strokeWidth={1.75} className={cn(refreshing && 'animate-spin')} />}
         >
           {t('models.refresh')}

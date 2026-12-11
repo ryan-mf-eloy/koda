@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Field } from '@/design-system/primitives';
+import { resolveModelEffort } from '@/features/providers';
 import type { CreationForm, StepErrors } from '../lib/creation';
 import { EffortControl } from '../common/EffortControl';
 import { InstructionsEditor } from '../common/InstructionsEditor';
@@ -24,12 +25,22 @@ export function StepBrain({ form, errors, onChange }: StepBrainProps) {
         >
           <ModelPicker
             value={{ providerId: form.providerId, modelId: form.modelId }}
-            onChange={(choice) => onChange(choice)}
+            onChange={(choice) => {
+              onChange(choice);
+              // L04 §5.6: round the chosen level to the new model's ladder (toast when adjusted).
+              void resolveModelEffort(choice.modelId, form.effort).then((effort) => {
+                if (effort !== form.effort) onChange({ effort });
+              });
+            }}
           />
         </Field>
         <div className="flex flex-col gap-2">
           <span className="text-xs font-medium text-fg-secondary">{t('model.effort')}</span>
-          <EffortControl value={form.effort} onChange={(effort) => onChange({ effort })} />
+          <EffortControl
+            value={form.effort}
+            modelId={form.modelId}
+            onChange={(effort) => onChange({ effort })}
+          />
         </div>
         <Field
           label={t('instructions.title')}

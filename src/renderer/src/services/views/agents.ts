@@ -6,7 +6,7 @@ import type {
   CreationForm as CoreForm,
 } from '@koda/contracts/entities/agent';
 import type { Agent, AgentTemplate, MessageRef } from '@/domain';
-import { coreEntityId, legacyEntityId } from '../legacy/fixture-ids';
+import { coreEntityId, coreModelId, legacyEntityId, legacyModelId } from '../legacy/fixture-ids';
 import type { AgentExtras } from './agent-extras';
 
 /**
@@ -62,7 +62,7 @@ export function toAgentView(
     mood: row.mood,
     ...(activity ? { activity } : {}),
     providerId: row.providerId ? legacyEntityId(row.providerId) : '',
-    modelId: row.modelId ?? '',
+    modelId: row.modelId ? legacyModelId(row.modelId) : '',
     effort: row.effort as Agent['effort'],
     instructions: detailed ? row.instructions : '',
     memoryEnabled: row.memoryEnabled,
@@ -96,7 +96,7 @@ export function toAgentView(
     workingCount: extras.workingCount ?? row.workingCount,
     createdAt: row.createdAt,
     ...(extras.stats ? { stats: extras.stats } : {}),
-    fallbackModelId: row.fallbackModelId,
+    fallbackModelId: row.fallbackModelId ? legacyModelId(row.fallbackModelId) : row.fallbackModelId,
     temperature: row.temperature,
     maxOutputTokens: row.maxOutputTokens,
     autoCompact: row.autoCompact === 'auto',
@@ -118,7 +118,7 @@ export function toTemplateView(row: CoreTemplate): AgentTemplate {
     skills: row.skills,
     savedAt: row.savedAt,
     ...(row.providerId ? { providerId: legacyEntityId(row.providerId) } : {}),
-    ...(row.modelId ? { modelId: row.modelId } : {}),
+    ...(row.modelId ? { modelId: legacyModelId(row.modelId) } : {}),
     ...(row.effort ? { effort: row.effort as AgentTemplate['effort'] & string } : {}),
     ...(row.instructions !== null ? { instructions: row.instructions } : {}),
     ...(row.tools ? { tools: row.tools } : {}),
@@ -158,7 +158,7 @@ export function toCoreForm(form: FormLike): CoreForm {
     description: form.description,
     mascot: form.mascot,
     providerId: coreProviderId(form.providerId),
-    modelId: form.modelId,
+    modelId: coreModelId(form.modelId),
     effort: form.effort as CoreForm['effort'],
     instructions: form.instructions,
     tools: form.tools,
@@ -203,7 +203,7 @@ export function agentPatch(
   if (has('instructions')) patch.instructions = draft.instructions;
   if (has('providerId') || has('modelId')) {
     patch.providerId = coreProviderId(draft.providerId) as AgentPatch['providerId'] & string;
-    patch.modelId = draft.modelId;
+    patch.modelId = coreModelId(draft.modelId);
   }
   if (has('tools')) patch.tools = draft.tools;
   if (has('disabledSkills')) patch.disabledSkills = draft.disabledSkills;
@@ -216,7 +216,9 @@ export function agentPatch(
       extraDirs: draft.storage.extraDirs,
     };
   }
-  if (has('fallbackModelId')) patch.fallbackModelId = draft.fallbackModelId;
+  if (has('fallbackModelId')) {
+    patch.fallbackModelId = draft.fallbackModelId && coreModelId(draft.fallbackModelId);
+  }
   if (has('temperature')) patch.temperature = draft.temperature;
   if (has('maxOutputTokens')) patch.maxOutputTokens = draft.maxOutputTokens;
   if (has('autoCompact')) patch.autoCompact = draft.autoCompact ? 'auto' : 'off';

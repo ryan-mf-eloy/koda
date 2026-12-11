@@ -1,4 +1,10 @@
-import { loadAgentViews, loadConversationViews, services, useResource } from '@/services';
+import {
+  loadAgentViews,
+  loadConversationViews,
+  loadProviderViews,
+  services,
+  useResource,
+} from '@/services';
 import type { SearchData } from '../lib/build-index';
 
 /**
@@ -16,7 +22,7 @@ async function loadSearchData(): Promise<SearchData> {
     orEmpty(services.tasks.list()),
     orEmpty(services.automations.list()),
     orEmpty(services.code.repos()),
-    orEmpty(services.providers.list()),
+    orEmpty(loadProviderViews()),
     orEmpty(services.inbox.list()),
   ]);
   const pullRequests = (

@@ -74,6 +74,14 @@ function test(input: Record<string, unknown>, ctx: MockContext) {
       );
     outcome = form.outcome;
   }
+  // A seeded local brand answers only while its server runs (the demo seed's Ollama, §5.7).
+  if (draft.kind === 'local' && brand !== 'custom') {
+    if (!providers.localServers.some((server) => server.brand === brand))
+      return result(
+        { ok: false, error: new KodaError('provider.local_unreachable').toJSON() },
+        ctx.kernel.head,
+      );
+  }
   return result(outcomeResult(ctx, brand, outcome), ctx.kernel.head);
 }
 
