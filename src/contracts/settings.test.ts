@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   REMOVED_SETTING_KEYS,
@@ -35,13 +33,21 @@ function valid(key: string, value: unknown): boolean {
   return def.schema.safeParse(value).success;
 }
 
+/**
+ * The contract tests also typecheck under the renderer's tsconfig (no Node types), so `node:fs` is
+ * loaded through an untyped specifier and given the one signature used here.
+ */
+type ReadFile = (path: URL, encoding: 'utf8') => string;
+const FS: string = 'node:fs';
+const { readFileSync } = (await import(/* @vite-ignore */ FS)) as { readFileSync: ReadFile };
+const L26 = readFileSync(
+  new URL('../../docs/spec/logic/L26-settings-profile-first-run.md', import.meta.url),
+  'utf8',
+);
+
 /** Keys named in a backticked first cell of the L26 §5.1 tables (`/ .x` suffixes expanded). */
 function keysInL26(from: string, to: string): string[] {
-  const doc = readFileSync(
-    resolve(import.meta.dirname, '../../docs/spec/logic/L26-settings-profile-first-run.md'),
-    'utf8',
-  );
-  const section = doc.slice(doc.indexOf(from), doc.indexOf(to));
+  const section = L26.slice(L26.indexOf(from), L26.indexOf(to));
   return section
     .split('\n')
     .filter((line) => line.startsWith('| `'))
