@@ -110,11 +110,12 @@ function fromLegacyAgent(agent: LegacyAgent): Agent {
         access: grant.access,
         requiresApproval: grant.requiresApproval,
       })),
+    // The fixture's storage settings, so the web demo reads as before; usage stays the extras'.
     storage: {
-      limitBytes: null,
-      outputDir: `${MOCK_SETTINGS_ENV.homeDir}/Koda/agents/${agent.id}`,
-      restrictToOutputDir: true,
-      extraDirs: [],
+      limitBytes: agent.storage.limitBytes,
+      outputDir: agent.storage.outputDir,
+      restrictToOutputDir: agent.storage.restrictToOutputDir,
+      extraDirs: agent.storage.extraDirs.map((dir) => ({ ...dir })),
       usedBytes: null,
       status: null,
     },

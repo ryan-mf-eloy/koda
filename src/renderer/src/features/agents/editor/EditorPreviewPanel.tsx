@@ -53,16 +53,21 @@ export function EditorPreviewPanel() {
           },
           { label: t('model.effort'), value: <AgentEffortPill effort={draft.effort} /> },
           { label: t('sections.memory'), value: t('memory.count', { count: draft.memory.length }) },
-          {
-            label: t('sections.storage'),
-            value:
-              storage.limitBytes === null
-                ? formatBytes(storage.usedBytes)
-                : t('storage.usedOf', {
-                    used: formatBytes(storage.usedBytes),
-                    limit: formatBytes(storage.limitBytes),
-                  }),
-          },
+          // Usage is unknown until the Core measures it (L02, M4): no made-up figure.
+          ...(draft.usageKnown
+            ? [
+                {
+                  label: t('sections.storage'),
+                  value:
+                    storage.limitBytes === null
+                      ? formatBytes(storage.usedBytes)
+                      : t('storage.usedOf', {
+                          used: formatBytes(storage.usedBytes),
+                          limit: formatBytes(storage.limitBytes),
+                        }),
+                },
+              ]
+            : []),
         ]}
       />
       <div className="flex flex-col gap-1.5 px-1">

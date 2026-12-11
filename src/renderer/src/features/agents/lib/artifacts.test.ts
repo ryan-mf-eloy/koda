@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Agent } from '@/domain';
-import { services } from '@/services';
+import { loadAgentViews } from '@/services';
 import {
   columnName,
   formatArtifactDate,
@@ -17,7 +17,7 @@ import { storageStatus, totalOf } from './storage';
 let agents: Agent[] = [];
 let nova: Agent;
 beforeAll(async () => {
-  agents = await services.agents.list();
+  agents = await loadAgentViews();
   nova = agents.find((agent) => agent.id === 'nova')!;
 });
 

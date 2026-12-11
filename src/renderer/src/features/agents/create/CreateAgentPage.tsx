@@ -53,7 +53,7 @@ export function CreateAgentPage() {
   const fields = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLDivElement>(null);
   const revealInvalid = useRevealInvalid({ root: fields, viewport, footer });
-  const { create, created } = useCreateAgent();
+  const { create, created } = useCreateAgent(form, step);
   const seed = useSkillSeeder();
   const { reaction, signal } = useCreationReactions(form);
 
@@ -94,11 +94,7 @@ export function CreateAgentPage() {
         revealInvalid();
         return;
       }
-      create(
-        form,
-        (agents.data ?? []).map((agent) => agent.id),
-        { saveAsTemplate },
-      );
+      void create(form, { saveAsTemplate });
       return;
     }
     if (Object.keys(validateStep(step, form, takenNames)).length > 0) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { services, useAgentViews, useResource, type AgentView } from '@/services';
 import { useAgentLiveStore } from '@/shared/agents';
 import { liveUpdatesEnabled } from '@/shared/live';
@@ -21,14 +21,16 @@ export function useActivitySimulator(enabled = simulatorEnabled()): void {
   const script = useResource(() => services.agents.activityScript(), []);
   // Restart only when the set of agents changes, not on every edit of one.
   const latest = useRef<AgentView[] | undefined>(undefined);
-  latest.current = list.data;
+  useEffect(() => {
+    latest.current = list.data;
+  }, [list.data]);
   const ids = list.data?.map((agent) => agent.id).join(',');
-  const agents = useMemo(() => ({ data: ids === undefined ? undefined : latest.current }), [ids]);
 
   useEffect(() => {
-    if (!enabled || !agents.data || !script.data) return;
+    const agents = latest.current;
+    if (!enabled || ids === undefined || !agents || !script.data) return;
     const engine = createActivityEngine({
-      agents: agents.data,
+      agents,
       script: script.data,
       port: livePort,
       random: Math.random,
@@ -41,5 +43,5 @@ export function useActivitySimulator(enabled = simulatorEnabled()): void {
       document.removeEventListener('visibilitychange', sync);
       engine.stop();
     };
-  }, [enabled, agents.data, script.data]);
+  }, [enabled, ids, script.data]);
 }

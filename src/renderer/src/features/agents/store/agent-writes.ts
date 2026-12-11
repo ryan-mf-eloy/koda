@@ -1,5 +1,4 @@
-import type { Agent as CoreAgent } from '@koda/contracts/entities/agent';
-import { agentPatch, runCommand, setAgentExtras, type AgentView } from '@/services';
+import { agentPatch, runCommand, setAgentExtras, type AgentView, type CoreAgent } from '@/services';
 
 function same(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -24,6 +23,12 @@ export function viewChanges(base: AgentView, next: AgentView): string[] {
 const ownRevs = new Map<string, number>();
 /** Saves of one agent run one after the other, so quick edits never trip over their own `rev`. */
 const chains = new Map<string, Promise<unknown>>();
+
+/** Tests only: forget the chains and revs (each test starts a fresh Core). */
+export function resetAgentWrites(): void {
+  ownRevs.clear();
+  chains.clear();
+}
 
 function inTurn(
   coreId: string,

@@ -17,9 +17,7 @@ export function TaskCard({ taskId }: TaskCardProps) {
   const { t } = useBlocksT();
   const resource = useResource(async () => {
     const task = await services.tasks.get(taskId);
-    const agent = task?.assigneeAgentId
-      ? await loadAgentView(task.assigneeAgentId)
-      : undefined;
+    const agent = task?.assigneeAgentId ? await loadAgentView(task.assigneeAgentId) : undefined;
     return task ? { task, agent } : undefined;
   }, [taskId]);
 

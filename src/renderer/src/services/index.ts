@@ -54,6 +54,13 @@ export {
 export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
 export { readQuery } from './data/read';
 export { defaultSidebarLayout } from './sidebar-layout';
+export { errorCode, isValidationError } from './errors';
+// Contract shapes the agents screens pass to commands (type-only: nothing enters the bundle).
+export type {
+  Agent as CoreAgent,
+  AgentDraft as CoreAgentDraft,
+  AgentTemplate as CoreTemplate,
+} from '@koda/contracts/entities/agent';
 // Agents, conversations and the profile as the screens' views (L30 §5.3, §5.9 rows 7, 8, 10).
 export {
   agentQueryInput,

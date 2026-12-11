@@ -2,7 +2,8 @@ import { ListChecks } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Agent, Task } from '@/domain';
+import type { Task } from '@/domain';
+import type { AgentView } from '@/services';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { EmptyState, Tooltip } from '@/design-system/primitives';
 import { useTriggerLabel } from '@/features/automations';
@@ -15,7 +16,7 @@ import { HomeStorageLine } from './HomeStorageLine';
 import { PanelSection } from './PanelSection';
 
 export interface HomeOverviewTabProps {
-  agent: Agent;
+  agent: AgentView;
   tasks: Task[];
   /** Context usage of the open conversation, rendered by the host. */
   contextUsage?: ReactNode;

@@ -2,12 +2,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
-import { KodaError } from '@koda/contracts/errors';
 import { Button, toast } from '@/design-system/primitives';
 import { duration, ease } from '@/design-system/tokens';
 import { useHotkey } from '@/shared/hooks/use-hotkey';
 import { useReducedMotion } from '@/shared/preferences';
-import { loadAgentView } from '@/services';
+import { errorCode, isValidationError, loadAgentView } from '@/services';
 import { saveAgentEdit } from '../store/agent-writes';
 import { useDraftStore } from '../store/draft-context';
 import { changedKeys, isDirty } from '../store/draft-store';
@@ -38,8 +37,8 @@ export function SaveBar() {
       setConflict(false);
       toast({ tone: 'success', title: t('editor.saved', { name: draft.name }), id: 'agent-saved' });
     } catch (error) {
-      if (error instanceof KodaError && error.code === 'db.conflict') setConflict(true);
-      else if (error instanceof KodaError && error.code.endsWith('.invalid'))
+      if (errorCode(error) === 'db.conflict') setConflict(true);
+      else if (isValidationError(error))
         toast({ tone: 'danger', title: t('editor.saveFailed', { name: draft.name }) });
     } finally {
       setSaving(false);
@@ -79,7 +78,9 @@ export function SaveBar() {
             className="pointer-events-auto flex items-center gap-3 rounded-xl border border-line bg-overlay py-2 pr-2 pl-4 shadow-md"
           >
             <span
-              className={conflict ? 'size-1.5 rounded-full bg-danger' : 'size-1.5 rounded-full bg-warning'}
+              className={
+                conflict ? 'size-1.5 rounded-full bg-danger' : 'size-1.5 rounded-full bg-warning'
+              }
               aria-hidden
             />
             {conflict ? (

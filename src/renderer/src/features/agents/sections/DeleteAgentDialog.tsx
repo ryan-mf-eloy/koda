@@ -28,11 +28,14 @@ export function DeleteAgentDialog({ open, onOpenChange }: DeleteAgentDialogProps
   const confirm = () => {
     if (!matches) return;
     const typedName = typed;
-    void runCommand('agents.delete', { id: agent.coreId, confirmName: typedName }).then(() => {
-      close(false);
-      toast({ tone: 'success', title: t('danger.deleted', { name: agent.name }) });
-      void navigate('/agents');
-    }, () => undefined);
+    void runCommand('agents.delete', { id: agent.coreId, confirmName: typedName }).then(
+      () => {
+        close(false);
+        toast({ tone: 'success', title: t('danger.deleted', { name: agent.name }) });
+        void navigate('/agents');
+      },
+      () => undefined,
+    );
   };
 
   return (

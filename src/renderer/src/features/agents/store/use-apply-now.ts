@@ -12,8 +12,11 @@ export function useApplyNow(): ApplyToAgent {
     const before = store.getState().original;
     store.getState().apply(recipe);
     const after = store.getState().original;
-    void applyAgentEdit(before, after).then((saved) => {
-      if (saved) store.getState().apply((agent) => ({ ...agent, rev: saved.rev }));
-    }, () => undefined);
+    void applyAgentEdit(before, after).then(
+      (saved) => {
+        if (saved) store.getState().apply((agent) => ({ ...agent, rev: saved.rev }));
+      },
+      () => undefined,
+    );
   };
 }

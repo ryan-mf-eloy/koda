@@ -26,12 +26,15 @@ export function StorageSection() {
 
   return (
     <SectionFrame section="storage">
-      <StorageUsage
-        storage={storage}
-        agentName={draft.name}
-        onClearCache={onClearCache}
-        onManageArtifacts={() => setParams({ section: 'artifacts' }, { replace: true })}
-      />
+      {/* Usage is unknown until the Core measures it (L02, M4): no made-up figure. */}
+      {draft.usageKnown ? (
+        <StorageUsage
+          storage={storage}
+          agentName={draft.name}
+          onClearCache={onClearCache}
+          onManageArtifacts={() => setParams({ section: 'artifacts' }, { replace: true })}
+        />
+      ) : null}
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t('storage.limitTitle')}</h3>
         <StorageLimit

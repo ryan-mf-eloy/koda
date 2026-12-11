@@ -4,7 +4,13 @@ import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState } from '@/design-system/primitives';
 import type { ComposerSettings, Conversation, Agent } from '@/domain';
-import { loadAgentViews, loadConversationView, loadConversationViews, services, useResource } from '@/services';
+import {
+  loadAgentViews,
+  loadConversationView,
+  loadConversationViews,
+  services,
+  useResource,
+} from '@/services';
 import { usePageTab } from '@/shared/layout';
 import { useChatStore } from '../store/chat-store';
 import { ChatSkeleton } from './ChatSkeleton';

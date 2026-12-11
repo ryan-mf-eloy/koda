@@ -1,6 +1,12 @@
-import type { Agent as CoreAgent, AgentTemplate as CoreTemplate } from '@koda/contracts/entities/agent';
 import type { AgentTemplate } from '@/domain';
-import { runCommand, toCoreForm, toTemplateView, type FormLike } from '@/services';
+import {
+  runCommand,
+  toCoreForm,
+  toTemplateView,
+  type CoreAgent,
+  type CoreTemplate,
+  type FormLike,
+} from '@/services';
 
 /** Longest template name (L10 §2). */
 export const TEMPLATE_NAME_MAX = 48;

@@ -1,19 +1,21 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Agent } from '@/domain';
+import type { AgentView } from '@/services';
 import { Meter } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import { storageStatus, usageRatio } from '../lib/storage';
 import { PanelSection } from './PanelSection';
 
 export interface HomeStorageLineProps {
-  agent: Agent;
+  agent: AgentView;
 }
 
 /** "2.1 GB of 5 GB" with a thin meter; links to the Storage section. */
 export function HomeStorageLine({ agent }: HomeStorageLineProps) {
   const { t } = useTranslation('agents');
   const { storage } = agent;
+  // Usage is unknown until the Core measures it (L02, M4): the line is left out, not zeroed.
+  if (!agent.usageKnown) return null;
   const ratio = usageRatio(storage);
   const status = storageStatus(storage);
   const text =

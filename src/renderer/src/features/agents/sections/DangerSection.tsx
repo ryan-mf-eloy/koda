@@ -101,10 +101,13 @@ export function DangerSection() {
         tone="neutral"
         onConfirm={() => {
           // `agents.archive` (L10 §4.1); a refusal (lead of a channel, busy) is toasted for us.
-          void runCommand('agents.archive', { id: draft.coreId }).then(() => {
-            toast({ title: t('danger.archived', { name: draft.name }) });
-            void navigate('/agents');
-          }, () => undefined);
+          void runCommand('agents.archive', { id: draft.coreId }).then(
+            () => {
+              toast({ title: t('danger.archived', { name: draft.name }) });
+              void navigate('/agents');
+            },
+            () => undefined,
+          );
         }}
       />
       <DeleteAgentDialog
