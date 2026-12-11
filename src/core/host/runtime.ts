@@ -15,6 +15,7 @@ import {
   type LogSink,
   type Logger,
 } from '../kernel';
+import { createSecretRedactor, secretLogRedactor } from '../api';
 import type { CorePorts, EventLoopMonitor, OsUser } from '../api';
 
 /**
@@ -68,11 +69,14 @@ export function productionPorts(
     write: (line: string) => appendFileSync(file, line, { mode: 0o600 }),
   });
   const sinks: LogSink[] = [fileSink, streamSink(process.stderr)];
+  // L03 §5.6: the vault's redactor masks every line of this process, the Core's and the host's.
+  const redactor = createSecretRedactor();
   const logger = createLogger({
     clock: realClock,
     sinks,
     level: config.logLevel,
     bindings: { pid: process.pid },
+    redact: secretLogRedactor(redactor),
   });
   const electron = process.versions['electron'];
   const ports: CorePorts = {
@@ -87,6 +91,7 @@ export function productionPorts(
     },
     osUser,
     eventLoop: eventLoopMonitor(),
+    redactor,
   };
   return { config, ports, logger };
 }

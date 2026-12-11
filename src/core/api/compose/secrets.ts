@@ -1,16 +1,14 @@
-import { bridgeKeyWrapper, createRedactor, createSecrets, redactingLogger } from '../../secrets';
-import type { Secrets } from '../../secrets';
+import { bridgeKeyWrapper, createSecrets, type SecretRedactor, type Secrets } from '../../secrets';
 import { noHostBridge } from '../port-defaults';
 import type { Kernel } from './types';
 
 /**
  * Step 2 of the M1 breakdown §2.5 (L03 M1): the vault, the secret store, Secure Form, folder trust
- * and path grants. The redactor is shared by the module and its logger: every value the vault
- * learns is masked in the lines `core/secrets` writes (L03 §5.6).
+ * and path grants. `redactor` is the one `compose` put in front of the Core's logger, so every
+ * value the vault learns is masked in every log line, the interceptor's included (L03 §5.6).
  */
-export function buildSecrets(k: Kernel): Secrets {
+export function buildSecrets(k: Kernel, redactor: SecretRedactor): Secrets {
   const { ports } = k;
-  const redactor = createRedactor();
   return createSecrets({
     db: k.db,
     feed: k.feed,
@@ -18,7 +16,7 @@ export function buildSecrets(k: Kernel): Secrets {
     meta: k.meta,
     clock: k.clock,
     ids: k.ids,
-    logger: redactingLogger(k.logger.child({ module: 'secrets' }), redactor),
+    logger: k.logger.child({ module: 'secrets' }),
     bridge: ports.hostBridge ?? noHostBridge,
     keyWrapper:
       ports.keyWrapper ?? (ports.hostBridge ? bridgeKeyWrapper(ports.hostBridge) : undefined),

@@ -6,10 +6,11 @@ import type { KodaOutputs } from '@koda/contracts/rpc';
 import type { SettingsAll, Shortcut } from '@koda/contracts/rpc/settings';
 import type { SettingKey, SettingValue } from '@koda/contracts/settings';
 import { KodaError, type Clock, type Logger } from '../kernel';
-import type { ChangeFeed, CommandResult, Db, KernelMeta } from '../db';
+import type { ChangeFeed, CommandResult, Db, KernelMeta, WriteTx } from '../db';
 import { about, chooseFolder, revealPath } from './app';
 import { createBootstrap } from './bootstrap';
 import type { SettingsContext } from './context';
+import { setLeadAgentId } from './lead';
 import { importLegacy } from './legacy-import';
 import { completeOnboarding, onboardingStatus } from './onboarding';
 import type {
@@ -93,6 +94,8 @@ export interface SettingsService {
   dismissLegacyReview(input: { keys?: string[] | undefined }): CommandResult<{ ok: true }>;
   /** L30 §5.10.1 desktop path: reads the UI-phase blobs from main and imports them once. */
   importLegacyFromHost(): Promise<void>;
+  /** L10 §5.11: sets `workspace.leadAgentId` inside the caller's transaction. */
+  setLeadAgentId(tx: WriteTx, agentId: string | null, principal: Principal): void;
 }
 
 /** The persisted `state` of a zustand `persist` blob, or `undefined` when it is not JSON. */
@@ -180,6 +183,7 @@ export function createSettings(deps: SettingsDeps): SettingsService {
       );
       return { value: { ok: true }, changeSeq };
     },
+    setLeadAgentId: (tx, agentId, principal) => setLeadAgentId(ctx, tx, agentId, principal),
     async importLegacyFromHost() {
       try {
         const answer = await deps.host.call('legacy.readUiSettings', {});

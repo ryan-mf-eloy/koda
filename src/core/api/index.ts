@@ -1,5 +1,7 @@
 /** The Core's API: composition root, router and the transports' servers. */
-export { openCore, type Core, type CoreOverrides, type CorePorts } from './compose';
+export { openCore, runVaultCli, type Core, type CoreOverrides, type CorePorts } from './compose';
+export { createSecretRedactor, secretLogRedactor } from './log-redaction';
+export type { SecretRedactor, VaultCliIo } from '../secrets';
 export { createInProcessClient } from './client';
 export { createPortServer, type SupportedMessagePort } from './message-port';
 export { createWsServer } from './ws';

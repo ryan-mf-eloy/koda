@@ -458,7 +458,9 @@ it with `runs.recovery_count` to stop a run that crashes the Core from being res
 ### 5.3 Safe mode
 
 Started with `--safe-mode` by main after a crash loop or by `koda-core serve --safe-mode`.
-Disabled: scheduler and automations, routine triggers, webhook listener, MCP autostart, integration
+Disabled: scheduler and automations (the L02 job runner arms no timer: it runs jobs only when a
+manual command enqueues one, and recurring maintenance is not scheduled; the Secure Form sweep
+timer is not armed either, expired forms being refused when claimed), routine triggers, webhook listener, MCP autostart, integration
 sync, remote server, auto-resume of interrupted runs, knowledge ingestion. Enabled: all queries,
 manual commands, export, backup restore, diagnostics. `system.hello` returns `safeMode: true`; the
 renderer shows a persistent banner (key `shell.safe_mode`) with **Restart normally**, **Export
@@ -695,9 +697,13 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
 - Size: 16 MiB per message on MessagePort, 4 MiB per WebSocket message (L24); larger payloads go
   through blobs (L02 §5.6), never inline.
 - Idempotency: a command input may carry `idempotencyKey` (ULID, ≤ 64 chars). The Core stores
-  `(key, principal, procedure, input_hash, result)` in the command's transaction (M1 interim: right
-  after that transaction commits, because the writer has no before-commit hook yet; a crash between
-  the two leaves no row and a resend runs the command again); a repeat within
+  `(key, principal, procedure, input_hash, result)` in the command's transaction: the writer's
+  before-commit hook writes the row in the first write transaction the handler commits, with a
+  `pending` result that is replaced by the result when the handler returns. A row left `pending`
+  (the process died between the two, or the handler failed after committing) answers a repeat with
+  `idempotency.conflict`, so a committed command never runs twice. A procedure whose
+  `idempotencyKey` names a domain run that the handler reconciles itself (`ownsIdempotencyKey`:
+  `onboarding.createTeam`, L10 §5.10) does not use the store; a repeat within
   24 h with the same procedure and input hash returns the stored result and `changeSeq`; a repeat
   with a different procedure or input hash fails with `idempotency.conflict`. Keys are valid only
   within one `dataEpoch`: a restore or import mints a new epoch and clients drop pending commands

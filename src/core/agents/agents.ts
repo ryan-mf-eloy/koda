@@ -1,7 +1,7 @@
 import type { ChangeFeed, Db, EventStore } from '../db';
 import type { Clock, IdGenerator, Logger } from '../kernel';
 import type { AgentsContext } from './context';
-import { create, validate, type CreateReplay } from './create';
+import { create, validate } from './create';
 import { createAccessLoader, createDirectory, createSearchSource } from './directory';
 import { discardDraft, getDraft, saveDraft } from './drafts';
 import { duplicate } from './duplicate';
@@ -81,7 +81,6 @@ export function createAgents(deps: AgentsDeps): Agents {
     },
     folders: { fs: deps.fs, settings: deps.settings, trust: deps.trust, dataDir: deps.dataDir },
   };
-  const replay: CreateReplay = new Map();
 
   const service: AgentsService = {
     list: (input) => list(ctx, input),
@@ -93,7 +92,7 @@ export function createAgents(deps: AgentsDeps): Agents {
     draft: (call) => getDraft(ctx, call),
     saveDraft: (input, call) => saveDraft(ctx, input, call),
     discardDraft: ({ id }, call) => discardDraft(ctx, id, call),
-    create: (input, call) => create(ctx, replay, input, call),
+    create: (input, call) => create(ctx, input, call),
     update: (input, call) => update(ctx, input, call),
     restoreInstructions: (input, call) => restoreInstructions(ctx, input, call),
     duplicate: (input, call) => duplicate(ctx, input, call),

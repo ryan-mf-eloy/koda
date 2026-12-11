@@ -87,6 +87,50 @@ describe('idempotency (L01 §5.10)', () => {
     expect(feedRows()).toBe(head);
   });
 
+  it('writes the row in the command transaction: a failure after the commit leaves it pending and a repeat conflicts, never running twice', async () => {
+    let runs = 0;
+    const input = { id: 'agt_01JF0000000000000000000000', idempotencyKey: KEY };
+    const pending = () =>
+      t.core.db.conn.prepare('select result from idempotency_keys where key = ?').pluck().get(KEY);
+    const committedThenFailed = () => {
+      runs += 1;
+      t.core.settings.set('k', runs, 'local-desktop');
+      // The row was written in that transaction, before the handler returned.
+      expect(pending()).toBe(JSON.stringify({ $koda: 'pending' }));
+      throw new Error('boom after commit');
+    };
+    await failure(call('agents.pause', input, committedThenFailed));
+    expect(pending()).toBe(JSON.stringify({ $koda: 'pending' }));
+    const repeat = await failure(call('agents.pause', input, committedThenFailed));
+    expect(repeat.code).toBe('idempotency.conflict');
+    expect(runs).toBe(1);
+  });
+
+  it('a write rolled back by the command leaves no row (the hook runs only before a commit)', async () => {
+    const input = { id: 'agt_01JF0000000000000000000000', idempotencyKey: KEY };
+    await failure(
+      call('agents.pause', input, () =>
+        t.core.db.write(() => {
+          throw new Error('rolled back');
+        }),
+      ),
+    );
+    expect(t.core.db.conn.prepare('select count(*) from idempotency_keys').pluck().get()).toBe(0);
+  });
+
+  it('onboarding.createTeam owns its key: the store is not used (L10 §5.10)', async () => {
+    let runs = 0;
+    const input = { starters: [{ id: 'lead', name: 'Nova', role: 'Lead' }], idempotencyKey: KEY };
+    const handler = () => {
+      runs += 1;
+      return { value: [], changeSeq: 0 };
+    };
+    await call('onboarding.createTeam', input, handler);
+    await call('onboarding.createTeam', { ...input, starters: [] }, handler);
+    expect(runs).toBe(2);
+    expect(t.core.db.conn.prepare('select count(*) from idempotency_keys').pluck().get()).toBe(0);
+  });
+
   it('runs a command whose first attempt failed again, and waits for a call in flight', async () => {
     let runs = 0;
     const input = { id: 'agt_01JF0000000000000000000000', idempotencyKey: KEY };

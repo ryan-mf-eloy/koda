@@ -34,11 +34,16 @@ export interface ServeOptions {
   devOrigin: string;
 }
 
-/** What a host entry runs: `serve`, `version`, or the M0 one-shot `info` (no command). */
-export type HostCommand = 'serve' | 'version' | 'info';
+/**
+ * What a host entry runs: `serve`, `version`, `vault <init|change-passphrase>` (L03 §5.1), or the
+ * M0 one-shot `info` (no command).
+ */
+export type HostCommand = 'serve' | 'version' | 'vault' | 'info';
 
 export interface HostArgs {
   command: HostCommand;
+  /** The positional arguments, the command first (`['vault', 'init']`). */
+  positionals: string[];
   config: CoreConfig;
   serve: ServeOptions;
 }
@@ -77,7 +82,7 @@ function parseListen(value: string | undefined): ServeOptions['listen'] {
   return { host, port };
 }
 
-const COMMANDS: readonly HostCommand[] = ['serve', 'version', 'info'];
+const COMMANDS: readonly HostCommand[] = ['serve', 'version', 'vault', 'info'];
 
 /**
  * Reads argv and env for a host entry. `--data-dir` wins over `KODA_DATA_DIR`, which wins over
@@ -111,7 +116,9 @@ export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
     throw invalid((error as Error).message);
   }
   const command = (positionals[0] ?? 'info') as HostCommand;
-  if (!COMMANDS.includes(command) || positionals.length > 1) throw invalid('unknown command');
+  // `vault` takes its sub-command (checked by the vault CLI); every other command stands alone.
+  const most = command === 'vault' ? 2 : 1;
+  if (!COMMANDS.includes(command) || positionals.length > most) throw invalid('unknown command');
   const dataDir = values['data-dir'] ?? dirs.env['KODA_DATA_DIR'] ?? defaultHeadlessDataDir(dirs);
   const parsed = ConfigSchema.safeParse({
     flavour: values.flavour,
@@ -143,7 +150,7 @@ export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
     iKnow: values['i-know'],
     devOrigin: values['dev-origin'],
   };
-  return { command, config, serve };
+  return { command, positionals: positionals.length > 0 ? positionals : [command], config, serve };
 }
 
 /** The Core configuration alone (see `loadHostArgs`). */

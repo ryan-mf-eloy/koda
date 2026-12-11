@@ -1,25 +1,53 @@
-import { createConversations, emptyAgentDirectory, noJobs } from '../../engine';
-import type { ConversationsModule } from '../../engine';
+import type { Agents } from '../../agents';
+import { createConversations, type ConversationsModule, type Jobs } from '../../engine';
 import { createInbox } from '../../inbox';
 import { createSearch } from '../../search';
+import type { Storage } from '../../storage';
 import type { Kernel } from './types';
 
-/** Step 5 of the M1 breakdown §2.5 (L06 M1): conversations. */
-export function buildConversations(k: Kernel): ConversationsModule {
+/** The engine's narrow `Jobs` port over the durable L02 queue and its runner. */
+function engineJobs(storage: Storage): Jobs {
+  return {
+    register(kind, handler) {
+      storage.runner.register(kind, (job) => handler(job.payload));
+    },
+    enqueue(tx, job) {
+      storage.jobs.enqueue(
+        {
+          kind: job.kind,
+          runAt: job.runAt,
+          ...(job.dedupKey === undefined ? {} : { dedupKey: job.dedupKey }),
+          ...(job.payload === undefined ? {} : { payload: job.payload }),
+        },
+        tx,
+      );
+    },
+  };
+}
+
+/** Step 5 of the M1 breakdown §2.5 (L06 M1): conversations over the agents directory. */
+export function buildConversations(
+  k: Kernel,
+  deps: { agents: Agents; storage: Storage },
+): ConversationsModule {
+  const { directory } = deps.agents;
   return createConversations({
     db: k.db,
     feed: k.feed,
     events: k.events,
     clock: k.clock,
     ids: k.ids,
-    directory: emptyAgentDirectory, // P4: the agents module's `AgentDirectory`
-    jobs: noJobs, // P3: the durable `jobs` queue
+    directory: { get: (agentId) => directory.get(agentId) ?? undefined },
+    jobs: engineJobs(deps.storage),
     bus: { emit: (name, payload) => k.bus.emit(name, payload) },
   });
 }
 
-/** Step 6 of the M1 breakdown §2.5 (L25 M1): quick search and the inbox shell. */
-export function buildSearch(k: Kernel, engine: ConversationsModule) {
+/**
+ * Step 6 of the M1 breakdown §2.5 (L25 M1): quick search over the agents and conversations
+ * sources (both registered before `start`), and the inbox shell.
+ */
+export function buildSearch(k: Kernel, deps: { agents: Agents; engine: ConversationsModule }) {
   const search = createSearch({
     db: k.db,
     feed: k.feed,
@@ -28,7 +56,17 @@ export function buildSearch(k: Kernel, engine: ConversationsModule) {
     logger: k.logger,
     onFeedAppended: (handler) => k.bus.on('feed.appended', handler),
   });
-  search.register(engine.searchSource); // P4 registers the agents source here too
+  const agentDocs = deps.agents.search;
+  search.register({
+    kind: 'agent',
+    topic: 'agents',
+    document(entityId) {
+      const doc = agentDocs.document('agent', entityId);
+      return doc ? { ...doc, parentId: null } : null;
+    },
+    entityIds: () => agentDocs.entityIds(),
+  });
+  search.register(deps.engine.searchSource);
   search.start();
   const inbox = createInbox({ db: k.db, feed: k.feed, clock: k.clock, ids: k.ids, bus: k.bus });
   inbox.start();

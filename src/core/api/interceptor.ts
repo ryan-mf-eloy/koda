@@ -109,7 +109,9 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
       }
       if (deps.lifecycle) assertAccepting(deps.lifecycle, meta);
       const rawKey =
-        meta.kind === 'command' && !meta.sensitive ? idempotencyKeyOf(options.input) : undefined;
+        meta.kind === 'command' && !meta.sensitive && !meta.ownsIdempotencyKey
+          ? idempotencyKeyOf(options.input)
+          : undefined;
       let input: unknown = options.input;
       if (needsInput || rawKey !== undefined || meta.kind === 'stream') {
         input = await parseInput(options);
@@ -141,14 +143,17 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         context = { ...context, stream: opened };
       }
       const timeoutMs = meta.timeoutMs;
+      const run = (): Promise<unknown> =>
+        timeoutMs === null
+          ? next({ ...options, context, ...(handle ? { signal: handle.signal } : {}) })
+          : withDeadline(deps.clock, timeoutMs, options.signal, (signal) =>
+              next({ ...options, context, signal }),
+            );
       let result: unknown;
       try {
-        result =
-          timeoutMs === null
-            ? await next({ ...options, context, ...(handle ? { signal: handle.signal } : {}) })
-            : await withDeadline(deps.clock, timeoutMs, options.signal, (signal) =>
-                next({ ...options, context, signal }),
-              );
+        result = claimed
+          ? await deps.guards.idempotency.within({ key: claimed.key, principal }, run)
+          : await run();
       } catch (error) {
         handle?.release();
         throw error;

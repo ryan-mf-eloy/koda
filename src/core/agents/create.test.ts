@@ -46,14 +46,8 @@ describe('agents.create (L10 §5.2)', () => {
     expect(count(h)).toBe(1);
   });
 
-  it('L10 AC 3: a create replayed with the same idempotencyKey returns the same agent and inserts one row', async () => {
-    h = agentsHarness();
-    const key = '01JF0000000000000000000001';
-    const first = await h.service.create({ form: validForm(), idempotencyKey: key }, LOCAL);
-    const again = await h.service.create({ form: validForm(), idempotencyKey: key }, LOCAL);
-    expect(again.value.id).toBe(first.value.id);
-    expect(count(h)).toBe(1);
-  });
+  // L10 AC 3 (replay by idempotencyKey) goes through the RPC interceptor's durable store:
+  // `src/core/api/compose/wiring.test.ts`.
 
   it('stores the agent with version 1, the §5.2 defaults, a 0700 output folder and an event', async () => {
     h = agentsHarness();

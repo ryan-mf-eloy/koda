@@ -432,7 +432,9 @@ modules that hold prepared statements on it, so `requested` does not close the d
 preparing, sanitizing and sealing run while it stays open (the staging copy is a `VACUUM INTO`, and
 `koda.db.next` is a separate file). The commit point is then the atomic write (temp file, fsync,
 rename, directory fsync) of `koda.replace.json` (`{ op: 'swap' }`) in the data dir, after which the
-Core asks its host to restart (`CoreRestart`, L01). `swapping` runs at the next boot before the
+Core asks its host to restart (`CoreRestart`: under the desktop supervisor the Core drains and
+exits to be started again, `CoreHost.restartNormally`, L01 §4.1; a headless Core logs the request
+and the swap happens at its next start). `swapping` runs at the next boot before the
 database is opened: with a marker, it deletes `koda.db-wal`/`-shm`, renames `koda.db.next` over
 `koda.db`, fsyncs the directory and deletes the marker; without one, it deletes any
 `koda.db.next`. "Before the rename" in the table above reads "before the marker" in M1. Crash

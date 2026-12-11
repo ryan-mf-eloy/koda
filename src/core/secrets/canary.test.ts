@@ -4,10 +4,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
-import { createRouterClient } from '@orpc/server';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { openDb } from '../db';
-import { fakeHostBridge, openTestCore, testKeyWrapper } from '../api/testing';
+import {
+  createInProcessClient,
+  fakeHostBridge,
+  openTestCore,
+  testKeyWrapper,
+} from '../api/testing';
 import { migratedTestDb } from '../db/testing';
 import { secretsHarness } from './test-harness';
 
@@ -48,13 +52,11 @@ function filesUnder(dir: string): string[] {
 }
 
 /**
- * The router without the API interceptor (core-module tests may not import `core/api/client`):
- * what this module's handlers return and throw, before P1's sensitive-error stripping.
+ * The real client: every call passes the API interceptor (principal, idempotency store, sensitive
+ * error stripping, the call log) as it does over a MessagePort.
  */
 function clientOf(core: ReturnType<typeof openTestCore>['core']): KodaClient {
-  return createRouterClient(core.router, {
-    context: { principal: 'local-desktop', clientId: 'canary' },
-  });
+  return createInProcessClient(core);
 }
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');

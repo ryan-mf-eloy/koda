@@ -113,6 +113,11 @@ export interface IdempotencyArgs {
  */
 export interface IdempotencyStore {
   lookup(args: IdempotencyArgs): Promise<{ result: unknown } | undefined>;
+  /**
+   * Runs the claimed command's handler: its first write transaction also writes the key's row
+   * (L01 §5.10). Without a claim from `lookup`, just runs `fn`.
+   */
+  within<T>(args: { key: string; principal: Principal }, fn: () => Promise<T>): Promise<T>;
   record(args: IdempotencyArgs & { result: unknown }): void;
   release(args: { key: string; principal: Principal }): void;
 }

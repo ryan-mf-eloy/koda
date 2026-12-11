@@ -95,9 +95,14 @@ describe('paths', () => {
       },
     });
     expect(loadHostArgs(['version'], linux).command).toBe('version');
+    expect(loadHostArgs(['vault', 'init'], linux)).toMatchObject({
+      command: 'vault',
+      positionals: ['vault', 'init'],
+    });
     for (const bad of [
       ['nope'],
       ['serve', 'extra'],
+      ['vault', 'init', 'extra'],
       ['--listen', '127.0.0.1:0'],
       ['--listen', 'nohost'],
       ['--dev-origin', 'http://localhost:5173/path'],

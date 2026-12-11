@@ -30,6 +30,7 @@ describe('procedure metadata (L01 §3.2)', () => {
       idempotent: true,
       allowedWhileDraining: true,
       sensitive: false,
+      ownsIdempotencyKey: false,
     });
     expect(resolveMeta(l01Meta['streams.cancel']).allowedWhileDraining).toBe(true);
     expect(resolveMeta(l01Meta['system.leaveSafeMode']).access).toBe('local-only');
@@ -43,6 +44,7 @@ describe('procedure metadata (L01 §3.2)', () => {
       scopeFor: null,
       idempotent: true,
       sensitive: false,
+      ownsIdempotencyKey: false,
       heavy: false,
       allowedWhileDraining: false,
       allowedAtCriticalDisk: false,

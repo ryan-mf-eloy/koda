@@ -41,6 +41,26 @@ describe('writer connection', () => {
     expect(t.db.conn.prepare('select key from kernel_meta').pluck().all()).toEqual(['a']);
   });
 
+  it('runs the before-commit hook inside the transaction, so a throw there rolls it back', () => {
+    const count = () => t.db.conn.prepare('select count(*) from settings').pluck().get();
+    const seen: boolean[] = [];
+    t.db.setBeforeCommit((tx) => seen.push(tx.conn.inTransaction));
+    t.db.write((tx) => {
+      tx.conn.prepare("insert into settings values ('a', '1', 0, 'system')").run();
+    });
+    expect(seen).toEqual([true]);
+    t.db.setBeforeCommit(() => {
+      throw new Error('veto');
+    });
+    expect(() =>
+      t.db.write((tx) => {
+        tx.conn.prepare("insert into settings values ('b', '1', 0, 'system')").run();
+      }),
+    ).toThrow();
+    expect(count()).toBe(1);
+    t.db.setBeforeCommit(undefined);
+  });
+
   it('runs afterCommit hooks only on commit', () => {
     const calls: string[] = [];
     t.db.write((tx) => tx.afterCommit(() => calls.push('committed')));

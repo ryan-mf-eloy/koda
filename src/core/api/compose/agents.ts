@@ -1,20 +1,30 @@
 import {
   createAgents,
-  noConversations,
   noGrants,
   noRuns,
   noSkills,
-  noTrustedFolders,
   nodeAgentFs,
   settingsOverDb,
   unknownModels,
   type Agents,
 } from '../../agents';
+import type { ConversationsModule } from '../../engine';
+import type { Secrets } from '../../secrets';
+import type { SettingsService } from '../../settings';
+import type { Late } from './late';
 import type { Kernel } from './types';
 
-/** Step 4 of the M1 breakdown §2.5 (L10): agents, templates, drafts and the starter team. */
-export function buildAgents(k: Kernel): Agents {
+/**
+ * Step 4 of the M1 breakdown §2.5 (L10): agents, templates, drafts and the starter team. Its
+ * later-milestone ports stay their honest defaults: runs (M3), the model catalogue (M2), skills
+ * (M4) and integration grants (M5).
+ */
+export function buildAgents(
+  k: Kernel,
+  deps: { secrets: Secrets; settings: SettingsService; engine: Late<ConversationsModule> },
+): Agents {
   const { ports } = k;
+  const { engine } = deps;
   const agents = createAgents({
     db: k.db,
     feed: k.feed,
@@ -24,13 +34,26 @@ export function buildAgents(k: Kernel): Agents {
     logger: k.logger,
     dataDir: k.opened.layout.root,
     fs: nodeAgentFs(() => ports.osUser.info().then((user) => user.homeDir)),
-    settings: settingsOverDb({ db: k.db, feed: k.feed, settings: k.settings, clock: k.clock }),
-    conversations: noConversations,
-    runs: noRuns,
-    catalog: unknownModels,
-    trust: noTrustedFolders,
-    skills: noSkills,
-    grants: noGrants,
+    // Reads stay on the settings table (sync, registry-validated); the lead goes through L26's
+    // setter inside the agents transaction (§5.11).
+    settings: {
+      ...settingsOverDb({ db: k.db, feed: k.feed, settings: k.settings, clock: k.clock }),
+      setLeadAgentId: (tx, agentId, principal) =>
+        deps.settings.setLeadAgentId(tx, agentId, principal),
+    },
+    conversations: {
+      openDm: (agentId, principal) => ({
+        conversationId: engine.get().service.openDm(agentId, undefined, principal).conversation.id,
+      }),
+      deleteDms: (agentId) => {
+        engine.get().service.deleteDms(agentId);
+      },
+    },
+    runs: noRuns, // M3
+    catalog: unknownModels, // M2
+    trust: deps.secrets.folders,
+    skills: noSkills, // M4
+    grants: noGrants, // M5
   });
   agents.recover().catch((error: unknown) => k.logger.error('agents recovery failed', { error }));
   return agents;

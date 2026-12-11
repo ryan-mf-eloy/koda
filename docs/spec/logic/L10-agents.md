@@ -255,7 +255,7 @@ L18 §2.6 is the single catalogue of persisted events (work#23). Names below are
 | `agent.instructions_changed` (`version`, `author`)                         | yes           | `{ agentId, version }`  | `search`, `activity`                              |
 | `agent.duplicated`, `agent.imported`, `template.saved`, `template.deleted` | no (bus only) | ids                     | change feed                                       |
 
-Change-feed topics: `agents`, `agent:<id>`, `templates`. Cascades to other modules (§5.4) and the
+Change-feed topics: `agents`, `agent:<id>`, `templates`. Other modules read agents through `AgentDirectory` (get with the agent's own permission mode, list, lead, active ids, tombstone, the first agent created and every output folder; L06, L25, L26). Cascades to other modules (§5.4) and the
 copy on duplicate (§5.3) are port calls made by this module, not event subscriptions.
 
 Consumed: `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.waiting`,
@@ -715,7 +715,7 @@ and "Ask Nova instead" (L25) (work#24).
 
 | Aspect           | Rule                                                                                                                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Storage          | setting `workspace.leadAgentId` (L26 owns the key; scope workspace; value `agt_…` or null)                                                                                                                   |
+| Storage          | setting `workspace.leadAgentId` (L26 owns the key; scope workspace; value `agt_…` or null), written through L26's `setLeadAgentId(tx, …)` port inside the agents transaction                                 |
 | Default          | set when the first agent is created: the starter `lead` if `createTeam` created it, else that first agent; while null, the next agent created becomes the lead                                               |
 | Changing         | Settings → Agents picks any non-archived agent (`settings.set`, local-desktop or device)                                                                                                                     |
 | Archive / delete | refused with `agent.is_lead` while another non-archived agent exists (the user picks another lead first); archiving or deleting the last non-archived agent sets the setting to null in the same transaction |

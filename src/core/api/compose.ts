@@ -1,9 +1,29 @@
-import { CORE_VERSION, asKodaError, dataDirLayout, ensureDataDir, toIso } from '../kernel';
+import {
+  CORE_VERSION,
+  KodaError,
+  asKodaError,
+  dataDirLayout,
+  ensureDataDir,
+  toIso,
+} from '../kernel';
 import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
 import type { DataDirLock, Db, Migration } from '../db';
 import { applyPendingReplacement, storageLayout } from '../storage';
+import type { Agents } from '../agents';
+import type { ConversationsModule } from '../engine';
+import type { SearchService } from '../search';
+import {
+  createRedactor,
+  parseVaultArgs,
+  redactingLogger,
+  runVaultCommand,
+  type Vault,
+  type VaultCliIo,
+} from '../secrets';
 import { createLifecycle } from './lifecycle';
+import { accessLoaders, idOf } from './compose/access';
+import { late } from './compose/late';
 import { buildAgents } from './compose/agents';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
@@ -11,7 +31,7 @@ import { buildConversations, buildSearch } from './compose/engine';
 import { buildIdentity, buildKernel } from './compose/kernel';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
-import { buildStorage } from './compose/storage';
+import { bootStorage, buildStorage } from './compose/storage';
 import type { Core, CoreOverrides, CorePorts, Opened } from './compose/types';
 
 export {
@@ -25,6 +45,17 @@ export {
 } from './compose/types';
 
 const abandonHooks = new WeakMap<Core, () => void>();
+const vaults = new WeakMap<Core, Vault>();
+
+/**
+ * `koda-core vault init|change-passphrase` (L01 §5.13, L03 §5.1) against an open Core's vault.
+ * `argv` starts at `vault`; anything else fails `core.invalid_config` (exit 2).
+ */
+export async function runVaultCli(core: Core, argv: readonly string[], io: VaultCliIo) {
+  const vault = vaults.get(core);
+  if (!vault) throw new KodaError('core.internal', { detail: 'vault not composed' });
+  await runVaultCommand(parseVaultArgs(argv), vault, io);
+}
 
 /**
  * Releases a Core's database and lock without the clean-shutdown mark, as process death does
@@ -103,7 +134,10 @@ function compose(
   overrides: CoreOverrides,
   opened: Opened,
 ): Core {
-  const k = buildKernel(config, ports, overrides, opened);
+  // L03 §5.6: one redactor masks every line the Core logs, the interceptor's included.
+  const redactor = ports.redactor ?? createRedactor();
+  const logger = ports.redactor ? ports.logger : redactingLogger(ports.logger, redactor);
+  const k = buildKernel(config, { ...ports, logger, redactor }, overrides, opened);
   // Step 8 of L01 §5.2: L06 recovery (M3); jobs recovery is storage's (`storage.boot`).
   overrides.recovery?.recover({
     previousShutdown: k.facts.previousShutdown,
@@ -114,12 +148,19 @@ function compose(
   let capabilities: readonly string[] = [];
   const identity = buildIdentity(k, () => capabilities);
 
-  const secrets = buildSecrets(k);
-  const settings = buildSettings(k);
-  const agents = buildAgents(k);
-  const engine = buildConversations(k);
-  const { search, inbox } = buildSearch(k, engine);
-  const storage = buildStorage(k);
+  const agentsLate = late<Agents>('agents');
+  const engineLate = late<ConversationsModule>('conversations');
+  const searchLate = late<SearchService>('search');
+  const secrets = buildSecrets(k, redactor);
+  const storage = buildStorage(k, { secrets, search: searchLate });
+  const settings = buildSettings(k, agentsLate, engineLate);
+  const agents = buildAgents(k, { secrets, settings, engine: engineLate });
+  agentsLate.set(agents);
+  const engine = buildConversations(k, { agents, storage });
+  engineLate.set(engine);
+  const { search, inbox } = buildSearch(k, { agents, engine });
+  searchLate.set(search);
+  bootStorage(k, storage);
 
   const lifecycle = createLifecycle();
   const f = overrides.facades;
@@ -133,7 +174,16 @@ function compose(
       search: f?.search ?? { search, inbox },
     },
     settings,
-    guards: { accessLoader: agents.accessLoader, disk: storage.diskGuard },
+    guards: {
+      accessLoader: accessLoaders({
+        'agents.update': (path, input) => agents.accessLoader.load(path, input),
+        'conversations.update': (_path, input) => {
+          const id = idOf(input);
+          return Promise.resolve(id === undefined ? undefined : engine.service.updateAccessRow(id));
+        },
+      }),
+      disk: storage.diskGuard,
+    },
     lifecycle,
     ...identity,
   });
@@ -148,5 +198,6 @@ function compose(
     closeModules: () => secrets.close(),
   });
   abandonHooks.set(core, abandon);
+  vaults.set(core, secrets.vault);
   return core;
 }

@@ -92,6 +92,12 @@ interface ProcedureMetaFields {
    * outside the vault: no `idempotency_keys` row, no input hash (L01 §5.10; the list is L03 §3).
    */
   sensitive?: boolean;
+  /**
+   * Default `false`. The command's `idempotencyKey` names a domain run that the handler reconciles
+   * itself (L10 §5.10: the onboarding run of `onboarding.createTeam`); a repeat with another input
+   * is the next step of that run, not a conflict, so the Core's idempotency store is not used.
+   */
+  ownsIdempotencyKey?: boolean;
   /** Default `false`. The query runs on a read-only worker connection (L02 §5.3). */
   heavy?: boolean;
   /** Default `false`. The command is still accepted while the Core is `draining` (L01 §4.2). */
@@ -147,6 +153,7 @@ export interface ResolvedProcedureMeta {
   topics: TopicsFor;
   idempotent: boolean;
   sensitive: boolean;
+  ownsIdempotencyKey: boolean;
   heavy: boolean;
   allowedWhileDraining: boolean;
   allowedAtCriticalDisk: boolean;
@@ -170,6 +177,7 @@ export function resolveMeta(m: ProcedureMeta): ResolvedProcedureMeta {
     topics: m.topics ?? NO_TOPICS,
     idempotent: m.idempotent ?? m.kind !== 'command',
     sensitive: m.sensitive ?? false,
+    ownsIdempotencyKey: m.ownsIdempotencyKey ?? false,
     heavy: m.heavy ?? false,
     allowedWhileDraining: m.allowedWhileDraining ?? false,
     allowedAtCriticalDisk: m.allowedAtCriticalDisk ?? false,

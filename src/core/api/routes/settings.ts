@@ -12,7 +12,13 @@ import type { Implementer, MaybePromise } from './shared';
  */
 export interface SettingsFacade extends Omit<
   SettingsService,
-  'settings' | 'profileReader' | 'importLegacyFromHost' | 'all' | 'onboardingStatus' | 'profile'
+  | 'settings'
+  | 'profileReader'
+  | 'importLegacyFromHost'
+  | 'setLeadAgentId'
+  | 'all'
+  | 'onboardingStatus'
+  | 'profile'
 > {
   /** `settings.all` for `principal` (device keys are per principal, L26 §5.1). */
   all(principal: Principal): MaybePromise<SettingsAll>;

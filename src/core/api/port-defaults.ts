@@ -21,6 +21,7 @@ export function passThroughGuards(): RpcGuards {
     accessLoader: { load: () => Promise.resolve(undefined) },
     idempotency: {
       lookup: () => Promise.resolve(undefined),
+      within: (_args, fn) => fn(),
       record: () => undefined,
       release: () => undefined,
     },

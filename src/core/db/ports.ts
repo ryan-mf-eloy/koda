@@ -17,6 +17,12 @@ export interface Db {
   /** Runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not be async. */
   write<T>(fn: (tx: WriteTx) => T): T;
   /**
+   * One hook run inside every write transaction after `fn` returns, just before COMMIT; a throw
+   * rolls the transaction back. The API layer uses it to write the idempotency row in the
+   * command's own transaction (L01 §5.10). `undefined` removes it.
+   */
+  setBeforeCommit(hook: ((tx: WriteTx) => void) | undefined): void;
+  /**
    * `write` with `synchronous=FULL` for this one transaction (L02 §5.3 durability): its commit is
    * on disk when it returns. Only for the unknown-outcome tool calls of L08 §4.1.
    */

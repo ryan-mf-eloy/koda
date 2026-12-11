@@ -163,6 +163,12 @@ export function createAgentStore(db: Db) {
             coalesce(sum(state != 'deleting'), 0) as total from agents`,
   );
   const names = c.prepare("select id, name from agents where state != 'deleting'");
+  const firstCreated = c
+    .prepare("select id from agents where state != 'deleting' order by created_at, id limit 1")
+    .pluck();
+  const outputDirs = c
+    .prepare("select output_dir from agents where state != 'deleting' order by sort_key, id")
+    .pluck();
   const dirs = c.prepare(
     `select id as agent_id, output_dir as path from agents
      union all select agent_id, path from agent_extra_dirs`,
@@ -210,6 +216,8 @@ export function createAgentStore(db: Db) {
     nonArchived: () => nonArchived.all() as AgentRow[],
     counts: () => countsStmt.get() as { live: number; total: number },
     names: () => names.all() as { id: string; name: string }[],
+    firstCreated: () => firstCreated.get() as string | undefined,
+    outputDirs: () => outputDirs.all() as string[],
     /** Every output folder and extra folder, with its agent (§5.2 slug ownership, §5.5). */
     dirs: () => dirs.all() as { agent_id: string; path: string }[],
     nextSortKey: () => (maxSort.get() as number) + 1,

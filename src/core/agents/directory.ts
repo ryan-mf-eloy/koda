@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { MascotSpecSchema } from '@koda/contracts/entities/agent';
+import { PermissionModeSchema } from '@koda/contracts/entities/common';
 import type { ProcedurePath } from '@koda/contracts/rpc';
 import { currentLead, type AgentsContext } from './context';
 import type { AgentDirectory, AgentRef, AgentSearchSource } from './ports';
@@ -19,6 +20,8 @@ function refOf(row: AgentRow): AgentRef | null {
     state: row.state,
     providerId: row.provider_id,
     modelId: row.model_id,
+    // A row the schema refuses reads as the safest mode.
+    permissionMode: PermissionModeSchema.catch('ask').parse(row.perm_mode),
   };
 }
 
@@ -40,6 +43,8 @@ export function createDirectory(ctx: AgentsContext): AgentDirectory {
       if (!mascot.success) return null;
       return { id: row.id, name: row.name, mascot: mascot.data, deletedAt: row.deleted_at };
     },
+    firstCreated: () => ctx.store.firstCreated() ?? null,
+    outputFolders: () => ctx.store.outputDirs(),
   };
 }
 
@@ -72,6 +77,7 @@ export function createSearchSource(ctx: AgentsContext): AgentSearchSource {
         updatedAt: row.updated_at,
       };
     },
+    entityIds: () => ctx.store.names().map((row) => row.id),
   };
 }
 

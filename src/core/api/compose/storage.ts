@@ -1,14 +1,38 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { MIGRATIONS, defaultFreeDiskBytes } from '../../db';
-import { createStorage, storageSettings, type Storage } from '../../storage';
+import type { Secrets } from '../../secrets';
+import type { SearchService } from '../../search';
+import { createStorage, storageSettings, type CoreRestart, type Storage } from '../../storage';
 import { noHostBridge } from '../port-defaults';
+import type { Late } from './late';
 import type { Kernel } from './types';
 
-/** Step 7 of the M1 breakdown §2.5 (L02 M1): jobs, blobs, backups, export/import and wipe. */
-export function buildStorage(k: Kernel): Storage {
+/**
+ * L02 §4.4, §5.11: a restore, import or wipe takes effect at the next Core start. With a
+ * supervisor, the Core drains and asks to be started again (`CoreHost.restartNormally`); headless,
+ * the change waits for the next `koda-core` start, and the request is logged.
+ */
+function coreRestart(k: Kernel): CoreRestart {
+  const host = k.ports.host;
+  return {
+    request(reason) {
+      k.logger.info('core restart requested', { reason });
+      if (host) host.restartNormally();
+      else k.logger.warn('no supervisor: the change applies at the next start', { reason });
+    },
+  };
+}
+
+/**
+ * Step 7 of the M1 breakdown §2.5 (L02 M1): jobs, blobs, backups, export/import and wipe. Built
+ * before the modules that enqueue jobs; `bootStorage` runs once their job handlers are registered.
+ */
+export function buildStorage(
+  k: Kernel,
+  deps: { secrets: Secrets; search: Late<SearchService> },
+): Storage {
   const { ports, overrides, opened } = k;
-  const storageOverrides = overrides.storage ?? {};
-  const storage = createStorage({
+  return createStorage({
     db: k.db,
     feed: k.feed,
     meta: k.meta,
@@ -24,17 +48,32 @@ export function buildStorage(k: Kernel): Storage {
     freeDiskBytes: ports.freeDiskBytes ?? defaultFreeDiskBytes,
     bridge: ports.hostBridge ?? noHostBridge,
     settings: storageSettings(k.settings, async () => (await ports.osUser.info()).homeDir),
-    restart: storageOverrides.restart ?? {
-      request: (reason) => k.logger.warn('core restart requested', { reason }),
+    paths: deps.secrets.paths,
+    secrets: {
+      // L02 §5.11 step 7: the vault drops its keys and caches; the Core restarts right after.
+      forget: () => deps.secrets.vault.close(),
+      // L02 §5.10's list already names every L03 table an export empties.
+      exportExcludedTables: () => [],
     },
-    ...storageOverrides,
+    projections: {
+      fts: () => {
+        deps.search.get().rebuild();
+      },
+    },
+    restart: coreRestart(k),
+    // Wipe participants (L02 §5.11 steps 2–4, 6) and import sanitizers arrive with their owners
+    // (M3 runs and hooks, M5 MCP and integrations, M6 worktrees, M10 devices and hosts).
+    ...overrides.storage,
   });
+}
+
+/** Boot steps of storage, then the runner (after every job handler is registered). */
+export function bootStorage(k: Kernel, storage: Storage): void {
   storage.boot({
-    wiped: opened.wiped,
+    wiped: k.opened.wiped,
     uncleanShutdown: k.facts.previousShutdown === 'running',
     safeMode: k.config.safeMode,
   });
   storage.start({ safeMode: k.config.safeMode });
   k.bus.on('core.stopping', () => storage.stop());
-  return storage;
 }

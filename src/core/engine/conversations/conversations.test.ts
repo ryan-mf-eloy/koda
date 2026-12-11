@@ -53,6 +53,18 @@ describe('create and openDm (L06 §3.2, §5.10)', () => {
     expect(storedEvents()).toEqual(['conversation.created']);
   });
 
+  it('deleteDms tombstones the agent DMs only, each with its purge job (L10 §5.4 step 6)', () => {
+    const ada = directory.add('Ada');
+    const bob = directory.add('Bob');
+    const dm = engine.openDm(ada).conversation;
+    const other = engine.openDm(bob).conversation;
+    expect(engine.deleteDms(ada)).toBe(1);
+    expect(engine.get(dm.id)).toBeUndefined();
+    expect(engine.get(other.id)?.id).toBe(other.id);
+    expect(engine.deleteDms(ada)).toBe(0);
+    expect(storedEvents()).toContain('conversation.deleted');
+  });
+
   it('writes the DM inside the caller transaction', () => {
     const ada = directory.add('Ada');
     expect(() =>

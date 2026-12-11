@@ -70,21 +70,12 @@ function permissionsFor(
   };
 }
 
-/** Per-boot replay of `agents.create` by idempotency key, until P1's durable store answers it. */
-export type CreateReplay = Map<string, string>;
-
 export async function create(
   ctx: AgentsContext,
-  replay: CreateReplay,
   input: z.output<typeof CreateInputSchema>,
   call: CallContext,
 ) {
-  const replayKey = input.idempotencyKey ? `${call.principal}\u0000${input.idempotencyKey}` : null;
-  const earlier = replayKey ? replay.get(replayKey) : undefined;
-  if (earlier) {
-    const row = ctx.store.get(earlier);
-    if (row) return { value: agentOf(row, ctx.views), changeSeq: ctx.feed.head() };
-  }
+  // A replay with the same `idempotencyKey` is answered by the API's durable store (L01 §5.10).
   const { form } = input;
   assertCreatable(ctx, form);
   assertRoomForAgents(ctx);
@@ -129,7 +120,6 @@ export async function create(
     return { id, changeSeq: ctx.feed.head() };
   });
   ensureOutputDir(ctx, outputDir);
-  if (replayKey) replay.set(replayKey, result.id);
   const row = ctx.store.get(result.id);
   if (!row) throw new KodaError('agent.not_found');
   return { value: agentOf(row, ctx.views), changeSeq: result.changeSeq };

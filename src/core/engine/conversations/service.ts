@@ -6,7 +6,15 @@ import { createContext, type ConversationsDeps } from './context';
 import { createConversation, openDm } from './create';
 import { listConversations } from './list';
 import { conversationSearchSource } from './search-source';
-import { PURGE_JOB_KIND, archive, finish, purgeExpired, remove, reopen } from './status';
+import {
+  PURGE_JOB_KIND,
+  archive,
+  deleteDms,
+  finish,
+  purgeExpired,
+  remove,
+  reopen,
+} from './status';
 import { toConversation } from './rows';
 import { markRead, markUnread, updateAccessRow, updateConversation } from './update';
 
@@ -30,7 +38,9 @@ export function createConversations(deps: ConversationsDeps): ConversationsModul
   });
 
   const service: ConversationsService = {
-    openDm: (agentId, tx) => openDm(ctx, agentId, tx),
+    openDm: (agentId, tx, principal) =>
+      openDm(ctx, agentId, tx, principal === undefined ? {} : { principal }),
+    deleteDms: (agentId, principal) => deleteDms(ctx, agentId, principal ?? 'system'),
     create: (input, tx) => createConversation(ctx, input, tx),
     get(id) {
       const row = ctx.find(id);

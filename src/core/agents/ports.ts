@@ -99,6 +99,8 @@ export interface AgentRef {
   state: 'active' | 'paused' | 'archived';
   providerId: string | null;
   modelId: string | null;
+  /** The agent's own permission mode (§2 `perm_mode`); conversations inherit it (L06). */
+  permissionMode: PermissionMode;
 }
 
 /** A deleted agent's name and mascot (§2 `agent_tombstones`). */
@@ -119,6 +121,10 @@ export interface AgentDirectory {
   /** Ids of non-archived agents, in team order. */
   activeIds(): string[];
   tombstone(id: string): AgentTombstoneRef | null;
+  /** The first agent created (any state but deleting), or null with none (L26 first run). */
+  firstCreated(): string | null;
+  /** Output folders of every agent but the deleting ones (L26 §5.8 folder rules). */
+  outputFolders(): string[];
 }
 
 /** L25 §2.1 search document of an agent (§3.5). */
@@ -134,6 +140,8 @@ export interface SearchDocument {
 /** `SearchSource.document('agent', id)`: null once the agent is deleted (or deleting). */
 export interface AgentSearchSource {
   document(kind: 'agent', entityId: string): SearchDocument | null;
+  /** Every agent that has a document (any state but deleting), for `search.rebuild`. */
+  entityIds(): string[];
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -298,6 +298,12 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
   `permissionMode` and `instructionSource`. The RPC does not expose these. L20 uses the same port
   for coding sessions started by `assignIssue`, `fixChecks` and `sendNotes`, and for the ephemeral
   read-only session of `explainFailure` (`hidden = 1`; L20 §4.5, §5.9).
+- `Conversations.openDm(agentId, tx?, principal?)` opens an agent's DM, creating it when the agent
+  has none (idempotent; L10 `onboarding.createTeam`, L26 first run), and
+  `Conversations.deleteDms(agentId)` deletes every live DM led by the agent (L10 §5.4 step 6; in
+  M1 a DM's only member is its lead). Each deleted DM is a tombstone purged after the retention
+  (§5.9), like `conversations.delete`. The agent a conversation reads (name, permission mode) comes
+  from L10's `AgentDirectory`.
 - `Conversations.importHistory(tx, { agentId, conversation, sessions, messages })` (L10 §5.9
   "From an archive", L02 §5.10 "Add agents"): inserts a copied conversation as read-only history
   in the caller's transaction. Every `cnv_`, `ses_` and `msg_` id is new; `replyToId`,

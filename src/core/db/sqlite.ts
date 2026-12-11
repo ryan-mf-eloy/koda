@@ -70,6 +70,7 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
   for (const pragma of WRITER_PRAGMAS) conn.pragma(pragma);
 
   let inWrite = false;
+  let beforeCommit: ((tx: WriteTx) => void) | undefined;
   function write<T>(fn: (tx: WriteTx) => T): T {
     if (inWrite) throw new KodaError('core.internal', { detail: 'nested db.write' });
     const hooks: (() => void)[] = [];
@@ -88,6 +89,7 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
         if (isThenable(result)) {
           throw new KodaError('core.internal', { detail: 'db.write callback must be synchronous' });
         }
+        beforeCommit?.(tx);
         conn.exec('COMMIT');
       } catch (error) {
         if (conn.inTransaction) conn.exec('ROLLBACK');
@@ -105,6 +107,9 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
   return {
     conn,
     write,
+    setBeforeCommit(hook) {
+      beforeCommit = hook;
+    },
     writeDurable<T>(fn: (tx: WriteTx) => T): T {
       conn.pragma('synchronous = FULL');
       try {

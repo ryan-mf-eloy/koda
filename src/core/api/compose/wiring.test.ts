@@ -1,0 +1,183 @@
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { toKodaError } from '@koda/contracts/errors';
+import { tempDir } from '../../kernel/testing';
+import { runVaultCli } from '../compose';
+import { createInProcessClient, fakeOsUser, openTestCore } from '../testing';
+import { accessLoaders, idOf } from './access';
+
+/**
+ * The ports `compose` wires between modules (M1 breakdown §2.5): each case crosses at least two
+ * modules through the real router and interceptor.
+ */
+
+const PROVIDER = 'prv_01JF0000000000000000000000';
+const KEY = '01JF0000000000000000000001';
+const RUN = '01JF0000000000000000000AAB';
+
+const form = (name: string) => ({
+  templateId: null,
+  name,
+  role: 'Engineer',
+  description: 'Writes code.',
+  mascot: {
+    seed: name.toLowerCase(),
+    shape: 'circle' as const,
+    hue: 'moss' as const,
+    accessory: 'none' as const,
+  },
+  providerId: PROVIDER,
+  modelId: 'model-a',
+  effort: 'medium' as const,
+  instructions: 'You write small, well-tested changes.',
+  tools: [],
+  skills: [],
+  disabledSkills: [],
+  knowledge: [],
+});
+
+const starter = (id: 'lead' | 'builder' | 'reviewer', name: string) => ({ id, name, role: 'Role' });
+
+let cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.reverse()) cleanup();
+  cleanups = [];
+});
+
+function open() {
+  const home = tempDir('koda-home-');
+  const t = openTestCore({}, undefined, { ports: { osUser: fakeOsUser({ homeDir: home.path }) } });
+  cleanups.push(home.cleanup, t.close);
+  return { t, home: home.path, client: createInProcessClient(t.core) };
+}
+
+async function codeOf(call: Promise<unknown>): Promise<string> {
+  try {
+    await call;
+    return 'ok';
+  } catch (error) {
+    return toKodaError(error).code;
+  }
+}
+
+describe('agents.create idempotency (L01 §5.10)', () => {
+  it('L10 AC 3: a create replayed with the same idempotencyKey returns the same agent and inserts one row', async () => {
+    const { t, client } = open();
+    const first = await client.agents.create({ form: form('Rune'), idempotencyKey: KEY });
+    const again = await client.agents.create({ form: form('Rune'), idempotencyKey: KEY });
+    expect(again.value.id).toBe(first.value.id);
+    expect(t.core.db.conn.prepare('select count(*) from agents').pluck().get()).toBe(1);
+    const row = t.core.db.conn
+      .prepare('select procedure, result from idempotency_keys where key = ?')
+      .get(KEY) as { procedure: string; result: string };
+    expect(row.procedure).toBe('agents.create');
+    expect(JSON.parse(row.result)).toMatchObject({ value: { id: first.value.id } });
+  });
+
+  it('a different input with the same key is idempotency.conflict', async () => {
+    const { client } = open();
+    await client.agents.create({ form: form('Rune'), idempotencyKey: KEY });
+    expect(await codeOf(client.agents.create({ form: form('Other'), idempotencyKey: KEY }))).toBe(
+      'idempotency.conflict',
+    );
+  });
+
+  it('onboarding.createTeam keeps its own run semantics: a changed selection is not a conflict', async () => {
+    const { client } = open();
+    const first = await client.onboarding.createTeam({
+      starters: [starter('lead', 'Nova'), starter('builder', 'Bob')],
+      idempotencyKey: RUN,
+    });
+    const again = await client.onboarding.createTeam({
+      starters: [starter('lead', 'Nova')],
+      idempotencyKey: RUN,
+    });
+    expect(again.value.map((a) => a.id)).toEqual([first.value[0]?.id]);
+  });
+});
+
+describe('agents, conversations, settings and search (L10, L06, L26, L25)', () => {
+  it('createTeam opens one DM per agent and sets the lead through the settings module', async () => {
+    const { t, client } = open();
+    const changes: string[] = [];
+    t.core.bus.on('settings.changed', (change) => {
+      const key = (change as { key?: unknown }).key;
+      if (typeof key === 'string') changes.push(key);
+    });
+    const team = await client.onboarding.createTeam({
+      starters: [starter('lead', 'Nova'), starter('builder', 'Bob')],
+      idempotencyKey: RUN,
+    });
+    const dms = (await client.conversations.list({ limit: 50 })).items;
+    expect(dms.map((c) => c.leadAgentId).sort()).toEqual(team.value.map((a) => a.id).sort());
+    expect(dms.every((c) => c.kind === 'dm')).toBe(true);
+    const all = await client.settings.all({});
+    expect(all.workspace['workspace.leadAgentId']).toBe(team.value[0]?.id);
+    expect(changes).toContain('workspace.leadAgentId');
+  });
+
+  it('deleting an agent deletes its DM (L10 §5.4 step 6)', async () => {
+    const { client } = open();
+    const team = await client.onboarding.createTeam({
+      starters: [starter('lead', 'Nova'), starter('builder', 'Bob')],
+      idempotencyKey: RUN,
+    });
+    const bob = team.value[1];
+    if (!bob) throw new Error('no second agent');
+    await client.agents.delete({ id: bob.id, confirmName: 'Bob' });
+    const dms = (await client.conversations.list({ limit: 50 })).items;
+    expect(dms.map((c) => c.leadAgentId)).toEqual([team.value[0]?.id]);
+  });
+
+  it('search finds agents (the agents source is registered before search.start)', async () => {
+    const { client } = open();
+    await client.agents.create({ form: form('Quixote') });
+    const result = await client.search.query({ q: 'Quixote' });
+    expect(JSON.stringify(result)).toContain('Quixote');
+  });
+
+  it('a workspace folder inside an agent output folder is refused (L26 §5.8)', async () => {
+    const { t, client } = open();
+    const agent = await client.agents.create({ form: form('Rune') });
+    const outputDir = t.core.db.conn
+      .prepare('select output_dir from agents where id = ?')
+      .pluck()
+      .get(agent.value.id) as string;
+    const inside = join(outputDir, 'nested');
+    expect(await codeOf(client.settings.set({ key: 'workspaceFolder', value: inside }))).toBe(
+      'settings.invalid_value',
+    );
+  });
+});
+
+describe('koda-core vault (L01 §5.13, L03 §5.1)', () => {
+  it('vault init sets a passphrase on a headless Core; an unknown sub-command is refused', async () => {
+    const { t, client } = open();
+    const asked: string[] = [];
+    const io = {
+      readPassphrase: (purpose: 'new' | 'current') => {
+        asked.push(purpose);
+        return Promise.resolve('a long enough vault passphrase 42');
+      },
+    };
+    await runVaultCli(t.core, ['vault', 'init'], io);
+    expect(asked).toEqual(['new']);
+    expect((await client.vault.status({})).state).toBe('unlocked');
+    await expect(runVaultCli(t.core, ['vault', 'rotate'], io)).rejects.toMatchObject({
+      code: 'core.invalid_config',
+    });
+  });
+});
+
+describe('access loaders (L01 §3.2)', () => {
+  it('dispatch by path and load nothing for any other path', async () => {
+    const loader = accessLoaders({
+      'agents.update': (_path, input) => Promise.resolve({ row: idOf(input) }),
+    });
+    expect(await loader.load('agents.update', { id: 'agt_1' }, 'local-desktop')).toEqual({
+      row: 'agt_1',
+    });
+    expect(await loader.load('conversations.update', { id: 'x' }, 'local-desktop')).toBe(undefined);
+    expect(idOf({ id: 3 })).toBeUndefined();
+  });
+});

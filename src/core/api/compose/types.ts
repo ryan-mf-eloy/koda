@@ -21,6 +21,7 @@ import type {
   Migration,
   SettingsRepository,
 } from '../../db';
+import type { SecretRedactor } from '../../secrets';
 import type { StorageDeps } from '../../storage';
 import type { Lifecycle } from '../lifecycle';
 import type {
@@ -70,6 +71,12 @@ export interface CorePorts {
   eventLoop?: EventLoopMonitor;
   /** Defaults to this process's memory and CPU use. */
   processStats?: ProcessStats;
+  /**
+   * The vault's redactor (L03 §5.6), when the host already hooked it into `logger` (its own lines
+   * before and outside the Core are then masked too). Absent: `compose` creates one and wraps
+   * `logger` with it, so every line the Core writes passes through it either way.
+   */
+  redactor?: SecretRedactor;
 }
 
 /**

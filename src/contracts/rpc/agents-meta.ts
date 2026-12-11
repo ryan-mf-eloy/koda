@@ -183,5 +183,10 @@ export const agentsMeta = {
 export const onboardingTeamMeta = {
   'onboarding.starterTeam': { kind: 'query', access: 'local-only', since: SINCE },
   /** Idempotent per onboarding run (its required `idempotencyKey`, §5.10). */
-  'onboarding.createTeam': { kind: 'command', access: 'local-only', since: SINCE },
+  'onboarding.createTeam': {
+    kind: 'command',
+    access: 'local-only',
+    since: SINCE,
+    ownsIdempotencyKey: true,
+  },
 } as const satisfies Record<`onboarding.${keyof typeof onboardingTeamContract}`, ProcedureMeta>;

@@ -90,6 +90,20 @@ export function remove(
 }
 
 /**
+ * L10 §5.4 step 6: deletes (tombstones) every DM of an agent that is being deleted. In M1 a DM's
+ * only member is its lead (`conversation_members` is M7), so every live DM led by the agent goes;
+ * each is purged after the retention like a `conversations.delete`. Returns how many.
+ */
+export function deleteDms(ctx: ConversationsContext, agentId: string, principal: Principal): number {
+  const ids = ctx.db.conn
+    .prepare("select id from conversations where kind = 'dm' and lead_agent_id = ? and deleted_at is null")
+    .pluck()
+    .all(agentId) as string[];
+  for (const id of ids) remove(ctx, id, principal);
+  return ids.length;
+}
+
+/**
  * Hard-deletes tombstones older than 30 days (L06 §5.9). Forks keep their own copy; their
  * `parent_conversation_id` becomes null by the foreign key. Sessions, runs and messages join the
  * purge in M3. With `conversationId`, only that tombstone is considered (the job's payload).
