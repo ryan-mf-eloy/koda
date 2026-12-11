@@ -42,16 +42,20 @@ export function createRefreshScheduler(deps: {
     cancel = clock.setTimer(ms, () => void tick());
   };
 
+  /** After the day's third failed try: the regular interval or the next UTC day, the later. */
+  const capped = async (now: number) => Math.max(await regular(), untilNextDay(now));
+
   const nextDelay = async (): Promise<number> => {
+    // The count lives in `kernel_meta`, so a restart after the third failure keeps the cap.
+    const before = clock.now();
+    if (failuresToday(meta, before) >= MAX_FAILURES_PER_DAY) return capped(before);
     try {
       await deps.refresh();
       return await regular();
     } catch {
       if (stopped) return RETRY_DELAY_MS;
       const now = clock.now();
-      return failuresToday(meta, now) < MAX_FAILURES_PER_DAY
-        ? RETRY_DELAY_MS
-        : Math.max(await regular(), untilNextDay(now));
+      return failuresToday(meta, now) < MAX_FAILURES_PER_DAY ? RETRY_DELAY_MS : capped(now);
     }
   };
 

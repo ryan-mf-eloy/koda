@@ -491,7 +491,7 @@ appears only when the runtime's feature flag is on (L05 §5.10).
   body cap 25 MB, gzip accepted. The body is validated; on any failure the previous snapshot stays
   active and the next try is in 1 h (max 3 failed tries per UTC day, counted in `kernel_meta`
   `catalogue.failuresToday`; after the third the next try is the regular interval or the next UTC
-  day, whichever is later). Off when the user disables network catalogue refresh in Settings →
+  day, whichever is later, also after a restart). Off when the user disables network catalogue refresh in Settings →
   Privacy (default on, setting `catalogue.networkRefresh`); off means no request at all, also for
   `providers.refreshCatalogue`. Until `sync_jobs` lands (M3) the schedule runs on the Core clock
   from boot.
