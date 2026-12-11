@@ -241,6 +241,7 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 | `latency`       | 0–5 000 ms                               | 0                             | added before every query and command result                                                                          |
 | `fail`          | comma list of procedure paths, or `core` | none                          | listed procedures fail `core.unavailable` (retryable); `core` keeps the connection `reconnecting`                    |
 | `theme`, `lang` | as today                                 | —                             | unchanged startup params (written into the mock's settings)                                                          |
+| `vault`         | `uninitialized`, `unavailable`           | unlocked                      | the vault's state at start, for onboarding's vault branch (L26 §4.1); `vault.setup` unlocks it                       |
 
 - **Clock.** The mock uses `shared/live/clock.ts` `clockNow()`, which screenshots pin; the `ipc`
   and `ws` transports use `Date.now()`.

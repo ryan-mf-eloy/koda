@@ -25,6 +25,17 @@
     "detected": "Ollama encontrado com 3 modelos locais.",
     "later": "Faço isso depois"
   },
+  "vault": {
+    "title": "Escolha uma frase secreta",
+    "description": "O Koda não consegue usar o chaveiro do sistema. Escolha uma frase secreta para proteger suas chaves.",
+    "passphrase": "Frase secreta",
+    "hint": "Pelo menos {{count}} caracteres.",
+    "confirm": "Confirme a frase secreta",
+    "tooShort": "Use pelo menos {{count}} caracteres.",
+    "mismatch": "As frases secretas não coincidem.",
+    "set": "Definir frase secreta"
+  },
+  "vault_later_permissions": "Até você escolher uma frase secreta, o Koda não consegue guardar chaves nem conceder permissões como confiar em uma pasta, “Sempre permitir” ou elevar um modo. Você pode escolher uma depois em Configurações.",
   "team": {
     "title": "Escolha seus primeiros colegas",
     "description": "Comece pequeno. Você pode contratar, ajustar ou aposentar agentes quando quiser.",
@@ -63,13 +74,17 @@
     "description": "Dá para mudar tudo isso depois em Configurações.",
     "theme": "Tema",
     "language": "Idioma",
-    "themes": { "dark": "Escuro", "light": "Claro", "system": "Igual ao sistema" }
+    "themes": {
+      "dark": "Escuro",
+      "light": "Claro",
+      "system": "Igual ao sistema"
+    }
   },
   "ready": {
     "title": "Sua equipe está pronta",
     "titleAlone": "Tudo pronto",
-    "description_one": "Seu colega está te esperando em #launch. Dê um oi.",
-    "description_other": "{{count}} colegas estão te esperando em #launch. Dê um oi.",
+    "description_one": "Seu colega está te esperando. Dê um oi.",
+    "description_other": "{{count}} colegas estão te esperando. Dê um oi.",
     "descriptionAlone": "Adicione colegas quando quiser pela página de Agentes.",
     "open": "Abrir o Koda"
   },

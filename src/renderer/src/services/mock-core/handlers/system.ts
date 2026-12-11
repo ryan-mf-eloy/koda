@@ -111,12 +111,5 @@ export function systemHandlers(identity: MockIdentity): MockHandlers {
         ctx.feed.cancel(str(input, 'streamId'));
         return result({ ok: true }, ctx.kernel.head);
       }),
-    'vault.status': () => ({
-      state: 'unlocked',
-      method: 'safe-storage',
-      backend: 'mock',
-      recoverySet: false,
-      keyCreatedAt: null,
-    }),
   };
 }

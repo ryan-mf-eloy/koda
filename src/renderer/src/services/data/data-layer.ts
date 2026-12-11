@@ -115,6 +115,14 @@ export class DataLayer {
     if (this.connectTimer !== undefined) this.timers.clearTimeout(this.connectTimer);
   }
 
+  /**
+   * A fresh idempotency key, for a command whose repeats must share one (an onboarding run's
+   * `onboarding.createTeam`, L10 §5.10).
+   */
+  newKey(): string {
+    return this.options.newId();
+  }
+
   runCommand<I>(path: CommandPath, input: I, options?: RunCommandOptions<I>): Promise<unknown> {
     return this.commands.run(path, input, options);
   }

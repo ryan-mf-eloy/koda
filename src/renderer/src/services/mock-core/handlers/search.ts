@@ -47,7 +47,8 @@ function rank(text: string, docs: Doc[], channelsOnly: boolean) {
     .filter((doc) => !channelsOnly || doc.title.startsWith('#'))
     .flatMap((doc) => {
       const title = fuzzyMatch(text, doc.title);
-      if (title && title.score >= length) return [{ doc, ranges: title.ranges, score: title.score }];
+      if (title && title.score >= length)
+        return [{ doc, ranges: title.ranges, score: title.score }];
       const body = Math.max(-1, ...doc.body.map((part) => wordPrefixMatch(text, part) ?? -1));
       return body >= 0 ? [{ doc, ranges: [], score: body * 0.5 }] : [];
     })

@@ -14,6 +14,11 @@ export class MockState {
   readonly settings = new Map<string, unknown>();
   onboarding: { completedAt: string | null; skipped: boolean };
   legacyImportedAt: string | null = null;
+  /** L03 vault state (`?vault=` picks a first-run branch, L26 §4.1); a set-up vault is unlocked. */
+  vault: { state: 'uninitialized' | 'unavailable' | 'unlocked'; method: string | null } = {
+    state: 'unlocked',
+    method: 'safe-storage',
+  };
   readonly legacyReview = new Map<string, unknown>();
 
   constructor(

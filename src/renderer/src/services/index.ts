@@ -11,6 +11,7 @@ export {
   BANNER_DELAY_MS,
   DataLayerProvider,
   SAVED_MS,
+  newCommandKey,
   prefetch,
   runCommand,
   seedCache,
