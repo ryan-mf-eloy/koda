@@ -74,6 +74,21 @@ describe('shortcuts (§5.4)', () => {
     expect(list.find((s) => s.id === 'send')?.defaultKeys.other).toEqual(['mod', 'enter']);
     expect(list.find((s) => s.id === 'newline')?.defaultKeys.other).toEqual(['enter']);
   });
+
+  it('compares with the swapped defaults: binding a swapped default stores no override and conflicts follow them', async () => {
+    const local = open();
+    await local.settings.set({ key: 'sendWith', value: 'mod-enter' });
+    const send = await local.settings.setShortcut({ id: 'send', keys: ['mod', 'enter'] });
+    expect(send.value.shortcut.keys).toBeNull();
+    expect((await local.settings.all({})).device['shortcuts.overrides']).toEqual({});
+    const clash = await failure(
+      local.settings.setShortcut({ id: 'attach', keys: ['mod', 'enter'] }),
+    );
+    expect(clash).toMatchObject({
+      code: 'shortcut.conflict',
+      messageRef: { params: { conflicts: 'send' } },
+    });
+  });
 });
 
 describe('settings.importLegacy (L30 §5.10.1)', () => {
