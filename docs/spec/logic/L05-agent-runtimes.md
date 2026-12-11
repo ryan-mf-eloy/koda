@@ -890,7 +890,7 @@ null, permissionMode, fullAccessAckId?, ackRows? }`. It carries no CLI token: th
   `full-access` bundle that no acknowledgement covers (the run is capped at `auto-edit`, L09 §5.1).
   The host recomputes the set from what it detects at spawn; when the bundle's `ackRows` do not
   cover it under §2.5's coverage order (same key, letter ≥) it caps the session by §4.4's rule and records the session event `runtime.full_access_capped
-  { runId, runtime, targetKey, unenforced }` (L06 §3.4; not a domain event, core5#10) in the
+{ runId, runtime, targetKey, unenforced }` (L06 §3.4; not a domain event, core5#10) in the
   mirrored log, and the desktop asks for the difference the next time the user picks
   `full-access` there.
 
@@ -1212,7 +1212,7 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     missing or wrong MAC is treated as `deny`.
 37. No helper build (core5#6; fake POSIX host whose probe finds no `koda-hook` for its platform):
     `claude-cli` runs with mediation `none` under the `/bin/sh` supervisor (`posix.supervisor:
-    'sh'` on the host card); closing the exec channel's stdin, or 15 s without a heartbeat, kills
+'sh'` on the host card); closing the exec channel's stdin, or 15 s without a heartbeat, kills
     the CLI's process group; a budget crossing and the kill switch hard-kill it.
 
 ### 10.1 Manual checklist (per pinned CLI version, before each release that changes `runtimes.json`)

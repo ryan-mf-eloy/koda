@@ -246,7 +246,7 @@ grants × rules × principal × taint.
 | `credentials`         | a credential the run needs is missing, expired or locked                                                                                                                        |
 | `runtime-unavailable` | the agent CLI is missing, signed out or disabled                                                                                                                                |
 | `agent-paused`        | the user paused the agent                                                                                                                                                       |
-| `approval-expired`    | an approval timed out; it was denied and the run waits for the user                                                                                                             |
+| `approval-expired`    | an approval timed out and the run waits for the user: a request was denied, or a "Did this happen?" call stays unknown (L06 §4.2)                                               |
 | `worktree-busy`       | another run holds the worktree                                                                                                                                                  |
 | `computer-busy`       | another session controls the screen or browser profile                                                                                                                          |
 | `storage`             | the disk is full or the ledger could not be written                                                                                                                             |
