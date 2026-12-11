@@ -176,7 +176,14 @@ interface ModelProfile {
   input: ('text' | 'image' | 'audio' | 'video' | 'pdf')[];
   output: ('text' | 'image' | 'audio')[];
   pdfLimits?: { maxPages: number; maxBytes: number }; // when 'pdf' ∈ input (L14)
-  embedding?: { dimensions: number; queryPrefix?: string; documentPrefix?: string }; // kind 'embedding' (L11)
+  embedding?: {
+    // kind 'embedding' (L11 §5.6)
+    dimensions: number;
+    queryPrefix?: string;
+    documentPrefix?: string;
+    recallFloor: number; // minimum cosine for a vector hit to count
+    vectorOnlyFloor: number; // minimum cosine for a hit found by vector only
+  };
   tools: boolean;
   structuredOutput: boolean;
   code: boolean;
@@ -307,10 +314,10 @@ crosses the RPC as a value.
 | `priceRuleAt(modelId, at)`              | L21, L09 | `{ id, version, rule } \| null` (§2.5)                                                             |
 | `profile(modelId)`                      | all      | `ModelProfile`                                                                                     |
 
-**Domain events.** Persisted (listed in the catalogue, L18 §2.6): `provider.auth_failed
+**Domain events.** Persisted (listed in the catalogue, L18 §2.6): `provider.credential_failed
 { providerId, credentialId, code }` (a credential moved to `error` or `signed-out`),
 `usage.limit_reached { providerId, credentialId, windowKey?, resetsAt? }` (a call failed with
-`provider.usage_limit`, or a window reported `used = 1`), `providers.defaults_changed { role, fromModelId,
+`provider.usage_limit`, or a window reported `used = 1`), `provider.defaults_changed { role, fromModelId,
 toModelId }` (§5.8). Bus-only (not persisted; clients use the `providers` change topic):
 `provider.connected`, `provider.disconnected`, `provider.models_synced`, `catalogue.refreshed`,
 `price_rule.added`, `usage_window.updated { credentialId, windowKey, used, resetsAt }`,
@@ -542,7 +549,7 @@ Resolution when a role's model is missing, disabled, not qualified or its connec
 
 A subscription-only user (only `cli` credentials, none with `oneShot`) therefore gets heuristic
 titles and no consolidation, and makes no hidden API call. When a connection is removed, defaults
-that pointed to it are re-resolved by this chain and `providers.defaults_changed` is emitted per
+that pointed to it are re-resolved by this chain and `provider.defaults_changed` is emitted per
 changed role (L25 turns it into an inbox item naming the old and new model).
 
 ### 5.9 Fallback model
@@ -885,22 +892,9 @@ ISODate` and `stale: boolean`.
 Contract and view type changes are listed in §9.1 (R18). Error codes are catalogued in §6 (R17).
 Resolved here: R1 (`prr_`), R22 (no `precheck`), L06 (per-connection run limit, reset time), L07
 and L08 (profile flags), L11 and L14 (model kinds, embedding and PDF fields), L23 (computer-use
-fields), L26 (subscription options query), L28 (`fake` brand). Still open, each with its owner:
-
-1. **L10** — `agents.fallback_allow_crossing INTEGER NOT NULL DEFAULT 0` (the agent fallback's
-   consent, §5.9, work#13) and its switch in the agent Model section; `Agent.fallbackAllowCrossing`.
-2. **L05** — a runtime capability `oneShot: boolean` (a single tool-less completion outside a
-   session) stated per CLI runtime, used by §5.8 role resolution (work#26); the detection port that
-   `providers.subscriptionOptions` reads (installed, signed in, per brand).
-3. **L06** — session events `model.effort_adjusted { from, to, modelId }` and
-   `model.fallback_blocked { to, reason: 'crossing' }` with their chat notices; steps record
-   `effective_effort`; `hold_until` for `usage-limit` holds is taken from `limitResetAt` (§3).
-4. **L26** — settings `catalogue.refreshHours` (24, 6–168), `catalogue.networkRefresh` (Privacy,
-   default on), `providers.maxRetries` (4, 0–8) (R26).
-5. **L03** — the Secure Form handle `secretFormId` must be obtainable outside a run (Providers
-   screen, onboarding), with the same local-only submission rule.
-6. **L18 §2.6** — catalogue rows: `provider.auth_failed { providerId, credentialId, code }` and
-   `usage.limit_reached { providerId, credentialId, windowKey?, resetsAt? }` with producer L04 only,
-   and `providers.defaults_changed { role, fromModelId, toModelId }`; the other L04 events are
-   bus-only (§3).
-7. **L25** — inbox kind for `providers.defaults_changed` (work#22).
+fields), L26 (subscription options query), L28 (`fake` brand). Resolved in the Round 3 pass: L10
+(`agents.fallback_allow_crossing`, L10 §2.1), L05 (`oneShot` capability and the `runtimes.list`
+fields onboarding reads, L05 §3), L06 (`model.effort_adjusted`, `model.fallback_blocked`,
+`effective_effort`, `hold_until` from `limitResetAt`, L06 §2 and §3.4), L26 (catalogue and retry
+settings), L03 (Secure Form outside a run, L03 §5.4), L18 (catalogue rows, L18 §2.6) and L25 (inbox
+kind for `provider.defaults_changed`, L25 §5.2). Nothing else is open.

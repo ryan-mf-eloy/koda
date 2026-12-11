@@ -46,8 +46,10 @@ L01 owns two kernel tables. Full columns are in L02 §2.2; summary here.
 Child processes are recorded in L06's `processes` table (L06 §2.6) through the spawn wrapper of
 §5.11. `kernel_meta` (L02 §2.2) holds the keys L01 reads and writes: `boot.lastShutdown`
 (`clean | running`), `boot.count`, `boot.lastCrashAt`, `boot.stable` (§5.2 step 6), `instance.id`
-(ULID created on first boot of a data directory) and `data.epoch` (ULID minted by L02 on create,
-restore and import, L02 §5.8).
+(a bare ULID without prefix, L00 §4.1, created on first boot of a data directory), `data.epoch`
+(ULID minted by L02 on create, restore and import, L02 §5.8) and `schema.head` (written by L02's
+migration runner). The **boot id** of a Core start is the value of `boot.count` after step 6
+increments it, as a decimal string; L06 stamps `runs.boot_id` and `processes.boot_id` with it.
 
 Files in the data directory owned by L01 (layout in L02 §5.1):
 
@@ -74,6 +76,9 @@ the supervisor state in main.
 | Host link      | Core ↔ Core                                   | WebSocket over SSH channel (L24b)      | Koda RPC contract          | `host:<hst_id>` from the link token (L24b)        |
 | Dev attach     | `dev:web` browser ↔ headless Core on loopback | WebSocket                              | Koda RPC contract          | `local-desktop`, only with `--dev-attach` (§5.13) |
 
+On the host link both Cores call each other over the one WebSocket; each envelope carries a
+direction flag so requests and responses of the two directions cannot be confused (L24b §5.14).
+
 `coreEpoch` is an integer main increments on every Core start and passes to the Core in argv
 (`--core-epoch <n>`); the Core reports the same value in `ready` and `system.hello`. The renderer
 uses it to know a new port replaces the old one (§5.4). Headless Cores start at epoch 1.
@@ -82,13 +87,16 @@ Port handover (desktop):
 
 1. Main creates `const { port1, port2 } = new MessageChannelMain()` per window, per Core start.
 2. Main sends `attachClient { clientId, windowId, principal: 'local-desktop' }` to the Core with
-   `port1` transferred. The Core binds an oRPC handler to it (`RPCHandler.upgrade(port)`).
+   `port1` transferred; `clientId` is a bare UUID main mints with `randomUUID()` (L00 §4.1). The Core binds an oRPC handler to it (`RPCHandler.upgrade(port)`).
 3. Main sends `port2` to the window with `webContents.postMessage('koda:core-port', { clientId,
 coreEpoch }, [port2])`.
 4. The preload receives it and forwards it to the page with `window.postMessage({ type:
 'koda:core-port', clientId, coreEpoch }, location.origin, [port])` (contextBridge cannot transfer
-   ports). The page accepts it only if `event.source === window` and `event.origin ===
-'app://koda'` (L03 §5.9).
+   ports). The page accepts it only if `event.source === window` and `event.origin`
+   is the expected origin for the build: `app://koda` when packaged, the dev-server origin when
+   unpackaged (L03 §5.8, L30 §5.1).
+5. A page that loads or reloads after the handover asks for a port with `window.koda.requestPort()`
+   (IPC `koda:core-port-request`); main runs steps 1–3 for that window.
 
 ### 3.2 Procedure shapes and tags
 
@@ -195,11 +203,13 @@ this table is the complete list (R25). A call not listed here does not exist.
 | main → Core | `screen.locked` / `screen.unlocked`; `network.changed { online }`                                                                                                                                   | events of §3.5 (L25, L24b)                                                                 |
 | main → Core | `presence { windowId, focused, visibleRoute, lastInputAt }`                                                                                                                                         | presence (L25)                                                                             |
 | main → Core | `notify.clicked { id }`, `shortcut.fired { id }`, `tray.action { action: 'engage-kill-switch' \| 'open' \| 'quit' }`                                                                                | user input on OS surfaces (L25, L26, L09)                                                  |
+| main → Core | `computer.stopped { by: 'hotkey' \| 'indicator' }`                                                                                                                                                  | the user stopped computer use (L23 §5.7)                                                   |
+| main → Core | `ptyHost.port { ptyEpoch }` + port                                                                                                                                                                  | a port to the `pty-host` utility process after each (re)start (L20 §5.13)                 |
 | main → Core | `update.state UpdateState`                                                                                                                                                                          | pushed on every updater change (L29 §3); the Core serves it as `updates.status`            |
 | main → Core | `blobs.resolve`, `media.fetchImage`, `frames.resolve`, `artifacts.resolveFrame { token, path }`                                                                                                     | serve `koda-blob:`, `koda-img:`, `koda-frame:`, `koda-artifact:` (L02 §5.6, L03 §5.9, L14) |
 | main → Core | `paths.grant { paths: string[] }` → `{ tokens: string[] }`                                                                                                                                          | grant tokens for dropped files (L03 §5.8, L14 §7)                                          |
 | main → Core | `feed.changes` / `settings.all` over a bridge-internal client (principal `system`, not reachable by others)                                                                                         | main applies settings whose effect is "main" (L26)                                         |
-| Core → main | `ready { coreEpoch, bootMs, safeMode }` / `fatal { code }`                                                                                                                                          | boot result                                                                                |
+| Core → main | `ready { coreEpoch, bootMs, safeMode }` / `fatal { error }` (serialised `KodaError`)                                                                                                                                        | boot result                                                                                |
 | Core → main | `activity Activity`                                                                                                                                                                                 | on every change, debounced 250 ms (tray, power blocker, quit gate)                         |
 | Core → main | `vault.unwrap { wrapped }` → `{ key }` · `vault.wrap { key }` → `{ wrapped }` · `vault.backend` → `{ backend, asyncAvailable }`                                                                     | async `safeStorage` (L03 §5.1)                                                             |
 | Core → main | `os.pickFolder`, `os.pickFiles`, `os.pickSave` → chosen paths; `os.openExternal`, `os.showItemInFolder`, `os.openPath`                                                                              | OS services; dialogs have no timeout; the Core mints grant tokens for picked files (L14)   |
@@ -207,16 +217,22 @@ this table is the complete list (R25). A call not listed here does not exist.
 | Core → main | `os.clipboardWriteSecret { value, clearAfterMs }`                                                                                                                                                   | L03 §5.3                                                                                   |
 | Core → main | `os.appMetrics` → `{ processes: ProcessMetric[], online: boolean }`; `os.idleTime` → `{ seconds }`                                                                                                  | status bar memory/CPU and online state (L22); user idle time (L25)                         |
 | Core → main | `os.setBadge { count }`, `notify.show { id, titleKey, bodyKey, params, route }`, `notify.withdraw { id }`                                                                                           | badge and OS notifications (L25)                                                           |
-| Core → main | `os.setLoginItem { openAtLogin }` → `{ ok, method }`, `os.setThemeSource { source }`, `os.globalShortcut.register/unregister { accelerator, id }`                                                   | settings effects (L26); login-item fallback per release track (L29); kill-switch shortcut  |
+| Core → main | `os.setLoginItem { openAtLogin }` → `{ ok, method }`, `os.setThemeSource { source }`, `os.globalShortcut.register/unregister { accelerator, id }`                                                   | settings effects (L26); login-item fallback per release track (L29); global shortcuts of the L26 catalogue (`kill-switch`, `stop-computer-use`) |
 | Core → main | `tray.setState { activity, killSwitchEngaged }`                                                                                                                                                     | tray menu items, including the kill switch (L09)                                           |
 | Core → main | `update.check`, `update.download`, `update.install { force }`, `update.openDownloadPage`                                                                                                            | updater actions behind L29's `updates.*` procedures; main owns `electron-updater`          |
-| Core → main | `computer.capture { displayId, size }`, `computer.startDriver` (returns a port to the driver utility process), `computer.indicator.show/update/hide`, `computer.registerStopHotkey { accelerator }` | computer use (L23)                                                                         |
+| Core → main | `computer.capture { displayId, size }`, `computer.startDriver` (returns a port to the driver utility process), `computer.indicator.show/update/hide`, `computer.browserProcess { pid, pgid }` | computer use (L23)                                                                         |
 
 Client-facing procedures such as L26's `app.chooseFolder` / `app.revealPath`, L22's
 `status.openPort` (opens `http://127.0.0.1:<port>` through `os.openExternal`) and L29's `updates.*`
 are Core procedures that use these bridge calls; they are not bridge calls themselves. The Core
-binds its own loopback listeners (OAuth redirects, L15/L16; dev attach) with Node; no bridge call is
-involved. In headless mode every Core → main call fails with `core.no_host`.
+binds its own loopback listeners (OAuth redirects on `127.0.0.1:47613`–`47615`, L15/L16; dev attach)
+with Node; no bridge call is involved.
+
+Besides the Core, main forks and supervises two other utility processes with the same backoff
+(§4.1): `pty-host` (local PTYs and their `@xterm/headless` parsers, L20 §5.13; R46), connected to
+the Core by the port of `ptyHost.port`, and the computer-use input driver (`computer.startDriver`,
+L23). Helper executables are thin shims that connect back to the Core; none needs a Node
+interpreter (R46, L29 §5.2). In headless mode every Core → main call fails with `core.no_host`.
 
 ### 3.7 Error codes defined here
 
@@ -229,6 +245,7 @@ involved. In headless mode every Core → main call fails with `core.no_host`.
 | `core.internal`         | yes       | unexpected error; stack only in the log                                     |
 | `core.no_host`          | no        | bridge call in headless mode                                                |
 | `core.datadir_locked`   | no        | another Core holds the data dir (`params: { pid, kind }`)                   |
+| `core.invalid_config`   | no        | argv, environment or paths invalid at boot step 1 (exit 2)                  |
 | `rpc.invalid_input`     | no        | input failed its schema (issue paths in `detail`, no values)                |
 | `rpc.forbidden`         | no        | principal not allowed (`params.reason`: `local_only`, `scope`, `principal`) |
 | `rpc.payload_too_large` | no        | message over `maxInputBytes` or transport limit                             |
@@ -240,7 +257,10 @@ involved. In headless mode every Core → main call fails with `core.no_host`.
 | `idempotency.conflict`  | no        | key reused with another procedure or input                                  |
 | `devattach.refused`     | no        | dev-attach connection rejected (origin, second connection, token) (§5.13)   |
 
-`KodaError.message.params` may carry `retryAfterMs` for any retryable code.
+The `params` of any retryable error may carry `retryAfterMs`. On the `KodaError` class the
+`{ key, params }` reference is `messageRef` and `message` is a code-like string for logs; on the
+wire the reference travels as `message` (L00 §4.4). `db.sqlite_too_old` (L02 §3.1) fails boot
+step 4 with exit 70.
 
 ## 4. State machines
 
@@ -253,7 +273,7 @@ States: `idle`, `starting`, `running`, `backoff`, `safe-starting`, `safe-running
 | ------------- | ---------------------------------------------------------------- | ------------------------------------------------------------ | -------------- |
 | idle          | app ready                                                        | starting                                                     | main           |
 | starting      | `ready` received                                                 | running                                                      | Core           |
-| starting      | `fatal datadir.locked`                                           | blocked                                                      | Core           |
+| starting      | `fatal core.datadir_locked`                                         | blocked                                                      | Core           |
 | starting      | `fatal db.newer_than_app` / `db.migration_failed` / `db.corrupt` | failed                                                       | Core           |
 | starting      | exit before ready, or no `ready` in 30 s                         | backoff (crash counted)                                      | OS / timer     |
 | running       | exit (any code) not requested                                    | backoff (crash counted)                                      | OS             |
@@ -299,7 +319,7 @@ boot and is not a `ready` condition (§5.2 step 7).
 | State | Event                                                                   | Next                                                       |
 | ----- | ----------------------------------------------------------------------- | ---------------------------------------------------------- |
 | free  | Core opens `koda.lock` and runs `BEGIN EXCLUSIVE` with `busy_timeout=0` | held                                                       |
-| free  | the exclusive lock fails (`SQLITE_BUSY`)                                | contended → read `koda.lock.json` → fail `datadir.locked`  |
+| free  | the exclusive lock fails (`SQLITE_BUSY`)                                | contended → read `koda.lock.json` → fail `core.datadir_locked`|
 | held  | process exits or crashes                                                | free (released by the OS)                                  |
 | held  | clean shutdown                                                          | free (explicit `ROLLBACK`, close, delete `koda.lock.json`) |
 
@@ -323,6 +343,9 @@ race. `koda.lock.json` is informational only. The lock is on `koda.lock`, not on
   directory (L02 §5.1). A run never defaults to another flavour's directory.
 - `KODA_DATA_DIR` / `--data-dir` are honoured by headless, by unpackaged desktop runs and by builds
   compiled with `KODA_TEST_HOOKS=1` (L28); a packaged production desktop ignores them.
+- Main launch flags: `--hidden` (start in the tray, §5.6) and `--smoke` (the packaged smoke check
+  of L29 §5.7: temp data dir, report on stdout, exit). Main starts Crashpad with uploads disabled
+  (`uploadToServer: false`, R32, L29).
 
 ### 5.2 Boot sequence (Core)
 
@@ -408,7 +431,7 @@ exit 0. Default `deadlineMs` 15 000 for quit/update, 5 000 for OS shutdown.
 
 - `powerSaveBlocker.start('prevent-app-suspension')` while `Activity.keepAwake` is true, where
   `keepAwake = runningRuns > 0 || activeComputerUse || (a host link is streaming a run) ||
-(remote access is enabled and L24's "Keep awake while remote access is on" is set)`; stopped 30 s
+(setting `remote.keepAwake` is on and the remote server is `listening`, L24, L26)`; stopped 30 s
   after it becomes false (debounce). Never `prevent-display-sleep`. Runs waiting on approval, held
   or queued do not keep the machine awake. While the computer sleeps the Core is suspended and
   paired devices see it as unreachable (L24 §6).
@@ -542,11 +565,11 @@ tables and L00 §4.6.
   of `Uint8Array` without copy): a hand-rolled envelope over the same ports, keeping the contract
   and schemas unchanged:
   `{ id, t: 'call', path, input } · { id, t: 'ok', output } · { id, t: 'err', error } ·
-{ id, t: 'next', frame } · { id, t: 'done' } · { id, t: 'cancel' }`. Only `services/transports/*`
-  and `core/api/server.ts` change.
+{ id, t: 'next', frame } · { id, t: 'done' } · { id, t: 'cancel' }`. Only `services/transport/*`
+  and `core/api/message-port.ts` change.
 - Validation: every input is parsed with its Zod schema in the Core before the handler runs
   (`rpc.invalid_input` with the Zod issue paths in `detail`, values omitted). Outputs are validated
-  in development and tests only (cost).
+  in every build, so a handler cannot return data outside its contract.
 - Size: 16 MiB per message on MessagePort, 4 MiB per WebSocket message (L24); larger payloads go
   through blobs (L02 §5.6), never inline.
 - Idempotency: a command input may carry `idempotencyKey` (ULID, ≤ 64 chars). The Core stores
@@ -663,7 +686,7 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 | Budget                                    | Target                  | Technique                                                           |
 | ----------------------------------------- | ----------------------- | ------------------------------------------------------------------- |
 | Spawn → `ready` (no migration)            | ≤ 400 ms p95 (L27 B3)   | lazy module init, vault in parallel, readers pool after ready       |
-| Trivial query round trip over MessagePort | ≤ 2 ms p95              | no output validation in production, structured clone                |
+| Trivial query round trip over MessagePort | ≤ 2 ms p95              | structured clone; small schemas (outputs validated in every build)  |
 | Command commit → feed item at subscriber  | ≤ 20 ms p95             | in-transaction feed rows, 50 ms coalescing window upper bound 70 ms |
 | Core crash → resubscribed                 | ≤ 3 s p95               | §5.4                                                                |
 | Event-loop lag on Core thread             | ≤ 50 ms p99 under load  | short write transactions (L02 §5.3), heavy queries on workers       |
@@ -675,7 +698,7 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 | UI                                                              | Change                                                                                                                                                                                                                                                                                               |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/main/index.ts`                                             | becomes the supervisor: single-instance lock, `app://` protocol (L03), Core spawn via `utilityProcess.fork(join(import.meta.dirname, 'core.js'), ['--core-epoch', n, ...], { serviceName: 'Koda Core', stdio: 'pipe' })`, port handover, tray, quit/update gate, power blocker, bridge calls of §3.6 |
-| `src/preload/index.ts`, `api.d.ts`                              | `KodaBridge` becomes `{ platform, versions: { app, electron, chrome } }`; the preload forwards `koda:core-port` to the page (§3.1) and dropped-file grants (L03 §5.8). No other API.                                                                                                                 |
+| `src/preload/index.ts`, `api.d.ts`                              | `KodaBridge` (`window.koda`) is `{ platform, requestPort() }`; the preload forwards `koda:core-port` to the page (§3.1) and dropped-file grants (L03 §5.8). No other API.                                                                                                                 |
 | Settings → General "Confirm before closing with running agents" | drives §5.5 (setting `confirmClose`, L26)                                                                                                                                                                                                                                                            |
 | Settings → General "Launch at login"                            | §5.6                                                                                                                                                                                                                                                                                                 |
 | Settings → About "Check for updates"                            | real updater states (L29) and the update gate                                                                                                                                                                                                                                                        |
@@ -743,18 +766,19 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
-- L00 §4.3 (coordinator): commands return `CommandResult<T> = { value, changeSeq }`; procedure
-  metadata fields of §3.2 (`scope`, `topics`, `idempotent`, `sensitive`, `heavy`,
-  `allowedWhileDraining`, `maxInputBytes`, `timeoutMs`, `since`, `frozen`); "a client with a
-  different major refuses to connect" gains "except the frozen `system.v1.*` subset (L01 §5.9)".
-- L00 §4.6 (coordinator): the three-form topic grammar of §5.8 replaces "a collection name or
-  `<entity>:<id>`"; add collection `terminals` (for `terminal:<id>`) and the scoped prefixes
-  `memory`, `knowledge`, `artifacts`, `jobs` as stored collection names.
-- L06: recovery hook receives `{ previousShutdown, previousBootStable }` at boot step 8 and owns
-  `runs.recovery_count` (core#27); `interrupt(reason: 'shutdown')` must checkpoint within
-  `deadlineMs − 3 000`; `Activity` counters come from run states; a run port for
-  `system.v1.listRuns` / `stopRuns`.
-- L24: the "Keep awake while remote access is on" setting read by §5.6; the WebAuthn device opt-in
-  of §5.9; device scope names for every `remote-allowed` procedure. Local-only calls from devices
-  fail with `rpc.forbidden` (`reason: local_only`), not a separate `remote.local_only` code
-  (core#41); L24 §3.3 and edge#4's acceptance test should use that code.
+Requests to L00, L06 and L24 are satisfied and were removed in the final consistency pass.
+
+**Not yet implemented in the Core walking skeleton, due M1** (the spec above is the target; the
+skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do these):
+
+- `feed.changes`: the `topics` filter, `heartbeat` and `lagged` frames, and coalescing by
+  `(topic, entityId)` (§3.4, §5.7, §5.8); the skeleton's input is `{ after }` and it emits `items`
+  and `resync` only.
+- Idempotency keys and the `idempotency_keys` table (§5.10).
+- A separate `system.hello` (§3.3); the skeleton returns the hello inside `system.boot`, without
+  `buildId` and `dataEpoch`.
+- Safe mode beyond the `--safe-mode` flag (§5.3: which subsystems stay off, the banner, crash-loop
+  counting in the supervisor).
+- HostBridge `ping`/`pong` liveness and the missed-pong kill (§3.6, §4.1).
+- HostBridge request/response correlation ids and the 10 s timeout (§3.6); the skeleton has only
+  `attachClient`, `detachClient`, `prepareShutdown`, `ready` and `fatal`.

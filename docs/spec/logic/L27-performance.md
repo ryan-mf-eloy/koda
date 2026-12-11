@@ -229,11 +229,6 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 
 ## 11. Open contract additions
 
-- L01: `diagnostics.*` procedures; renderer timing marks; coalescing frame rate for local (60/s)
-  and remote (20/s) streams.
-- L02: the statement timer in the `SqliteDriver` and the read-only worker pool (2 workers) as
-  driver features; batch size ≤ 500 rows; §8 cites B15 and B28 instead of restating them.
-- L06: snapshot cadence 500 ms (used by criterion 10).
-- L20: checkpoint seeding and the > 10 MiB skip list (B25); PTY host process with the 5 MiB/s cap
-  (B24).
-- L22: sampler cadence statement that §5.3 "Idle" links to (work#42).
+None. The requests to L01 (`diagnostics.*`, coalescing rates), L02 (statement timer, reader pool),
+L06 (500 ms snapshots), L20 (checkpoint skip list, `pty-host` cap) and L22 (sampler cadence) are
+satisfied in those documents.

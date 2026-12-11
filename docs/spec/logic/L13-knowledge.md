@@ -139,7 +139,7 @@ Names follow L18 §2.6 (work#23).
 | `knowledge.added`, `knowledge.indexed` (`docCount`, `chunkCount`), `knowledge.synced` (`added`, `changed`, `removed`), `knowledge.removed` | no (bus only) | ids, counts                   | change feed, storage (L10) |
 
 Consumed: `embedding.space_building` (L11, bus; backfill), `integration.account_expired` (L16,
-persisted; pause sync, §6) and L16's account-removed notification (bus). Agent delete and agent
+persisted; pause sync, §6) and `integration.account_removed` (L16, bus). Agent delete and agent
 duplicate reach this module as port calls of L10 §5.4 and §5.3 (`knowledge.copyItems(fromAgent,
 toAgent)`), not as events.
 
@@ -453,24 +453,8 @@ unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
-- L03 §5.11: a `knowledge-link` consumer row for the parameterised fetch guard (core#40) with
-  redirects ≤ 5, timeout 30 s, body ≤ 10 MB and user agent `Koda`; conditional-request support;
-  the `koda://knowledge/` deep link.
-- L09: taint source `knowledge` for the origins of §7 and the "exposed" flag for the others
-  (work#15, R11; L11 §11 asks L09 to name the flag).
-- L18 §2.6: add the persisted event `knowledge.budget_paused`; `knowledge.index_failed` stays
-  as catalogued with payload `{ itemId, agentId, code }`.
-- L20: the neutralised git configuration and `--end-of-options` rule exposed as a port L13 calls
-  for knowledge repos (work#35).
-- L24b: the host-link call path for `knowledge_search` and auto-injection, and
-  `host.home_unreachable` (R29).
-- L25: inbox mapping for `knowledge.index_failed` and `knowledge.budget_paused` (kind `notice`).
-- L08: `knowledge_search` declares `taints` per result (only snippets of tainting items) instead of
-  always; results carry `ref` and `heading_path`.
-- L15: a Core-internal call path to an account's MCP tools with principal `system`, risk `read`,
-  outside any run, rate-limited per account.
-- L16: the `m5-verify` gate also checks the search and fetch tools §5.1 relies on; a git credential
-  accessor for GitHub clones.
-- L06: `sources` block entries gain `ref: string`; Core-appended blocks at run end.
+- **L16 M0 spike** (`m5-verify`): record the exact search and fetch tool names of the Notion and
+  Confluence MCP servers that §5.1 calls; this document adds them to the §5.1 table when the spike
+  reports. Owner: L13, from L16's spike result.
 - Contracts (views, R18): `KnowledgeItem` additions of §9; `knowledgeSources` list driven by
-  `knowledge.sources`.
+  `knowledge.sources`. Owner: coordinator.

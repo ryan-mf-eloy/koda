@@ -43,6 +43,7 @@ counter bumped on every write.
 | `effort`                                                    | TEXT    | no   | `'medium'`    | stored as chosen; L04 maps/rounds per model                                                                                                                                         |
 | `fallback_provider_id`                                      | TEXT    | yes  |               |                                                                                                                                                                                     |
 | `fallback_model_id`                                         | TEXT    | yes  |               | must differ from (`provider_id`,`model_id`); when the hop crosses a billing or provider boundary L04 §5.9 decides whether it may happen                                             |
+| `fallback_allow_crossing`                                   | INTEGER | no   | 0             | consent for a crossing fallback hop (L04 §5.9, work#13); set only by `local-desktop`                                                                                                |
 | `credential_id`                                             | TEXT    | yes  |               | `crd_…` (L04) pinned for this agent; NULL = the connection's default credential                                                                                                     |
 | `temperature`                                               | REAL    | yes  | NULL          | NULL = provider default; 0.0–2.0                                                                                                                                                    |
 | `max_output_tokens`                                         | INTEGER | yes  | NULL          | NULL = model default capped at 16 000; 256–model max                                                                                                                                |
@@ -94,7 +95,7 @@ category, `status`, `recounted_at`, L02 §5.12); this document defines what each
 (§5.7) and computes `status` (`ok`/`near`/`full`) from the counters and the limit (§4.4).
 
 **`agent_activity`** (projection of domain events, §5.6) — `id` TEXT PK (`evt_` of the source
-event), `agent_id` FK CASCADE, `at` INTEGER, `kind` TEXT (`message`\|`task`\|`routine`\|`memory`\|
+event; `<evt_>:<stepId>` for tool rows), `agent_id` FK CASCADE, `at` INTEGER, `kind` TEXT (`message`\|`task`\|`routine`\|`memory`\|
 `error`\|`tool`), `key` TEXT, `params` TEXT JSON, `ref_type` TEXT NULL, `ref_id` TEXT NULL.
 Index `(agent_id, at DESC)`. Retention: newest 500 per agent and 90 days.
 
@@ -169,14 +170,15 @@ Grid, sidebar, mentions and pickers use it.
 | `onboarding.createTeam`                            | `{ starters: { id, name, role }[], providerId?, modelId? }`                     | `Agent[]`                                          | local-only                                                                                                                                                                                                                                                                                                  | `agent.invalid`, `agent.name_taken`                                                                                               |
 
 `AgentPatch` is a partial of the editable fields of the view (`name`, `role`, `description`,
-`mascot`, `providerId`, `modelId`, `credentialId`, `effort`, `fallbackModelId`, `temperature`,
+`mascot`, `providerId`, `modelId`, `credentialId`, `effort`, `fallbackModelId`, `fallbackAllowCrossing`, `temperature`,
 `maxOutputTokens`, `autoCompact`, `instructions`, `memoryEnabled`, `knowledgeAutoInject`, `tools`,
 `disabledSkills`, `permissions` (including `browserProfile`),
 `storage.{limitBytes,outputDir,restrictToOutputDir,extraDirs}`, `limits.{taskLimit,maxSteps,
 maxRunMinutes}`). The daily budget is not part of the patch; the Limits section writes it with L09's
 budget command. A patch is applied in one transaction; `instructions` creates a new version only if
 the text changed; `disabledSkills` is forwarded to L12 inside the same transaction. A principal that
-is not `local-desktop` sending a widening patch gets `rpc.forbidden` and nothing is written.
+is not `local-desktop` sending a widening patch (turning `fallbackAllowCrossing` on counts as
+widening, L04 §3) gets `rpc.forbidden` and nothing is written.
 
 ### 3.3 Streams
 
@@ -199,6 +201,7 @@ L18 §2.6 is the single catalogue of persisted events (work#23). Names below are
 | `agent.paused` / `agent.resumed`                                           | yes           | `{ agentId }`           | L06 (`agent-paused` hold), L18 (skip occurrences) |
 | `agent.archived` / `agent.unarchived`                                      | yes           | `{ agentId }`           | `search` (hide/show), L18                         |
 | `agent.storage_status_changed` (`from`, `to`)                              | yes           | `{ agentId, from, to }` | `inbox` (L25 storage kinds, R27)                  |
+| `agent.output_dir_unavailable`                                             | yes           | `{ agentId }`           | `inbox` (L25, R27)                                |
 | `agent.instructions_changed` (`version`, `author`)                         | yes           | `{ agentId, version }`  | `search`, `activity`                              |
 | `agent.duplicated`, `agent.imported`, `template.saved`, `template.deleted` | no (bus only) | ids                     | change feed                                       |
 
@@ -208,8 +211,15 @@ copy on duplicate (§5.3) are port calls made by this module, not event subscrip
 Consumed: `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.waiting`,
 `run.resumed`, `run.held`, `approval.requested`, `approval.resolved`, `approval.expired` (L06/L09)
 for mood, activity and counts; `task.status_changed` (L17); `automation.run_finished` for routines
-(L18); `memory.written` (L11); `tool.completed` (L08) for the activity feed; `usage.recorded` (L21,
-bus only) to invalidate the stats cache.
+(L18); `memory.written` (L11); `skill.created`/`skill.revised` with `author = agent` (L12) for the
+activity feed; `usage.recorded` (L21, bus only) to invalidate the stats cache. Tool rows of the
+activity feed are not events: §5.6.4 reads them from the run's session log.
+
+### 3.5 Ports offered
+
+`SearchSource.document('agent', agentId)` (L25 §2.1) returns `{ title: name, body: description +
+the first 2 KB of the current instructions, keywords: role and its translated role key, hidden:
+archived, updatedAt }`, or `null` once the agent is deleted.
 
 ## 4. State machines
 
@@ -325,7 +335,7 @@ Order (each step idempotent, resumed at boot while `state = 'deleting'`):
 | 2   | Routines                                                                                 | delete (L18)                                                                                                                          |
 | 3   | Automations whose target is the agent                                                    | paused with reason `agent-missing`, inbox item (L18 §4.1)                                                                             |
 | 4   | Tasks assigned to the agent                                                              | unassigned; status unchanged (L17)                                                                                                    |
-| 5   | Budget rows of the agent (L09)                                                           | deleted by L09's port                                                                                                                 |
+| 5   | Budget rows of the agent (L09)                                                           | deleted by the `budgets.agent_id` FK cascade (L09 §2.3)                                                                               |
 | 6   | DM conversations (only member)                                                           | deleted with their sessions and events (L06)                                                                                          |
 | 7   | Channel membership                                                                       | removed; past messages keep `agentId`, rendered from `agent_tombstones`                                                               |
 | 8   | Memory (agent scope)                                                                     | hard delete (L11 §5.8)                                                                                                                |
@@ -422,14 +432,15 @@ Served by a read-only worker connection (L02); cached per agent for 60 s and inv
 
 The `activity` consumer is durable (L18 §2.5), so it reads only persisted catalogue events.
 
-| Event                                                                     | `kind`    | key                                              |
-| ------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
-| `run.completed` whose run produced an assistant message                   | `message` | `agent.feed.replied` `{ conversation }`          |
-| `task.status_changed` (assignee)                                          | `task`    | `agent.feed.task_moved` `{ key, status }`        |
-| `automation.run_finished` of a routine of the agent                       | `routine` | `agent.feed.routine_ran` `{ routine, outcome }`  |
-| `memory.written`                                                          | `memory`  | `agent.feed.remembered` `{ title }`              |
-| `run.failed`                                                              | `error`   | `agent.feed.run_failed` `{ conversation, code }` |
-| `tool.completed` of class `send`/`publish`/`spend`/`delete`, skill writes | `tool`    | `agent.feed.tool` `{ tool }`                     |
+| Event                                                                                                                                                                                          | `kind`    | key                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
+| `run.completed` whose run produced an assistant message                                                                                                                                        | `message` | `agent.feed.replied` `{ conversation }`          |
+| `task.status_changed` (assignee)                                                                                                                                                               | `task`    | `agent.feed.task_moved` `{ key, status }`        |
+| `automation.run_finished` of a routine of the agent                                                                                                                                            | `routine` | `agent.feed.routine_ran` `{ routine, outcome }`  |
+| `memory.written`                                                                                                                                                                               | `memory`  | `agent.feed.remembered` `{ title }`              |
+| `run.failed`                                                                                                                                                                                   | `error`   | `agent.feed.run_failed` `{ conversation, code }` |
+| `run.completed`·`failed`·`cancelled`: each `tool.finished` session event of that run whose classes include `send`, `publish`, `spend` or `delete` (read through L06's session-event read port) | `tool`    | `agent.feed.tool` `{ tool }`                     |
+| `skill.created`, `skill.revised` with `author = agent`                                                                                                                                         | `tool`    | `agent.feed.tool` `{ tool }`                     |
 
 ### 5.7 Storage accounting
 
@@ -544,7 +555,7 @@ and "Ask Nova instead" (L25) (work#24).
 | `rev` mismatch on update                  | `db.conflict`, nothing written                                                                                                    | editor reloads the agent and keeps the draft diff; toast |
 | Crash during delete cascade               | resumed at boot from `state = 'deleting'`                                                                                         | agent stays hidden; cascade completes                    |
 | Crash during create                       | single transaction; output folder created after commit and retried at boot if missing                                             | nothing or the whole agent                               |
-| Output folder missing or unwritable later | `storage.dir_unavailable` on writes; folder recreated if the parent exists                                                        | Storage section shows the error state; inbox item        |
+| Output folder missing or unwritable later | `storage.dir_unavailable` on writes; folder recreated if the parent exists; `agent.output_dir_unavailable` once per episode       | Storage section shows the error state; inbox item (L25)  |
 | Model deleted or provider disconnected    | `modelStatus: 'missing' \| 'provider-disconnected'`; runs fail fast with `agent.model_unavailable` unless a fallback is set (L04) | warning on card and editor Model section                 |
 | Recount worker fails                      | counters kept; retried next cycle; logged                                                                                         | stale numbers with "counted <time>"                      |
 | Import staging hits a limit               | stage removed, error code                                                                                                         | dialog error with the code's message                     |
@@ -633,26 +644,13 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 
 ## 11. Open contract additions
 
-- L06: run-registry query "files held open by active runs of agent X"; `agent.no_model`,
-  `agent.archived` and `agent.no_lead` refusals on `sessions.send` and task routing.
-- L09: read `max_steps_per_run` and `max_run_minutes` from `agents`; deny reason `agent-deleted`;
-  ports to create the default `agent_day` budget row on create, copy it on duplicate and delete it
-  in the cascade (§5.3, §5.4); the MAC algorithm and failed-row behaviour for `agents.perm_*`
-  (core#28); the name of the run flag "context contains knowledge or attachment content" (work#15)
-  that §7 relies on.
-- L18 §2.6: add the persisted events of §3.4 (`agent.created`, `agent.updated`, `agent.paused`,
-  `agent.resumed`, `agent.archived`, `agent.unarchived`, `agent.storage_status_changed`,
-  `agent.instructions_changed`), `memory.written` (L11) and `tool.completed` (L08, only calls with
-  class `send`, `publish`, `spend` or `delete`), which the durable `activity` and `search`
-  consumers read; record a paused agent's occurrences as `skipped (agent-paused)`.
-- L25: map `agent.storage_status_changed` to the storage inbox kinds of R27.
-- L26: setting `workspace.leadAgentId` (§5.11); Settings → Agents lists archived agents with
-  Unarchive and Delete and the lead picker; locale for starter seeds.
-- L23: the default `browserProfile` is `own` (edge#19); its §11 still says `shared`.
-- L16: a port to write `integration_grants` rows inside L10 transactions (create, update,
-  duplicate, import, starter team) with the same consistency rules as `grantAgent`/`syncAccess`.
-- L01: main-process open and save dialogs for export and import.
+- **L06**: a run-registry query "paths held open by active runs of agent X", used by "Clear
+  cache" in §5.7; and a read port over a run's `tool.finished` session events (with their
+  classes) for the activity projection of §5.6.4. Owner: L06.
+- **L09**: a port that copies an agent's own `agent-day` budget row to a duplicate inside L10's
+  transaction (§5.3); deletion is already the `budgets.agent_id` FK cascade (L09 §2.3). Owner: L09.
 - Contracts (views, R18): `Agent.activity` and `AgentActivity.summary` become message refs;
-  `AgentSummary` type; `Agent` gains `fallbackModelId`, `credentialId`, `temperature: number |
-null`, `maxOutputTokens`, `autoCompact`, `knowledgeAutoInject`, `limits` (without a budget),
-  `permissions.browserProfile`, `modelStatus`, `rev`, `counts`.
+  `AgentSummary` type; `Agent` gains `fallbackModelId`, `fallbackAllowCrossing`, `credentialId`,
+  `temperature: number | null`, `maxOutputTokens`, `autoCompact`, `knowledgeAutoInject`, `limits`
+  (without a budget), `permissions.browserProfile`, `modelStatus`, `rev`, `counts`. Owner:
+  coordinator.

@@ -3,7 +3,7 @@
 Milestone M7. Module `core/work` (scheduler, triggers, automations, routines, webhook listener,
 chat bridge) and `core/kernel` (event bus, `events` table). Depends on L01 (lifecycle, power
 events), L03 (vault), L06 (sessions, runs), L09 (unattended policy, approvals, kill switch), L16
-(accounts), L20 (forge sync), L21 (ledger), L24 (relay, public URL), L24b (hosts), L25 (inbox,
+(accounts), L20 (forge sync), L21 (ledger), L24b (hosts), L25 (inbox,
 notifications).
 
 ## 1. Purpose and scope
@@ -43,7 +43,8 @@ drawer (16).
 | Everything else        | same engine, same limits, same guardrails |                                                          |
 
 The effective time limit of a run is the minimum of the agent's `max_run_minutes` (L10), this
-value, and L09 §5.14's unattended wall-time limit. Per agent: at most 20 routines (L10 uses the same
+value, and L09's unattended wall-time limit (setting `guardrails.limits.unattendedWallMinutes`,
+L09 §5.12, §5.14). Step limits are the agent's (L10, R40). Per agent: at most 20 routines (L10 uses the same
 number).
 
 ## 2. Data model
@@ -85,7 +86,7 @@ number).
 | `host_id`                     | TEXT    | yes  |                                   | execution target (§5.13)                                                                   |
 | `run_conversation_id`         | TEXT    | yes  |                                   | hidden conversation holding run sessions (§5.8)                                            |
 | `enabled`                     | INTEGER | no   | 1                                 |                                                                                            |
-| `paused_reason`               | TEXT    | yes  |                                   | `user·failures·agent-missing·integration·secret`                                           |
+| `paused_reason`               | TEXT    | yes  |                                   | `user·failures·agent-missing·integration·secret·import`                                    |
 | `consecutive_failures`        | INTEGER | no   | 0                                 |                                                                                            |
 | `last_scheduled_at`           | INTEGER | yes  |                                   | watermark: never fire at or before it; set to now on create, enable and `cron`/`tz` change |
 | `next_run_at`                 | INTEGER | yes  |                                   | projection for schedules                                                                   |
@@ -170,76 +171,316 @@ never past the slowest consumer's cursor.
 
 ### 2.6 Domain-event catalogue
 
-This is the single list of persisted domain events. A producer emits only these names; a consumer
-consumes only these names. Payload fields are ids, enums and numbers; text is model output or a
-message key (L00 §4.5). "§" points to the producer's section that defines the payload in full; the
-ref columns of §2.4 are filled whenever the event concerns that entity.
+This is the single list of domain-event names (R44). A producer emits only names in this table; a
+consumer subscribes only to names in this table; `events.emit` refuses any other name
+(`events.unknown_name`, §5.11). Names are the producer's. **Stored** says whether the event is
+written to `events` (`yes`; durable consumers may read it) or only delivered on the in-process bus
+after commit (`bus`; never stored, and a subscriber that missed one rebuilds from state at boot).
+`audit` marks rows written with `audit = 1`. Only `yes` events may be read by a durable consumer
+(§2.5). Payload fields are ids, enums and numbers; text is model output or a message key (L00
+§4.5); the ref columns of §2.4 are filled whenever the event concerns that entity. "§" points to
+the producer's section that defines the payload in full.
 
-| Producer | Events                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Payload (besides ref columns)                                                                                            | Durable consumers and readers                                         |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| L01 §3.5 | `core.started`, `core.recovered_from_crash`, `core.safe_mode_entered`, `core.stopping`, `client.connected`, `client.disconnected`                                                                                                                                                                                                                                                                                                                                                                                                     | L01 §3.5                                                                                                                 | audit only                                                            |
-| L02      | `storage.exported`, `storage.imported`, `storage.restored`, `storage.wiped`                                                                                                                                                                                                                                                                                                                                                                                                                                                           | L02 §3                                                                                                                   | audit only                                                            |
-| L03      | `secret.created`/`updated`/`deleted`/`revealed`/`copied`, `vault.setup`/`unlocked`/`unlock_failed`/`recovery_changed`/`rekeyed`/`reset`, `folder.trusted`/`untrusted`, `secure_form.requested`/`submitted`/`cancelled`, `media.host_added`/`removed`                                                                                                                                                                                                                                                                                  | ids, kinds, labels; never values (L03 §3)                                                                                | audit; L06 (`vault.unlocked` clears `credentials` holds)              |
-| L04      | `provider.connected`, `provider.disconnected`, `provider.credential_failed`, `provider.models_synced`, `provider.defaults_changed`, `catalogue.refreshed`, `price_rule.added`, `usage_window.reset`                                                                                                                                                                                                                                                                                                                                   | `{ providerId?, credentialId?, code?, windowKey?, roles? }` (L04 §3)                                                     | inbox; L06 (`usage_window.reset`); L11 (`provider.disconnected`)      |
-| L05      | `runtime.detected`, `runtime.auth_changed`, `runtime.process_exited`, `runtime.killed`                                                                                                                                                                                                                                                                                                                                                                                                                                                | `{ credentialId?, signedIn?, sessionId?, code?, signal?, reason? }` (L05 §3)                                             | L06 (runtime holds), L12 (materialisation)                            |
-| L06      | `run.queued`, `run.started`, `run.held`, `run.waiting`, `run.resumed`, `run.completed`, `run.failed`, `run.cancelled`, `run.interrupted`                                                                                                                                                                                                                                                                                                                                                                                              | `{ runId, sessionId, trigger, parentRunId?, rootRunId?, reason?, wait?: approval·input, waitSeq?, autoResume?, error? }` | task-rules, task-dev, inbox, needs-you, activity, triggers            |
-| L06      | `step.outcome_unknown`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `{ runId, stepId }`                                                                                                      | needs-you                                                             |
-| L06      | `message.created` (agent replies, at the final snapshot), `message.mentioned_user`, `message.deleted`                                                                                                                                                                                                                                                                                                                                                                                                                                 | `{ messageId, conversationId, agentId? }`                                                                                | activity, inbox, notifications, search                                |
-| L06      | `conversation.created`, `conversation.archived`, `conversation.deleted`                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `{ conversationId, kind }`                                                                                               | search, L19                                                           |
-| L07      | `context.compacted`, `context.near_limit`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | L07 §3                                                                                                                   | activity                                                              |
-| L08      | `shell_job.started`, `shell_job.exited`, `tool.definition_changed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | L08 §3.4                                                                                                                 | L07, L15                                                              |
-| L09      | `approval.requested`, `approval.resolved`, `approval.expired`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `{ approvalId, runId?, kind, title, options, answerableBy, expiresAt, optionId?, answeredBy? }`                          | inbox, needs-you, notifications, L06, L11, L12, L23, L24              |
-| L09      | `rule.created`/`updated`/`deleted`, `session.tainted`, `egress.blocked`, `limit.reached`, `budget.warned`, `budget.exceeded`, `budget.changed`, `guardrails.kill_engaged`, `guardrails.kill_released`, `guardrail.denied` (audit)                                                                                                                                                                                                                                                                                                     | `{ budgetId?, scope?, spentMicro?, agentId?, runId?, … }` (L09 §3.4; spend from L21)                                     | inbox, needs-you, L06, triggers (kill switch)                         |
-| L10      | `agent.created`, `agent.updated`, `agent.duplicated`, `agent.paused`, `agent.resumed`, `agent.archived`, `agent.unarchived`, `agent.deleted`, `agent.imported`, `agent.storage_status_changed`, `agent.instructions_changed`, `template.saved`, `template.deleted`                                                                                                                                                                                                                                                                    | `{ agentId, fields?, from?, to?, version?, author? }` (L10 §3)                                                           | search, triggers (`agent.*` pause/skip), inbox (storage), L13, L19    |
-| L11      | `memory.written`, `memory.updated`, `memory.deleted`, `memory.cleared`, `memory.consolidated`, `embedding.space_building`, `embedding.space_activated`                                                                                                                                                                                                                                                                                                                                                                                | L11 §3.5                                                                                                                 | activity, L07, L13                                                    |
-| L12      | `skill.created`, `skill.revised`, `skill.moved`, `skill.deleted`, `skill.restored`, `skill.enabled_changed`, `skill.scripts_trusted`, `skill.imported`, `skill.external_edit_detected`                                                                                                                                                                                                                                                                                                                                                | L12 §3.5                                                                                                                 | inbox (external edit), L07                                            |
-| L13      | `knowledge.added`, `knowledge.indexed`, `knowledge.failed`, `knowledge.synced`, `knowledge.removed`                                                                                                                                                                                                                                                                                                                                                                                                                                   | `{ itemId, code?, docCount?, chunkCount? }` (L13 §3.5)                                                                   | inbox (`failed`), activity                                            |
-| L14      | `artifact.created`, `artifact.updated`, `artifact.moved`, `artifact.missing`, `artifact.deleted`, `artifact.restored`, `blob.gc_completed`                                                                                                                                                                                                                                                                                                                                                                                            | L14 §3.5                                                                                                                 | search, activity                                                      |
-| L15      | `mcp.server_added`, `mcp.server_started`, `mcp.server_stopped`, `mcp.server_failed`, `mcp.consent_required`, `mcp.tools_changed`, `mcp.auth_required`, `mcp.auth_completed`, `mcp.elicitation_requested`                                                                                                                                                                                                                                                                                                                              | `{ serverId, code?, added?, changed?, removed? }` (L15 §3.4)                                                             | inbox (`server_failed`), L08, L16                                     |
-| L16      | `integration.account_connected`, `integration.account_reconnected`, `integration.account_expired`, `integration.account_errored`, `integration.account_removed`, `integration.default_changed`, `integration.grants_changed`, `integration.scopes_changed`                                                                                                                                                                                                                                                                            | `{ integrationId, accountId }`                                                                                           | inbox, triggers (pause), L09, L12, L13, L20                           |
-| L17      | `task.created`, `task.updated`, `task.status_changed`, `task.assigned`, `task.commented`, `task.run_linked`, `task.routing_failed`                                                                                                                                                                                                                                                                                                                                                                                                    | L17 §3.5                                                                                                                 | triggers, activity, search, inbox                                     |
-| L18      | `automation.created`, `automation.updated`, `automation.deleted`, `automation.run_started`, `automation.run_finished`, `automation.run_failed`, `automation.run_skipped`, `automation.paused`                                                                                                                                                                                                                                                                                                                                         | `{ automationId, ownerKind, automationRunId?, status?, reason? }`                                                        | inbox, activity (routines feed L10), triggers, search                 |
-| L18      | `automation.listener_failed`, `webhook.received`, `bridge.message_dropped`                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `{ port?, code? }` / `{ automationId, deliveryId, size }` / `{ accountId, count }`                                       | inbox (`listener_failed`); triggers (internal)                        |
-| L19      | `worker.started`, `worker.finished`, `worker.failed`, `worker.cancelled`, `channel.member_added`, `channel.member_removed`, `channel.lead_changed`                                                                                                                                                                                                                                                                                                                                                                                    | `{ workerId, runId, rootRunId, depth, agentId? }` / `{ conversationId, agentId }`                                        | activity, inbox (`worker.failed` at depth 1)                          |
-| L20      | `repo.added`, `repo.trusted`, `repo.removed`, `worktree.created`, `worktree.setup_failed`, `worktree.removed`, `branch.created`, `commit.created`, `branch.pushed`, `pull.opened`, `pull.draft`, `pull.ready`, `pull.updated`, `pull.review_requested`, `pull.changes_requested`, `pull.approved`, `pull.merged`, `pull.closed`, `checks.failed`, `checks.passed`, `checks.updated`, `pipeline.finished`, `issue.opened`, `issue.updated`, `issue.closed`, `issue.reopened`, `issue.assigned`, `release.published`, `terminal.exited` | `{ repoId, number?, branch?, headSha?, author?, reviewer?, reviewId?, state?, conclusion?, worktreeId? }` (L20 §3.6)     | task-dev, task-rules, triggers, inbox (`review`), search              |
-| L21      | `usage_alert.triggered`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `{ providerConnectionId, windowKey, used }`                                                                              | inbox, notifications                                                  |
-| L23      | `computer.session_started`, `computer.session_ended`, `computer.takeover_requested`, `computer.takeover_ended`, `computer.permission_missing`, `computer.user_input_detected`, `browser.profile_changed`                                                                                                                                                                                                                                                                                                                              | L23 §3.3                                                                                                                 | activity, inbox (`permission_missing`)                                |
-| L24      | `remote.server_started`, `remote.server_stopped`, `remote.pairing_started`, `remote.pairing_claimed`, `remote.device_paired`, `remote.device_revoked`, `remote.device_suspended`, `remote.auth_failed`, `remote.connection_opened`, `remote.connection_closed`, `remote.push_sent`                                                                                                                                                                                                                                                    | L24 §3.2                                                                                                                 | audit                                                                 |
-| L24b     | `host.created`, `host.updated`, `host.archived`, `host.connected`, `host.disconnected`, `host.status_changed`, `host.key_trusted`, `host.key_mismatch`, `host.core_installed`, `host.core_updated`, `host.exec` (audit), `host.forward_opened`, `host.forward_closed`                                                                                                                                                                                                                                                                 | `{ hostId, reason?, status? }` (L24b §3.2)                                                                               | inbox (`disconnected`, `key_mismatch`), L06 (offline holds), L15, L20 |
+Durable consumers (§2.5): `inbox`, `needs-you`, `notifications`, `search` (L25), `activity` (L10),
+`task-rules`, `task-dev` (L17), `triggers` (this document). Other modules subscribe in process.
 
-**Bus-only events** (delivered in-process after commit, never stored in `events`; a consumer that
-missed one rebuilds from state at boot): the L06 session events (`run.state_changed`, `step.*`,
-`tool.*`, `input.*`, `session.message_sent`; persisted in `session_events`, not here);
-`usage_window.updated` (L04); `runtime.usage_reported`, `runtime.rate_limit_reported` (L05);
-`usage.recorded` (L21); `ports.changed`, `worktree.head_changed` (L20); `sync_job.changed`
-(every owner of a `sync_jobs` row, L22); `inbox.item_created`, `inbox.changed`,
-`needs_you.changed` (L25); `settings.changed` (L26); `perf.budget_exceeded` (L27); `power.*` and
-`network.changed` (main via L01).
+Session events (`session_events`, per-session `seq`: `run.state_changed`, `step.*`, `tool.*`,
+`input.*`, `message.block_*`, `computer.*`, `model.*`, …) are a separate log catalogued in L06
+§3.4 and are not domain events; a name may exist in both logs with the meaning given by each owner.
 
-**Retired names.** Documents that use a name on the left switch to the right (work#23):
+| Event                             | Producer       | Stored    | Payload (besides ref columns)                                                    | Consumers                                                            |
+| --------------------------------- | -------------- | --------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `core.started`                    | L01 §3.5       | yes       | `{ coreVersion, bootMs, safeMode, previousShutdown }`                            | —                                                                    |
+| `core.recovered_from_crash`       | L01 §3.5       | yes       | `{ lastCrashAt, previousBootStable }`                                            | —                                                                    |
+| `core.safe_mode_entered`          | L01 §3.5       | yes audit | `{ reason }`                                                                     | —                                                                    |
+| `core.stopping`                   | L01 §3.5       | yes       | `{ reason }`                                                                     | —                                                                    |
+| `client.connected`                | L01 §3.5       | yes       | `{ clientId, principal, kind }` (audit for remote principals)                    | —                                                                    |
+| `client.disconnected`             | L01 §3.5       | yes       | `{ clientId, principal, kind }` (audit for remote principals)                    | —                                                                    |
+| `power.suspended`                 | L01 §3.5       | bus       | `{ at }`                                                                         | L18 scheduler, L24b                                                  |
+| `power.resumed`                   | L01 §3.5       | bus       | `{ at }`                                                                         | L18 scheduler (§5.2), L24b                                           |
+| `screen.locked`                   | L01 §3.5       | bus       | `{ at }`                                                                         | L25                                                                  |
+| `screen.unlocked`                 | L01 §3.5       | bus       | `{ at }`                                                                         | L25                                                                  |
+| `network.changed`                 | L01 §3.5       | bus       | `{ online }`                                                                     | L22, L24, L24b                                                       |
+| `storage.migrated`                | L02 §3         | yes       | `{ from, to, ms }`                                                               | —                                                                    |
+| `storage.backup_created`          | L02 §3         | yes       | `{ kind, bytes }`                                                                | —                                                                    |
+| `storage.backup_failed`           | L02 §3         | yes       | `{ code }`                                                                       | inbox                                                                |
+| `storage.integrity_failed`        | L02 §3         | yes       | `{ check, detailKey }`                                                           | inbox                                                                |
+| `storage.disk_low`                | L02 §3         | yes       | `{ freeBytes }`                                                                  | inbox                                                                |
+| `storage.exported`                | L02 §3         | yes audit | L02 §3                                                                           | —                                                                    |
+| `storage.imported`                | L02 §3         | yes audit | `{ disabledCount }`                                                              | inbox                                                                |
+| `storage.restored`                | L02 §3         | yes audit | L02 §3                                                                           | —                                                                    |
+| `storage.wiped`                   | L02 §3         | yes audit | `{ results }` (written into the new database)                                    | —                                                                    |
+| `secret.created`                  | L03 §3.2       | yes audit | ids, kinds, labels; never values                                                 | —                                                                    |
+| `secret.updated`                  | L03 §3.2       | yes audit | as above                                                                         | —                                                                    |
+| `secret.deleted`                  | L03 §3.2       | yes audit | as above                                                                         | L04                                                                  |
+| `secret.revealed`                 | L03 §3.2       | yes audit | as above                                                                         | —                                                                    |
+| `secret.copied`                   | L03 §3.2       | yes audit | as above                                                                         | —                                                                    |
+| `secret.origin_mismatch`          | L03 §3.2       | yes audit | as above, with origins                                                           | —                                                                    |
+| `vault.setup`                     | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `vault.unlocked`                  | L03 §3.2       | yes audit | L03 §3.2                                                                         | L06 (`credentials` holds), L09 (integrity check)                     |
+| `vault.unlock_failed`             | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `vault.recovery_changed`          | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `vault.rekeyed`                   | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `vault.reset`                     | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `folder.trusted`                  | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `folder.untrusted`                | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `secure_form.requested`           | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `secure_form.submitted`           | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `secure_form.cancelled`           | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `media.host_added`                | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `media.host_removed`              | L03 §3.2       | yes audit | L03 §3.2                                                                         | —                                                                    |
+| `row_mac.invalid`                 | L03 §3.2       | yes audit | `{ table, id }`                                                                  | inbox                                                                |
+| `provider.credential_failed`      | L04 §3         | yes       | `{ providerId, credentialId, code }`                                             | inbox                                                                |
+| `usage.limit_reached`             | L04 §3         | yes       | `{ providerId, credentialId, windowKey?, resetsAt? }`                            | — (history)                                                          |
+| `provider.defaults_changed`       | L04 §3         | yes       | `{ role, fromModelId, toModelId }`                                               | inbox                                                                |
+| `provider.connected`              | L04 §3         | bus       | `{ providerId }`                                                                 | —                                                                    |
+| `provider.disconnected`           | L04 §3         | bus       | `{ providerId }`                                                                 | L11                                                                  |
+| `provider.models_synced`          | L04 §3         | bus       | `{ providerId }`                                                                 | —                                                                    |
+| `catalogue.refreshed`             | L04 §3         | bus       | —                                                                                | —                                                                    |
+| `price_rule.added`                | L04 §3         | bus       | `{ priceRuleId, version }`                                                       | —                                                                    |
+| `usage_window.updated`            | L04 §3         | bus       | `{ credentialId, windowKey, used, resetsAt }`                                    | L21 (alerts), L22                                                    |
+| `usage_window.reset`              | L04 §3         | bus       | `{ credentialId, windowKey, peakUsed }`                                          | L06 (`usage-limit` holds), L21                                       |
+| `runtime.detected`                | L05 §3         | yes       | L05 §3                                                                           | L06 (`runtime-unavailable` holds)                                    |
+| `runtime.auth_changed`            | L05 §3         | yes       | `{ credentialId, signedIn }`                                                     | L06 (`runtime-unavailable` holds)                                    |
+| `runtime.killed`                  | L05 §3         | yes       | `{ sessionId, agentId, reason }`                                                 | —                                                                    |
+| `runtime.process_started`         | L05 §3         | bus       | `{ sessionId, agentId, runtime, cwd }`                                           | L12 (materialisation)                                                |
+| `runtime.process_exited`          | L05 §3         | bus       | `{ sessionId, agentId, code, signal }`                                           | L06, L12                                                             |
+| `runtime.usage_reported`          | L05 §3         | bus       | L05 §3                                                                           | L04, L21                                                             |
+| `runtime.rate_limit_reported`     | L05 §3         | bus       | L05 §3                                                                           | L04                                                                  |
+| `run.queued`                      | L06 §3.4       | yes       | run payload ¹                                                                    | —                                                                    |
+| `run.started`                     | L06 §3.4       | yes       | run payload ¹                                                                    | task-rules, task-dev, activity, L24b                                 |
+| `run.held`                        | L06 §3.4       | yes       | run payload ¹ with `reason`                                                      | needs-you, inbox, activity                                           |
+| `run.waiting`                     | L06 §3.4       | yes       | run payload ¹ with `wait: approval·input`, `waitSeq`                             | task-rules, needs-you, inbox, activity                               |
+| `run.resumed`                     | L06 §3.4       | yes       | run payload ¹ with `wait`, `waitSeq`                                             | task-rules, needs-you, inbox, activity                               |
+| `run.paused`                      | L06 §3.4       | yes       | run payload ¹                                                                    | L23                                                                  |
+| `run.completed`                   | L06 §3.4       | yes       | run payload ¹                                                                    | task-rules, task-dev, inbox, needs-you, activity, triggers, L14, L23 |
+| `run.failed`                      | L06 §3.4       | yes       | run payload ¹ with `error`                                                       | task-rules, task-dev, inbox, needs-you, activity, triggers, L23      |
+| `run.cancelled`                   | L06 §3.4       | yes       | run payload ¹                                                                    | task-rules, task-dev, needs-you, activity, L03, L08, L23             |
+| `run.interrupted`                 | L06 §3.4       | yes       | run payload ¹ with `autoResume`                                                  | inbox, needs-you, L08                                                |
+| `step.outcome_unknown`            | L06 §3.4       | yes       | `{ runId, stepId }`                                                              | needs-you                                                            |
+| `message.created`                 | L06 §3.4       | yes       | `{ messageId, conversationId, agentId? }` (agent replies, at the final snapshot) | search                                                               |
+| `message.mentioned_user`          | L06 §3.4       | yes       | `{ messageId, conversationId, agentId }`                                         | inbox                                                                |
+| `message.deleted`                 | L06 §3.4       | yes       | `{ messageId, conversationId }`                                                  | search                                                               |
+| `conversation.created`            | L06 §3.4       | yes       | `{ conversationId, kind }`                                                       | search                                                               |
+| `conversation.archived`           | L06 §3.4       | yes       | `{ conversationId, kind }`                                                       | search                                                               |
+| `conversation.deleted`            | L06 §3.4       | yes       | `{ conversationId, kind }`                                                       | search, L19                                                          |
+| `context.compacted`               | L07 §3.4       | yes       | L07 §3.4                                                                         | —                                                                    |
+| `context.near_limit`              | L07 §3.4       | yes       | L07 §3.4                                                                         | —                                                                    |
+| `shell_job.started`               | L08 §3.4       | yes       | L08 §3.4                                                                         | —                                                                    |
+| `shell_job.exited`                | L08 §3.4       | yes       | L08 §3.4                                                                         | —                                                                    |
+| `tool.definition_changed`         | L08 §3.4       | yes       | L08 §3.4                                                                         | L07, L15                                                             |
+| `approval.requested`              | L09 §3.4       | yes       | `{ approvalId, kind, runId?, answerableBy }` (details read from L09)             | inbox, needs-you, notifications, activity, L06, L24                  |
+| `approval.resolved`               | L09 §3.4       | yes       | `{ approvalId, kind, answer, answeredBy, resolutionReason }`                     | inbox, needs-you, activity, L06, L11, L12, L23, L24                  |
+| `approval.expired`                | L09 §3.4       | yes       | `{ approvalId, kind, runId? }`                                                   | inbox, needs-you, activity, L06                                      |
+| `rule.created`                    | L09 §3.4       | yes       | L09 §3.4                                                                         | —                                                                    |
+| `rule.updated`                    | L09 §3.4       | yes       | L09 §3.4                                                                         | —                                                                    |
+| `rule.deleted`                    | L09 §3.4       | yes       | L09 §3.4                                                                         | —                                                                    |
+| `rule.pending_confirmation`       | L09 §3.4       | yes       | L09 §3.4                                                                         | inbox                                                                |
+| `session.tainted`                 | L09 §3.4       | yes       | `{ sessionId, state, source }`                                                   | L23                                                                  |
+| `egress.blocked`                  | L09 §3.4       | yes       | L09 §3.4                                                                         | —                                                                    |
+| `limit.reached`                   | L09 §3.4       | yes       | L09 §3.4                                                                         | —                                                                    |
+| `budget.warned`                   | L09 §3.4       | yes       | `{ budgetId, periodKey, spentMicroUsd }`                                         | inbox                                                                |
+| `budget.exceeded`                 | L09 §3.4       | yes       | `{ budgetId, scope, agentId?, runId? }`                                          | inbox, needs-you, L06                                                |
+| `budget.changed`                  | L09 (§11 here) | yes       | `{ budgetId, scope }`                                                            | L06 (`budget` holds)                                                 |
+| `guardrails.kill_engaged`         | L09 §3.4       | yes       | L09 §3.4                                                                         | triggers, L06, L08, L22                                              |
+| `guardrails.kill_released`        | L09 §3.4       | yes       | L09 §3.4                                                                         | triggers, L22                                                        |
+| `guardrails.integrity_failed`     | L09 §3.4       | yes       | `{ table, rowRef }`                                                              | inbox                                                                |
+| `guardrail.denied`                | L09 §3.4       | yes audit | L09 §3.4                                                                         | —                                                                    |
+| `agent.created`                   | L10 §3.4       | yes       | `{ agentId }`                                                                    | search                                                               |
+| `agent.updated`                   | L10 §3.4       | yes       | `{ agentId, fields }`                                                            | search, L06 (`taskLimit`), L07, L09, L14                             |
+| `agent.deleted`                   | L10 §3.4       | yes       | `{ agentId }`                                                                    | search, triggers, L09, L15, L16, L19, L20, L23                       |
+| `agent.paused`                    | L10 §3.4       | yes       | `{ agentId }`                                                                    | triggers, L06                                                        |
+| `agent.resumed`                   | L10 §3.4       | yes       | `{ agentId }`                                                                    | triggers, L06                                                        |
+| `agent.archived`                  | L10 §3.4       | yes       | `{ agentId }`                                                                    | search, triggers                                                     |
+| `agent.unarchived`                | L10 §3.4       | yes       | `{ agentId }`                                                                    | search                                                               |
+| `agent.storage_status_changed`    | L10 §3.4       | yes       | `{ agentId, from, to }` (`ok·near·full`)                                         | inbox                                                                |
+| `agent.output_dir_unavailable`    | L10 §3.4       | yes       | `{ agentId }`                                                                    | inbox                                                                |
+| `agent.instructions_changed`      | L10 §3.4       | yes       | `{ agentId, version, author }`                                                   | search, activity                                                     |
+| `agent.duplicated`                | L10 §3.4       | bus       | ids                                                                              | —                                                                    |
+| `agent.imported`                  | L10 §3.4       | bus       | ids                                                                              | —                                                                    |
+| `template.saved`                  | L10 §3.4       | bus       | ids                                                                              | —                                                                    |
+| `template.deleted`                | L10 §3.4       | bus       | ids                                                                              | —                                                                    |
+| `memory.written`                  | L11 §3.5       | yes       | `{ memoryId, agentId?, scope, source, status }`                                  | activity                                                             |
+| `memory.updated`                  | L11 §3.5       | bus       | ids                                                                              | L07                                                                  |
+| `memory.deleted`                  | L11 §3.5       | bus       | `{ ids, by }`                                                                    | L07                                                                  |
+| `memory.cleared`                  | L11 §3.5       | bus       | `{ count }`                                                                      | L07                                                                  |
+| `memory.consolidated`             | L11 §3.5       | bus       | `{ merged, removed }`                                                            | L07                                                                  |
+| `embedding.space_building`        | L11 §3.5       | bus       | `{ spaceId }`                                                                    | L13 (backfill)                                                       |
+| `embedding.space_activated`       | L11 §3.5       | bus       | `{ spaceId }`                                                                    | L13                                                                  |
+| `embedding.space_paused`          | L11 §3.5       | yes       | `{ spaceId, reason }`                                                            | inbox, L22                                                           |
+| `skill.external_edit_detected`    | L12 §3.5       | yes       | `{ skillId, agentId?, root }`                                                    | inbox                                                                |
+| `skill.created`                   | L12 §3.5       | yes ²     | `{ skillId, agentId, version, author }`                                          | activity (agent author), L07                                         |
+| `skill.revised`                   | L12 §3.5       | yes ²     | `{ skillId, agentId, version, author }`                                          | activity (agent author), L07                                         |
+| `skill.moved`                     | L12 §3.5       | bus       | ids                                                                              | L07                                                                  |
+| `skill.deleted`                   | L12 §3.5       | bus       | ids                                                                              | L07                                                                  |
+| `skill.restored`                  | L12 §3.5       | bus       | ids                                                                              | L07                                                                  |
+| `skill.enabled_changed`           | L12 §3.5       | bus       | `{ skillId, agentId }`                                                           | L07                                                                  |
+| `skill.scripts_trusted`           | L12 §3.5       | bus       | ids                                                                              | —                                                                    |
+| `skill.imported`                  | L12 §3.5       | bus       | ids                                                                              | —                                                                    |
+| `knowledge.index_failed`          | L13 §3.5       | yes       | `{ itemId, agentId, code }`                                                      | inbox                                                                |
+| `knowledge.budget_paused`         | L13 §3.5       | yes       | `{ itemId, agentId, reason }`                                                    | inbox                                                                |
+| `knowledge.added`                 | L13 §3.5       | bus       | ids                                                                              | —                                                                    |
+| `knowledge.indexed`               | L13 §3.5       | bus       | `{ itemId, docCount, chunkCount }`                                               | —                                                                    |
+| `knowledge.synced`                | L13 §3.5       | bus       | `{ itemId, added, changed, removed }`                                            | —                                                                    |
+| `knowledge.removed`               | L13 §3.5       | bus       | ids                                                                              | —                                                                    |
+| `artifact.created`                | L14 §3.5       | yes       | `{ artifactId, agentId }`                                                        | search                                                               |
+| `artifact.updated`                | L14 §3.5       | yes       | `{ artifactId, agentId, version, author }`                                       | search                                                               |
+| `artifact.moved`                  | L14 §3.5       | yes       | `{ artifactId, agentId }`                                                        | search                                                               |
+| `artifact.restored`               | L14 §3.5       | yes       | `{ artifactId, agentId }`                                                        | search                                                               |
+| `artifact.missing`                | L14 §3.5       | yes       | `{ artifactId, agentId }`                                                        | search                                                               |
+| `artifact.deleted`                | L14 §3.5       | yes       | `{ artifactId, agentId, reason: user·purged·untracked }`                         | search                                                               |
+| `blob.gc_completed`               | L14 §3.5       | bus       | `{ freedBytes }`                                                                 | —                                                                    |
+| `mcp.server_failed`               | L15 §3.4       | yes       | `{ serverId, code }`                                                             | inbox                                                                |
+| `mcp.tools_changed`               | L15 §3.4       | yes       | `{ serverId, added, changed, removed }`                                          | inbox, L08, L16                                                      |
+| `mcp.auth_required`               | L15 §3.4       | yes       | `{ serverId?, integrationAccountId? }`                                           | inbox, L16                                                           |
+| `mcp.server_added`                | L15 §3.4       | bus       | `{ serverId }`                                                                   | —                                                                    |
+| `mcp.server_started`              | L15 §3.4       | bus       | `{ serverId }`                                                                   | —                                                                    |
+| `mcp.server_stopped`              | L15 §3.4       | bus       | `{ serverId }`                                                                   | —                                                                    |
+| `mcp.consent_required`            | L15 §3.4       | bus       | `{ serverId }`                                                                   | —                                                                    |
+| `mcp.auth_completed`              | L15 §3.4       | bus       | `{ serverId?, integrationAccountId? }`                                           | L16                                                                  |
+| `mcp.elicitation_requested`       | L15 §3.4       | bus       | `{ serverId }` (the run's `run.waiting` carries the inbox item)                  | —                                                                    |
+| `integration.account_expired`     | L16 §3.4       | yes       | `{ integrationId, accountId, reason, actor }`                                    | inbox, triggers, L08, L13, L20                                       |
+| `integration.account_error`       | L16 §3.4       | yes       | `{ integrationId, accountId, reason, actor }`                                    | inbox, triggers, L20                                                 |
+| `integration.account_connected`   | L16 §3.4       | bus       | `{ integrationId, accountId, actor }`                                            | —                                                                    |
+| `integration.account_reconnected` | L16 §3.4       | bus       | `{ integrationId, accountId, actor }`                                            | —                                                                    |
+| `integration.account_removed`     | L16 §3.4       | bus       | `{ integrationId, accountId, actor }`                                            | L13, L15, L18 (pause, §4.1), L20                                     |
+| `integration.default_changed`     | L16 §3.4       | bus       | `{ integrationId, accountId, actor }`                                            | —                                                                    |
+| `integration.grant_changed`       | L16 §3.4       | bus       | `{ integrationId, agentId, access, askFirst, actor }`                            | L09, L12                                                             |
+| `integration.scopes_changed`      | L16 §3.4       | bus       | `{ integrationId, accountId, actor }`                                            | —                                                                    |
+| `task.created`                    | L17 §3.5       | yes       | `{ taskId, actor }`                                                              | search, triggers                                                     |
+| `task.updated`                    | L17 §3.5       | yes       | `{ taskId, actor }`                                                              | search                                                               |
+| `task.status_changed`             | L17 §3.5       | yes       | `{ taskId, fromStateId, toStateId, via?, actor }`                                | search, activity, triggers                                           |
+| `task.assigned`                   | L17 §3.5       | yes       | `{ taskId, agentId?, actor, startsRun }`                                         | search, inbox, triggers                                              |
+| `task.commented`                  | L17 §3.5       | yes       | `{ taskId, eventId, actor, mentions[] }`                                         | search, inbox                                                        |
+| `task.run_linked`                 | L17 §3.5       | yes       | `{ taskId, runId }`                                                              | —                                                                    |
+| `task.routing_failed`             | L17 §3.5       | yes       | `{ taskId, runId?, reason }`                                                     | inbox                                                                |
+| `automation.created`              | L18 §3.4       | yes       | `{ automationId, ownerKind }`                                                    | search                                                               |
+| `automation.updated`              | L18 §3.4       | yes       | `{ automationId, ownerKind }`                                                    | search                                                               |
+| `automation.deleted`              | L18 §3.4       | yes       | `{ automationId, ownerKind }`                                                    | search                                                               |
+| `automation.paused`               | L18 §3.4       | yes       | `{ automationId, ownerKind, reason }`                                            | inbox                                                                |
+| `automation.run_started`          | L18 §3.4       | yes       | `{ automationId, ownerKind, automationRunId }`                                   | —                                                                    |
+| `automation.run_finished`         | L18 §3.4       | yes       | `{ automationId, ownerKind, automationRunId, status }`                           | inbox, activity (routines)                                           |
+| `automation.run_failed`           | L18 §3.4       | yes       | `{ automationId, ownerKind, automationRunId, code }`                             | inbox, triggers                                                      |
+| `automation.run_skipped`          | L18 §3.4       | yes       | `{ automationId, ownerKind, automationRunId, reason }`                           | —                                                                    |
+| `automation.listener_failed`      | L18 §3.4       | yes       | `{ port?, code }`                                                                | inbox                                                                |
+| `webhook.received`                | L18 §3.4       | yes       | `{ automationId, deliveryId, size }`                                             | triggers                                                             |
+| `bridge.message_dropped`          | L18 §3.4       | yes       | `{ accountId, count }`                                                           | —                                                                    |
+| `worker.started`                  | L19 §3.4       | yes       | `{ workerId, runId, rootRunId, depth, agentId? }`                                | —                                                                    |
+| `worker.finished`                 | L19 §3.4       | yes       | as above                                                                         | —                                                                    |
+| `worker.failed`                   | L19 §3.4       | yes       | as above                                                                         | inbox (depth 1)                                                      |
+| `worker.cancelled`                | L19 §3.4       | yes       | as above                                                                         | —                                                                    |
+| `channel.member_added`            | L19 §3.4       | yes       | `{ conversationId, agentId }`                                                    | search                                                               |
+| `channel.member_removed`          | L19 §3.4       | yes       | `{ conversationId, agentId }`                                                    | search                                                               |
+| `channel.lead_changed`            | L19 §3.4       | yes       | `{ conversationId, agentId }`                                                    | —                                                                    |
+| `repo.added` | L20 §3.6 | yes | `{ repoId }` | search |
+| `repo.trusted` | L20 §3.6 | bus | `{ repoId }` | — |
+| `repo.removed` | L20 §3.6 | yes | `{ repoId }` | search, L15 |
+| `worktree.created` | L20 §3.6 | bus | `{ repoId, worktreeId }` | — |
+| `worktree.removed` | L20 §3.6 | bus | `{ repoId, worktreeId }` | L06 (worktree release) |
+| `worktree.setup_failed` | L20 §3.6 | yes | `{ repoId, worktreeId }` | inbox |
+| `worktree.cleanup_scheduled` | L20 §3.6 | yes | `{ repoId, worktreeId }` | inbox |
+| `worktree.head_changed` | L20 §3.6 | bus | `{ worktreeId, head }` | L22 |
+| `git.branch_created` | L20 §3.6 | yes | forge payload ³ | task-dev, task-rules |
+| `commit.created` | L20 §3.6 | bus | forge payload ³ | — |
+| `branch.pushed` | L20 §3.6 | bus | forge payload ³ | — |
+| `pr.opened` | L20 §3.6 | yes | forge payload ³ with `draft` | task-dev, task-rules, triggers, search |
+| `pr.ready_for_review` | L20 §3.6 | yes | forge payload ³ | task-dev, task-rules, search |
+| `pr.review_requested` | L20 §3.6 | yes | forge payload ³ | task-dev, task-rules, triggers, inbox |
+| `pr.review_submitted` | L20 §3.6 | yes | forge payload ³ with `state: approved·changes_requested·commented`, `reviewDecision` | task-dev, task-rules, inbox (`changes_requested`) |
+| `pr.updated` | L20 §3.6 | yes | forge payload ³ (head SHA, title, base or draft flag changed) | task-dev, task-rules (`draft`), search |
+| `pr.merged` | L20 §3.6 | yes | forge payload ³ | task-dev, task-rules, inbox, search |
+| `pr.closed` | L20 §3.6 | yes | forge payload ³ | task-dev, task-rules, search |
+| `checks.updated` | L20 §3.6 | bus | forge payload ³ with `state: pending·running·passing·failing` | L17 (live `pr_checks`), L22 |
+| `checks.completed` | L20 §3.6 | yes | forge payload ³ with `state: passing·failing` | task-dev, task-rules, L22 |
+| `pipeline.failed` | L20 §3.6 | yes | forge payload ³ | triggers |
+| `issue.opened` | L20 §3.6 | yes | forge payload ³ | triggers |
+| `issue.updated` | L20 §3.6 | yes | forge payload ³ (state, labels or assignees changed) | task-dev |
+| `issue.assigned` | L20 §3.6 | bus | forge payload ³ | — |
+| `release.published` | L20 §3.6 | yes | forge payload ³ | triggers |
+| `terminal.opened` | L20 §3.6 | bus | `{ terminalId }` | — |
+| `terminal.exited` | L20 §3.6 | bus | `{ terminalId, state }` (exit code) | L22 |
+| `terminal.closed` | L20 §3.6 | bus | `{ terminalId }` | — |
+| `ports.changed` | L20 §3.6 | bus | `{ worktreeId?, hostId?, ports[] }` | L22 |
+| `usage_alert.triggered`           | L21 §3         | yes       | `{ providerId, credentialId, windowKey, used, threshold }`                       | inbox                                                                |
+| `usage.recorded`                  | L21 §3         | bus       | `{ usageEventId, runId?, rootRunId?, agentId?, billedMicro, equivalentMicro }`   | L07, L09, L10, L22                                                   |
+| `sync_job.changed`                | each owner     | bus       | `{ id }` (row owners: L13, L18, L20, L24b; L22 §2.1)                             | L22                                                                  |
+| `computer.session_started`        | L23 §3.3       | yes       | L23 §3.3                                                                         | —                                                                    |
+| `computer.session_ended`          | L23 §3.3       | yes       | L23 §3.3                                                                         | —                                                                    |
+| `computer.takeover_requested`     | L23 §3.3       | yes       | L23 §3.3                                                                         | —                                                                    |
+| `computer.takeover_ended`         | L23 §3.3       | yes       | L23 §3.3                                                                         | —                                                                    |
+| `computer.permission_missing`     | L23 §3.3       | yes       | `{ permission }`                                                                 | inbox                                                                |
+| `computer.user_input_detected`    | L23 §3.3       | yes       | L23 §3.3                                                                         | —                                                                    |
+| `browser.profile_changed`         | L23 §3.3       | yes       | L23 §3.3                                                                         | —                                                                    |
+| `remote.server_started`           | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.server_stopped`           | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.pairing_started`          | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.pairing_claimed`          | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.device_paired`            | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.device_renewed`           | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.device_expired`           | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.device_revoked`           | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.handshake_failed`         | L24 §3.2       | yes audit | `{ source, reason }`                                                             | —                                                                    |
+| `remote.connection_opened`        | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.connection_closed`        | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `remote.push_sent`                | L24 §3.2       | yes audit | L24 §3.2                                                                         | —                                                                    |
+| `host.created`                    | L24b §3.3      | yes       | `{ hostId }`                                                                     | —                                                                    |
+| `host.updated`                    | L24b §3.3      | yes       | `{ hostId }`                                                                     | —                                                                    |
+| `host.archived`                   | L24b §3.3      | yes       | `{ hostId }`                                                                     | —                                                                    |
+| `host.status_changed`             | L24b §3.3      | yes       | `{ hostId, from, to: online·connecting·offline }`                                | L06 (`offline` holds), L15, L18, L20, L22                            |
+| `host.connected`                  | L24b §3.3      | yes       | `{ hostId }`                                                                     | L15, L20                                                             |
+| `host.disconnected`               | L24b §3.3      | yes       | `{ hostId, reason }`                                                             | inbox, L15, L20                                                      |
+| `host.needs_user`                 | L24b §3.3      | yes       | L24b §3.3                                                                        | —                                                                    |
+| `host.key_trusted`                | L24b §3.3      | yes       | `{ hostId }`                                                                     | —                                                                    |
+| `host.key_mismatch`               | L24b §3.3      | yes       | `{ hostId }`                                                                     | inbox                                                                |
+| `host.core_installed`             | L24b §3.3      | yes       | `{ hostId }`                                                                     | —                                                                    |
+| `host.core_updated`               | L24b §3.3      | yes       | `{ hostId }`                                                                     | —                                                                    |
+| `host.exec`                       | L24b §3.3      | yes audit | L24b §7                                                                          | —                                                                    |
+| `host.home_denied`                | L24b §3.3      | yes       | L24b §3.3                                                                        | —                                                                    |
+| `host.forward_opened`             | L24b §3.3      | yes       | L24b §3.3                                                                        | —                                                                    |
+| `host.forward_closed`             | L24b §3.3      | yes       | L24b §3.3                                                                        | —                                                                    |
+| `host.mirror_state_changed`       | L24b §3.3      | yes       | `{ sessionId, from, to }`                                                        | —                                                                    |
+| `inbox.item_created`              | L25 §3.4       | bus       | `{ itemId, kind }`                                                               | L24 (escalation)                                                     |
+| `inbox.changed`                   | L25 §3.4       | bus       | `{ unread }`                                                                     | —                                                                    |
+| `needs_you.changed`               | L25 §3.4       | bus       | `{ count }`                                                                      | L22, L24, L25 (badge)                                                |
+| `settings.changed`                | L26 §3         | bus       | `{ key, scope, principal }`                                                      | L09, L21, L24                                                        |
+| `perf.budget_exceeded`            | L27 §3         | bus       | `{ metric, valueMs, budgetMs }`                                                  | — (local log)                                                        |
 
-| Used                                                          | Canonical                                                                   |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `approval.answered`                                           | `approval.resolved`                                                         |
-| `knowledge.index_failed`                                      | `knowledge.failed`                                                          |
-| `usage.limit_reached`, `usage_window.threshold_crossed`       | `usage_alert.triggered` (L21 evaluates its rules on `usage_window.updated`) |
-| `routine.ran`                                                 | `automation.run_finished` with `ownerKind = 'agent'`                        |
-| `run.ended`, `run.stopped`                                    | `run.completed` / `run.failed` / `run.cancelled`                            |
-| `run.paused`                                                  | session event `run.state_changed` with `to = 'paused'`                      |
-| `runtime.exited`                                              | `runtime.process_exited`                                                    |
-| `session.started` / `session.ended`                           | `runtime.process_exited` and process start (L12 work#17)                    |
-| `provider.auth_failed`                                        | `provider.credential_failed`                                                |
-| `provider.usage_reset`                                        | `usage_window.reset`                                                        |
-| `integration.account_error`                                   | `integration.account_errored`                                               |
-| `integration.grant_changed`                                   | `integration.grants_changed`                                                |
-| `host.offline`, `host.online`                                 | `host.disconnected`, `host.status_changed`                                  |
-| `mcp.server_changed`                                          | `mcp.tools_changed`                                                         |
-| `settings.kill_switch`                                        | `guardrails.kill_engaged`                                                   |
-| `job.started`, `job.exited`                                   | `shell_job.started`, `shell_job.exited` (R4)                                |
-| `tool.completed`                                              | session event `tool.finished` (L08)                                         |
-| `git.branch_created`, `pr.opened`, `pr.*`, `checks.completed` | L20 names in the table above                                                |
-| `pipeline.failed`                                             | `pipeline.finished` with `conclusion = 'failure'`                           |
-| automation pause value `target-missing`                       | `agent-missing`                                                             |
+¹ Run payload: `{ runId, sessionId, trigger, parentRunId?, rootRunId?, reason?, wait?, waitSeq?,
+autoResume?, error? }` (L06 §3.4).
+² Stored when `author = agent`; for every other author the event is bus-only (L12 §3.5).
+³ Forge payload: `{ repoId, number?, branch?, headSha?, state?, draft?, reviewDecision?,
+worktreeId?, agentId?, createdByKoda }` plus the dedup key (L20 §3.6). L17 §11 asks L20 for the PR
+author's login, the reviewer and the review id.
+
+**Retired names.** A document that still uses a name on the left switches to the right:
+
+| Used                                                                    | Canonical                                                                   |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `approval.answered`                                                     | `approval.resolved`                                                         |
+| `knowledge.failed`                                                      | `knowledge.index_failed`                                                    |
+| `usage_window.threshold_crossed`                                        | `usage_alert.triggered` (L21 evaluates its rules on `usage_window.updated`) |
+| `routine.ran`                                                           | `automation.run_finished` with `ownerKind = 'agent'`                        |
+| `run.ended`, `run.stopped`                                              | `run.completed` / `run.failed` / `run.cancelled`                            |
+| `runtime.exited`                                                        | `runtime.process_exited`                                                    |
+| `session.started` / `session.ended`                                     | `runtime.process_started` / `runtime.process_exited`                        |
+| `provider.auth_failed`                                                  | `provider.credential_failed` (`provider.auth_failed` stays an error code)   |
+| `providers.defaults_changed`                                            | `provider.defaults_changed`                                                 |
+| `provider.usage_reset`                                                  | `usage_window.reset`                                                        |
+| `integration.account_errored`                                           | `integration.account_error`                                                 |
+| `integration.grants_changed`                                            | `integration.grant_changed`                                                 |
+| `host.offline`, `host.online`                                           | `host.status_changed` with `to = 'offline'` / `'online'`                    |
+| `mcp.server_changed`                                                    | `mcp.tools_changed`                                                         |
+| `settings.kill_switch`                                                  | `guardrails.kill_engaged`                                                   |
+| `job.started`, `job.exited`                                             | `shell_job.started`, `shell_job.exited` (R4)                                |
+| `tool.completed`                                                        | session event `tool.finished` (L08); not a domain event                     |
+| `branch.created`, `pull.*`, `pull.draft`, `pull.ready` | `git.branch_created`, `pr.*`, `pr.updated` (draft flag), `pr.ready_for_review` |
+| `pull.changes_requested`, `pull.approved` | `pr.review_submitted` with `state` |
+| `checks.passed`, `checks.failed` | `checks.completed` with `state` |
+| `pipeline.finished` | `pipeline.failed` |
+| `issue.closed`, `issue.reopened` | `issue.updated` with the new state |
+| `remote.auth_failed`                                                    | `remote.handshake_failed`                                                   |
+| `remote.device_suspended`                                               | `remote.device_expired` / `remote.device_revoked`                           |
+| automation pause value `target-missing`                                 | `agent-missing`                                                             |
 
 ## 3. Contract
 
@@ -262,7 +503,7 @@ Principal rules: R = `remote-allowed`, A = `remote-with-approval`, L = `local-on
 `AutomationRun` maps: `status` from §4.2 (with `queued` and `cancelled` added to the union),
 `durationSeconds` = `ended_at − started_at` (live for running), `tokens` and `costUsd` from the
 ledger (micro-USD ÷ 1,000,000), `summary` from the run or the skip reason key.
-`webhook` = `{ url, reachability: 'local'·'tunnel'·'relay', scheme }`; the secret is not included.
+`webhook` = `{ url, reachability: 'local'·'tunnel', scheme }`; the secret is not included.
 
 ### 3.2 Commands
 
@@ -279,7 +520,7 @@ ledger (micro-USD ÷ 1,000,000), `summary` from the run or the skip reason key.
 | `automations.setPrecheck`                | `{ id, argv: string[]·null, cwd? }`                                                                                                                                                                                                            | L    | `automation.precheck_invalid`                                                                                                                                                                                            |
 | `automations.revealWebhookSecret`        | `{ id }` → `{ secret }`                                                                                                                                                                                                                        | L    | per L03 reveal rules                                                                                                                                                                                                     |
 | `automations.rotateWebhookSecret`        | `{ id }`                                                                                                                                                                                                                                       | L    |                                                                                                                                                                                                                          |
-| `automations.setWebhookSecret`           | `{ id, secret (write-only, 16–256 chars), scheme }` (use the sender's own secret)                                                                                                                                                              | L    |                                                                                                                                                                                                                          |
+| `automations.setWebhookSecret`           | `{ id, secretFormId, scheme }` (the sender's own secret, 16–256 chars, entered in a Secure Form, L03)                                                                                                                                          | L    |                                                                                                                                                                                                                          |
 | `automations.sendTestDelivery`           | `{ id }`: signs a sample body and posts it to the local listener                                                                                                                                                                               | L    |                                                                                                                                                                                                                          |
 | `bridge.startPairing`                    | `{ accountId, isOwner }` → `{ code, expiresAt }`                                                                                                                                                                                               | L    | `bridge.not_a_bridge`                                                                                                                                                                                                    |
 | `bridge.unpair`                          | `{ accountId, externalUserId }`                                                                                                                                                                                                                | R    | `bridge.not_paired`                                                                                                                                                                                                      |
@@ -292,25 +533,32 @@ the run's session events (L06) for live output.
 ### 3.4 Events
 
 Emits the L18 rows of §2.6. Consumes the whole catalogue through the `triggers` consumer, plus
-`integration.account_expired`/`_errored` (pause), `agent.deleted` (pause or delete),
+`integration.account_expired`/`_error` (pause; stored), `integration.account_removed` (pause; bus,
+re-checked against L16's account state at boot), `agent.deleted` (pause or delete),
 `agent.paused`/`agent.resumed` (skip rule), `guardrails.kill_engaged`/`_released` (§5.5, §5.9).
+
+**Port offered.** `SearchSource.document('automation', id)` (L25 §2.1): the fields of the L25 §2.1
+`automation` row (name; description and prompt; trigger label and agent name), `hidden = false`; `null` once the
+automation is deleted. Routines are not indexed.
 
 ## 4. State machines
 
 ### 4.1 Automation
 
-| State                    | Event                                                              | Next                                                                                                                                                                         | Who                         |
-| ------------------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| —                        | create                                                             | enabled; `last_scheduled_at = now` in the same transaction                                                                                                                   | user                        |
-| enabled                  | `cron` or `tz` changed                                             | enabled; `last_scheduled_at = now`, `next_run_at` recomputed, same transaction                                                                                               | user                        |
-| enabled                  | toggle off                                                         | paused (`user`)                                                                                                                                                              | user (local, device)        |
-| enabled                  | `consecutive_failures` reaches 5 (range 2–20 via `autoPauseAfter`) | paused (`failures`) + inbox `failed`                                                                                                                                         | system                      |
-| enabled                  | agent deleted                                                      | paused (`agent-missing`)                                                                                                                                                     | system                      |
-| enabled                  | event account expired or disconnected                              | paused (`integration`)                                                                                                                                                       | system                      |
-| enabled                  | webhook secret unreadable (L03 recovery)                           | paused (`secret`)                                                                                                                                                            | system                      |
-| paused (any)             | toggle on, cause resolved                                          | enabled; `consecutive_failures = 0`; `last_scheduled_at = now` and `next_run_at` recomputed in one transaction, so the paused period is never replayed, also after a restart | user                        |
-| paused (`agent-missing`) | toggle on with no agent                                            | refused `automation.agent_missing`                                                                                                                                           |                             |
-| any                      | delete                                                             | gone; active run cancelled; history deleted; `automation.deleted`                                                                                                            | user (approval when remote) |
+| State                    | Event                                                              | Next                                                                                                                                                                                           | Who                         |
+| ------------------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| —                        | create                                                             | enabled; `last_scheduled_at = now` in the same transaction                                                                                                                                     | user                        |
+| enabled                  | `cron` or `tz` changed                                             | enabled; `last_scheduled_at = now`, `next_run_at` recomputed, same transaction                                                                                                                 | user                        |
+| enabled                  | toggle off                                                         | paused (`user`)                                                                                                                                                                                | user (local, device)        |
+| enabled                  | `consecutive_failures` reaches 5 (range 2–20 via `autoPauseAfter`) | paused (`failures`) + inbox `failed`                                                                                                                                                           | system                      |
+| enabled                  | agent deleted                                                      | paused (`agent-missing`)                                                                                                                                                                       | system                      |
+| enabled                  | event account expired or disconnected                              | paused (`integration`)                                                                                                                                                                         | system                      |
+| enabled                  | webhook secret unreadable (L03 recovery)                           | paused (`secret`)                                                                                                                                                                              | system                      |
+| enabled                  | workspace import (`import.sanitize`, L02 §5.10)                    | paused (`import`)                                                                                                                                                                              | system                      |
+| paused (any)             | toggle on, cause resolved                                          | enabled; `consecutive_failures = 0`; `last_scheduled_at = now` and `next_run_at` recomputed in one transaction, so the paused period is never replayed, also after a restart                   | user                        |
+| paused (`agent-missing`) | toggle on with no agent                                            | refused `automation.agent_missing`                                                                                                                                                             |                             |
+| paused (`import`)        | toggle on                                                          | enabled as above; only from `local-desktop`, after the editor has shown the precheck command and the "treat the payload as the request" flag that came with the imported workspace (L02 §5.10) | user (local)                |
+| any                      | delete                                                             | gone; active run cancelled; history deleted; webhook secret removed with `secrets.deleteOwned` (L03); `automation.deleted`                                                                     | user (approval when remote) |
 
 ### 4.2 Automation run
 
@@ -412,10 +660,12 @@ off shows the one-time prompt of L26 §5.7. During an active run main holds
 ### 5.5 Webhook listener
 
 A separate HTTP/1.1 server in the Core, not the remote API server (L24): bound to `127.0.0.1`,
-default port 47823 (1024–65535), off until the first webhook automation exists. URL:
-`<base>/hooks/<webhook_token>`, where `<base>` is the public base URL set in Settings → Remote
-(a tunnel such as Tailscale Funnel or Cloudflare Tunnel, or the relay of L24), else
-`http://127.0.0.1:<port>` with `reachability: 'local'`. The token makes the URL unguessable; the
+port from setting `automations.webhookPort`, off until the first webhook automation exists. URL:
+`<base>/hooks/<webhook_token>`, where `<base>` is setting `automations.webhookBaseUrl` (the public
+address of a tunnel the user points at this listener, such as Tailscale Funnel or Cloudflare
+Tunnel; `reachability: 'tunnel'`), else `http://127.0.0.1:<port>` with `reachability: 'local'`.
+The remote server's address (`remote.publicOrigin`, L24) is not reused, and the L24 relay does not
+carry webhooks (L24 §5.8). The token makes the URL unguessable; the
 secret authenticates the body. Signature schemes:
 
 | Scheme                         | Headers                                                             | Signed bytes             | Replay window                                         | Delivery id                                                   |
@@ -448,10 +698,10 @@ offending column. Filters apply to event and webhook triggers.
   (ETag) and `If-Modified-Since`; 304 responses cost nothing. Interval 60 s while an enabled trigger
   needs the resource (30 s–15 min; honours `X-Poll-Interval`, rate-limit headers and
   `Retry-After`), backoff ×2 on errors up to 15 min. Offered events and their L20 source:
-  GitHub `issues.opened` (`issue.opened`), `pull_request.opened` (`pull.opened`),
-  `pull_request.review_requested` (`pull.review_requested`), `workflow_run.failed`
-  (`pipeline.finished`, `conclusion = failure`), `release.published` (`release.published`); GitLab
-  `issue.opened`, `merge_request.opened`, `pipeline.failed` (same mapping).
+  GitHub `issues.opened` (`issue.opened`), `pull_request.opened` (`pr.opened`),
+  `pull_request.review_requested` (`pr.review_requested`), `workflow_run.failed`
+  (`pipeline.failed`), `release.published` (`release.published`);
+  GitLab `issue.opened`, `merge_request.opened`, `pipeline.failed` (same mapping).
 - The first poll after enabling stores a watermark and fires nothing (no backfill).
 - Each polled account has a `sync_jobs` row `integration-events:<accountId>` (L22 §2.1): created
   when the first enabled trigger needs the account, deleted when none does; `state` `running`
@@ -469,8 +719,12 @@ Each automation or routine has one hidden run conversation (L06 `conversations` 
 `origin = 'automation'` or `'routine'`, `automation_id`, `hidden = 1`; created on the first run,
 not listed in the sidebar); each run opens a new session in it. The L06 run has
 `trigger = 'automation'` or `'routine'` and `automation_run_id`; its ledger rows carry purpose
-`automation` and `automation_run_id` (L21, R22). The first input is the prompt after variable
-expansion plus a handoff note: the previous run's summary and final message, ≤ 8,000 chars.
+`automation` and `automation_run_id` (L21, R22). The run starts from one **synthetic instruction
+message** that L18 writes into the new session before queueing the run: `author_kind = 'system'`
+(L06 §2.5 `messages`), not a notice, text = the prompt after variable expansion
+plus a handoff note (the previous run's summary and final message, ≤ 8,000 chars). It is the run's
+`inputMessageId` (L06 `run.queued`), it is the message L07 attaches the run's frozen turn context
+to (L07 §5.1.1 step 4), and it is shown in the run conversation as the automation's instruction.
 Variables: `{{date}}` and `{{time}}` in the automation `tz`, `{{last_run}}` (previous summary or key
 `automation.never_ran`), `{{event}}` (payload, pretty JSON ≤ 16 KB), `{{event.title}}`,
 `{{event.url}}`, `{{event.author}}`, `{{precheck}}` (stdout ≤ 8 KB). Payload values are inserted
@@ -534,7 +788,8 @@ An automation never triggers on its own events. Events caused by automation runs
 
 ### 5.13 Remote hosts (R29)
 
-Automations and routines are scheduled by the desktop Core only. An automation with `host_id` runs
+The desktop is the only scheduler (R29, R37): automations and routines are scheduled by the desktop
+Core only, and a host never schedules or runs automations of its own. An automation with `host_id` runs
 its L06 run on that host: through the `Workspace` port in agentless mode, and from a run bundle in
 remote-core mode (M10 phase 2, L24b). When the desktop is off or asleep nothing fires, whatever the
 host's state; the missed-run policy applies when the desktop returns. The editor states this when a
@@ -592,8 +847,8 @@ The Integrations catalogue's "Webhooks" entry (L16) opens New automation with th
   check runs before the body is read, so a flood cannot make Koda buffer and hash bodies.
 - `github` deliveries without an id are refused and ids are kept 90 days, because that scheme has
   no signed timestamp.
-- The listener binds to loopback only; outside reach is opt-in through a tunnel or the relay
-  (L24), never a non-loopback bind.
+- The listener binds to loopback only; outside reach is opt-in through a tunnel the user sets up,
+  never a non-loopback bind and never the L24 relay.
 - Precheck argv is never passed to a shell; it is set only from the local desktop.
 - Telegram: only paired user ids reach an agent; pairing codes are single-use, hashed and expire;
   non-owner pairings are `external` instructions under L09 §5.6.
@@ -701,26 +956,16 @@ plus `skipReason?`; `Automation` gains `pausedReason?`, `modelId?`, `maxRunSecon
 
 ## 11. Open contract additions
 
-- L00 §4.2: the `webhook:<aut_id>` principal also covers routines (`rtn_`).
-- L02 §2.2: add the `origin` column of §2.4 to its copy of the `events` columns.
-- L06: run cancel reasons `automation.timeout` and `automation.stalled`; conversation `origin`
-  values `automation`, `routine` and `bridge`; persisted `run.resumed`, `message.deleted`,
-  `conversation.deleted` and `waitSeq`/`autoResume` payload fields as listed in §2.6.
-- L09: `instruction_source` for bridge messages (§5.14: `system` principal, `owner` or `external`
-  by pairing); `budget.changed` event (consumed by L06).
-- L04: emit `provider.defaults_changed { roles }`; rename `provider.usage_reset` consumers to
-  `usage_window.reset`; drop `usage_window.threshold_crossed`.
-- Producers and consumers using retired names (§2.6 table) switch to the canonical names: L03,
-  L06, L07, L08, L09, L11, L12, L15, L16, L20, L21, L22, L23, L24b (each owner, in its §3).
-- L16: account events named as in §2.6; Telegram long-poll updates delivered to the bridge port of
-  §5.14; account → agent binding for bridge accounts; account picker data for triggers.
-- L20: `EventSource` port (`poll(resource, etag) → { events, etag, nextPollAfter }`) and the events
-  `issue.opened`, `release.published`, `pipeline.finished.conclusion` used by §5.7.
-- L24: Settings → Remote "Public base URL" used for webhook URLs; relay forwarding of `/hooks/*`
-  to the listener (R32 keeps the relay).
-- L24b §11: its request for `sync_state` on automations is declined: per R29 automations are never
-  installed on a host (§5.13).
-- L26: settings `automations.maxRunsPerHour` (default 100, 10–300) and `automations.autoPauseAfter`
-  (default 5, 2–20).
+- **L03 §3.1**: list L18 among the callers of `secrets.deleteOwned` (webhook secrets, §4.1 delete).
+  Owner: L03.
+- **L09 §5.6.1**: the principal mapping adds `system` delivering a Telegram bridge message →
+  `owner` for an owner pairing, `external` otherwise (§5.14). Owner: L09.
+- **L07 §3** consumes `conversation.updated` (model, `autoCompact`), which L06 §3.4 does not emit: L06
+  adds it to §3.4 (and this catalogue gets the row), or L07 reads the `conversation:<id>` change
+  topic. Owners: L06, L07.
+- **L24b §7** ("A compromised host injects content") still says event triggers on mirrored events
+  are external-instruction runs; L24b §5 and this document (§5.9, §5.13) run them with
+  `instruction_source = 'owner'`, tainted from the start, as GitHub events: the instruction is the
+  prompt the owner wrote, the payload is data. Owner: L24b.
 - `domain/agent.ts` `RoutineTrigger` and `domain/work.ts` `Automation`, `AutomationRun` changes of
   §9 (coordinator, R18).

@@ -3,7 +3,8 @@
 This folder specifies **how Koda works** behind the screens described in `docs/spec/01..15`.
 The plan that produced it is `docs/plan/logic-phase.pt-BR.md`; the research behind the choices is in
 `docs/research/`; the adversarial findings every document must satisfy are in
-`docs/plan/adversarial-review-01.md`.
+`docs/plan/adversarial-review-01.md` and `adversarial-review-02-{core,edge,work}.md`; cross-document
+decisions are recorded in `RECONCILIATION.md` (this folder).
 
 L00 is the anchor: every other document uses its vocabulary, IDs, error model and template. When a
 document needs something L00 does not define, it adds it to its own "Open contract additions" list
@@ -54,7 +55,7 @@ src/contracts/   domain entities, view DTOs, Zod schemas, RPC contract, event an
 src/core/<module>/   index.ts (public surface) · ports.ts (interfaces it needs/offers) · *.test.ts
 src/main/        Electron supervisor
 src/preload/     hands the Core MessagePort to the renderer
-src/renderer/src/services/   transport selection: mock | ipc | ws
+src/renderer/src/services/transport/   transport selection: mock | ipc | ws (L30 §5.1)
 ```
 
 Core modules: `kernel db secrets providers runtimes engine tools guardrails memory knowledge skills
@@ -80,6 +81,10 @@ modules; implementations are wired together in `core/api/compose.ts`.
   | Machines      | `hst_` host (`hst_local` = this machine), `pfw_` port forward, `dev_` paired device, `pai_` pairing, `bpr_` browser profile, `cus_` computer session                                                                                    |
   | Kernel        | `sec_` secret, `vk_` vault key, `job_` durable job, `usr_` profile (`usr_local`)                                                                                                                                                        |
 
+  Two identifiers have no prefix: the **instance id** (`kernel_meta` key `instance.id`, a bare
+  ULID naming the data directory; L01 §2, L02 §2.2) and the **client id** (a bare UUID main mints
+  for each window port; L01 §3.1). They never appear as entity keys.
+
   Integrations are identified by their stable catalogue key (`github`, `slack`), not by a ULID.
   Task keys shown to people are `KODA-<n>` (workspace-wide counter), separate from the ID.
 
@@ -96,7 +101,9 @@ Every RPC call and every event carries a principal — who is asking:
 | `local-desktop`    | the renderer of this app on this machine            |
 | `device:<dev_id>`  | a paired remote client (phone, browser)             |
 | `host:<hst_id>`    | another Core talking to this one (remote host link) |
-| `webhook:<aut_id>` | an inbound webhook delivery                         |
+| `host:<namespace>` | on a host Core: the desktop Core of that namespace (L24b §3.2) |
+| `webhook:<aut_id>` | an inbound webhook delivery to an automation; `webhook:<rtn_id>` for a routine (L18) |
+| `pairing`          | a device in the middle of pairing; may call only `remote.pairing.claim` and `remote.pairing.result` (L24) |
 | `system`           | the Core itself (scheduler, recovery, sync)         |
 | `agent:<agt_id>`   | an agent acting through a tool, within a run        |
 
@@ -109,13 +116,19 @@ Three shapes, all defined with Zod in `src/contracts/rpc` and served by `core/ap
 
 - **query** — read; idempotent; returns a DTO or a **page** `{ items, nextCursor }`. Lists that can
   grow are always paged by cursor.
-- **command** — write; takes an optional `idempotencyKey`; returns the affected entity or
-  `{ ok: true }`; emits change events before resolving.
+- **command** — write; takes an optional `idempotencyKey`; returns
+  `CommandResult<T> = { value, changeSeq }` (the affected entity or `{ ok: true }`, and the feed
+  head after its commit); emits change events before resolving.
 - **stream** — server → client sequence with a resume cursor (`after: seq`), used for session
   events, status, terminal output and change feeds.
 
-Naming: `<module>.<verb><Noun>` (`agents.create`, `sessions.send`, `tasks.list`).
-The contract has a semver `CONTRACT_VERSION`; a client with a different major refuses to connect.
+Naming: `<module>.<verb><Noun>` (`agents.create`, `sessions.send`, `tasks.list`). Every procedure
+also declares the metadata of L01 §3.2 (`access`, `scope`, `topics`, `idempotent`, `sensitive`,
+`heavy`, `allowedWhileDraining`, `maxInputBytes`, `timeoutMs`, `since`, `frozen`). Inputs are parsed
+in the Core; outputs are validated in every build (L01 §5.10).
+The contract has a `CONTRACT_VERSION`: `0.<minor>.<patch>` before release, where a client requires
+the same `0.<minor>`, then semver, where a client with a different major refuses to connect. The
+frozen `system.v1.*` subset is exempt from the check (L01 §5.9).
 
 ### 4.4 Errors
 
@@ -129,12 +142,18 @@ All failures crossing the contract are a `KodaError`:
   cause?: { code: string } }
 ```
 
+This is the wire shape. On the `KodaError` class in `src/contracts/errors.ts` the `{ key, params }`
+reference is the property `messageRef`, and `message` is a code-like string for logs (the code, or
+`code: detail`); `toJSON()` puts `messageRef` in `message` on the wire.
+
 ### 4.5 Text produced by the Core
 
 The Core never produces user-facing prose. It emits **message keys with parameters**
 (`{ key: 'inbox.run_failed', params: { agent: 'Rune' } }`); the renderer and main translate them with
 the existing i18n namespaces. Persisted events store keys, not sentences. Model output is the only
-free text. The locale used in an agent's system prompt is the user's language preference (L26).
+free text. A DTO field that may hold either uses the type `Text = { key, params } | { raw }`, where
+`raw` is model or user text shown as is (L25). The locale used in an agent's system prompt is the
+user's language preference (L26).
 
 ### 4.6 Events and change feed
 
@@ -148,11 +167,13 @@ free text. The locale used in an agent's system prompt is the user's language pr
   `providers`, `integrations`, `integration:<id>`, `mcp`, `skills`, `templates`, `tools`,
   `guardrails`, `memory:agent:<id>`, `memory:workspace`, `knowledge:<agentId>`,
   `artifacts:<agentId>`, `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`,
-  `terminal:<id>`, `jobs:<sessionId>`, `hosts`, `host:<id>`, `devices`, `remote`, `computer`,
-  `settings`, `profile`, `usage`, `status`, `app`. A topic is a collection name or
-  `<entity>:<id>`. Commands return `{ value, changeSeq }` so a client can ignore its own echo.
-  Clients subscribe with `after: changeSeq`; if the feed no longer holds that position the Core
-  answers `resync` and the client refetches.
+  `terminals`, `terminal:<id>`, `jobs:<sessionId>`, `hosts`, `host:<id>`, `devices`, `remote`,
+  `computer`, `settings`, `profile`, `usage`, `status`, `app`. A topic has one of three forms
+  (L01 §5.8): a collection (`agents`), an entity (`agent:<id>`) or a scoped topic
+  (`memory:agent:<id>`, `knowledge:<agentId>`, `artifacts:<agentId>`, `jobs:<sessionId>`).
+  Commands return `{ value, changeSeq }` so a client can ignore its own echo. Clients subscribe to
+  the stream `feed.changes` with `after: changeSeq`; if the feed no longer holds that position the
+  Core answers `resync` and the client refetches.
 
 ### 4.7 Storage entities versus view DTOs
 
@@ -188,7 +209,7 @@ grants × rules × principal × taint.
 | **Run**                 | one turn of work in a session, from an input to a final state                                                                                                      |
 | **Step**                | one model call or one tool call inside a run                                                                                                                       |
 | **Approval**            | a pending human decision that blocks a run; shown as a `decision` block and an inbox item                                                                          |
-| **Hold**                | a run waiting on a non-human condition, with a reason (`agent-busy`, `task-limit`, `usage-limit`, `budget`, `offline`, `approval-expired`)                         |
+| **Hold**                | a run waiting on a non-human condition, with one of the reasons of §5.1 (owned by L06 §4.2)                                                                         |
 | **Task**                | a tracked unit of work with a status, assignee agent, history and optionally a branch, worktree and pull request                                                   |
 | **Routine**             | an instruction one agent runs on a trigger; belongs to the agent                                                                                                   |
 | **Automation**          | the same at workspace level, with run history and a destination                                                                                                    |
@@ -215,9 +236,9 @@ grants × rules × principal × taint.
 | --------------------- | ---------------------------------------------------------------------- |
 | `agent-busy`          | the agent's own `taskLimit` is full                                    |
 | `task-limit`          | a global, provider-connection or host concurrency limit is full        |
-| `channel-limit`       | the channel's active-assignment limit is full                          |
+| `channel-limit`       | the conversation's active-worker limit is full (L19)                   |
 | `usage-limit`         | the provider or plan reported a usage limit; resumes at its reset time |
-| `budget`              | a run, agent-day or workspace-month budget is reached                  |
+| `budget`              | an agent-day or workspace-month budget is reached (a run budget asks)  |
 | `offline`             | the network or the run's host is unreachable                           |
 | `credentials`         | a credential the run needs is missing, expired or locked               |
 | `runtime-unavailable` | the agent CLI is missing, signed out or disabled                       |
@@ -256,9 +277,9 @@ enumerable. Numbers are concrete (a default and its allowed range), never "confi
 | ---- | ------------------------------------------------------- | --------- |
 | L00  | Overview, conventions, glossary                         | M0        |
 | L01  | Core process, lifecycle, IPC and change feed            | M0–M1     |
-| L02  | Storage: database, blobs, migrations, backup            | M0–M1     |
-| L03  | Secrets and application security                        | M1        |
-| L04  | Providers, models and capabilities                      | M2        |
+| L02  | Storage: directories, database, blobs, migrations, backup | M0–M1   |
+| L03  | Secrets and application security                        | M0–M1     |
+| L04  | Providers, models and capabilities                      | M2, M6, M8 |
 | L05  | Agent runtimes (native and CLI)                         | M3, M6    |
 | L06  | Sessions, runs, queue and recovery                      | M3        |
 | L07  | Context assembly and compaction                         | M3–M4     |
@@ -268,23 +289,23 @@ enumerable. Numbers are concrete (a default and its allowed range), never "confi
 | L11  | Memory                                                  | M4        |
 | L12  | Skills                                                  | M4        |
 | L13  | Knowledge base                                          | M4        |
-| L14  | Uploads and artifacts                                   | M4        |
-| L15  | MCP                                                     | M5        |
+| L14  | Uploads, voice and artifacts                            | M4        |
+| L15  | MCP: servers, transports, OAuth, consent and tool exposure | M5     |
 | L16  | Integrations and accounts                               | M5        |
 | L17  | Tasks and workflow                                      | M7        |
 | L18  | Automations, routines, scheduler and events             | M7        |
 | L19  | Channels and multi-agent work                           | M7        |
-| L20  | Code: git, worktrees, forges, terminals                 | M6        |
-| L21  | Usage, cost and reports                                 | M2, M8    |
-| L22  | Status bar                                              | M3, M8    |
+| L20  | Code: projects, git, worktrees, forges, terminals       | M6        |
+| L21  | Usage, cost and reports                                 | M2, M3, M8, M10 |
+| L22  | Status bar                                              | M3, M8, M10 |
 | L23  | Computer use and browser                                | M9        |
 | L24  | Remote access: paired devices (inbound)                 | M10       |
 | L24b | Remote hosts over SSH (outbound)                        | M10       |
 | L25  | Search, inbox and notifications                         | M1, M7    |
-| L26  | Settings, profile, first run                            | M1        |
+| L26  | Settings, profile and first run                         | M1        |
 | L27  | Performance                                             | all       |
 | L28  | Testing and quality                                     | all       |
-| L29  | Packaging, signing, updates, CI                         | M0, M11   |
+| L29  | Packaging, signing, updates and CI                      | M0, M11   |
 | L30  | Renderer data layer: transports, cache, store migration | M1        |
 
 ## 8. Milestones

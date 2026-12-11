@@ -115,26 +115,26 @@ declared in the L26 registry (L26 §5.1). The stop hotkey is the global shortcut
 | `browser.profiles.delete`      | command | `{ id }` → `{ ok }`                                                                                                                                                                                                | local-only                            | `browser.profile_in_use`, `browser.profile_builtin`     |
 
 Frames are blob ids. The desktop renderer shows them through `koda-frame:` (L01 bridge
-`frames.resolve`); paired devices fetch them through the L24 blob route over `/rpc`, never through
-a custom protocol.
+`frames.resolve`); paired devices read them with `blobs.read` (L14) over `/rpc` under the device
+scope L24 assigns, never through a custom protocol.
 
-### 3.2 Tools (registered in L08; risk classes per L00 §4.9)
+### 3.2 Tools (registered in L08 §5.10, whose names these are; risk classes per L00 §4.9)
 
 Browser tools (driver `playwright`):
 
-| Tool                                                                                         | Action class | Risk classes                   |
-| -------------------------------------------------------------------------------------------- | ------------ | ------------------------------ |
-| `browser_navigate { url }`                                                                   | `navigate`   | `network`                      |
-| `browser_snapshot {}` → ARIA snapshot with element refs                                      | `observe`    | `read`                         |
-| `browser_screenshot { fullPage? }`                                                           | `observe`    | `read`                         |
-| `browser_extract { ref? }` → Markdown                                                        | `observe`    | `read`                         |
-| `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll` | `pointer`    | `computer` (+ escalation §5.5) |
-| `browser_type { ref, text, submit? }`, `browser_press { keys }`                              | `keyboard`   | `computer` (+ escalation §5.5) |
-| `browser_fill_credential { ref, credentialId, field }`                                       | `credential` | `computer`, `send`             |
-| `browser_upload { ref, uploadId \| artifactId }`                                             | `upload`     | `computer`, `send`             |
-| `browser_download { ref }` → `art_`                                                          | `download`   | `write`                        |
-| `browser_tabs { op: list \| open \| switch \| close }`                                       | `navigate`   | `network`                      |
-| `browser_request_takeover { reasonKey, message }`                                            | `takeover`   | —                              |
+| Tool                                                                                                                | Action class | Risk classes                   |
+| ------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------------------ |
+| `browser_open { url, profile? }`, `browser_back {}`                                                                 | `navigate`   | `network`                      |
+| `browser_snapshot {}` → ARIA snapshot with element refs                                                             | `observe`    | `read`                         |
+| `browser_screenshot { fullPage? }`                                                                                  | `observe`    | `read`                         |
+| `browser_extract { ref? }` → Markdown                                                                               | `observe`    | `read`                         |
+| `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll`                        | `pointer`    | `computer` (+ escalation §5.5) |
+| `browser_type { ref, text, submit? }`, `browser_press { keys }`                                                     | `keyboard`   | `computer` (+ escalation §5.5) |
+| `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \| `totp` for a `login` entry) | `credential` | `computer`, `send`             |
+| `browser_upload { ref, uploadId \| artifactId }`                                                                    | `upload`     | `computer`, `send`             |
+| `browser_download { ref }` → `art_`                                                                                 | `download`   | `write`                        |
+| `browser_tabs { op: list \| open \| switch \| close }`                                                              | `navigate`   | `network`                      |
+| `browser_take_over { reason }`                                                                                      | `takeover`   | —                              |
 
 Desktop tools: when the active model profile has `computerUse` set (L04), the provider-native
 tool is declared (`computer_toolset_20260801` for Claude 5.x; `{ type: 'computer' }` on the OpenAI
@@ -213,7 +213,7 @@ acceptDownloads: true, downloadsPath: <agent output dir>/downloads })`.
 - A context closes after 10 min with no action from any run (range 1–60), and on app quit.
 - The browser process is spawned in its own process group and registered in the pid table (L01) so
   boot reaps orphans; its pid is also reported to main so the stop path can kill it (§5.7).
-- Navigation guard, enforced in a `context.route('**/*')` handler, not only in `browser_navigate`:
+- Navigation guard, enforced in a `context.route('**/*')` handler, not only in `browser_open`:
   - Schemes `file:`, `chrome:`, `devtools:`, `javascript:` and `data:` for documents are refused
     (`browser.url_blocked`).
   - For every request the handler resolves the host (cache 60 s) and refuses it when any resolved
@@ -373,7 +373,7 @@ self-target rule (§5.7), not asked.
 
 ### 5.8 Take over → I'm done
 
-1. The agent calls `browser_request_takeover` (or the Core triggers it when the page shows a
+1. The agent calls `browser_take_over` (or the Core triggers it when the page shows a
    CAPTCHA, passkey or SSO prompt detected by ARIA role/text heuristics).
 2. Session → `taken_over`; run → `waiting_input`; chat shows the card (reason, URL, "Show browser",
    **I'm done**, "Stop"); an inbox needs-you item is created; the browser window is raised (headed)
@@ -388,8 +388,9 @@ self-target rule (§5.7), not asked.
 
 - Credentials are vault entries of kind `login` (L03 addition, §11): `{ username, password,
 totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` from
-  `request_secret`/the agent's granted credentials list.
-- `browser_fill_credential` checks the origin of the **frame that contains the field** (not the
+  `request_secret`/the agent's granted credentials list (L03 §5.4); `browser_fill_secret` takes the
+  entry's `secret://` reference as `secret_ref` and the `field` to fill.
+- `browser_fill_secret` checks the origin of the **frame that contains the field** (not the
   top-level page) against `origins` (exact scheme + host + port; `*.` subdomain wildcard allowed
   when the user wrote it). Mismatch → `browser.credential_origin_mismatch`, nothing is filled.
 - The Core resolves the value and calls `locator.fill()` directly; the value never enters the model
@@ -473,7 +474,8 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
 | Status bar Agents popover  | running agent line shows "controlling the screen" / "using the browser"                                                                                                                                    |
 | Inbox                      | needs-you items for take-over and missing permissions                                                                                                                                                      |
 
-View type changes (R18): `MessageBlock` gains the `computer` variant above; new
+View type changes (R18): `MessageBlock` gains the `computer` variant above, the 27th block type,
+added at M9 (R39; L06 §5.11 counts 26 until then); new
 `ComputerSessionView { id, kind, state, agentId, runId, conversationId, profileId?, askEveryAction,
 actionCount, startedAt, endedAt?, endReason? }`; new `BrowserProfileView { id, name, kind, agentId?,
 engine, sizeBytes, lastUsedAt?, inUse }`; `Agent.permissions.browserProfile` (L10).
@@ -488,7 +490,7 @@ Criteria without a tag run on `linux-ci` (L28 §1).
    receives no call.
 3. Desktop session start produces a `decision` in `full-access` mode whose text key is
    `computer.desktop.start_warning`, and answering it from a `device:` principal is rejected with
-   `remote.local_only`.
+   `approval.forbidden_principal` (L09 §5.8, `answerable_by = 'local-desktop'`).
 4. With the hotkey registration mocked to fail, starting a desktop session returns
    `computer.hotkey_unavailable`.
 5. With the fake main and a fake driver blocked inside a `type` call and the Core's event loop
@@ -496,7 +498,7 @@ Criteria without a tag run on `linux-ci` (L28 §1).
    `releaseAll()`, and once the Core resumes every live computer session ends with `hotkey`.
 6. Moving the fake cursor 30 px between two actions pauses the session with `user_input`; moving it
    30 px while answering an approval, then acting, does not pause (baseline reset).
-7. `browser_fill_credential` on a field inside an iframe whose origin is not in the credential's
+7. `browser_fill_secret` on a field inside an iframe whose origin is not in the credential's
    list fills nothing and returns `browser.credential_origin_mismatch`, even when the top-level
    origin is in the list.
 8. After a scenario that fills a canary username, password and TOTP, `browser_snapshot` and
@@ -507,7 +509,7 @@ Criteria without a tag run on `linux-ci` (L28 §1).
    `approval-expired`.
 10. Clicking a button named "Place order" on a fixture page asks for approval when the agent has
     `canSpendMoney=false`, even in `full-access`.
-11. `browser_navigate` to `http://192.168.1.1/` is refused unless an egress rule allows it; a
+11. `browser_open` to `http://192.168.1.1/` is refused unless an egress rule allows it; a
     fixture page that redirects (302) to `http://127.0.0.1:<koda remote port>/` is refused at the
     redirect hop, and a link click to it is refused too.
 12. A scheduled (unattended) run calling the desktop `computer` tool gets
@@ -536,17 +538,7 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 
 ## 11. Open contract additions
 
-- L04: next to the existing `ModelProfile.computerUse: null | 'anthropic' | 'openai' | 'google'`,
-  add `computerUseTool?: string` (native tool version, e.g. `computer_toolset_20260801`) and
-  `computerUseScreenshot?: { maxW: number; maxH: number; maxPixels: number }` (defaults in §5.3).
-  `'google'` is treated as `null` until verified (§3.2).
-- L03: vault entry kind `login` `{ username, password, totpSeed?, origins: string[] }`; a
-  `request_secret` variant that returns `{ credentialId, label, origins }` only; a redactor instance
-  primed with given values for a bounded lifetime (§5.9).
-- L06: session event types in §2.3 and the `computer` `MessageBlock` variant in §9.
-- L09: action classes `observe | navigate | pointer | keyboard | credential | upload | download |
-takeover | system` as sub-classes of risk class `computer`, and the escalation word list hook.
-- L01: main bridge additions to the existing `computer.*` row: main → Core
-  `computer.stopped { by }`; Core → main `computer.browserProcess { pid, pgid }`,
-  `computer.windowState` is main-internal (main → driver). The stop hotkey is handled in main
-  (§5.7); `computer.registerStopHotkey` becomes the generic L26 global-shortcut registration.
+- L08 §5.10: the browser catalogue lacks tools this document specifies: `browser_extract { ref? }`,
+  `browser_hover { ref }`, `browser_press { keys }`, `browser_upload { ref, uploadId | artifactId }`,
+  `browser_download { ref }`, `browser_tabs { op }`, and the `field` argument of
+  `browser_fill_secret` for `login` entries (§3.2, §5.9). Owner: L08.

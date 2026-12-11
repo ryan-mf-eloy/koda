@@ -206,11 +206,16 @@ Emitted (catalogue and payloads in L18 §2.6): `task.created`, `task.updated`,
 mentions[] }`), `task.run_linked`, `task.routing_failed` (`{ taskId, runId?, reason }`).
 
 Consumed: `run.started`, `run.waiting`, `run.resumed`, `run.completed`, `run.failed`,
-`run.cancelled` (L06); `branch.created`, `pull.opened`, `pull.draft`, `pull.ready`,
-`pull.review_requested`, `pull.changes_requested`, `pull.approved`, `pull.updated`,
-`checks.failed`, `checks.passed`, `checks.updated`, `pull.merged`, `pull.closed`,
-`issue.updated`, `issue.closed`, `issue.reopened` (L20). Change-feed topics: `tasks`, `task:<id>`,
+`run.cancelled` (L06); `git.branch_created`, `pr.opened`, `pr.ready_for_review`,
+`pr.review_requested`, `pr.review_submitted`, `pr.updated`, `checks.completed`, `pr.merged`,
+`pr.closed`, `issue.updated` (L20, stored); `checks.updated` (L20, bus-only: it only sets the live
+`pr_checks = 'running'`; the stored `checks.completed` sets the final value, so a missed bus event
+never leaves a wrong state after a restart) (L20). Change-feed topics: `tasks`, `task:<id>`,
 `workflow`.
+
+**Port offered.** `SearchSource.document('task', id)` (L25 §2.1) returns the fields of the L25
+`task` row from this module's tables; `hidden` is true for a task in a closed state older than 90
+days only if L25 says so, otherwise false; `null` never occurs (no deletion, §5.9).
 
 ## 4. State machines
 
@@ -226,15 +231,15 @@ are not `task_runs` and fire nothing (§5.11).
 | `agent-question`    | a linked run enters `waiting_approval` or `waiting_input`                  | `run.waiting`               | `wait:<runId>:<waitSeq>`                  |
 | `agent-finished`    | a linked run ends `completed`                                              | `run.completed`             | `run:<runId>`                             |
 | `agent-failed`      | a linked run ends `failed` (not `cancelled`, not `interrupted`)            | `run.failed`                | `run:<runId>`                             |
-| `branch-created`    | a branch linked to the task is created (§5.5)                              | `branch.created`            | `branch:<repoId>:<branch>`                |
-| `pr-draft`          | a linked PR is opened as draft                                             | `pull.draft`                | `pr:<repoId>#<n>:draft`                   |
-| `pr-opened`         | a linked PR is opened ready, or a draft is marked ready                    | `pull.opened`, `pull.ready` | `pr:<repoId>#<n>:open`                    |
-| `review-requested`  | a reviewer is requested on a linked PR                                     | `pull.review_requested`     | `pr:<repoId>#<n>:rr:<reviewer>:<headSha>` |
-| `changes-requested` | a review with state `changes_requested` is submitted                       | `pull.changes_requested`    | `review:<repoId>:<reviewId>`              |
-| `pr-approved`       | the forge's review decision becomes approved                               | `pull.approved`             | `pr:<repoId>#<n>:approved:<headSha>`      |
-| `checks-failed`     | the combined checks of the PR head turn `failing`                          | `checks.failed`             | `pr:<repoId>#<n>:checks:<headSha>`        |
-| `pr-merged`         | the linked PR is merged                                                    | `pull.merged`               | `pr:<repoId>#<n>:merged`                  |
-| `pr-closed`         | the linked PR is closed without merge and no other linked PR is still open | `pull.closed`               | `pr:<repoId>#<n>:closed`                  |
+| `branch-created`    | a branch linked to the task is created (§5.5)                              | `git.branch_created` | `branch:<repoId>:<branch>`                |
+| `pr-draft`          | a linked PR is opened as draft                                             | `pr.opened` with `draft` | `pr:<repoId>#<n>:draft`                   |
+| `pr-opened`         | a linked PR is opened ready, or a draft is marked ready                    | `pr.opened` without `draft`, `pr.ready_for_review` | `pr:<repoId>#<n>:open`                    |
+| `review-requested`  | a reviewer is requested on a linked PR                                     | `pr.review_requested` | `pr:<repoId>#<n>:rr:<reviewer>:<headSha>` |
+| `changes-requested` | a review with state `changes_requested` is submitted                       | `pr.review_submitted` with `state = changes_requested` | `review:<repoId>:<reviewId>`              |
+| `pr-approved`       | the forge's review decision becomes approved                               | `pr.review_submitted` with `reviewDecision = approved` | `pr:<repoId>#<n>:approved:<headSha>`      |
+| `checks-failed`     | the combined checks of the PR head turn `failing`                          | `checks.completed` with `state = failing` | `pr:<repoId>#<n>:checks:<headSha>`        |
+| `pr-merged`         | the linked PR is merged                                                    | `pr.merged` | `pr:<repoId>#<n>:merged`                  |
+| `pr-closed`         | the linked PR is closed without merge and no other linked PR is still open | `pr.closed` | `pr:<repoId>#<n>:closed`                  |
 
 The key is built from the event payload, not from `events.seq`, so a forge event that L20 re-polls
 and emits again with a new `seq` maps to the same key and is ignored.
@@ -313,8 +318,8 @@ notification or rule.
 The Core finds or creates the task conversation for `(task, agent)`: a `dm` conversation with
 `task_id` set (L06 §2.1) and title `KODA-n · <title>`; it is reused for later runs of the same pair.
 The run has `trigger = 'task'` and `task_id` (L06 §2.3), and its ledger rows carry `task_id` with
-the purpose of the call (L21; there is no `routing` purpose: the lead's routing run is ordinary
-`chat` attributed to the task). The run input is built from: key, title, description, state name,
+the purpose of the call (L21 §5.1): `chat` for the assignee's run, `routing` for the lead's routing
+run (R36). The run input is built from: key, title, description, state name,
 priority, due date, labels, subtasks, links, `TaskDevelopment`, and the last 20 comments; untrusted
 parts (imported issue bodies, text written by agents, comments by agents) are delimited as data
 (L09). The run gets the task tools of §3.4 scoped to this task, and `repo_id`/`host_id` decide its
@@ -354,9 +359,9 @@ recently merged or closed. `pr-closed` fires only when no other PR linked to the
 closing a superseded duplicate does not cancel the task. `pr_checks`: `failing` if any check on the
 head SHA failed, else `running` if any is pending, else `passing` if any exist, else `none`.
 `repo_id` is set from the first linked branch when the task has none. `tasks.createBranch` names
-the branch `<owner>/<key>-<slug>` (owner = assignee slug, else the `branchPrefix` setting without
+the branch `<owner>/<key>-<slug>` (owner = assignee slug, else setting `git.branchPrefix` without
 its trailing slash; slug from the title, ASCII, total ≤ 48 chars, as `lib/development.ts`), creates
-it from `base` (default: repo default branch) without checkout, and lets `branch.created` fire the
+it from `base` (default: repo default branch) without checkout, and lets `git.branch_created` fire the
 rule. With several trusted repos and no `repoId` it fails with `tasks.repo_required`.
 
 ### 5.6 Workflow edits
@@ -449,7 +454,7 @@ Each one sets the `origin_*` columns from its principal:
 | Writer                                                    | `origin_source`               | `origin_tainted`        | `origin_mode_cap`          | `chain_depth`                 |
 | --------------------------------------------------------- | ----------------------------- | ----------------------- | -------------------------- | ----------------------------- |
 | user (`local-desktop`, `device:*`)                        | unchanged (`owner` on create) | unchanged (0 on create) | unchanged (null on create) | unchanged (0 on create)       |
-| agent run R (`task_create`, `task_update`)                | `agent`                       | R's taint               | R's effective mode         | depth(R) + 1; refused above 2 |
+| agent run R (`task_create`, `task_update`)                | `agent`                       | R's taint               | R's effective mode         | depth(R) + 1                  |
 | lead routing run assigning the task it routes             | unchanged                     | unchanged               | unchanged                  | unchanged                     |
 | `system` import (`tasks.importIssue`, `work.importIssue`) | `agent`                       | 1                       | null                       | 0                             |
 
@@ -461,14 +466,18 @@ A task run records, at start:
 - initiating principal = the user who started it (`task_runs.started_by`), or `routing_principal`
   for a run started by the lead's routing assignment; the run is attended or unattended per L09
   §5.14 from that principal;
-- `instruction_source` = `origin_source` (L09 §5.6 decides what `agent` allows; the user's Start is
-  the consent for an `only-me` agent, §11);
-- tainted from the start when `origin_tainted = 1` (L09 §4.3);
-- permission mode = min(the assignee's mode, `origin_mode_cap`) when the cap is set.
+- tainted from the start when `origin_tainted = 1` (L09 §4.3), whoever starts it;
+- started by a person (`local-desktop`, `device:*`): `instruction_source = owner` and the
+  assignee's mode, the Start being the consent (L09 §5.6.3 rule 4);
+- started by `system` (the lead's routing assignment) on a task with `origin_source = agent`:
+  `instruction_source = agent`, mode = min(the assignee's mode, `origin_mode_cap`), `unattended`
+  inherited from the origin root run (L09 §5.6.3 rule 2).
 
-Fan-out: every task whose run is started while `origin_root_run_id = X` counts toward L09's
-per-root-run cap on started tasks for X (L09 §5.12); over the cap the start is refused with L09's
-error and the task stays assigned-idle.
+Chain and fan-out limits are L09's (§5.6.3 rule 3): a system start is refused when the task's
+`chain_depth` exceeds setting `guardrails.tasks.maxChainDepth`, or when the origin root run
+(`origin_root_run_id`) already caused `guardrails.tasks.maxSystemStartsPerRootRun` system-started
+task runs. The task then moves to needs-you with `waiting_reason = 'chain_limit'`, a reserved value
+the UI renders with key `tasks.waiting_chain_limit` instead of showing it as text.
 
 ## 6. Failure and recovery
 
@@ -489,8 +498,9 @@ error and the task stays assigned-idle.
 ## 7. Security
 
 - Task text from imported issues, PR bodies and agents is untrusted; it enters runs as delimited
-  data. Runs inherit the provenance of §5.13: agent-written tasks never start on their own, carry
-  `instruction_source = agent`, the creator's taint and mode cap, and a chain depth ≤ 2, so one
+  data. Runs inherit the provenance of §5.13: agent-written tasks never start on their own, carry the
+  creator's taint, system starts of them carry `instruction_source = agent` and the creator's mode
+  cap, and L09 limits their chain depth and fan-out (L09 §5.6.3), so one
   injected run cannot fan out into full-mode runs on other agents (work#1). Runs started by rules or
   automations do not exist: rules and system moves never start runs (§4.3).
 - Agents cannot edit the workflow, delete anything, or start work on arbitrary agents (§3.4).
@@ -574,11 +584,13 @@ Domain change: `TaskDevelopment.run.state` gains `'stopped'`; `Task` gains optio
     exactly once.
 24. Fan-out (work#1): a run calling `task_create` 20 times with `assignee_agent_id` set starts zero
     runs; each task has `origin_source = 'agent'`, the run's taint and mode cap, and
-    `chain_depth = 1`; a user Start on one of them gives a run that is tainted, has
-    `instruction_source = 'agent'` and a mode no wider than the creator's; a `task_create` from a
-    run whose task has depth 2 fails `tasks.chain_limit`.
-25. A lead routing run that creates and starts tasks is refused by L09's per-root-run cap once the
-    cap is reached; the over-cap task stays assigned-idle.
+    `chain_depth = 1`; a user Start on one of them gives a run that is tainted with
+    `instruction_source = 'owner'`; a routing start of a task whose `chain_depth` exceeds
+    `guardrails.tasks.maxChainDepth` starts no run and moves the task to needs-you with
+    `waiting_reason = 'chain_limit'`.
+25. A lead routing run that creates and starts tasks starts at most
+    `guardrails.tasks.maxSystemStartsPerRootRun` of them; each over-cap task moves to needs-you with
+    `waiting_reason = 'chain_limit'`.
 26. A PR by another forge user whose title contains `koda-41` creates a pending suggestion, no
     link, and fires no trigger; accepting it links the PR.
 27. Two PRs linked to one task: closing one while the other is open fires no `pr-closed`; closing

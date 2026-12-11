@@ -156,8 +156,11 @@ the patch; otherwise the entry is refetched. Commands on different entities run 
 
 ### 5.1 Transport selection
 
-A build-time constant `__KODA_TARGET__` (Vite `define`) fixes what is possible; a URL parameter
-chooses among the allowed options only on the web target.
+The target fixes what is possible; a URL parameter chooses among the allowed options only on the
+web target. Until M10 the target is detected at run time: `desktop` when the preload's `window.koda`
+exists, `web` otherwise (there is no PWA build yet). From M10, when the PWA ships, a build-time
+constant `__KODA_TARGET__` (Vite `define`) fixes it. The transport code lives in
+`src/renderer/src/services/transport/` (`index.ts`, `core-client.ts`, `port-listener.ts`).
 
 | Target    | Built by                                           | Transports allowed | Default | How the Core is reached                                                                   |
 | --------- | -------------------------------------------------- | ------------------ | ------- | ----------------------------------------------------------------------------------------- |
@@ -167,8 +170,10 @@ chooses among the allowed options only on the web target.
 
 Rules:
 
-1. The mock Core is imported only as `if (__KODA_TARGET__ === 'web') await import('./mock-core')`,
-   so the `desktop` and `pwa` bundles exclude it by dead-code elimination. CI asserts the string
+1. Until M10 the mock Core is a separate chunk loaded with a dynamic import only when
+   `window.koda` is absent; a desktop window never loads it. From M10 it is imported only as
+   `if (__KODA_TARGET__ === 'web') await import('./mock-core')`, so the `desktop` and `pwa` bundles
+   exclude it by dead-code elimination, and CI asserts the string
    `KODA_MOCK_CORE_SENTINEL` (exported by `mock-core/index.ts`) is absent from `out/renderer/**` and
    from the PWA build (reason: the plan's rule that the desktop never shows mock numbers).
 2. `?core=attach` makes the web target fetch `/__koda/attach` from the Vite dev server, which a
@@ -180,7 +185,8 @@ Rules:
    §5.13). The token never appears in a URL. The plugin is not registered in `build:web`, so
    `?core=attach` on a static build shows "Dev Core not available".
 3. Desktop port handling: the renderer listens for `message` events with `data.type ===
-'koda:core-port'`, `event.source === window`, `event.origin === 'app://koda'`; it keeps the port
+'koda:core-port'`, `event.source === window`, and `event.origin` equal to the expected origin for the build
+   (`app://koda` packaged, the dev-server origin in development; L01 §3.1); it keeps the port
    with the largest `coreEpoch` and closes older ones. Calls go through oRPC `DynamicLink`, which
    waits for the next port when the current one closed (spike S2: a call on a dead port never
    settles). A call that has not settled 30 s (queries) / 60 s (commands) after it was sent is
@@ -211,7 +217,7 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 - **Simulator.** `app/activity/activity-engine.ts` moves to `mock-core/simulator/activity.ts` and
   `features/chat/lib/canned-replies.ts` to `mock-core/simulator/replies.ts`. `sessions.send`
   starts a scripted run: a `run.started` event, token deltas every `TOKEN_MS` (current value), block
-  snapshots, tool steps from the script, then `run.ended` after `SETTLE_MS` (2 400 ms). The idle
+  snapshots, tool steps from the script, then `run.completed` after `SETTLE_MS` (2 400 ms). The idle
   activity loop emits `agents.live` items. `ActivitySimulator.tsx`, `use-activity-simulator.ts` and
   `services.agents.activityScript` are deleted from the app (M3, L06 §5.14, L10 §5.6).
 - **Startup parameters** (web target only, read once at boot):
@@ -387,7 +393,7 @@ commands; **Mixed** = split as described. Milestone = when the Core-backed part 
 | 10  | `features/agents/store/templates-store.ts`                | Core                     | `agents.templates` + `saveTemplate/renameTemplate/deleteTemplate/restoreTemplate`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | M1        |
 | 11  | `features/automations/store/automations-store.ts`         | Core                     | `automations.*` (L18)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | M7        |
 | 12  | `features/automations/store/view-store.ts`                | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —         |
-| 13  | `features/chat/store/chat-store.ts`                       | Mixed                    | messages from `messages.list` + `sessions.events`; `phase` derived from the head run and `queue` = queued runs (L06 §9); send/stop/retry/removeQueued/sendQueued → `sessions.send`, `runs.*`; reactions/delete → `messages.react/delete`; `updateBlock` → the one command L06 §5.11 names for the block's id (`toolInputs.answer`, `approvals.answer`, `runs.resolveUnknown`, the L15 elicitation command, `secrets.submitRequested`; core#32, there is no `blocks.answer`); composer and auto-compact → `conversations.update`; `compactContext` → `context.compact` (L07); scripted timers removed; `draft`, `replyTo` stay UI | M3        |
+| 13  | `features/chat/store/chat-store.ts`                       | Mixed                    | messages from `messages.list` + `sessions.events`; `phase` derived from the head run and `queue` = queued runs (L06 §9); send/stop/retry/removeQueued/sendQueued → `sessions.send`, `runs.*`; reactions/delete → `messages.react/delete`; `updateBlock` → the one command L06 §5.11.1 names for the block's id (`toolInputs.answer`, `approvals.answer` (including "Did this happen?"), the L15 elicitation command, `secrets.submitRequested`; core#32, there is no `blocks.answer`); composer and auto-compact → `conversations.update`; `compactContext` → `context.compact` (L07); scripted timers removed; `draft`, `replyTo` stay UI | M3        |
 | 14  | `features/code/store/changes-store.ts`                    | Mixed                    | `diffMode`, `wrap`, `fileView`, `activeWorktree`, commit `messages` stay UI; `staged`, `removed`, `commits`, `flow`, `openedPulls` → `code.sourceControl` + `code.stage/unstage/discard/commit/push/createPull`; notes → `code.listNotes/addNote/deleteNote/sendNotes` (L20)                                                                                                                                                                                                                                                                                                                                                     | M6        |
 | 15  | `features/code/store/review-store.ts`                     | Core                     | `code.merge/setAutoMerge/submitReview/replyThread/resolveThread/requestReview/rerunChecks/cancelPipeline/assignIssue` (L20)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | M6        |
 | 16  | `features/inbox/store.ts`                                 | Mixed                    | items, read, snoozed → `inbox.list/counts/markRead/markAllRead/snooze/unsnooze`; `decide` → approvals (L09, L25); undo of a decision removed; `filter`, `selectedId`, `showRead` stay UI                                                                                                                                                                                                                                                                                                                                                                                                                                         | M7        |
@@ -469,14 +475,14 @@ every `kind`/`access` pair matches.
 | `tsconfig.node.json`        | add the same two `paths` (main imports `host-bridge`, `meta`, `version`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `tsconfig.web.json`         | unchanged (already includes `src/contracts`; `views` must compile under both configs)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `tsconfig.json`             | add reference `./tsconfig.core.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `vite.shared.ts`            | `define: { __KODA_TARGET__: JSON.stringify(process.env.KODA_PWA ? 'pwa' : 'web') }` in `rendererConfig`; alias unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `electron.vite.config.ts`   | `main.build.rollupOptions.input = { index: 'src/main/index.ts', core: 'src/core/host/electron-entry.ts', 'core-cli': 'src/core/host/node-entry.ts' }` → `out/main/core.js` (forked by main with `utilityProcess.fork`); `main.resolve.alias` `@koda/contracts`; `renderer: { ...rendererConfig, define: { __KODA_TARGET__: '"desktop"' } }`                                                                                                                                                                                                                                                |
+| `vite.shared.ts`            | (M10) `define: { __KODA_TARGET__: JSON.stringify(process.env.KODA_PWA ? 'pwa' : 'web') }` in `rendererConfig`; alias unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `electron.vite.config.ts`   | `main.build.rollupOptions.input = { index: 'src/main/index.ts', core: 'src/core/host/electron-entry.ts', 'core-cli': 'src/core/host/node-entry.ts' }` → `out/main/core.js` (forked by main with `utilityProcess.fork`); `main.resolve.alias` `@koda/contracts`; from M10 `renderer: { ...rendererConfig, define: { __KODA_TARGET__: '"desktop"' } }`                                                                                                                                                                                                                                                |
 | `vite.web.config.ts`        | dev-only plugin `kodaAttach()` serving `/__koda/attach` (§5.1 rule 2); PWA manifest, service worker and `/pair` route when `KODA_PWA=1` (L24)                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `src/renderer/src/env.d.ts` | `declare const __KODA_TARGET__: 'desktop' \| 'web' \| 'pwa'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `vitest.config.ts`          | `test.projects`: `web` = today's config (jsdom, root renderer, setup file, `src/**/*.test.{ts,tsx}`, `define __KODA_TARGET__ = 'web'`); `node` = `environment: 'node'`, root repo, `include: ['src/core/**/*.test.ts', 'src/contracts/**/*.test.ts', 'src/main/**/*.test.ts', 'test/contract/**/*.contract.ts']`, alias `@koda/contracts`, `pool: 'forks'` (native `better-sqlite3`)                                                                                                                                                                                                       |
+| `src/renderer/src/env.d.ts` | (M10) `declare const __KODA_TARGET__: 'desktop' \| 'web' \| 'pwa'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `vitest.config.ts`          | `test.projects`: `web` = today's config (jsdom, root renderer, setup file, `src/**/*.test.{ts,tsx}`, `define __KODA_TARGET__ = 'web'` from M10); `node` = `environment: 'node'`, root repo, `include: ['src/core/**/*.test.ts', 'src/contracts/**/*.test.ts', 'src/main/**/*.test.ts', 'test/contract/**/*.contract.ts']`, alias `@koda/contracts`, `pool: 'forks'` (native `better-sqlite3`)                                                                                                                                                                                                       |
 | `package.json` scripts      | `typecheck` adds `&& tsc --noEmit -p tsconfig.core.json`; `dev:core` = `electron-vite build --mode development && node scripts/dev-core.mjs`, which creates `.koda-dev-data/` with the marker file `.koda-dev` (L01 §5.13) and runs `out/main/core-cli.js serve --dev-attach --data-dir .koda-dev-data` (the main build gains a third input `core-cli: src/core/host/node-entry.ts`; run it next to `pnpm dev:web` in a second terminal); `test:contract` = `vitest run --project node test/contract`; `build:pwa` = `KODA_PWA=1 vite build --config vite.web.config.ts --outDir dist-pwa` |
 | `e2e/fixtures.ts`           | new option `transport: 'mock'` (only value today; the Electron suite of L28 uses its own fixture); keeps `live: 'off'`; adds `seed` option passed as `?seed=`                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `src/preload/index.ts`      | forwards `koda:core-port` from `ipcRenderer` to the page with `window.postMessage` (L01 §3.1); `KodaBridge` keeps only `platform`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/preload/index.ts`      | forwards `koda:core-port` from `ipcRenderer` to the page with `window.postMessage` (L01 §3.1); `KodaBridge` (`window.koda`) is `{ platform, requestPort() }`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ESLint (`eslint.config.js`):
 
@@ -505,8 +511,8 @@ ESLint (`eslint.config.js`):
 edge#23). Components never put a `koda-blob://` ref in `src` directly; they call `useBlobUrl(ref)`.
 
 - Desktop and web-mock: returns the ref unchanged (the protocol handler, or the mock's data URL).
-- PWA: parses `koda-blob://<blb_id>[?d=<derivative>]`, reads the bytes with `blobs.read { blobId,
-derivative?, offset, length }` in chunks of at most 256 KiB, at most 2 blob reads in flight,
+- PWA: parses `koda-blob://<blb_id>[?d=<derivative>]`, reads the bytes with L14's `blobs.read { blobId,
+derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blob reads in flight,
   builds a `Blob` with the row's content type and returns `URL.createObjectURL(blob)`.
 - Object URLs live in an LRU keyed by `(blobId, derivative)` with a total of 64 MiB; eviction
   calls `URL.revokeObjectURL`. A single blob larger than 64 MiB is not cached: images show their
@@ -585,8 +591,8 @@ derivative?, offset, length }` in chunks of at most 256 KiB, at most 2 blob read
 Every criterion runs on `linux-ci` (Vitest `web`/`node` projects or the web e2e) unless tagged
 otherwise (core#42).
 
-1. The desktop renderer bundle and the PWA bundle contain no `KODA_MOCK_CORE_SENTINEL` and no
-   `ZodError`; the web bundle contains the sentinel and no `ZodError`.
+1. (From M10.) The desktop renderer bundle and the PWA bundle contain no
+   `KODA_MOCK_CORE_SENTINEL` and no `ZodError`; the web bundle contains the sentinel and no `ZodError`.
 2. The contract suite (`test/contract/*.contract.ts`) passes against the mock Core wrapped in the
    validating client and against a real Core: same output shapes, error codes and feed topics for
    every procedure in `mock-core/implemented.ts` (L28 §5.4); a procedure outside that list is
@@ -626,7 +632,7 @@ otherwise (core#42).
 18. With `?live=off`, the mock Core emits no `agents.live` change for 10 s of fake time; with
     `?live=on`, it emits at least one.
 19. In the mock Core, `sessions.send` produces `run.started`, at least one text delta, a block
-    snapshot and `run.ended`, and `chat-store` ends with the reply text and `phase = 'idle'`.
+    snapshot and `run.completed`, and `chat-store` ends with the reply text and `phase = 'idle'`.
 20. The `useResource(` call-site count never exceeds the recorded baseline (ratchet test).
 21. ESLint fails on: a renderer value import from `@koda/contracts/rpc`; any renderer import of
     `zod`; an `electron` import under `src/core`; a core module importing another module's
@@ -662,11 +668,8 @@ otherwise (core#42).
   (`test/contract/validating-client.ts`), the bundle sentinel and `ZodError` checks after `build`
   and `build:web`, and the ratchet baseline `src/renderer/src/services/use-resource.ratchet.json`
   (`{ "callSites": 94 }`). Owner: L28.
-- L29: CI step "renderer bundle checks" (§10 criterion 1); `out/main/core.js` is the Core entry
+- L29: CI step "renderer bundle checks" (§10 criterion 1, from M10); `out/main/core.js` is the Core entry
   forked by main; `scripts/dev-core.mjs` and `.koda-dev-data/` in `.gitignore`. Owner: L29.
-- L14 / L24: one name and one owner for the chunked blob read used by §5.13. L14 §11 asks L24 for
-  `blobs.read`, L24 §11 asks L14 for it; this document uses `blobs.read { blobId, derivative?,
-offset, length ≤ 256 KiB }`. Owner: coordinator.
 - Root `AGENTS.md` (coordinator): `pnpm test:contract` and `pnpm dev:core` are new commands.
 - Every owner document whose procedure has a `topics` function: list it in `meta.ts` so cache
   invalidation works; a query without topics is refreshed only on resync.

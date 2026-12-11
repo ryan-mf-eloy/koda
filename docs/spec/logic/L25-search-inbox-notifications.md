@@ -46,8 +46,12 @@ UNIQUE `(kind, entity_id)`; index `(kind, updated_at DESC)`, `(parent_id)`. FTS5
 A second FTS5 table `search_titles_tri` (`tokenize = 'trigram'`) over `title` only serves infix
 matches of 3+ characters. Both are derived and can be rebuilt (`search.rebuild`).
 
-What feeds each kind (the `search` consumer reads the L18 events and fetches the text through the
-owner's read port):
+What feeds each kind: the `search` consumer reads the stored L18 events below and fetches the
+text through the owner's read port `SearchSource.document(kind, entityId) → { title, body,
+keywords, parentId?, hidden, updatedAt } | null` (`null` = the entity is gone: remove the row).
+Owners implement it in `core/api/compose.ts`: L06 (conversation, message), L10 (agent, L10 §3.5),
+L14 (artifact, L14 §3.3), L17 (task), L18 (automation), L20 (repo, pull_request). Indexing never
+reads another module's tables.
 
 | Kind         | Title                         | Body                                                    | Keywords                         | Source events (L18 §2.6)                          | Removed on                                     |
 | ------------ | ----------------------------- | ------------------------------------------------------- | -------------------------------- | ------------------------------------------------- | ---------------------------------------------- |
@@ -57,8 +61,8 @@ owner's read port):
 | task         | title                         | description, comments                                   | `KODA-n`, labels, assignee name  | `task.*`                                          | never (tasks are not deleted, L17 §5.9)        |
 | artifact     | title                         | summary, extracted text first 32 KB                     | extension, agent name            | `artifact.created`/`updated`/`moved`/`restored`   | `artifact.deleted`                             |
 | automation   | name                          | description, prompt                                     | trigger label, agent name        | `automation.created`/`updated`                    | `automation.deleted`                           |
-| repo         | `owner/name`                  | —                                                       | worktree branches                | `repo.added`, `worktree.*`                        | `repo.removed` (with its pull requests)        |
-| pull_request | title                         | body first 4 KB                                         | `#number`, author, source branch | `pull.*`                                          | its repo's removal                             |
+| repo         | `owner/name`                  | —                                                       | worktree branches                | `repo.added`, `git.branch_created`               | `repo.removed` (with its pull requests)        |
+| pull_request | title                         | body first 4 KB                                         | `#number`, author, source branch | `pr.*`                                            | its repo's removal                             |
 
 Removal deletes by `(kind, entity_id)` and, for a conversation or repo, every row whose `parent_id`
 is that entity, in the consumer's transaction, so a deleted transcript stops matching at once.
@@ -212,7 +216,7 @@ in the needs-you projection and count while snoozed.
 | pending          | do-not-disturb window                                 | suppressed (`dnd`)                                    |
 | pending          | target route visible in a focused window              | suppressed (`visible`)                                |
 | pending          | otherwise                                             | shown (main `Notification`)                           |
-| shown·suppressed | escalation conditions of L24 §5.10 met                | escalated (L24 pushes; logged with `device:<id>`)     |
+| shown·suppressed | escalation conditions of §5.11 met                    | escalated (L24 pushes; logged with `device:<id>`)     |
 | any              | item read or resolved                                 | closed: OS notification withdrawn where the OS allows |
 
 ## 5. Rules and limits
@@ -240,41 +244,57 @@ id.
 
 ### 5.2 Event → inbox mapping
 
-| Event (L18 §2.6)                                                                  | Kind / variant                | Title key                                                                                 | Coalesce key              | Deep link                                |
-| --------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------- |
-| `approval.requested` (every L09 kind)                                             | `decision`                    | `inbox.decision.<approvalKind>` `{ agent, title }`                                        | none (one per approval)   | `/chat/<cnv>?message=<msg>`              |
-| `run.waiting` with `wait = input` (form, choice, sign-in, elicitation)            | `decision`                    | `inbox.form` `{ agent, title }`                                                           | `input:<run>:<waitSeq>`   | `/chat/<cnv>?message=<msg>`              |
-| `message.mentioned_user`                                                          | `mention`                     | `inbox.mention` `{ agent, place }`                                                        | `mention:<cnv>`           | `/chat/<cnv>?message=<msg>`              |
-| `task.commented` by an agent mentioning the user                                  | `mention`                     | `inbox.task_mention` `{ agent, key }`                                                     | `mention:<tsk>`           | `/tasks/<tsk>`                           |
-| `run.completed`, task-linked or background run not viewed                         | `finished`                    | `inbox.run_finished` `{ agent }`                                                          | `finished:<cnv>`          | `/chat/<cnv>` or `/tasks/<tsk>`          |
-| `pull.merged` of an agent-authored PR                                             | `finished`                    | `inbox.pr_merged` `{ number }`                                                            | `pr:<rep>#<n>`            | `/code/<rep>/pulls/<n>`                  |
-| `run.failed`, `worker.failed` at depth 1                                          | `failed` / `run-failed`       | `inbox.run_failed` `{ agent }`                                                            | `failed:<cnv>`            | `/chat/<cnv>`                            |
-| `run.interrupted` with `autoResume = false` (L06 §6.1)                            | `failed` / `interrupted`      | `inbox.run_interrupted` `{ agent }`                                                       | `failed:<run>`            | `/chat/<cnv>`                            |
-| `approval.expired`                                                                | `failed` / `approval-expired` | `inbox.approval_expired` `{ agent }`                                                      | `failed:<run>`            | `/chat/<cnv>`                            |
-| `budget.exceeded` with scope agent-day or workspace-month                         | `failed` / `budget`           | `inbox.budget_reached` `{ scope, agent? }`                                                | `budget:<scope>`          | `/reports`                               |
-| `budget.warned`                                                                   | `notice`                      | `inbox.budget_warned` `{ scope, agent? }`                                                 | `budget:<scope>`          | `/reports`                               |
-| `usage_alert.triggered`                                                           | `notice`                      | `inbox.usage_alert` `{ provider, percent }`                                               | `usage:<prv>:<window>`    | `/providers`                             |
-| `provider.credential_failed`                                                      | `failed`                      | `inbox.provider_auth` `{ provider }`                                                      | `provider:<prv>`          | `/providers`                             |
-| `provider.defaults_changed`                                                       | `notice`                      | `inbox.defaults_changed` `{ roles }`                                                      | `providers:defaults`      | `/providers`                             |
-| `automation.run_failed`, `automation.paused`                                      | `failed`                      | `inbox.automation_failed` / `inbox.automation_paused` `{ automation }`                    | `automation:<aut>`        | `/automations/<aut>`                     |
-| `automation.listener_failed`                                                      | `failed`                      | `inbox.listener_failed` `{ port }`                                                        | `automation-listener`     | `/automations`                           |
-| `automation.run_finished` with destination inbox                                  | `automation`                  | `inbox.automation_result` `{ automation }`                                                | `automation-result:<aut>` | `/automations/<aut>?run=<arn>`           |
-| `integration.account_expired` / `_errored`                                        | `failed`                      | `inbox.account_expired` `{ integration, account }`                                        | `account:<acc>`           | `/integrations`                          |
-| `mcp.server_failed`, `knowledge.failed`, `host.disconnected`, `host.key_mismatch` | `failed`                      | `inbox.mcp_failed`, `inbox.index_failed`, `inbox.host_offline`, `inbox.host_key_mismatch` | per entity                | `/integrations`, `/agents/<id>`, `/code` |
-| `agent.storage_status_changed` to `warning`                                       | `notice`                      | `inbox.storage_warning` `{ agent }`                                                       | `storage:<agt>`           | `/agents/<id>`                           |
-| `agent.storage_status_changed` to `exceeded` / `unavailable`                      | `failed`                      | `inbox.storage_exceeded` / `inbox.storage_dir_unavailable` `{ agent }`                    | `storage:<agt>`           | `/agents/<id>`                           |
-| `skill.external_edit_detected`                                                    | `notice`                      | `inbox.skill_external_edit` `{ skill, agent? }`                                           | `skill:<skl>`             | `/agents/<id>` (or `/skills`)            |
-| `task.routing_failed`                                                             | `failed`                      | `inbox.routing_failed` `{ key }`                                                          | `routing:<tsk>`           | `/tasks/<tsk>`                           |
-| `task.assigned` by an agent with `startsRun = false`                              | `notice`                      | `inbox.task_handoff` `{ agent, key }`                                                     | `handoff:<tsk>`           | `/tasks/<tsk>`                           |
-| `computer.permission_missing`                                                     | `failed`                      | `inbox.computer_permission` `{ permission }`                                              | `computer:permission`     | `/settings/computer`                     |
-| `pull.review_requested` with the user's forge account as reviewer                 | `review`                      | `inbox.review_requested` `{ number }`                                                     | `pr:<rep>#<n>`            | `/code/<rep>/pulls/<n>`                  |
-| `pull.changes_requested` by an agent reviewer on the user's PR                    | `review`                      | `inbox.changes_requested` `{ number, agent }`                                             | `pr:<rep>#<n>`            | `/code/<rep>/pulls/<n>`                  |
+| Event (L18 §2.6)                                                          | Kind / variant                | Title key                                                                  | Coalesce key                | Deep link                       |
+| ------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------- | --------------------------- | ------------------------------- |
+| `approval.requested` (every L09 kind)                                     | `decision`                    | `inbox.decision.<approvalKind>` `{ agent, title }`                         | none (one per approval)     | `/chat/<cnv>?message=<msg>`     |
+| `run.waiting` with `wait = input` (form, choice, sign-in, elicitation)    | `decision`                    | `inbox.form` `{ agent, title }`                                            | `input:<run>:<waitSeq>`     | `/chat/<cnv>?message=<msg>`     |
+| `rule.pending_confirmation` (an "Always allow" from a device, L09 §5.8.3) | `decision`                    | `inbox.rule_pending` `{ agent }`                                           | `rule:<rul>`                | `/settings/safety`              |
+| `message.mentioned_user`                                                  | `mention`                     | `inbox.mention` `{ agent, place }`                                         | `mention:<cnv>`             | `/chat/<cnv>?message=<msg>`     |
+| `task.commented` by an agent mentioning the user                          | `mention`                     | `inbox.task_mention` `{ agent, key }`                                      | `mention:<tsk>`             | `/tasks/<tsk>`                  |
+| `run.completed`, task-linked or background run not viewed                 | `finished`                    | `inbox.run_finished` `{ agent }`                                           | `finished:<cnv>`            | `/chat/<cnv>` or `/tasks/<tsk>` |
+| `pr.merged` of an agent-authored PR                                       | `finished`                    | `inbox.pr_merged` `{ number }`                                             | `pr:<rep>#<n>`              | `/code/<rep>/pulls/<n>`         |
+| `run.failed`, `worker.failed` at depth 1                                  | `failed` / `run-failed`       | `inbox.run_failed` `{ agent }`                                             | `failed:<cnv>`              | `/chat/<cnv>`                   |
+| `run.interrupted` with `autoResume = false` (L06 §6.1)                    | `failed` / `interrupted`      | `inbox.run_interrupted` `{ agent }`                                        | `failed:<run>`              | `/chat/<cnv>`                   |
+| `approval.expired`                                                        | `failed` / `approval-expired` | `inbox.approval_expired` `{ agent }`                                       | `failed:<run>`              | `/chat/<cnv>`                   |
+| `budget.exceeded` with scope `agent-day` or `workspace-month`             | `failed` / `budget`           | `inbox.budget_reached` `{ scope, agent? }`                                 | `budget:<scope>`            | `/reports`                      |
+| `budget.warned`                                                           | `notice`                      | `inbox.budget_warned` `{ scope, agent? }`                                  | `budget:<scope>`            | `/reports`                      |
+| `usage_alert.triggered`                                                   | `notice`                      | `inbox.usage_alert` `{ provider, percent }`                                | `usage:<prv>:<window>`      | `/providers`                    |
+| `provider.credential_failed`                                              | `failed`                      | `inbox.provider_auth` `{ provider }`                                       | `provider:<prv>`            | `/providers`                    |
+| `provider.defaults_changed`                                               | `notice`                      | `inbox.defaults_changed` `{ role, from, to }`                              | `providers:defaults:<role>` | `/providers`                    |
+| `automation.run_failed`, `automation.paused`                              | `failed`                      | `inbox.automation_failed` / `inbox.automation_paused` `{ automation }`     | `automation:<aut>`          | `/automations/<aut>`            |
+| `automation.listener_failed`                                              | `failed`                      | `inbox.listener_failed` `{ port }`                                         | `automation-listener`       | `/automations`                  |
+| `automation.run_finished` with destination inbox                          | `automation`                  | `inbox.automation_result` `{ automation }`                                 | `automation-result:<aut>`   | `/automations/<aut>?run=<arn>`  |
+| `integration.account_expired`, `integration.account_error`                | `failed`                      | `inbox.account_expired` / `inbox.account_error` `{ integration, account }` | `account:<acc>`             | `/integrations`                 |
+| `mcp.server_failed`                                                       | `failed`                      | `inbox.mcp_failed` `{ server }`                                            | `mcp:<srv>`                 | `/integrations`                 |
+| `mcp.tools_changed`                                                       | `notice`                      | `inbox.mcp_tools_changed` `{ server, added, changed, removed }`            | `mcp-tools:<srv>`           | `/integrations`                 |
+| `mcp.auth_required`                                                       | `failed`                      | `inbox.mcp_auth_required` `{ server }`                                     | `mcp-auth:<srv or acc>`     | `/integrations`                 |
+| `knowledge.index_failed`                                                  | `failed`                      | `inbox.index_failed` `{ agent }`                                           | `knowledge:<item>`          | `/agents/<id>`                  |
+| `knowledge.budget_paused`                                                 | `notice`                      | `inbox.knowledge_paused` `{ agent }`                                       | `knowledge:<item>`          | `/agents/<id>`                  |
+| `embedding.space_paused` (L11)                                            | `notice`                      | `inbox.embedding_paused` `{ reason }`                                      | `embedding:<space>`         | `/settings/memory`              |
+| `host.disconnected`, `host.key_mismatch`                                  | `failed`                      | `inbox.host_offline`, `inbox.host_key_mismatch` `{ host }`                 | `host:<hst>`                | `/code`                         |
+| `agent.storage_status_changed` to `near`                                  | `notice`                      | `inbox.storage_warning` `{ agent }` (once per day)                         | `storage:<agt>`             | `/agents/<id>`                  |
+| `agent.storage_status_changed` to `full`                                  | `failed`                      | `inbox.storage_exceeded` `{ agent }`                                       | `storage:<agt>`             | `/agents/<id>`                  |
+| `agent.output_dir_unavailable`                                            | `failed`                      | `inbox.storage_dir_unavailable` `{ agent }`                                | `storage:<agt>`             | `/agents/<id>`                  |
+| `storage.disk_low`                                                        | `notice`                      | `inbox.disk_low` `{ freeBytes }` (once per day, L02)                       | `storage:disk`              | `/settings/privacy`             |
+| `storage.integrity_failed`, `storage.backup_failed`                       | `failed`                      | `inbox.storage_integrity` / `inbox.backup_failed`                          | `storage:db`                | `/settings/privacy`             |
+| `storage.imported` with `disabledCount > 0`                               | `notice`                      | `inbox.import_report` `{ count }`                                          | `storage:import`            | `/settings/privacy`             |
+| `row_mac.invalid` (L03), `guardrails.integrity_failed` (L09)              | `failed`                      | `inbox.integrity_failed` `{ table }`                                       | `integrity:<table>`         | `/settings/safety`              |
+| `skill.external_edit_detected`                                            | `notice`                      | `inbox.skill_external_edit` `{ skill, agent? }`                            | `skill:<skl>`               | `/agents/<id>` (or `/skills`)   |
+| `task.routing_failed`                                                     | `failed`                      | `inbox.routing_failed` `{ key }`                                           | `routing:<tsk>`             | `/tasks/<tsk>`                  |
+| `task.assigned` by an agent with `startsRun = false`                      | `notice`                      | `inbox.task_handoff` `{ agent, key }`                                      | `handoff:<tsk>`             | `/tasks/<tsk>`                  |
+| `computer.permission_missing`                                             | `failed`                      | `inbox.computer_permission` `{ permission }`                               | `computer:permission`       | `/settings/general`             |
+| `worktree.setup_failed`                                                   | `failed`                      | `inbox.worktree_setup_failed` `{ repo }`                                   | `worktree:<wt>`             | `/code/<rep>`                   |
+| `worktree.cleanup_scheduled`                                              | `notice`                      | `inbox.worktree_cleanup` `{ repo }`                                        | `worktree-cleanup:<rep>`    | `/code/<rep>`                   |
+| `pr.review_requested` with the user's forge account as reviewer           | `review`                      | `inbox.review_requested` `{ number }`                                      | `pr:<rep>#<n>`              | `/code/<rep>/pulls/<n>`         |
+| `pr.review_submitted` (`changes_requested`) by an agent reviewer on the user's PR | `review`                      | `inbox.changes_requested` `{ number, agent }`                              | `pr:<rep>#<n>`              | `/code/<rep>/pulls/<n>`         |
 
 `step.outcome_unknown` creates no item of its own: L09 raises an `outcome_unknown` approval, which
 arrives as `approval.requested`. `finished` for a run is created only when the run was started by
 the user or a task (not automations, which use their destination) and no focused window showed its
 conversation when it ended. Body: first line of the final message (`body_text`) or the error key;
-`detail` holds the decision `details` rows, the summary, or the error log (redacted, L03).
+`detail` holds the decision `details` rows, the summary, or the error log (redacted, L03). A
+`decision` item whose approval has `answerableBy = 'local-desktop'` (L09 §5.8.3) is listed on paired
+devices read-only: no option buttons, body key `inbox.answer_on_desktop`.
 
 #### 5.2.1 Item actions
 
@@ -332,10 +352,11 @@ decisions).
 
 ### 5.8 Preferences
 
-The keys are L26's (R26): `notifications.needsYou` (decision, review), `notifications.finished`
-(finished, automation), `notifications.failed`, `notifications.mentions`, `notifications.sounds`,
-`doNotDisturb`, `dndFrom`, `dndTo` (in `timezone`; the window may cross midnight; equal values mean
-all day), `badge`. The escalation delay is L24's `remote.escalateAfterMinutes`. A kind whose
+The keys are L26's (R26, R42): `notifications.needsYou` (decision, review),
+`notifications.finished` (finished, automation), `notifications.failed`, `notifications.mentions`,
+`notifications.sounds`, `notifications.doNotDisturb` (`{ enabled, from, to }`, evaluated in
+`timezone`; the window may cross midnight; `from = to` means all day), `notifications.badge`,
+`notifications.escalateAfterMinutes` (§5.11) and `notifications.idleSeconds` (§5.10). A kind whose
 preference is off still creates inbox items; it only skips OS notifications. `notice` items never
 raise an OS notification.
 
@@ -351,16 +372,27 @@ Notifications for one coalesced item replace the previous one (same tag).
 
 Main reports presence to the Core: window focus, visible route, and `powerMonitor.getSystemIdleTime`
 every 15 s while focused. The user is **active** when a Koda window is focused and system idle time
-< 60 s. While active, OS notifications are suppressed and the renderer shows the same item as a
+< setting `notifications.idleSeconds`; the same definition drives escalation
+(§5.11). While active, OS notifications are suppressed and the renderer shows the same item as a
 toast (L00 key, tone by kind). An item whose `href` route is visible in a focused window is
 suppressed and, for non-decision kinds, created read.
 
 ### 5.11 Escalation to paired devices
 
-Owned by L24 §5.10 (conditions, payload, rate). This document supplies what it reads: the
-needs-you projection (`needsYou.count` with `oldestPendingSince`, and `pendingSince` per item) and
-the do-not-disturb state of §5.8. Each escalation is logged in `notification_log` with target
-`device:<id>`.
+This document decides when a needs-you item escalates; L24 §5.10 delivers the push (devices,
+encryption, at most one push per device per 2 min). A needs-you row (§5.13) escalates once, by
+calling `RemotePush.push({ itemId, titleKey, titleParams, href })` (`titleParams` holds at most the
+agent name, L24 §5.10), when all hold:
+
+- setting `notifications.escalateAfterMinutes` is not `null` (`null` = never; R41);
+- the row has been pending for at least that many minutes (`0` = immediately, R41);
+- the user is not active (§5.10) on the desktop;
+- `notifications.doNotDisturb` is not in its window (§5.8);
+- the row's inbox item is unread and not answered.
+
+The check runs on every needs-you change and once a minute while rows are pending. Each escalation
+is logged in `notification_log` with target `device:<id>` and state `escalated`; a row that leaves
+the projection and returns starts a new episode (`pending_since`, §5.13) and may escalate again.
 
 ### 5.12 Badge
 
@@ -432,15 +464,15 @@ generation limited to the returned rows, message indexing from final snapshots (
 
 ## 9. UI mapping
 
-| UI                                                              | Fed by                                                          | Change required                                                                                                                                                                      |
-| --------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `features/search` (`use-search-data`, `build-index`, `results`) | `search.query`, `search.home`; commands/settings ranked locally | stop loading every list; call `search.query`; add the Artifacts group; conversation rows can show a message snippet and link with `?message=`                                        |
-| `features/search/lib/fuzzy.ts`                                  | moved to `contracts/lib/fuzzy.ts`                               | import path only                                                                                                                                                                     |
-| `useInboxStore`, `inbox-logic.ts`                               | `inbox.list/counts`, commands, topic `inbox`                    | `snoozed` and `read` live in the Core; `decide` calls `approvals.answer`; **Undo of a decision is removed** (an answer is acted on at once and may have had effects)                 |
-| `InboxRow`, `InboxPreview`                                      | `InboxItem`                                                     | translate `title`/`body` from keys; decision preview renders the approval's real options; action buttons from §5.2.1 (Retry calls `runs.retry`); a `notice` row style                |
-| Status bar bell and needs-you item                              | `inbox.latest`, `inbox.counts`, `needsYou.list/count`           | needs-you popover lists `needsYou.list`                                                                                                                                              |
-| Conversation unread (sidebar, rail)                             | L06 `unread_count`, `conversations.markRead`                    | renderer reports read position to L06                                                                                                                                                |
-| Settings → Notifications                                        | L26 keys of §5.8                                                | DnD and badge rows bind to `doNotDisturb`, `dndFrom`, `dndTo`, `badge`; "Escalate to devices after" binds to `remote.escalateAfterMinutes` (L24); Preview calls `notifications.test` |
+| UI                                                              | Fed by                                                          | Change required                                                                                                                                                                                                   |
+| --------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `features/search` (`use-search-data`, `build-index`, `results`) | `search.query`, `search.home`; commands/settings ranked locally | stop loading every list; call `search.query`; add the Artifacts group; conversation rows can show a message snippet and link with `?message=`                                                                     |
+| `features/search/lib/fuzzy.ts`                                  | moved to `contracts/lib/fuzzy.ts`                               | import path only                                                                                                                                                                                                  |
+| `useInboxStore`, `inbox-logic.ts`                               | `inbox.list/counts`, commands, topic `inbox`                    | `snoozed` and `read` live in the Core; `decide` calls `approvals.answer`; **Undo of a decision is removed** (an answer is acted on at once and may have had effects)                                              |
+| `InboxRow`, `InboxPreview`                                      | `InboxItem`                                                     | translate `title`/`body` from keys; decision preview renders the approval's real options; action buttons from §5.2.1 (Retry calls `runs.retry`); a `notice` row style                                             |
+| Status bar bell and needs-you item                              | `inbox.latest`, `inbox.counts`, `needsYou.list/count`           | needs-you popover lists `needsYou.list`                                                                                                                                                                           |
+| Conversation unread (sidebar, rail)                             | L06 `unread_count`, `conversations.markRead`                    | renderer reports read position to L06                                                                                                                                                                             |
+| Settings → Notifications                                        | L26 keys of §5.8                                                | DnD and badge rows bind to `notifications.doNotDisturb` and `notifications.badge`; "Escalate to devices after" binds to `notifications.escalateAfterMinutes` (`null` = never); Preview calls `notifications.test` |
 
 Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | { raw }`);
 `InboxItem.kind` adds `'notice'`; `InboxItem` gains `count`, `snoozedUntil?`,
@@ -490,21 +522,16 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
     `runs.retry` with the stored `message_id`.
 23. Deleting the needs-you consumer cursor and restarting rebuilds the same rows from runs and
     approvals.
+24. With a paired device and the user idle: `notifications.escalateAfterMinutes = 0` pushes as soon
+    as a needs-you row appears, `3` pushes after 3 fake minutes and once only, `null` never pushes;
+    inside the do-not-disturb window nothing is pushed.
+25. A `local-desktop` approval listed for a `device:` principal carries no options, and
+    `approvals.answer` from that device is refused by L09.
 
 ## 11. Open contract additions
 
-- L00 §4.5: a `Text` type `{ key, params } | { raw }` for DTO fields that mix keys and model output.
-- L06: `message.mentioned_user` event (agent text mentioning the user by name or `@you`);
-  final-message hook for indexing; persisted `message.deleted` and `conversation.deleted` with the
-  ids the search consumer deletes by; `run.interrupted` payload `autoResume`; L06's own §11 entry 14
-  is resolved by §5.2 and §5.13.
-- L09: `approval.requested` carries `kind` and `expiresAt`; `approval.resolved` carries the option
-  id and the answering principal (L18 §2.6).
-- L24 §5.10: escalation reads `needsYou.count` (`count`, `oldestPendingSince`) and
-  `NeedsYouItem.pendingSince`; L24's requested `inbox.pendingNeedsYou` is this query.
-- L22: the status bar's needs-you item uses `needsYou.list/count` and `needs_you.changed`; tasks in
-  the needs-you state are L17's separate count, not part of it.
-- L04: emit `provider.defaults_changed` (mapped in §5.2).
-- L10, L14, L20: a read port returning a search document (title, body, keywords) for an entity id,
-  used by the `search` consumer.
+- **L00 §4.5** (coordinator): a `Text` type `{ key, params } | { raw }` for DTO fields that mix keys
+  and model output.
+- **L06, L20**: implement `SearchSource.document` (§2.1) for conversations and messages (L06), and
+  for repos and pull requests (L20). Owners: L06, L20.
 - `domain/work.ts` `InboxItem` and `NeedsYouItem` changes of §9 (coordinator, R18).

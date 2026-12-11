@@ -51,7 +51,8 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 | value      | TEXT    | no   | —       | JSON                                                                                                                                                                          |
 | updated_at | INTEGER | no   | —       |                                                                                                                                                                               |
 
-`instance.id` identifies the data directory and changes only on "delete everything". `data.epoch`
+`instance.id` (a bare ULID without prefix, L00 §4.1) identifies the data directory and changes
+only on "delete everything". `data.epoch`
 (ULID) identifies the timeline of the data: it is minted on create and again whenever the database
 is replaced by a restore or an import (§5.8, §5.10). `system.hello` returns both (L01 §3.3).
 
@@ -60,7 +61,7 @@ is replaced by a restore or an import (§5.8, §5.10). `system.hello` returns bo
 | Column      | Type    | Null | Default | Notes                                |
 | ----------- | ------- | ---- | ------- | ------------------------------------ |
 | id          | TEXT    | no   | —       | PK, `YYYYMMDDHHmmss_<module>_<slug>` |
-| checksum    | TEXT    | no   | —       | sha256 of the migration file         |
+| checksum    | TEXT    | no   | —       | sha256 of the migration's id and SQL |
 | applied_at  | INTEGER | no   | —       |                                      |
 | app_version | TEXT    | no   | —       | binary that applied it               |
 | duration_ms | INTEGER | no   | —       |                                      |
@@ -88,6 +89,7 @@ it.
 | chain_depth                                               | INTEGER | no   | 0       | automation chain depth (L18 §5.12)                                     |
 | audit                                                     | INTEGER | no   | 0       | 1 for audit events (L03 §5.12)                                         |
 | payload                                                   | TEXT    | no   | `'{}'`  | JSON ≤ 16 KiB, redacted (L03 §5.6); message keys, never prose          |
+| origin                                                    | TEXT    | yes  | —       | null = this Core; `host:<hst_id>` for events mirrored from a host (L18 §2.4, §5.13) |
 
 Indexes: `(name, seq)`, `(agent_id, seq)`, `(task_id, seq)`, `(entity_kind, entity_id, seq)`,
 `(at)`, `(audit, at) WHERE audit = 1`.
@@ -237,7 +239,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | channel_requests, workers                                                                                                                                                                 | L19                                                       | channel routing and worker runs                       | `id` / `run_id`                                                                                 |
 | compactions, context_prunes, context_snapshots, message_token_estimates, section_token_cache, token_calibration                                                                           | L07                                                       | compaction records and token caches                   | `id` `cmp_` / `session_id` / …                                                                  |
 | tool_definitions, tool_calls, shell_jobs, session_tools                                                                                                                                   | L08                                                       | tools, calls, background shell jobs                   | `name` / `step_id` / `id` `shj_` / `session_id`+`tool_name`                                     |
-| guardrail_rules, approvals, guardrail_decisions, session_taint, run_hosts, guardrail_first_use, guardrail_recipients, egress_hosts, budget_limits, run_budget_extensions, guardrail_state | L09 (R3: the only budget table)                           | rules, approvals, taint, egress, budgets, kill switch | `id` `rul_` / `id` `apr_`, `kind`, `run_id` (nullable), `answerable_by` / … / `id` `bud_`       |
+| guardrail_rules, approvals, guardrail_decisions, session_taint, run_hosts, guardrail_first_use, guardrail_recipients, egress_hosts, budgets, budget_state, run_budget_extensions, guardrail_state | L09 (R3: the only budget table)                           | rules, approvals, taint, egress, budgets, kill switch | `id` `rul_` / `id` `apr_`, `kind`, `run_id` (nullable), `answerable_by` / … / `id` `bud_`       |
 | agents, agent_instruction_versions, agent_extra_dirs, agent_storage_usage, agent_activity, agent_templates, agent_template_skills, agent_drafts, agent_imports, agent_tombstones          | L10 (`agent_storage_usage`, `agent_activity` projections) | agents                                                | `id` `agt_`, `storage_limit_bytes` / …                                                          |
 | memories, memory_revisions, memories_fts, embedding_spaces, vec_memory_&lt;ems&gt;, vec_chunks_&lt;ems&gt;                                                                                | L11 (R9: embedding spaces)                                | memory; embedding spaces and their vector tables      | `seq` INTEGER PK, `id` `mem_` / … / `id` `ems_` / `rowid` = `memories.seq` / `rowid` = chunk id |
 | skills, skill_versions, agent_disabled_skills, skill_materializations, skills_fts                                                                                                         | L12                                                       | skills                                                | `id` `skl_` / `skill_id`+`version` / …                                                          |
@@ -247,8 +249,8 @@ renames or drops a table updates this index in the same change (static test, §1
 | integration_accounts, integration_account_agents, integration_grants, integration_scope_policy, integration_activity                                                                      | L16                                                       | accounts and agent access                             | `id` `acc_` / … / `id` `iac_`                                                                   |
 | tasks, task_labels, task_subtasks, task_links, task_events, task_runs, task_conversations, task_key_counter, task_development, workflow_states, workflow_labels, workflow_rules           | L17 (`task_development` projection)                       | tasks and workflow                                    | `id` `tsk_`, `key_n` / `task_id` / …                                                            |
 | automations, automation_runs, webhook_deliveries, event_polls, event_cursors                                                                                                              | L18                                                       | automations, routines, triggers, event consumers      | `id` `aut_`/`rtn_` / `id` `arn_` / … / `consumer`                                               |
-| repos, worktrees, git_profiles, review_notes, issue_links, pipeline_explanations, forge_objects, forge_sync, terminals                                                                    | L20                                                       | code                                                  | `id` `rep_` / `id` `wtr_` / `id` `gpr_` / `id` `rvn_` / … / `id` `pxp_` / … / `id` `trm_`       |
-| usage_events, usage_hourly, usage_alert_rules                                                                                                                                             | L21 (`usage_hourly` projection)                           | ledger and alerts                                     | `id` `use_`, `purpose`, `run_id`, `host_id` / …                                                 |
+| repos, worktrees, git_profiles, review_notes, issue_links, pipeline_explanations, forge_objects, forge_sync, koda_pulls, terminals                                                                    | L20                                                       | code                                                  | `id` `rep_` / `id` `wtr_` / `id` `gpr_` / `id` `rvn_` / … / `id` `pxp_` / … / `id` `trm_`       |
+| usage_events, usage_cumulative, usage_hourly, usage_alert_rules, usage_alert_state                                                                                                                                             | L21 (`usage_hourly` projection)                           | ledger and alerts                                     | `id` `use_`, `purpose`, `run_id`, `host_id` / …                                                 |
 | sync_jobs                                                                                                                                                                                 | L22                                                       | what `StatusSnapshot.sync` summarises                 | `id`, `kind`, `target_id`                                                                       |
 | browser_profiles, computer_sessions                                                                                                                                                       | L23                                                       | browser profiles; computer-use sessions               | `id` `bpr_` / `id` `cus_`                                                                       |
 | remote_devices, remote_pairings, remote_push_subscriptions, remote_blocks                                                                                                                 | L24                                                       | paired devices, pairing, push, lockouts               | `id` `dev_`, `token_hash`, `scopes`, `expires_at` / `id` `pai_` / …                             |
@@ -256,7 +258,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | search_docs, search_fts, inbox_items, notification_log                                                                                                                                    | L25                                                       | unified search; inbox; notifications sent             | `rowid` INTEGER PK / `id` `inb_`, `kind` / `inbox_item_id`+`target`                             |
 | profile                                                                                                                                                                                   | L26                                                       | the local user                                        | `id` = `usr_local`                                                                              |
 
-Retired names that must not appear in any schema or document: `locks` (core#43), `budgets` (R3),
+Retired names that must not appear in any schema or document: `locks` (core#43), `budget_limits` (R3: the table is `budgets`),
 `runtime_threads` (core#22), `conversation_reads` (core#41; the read marker is L06's
 `conversations.last_read_ord`), `knowledge_jobs` (jobs live in `jobs`), `vec_<space_id>` (R9).
 
@@ -275,7 +277,7 @@ sources by their owners; `storage.rebuildProjections` (§3) asks each owner to d
 | Name                         | Kind                     | Input                                                                                                         | Output                                                                                                                                                                                                                                | Access                     | Errors                                                                                           |
 | ---------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------ |
 | `storage.stats`              | query                    | `{}`                                                                                                          | `{ dataDir, dbBytes, walBytes, blobsBytes, blobCount, backupsBytes, logsBytes, cacheBytes, browserProfilesBytes, workspaceBytes, freeDiskBytes, diskState: 'ok'\|'low'\|'full'\|'critical' }`; L26 `app.storageStats` is a view of it | local-only                 | —                                                                                                |
-| `storage.listBackups`        | query                    | `{}`                                                                                                          | `{ items: { id, kind: 'pre-migrate'\|'daily'\|'manual', bytes, schemaHead, appVersion, createdAt }[] }`                                                                                                                               | local-only                 | —                                                                                                |
+| `storage.listBackups`        | query                    | `{}`                                                                                                          | `{ items: { id, kind: 'pre-migrate'\|'pre-update'\|'daily'\|'manual', bytes, schemaHead, appVersion, createdAt }[] }`                                                                                                                               | local-only                 | —                                                                                                |
 | `storage.backup`             | command                  | `{}`                                                                                                          | `{ jobId }` (kind `manual`)                                                                                                                                                                                                           | local-only                 | `storage.disk_full`                                                                              |
 | `storage.restore`            | command                  | `{ backupId, confirm: 'restore' }`                                                                            | `{ ok: true }`, then the Core restarts                                                                                                                                                                                                | local-only, native confirm | `db.newer_than_app`, `db.corrupt`                                                                |
 | `storage.export`             | command                  | `{ destination, includeWorkspaceFiles: boolean = false }` (destination from L26 `app.chooseFolder('export')`) | `{ jobId }`                                                                                                                                                                                                                           | local-only, native confirm | `storage.disk_full`, `storage.invalid_destination`                                               |
@@ -314,6 +316,7 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | `db.newer_than_app`           | no        | the DB has a migration this binary does not know (`params.appVersion`)    |
 | `db.migration_tampered`       | no        | an applied migration's checksum differs                                   |
 | `db.migration_failed`         | no        | a migration threw or the FK check failed                                  |
+| `db.sqlite_too_old`           | no        | the SQLite library is older than 3.45 (§5.2; `params.version`)            |
 | `db.conflict`                 | no        | `expectedRev` mismatch                                                    |
 | `db.corrupt`                  | no        | integrity check failed or `SQLITE_CORRUPT`                                |
 | `db.readonly`                 | yes       | disk state `critical` (§5.12)                                             |
@@ -412,7 +415,7 @@ it counts against (§5.12) and what "delete everything" does with it (core#37):
 | `dev-attach.token`, `.koda-dev`                                    | L01                | dev-attach token; development-dir marker                             | token: while `--dev-attach` runs                    | none                               | deleted                               |
 | `blobs/sha256/<h0-1>/<h2-3>/<hex>`                                 | L02 / L14          | content-addressed blobs                                              | zero-ref GC (§5.6)                                  | workspace                          | deleted                               |
 | `blobs/.tmp/`                                                      | L02                | in-flight blob writes                                                | emptied at boot; reconcile removes files > 1 h      | none                               | deleted                               |
-| `backups/pre-migrate/`, `daily/`, `manual/`                        | L02                | database backups                                                     | §5.7                                                | none (reported)                    | deleted                               |
+| `backups/pre-migrate/`, `daily/`, `manual/`, `pre-update-*.db`, `rolled-back-*.db` | L02 | database backups                                                     | §5.7                                                | none (reported)                    | deleted                               |
 | `logs/`                                                            | L01                | Core logs                                                            | 14 days or 200 MiB                                  | none (reported)                    | deleted except today's log, truncated |
 | `crash/`                                                           | L01                | crash summaries written by main                                      | newest 20                                           | none                               | deleted                               |
 | `Crashpad/` (Electron crash dumps)                                 | L29                | local crash dumps (no upload, R32)                                   | per L29                                             | none                               | deleted                               |
@@ -420,6 +423,7 @@ it counts against (§5.12) and what "delete everything" does with it (core#37):
 | `cache/agents/<agt_id>/`                                           | L10                | per-agent cache: artifact previews (L14), repo clones `repos/` (L13) | until `storage.clearCache` or agent deletion        | agent `cache` (L10 §5.7)           | deleted                               |
 | `runtimes/<runtime>/<crd_id>/`                                     | L05                | isolated CLI config homes (one name, core#37)                        | until the credential is removed                     | none                               | deleted                               |
 | `browser-profiles/<bpr_id>/`                                       | L23                | browser-use profiles                                                 | until the profile is deleted                        | workspace (`browserProfilesBytes`) | deleted                               |
+| `ms-playwright/`                                                   | L23                | Playwright's Chromium, downloaded on first use (`PLAYWRIGHT_BROWSERS_PATH`, L23 §5) | until deleted by the user (L23)              | none (reported)                    | deleted                               |
 | `mcp/`                                                             | L15                | installed MCP server packages and their logs                         | until the server is removed                         | workspace                          | deleted                               |
 | `trash/<run_id>/`                                                  | L08                | files deleted by tools, restorable                                   | 7 days                                              | agent of the run (`trash`)         | deleted                               |
 | `shell-jobs/<shj_id>.log`                                          | L08                | background shell job output ring files                               | per L08 §2.3 (deleted with the job row)             | agent of the run (`cache`)         | deleted                               |
@@ -434,7 +438,8 @@ never deleted by GC, retention or "delete everything" unless the user opts in.
 
 ### 5.2 SQLite configuration
 
-Driver: `better-sqlite3` 13 with Drizzle ORM 0.45 behind the `SqliteDriver` port (ADR 0002 §3,
+Driver: `better-sqlite3` 13 behind the `SqliteDriver` port, with Drizzle ORM 0.45 as a typed query
+builder only (ADR 0002 §3, ADR 0004;
 spike S1: FTS5, `sqlite-vec`, `VACUUM INTO` and WAL pass; one N-API binary loads in Node and
 Electron 45; native files in `asarUnpack`). Fallback `node:sqlite` behind the same port. Both are
 synchronous; the rules below hold for either. Both support generated stored columns (SQLite ≥ 3.31)
@@ -459,20 +464,22 @@ The Core is the only intended writer, so in normal operation the writer never wa
 process started outside a sandbox, L03 §7 T15) delays a write instead of failing it at once; past
 2 s the write fails with `db.busy` (core#28).
 
-The minimum SQLite version is 3.45 (JSON functions, `STRICT`, `RETURNING`); checked at boot.
+The minimum SQLite version is 3.45 (JSON functions, `STRICT`, `RETURNING`); checked when the
+writer connection opens, an older library fails with `db.sqlite_too_old` (§3.1).
 
 ### 5.3 Single writer, short transactions, read workers
 
 - The **writer connection** lives on the Core thread. All writes go through `db.write(fn)`, which
   runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not await. Budget per
-  transaction: **≤ 5 ms p99**, warning logged at 25 ms, test failure in the stall benchmark at 50 ms.
+  transaction: L27 B15 (the DB stall budget); the statement timer below logs any statement over
+  25 ms.
 - **Durability.** With `synchronous=NORMAL` in WAL mode a committed transaction survives a crash of
   the Core or of the app, but the last transactions can be lost on OS crash or power loss.
   `db.writeDurable(fn)` runs one transaction with `PRAGMA synchronous=FULL` (restored to `NORMAL`
   after commit), so its commit is on disk when it returns. It is used only to record that a tool
   call whose classes are in the unknown-outcome set is about to execute (`tool.started` and its
-  `tool_calls`/`steps` rows, L08 §4.1, L06 §6.2; core#8). It is exempt from the 5 ms budget and has
-  its own: **≤ 30 ms p95** on the L27 reference machine.
+  `tool_calls`/`steps` rows, L08 §4.1, L06 §6.2; core#8). It is exempt from B15 and has its
+  own: L27 B28.
 - Bulk writes (ingestion, import, rebuilds, mirroring) use `db.writeBatches(rows, { size: 500,
 budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between batches.
 - The writer connection may also serve point reads by primary key or a covering index that finish
@@ -490,12 +497,16 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
 
 ### 5.4 Migrations
 
-- Location `src/core/db/migrations/`. IDs `YYYYMMDDHHmmss_<module>_<slug>`; files `.sql` (generated
-  by `drizzle-kit generate` from `src/core/<module>/schema.ts`, then reviewed) or `.ts` exporting
-  `up(tx: MigrationTx): void` for data changes. A migration touches only its module's tables, so
-  migrations from parallel branches commute; the runner applies all unapplied IDs in ID order.
+- Location `src/core/db/migrations/`, listed in `migrations/index.ts`. IDs
+  `YYYYMMDDHHmmss_<module>_<slug>`. Each migration is hand-written SQL in a TypeScript module
+  exporting `{ id, sql }` (ADR 0004): `drizzle-kit` cannot emit `STRICT` tables, so nothing is
+  generated. Drizzle is a typed query builder over a schema each module declares by hand in
+  `src/core/<module>/schema.ts`; a test applies every migration to an empty database and checks
+  that the result matches the declared schema. There are no function (`up(tx)`) migrations. A
+  migration touches only its module's tables, so migrations from parallel branches commute; the
+  runner applies all unapplied IDs in ID order.
 - Forward-only: no down migrations. Downgrading means restoring a backup taken by the older version
-  (the pre-migrate backup of an update is that backup; L29 §5.5 guides it).
+  (the pre-update backup of §5.8 is that backup; L29 §5.5 guides it).
 - The binary embeds `KNOWN_MIGRATIONS: { id, checksum, schemaHash }[]`, where `schemaHash` is the
   sha256 of the normalised `sqlite_schema` after that migration (generated at build time by applying
   the migrations to an empty DB). At boot (L01 §5.2 step 4):
@@ -505,8 +516,9 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
   3. pending IDs → require free disk ≥ `db size × 1.1 + 256 MiB`, then
      `VACUUM INTO backups/pre-migrate/<ts>_<head>_<appVersion>.db`, then apply each in its own
      transaction, then `PRAGMA foreign_key_check` (any row → fail).
-- Data migrations expected to take more than 1 s on a 1 GB DB are split: a fast schema migration
-  plus a `jobs` backfill (`dedup_key = migration id`); readers handle the not-yet-backfilled state.
+- A data change that plain SQL cannot express, or that is expected to take more than 1 s on a
+  1 GB DB, is split: a fast schema migration plus a `jobs` backfill (`dedup_key = migration id`,
+  idempotent); readers handle the not-yet-backfilled state.
 - Keep the newest 3 pre-migrate backups.
 - CI test: migrating from every released schema head (fixtures under `src/core/db/fixtures/`, L28)
   to the current head succeeds, and the resulting schema equals a fresh install's schema.
@@ -565,7 +577,7 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
 | `usage_events`               | kept while the workspace exists (L21)                                                                          | —                         |
 | logs                         | 14 days or 200 MiB total, oldest first                                                                         | daily                     |
 | crash files                  | newest 20                                                                                                      | at write                  |
-| backups                      | pre-migrate 3; daily `backup.keep` (default 7); manual until deleted                                           | after each backup         |
+| backups                      | pre-migrate 3; pre-update 1 (until the next successful update); daily `backup.keep` (default 7); manual until deleted                                           | after each backup         |
 | `cache/img`                  | 500 MiB LRU                                                                                                    | on write                  |
 | `cache/previews`             | 7 days                                                                                                         | daily                     |
 | `cache/agents/<id>/`         | until `storage.clearCache` or agent deletion (L10)                                                             | —                         |
@@ -590,6 +602,12 @@ memory) stays in that backup until it rotates out. Settings → Privacy & data s
   referenced by a kept backup by skipping deletion of blobs whose `zero_ref_since` is younger than
   the oldest daily backup kept, capped at 8 days (older backups may show "file damaged" for blobs
   deleted since).
+- **Pre-update backup** (L29 §5.5). When the binary's version differs from the `app_version` of
+  the newest `schema_migrations` row and migrations are pending, the pre-migrate backup of §5.4 is
+  written instead as `backups/pre-update-<fromVersion>-<ts>.db` and kept until the next
+  successful update (one at a time). L29's guided recovery restores it; that restore keeps the
+  replaced database as `backups/rolled-back-<version>-<ts>.db` (instead of `pre-restore-`),
+  never deleted automatically.
 - Restore runs the replacement of §4.4 with the chosen backup as the source: the current database
   is kept as `backups/manual/pre-restore-<ts>.db`, the backup is staged as `koda.db.next`, a new
   `data.epoch` is sealed into it, and it is renamed over `koda.db` after the WAL and SHM files are
@@ -666,7 +684,7 @@ the wipe. The command returns after step 8 and the Core restarts.
    child groups.
 2. Revoke every OAuth grant and device-flow token at its vendor: L15 `McpPort.revokeAll()` and L16
    `IntegrationsPort.revokeAll()`, 5 s per grant.
-3. Revoke every paired device (L24 `RemotePort.revokeAllDevices()`).
+3. Revoke every paired device (L24 `RemoteDevices.revokeAll()`).
 4. On every reachable SSH host, delete the host-side Koda data (`~/.koda/`) through L24b
    `HostsPort.wipeRemoteData()`, 10 s per host; unreachable hosts are listed in `results`.
 5. Remove the login item (bridge `os.setLoginItem { openAtLogin: false }`, L01 §3.6).
@@ -674,7 +692,7 @@ the wipe. The command returns after step 8 and the Core restarts.
    (`git worktree remove --force`), then delete `<workspace>/agents/` and Koda-created worktree
    directories.
 7. Close the DB and readers; delete every path whose wipe column in §5.1 says "deleted", including
-   backups, `Crashpad/`, `mcp/`, `browser-profiles/`, caches, the run temp root and the updater
+   backups, `Crashpad/`, `mcp/` (after step 2), `browser-profiles/`, `ms-playwright/`, caches, the run temp root and the updater
    cache; truncate today's log.
 8. Create a fresh `koda.db` with a new `instance.id` and `data.epoch`; write the audit event
    `storage.wiped { results }`.
@@ -749,8 +767,8 @@ Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, r
 
 | Budget                         | Target                                    | Technique                                                          |
 | ------------------------------ | ----------------------------------------- | ------------------------------------------------------------------ |
-| Write transaction              | ≤ 5 ms p99                                | §5.3, prepared statements cached per connection                    |
-| Durable write (`writeDurable`) | ≤ 30 ms p95                               | one `synchronous=FULL` transaction, only for unknown-set calls     |
+| Write transaction              | L27 B15                                   | §5.3, prepared statements cached per connection                    |
+| Durable write (`writeDurable`) | L27 B28                                   | one `synchronous=FULL` transaction, only for unknown-set calls     |
 | Core-thread stall from storage | ≤ 50 ms p99 under ingestion + report load | batches with yielding, heavy reads on workers (CI stall benchmark) |
 | Point read by id               | ≤ 1 ms p95                                | covering indexes                                                   |
 | FTS query (1 M messages)       | ≤ 100 ms p95 on worker                    | external-content FTS5, prefix index                                |
@@ -840,16 +858,12 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
-- L15: `McpPort.revokeAll()` (exists), L16: `IntegrationsPort.revokeAll()`, L24:
-  `RemotePort.revokeAllDevices()`, L24b: `HostsPort.wipeRemoteData()` returning per-target results,
-  used by §5.11 steps 2–4.
+Requests that the target documents now satisfy (L06 `writeDurable` and `held(storage)`, L15, L16,
+L24 and L24b wipe ports, L28 fixtures, the L29 pre-update backup) were removed in the final
+consistency pass. Open:
+
 - L05, L09, L10, L12, L15, L18: keep the `import.sanitize` column list of §5.10 in sync with their
-  schemas (static test enforces existence).
-- L06: uses `db.writeDurable` for `tool.started` of unknown-set calls; releases `held(storage)` runs
-  when the disk state leaves `critical`.
-- L28: migration fixtures per released schema head (used by §5.4 and criterion 5).
-- L29: names of the Crashpad and updater-cache directories per OS (deleted by §5.11 step 7) and the
-  guided "restore the pre-update backup" action that picks the newest `pre-migrate` backup whose
-  `appVersion` matches the reinstalled version.
-- L26: `storage.wipe` output is `results` (replaces `revokeFailures`); onboarding shows it;
-  Privacy & data shows `settings.privacy.backups_keep_deleted`.
+  schemas (standing rule; a static test enforces existence).
+- L29: the updater cache directory per OS (deleted by §5.11 step 7); L29 §2 names only
+  electron-updater's own cache dir.
+- L26: Privacy & data shows `settings.privacy.backups_keep_deleted` (§5.7). Owner: L26.

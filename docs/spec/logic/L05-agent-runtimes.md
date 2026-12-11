@@ -168,11 +168,11 @@ Every runtime emits only these; L06 maps them 1:1 to session events.
 | `tool.requested`                    | `{ callId, tool, input, riskClasses }`                                                  | model tool call         | claude hook; codex approval request; Copilot permission handler; ACP `session/request_permission` / `tool_call` |
 | `tool.started`                      | `{ callId }`                                                                            | L08                     | claude `tool_use`; codex `item/started`; ACP `tool_call` status `in_progress`                                   |
 | `tool.output`                       | `{ callId, chunk }`                                                                     | L08                     | codex command output delta; ACP `tool_call_update` content                                                      |
-| `tool.completed`                    | `{ callId, status: 'ok' \| 'error' \| 'denied', resultRef }`                            | L08                     | claude `tool_result`; codex `item/completed`; ACP `tool_call_update` completed/failed                           |
+| `tool.finished`                     | `{ callId, status: 'ok' \| 'error' \| 'denied', resultRef }`                            | L08                     | claude `tool_result`; codex `item/completed`; ACP `tool_call_update` completed/failed                           |
 | `plan.updated`                      | `{ items }`                                                                             | `update_plan` tool      | codex `turn/plan/updated`; ACP `plan`; claude `TodoWrite`                                                       |
 | `file.changed`                      | `{ path, diffRef }`                                                                     | L08                     | codex `fileChange` item; claude Edit/Write result; ACP diff content                                             |
 | `input.requested`                   | `{ requestId, schema }`                                                                 | `ask_user`              | ACP elicitation; codex user-input request                                                                       |
-| `usage.reported`                    | `{ modelSlug, usage, costMicro?, estimated, perTurn, reportSeq }`                       | AI SDK `usage` per step | claude `result.usage` + `modelUsage` + `total_cost_usd`; codex `thread/tokenUsage/updated`; Copilot usage event |
+| `usage.reported`                    | `{ modelSlug, usage, costMicro?, estimated, reportKind, threadRef?, calls?, reportSeq }` | AI SDK `usage` per step | claude `result.usage` + `modelUsage` + `total_cost_usd`; codex `thread/tokenUsage/updated`; Copilot usage event |
 | `rate_limit.reported`               | `{ windows: { key, used, resetsAt }[] }`                                                | —                       | claude `rate_limit_event`; codex `account/rateLimits/updated`                                                   |
 | `context.reported`                  | `{ usedTokens, limitTokens }`                                                           | L07                     | codex token usage `modelContextWindow`; ACP `usage_update` if present                                           |
 | `compaction.started` / `.completed` | `{ beforeTokens?, afterTokens? }`                                                       | L07                     | claude `compact_boundary`; codex `contextCompaction` item                                                       |
@@ -182,8 +182,11 @@ Every runtime emits only these; L06 maps them 1:1 to session events.
 
 - `tool.requested` from an external runtime carries `riskClasses` from the tool-kind map of §5.9.2.
   Its step has `origin = 'runtime'` in L06 (`steps.origin`).
-- `usage.reported`: `perTurn = true` when the runtime reports per turn rather than per model call
-  (every CLI runtime); `reportSeq` numbers the reports of one turn from 0. L21 builds its
+- `usage.reported`: `reportKind` is `'per-call'` (native: one model call), `'per-turn'` (CLI
+  runtimes reporting a turn's own usage) or `'cumulative'` (thread totals, codex when per-turn
+  values are absent), in which case `threadRef` names the CLI thread; `calls` is the number of model
+  calls when the runtime reports it; a multi-model turn gives one report per model; `reportSeq`
+  numbers the reports of one turn from 0. L21 builds its
   idempotency key and `calls` column from these (work#8) and owns the delta rule for runtimes that
   report cumulative totals.
 
@@ -270,7 +273,7 @@ runtime with `runtime.local_only` (§1).
   (L06 §4.1 row 12).
 - `compact`: delegates to L07. `resume`: rebuilds messages from the session log; no process.
 - Usage: `usage.reported` per step from `usage` with `inputTokenDetails` and `outputTokenDetails`
-  (`perTurn = false`); OpenRouter `usage.cost` is passed as `costMicro` (L21 prefers it).
+  (`reportKind = 'per-call'`, `calls = 1`); OpenRouter `usage.cost` is passed as `costMicro` (L21 prefers it).
 
 ### 5.3 CLI detection
 
@@ -370,7 +373,7 @@ credentials):
 - Steering: a steer is written as a new user message on stdin (`steer = 'native'` if the CLI
   accepts input mid-turn per detected features, else `'queue'`).
 - Usage: `result.usage`, `result.modelUsage` and `result.total_cost_usd` (API-equivalent) → one
-  `usage.reported` per model in `modelUsage` (`perTurn = true`, `reportSeq` 0, 1, …),
+  `usage.reported` per model in `modelUsage` (`reportKind = 'per-turn'`, `reportSeq` 0, 1, …),
   `source = subscription`, `cost_source = runtime`.
 - Compact: sends `/compact` as a user message; reports `compact_boundary`.
 
@@ -383,7 +386,8 @@ credentials):
 - Models and efforts: `model/list` → `supportedReasoningEfforts`, `defaultReasoningEffort` become
   the runtime profile (`profile_source = runtime`).
 - Usage: `thread/tokenUsage/updated` (per-turn last and total; the adapter forwards the per-turn
-  values, `perTurn = true`); windows from rate-limit notifications (L04 §5.11). MCP: only the `koda`
+  values with `reportKind = 'per-turn'`, or the totals with `reportKind = 'cumulative'` and
+  `threadRef` = the codex thread id when no per-turn values are present, L21 §5.2); windows from rate-limit notifications (L04 §5.11). MCP: only the `koda`
   bridge, configured per the bridge rule above.
 - Sign in with ChatGPT is the CLI's own flow (`codex login` or `account/login/start`); Koda only
   opens the URL the CLI returns.
@@ -688,7 +692,7 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     created.
 14. Codex `model/list` fixture produces profiles whose `efforts` equal `supportedReasoningEfforts`.
 15. Claude `result` fixture with `modelUsage` for two models produces two `usage.reported` events
-    with `source = subscription`, the runtime cost, `perTurn = true` and `reportSeq` 0 and 1.
+    with `source = subscription`, the runtime cost, `reportKind = 'per-turn'` and `reportSeq` 0 and 1.
 16. A CLI process killed externally moves the handle to `exited`; the next `send` resumes with the
     stored `external_id` when `resumable`.
 17. A first launch of a new ACP agent is refused until `runtimes.trustAcpAgent`; changing its args
@@ -726,17 +730,15 @@ Tagged `manual`; run by the M6 owner on macOS and Windows (core#42):
 
 ## 11. Open contract additions
 
-1. **L29** — build, sign and ship the per-platform single-file `koda-hook` helper (§5.6, mediation
-   `helper`) and add it to `--smoke`; needed only if the M6 spike finds no HTTP hook support in the
-   pinned `claude`. Owner: L29.
-2. **L20** — a Core-callable way to open a terminal running a given command with a given env for
-   `runtimes.signIn` (`code.createTerminal` takes only `cwd`, `cols`, `rows`). Owner: L20.
-3. **L26** — Settings → Labs section, the five `runtimes.*` flags of §5.10, and the
-   `resources/runtimes.json` format (fields in §5.3). Owner: L26.
-4. **L24b** — state that agent CLIs found by the host probe are not runnable on the host in v1
-   (§1); the target picker disables CLI-runtime agents for remote targets. Owner: L24b.
-5. **Contracts (views)** — `RuntimeKind`, `RuntimeCapabilities` (with `oneShot`), `EnforcementRow
+Requests satisfied by L29 (`koda-hook` packaging and smoke), L26 (Labs switches) and L24b (CLI
+runtimes not runnable on hosts in v1, R34) were removed in the final consistency pass. Open:
+
+1. **L20** — a Core-callable way to open a terminal running a given command with a given env for
+   `runtimes.signIn` (`code.createTerminal` takes only `worktreeId`, `repoId`, `cwd`, `cols`,
+   `rows`). Owner: L20.
+2. **Contracts (views)** — `RuntimeKind`, `RuntimeCapabilities` (with `oneShot`), `EnforcementRow
 { guardrail, level: 'M'|'O'|'A'|'N', noteKey }`; domain `PermissionMode` unchanged. Owner:
    coordinator (R18).
-6. **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`
-   and confirms the §5.9.2 tool names per pinned CLI. Owner: M6 lead.
+3. **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
+   confirms the §5.9.2 tool names per pinned CLI and the skill directory each CLI reads in its
+   working root (used by L12 §5.6). Owner: M6 lead.

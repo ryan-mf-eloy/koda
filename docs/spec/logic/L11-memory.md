@@ -142,7 +142,8 @@ Names follow L18 §2.6 (work#23).
 | ------------------------------------------------------------------------------------------------------------------------- | ------------- | ----------------------------------------------- | --------------------------------------------------- |
 | `memory.written`                                                                                                          | yes           | `{ memoryId, agentId?, scope, source, status }` | `activity` (L10)                                    |
 | `memory.updated`, `memory.deleted` (`ids`, `by`), `memory.cleared` (`count`), `memory.consolidated` (`merged`, `removed`) | no (bus only) | ids, counts                                     | change feed                                         |
-| `embedding.space_building`, `embedding.space_activated`, `embedding.space_paused` (`reason`)                              | no (bus only) | `{ spaceId }`                                   | L13 backfill, change feed, status (L22 `sync_jobs`) |
+| `embedding.space_building`, `embedding.space_activated`                                                                   | no (bus only) | `{ spaceId }`                                   | L13 backfill, change feed, status (L22 `sync_jobs`) |
+| `embedding.space_paused` (`reason`)                                                                                       | yes           | `{ spaceId, reason }`                           | `inbox` (L25 `notice`), status (L22)                |
 
 Consumed: `approval.resolved` (pending writes, L09); `provider.disconnected` (L04, bus only; the
 provider embedding space falls back, §5.9). Agent delete
@@ -328,7 +329,8 @@ the agent may not use.
 (`src/core/memory/models.ts`), each file's sha256 pinned there too; a file whose hash differs is
 deleted and the download fails. Nothing is downloaded until the user accepts once, in onboarding or
 in Settings → Memory and knowledge, where the dialog names the host and the size
-(`memory.acceptModelDownload`). Until then, and after "Not now", retrieval runs in `text-only`
+(`memory.acceptModelDownload`, which sets setting `memory.embeddingDownloadAccepted`). Until then,
+and after "Not now", retrieval runs in `text-only`
 mode. Files go to the data dir's `cache/models/` (L02 §5.1) with progress shown in Settings.
 
 The user may instead pick a provider embedding model (`setEmbeddingModel`) from a connected
@@ -471,19 +473,5 @@ unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
-- L09: name and definition of the "exposed" run flag (knowledge snippets or attachment content in
-  context) used by §5.2 and L12 §5.5 (work#15); until named, this document calls it "exposed".
-- L18 §2.6: add the persisted event `memory.written` (§3.5).
-- L06: the `memory` block gains `memoryId: ID` and `status: 'saved'|'updated'|'pending'|'forgotten'`
-  (status for display resolved at read time).
-- L08: `remember` returns `status` with `memory_id`; hide the three memory tools when
-  `memoryEnabled` is false or the run is external-instruction; `forget_memory` is class `delete`.
-- L04: embedding-model profiles carry dimensions, query/document prefixes, `recallFloor` and
-  `vectorOnlyFloor` (§2, §5.6).
-- L24b: the host-link call path for memory tools and recall, and `host.home_unreachable` (R29).
-- L25: kind `notice` for the paused provider build (work#22).
-- L26: settings `memory.consolidation` (default on), the embedding model choice and the download
-  consent state.
-- L03: secret-value matcher callable by `remember`.
 - Contracts (views, R18): `MemoryEntry` gains `scope`, `status`, `tainted`, `provenance`;
-  `EmbeddingSpaceInfo` gains `download` and `paused`.
+  `EmbeddingSpaceInfo` gains `download` and `paused`. Owner: coordinator.

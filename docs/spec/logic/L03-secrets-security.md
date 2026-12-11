@@ -143,7 +143,7 @@ Domain events (all `audit = 1`): `secret.created`, `secret.updated`, `secret.del
 `media.host_added`, `media.host_removed`, `row_mac.invalid { table, id }` (also an inbox item,
 L25). Payloads hold ids, kinds, labels and origins, never values.
 
-Consumed: `run.cancelled`/`run.ended` (expire the run's pending forms).
+Consumed: `run.completed`/`run.failed`/`run.cancelled` (expire the run's pending forms).
 
 ### 3.3 Error codes defined here
 
@@ -308,7 +308,7 @@ can be lost, so paired devices render the block with "Enter this on your compute
 | `env`                          | `mcp`                          | yes        | MCP env values; hint shown                                                                                              |
 | `webhook-secret`               | `automation`                   | yes        | L18                                                                                                                     |
 | `link-token`                   | `host`                         | no         | desktop ⇄ host link token (L24b)                                                                                        |
-| `generic`                      | `remote`, `workspace`          | no         | e.g. L24 §2.5 keys (`remote.core_static_key`, `remote.tls_key`, `remote.vapid_private_key`, `remote.relay_room_secret`) |
+| `generic`                      | `remote`, `workspace`          | no         | e.g. L24 §2.5 keys (`remote.core_static_key`, `remote.tls_key`, `remote.vapid_private_key`, `remote.relay_room_key`) |
 
 - `McpServer.env` becomes `{ key: string } & ({ kind: 'plain', value: string } | { kind: 'secret',
 ref: SecretRef, hint: string | null })[]`. New entries default to `secret` when the key matches
@@ -386,10 +386,11 @@ Additions per consumer:
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Agent shell/PTY tool (L08, L20)             | `TMPDIR`, `TMP`, `TEMP` = the run temp dir (L02 §5.1; the only definition); `PWD`; `TERM=xterm-256color`; `PAGER=cat`, `GIT_PAGER=cat`, `GIT_TERMINAL_PROMPT=0`; `KODA_AGENT`, `KODA_RUN` (ids only); the agent's declared plain env vars (L10); on an SSH host, the host's plain variables (L24b `hosts.env`). **No secrets**: a command that needs a credential uses `request_secret` and a tool that accepts refs |
 | User terminal (L20, opened by the user)     | base + `TERM=xterm-256color`; nothing agent-specific                                                                                                                                                                                                                                                                                                                                                                 |
-| git, any Koda-initiated call (L08, L20)     | `GIT_TERMINAL_PROMPT=0`, `GIT_CONFIG_NOSYSTEM=1`, author/committer vars from the Git profile, `GIT_ASKPASS` = Koda helper that answers from the vault for that single invocation; the neutralising `-c` options are L08/L20's (core#5)                                                                                                                                                                               |
+| Sign-in terminal (L05 `runtimes.signIn`, L20) | base + `TERM=xterm-256color` + the runtime's config-home variable, so the CLI's own login writes into its isolated home; nothing agent-specific |
+| git, any Koda-initiated call (L08, L20)     | `GIT_TERMINAL_PROMPT=0`, `GIT_CONFIG_NOSYSTEM=1`, author/committer vars from the Git profile, the credential helper of L20 §5.6 with a per-call directory (no `GIT_ASKPASS`, L08 §5.12); the neutralising `-c` options are L08/L20's (core#5)                                                                                                                                                                               |
 | git `fetch`/`push`/`clone` to an SSH remote | plus `SSH_AUTH_SOCK` and `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, so a missing key fails at once (`git.ssh_auth_failed`, L20) instead of waiting for a prompt (edge#15)                                                                                                                                                                                                                                             |
 | git `commit` with signing                   | SSH signing: plus `SSH_AUTH_SOCK`; GPG signing: plus `GNUPGHOME` (when set) and `GPG_TTY` (L20)                                                                                                                                                                                                                                                                                                                      |
-| MCP stdio server (L15)                      | the server's own `env` entries, secrets dereferenced at spawn through `secrets.resolveForSpawn` (values primed into the redactor for that child)                                                                                                                                                                                                                                                                     |
+| MCP stdio server (L15)                      | `TMPDIR`, `TMP`, `TEMP` = `<MCP root>/tmp/<server_id>/` (L15 §2.4); the server's own `env` entries, secrets dereferenced at spawn through `secrets.resolveForSpawn` (values primed into the redactor for that child)                                                                                                                                                                                                                                                                     |
 | Agent CLI runtime (L05)                     | its config-home variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …) pointing into `runtimes/<runtime>/<crd_id>/` (L02 §5.1); the `koda` bridge token by file path, never in argv                                                                                                                                                                                                                                         |
 | Browser driver (L23)                        | base only                                                                                                                                                                                                                                                                                                                                                                                                            |
 
@@ -489,8 +490,9 @@ All registered with `protocol.registerSchemesAsPrivileged` before `ready`; none 
 | `koda-frame://<frame id>/`                      | `standard`, `secure`                                 | main asks Core for the registered frame content; headers in §5.10                                                                                                                                                                                                                                                                     | MCP Apps                           |
 | `koda-artifact://<token>/<entry>`               | `standard`, `secure`                                 | main asks Core `artifacts.resolveFrame` (L01 §3.6); token map, path rules and headers are L14 §5.9's                                                                                                                                                                                                                                  | HTML artifacts                     |
 
-The page accepts the Core port only from `event.source === window` with `event.origin ===
-'app://koda'` (L01 §3.1).
+The page accepts the Core port only from `event.source === window` with `event.origin` equal to
+the expected origin for the build: `app://koda` when packaged, the dev-server origin when unpackaged
+(L01 §3.1).
 
 ### 5.10 Rendered-content exfiltration controls
 
@@ -519,8 +521,11 @@ The page accepts the Core port only from `event.source === window` with `event.o
   `allow-downloads`. The handler sends `Content-Security-Policy: default-src 'none'; script-src
 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:
 blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors app://koda` and
-  `Referrer-Policy: no-referrer`. Frame ids are registered by `frames.register` and expire 10 min
-  after the iframe unmounts. The parent accepts `postMessage` only from that iframe's
+  `Referrer-Policy: no-referrer`. The one exception to `connect-src 'none'`: an MCP App whose
+  resource declares connect domains gets those of them the user allowed for that server (L15).
+  The handler prepends L15's bridge bootstrap script; main blocks every frame navigation after the
+  first load and denies media permissions to `koda-frame:`. Frame ids are registered by
+  `frames.register` and expire 10 min after the iframe unmounts. The parent accepts `postMessage` only from that iframe's
   `contentWindow` and validates each message with the MCP Apps bridge schema (L15).
 - **HTML artifacts**: rendered from `koda-artifact://` under the same sandbox rules, with L14 §5.9's
   CSP; artifacts get no bridge.
@@ -548,7 +553,7 @@ consumer.
 | `image-proxy` (`koda-img`)       | L03   | 80, 443             | 3         | 3 s / 8 s                  | 10 MiB; `image/png\|jpeg\|gif\|webp\|avif`, no SVG | `Koda-Preview/1`   | cached in `cache/img` 24 h keyed by URL hash                             |
 | `block-resolve` (`render_block`) | L08   | 80, 443             | 3         | 3 s / 8 s                  | as `link-preview`                                  | `Koda-Preview/1`   | allow-listed hosts only (§5.10)                                          |
 | `web-fetch` (`web_fetch` tool)   | L08   | 80, 443, 8080, 8443 | 5         | 5 s / 30 s                 | `max_bytes`, ≤ 10 MiB                              | `Koda-Agent/1`     | loopback exception below                                                 |
-| `knowledge` (links, feeds)       | L13   | 80, 443             | 5         | 5 s / 60 s                 | per L13 §5                                         | `Koda-Knowledge/1` | conditional requests with `etag` / `lastModified`; `304` returns no body |
+| `knowledge-link` (links, feeds) | L13   | 80, 443             | 5         | 5 s / 30 s                 | 10 MiB; types per L13 §5                           | `Koda-Knowledge/1` | conditional requests with `etag` / `lastModified`; `304` returns no body |
 
 **Loopback for `web_fetch`**: a coding agent may fetch its own dev server. `web-fetch` may reach
 `127.0.0.1`, `::1` or `localhost` only on a port that `Workspace.listListeningPorts` (L08) reports
@@ -602,11 +607,13 @@ compute:
 - `mac = <vk_id>:base64(HMAC-SHA256(rowMacKey, table ‖ canonical row bytes))`, where the canonical
   bytes are the owner-defined columns in a fixed order. Computed in the same transaction as the
   write, through `vault.rowMac`.
-- Covered rows: `trusted_folders` (this doc), `guardrail_rules` and `guardrail_state` (L09), the
-  `perm_*` columns of `agents` (L10). Owners add their `mac` column.
+- Covered rows: `trusted_folders` (this doc); `guardrail_rules`, `egress_hosts`, `budgets` and
+  `guardrail_state` (L09 §5.19); the `perm_*` columns of `agents` (`perm_mac`, L10);
+  `integration_grants` (L16). Owners add their `mac` column and define the canonical columns.
 - Verified when loaded into memory and on every read the guardrail decision uses. A row whose MAC
   fails is ignored (treated as absent, which never widens access), reported once as
-  `row_mac.invalid` (audit, inbox), and kept for inspection.
+  `row_mac.invalid` (audit, inbox) — for L09's rows as `guardrails.integrity_failed`, with the
+  fallbacks and review flow of L09 §5.19 — and kept for inspection.
 - While the vault is not `unlocked`, MACs cannot be verified: covered rows that widen access are
   not applied (rules ignored, modes capped at `ask`, folders untrusted) until unlock.
 - Re-key re-MACs the covered rows (§5.2); a MAC under a retired key id is accepted until the re-key
@@ -764,20 +771,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
-- L08: `request_secret` input `host` becomes required; `ToolSpec.acceptsSecretRefs` and the origin
-  each such tool reports to `secrets.resolve`; `render_block` with a remote URL has class `network`;
-  the shell-tool env references §5.5 instead of restating it (drop `<dataDir>/tmp/runs`, user-bound
-  `secret://` env); `web_fetch` uses consumer `web-fetch` of §5.11.
-- L09: the merged denylist and path algorithm of §5.9 there (adding `~/.copilot`, `~/.grok`,
-  password-manager app data, `~/.config/op`, `~/.cargo/credentials*`, `~/.terraform.d`,
-  `~/.vault-token`, shell histories, per core#17); the one-time unsandboxed acknowledgement; `mac`
-  columns on `guardrail_rules` and `guardrail_state`; refusal of `request_secret` in tainted runs.
-- L10: `mac` over the `perm_*` columns of `agents`.
-- L04, L16, L18, L24, L24b: take `secretFormId` from a `ui` Secure Form and call
-  `secrets.claimForm`; call `secrets.deleteOwned` on removal. L16's `startConnect.input` carries
-  secret values only as `secretFormId`.
-- L14: `koda-blob` image serving by derivative only, and the `koda-artifact` token map and CSP, are
-  referenced from §5.9; `uploads.fromPaths` redeems §5.8 path grants.
-- L20: `git.ssh_auth_failed` mapping for BatchMode failures; the neutralising `-c` set (core#5).
-- L23: `login` kind with `allowed_origins`; fill checks the field's frame origin through
-  `secrets.resolve`; `redactor.prime` for the page's resolved values (edge#19).
+None. The requests to L08, L09, L10, L04, L16, L18, L24, L24b, L14, L20 and L23 are satisfied by
+those documents and were removed in the final consistency pass; the requests other documents made
+of this one (L13 `knowledge-link` row, L15 MCP App frames and MCP temp dirs, L20 git and sign-in
+terminal rows, L24 `remote.relay_room_key`, L09 row MACs) are applied in §5.5, §5.10, §5.11 and
+§5.14.

@@ -146,10 +146,10 @@ Registered by L26 (R26); L09 is the consumer and these are the defaults and rang
 
 | Key                                           | Default      | Range       | Section |
 | --------------------------------------------- | ------------ | ----------- | ------- |
-| `guardrails.approvalExpiry.attendedMinutes`   | 1,440 (24 h) | 5–10,080    | §5.8    |
-| `guardrails.approvalExpiry.unattendedMinutes` | 30           | 5–1,440     | §5.8    |
+| `guardrails.approvalExpiry.attendedMinutes`   | 1,440 (24 h) | 60–10,080   | §5.8    |
+| `guardrails.approvalExpiry.unattendedMinutes` | 30           | 5–240       | §5.8    |
 | `guardrails.approvalExpiry.remoteCallMinutes` | 10           | 1–60        | §5.8    |
-| `guardrails.limits.unattendedRunMinutes`      | 30           | 1–240       | §5.12   |
+| `guardrails.limits.unattendedWallMinutes`      | 30           | 1–240       | §5.12   |
 | `guardrails.limits.identicalCalls`            | 3            | 2–10        | §5.12   |
 | `guardrails.limits.repeatedCallResults`       | 3            | 1–10        | §5.12   |
 | `guardrails.limits.consecutiveFailures`       | 10           | 3–50        | §5.12   |
@@ -219,15 +219,17 @@ feed (topics `inbox`, `conversation:<id>`, `guardrails`) and L25 notifications.
 
 ### 3.4 Events
 
-Emitted (names per the L18 §2.6 catalogue): `approval.requested { approvalId, kind, runId?,
-answerableBy }`, `approval.resolved { approvalId, kind, answer, answeredBy, resolutionReason }`,
+Emitted (names per the L18 §2.6 catalogue): `approval.requested { approvalId, kind, runId?, title,
+options, answerableBy, expiresAt }`, `approval.resolved { approvalId, kind, answer, answeredBy, resolutionReason }`,
 `approval.expired { approvalId, kind, runId? }`, `rule.created`, `rule.updated`, `rule.deleted`,
 `rule.pending_confirmation`, `session.tainted { sessionId, state, source }`, `egress.blocked`,
 `limit.reached`, `budget.warned { budgetId, periodKey, spentMicroUsd }`, `budget.exceeded
-{ budgetId, scope, agentId?, runId? }`, `guardrails.kill_engaged`, `guardrails.kill_released`,
+{ budgetId, scope, agentId?, runId? }`, `budget.changed { budgetId, scope }` (a budget set, raised,
+disabled or removed, or its period rolled over; L06 re-evaluates `held(budget)` runs),
+`guardrails.kill_engaged`, `guardrails.kill_released`,
 `guardrails.integrity_failed { table, rowRef }`, `guardrail.denied` (audit only).
 
-Consumed: `tool.requested` (through `Guardrails.decide`), `run.stopped`, `session.message_sent`
+Consumed: `tool.requested` (through `Guardrails.decide`), `run.cancelled`, `session.message_sent`
 (supersede), `usage.recorded` (L21; budget state), `agent.updated`, `agent.deleted`,
 `integration.grant_changed` (L16), `settings.changed`, `vault.unlocked` (integrity verification,
 §5.19).
@@ -589,8 +591,8 @@ Without an active sandbox every shell command is `execute`.
 | `remote_call`        | a `remote-with-approval` procedure called by a device (L01, L24)                                                 | no run; the RPC is parked                               | `allow-once`, `deny`                                     | `local-desktop` (R30 device opt-in below)              | 10 min (no unattended variant) | the parked call fails (L24 error code)                       |
 | `outcome_unknown`    | a step left `unknown` at boot (L06 §6.2, L08 §4.1)                                                               | the run stays `interrupted` until every one is answered | `happened`, `run_again` (only `executor = koda`), `skip` | `local-desktop`                                        | never                          | —                                                            |
 
-Expiry values come from the `guardrails.approvalExpiry.*` settings (§2.5): attended 24 h (5 min–7
-d), unattended 30 min (5 min–24 h), remote call 10 min (1–60 min). Attended vs unattended is the
+Expiry values come from the `guardrails.approvalExpiry.*` settings (§2.5): attended 24 h (1 h–7
+d), unattended 30 min (5 min–4 h), remote call 10 min (1–60 min). Attended vs unattended is the
 run's `unattended` flag (§5.14). Agent input requests (`ask_user`, `request_decision`, L08 §5.9) use
 the same attended/unattended expiry. Every other document links to this table for these numbers.
 
@@ -775,13 +777,13 @@ capped at `auto-edit` there and `applies_unattended` rules are refused
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Steps per run (model calls + tool calls)                | the agent's `max_steps_per_run` (L10 §2 owns the default and range)                                                         | `limit` approval "Continue for another N steps?"      |
 | Wall time per attended run                              | the agent's `max_run_minutes` (L10 §2)                                                                                      | `limit` approval                                      |
-| Wall time per unattended run                            | `min(agent max_run_minutes, automation max run time (L18), guardrails.limits.unattendedRunMinutes)`; setting 30 min (1–240) | `limit` approval (expires → `held(approval-expired)`) |
+| Wall time per unattended run                            | `min(agent max_run_minutes, automation max run time (L18), guardrails.limits.unattendedWallMinutes)`; setting 30 min (1–240) | `limit` approval (expires → `held(approval-expired)`) |
 | Identical consecutive calls (same tool + `args_digest`) | `identicalCalls` = 3 run; the next returns `guardrail.repeated_call` unexecuted (2–10)                                      | —                                                     |
 | `guardrail.repeated_call` results in one run            | `repeatedCallResults` = 3 (1–10)                                                                                            | run fails `loop_detected`                             |
 | Consecutive failed tool calls                           | `consecutiveFailures` = 10 (3–50)                                                                                           | `limit` approval                                      |
 
 Wall time counts only time in `running`; time in `waiting_*`, `held` and `paused` does not count.
-The automation editor (L18) cannot set a value above `unattendedRunMinutes`. Limit approvals never
+The automation editor (L18) cannot set a value above `unattendedWallMinutes`. Limit approvals never
 create rules. Durations use the monotonic clock within a process and persisted start times across
 restarts.
 
@@ -825,15 +827,16 @@ crossing `warn_ratio` emits `budget.warned` once per period; crossing the limit 
 | Crossed                          | Native runtime (before the call)                                                                                                                                                             | External runtime (after `usage.reported`)                         |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `run` (money or tokens)          | run → `waiting_approval` with a `budget` approval: **Allow $X more** (`extend`: X = the run limit, and the token limit again, added to `run_budget_extensions`) or **Stop**                  | hard kill with L05 §5.12 timings, then the same `budget` approval |
-| `agent-day` or `workspace-month` | run → `held(budget)`; no approval. Back to `queued` when the limit is raised above spend or the budget is disabled; after the period rolls over the run stays held until the user resumes it | hard kill, then the same hold                                     |
+| `agent-day` or `workspace-month` | run → `held(budget)`; no approval. Back to `queued` (L06 §4.1 row 29, on `budget.changed`) when the period rolls over, the limit is raised above spend, or the budget is disabled (R35) | hard kill, then the same hold                                     |
 
 The UI says for external runtimes "Budgets stop the CLI after the turn that crosses them" (L05).
 
 ### 5.14 Unattended policy
 
 A run is **unattended** when its root run was initiated by `system` (schedule, event, automation,
-routine, workflow rule) or `webhook:*`, including **Run now** of an automation or routine (its
-instruction was written ahead of time and no one watches the conversation). Delegated, worker and
+routine, workflow rule) or `webhook:*`, including **Run now** and **test** runs of an automation
+or routine (`automations.test`, L18; R47: the instruction was written ahead of time and no one
+watches the conversation). Delegated, worker and
 agent-task runs inherit `unattended` from their root run. Runs a person starts from the desktop or a
 paired device are attended; device-started runs are capped at `auto-edit` (§5.1).
 
@@ -944,8 +947,8 @@ Where no sandbox is active (Windows by default, unsandboxed targets, CLI rows `N
 an approved command can open `koda.db` and insert rules or change modes. To make such edits
 ineffective:
 
-- Guardrail-critical rows carry `mac` = HMAC-SHA256, under a key derived from the vault data key
-  (L03 §5.1, purpose `guardrails-mac`), over the canonical JSON of the row's security columns:
+- Guardrail-critical rows carry `mac` = HMAC-SHA256 under L03's row-MAC key (L03 §5.1, §5.14;
+  computed through `vault.rowMac`), over the canonical bytes of the row's security columns:
   `guardrail_rules`, `egress_hosts`, `budgets`, `guardrail_state`, and the rows L10, L16 and L03
   own with the same requirement (`agents` permission columns, `integration_grants`,
   `trusted_folders`; §11).
@@ -1163,56 +1166,19 @@ namespaces for `bwrap`.
 
 ## 11. Open contract additions
 
-1. **L06** — `runs` gains `instruction_source` (`owner | agent | external`), `unattended` and
-   `chain_depth` and drops `attended` (§5.14 definition); transitions for: expiry of blocking
-   approvals (attended and unattended, §5.8.1 values) → `held(approval-expired)`;
-   `approvals.retry` → `waiting_approval`; `approvals.continueWithout` → `queued`; limit and run
-   budget approvals = `waiting_approval`; agent-day/month budget = `held(budget)` with the clear
-   rules of §5.13; kill switch = immediate `paused` with `resume_to = queued`; `runs.runAnyway`
-   removed (the only extension path is `approvals.answer` on a `budget` approval). `outcome_unknown`
-   resolution is answered through `approvals.answer` (kind `outcome_unknown`). Owner: L06.
-2. **L10** — delete `agents.daily_budget_micro_usd` (per-agent budgets are `budgets` rows with
-   `agent_id`); add `mac` to the permission columns (§5.19); widening commands local-only; refusal
-   of output/extra dirs inside the denylist; pending approvals of a deleted agent are cancelled
-   `agent_deleted`. Owner: L10.
-3. **L16** — `integration_grants` gains `mac` (§5.19); `integrations.setAgentAccess` widening is
-   local-only; catalogue per-tool classes including `spend`, `send`, `publish`; recipient argument
-   names for recipient rules; the `replyTool` flag per integration (§5.6.4); integration events
-   carry an `actor` so L18 can set `instruction_source`. Owner: L16.
-4. **L17** — task provenance columns of §5.6.3 (`origin_run_id`, `origin_taint_state`,
-   `origin_mode`, `chain_depth`); agent-created or agent-assigned tasks never auto-start;
-   `waitingReason = 'chain_limit'`. Owner: L17.
-5. **L18** — automations and routines set `instruction_source` and `unattended` (Run now
-   included); "treat payload as the request"; webhook/event runs start tainted; the editor for
-   `applies_unattended` rules and automation recipient rules (§5.14); the max run time field is
-   capped at `guardrails.limits.unattendedRunMinutes`; 503 while the kill switch is engaged; the
-   event catalogue (L18 §2.6) lists the events of §3.4. Owner: L18.
-6. **L21** — delete `budgets` (§2.3 there) and `budgets.set/remove`; the Reports card edits through
-   `guardrails.setBudget`; `usage.spend` serves day and month from `usage_hourly` and attributes
-   compaction, tool-model and worker rows to the root run. Owner: L21.
-7. **L25** — use `approvals.answer` (not `approvals.respond`); inbox kinds for "approval expired",
-   "budget reached", "budget warning", "rule pending confirmation", "guardrail integrity failed";
-   read-only rendering of `local-desktop` approvals on devices. Owner: L25.
-8. **L03** — §5.7 becomes a reference to §5.9 here (algorithm, denylist, `guardrail.*` codes; hard
-   links replaced by rename, its acceptance 12 deleted); `trusted_folders` gains `mac`; the vault
-   derives the `guardrails-mac` key. Owner: L03.
-9. **L23** — the action sub-class table (L23 §5.5) used by step 27 for `computer`; desktop-session
-   start approvals created with `answerable_by = 'local-desktop'`. Owner: L23.
-10. **L24** — devices may answer per `answerable_by`; `remote_call` confirmation on the calling
-    device only with the biometric opt-in (R30), verified by L24 and passed as `userVerification`;
-    the parked-call error code on expiry. Owner: L24.
-11. **L29** — the CI step that enables unprivileged user namespaces for `bwrap`, and the `deb`
-    AppArmor profile referenced by `guardrails.sandbox.ubuntu_userns`. Owner: L29.
-12. **L26** — register the keys of §2.5 and the Permissions & safety section. Owner: L26.
-13. **L00** — prefix registry already lists `rul_`, `bud_`; change-feed topic `guardrails` (rules,
-    egress, budgets, limits, kill switch, integrity). Owner: coordinator.
-14. **L20** — its §5.6 "Risk classes (L09)" bullet describes panel actions; agent git tools take
-    their classes from L08 §5.10 (pushing a feature branch is `write` + `network`, not `publish`;
-    `publish` only for the default or a protected branch, matching `canPublish`). L20 should link
-    there instead of restating. Owner: L20.
-15. **Declined in part — edge#13 vs core#5.** core#5 asks that shell writes under `.git/` be class
-    `execute` + `persistent_instructions`; edge#13 asks that they be denied. Applied: file-tool
-    writes are denied (edge#13) and the sandbox denies writes to git config and hooks, but other
-    shell writes inside the gitdir stay allowed, because `git commit`/`git add` in a shell must
-    write objects, refs and the index. Git-config writes from the shell ask (core#5). Owner of the
-    decision: coordinator, if a stricter rule is wanted.
+Requests that the target documents now satisfy (L06, L10, L16, L17, L18, L20, L23, L24, L25, L29,
+L03, L00) were removed in the final consistency pass. Open:
+
+1. **L21** — name the table `budgets` (R3, §2.3 here) instead of `budget_limits` in §1, §2, §5 and
+   the Reports mapping, and drop its §11 request for a `budget_limits` table. Owner: L21.
+2. **L26** — R40 puts steps per run and attended wall time on the agent (L10 `max_steps_per_run`,
+   `max_run_minutes`); remove `guardrails.limits.stepsPerRun` and
+   `guardrails.limits.attendedWallMinutes` from the §5.1 registry. Register the keys of §2.5 that
+   are missing altogether: `guardrails.approvalExpiry.remoteCallMinutes`,
+   `guardrails.tasks.maxChainDepth`, `guardrails.tasks.maxSystemStartsPerRootRun`,
+   `guardrails.sandboxReadExtra`. The approval-expiry ranges of L26 (60–10,080 and 5–240 min) are
+   confirmed and used in §2.5. Owner: L26.
+3. **Declined in part — edge#13 vs core#5** (decided by R38). File-tool writes into `.git` are
+   denied, the sandbox denies writes to git config and hooks, shell writes to git config ask, and
+   other shell writes inside the gitdir stay allowed (`git commit`/`git add` in a shell must write
+   objects, refs and the index). Owner of any stricter rule: coordinator.

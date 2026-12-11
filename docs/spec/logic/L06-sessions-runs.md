@@ -38,7 +38,7 @@ L06 owns this table; columns other documents need are added here (R21).
 | `title_source`                        | TEXT           | no   | `'user'`    | `user` \| `auto` \| `derived` (dm = agent name)                                                       |
 | `tag`                                 | TEXT           | yes  | null        |                                                                                                       |
 | `lead_agent_id`                       | TEXT           | yes  | null        | FK `agents.id`, index                                                                                 |
-| `origin`                              | TEXT           | no   | `'user'`    | `user` \| `fork` \| `worker` \| `task` \| `automation` \| `routine`                                   |
+| `origin`                              | TEXT           | no   | `'user'`    | `user` \| `fork` \| `worker` \| `task` \| `automation` \| `routine` \| `bridge` (L18 §5.14)           |
 | `parent_conversation_id`              | TEXT           | yes  | null        | FK `conversations.id` ON DELETE SET NULL, index (forks, workers)                                      |
 | `forked_from_message_id`              | TEXT           | yes  | null        | provenance only, not an FK (the source may be purged, §5.6)                                           |
 | `task_id`                             | TEXT           | yes  | null        | FK `tasks.id` (L17) ON DELETE SET NULL, index                                                         |
@@ -65,8 +65,8 @@ L06 owns this table; columns other documents need are added here (R21).
 
 Index `(status, hidden, pinned DESC, last_message_at DESC)`.
 
-`conversation_members`: `conversation_id` (FK, PK part), `agent_id` (FK, PK part), `role`
-(`lead` \| `member`), `joined_at`, `joined_via` (`created` \| `mention` \| `assign`), `left_at` (null).
+`conversation_members` (who is in a conversation, lead or member) is owned by L19 §2.1; L06 writes
+it through L19's port when `member.joined` / `member.left` are appended.
 
 ### 2.2 `sessions` (source)
 
@@ -84,12 +84,11 @@ A session is one model-visible history. A conversation has exactly one session w
 | `predecessor_session_id`   | TEXT    | yes      | null       | previous active session of the same conversation                               |
 | `copy_state`               | TEXT    | yes      | null       | `copying` \| `done` for `seed = 'copy'` (§5.6)                                 |
 | `status`                   | TEXT    | no       | `'active'` | `active` \| `closed`                                                           |
-| `last_seq`                 | INTEGER | no       | 0          | highest `session_events.seq`                                                   |
+| `last_seq`                 | INTEGER | no       | 0          | highest `session_events.seq`; in a mirror session also the pull cursor (§5.17) |
 | `compaction_boundary_seq`  | INTEGER | yes      | null       | owned by L07                                                                   |
 | `handoff_summary_blob`     | TEXT    | yes      | null       | FK blobs (seed `handoff`)                                                      |
 | `host_id`                  | TEXT    | yes      | null       | FK `hosts.id`; set on mirror sessions (§5.17)                                  |
 | `mirror_of`                | TEXT    | yes      | null       | the session id on the host Core this row mirrors (§5.17)                       |
-| `remote_seq`               | INTEGER | yes      | null       | mirror cursor: last host seq pulled                                            |
 | `sync_state`               | TEXT    | yes      | null       | `live` \| `behind` \| `detached` (mirror sessions only, §4.5)                  |
 | `created_at` / `closed_at` | INTEGER | no / yes | —          |                                                                                |
 
@@ -124,8 +123,8 @@ L05's `runtime_sessions`, keyed `(session_id, agent_id)`; L06 has no table of it
 | `task_id` / `automation_run_id`                                                     | TEXT        | yes  | null       | FKs (L17, L18), indexed                                                                           |
 | `steps_count`                                                                       | INTEGER     | no   | 0          |                                                                                                   |
 | `recovery_count`                                                                    | INTEGER     | no   | 0          | times boot recovery found this run `running` after a crash (§6.1)                                 |
-| `error_code` / `error_params`                                                       | TEXT / JSON | yes  | null       | `KodaError` code + params; also the cancel reason (`run.stopped`, `automation.timeout`, …)        |
-| `boot_id`                                                                           | TEXT        | yes  | null       | Core instance that dispatched it                                                                  |
+| `error_code` / `error_params`                                                       | TEXT / JSON | yes  | null       | `KodaError` code + params; also the cancel reason (`run.stopped`, `automation.timeout`, `automation.stalled` (L18), …) |
+| `boot_id`                                                                           | TEXT        | yes  | null       | boot id of the Core start that dispatched it (L01 §2)                                             |
 | `queued_at`, `started_at`, `ended_at`, `interrupted_at`, `held_since`, `updated_at` | INTEGER     | —    | —          |                                                                                                   |
 
 `steps` (one per model call or tool call). L08 owns the tool-call lifecycle (`tool_calls`, keyed by
@@ -141,14 +140,15 @@ the same `step_id`, L08 §2.2, §4.1); `steps` keeps only what every step has (c
 | `status`                  | TEXT    | no       | —        | derived (below)                                                                                 |
 | `message_id`              | TEXT    | yes      | null     | message whose blocks this step feeds                                                            |
 | `usage_event_id`          | TEXT    | yes      | null     | FK ledger (L21), model steps                                                                    |
+| `effective_effort`        | TEXT    | yes      | null     | model steps: the effort level actually sent after L04's adjustment (L04 §5.6)                   |
 | `error_code`              | TEXT    | yes      | null     | model steps; tool steps read `tool_calls.error_code`                                            |
 | `created_at` / `ended_at` | INTEGER | no / yes | —        | partial index on `status` where `status IN ('pending','awaiting_approval','running','unknown')` |
 
 **Derived status, one enum.** A tool step's row is created at `tool.requested` with
 `status = 'pending'`, in the same transaction as its `tool_calls` row; afterwards `steps.status` is a
 copy of `tool_calls.status` (`pending`, `awaiting_approval`, `running`, `done`, `failed`, `denied`,
-`cancelled`, `unknown`; L08 §4.1) written by L08's pipeline in the same transaction as every
-`tool_calls` change. L06 never writes it for tool steps. A model step is created at `step.started`
+`cancelled`, `unknown`, `skipped`; L08 §4.1) written by L08's pipeline in the same transaction as
+every `tool_calls` change. L06 never writes it for tool steps. A model step is created at `step.started`
 with `running` and ends `done`, `failed` or `cancelled`.
 
 ### 2.4 `session_events` (the log)
@@ -247,13 +247,12 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
 
 | Name                                          | Input                                                                                                                     | Output                                                                                       | Principal                                                                                   | Errors                                                                                                                                                              |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessions.send`                               | `{ conversationId, text ≤ 100,000 chars, uploadIds ≤ 10, replyToId?, bringIn?: agentId[], delivery: 'queue' \| 'steer' }` | `{ messageId, runId, disposition: 'started' \| 'queued' \| 'steered' \| 'queued_no_steer' }` | remote-allowed                                                                              | `queue.full`, `conversation.not_found`, `message.empty`, `agent.audience_denied` (L09), `agent.no_model`, `agent.archived` (L10), `context.message_too_large` (L07) |
+| `sessions.send`                               | `{ conversationId, text ≤ 100,000 chars, uploadIds ≤ 10, replyToId?, bringIn?: agentId[], delivery: 'queue' \| 'steer' }` | `{ messageId, runId, disposition: 'started' \| 'queued' \| 'steered' \| 'queued_no_steer' }` | remote-allowed                                                                              | `queue.full`, `conversation.not_found`, `message.empty`, `agent.audience_denied` (L09), `agent.no_model`, `agent.archived`, `agent.no_lead` (L10), `context.message_too_large` (L07) |
 | `runs.stop`                                   | `{ runId }` or `{ conversationId }` (stops the head)                                                                      | `{ ok }`                                                                                     | remote-allowed                                                                              | `run.invalid_transition`                                                                                                                                            |
 | `runs.pause` / `runs.resume`                  | `{ runId }`                                                                                                               | `RunView`                                                                                    | remote-allowed                                                                              | `run.invalid_transition`, `run.outcome_unknown`, `guardrail.killed`                                                                                                 |
 | `runs.promote`                                | `{ runId }` (queued)                                                                                                      | `RunView`                                                                                    | remote-allowed                                                                              | `run.invalid_transition`                                                                                                                                            |
 | `runs.removeQueued`                           | `{ runId }`                                                                                                               | `{ ok }` (run → `cancelled`, input message deleted)                                          | remote-allowed                                                                              | `run.invalid_transition`                                                                                                                                            |
 | `runs.retry`                                  | `{ messageId }` or `{ runId }` (a failed run; used by the inbox, L25)                                                     | `{ runId, rewound: boolean }`                                                                | remote-allowed                                                                              | `conversation.busy`, `message.not_retryable`                                                                                                                        |
-| `runs.resolveUnknown`                         | `{ stepId, outcome: 'done' \| 'skip' \| 'run_again' }` (§6.2)                                                             | `RunView`                                                                                    | remote-with-approval                                                                        | `step.not_unknown`, `step.run_again_unsupported`                                                                                                                    |
 | `queue.continue`                              | `{ conversationId }`                                                                                                      | `{ ok }`                                                                                     | remote-allowed                                                                              | —                                                                                                                                                                   |
 | `conversations.create`                        | `{ kind, agentIds, leadAgentId?, title?, worktreeId?, hostId? }`                                                          | `Conversation`                                                                               | remote-allowed                                                                              | `agent.not_found`                                                                                                                                                   |
 | `conversations.update`                        | `{ id, title?, tag?, pinned?, muted?, modelId?, providerConnectionId?, effort?, permissionMode?, autoCompact? }`          | `Conversation`                                                                               | remote-allowed; raising `permissionMode` is local-only, narrowing remote-allowed (L09 §3.2) | `model.unavailable`                                                                                                                                                 |
@@ -270,14 +269,22 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
 | `messages.delete`                             | `{ messageId }`                                                                                                           | `{ ok }`                                                                                     | remote-allowed                                                                              | `message.not_deletable`                                                                                                                                             |
 | `sessions.rebuildProjection`                  | `{ sessionId? }`                                                                                                          | `{ rebuilt }`                                                                                | local-only                                                                                  | —                                                                                                                                                                   |
 
-- There is no `blocks.answer` and no `runs.runAnyway` (core#32, core#3). Each answerable block is
-  answered by exactly one command (§5.11.1). Budget extension is L09's `guardrails.extendRunBudget`
-  (one command, access tag in L09 §3.2); approval retry and continue-without are L09's
+- There is no `blocks.answer`, no `runs.runAnyway`, no `runs.resolveUnknown` and no
+  `guardrails.extendRunBudget` (core#32, core#3, R35). Each answerable block is answered by exactly
+  one command (§5.11.1). Extending a run budget is answering its `budget` approval with `extend`
+  through `approvals.answer` (L09 §3.2); an unknown outcome is answered through the
+  `outcome_unknown` approval (§6.2); approval retry and continue-without are L09's
   `approvals.retry` and `approvals.continueWithout`; their effect on the run is §4.1.
 - Internal callers (L17, L18, L19, L20) create conversations through the `Conversations.create` port,
   which also takes `origin`, `parentConversationId`, `taskId`, `automationId`, `hidden`,
-  `permissionMode` and `instructionSource`. The RPC does not expose these.
-- Commands on a mirror session are forwarded to the host Core (§5.17).
+  `permissionMode` and `instructionSource`. The RPC does not expose these. L20 uses the same port
+  for coding sessions started by `assignIssue`, `fixChecks` and `sendNotes`, and for the ephemeral
+  read-only session of `explainFailure` (`hidden = 1`; L20 §4.5, §5.9).
+- The run recorder of L21 receives `run_id`, `root_run_id`, `parent_run_id`, `task_id` and
+  `automation_run_id` from the run; title, handoff, compaction and token-count calls pass the run
+  that triggered them (L21 §5.1, work#38).
+- Commands on a mirror session are forwarded to the host Core through L24b's `HostRuns` port
+  (§5.17).
 
 ### 3.3 Streams
 
@@ -312,33 +319,36 @@ Delta item: `{ kind: 'delta', messageId, blockIndex, channel: 'text' \| 'reasoni
 | `run.steered`                                                                                                                                             | 1   | `{ runId, messageId }`                                                                                                            | —                                                                          |
 | `step.started` / `step.finished`                                                                                                                          | 1   | model steps: `{ stepId, kind: 'model', activityKey?, effectiveEffort? }` / `{ stepId, status, usageEventId? }`                    | `think` row in the work block                                              |
 | `turn.context`                                                                                                                                            | 1   | `{ runId, blobId, sha256, tokens, categories }` (L07 §5.1.1)                                                                      | —                                                                          |
-| `tool.requested`, `tool.decided`, `tool.started`, `tool.finished`, `tool.failed`, `tool.denied`, `tool.cancelled`, `tool.outcome_unknown`, `tools.loaded` | 1   | owned by L08 §3.4; `tool.started` carries the idempotency key (= `stepId`) and the view `activityKey`                             | work block rows (L08 §9.1); `steps.status` copy                            |
-| `step.outcome_resolved`                                                                                                                                   | 1   | `{ stepId, outcome: 'done' \| 'skip' \| 'run_again', by, evidence? }`                                                             | decision resolved                                                          |
+| `tool.requested`, `tool.decided`, `tool.started`, `tool.finished`, `tool.failed`, `tool.denied`, `tool.cancelled`, `tool.unknown`, `tool.resolved`, `tools.loaded` | 1   | owned by L08 §3.4; `tool.started` carries the idempotency key (= `stepId`) and the view `activityKey`; `tool.resolved` = `{ stepId, resolution: 'happened' \| 'run_again' \| 'skip' }` | work block rows (L08 §9.1); `steps.status` copy; decision resolved |
 | `approval.requested` / `approval.resolved`                                                                                                                | 1   | ids only; semantics L09                                                                                                           | decision block                                                             |
-| `input.requested` / `input.answered`                                                                                                                      | 1   | `{ requestId, kind: 'ask_user' \| 'request_decision' \| 'elicitation' \| 'sign_in' \| 'secure_form' }`; semantics L08/L15/L16/L03 | form or decision block                                                     |
+| `input.requested` / `input.answered` / `input.expired`                                                                                                    | 1   | `{ requestId, kind: 'ask_user' \| 'request_decision' \| 'elicitation' \| 'sign_in' \| 'secure_form' }`; semantics L08/L15/L16/L03 | form or decision block                                                     |
 | `computer.*`                                                                                                                                              | 1   | owned by L23 §2.3                                                                                                                 | L23 §9                                                                     |
 | `context.compacted` / `context.compaction_failed` / `context.cleared`                                                                                     | 1   | L07 §3.4                                                                                                                          | notice message                                                             |
 | `model.switched`                                                                                                                                          | 1   | `{ from: {modelId, runtime}, to: {…}, handoff: boolean }`                                                                         | notice message                                                             |
 | `model.fallback`                                                                                                                                          | 1   | `{ from, to, reason }` (L04)                                                                                                      | notice message                                                             |
 | `model.effort_adjusted`                                                                                                                                   | 1   | `{ from, to, modelId }` (L04)                                                                                                     | notice message                                                             |
+| `model.fallback_blocked`                                                                                                                                  | 1   | `{ to, reason: 'crossing' }` (L04 §5.9)                                                                                           | notice message                                                             |
 | `queue.paused` / `queue.continued`                                                                                                                        | 1   | `{ afterRunId? }`                                                                                                                 | `conversations.queue_state`                                                |
 | `checkpoint.created`                                                                                                                                      | 1   | `{ checkpointId, kind, status }`                                                                                                  | —                                                                          |
 | `usage.recorded`                                                                                                                                          | 1   | `{ usageEventId }` (L21)                                                                                                          | —                                                                          |
 
 Never persisted: `delta`, `live.snapshot`, `tool.output` (L08), `heartbeat`.
 
-Domain events emitted on the bus (L00 §4.6): `run.queued`, `run.started`, `run.held`,
-`run.waiting` (wait kind and seq), `run.resumed` (wait ended: answered, retried or continued; L17),
-`run.paused`, `run.completed`, `run.failed`, `run.cancelled`, `run.interrupted`,
-`step.outcome_unknown`, `message.created` (agent replies only), `message.mentioned_user` (an agent
-message whose text mentions the user by name or `@you`; L25), `message.deleted`,
-`conversation.created`, `conversation.archived`, `conversation.deleted` (on tombstone; L25 removes
-search rows). Consumed: `approval.requested`, `approval.resolved`, `approval.expired`,
-`budget.exceeded`, `budget.changed`, `guardrails.kill_engaged` (L09); `host.status_changed` (L24b);
-`provider.usage_reset` (L04); `agent.updated` (`taskLimit`), `agent.paused`, `agent.resumed` (L10);
-`runtime.process_exited`, `runtime.auth_changed`, `runtime.detected` (L05); `vault.unlocked` (L03);
-storage state changes (L02); `computer.ended` (L23); worktree release (L20). L18's catalogue is the
-single list of persisted domain events and their payloads (work#23); these names follow it.
+Persisted domain events (L00 §4.6; rows of L18 §2.6, which holds the payloads): `run.queued`,
+`run.started`, `run.held`, `run.waiting` (wait kind and `waitSeq`), `run.resumed` (wait ended:
+answered, retried or continued; L17), `run.completed`, `run.failed`, `run.cancelled`,
+`run.interrupted` (with `autoResume`: whether §6.1 step 7 re-queues it; L25), `step.outcome_unknown`,
+`message.created` (agent replies only, at the final snapshot; the search consumer's final-message
+hook, L25), `message.mentioned_user` (an agent message whose text mentions the user by name or
+`@you`; L25), `message.deleted`, `conversation.created`, `conversation.archived`,
+`conversation.deleted` (on tombstone; L25 removes search rows). A pause is the session event
+`run.state_changed` with `to = 'paused'`, not a domain event. Consumed: `approval.requested`,
+`approval.resolved`, `approval.expired`, `budget.exceeded`, `budget.changed`,
+`guardrails.kill_engaged` (L09); `host.status_changed` (L24b); `usage_window.reset` (L04);
+`agent.updated` (`taskLimit`), `agent.paused`, `agent.resumed` (L10); `runtime.process_exited`,
+`runtime.auth_changed`, `runtime.detected` (L05); `vault.unlocked` (L03); storage state changes
+(L02); `computer.session_ended` (L23); worktree release (L20). L18's catalogue is the single list of
+persisted domain events and their payloads (work#23, R44); these names follow it.
 
 ## 4. State machines
 
@@ -357,9 +367,9 @@ Non-terminal: `queued`, `running`, `waiting_approval`, `waiting_input`, `paused`
 | 6   | `running`                            | approval requested (L09 `ask`: tool, egress, persistent write)                                                                  | —                                                                                                                  | `waiting_approval`                                                                                                                  | engine                                                                                |
 | 7   | `running`                            | loop limit reached: steps, wall time or consecutive failures (L09 §5.12)                                                        | —                                                                                                                  | `waiting_approval` (a `limit` approval)                                                                                             | engine                                                                                |
 | 8   | `running`                            | input requested (`ask_user`, `request_decision`, MCP elicitation, sign-in of an MCP server or integration account, Secure Form) | —                                                                                                                  | `waiting_input`                                                                                                                     | engine                                                                                |
-| 9   | `waiting_approval` / `waiting_input` | answered (allow, deny, `continue`, submitted)                                                                                   | slot free                                                                                                          | `running`                                                                                                                           | user, device (first wins)                                                             |
+| 9   | `waiting_approval` / `waiting_input` | answered (allow, deny, `continue`, `extend`, submitted)                                                                         | slot free                                                                                                          | `running`                                                                                                                           | user, device (first wins)                                                             |
 | 10  | `waiting_approval` / `waiting_input` | answered                                                                                                                        | no slot                                                                                                            | `held(agent-busy \| task-limit)`                                                                                                    | system                                                                                |
-| 11  | `waiting_approval`                   | `limit` approval answered `stop`                                                                                                | —                                                                                                                  | `cancelled` (`limit.reached`)                                                                                                       | user, device                                                                          |
+| 11  | `waiting_approval`                   | `limit` or `budget` approval answered `stop`                                                                                    | —                                                                                                                  | `cancelled` (`limit.reached`)                                                                                                       | user, device                                                                          |
 | 12  | `waiting_approval` / `waiting_input` | request expires at its `expires_at` (L09 §5.8 expiry table, attended and unattended; agent inputs use the same table, L08 §5.9) | —                                                                                                                  | `held(approval-expired)`; the request is denied and the model is not called                                                         | system                                                                                |
 | 13  | `held(approval-expired)`             | `approvals.retry` (L09) or re-open of the expired input                                                                         | —                                                                                                                  | `waiting_approval` / `waiting_input` with a new pending request for the same call                                                   | user, device                                                                          |
 | 14  | `held(approval-expired)`             | `approvals.continueWithout` (L09)                                                                                               | —                                                                                                                  | `queued` (head); on dispatch the model receives the denial or `expired` result                                                      | user, device                                                                          |
@@ -376,8 +386,9 @@ Non-terminal: `queued`, `running`, `waiting_approval`, `waiting_input`, `paused`
 | 25  | `running`                            | final answer, no pending tool calls                                                                                             | —                                                                                                                  | `completed`                                                                                                                         | engine                                                                                |
 | 26  | `running`                            | non-retryable error, `loop_detected` (L09 §5.12), retries exhausted                                                             | —                                                                                                                  | `failed`                                                                                                                            | engine                                                                                |
 | 27  | `running`                            | usage/rate limit after retries, no fallback (L04)                                                                               | —                                                                                                                  | `held(usage-limit)`, `hold_until` = reset                                                                                           | engine                                                                                |
-| 28  | `running`                            | budget projection exceeds a limit (L09 §5.13)                                                                                   | —                                                                                                                  | `held(budget)`; L09's `budget` approval is attached to the held run                                                                 | engine                                                                                |
-| 29  | `held(budget)`                       | `guardrails.extendRunBudget`, limit raised, or period rolled over and the user resumes                                          | —                                                                                                                  | `queued` (head)                                                                                                                     | user, device (per L09 §3.2)                                                           |
+| 28  | `running`                            | budget projection crosses the run budget (L09 §5.13)                                                                            | —                                                                                                                  | `waiting_approval` (a `budget` approval: `extend` or `stop`)                                                                        | engine                                                                                |
+| 28a | `running`, `queued`                  | budget projection crosses an agent-day or workspace-month budget (L09 §5.13)                                                    | —                                                                                                                  | `held(budget)`; no approval                                                                                                         | engine, system                                                                        |
+| 29  | `held(budget)`                       | the period rolls over, or the limit is raised above spend, or the budget is disabled (`budget.changed`)                        | —                                                                                                                  | `queued` (head)                                                                                                                     | system (user raises the budget locally, L09 §3.2)                                     |
 | 30  | `held(usage-limit)`                  | model switched                                                                                                                  | —                                                                                                                  | `queued` (head)                                                                                                                     | user, device                                                                          |
 | 31  | `running`                            | a condition of §4.2 arises mid-run (offline, credentials, runtime-unavailable, computer-busy, storage)                          | —                                                                                                                  | `held(reason)` at the current step boundary                                                                                         | engine                                                                                |
 | 32  | `running`                            | Core quits gracefully (quit, update)                                                                                            | —                                                                                                                  | `interrupted` (in-flight calls aborted first, §5.5)                                                                                 | system                                                                                |
@@ -405,15 +416,15 @@ states, and the event that clears it (core#21):
 | `agent-busy`          | L06 / L10              | the agent has `taskLimit` runs in `running` (task runs count, L17)                               | `queued`, `waiting_*` (row 10) | one of them leaves `running`                                                     |
 | `task-limit`          | L06 / L26 / L04 / L24b | a global, provider-connection or host limit is full (§5.4)                                       | `queued`, `waiting_*` (row 10) | a slot frees                                                                     |
 | `channel-limit`       | L19                    | the conversation's active-worker limit is full (L19 §5.3)                                        | `queued`                       | a worker of that conversation stops counting as active (L19)                     |
-| `usage-limit`         | L04                    | provider or subscription window exhausted and no fallback                                        | `running`, `queued`            | `hold_until` passes (`provider.usage_reset`), or the model is switched           |
-| `budget`              | L09                    | a run, agent-day or workspace-month budget would be exceeded (L09 §5.13)                         | `running`, `queued`            | row 29                                                                           |
+| `usage-limit`         | L04                    | provider or subscription window exhausted and no fallback; `hold_until` = L04 `limitResetAt`     | `running`, `queued`            | `hold_until` passes (`usage_window.reset`), or the model is switched             |
+| `budget`              | L09                    | an agent-day or workspace-month budget would be exceeded (L09 §5.13); the run budget asks instead (row 28) | `running`, `queued`  | row 29: period rollover, limit raised above spend, or budget disabled            |
 | `offline`             | L24b / L04             | execution host offline or provider unreachable after 3 tries over 30 s                           | `running`, `queued`            | `host.status_changed` to online, or a probe succeeds (every 60 s)                |
 | `credentials`         | L03 / L04 / L16 / L24b | a credential the run needs is missing, expired, or the vault is locked                           | `running`, `queued`            | `vault.unlocked`, or the owner's event that the credential is valid again        |
 | `runtime-unavailable` | L05                    | the CLI runtime is missing or not signed in, with no fallback                                    | `running`, `queued`            | `runtime.auth_changed { signedIn: true }` or `runtime.detected` for that runtime |
 | `agent-paused`        | L10                    | the agent is `paused` (L10 §4.1); a `running` run of a paused agent finishes                     | `queued`                       | `agent.resumed`                                                                  |
 | `approval-expired`    | L09                    | a pending request expired (row 12)                                                               | `waiting_*`                    | rows 13, 14, or stop                                                             |
 | `worktree-busy`       | L20                    | another run holds the session's worktree (L20)                                                   | `queued`                       | L20 releases the worktree                                                        |
-| `computer-busy`       | L23                    | the run asks for the screen or a browser profile another session controls                        | `running`                      | `computer.ended` for that session                                                |
+| `computer-busy`       | L23                    | the run asks for the screen or a browser profile another session controls                        | `running`                      | `computer.session_ended` for that session                                        |
 | `storage`             | L02 / L21              | an event or ledger append fails for lack of space, or L02's disk state is `critical` at dispatch | `running`, `queued`            | L02's disk state leaves `critical`                                               |
 
 When the append that would record `held(storage)` itself fails, the scheduler keeps the run held in
@@ -443,7 +454,7 @@ any → `deleted`. Only agent messages stream; user and system messages are crea
 | ----------------- | ------------------------------------------------------------------------------------------------------ | ---------- | ------ |
 | —                 | mirror created when the host Core reports a new session                                                | `live`     | system |
 | `live`            | link to the host lost, or more than one pull batch behind the host head                                | `behind`   | system |
-| `behind`          | link up and `remote_seq` reaches the host head                                                         | `live`     | system |
+| `behind`          | link up and `last_seq` reaches the host head                                                           | `live`     | system |
 | `live` / `behind` | host removed or archived (L24b), host reports the session unknown, or a `resync` the host cannot serve | `detached` | system |
 
 `detached` is final: the mirror stays readable; commands return `run.invalid_transition`.
@@ -503,7 +514,10 @@ any → `deleted`. Only agent messages stream; user and system messages are crea
 ### 5.4 Concurrency limits
 
 A run may enter `running` only when all four have a slot. Only `running` holds a slot;
-`waiting_*`, `paused`, `held` and `interrupted` release it.
+`waiting_*`, `paused`, `held` and `interrupted` release it. Exception (L19 §5.3, slot lending): a
+run blocked on a `delegate` result lends its global, per-conversation and (for a child of the same
+agent) `taskLimit` slots to that child; the dispatcher counts the child against the lender
+(`workers.lender_run_id`) and the slots return when the child is final.
 
 | Limit                   | Default                                  | Range | Hold reason  | Owner of the setting                             |
 | ----------------------- | ---------------------------------------- | ----- | ------------ | ------------------------------------------------ |
@@ -531,8 +545,8 @@ while the kill switch is engaged.
 - **Pause**: lets the current step finish (bounded by the tool's timeout, L08), then parks the run.
   Stop during `pause_requested` escalates to stop.
 - **Aborted calls** (any reason: stop, kill switch, graceful quit, OS shutdown, timeout): a call
-  whose classes intersect the unknown set (§6.2) and whose executor had started (`tool_calls`
-  `running`) becomes `unknown`, never `cancelled` (core#7); other aborted calls become `cancelled`
+  in L08's unknown set (L08 §4.1) whose executor had started (`tool_calls` `running`) becomes
+  `unknown`, never `cancelled` (core#7); other aborted calls become `cancelled`
   (shown as failed rows with reason `run.stopped`). An `unknown` call of a cancelled run still gets
   its decision block; the answer is recorded and given to the next run of the session as the
   synthetic result.
@@ -636,7 +650,8 @@ the title is the first 60 characters of the first user message (L04 degraded rul
 
 One run produces one agent message per agent per segment (a steer starts a new segment). User
 messages hold one `text` block plus attachments. The table lists every `MessageBlock` type in
-`domain/chat.ts` (26; the plan's "22" predates `link`, `links`, `cards`, `list`, `stats`, `chart`):
+`domain/chat.ts` (26; the plan's "22" predates `link`, `links`, `cards`, `list`, `stats`, `chart`).
+A 27th type, `computer` (L23), is added to the views at M9 (R39); until then the count is 26:
 
 | Block                                      | Produced by                                                                  | Streams      | Notes                                                   |
 | ------------------------------------------ | ---------------------------------------------------------------------------- | ------------ | ------------------------------------------------------- |
@@ -648,7 +663,7 @@ messages hold one `text` block plus attachments. The table lists every `MessageB
 | `link`, `links`                            | `render`, link unfurl by the Core (L03 SSRF guard)                           | no           |                                                         |
 | `cards`, `list`, `stats`, `table`, `chart` | `render` tool (L08)                                                          | no           |                                                         |
 | `file`                                     | `create_artifact`, uploads (L14)                                             | no           |                                                         |
-| `decision`                                 | `approval.requested` (L09), `request_decision` (L08), unknown outcome (§6.2) | no           | answered per §5.11.1                                    |
+| `decision`                                 | `approval.requested` (L09, including unknown outcomes, §6.2), `request_decision` (L08) | no | answered per §5.11.1                               |
 | `form`                                     | `ask_user` (L08), MCP elicitation (L15), Secure Form (L03)                   | no           | answered per §5.11.1                                    |
 | `task`                                     | task tools (L17)                                                             | no           |                                                         |
 | `pull-request`, `ci`, `issue`              | forge tools (L20)                                                            | no           |                                                         |
@@ -662,7 +677,7 @@ messages hold one `text` block plus attachments. The table lists every `MessageB
 
 Work block: grouping, `ToolCall` fields and status mapping are defined by L08 §9.1. A step in
 `unknown` shows as `failed` with `error: run.outcome_unknown` until resolved; a step resolved `skip`
-shows as `failed` with `error: run.step_skipped`.
+(`tool_calls.status = 'skipped'`) shows as `failed` with `error: run.step_skipped`.
 
 #### 5.11.1 Answerable blocks
 
@@ -673,7 +688,7 @@ answer wins across clients; later answers get that command's single "already ans
 | ---------------------------------- | ---------- | ------------------------------------------- | ----------------------------- |
 | `decision` from an approval        | `apr_`     | `approvals.answer` (L09)                    | `approval.already_resolved`   |
 | `decision` from `request_decision` | `dec_`     | `toolInputs.answer` (L08)                   | `tool.input_already_answered` |
-| `decision` "Did this happen?"      | `stp_`     | `runs.resolveUnknown` (§6.2)                | `step.not_unknown`            |
+| `decision` "Did this happen?"      | `apr_`     | `approvals.answer` (L09, kind `outcome_unknown`, §6.2) | `approval.already_resolved` |
 | `form` from `ask_user`             | `frm_`     | `toolInputs.answer` (L08)                   | `tool.input_already_answered` |
 | `form` from MCP elicitation        | `eli_`     | the L15 elicitation command                 | as L15 defines                |
 | `form` Secure Form                 | `sfm_`     | `secrets.submitRequested` (L03, local-only) | as L03 defines                |
@@ -683,7 +698,7 @@ answer wins across clients; later answers get that command's single "already ans
 1. L08's pipeline creates the `tool_calls` row and the `steps` row (`status = 'pending'`) at
    `tool.requested`.
 2. Before the tool executes, L08 commits the transition to `running` and `tool.started` in one
-   transaction. When the call's classes intersect the unknown set (§6.2) that transaction uses
+   transaction. When the call is in the unknown set (L08 §4.1) that transaction uses
    L02's `db.writeDurable` (`synchronous = FULL` for that transaction, L02 §5.3); other calls use the
    normal writer. Process crashes are covered by the normal writer; power loss and OS crashes are
    covered only for calls written with `db.writeDurable` (core#8).
@@ -696,22 +711,25 @@ answer wins across clients; later answers get that command's single "already ans
 ### 5.13 Checkpoints for rewind
 
 1. **When.** At dispatch of every run whose execution target is a git worktree and whose effective
-   mode is not `plan`, the engine asks L20 for a checkpoint of the working tree (`code.checkpoint`,
-   including untracked non-ignored files, through a temporary index; HEAD, branches, the user's
-   index and stash are untouched). When the run reaches a terminal or `interrupted` state, the
-   engine records the working tree's SHA as `end_tree_sha` (core#30).
-2. **Budget.** If L20 cannot produce the checkpoint within its budget (L20 §5.6, L27), the run
-   proceeds, the row is stored with `status = 'skipped'`, and a later `restore` to that run returns
-   `rewind.no_checkpoint`. Untracked files L20 leaves out are listed in `skipped_paths` and the
-   rewind dialog names them.
+   mode is not `plan`, the engine calls L20's `createCheckpoint(worktreeId, { sessionId, label:
+   'run-start' })` (L20 §3.2 ports: untracked non-ignored files included through a temporary index;
+   HEAD, branches, the user's index and stash untouched). When the run reaches a terminal or
+   `interrupted` state, it calls `createCheckpoint` with `label: 'run-end'` and records the returned
+   `treeSha` as `end_tree_sha` (core#30).
+2. **Budget.** If L20 cannot produce the checkpoint within its deadline (2 s by default, L20 §5.6,
+   L27) it throws `code.checkpoint_timeout`: the run proceeds, the row is stored with
+   `status = 'skipped'`, and a later `restore` to that run returns `rewind.no_checkpoint`. Untracked
+   files L20 leaves out (its `skipped` list) are stored in `skipped_paths` and the rewind dialog
+   names them.
 3. **Outside git**, every Koda file tool records a preimage of each path before its first write in
    the run (`file_preimages`); changes made by shell commands outside git cannot be rewound, and the
    rewind dialog says so.
 4. **Restore.** Let C be the start checkpoint of the run the target message triggered and E the
-   `end_tree_sha` of the latest run of the session that has one. Affected paths = paths that differ
-   between C and E. Conflict = any affected path whose current content differs from E
-   (`rewind.conflict` listing them, unless `force`). Restore sets each affected path to its content
-   in C, deleting it when absent from C. Paths unknown to both C and E are never touched, so files
+   `end_tree_sha` of the latest run of the session that has one. Affected paths =
+   `changedPaths(C.tree_sha, E)` (L20). Conflict = any affected path whose current content differs from E
+   (`rewind.conflict` listing them, unless `force`). Restore calls `restoreCheckpoint(C.ref, {
+   paths, force })`, which sets each affected path to its content in C, deleting it when absent
+   from C. Paths unknown to both C and E are never touched, so files
    the user created since are kept; ignored files are never touched.
 5. **Pruning.** Checkpoints are pruned after 14 days or beyond 200 per session, oldest first, in step
    with L20's ref pruning.
@@ -759,6 +777,7 @@ inside the mock Core, which emits the same `sessions.events` and `agents.live` i
 | Copy link                    | `koda://chat/<cnv>?message=<msg>` (§5.18).                                                                                                                              |
 | Export (`/export`)           | Markdown of the current branch; the dialog warns that transcripts can contain pasted secrets (L03).                                                                     |
 | Bring in (`@` outside agent) | `member.joined` + `agent-joined` notice before the run; routing L19.                                                                                                    |
+| Read aloud                   | message `⋯` action on agent messages; calls L14's `voice.speak`, shown only when a `speech` model is available; nothing is stored in the log.                           |
 
 #### 5.16.1 Message deletion
 
@@ -777,18 +796,20 @@ Adopts R29 and edge#1 for L06; L24b designs the link and host side.
 
 1. **Shape.** A run on a host in remote-core mode lives in the host Core's database. The desktop
    keeps a **mirror session**: a local `sessions` row with `host_id`, `mirror_of` (the host session
-   id), `remote_seq` and `sync_state`, in a local conversation with the same `host_id`.
-2. **Filling.** The desktop pulls the host's `sessions.events({ after: remote_seq })` over the link
+   id) and `sync_state`, in a local conversation with the same `host_id`.
+2. **Filling.** The desktop pulls the host's `sessions.events({ after: last_seq })` over the link
    and appends the events to the mirror in host order, in batches of ≤ 500 events per transaction;
-   the mirror's `seq` equals the host's seq, so client cursors match. Every mirrored event keeps its
+   the mirror's `seq` equals the host's seq verbatim, so `last_seq` is the pull cursor, there is no
+   separate remote cursor, and client cursors match. Every mirrored event keeps its
    principal and is recorded with origin `host:<hst_id>`; content from it is treated as tainted for
    desktop consumers (L24b). The same projector builds `messages`.
 3. **Runs.** Mirrored runs are local `runs` rows with the host's `run_` id and `host_id`; they change
    state only from mirrored `run.state_changed` events, the local scheduler never dispatches them,
-   and only the host's limits apply to them.
-4. **Commands.** `sessions.send`, `runs.stop/pause/resume/promote/removeQueued/retry/resolveUnknown`,
+   and only the host's limits apply to them. They keep no local `steps` or `tool_calls` rows: their
+   work rows are projected from the mirrored `step.*` and `tool.*` events.
+4. **Commands.** `sessions.send`, `runs.stop/pause/resume/promote/removeQueued/retry`,
    `sessions.clear/rewind` and `conversations.switchModel` on a mirror are forwarded to the host Core
-   and their result is the host's. While the link is down they fail with L24b's retryable link
+   through L24b's `HostRuns` port and their result is the host's. While the link is down they fail with L24b's retryable link
    error; nothing is queued locally.
 5. **Approvals** raised on the host are proxied to the desktop and follow L09 (expiry, answerable-by);
    the answer is forwarded. **Ledger** rows are mirrored by L21. Memory, knowledge and task tools of
@@ -822,8 +843,8 @@ An unknown or purged id opens the conversation (or Home) with a "not found" noti
    `native` → `interrupted`; their open approval or input is closed `cancelled` with reason
    `core_restart`, and an inbox item says the run stopped at a question (row 34, core#6).
 4. **Classify open calls.** For each `tool_calls` row in `running` (L08; the only status read):
-   classes intersecting the unknown set (§6.2) → `unknown` (`tool.outcome_unknown`, decision block,
-   inbox item); otherwise → `failed` with error `run.interrupted` and a synthetic result telling the
+   calls in the unknown set (L08 §4.1) → `unknown` (`tool.unknown`, an `outcome_unknown` approval
+   with its decision block and inbox item, §6.2); otherwise → `failed` with error `run.interrupted` and a synthetic result telling the
    model the call did not complete and to re-check state before retrying. Rows in `pending` (never
    decided) → `cancelled`. A native `waiting_*` run with any call classified here → `interrupted`
    (row 35).
@@ -838,8 +859,8 @@ An unknown or purged id opens the conversation (or Home) with a "not found" noti
 7. **Resume policy** (setting `runs.autoResume`, `off` \| `safe`, default `safe`): with `safe`, an
    interrupted run is re-queued (head) automatically only when it has no `unknown` step,
    `interrupted_at` is < 6 h ago, it has been recovered after a crash at most once
-   (`recovery_count ≤ 1`, i.e. it was 0 before this boot), and the previous Core instance ran for
-   more than 60 s (L01 boot record). Runs interrupted by a graceful quit (row 32) count as
+   (`recovery_count ≤ 1`, i.e. it was 0 before this boot), and the previous Core start was stable
+   (`previousBootStable`: it reached 60 s after `ready` or shut down cleanly, L01 §5.2). Runs interrupted by a graceful quit (row 32) count as
    `recovery_count = 0`. All other interrupted runs wait for the user, with an inbox item (L25)
    (core#27).
 8. Re-evaluate `held` runs; then start the scheduler.
@@ -849,33 +870,33 @@ the abort and the row-32 transition within its deadline minus 3 s (L01 §5.5).
 
 ### 6.2 Outcome unknown
 
-This section is the single definition of the unknown-class list and the resolution set; L08 refers
-to it (core#4).
+L08 §4.1 is the single definition of the unknown set and of the call transitions; L09 §5.8.1 owns
+the `outcome_unknown` approval. This section states what the run and the transcript do (core#4).
 
-**Unknown set**: classes `send`, `spend`, `delete`, `publish`, `execute`, `computer`. A tool call
-becomes `unknown` when its executor had started (`tool_calls.status = 'running'`) and it ended without
-a result, through a crash (§6.1) or an abort (§5.5), and its effective classes (including derived
-classes of MCP and integration tools, L08 §5.2, L15) intersect this set. Calls with only `read`,
-`write` or `network` fail instead with a synthetic "did not complete" result.
+**Unknown set** (L08 §4.1): a call whose effective classes (including derived classes of MCP and
+integration tools, L08 §5.2, L15) intersect `send`, `spend`, `delete`, `publish`, `execute`,
+`computer`, or contain both `write` and `network`. Such a call becomes `unknown` when its executor
+had started (`tool_calls.status = 'running'`) and it ended without a result, through a crash (§6.1)
+or an abort (§5.5). Other calls fail instead with a synthetic "did not complete" result.
 
-Each `unknown` step adds a `decision` block to the run's message ("Did this happen?") with the tool,
-its target and time, and a "needs you" inbox item. If the tool declares an outcome check (L08; for
-example L20's `ls-remote` after a push), the block shows its evidence and marks the option it
-supports; the user still answers. Unknown steps are never answered automatically, by `full-access`
-or by an "Always allow" rule.
+Each `unknown` call raises an `outcome_unknown` approval (L09 §5.8.1: `answerable_by =
+'local-desktop'`, never expires), which adds a `decision` block to the run's message ("Did this
+happen?") with the tool, its target and time, and a "needs you" inbox item (L25). If the tool
+declares an outcome check (L08; for example L20's `ls-remote` after a push), the block shows its
+evidence and marks the option it supports; the user still answers. Unknown calls are never answered
+automatically, by `full-access` or by an "Always allow" rule.
 
-**Resolution set** (`runs.resolveUnknown`, remote-with-approval; R30 makes the approval
-answerable at `local-desktop` by default):
+**Resolution set** (answered through `approvals.answer`, L09 §3.2):
 
-| Outcome     | Label                      | Offered for                  | Effect on the call (L08 §4.1)                                                                                                                             |
-| ----------- | -------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `done`      | It happened                | every step                   | `unknown → done`; synthetic success result saying the user confirmed it happened                                                                          |
-| `skip`      | It didn't happen / skip it | every step                   | `unknown → failed` with `run.step_skipped`; synthetic result saying it did not run; a new attempt by the model is a new call that goes through guardrails |
-| `run_again` | Run it again               | `steps.origin = 'koda'` only | `unknown → running`; executes again with the same `step_id` and idempotency key                                                                           |
+| Option      | Label                      | Offered for                         | Effect on the call (L08 §4.1)                                                                                                     |
+| ----------- | -------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `happened`  | It happened                | every call                          | `unknown → done` (`resolution = happened`); synthetic success result saying the user confirmed it happened                        |
+| `skip`      | It didn't happen / skip it | every call                          | `unknown → skipped`; synthetic result saying it did not run; a new attempt by the model is a new call that goes through guardrails |
+| `run_again` | Run it again               | `tool_calls.executor = 'koda'` only | `unknown → running`; executes again with the same `step_id` and idempotency key                                                   |
 
-For steps executed inside an external runtime (`origin = 'runtime'`), Koda cannot re-execute the
-call and the CLI session was killed, so only `done` and `skip` are offered;
-`run_again` returns `step.run_again_unsupported` (core#25). When the run resumes, the adapter
+For calls executed inside an external runtime (`executor = 'runtime'`), Koda cannot re-execute the
+call and the CLI session was killed, so only `happened` and `skip` are offered; answering
+`run_again` fails with `approval.invalid_answer` (core#25). When the run resumes, the adapter
 prepends a fixed model-facing notice (an English template in `src/core/engine/prompts/`) to the next
 turn: the tool, its target, that it was interrupted by a restart, and the user's answer.
 
@@ -944,7 +965,7 @@ then follows the resume policy.
 | `MessageToolbar` Retry                  | `runs.retry`                                                     | confirm dialog for non-last messages; version switcher on messages with versions                                                                                                                                                                                                                                                                          |
 | `HeaderActions` pin, clear, export      | `conversations.update`, `sessions.clear`, `conversations.export` | pin state from the conversation, not local state                                                                                                                                                                                                                                                                                                          |
 | `QueuedMessages`, `SendButton`          | queued runs, head run state                                      | Stop also shown for `paused`/`held`; ⌘↵ steer                                                                                                                                                                                                                                                                                                             |
-| New run states                          | `RunView`                                                        | status line and composer banner for `paused` (Resume), `held` (reason + time; budget: Extend / Stop; approval expired: Retry / Continue without / Stop), `interrupted` (Resume), queue paused after failure (Continue), unknown outcomes                                                                                                                  |
+| New run states                          | `RunView`                                                        | status line and composer banner for `paused` (Resume), `held` (reason + time; budget: Raise budget / Stop; approval expired: Retry / Continue without / Stop), `interrupted` (Resume), queue paused after failure (Continue), unknown outcomes                                                                                                                  |
 | Decision and form blocks                | §5.11.1                                                          | each block calls its one answering command; "Did this happen?" shows two or three options per §6.2                                                                                                                                                                                                                                                        |
 | `SystemMessage`                         | notices                                                          | new notice kinds (below) rendered translated                                                                                                                                                                                                                                                                                                              |
 | `error` block                           | run error                                                        | renders `message.key` instead of raw `title`/`detail`                                                                                                                                                                                                                                                                                                     |
@@ -1023,8 +1044,9 @@ Every criterion runs on `linux-ci` unless tagged (core#42).
     listed events (table-driven; L10 tests the mood mapping itself).
 30. The desktop build contains no import of `app/activity` (lint/bundle check).
 31. A remote principal calling `conversations.delete` or `conversations.export` gets
-    `rpc.forbidden`; `sessions.rewind { files: 'restore' }` and `runs.resolveUnknown` from a device
-    require approval; raising `permissionMode` from a device gets `rpc.forbidden`.
+    `rpc.forbidden`; `sessions.rewind { files: 'restore' }` from a device requires approval; a
+    device answering an `outcome_unknown` approval gets `approval.forbidden_principal`; raising
+    `permissionMode` from a device gets `rpc.forbidden`.
 32. With 4 concurrent fake streams the Core stays ≤ 15% CPU and the token-to-frame p95 is ≤ 80 ms.
 33. Expiry: with the fake clock, a pending approval of an attended run and one of an unattended run
     each expire at the L09 §5.8 durations and the runs become `held(approval-expired)`;
@@ -1034,7 +1056,10 @@ Every criterion runs on `linux-ci` unless tagged (core#42).
     returns it to `running`, `stop` cancels it.
 35. Engaging the kill switch moves `running` and `waiting_*` runs to `paused` (`resume_to = queued`)
     within 1 s and cancels their pending approvals; resume is refused while engaged.
-36. A run crossing its budget is `held(budget)`; `guardrails.extendRunBudget` makes it `queued`.
+36. A run crossing its run budget moves to `waiting_approval` with a `budget` approval; answering
+    `extend` returns it to `running`, `stop` cancels it. A run crossing the agent-day budget is
+    `held(budget)` with no approval and becomes `queued` when the fake clock rolls into the next day
+    or the limit is raised above spend.
 37. Each hold reason of §4.2 is set from each listed state and cleared by its listed event
     (table-driven), including: a locked vault holds a scheduled run as `credentials` until
     `vault.unlocked`; a faked `SQLITE_FULL` append holds the run as `storage` until the disk state
@@ -1047,10 +1072,11 @@ Every criterion runs on `linux-ci` unless tagged (core#42).
 40. A fixture tool that crashes the Core on every execution: after the first crash the run is
     auto-resumed; after the second it stays `interrupted` with an inbox item and is not resumed at
     the next boot.
-41. An unknown step with `origin = 'runtime'` offers only `done` and `skip`; `run_again` returns
-    `step.run_again_unsupported`; on resume the next turn input starts with the interrupted-call
-    notice.
-42. The contract has no `blocks.answer` and no `runs.runAnyway`; each block kind of §5.11.1 carries
+41. An unknown call with `executor = 'runtime'` offers only `happened` and `skip`; answering
+    `run_again` returns `approval.invalid_answer`; on resume the next turn input starts with the
+    interrupted-call notice.
+42. The contract has no `blocks.answer`, `runs.runAnyway`, `runs.resolveUnknown` or
+    `guardrails.extendRunBudget`; each block kind of §5.11.1 carries
     its listed id prefix and is answered only by its listed command.
 43. After `messages.delete`, no `session_events` payload contains the message's original text (log
     scan), its FTS row is gone, and its blob refs are released.
@@ -1064,24 +1090,7 @@ Every criterion runs on `linux-ci` unless tagged (core#42).
 
 ## 11. Open contract additions
 
-1. **L01** — record each Core instance's start time and last-alive time (a boot record keyed by
-   `boot_id`) so §6.1 step 7 can tell whether the previous instance ran for more than 60 s. Owner: L01.
-2. **L01** — session-stream item kinds `delta` (with `offset`), `live.snapshot` and
-   `session.switched` alongside L01's `lagged` and `heartbeat`; the stream cursor is
-   `{ sessionId, seq }` rather than a bare number. Owner: L01.
-3. **L20** — `code.checkpoint` must also return the tree SHA at run end (`code.treeSha(worktreeId)`)
-   and offer `code.restoreCheckpoint({ ref, paths, force })` that restores only the listed paths;
-   its budget for a checkpoint and the list of skipped untracked paths are inputs to §5.13. Owner:
-   L20.
-4. **L08** — the tool-call lifecycle must match §2.3 and §6.2: `steps` row at `tool.requested`,
-   `steps.status` copied in the same transaction, aborted unknown-set calls → `unknown`, resolution
-   transitions `done`/`skip`/`run_again`, an optional per-tool outcome check, `toolInputs.answer`
-   as the one input command, and agent-input expiry from L09's table. Owner: L08 (core#3, #4, #7,
-   #32).
-5. **L09** — approval `resolution_reason` value `core_restart` (§6.1 step 3); `guardrails.extendRunBudget`
-   is the only budget-extension command. Owner: L09.
-6. **L19** — the canonical mention parser (including `@everyone`) used by `sessions.send` (§5.3).
-   Owner: L19.
-7. **L23** — a `computer` `MessageBlock` variant would make 27 block types against R15's count of 26;
-   the coordinator decides whether to add it or render computer actions inside the `work` block.
-   Owner: coordinator.
+None. The requests this document made were satisfied by L01 §3.4 and §5.2 (stream items, boot
+stability), L08 §3.4 and §4.1 (tool-call lifecycle), L09 §2.2 and §5.13 (`core_restart`, budget
+approval), L19 §5.3 (mention parser, slot lending) and L20 §3.2 (checkpoint ports); the `computer`
+block is decided by R39.

@@ -94,6 +94,7 @@ was over the 50 MB versioning cap, §5.6, so no copy exists), `size_bytes`, `con
 | `uploads.commit`    | command | `{ uploadId, sha256 }`                                                                 | `UploadRef`                           | remote-allowed | `upload.hash_mismatch`, `upload.expired`                       |
 | `uploads.cancel`    | command | `{ uploadId }`                                                                         | ok                                    | remote-allowed | —                                                              |
 | `blobs.url`         | query   | `{ blobId, derivative?: 'display-image'\|'thumbnail' }`                                | `{ url }`                             | remote-allowed | `blob.not_found`, `blob.forbidden`                             |
+| `blobs.read`        | query   | `{ blobId, derivative?: 'display-image'\|'thumbnail', offset, length ≤ 262 144 }`      | `{ bytes, totalBytes, mime }`         | remote-allowed | `blob.not_found`, `blob.forbidden`, `blob.range_invalid`       |
 
 `UploadRef` = `{ blobId, name, mime, sizeBytes, width?, height?, durationMs?, pageCount?, flags }`.
 An `UploadRef` is held by an `upload` ref for 24 h; sending the message, adding knowledge or
@@ -104,8 +105,9 @@ can read, an artifact of a visible agent) and returns L02's `koda-blob://<id>` (
 as a query parameter). Every DTO that carries an image or file source uses that same form for every
 principal. The desktop renderer loads it through the protocol handler (L03). A paired device has no
 such protocol and there is no HTTPS blob route (edge#23): the PWA's resolver (L30) parses the id and
-reads the bytes over the encrypted `/rpc` channel with `blobs.read` (owned by L24: chunked, ≤ 256
-KiB frames, same visibility check as `blobs.url`), then serves them as object URLs from its LRU.
+reads the bytes over the encrypted `/rpc` channel with `blobs.read` (owned here, R43: chunked,
+≤ 256 KiB per call, same visibility check as `blobs.url`; L24 states the device scope that may call
+it), then serves them as object URLs from its LRU (L30).
 
 **Ports for other modules** (L08 and Core modules; not RPC): `blobs.putStream(stream, { maxBytes })
 → { blobId, sizeBytes }` (fails `upload.too_large` past `maxBytes`; L08 passes its per-tool-result
@@ -140,6 +142,10 @@ cap of 64 MB), `blobs.getStream(blobId)`, `derivatives.get(blobId, kind, params)
 
 The Artifacts "New" menu asks the agent to start a file: the renderer composes the request in the
 user's language and calls `sessions.send` on the agent's DM (L06); no artifact command is involved.
+
+**Search source** (L25 §2.1): `SearchSource.document('artifact', artifactId)` returns `{ title,
+body: summary + extracted text (first 32 KB), keywords: extension and agent name, parentId: agentId,
+hidden: false, updatedAt }`, or `null` when the artifact is not `present`.
 
 ### 3.4 Tool semantics (schemas in L08)
 
@@ -281,6 +287,12 @@ tracked when **all** of these hold:
 3. It was written through `create_artifact` or a native write tool (any depth, rule 2 still
    applies), or it sits at depth ≤ 2 (at most two directories between the output folder and the
    file) when found by the CLI-runtime scan, the watcher or a rescan.
+
+**Mirrored host sessions** (R29, L24b §5.16): an artifact a host run creates is registered on the
+desktop from the mirrored session event that announces it (an `artifact` block), with origin the
+mirror session and `author = 'agent'`; its version blob is fetched lazily with `hostlink.blobs.read`
+the first time its content is read, and the row shows "on host" until then. While the host is
+offline the content query fails with `host.offline` (L24b).
 
 Every other file counts only as untracked bytes (L10 §5.7). `artifacts.track` lets the user track
 one skipped file explicitly (rules 1 and 2 still apply). Files in extra folders are not artifacts.
@@ -498,24 +510,7 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 
 ## 11. Open contract additions
 
-- L02: `blob_refs.owner_kind` gains `attachment`, `derivative`, `template_skill`, `audio_block`
-  (and `upload` keeps its meaning for pending uploads); job kind `blobs.reconcile` before the
-  weekly sweep; catalogue entry `uploads` replaced by `uploads_pending` + `message_attachments`;
-  `blob_derivatives` table; ingest worker shared with L13; the data-dir `trash/` used headless
-  (core#37).
-- L03: `koda-artifact:` protocol handler with its token map and the CSP in §5.9; `koda-blob:`
-  serving only display/thumbnail derivatives for images and never SVG inline; path grant tokens
-  issued by main for picked and dropped files; mic permission for the app origin.
-- L24: `blobs.read { blobId, derivative?, offset, length ≤ 256 KiB }` over `/rpc` with the
-  visibility check of §3.1 (edge#23).
-- L30: the PWA resolver from `koda-blob://` references to object URLs (LRU 64 MiB, edge#23).
-- L04: model profile fields `inputModalities` including `pdf` (with page and byte caps) and
-  `audio`; model kinds `transcription` and `speech`.
-- L06: `audio` block gains `blobId`; `message_attachments` owned here, linked from `messages`; a
-  message action "Read aloud".
-- L08: `create_artifact`, `read_attachment`; write tools call artifact registration when the target
-  is inside an output folder; tool results use the §3.1 blob ports with the 64 MB cap.
-- L18 §2.6: add the persisted artifact events of §3.5.
-- L26: setting `storage.workspaceLimitBytes` (default unlimited, 1 GiB – 10 TiB).
+- **L02 §5.1**: list the data dir's `trash/` used for artifact deletes when headless (§5.10), with
+  its retention and wipe behaviour, next to L08's `trash/<run_id>/` (core#37). Owner: L02.
 - Contracts (views, R18): `MessageAttachment.url` from `blobs.url`; `ArtifactContent` image gains
-  `src`; `Artifact` gains `currentVersion`.
+  `src`; `Artifact` gains `currentVersion`. Owner: coordinator.

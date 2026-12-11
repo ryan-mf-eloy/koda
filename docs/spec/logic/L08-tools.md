@@ -206,7 +206,7 @@ Session events (L06 catalogue): `tool.requested`, `tool.decided`, `tool.started`
 catalogue): `shell_job.started`, `shell_job.exited`, `tool.definition_changed` (consumed by L15
 for re-consent and by L07 for cache invalidation). Consumed: `run.cancelled`, `run.interrupted`
 (abort in-flight calls), `guardrails.kill_engaged` (abort all), `approval.resolved` (L09),
-`mcp.server_changed` (L15), `integration.account_expired` (L16).
+`mcp.tools_changed` (L15), `integration.account_expired` (L16).
 
 ## 4. State machines
 
@@ -241,9 +241,8 @@ sets `running`, before any side effect; for calls in the unknown set that transa
 Core stopped never ran: it stays `awaiting_approval`, and for native-runtime runs the answer
 re-enters the pipeline at §5.3 step 5 (L06 §6.1 rehydration).
 
-`steps.status` (L06) is derived: `pending`/`awaiting_approval` → `pending`; `running` → `started`;
-`done` → `succeeded`; `failed`/`denied` → `failed`; `cancelled` → `cancelled`; `unknown` →
-`unknown`; `skipped` → `skipped`.
+`steps.status` (L06 §2.3) is a copy of `tool_calls.status`, written in the same transaction as every
+change of it; there is one enum for both.
 
 Calls with `executor = runtime` (a tool the external runtime ran, reported through L05 events) follow
 the same states from the runtime's events; their `unknown` resolution offers only `happened` and
@@ -498,7 +497,8 @@ Rules every implementation follows:
   TOCTOU); `writeFileAtomic`, `mkdir`, `copy` and `symlink` re-verify per L09 §5.9 steps 4–6.
 - Environment values and credentials never appear in a process's argv: `SshWorkspace` sends them on
   stdin to a preamble or through a 0600 temp file deleted before exec (L24b).
-- Deletes go to trash (directory per L02 §5.1 locally, `~/.koda-trash/` on a host), kept
+- Deletes go to trash (directory per L02 §5.1 locally, `~/.koda/n/<namespace>/trash/` on a host,
+  so `hosts.forget` removes it, L24b), kept
   `tools.trashRetentionDays` (7, range 1–30) for undo.
 
 ### 5.8 Deferred loading and `tool_search` (R6)
@@ -619,11 +619,11 @@ running anything is governed by L09's `execute` rules.
 | Tool                                                                                          | Input                                                                                                                       | Output                                                                              | Classes                                                       | Owner |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----- |
 | `create_artifact`                                                                             | `{ title, type: ArtifactType, path (relative to outputDir), content? \| from_path?, summary }`                              | `{ artifact_id, version }` → `artifact` block                                       | write                                                         | L14   |
-| `task_create`                                                                                 | `{ title, description?, priority?, assignee_agent_id?, labels?, due_at?, parent_task_id? }`                                 | `{ task_id, key }` → `task` block                                                   | write                                                         | L17   |
+| `task_create`                                                                                 | `{ title, description?, priority?, assignee_agent_id?, labels?, due_at? }` (no parent: tasks have checklist subtasks, L17)  | `{ task_id, key }` → `task` block                                                   | write                                                         | L17   |
 | `task_update`                                                                                 | `{ task_id, title?, description?, state_id?, priority?, assignee_agent_id?, labels?, due_at?, subtasks?, waiting_reason? }` | `{ task_id }`                                                                       | write                                                         | L17   |
 | `task_comment`                                                                                | `{ task_id, text }` (≤ 10,000 chars)                                                                                        | `{ event_id }`                                                                      | write                                                         | L17   |
 | `task_list` / `task_get`                                                                      | `{ filter?, cursor? }` / `{ task_id }`                                                                                      | tasks                                                                               | read                                                          | L17   |
-| `delegate`                                                                                    | `{ label (≤ 60), instruction, agent_id?, model_id? }`                                                                       | `{ session_id, result }` → `worker` blocks; waits for the worker's result           | inert (L09 §5.6.2 targets, budgets and L19 §5.3 limits apply) | L19   |
+| `delegate`                                                                                    | `{ agent_id?, instruction, label? (≤ 60), model? }` (L19 §3.3)                                                              | `{ session_id, result }` → `worker` blocks; waits for the worker's result           | inert (L09 §5.6.2 targets, budgets and L19 §5.3 limits apply) | L19   |
 | `channel_assign` / `channel_transfer` / `channel_reply` / `channel_result` / `channel_cancel` | per L19                                                                                                                     | per L19                                                                             | inert                                                         | L19   |
 | `request_secret`                                                                              | `{ name, purpose, host }` (`host` required)                                                                                 | `{ secret_ref: 'secret://sec_…' }` → `form` block (`sfm_…`) with one `secret` field | inert; not exposed while tainted; answer is local-only        | L03   |
 | `routine_list`                                                                                | `{}`                                                                                                                        | routines                                                                            | read                                                          | L18   |
@@ -742,6 +742,9 @@ commits and pushes, in trusted and untrusted repositories alike — is started t
   -c core.editor=: -c core.alternateRefsCommand= -c diff.external= -c protocol.ext.allow=never
   -c safe.bareRepository=explicit -c credential.helper=
   ```
+
+  plus, for `clone`, `fetch`, `pull` and `worktree add`, `-c protocol.file.allow=user` and
+  `--no-recurse-submodules` (edge#12, edge#13);
 
   and, for every `filter.<driver>` the repository configures (read with the same hardened
   invocation), `-c filter.<driver>.clean=`, `-c filter.<driver>.smudge=`,
@@ -940,47 +943,11 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
-1. **L06** — create the `steps` row at `tool.requested`; derive `steps.status` from
-   `tool_calls.status` (§4.1 mapping) and drop `steps.risk` (read `tool_calls.classes`); boot
-   recovery reads `tool_calls.status = 'running'` only and uses the §4.1 unknown set; §6.2 offers
-   `happened` / `run_again` / `skip` through the `outcome_unknown` approval (L09), only `happened` /
-   `skip` for `executor = runtime`, and sends the fixed resume notice; `waiting_input` expiry of an
-   agent input → `running`; `blocks.answer` deleted (§3.2); row 25 (quit drain) follows §4.1 abort;
-   session events `tool.unknown`, `tool.resolved`, `input.expired` in its catalogue.
-   Owner: L06.
-2. **L02** — `db.writeDurable(fn)` (core#8); §5.1 lists the run temp dir (OS temp, 0700), the trash
-   directory and the shell-job log directory with retention, quota and wipe behaviour. Owner: L02.
-3. **L03** — §5.11 row `web_fetch` of the parameterised SSRF guard: redirects 5, size 10 MiB
-   (`max_bytes` ≤ that), ports 80/443/8080/8443, user agent `Koda-Fetch/1`, and the loopback
-   exception of §5.10 (own shell-job ports, local target only); `secrets.allowed_origins` and
-   `requested_by_agent` on agent-requested secrets (core#15); `secret.origin_mismatch`; the shell
-   row of §5.5 adds nothing beyond the agent's plain vars and run ids. Owner: L03.
-4. **L14** — blob put/get by stream with a 64 MB cap per tool result; `koda-blob://` handler; image
-   downscale and audio waveform helpers; `read_attachment` output shape. Owner: L14.
-5. **L15** — upsert `tool_definitions` (and FTS rows) for consented MCP tools so `tool_search`
-   covers them (R6); drop its own deferral threshold; slug rules and re-consent on
-   `definition_hash` change. Owner: L15.
-6. **L16** — per-tool `classes`, `taints` and `readOnly` in catalogue entries; integration key as
-   the tool name prefix; consume `tool.finished.integrationAccountId` (the event is `tool.finished`,
-   not `tool.completed`). Owner: L16.
-7. **L20** — link to §5.12 for every git invocation (background reads included) instead of "trusted
-   repos run with the user's git config"; supply the credential helper behind
-   `ExecOpts.credentials`; agent tool classes come from §5.10. Owner: L20.
-8. **L24b** — delete its restated `Workspace` interface (L24b §5.5) and link to §5.7; keep the
-   `SshWorkspace` rules there, with env and secrets on stdin rather than argv. Owner: L24b.
-9. **L18** — the event catalogue (§2.6) lists `shell_job.started`, `shell_job.exited`,
-   `tool.definition_changed`. Owner: L18.
-10. **L00** — prefixes `shj_` (R4; replaces `job_` for shell jobs), `frm_`, `dec_`; change-feed
-    topics `tools` and `jobs:<sessionId>` are registered. Owner: coordinator.
-11. **L26** — settings keys `tools.deferThresholdTokens` (15,000, 0–50,000) and
-    `tools.trashRetentionDays` (7, 1–30). Owner: L26.
-12. **L04** — model profile flags `webSearch` (provider-native search) and `nativeComputerTool`.
-    Owner: L04.
-13. **Contracts** — `FormField.kind = 'secret'`, `koda-blob://` sources and the placeholder state
-    (§9.3). Owner: coordinator.
-14. **L05 / L24b (edge#30)** — CLI runtimes on agentless hosts need either `Workspace.reverseForward`
-    or a "CLI runtimes are local-only in v1" statement; the port in §5.7 does not include
-    `reverseForward` until L05/L24b decide. Owner: L05 with L24b.
-15. **Declined (L13 §11 "taint for every item kind")** — R11 decides: only `url`, `git` and
-    `connector` origins and items with `force_taint` taint; the user's own files and folders set
-    `exposed` instead (§5.5). Owner: L13 to align.
+Requests that the target documents now satisfy (L06, L02, L03, L14, L15, L16, L20, L24b, L18, L00,
+L04, L13, and L05's "CLI runtimes are local-only in v1", R34) were removed in the final consistency
+pass. Open:
+
+1. **L26** — register `tools.deferThresholdTokens` (15,000, 0–50,000) and
+   `tools.trashRetentionDays` (7, 1–30); both are missing from the §5.1 registry. Owner: L26.
+2. **Contracts** — `FormField.kind = 'secret'`, `koda-blob://` sources and the placeholder state
+   (§9.3) are not yet in `src/contracts`. Owner: coordinator.

@@ -59,6 +59,7 @@ so no unsigned data can add endpoints. Schema (abridged):
                    readOnly?: boolean;      // true drops the annotation-derived 'write' (bundled data is trusted)
                    taints?: boolean;        // result taints the run (default true, L09)
                    recipientArgs?: string[] // argument names holding recipients, for L09 recipient rules
+                   replyTool?: boolean      // the account's "reply in place" tool (L09 §5.6.4)
                  }[];
     skills?: string[];                      // built-in skill ids installed with the integration (L12)
     multiAccount: boolean;                  // false for "this computer" entries
@@ -67,9 +68,11 @@ so no unsigned data can add endpoints. Schema (abridged):
   }[] }
 ```
 
-`toolPolicy` answers L08 and L09: per-tool classes, taint and read-only flags, and recipient
-arguments live in the catalogue entry; the integration key is the exposed tool-name prefix
-(`<integration_id>__<tool>`, L15 §5.5). The first matching `toolPolicy` row applies; tools without
+`toolPolicy` answers L08 and L09: per-tool classes (including `send`, `spend`, `publish`), taint
+and read-only flags, recipient arguments and the `replyTool` flag live in the catalogue entry; the
+integration key is the exposed tool-name prefix (`<integration-key>__<tool>`, L08 §5.1). L16 writes
+one L08 `tool_definitions` row per exposed tool (`origin = 'integration'`, classes and `taints`
+resolved as in §5.5). The first matching `toolPolicy` row applies; tools without
 one get L15 §5.7 classes plus their scope's `riskClasses`.
 
 `AuthMethod` is one of `{ type: 'oauth-mcp' }` (L15 discovery; CIMD → pre-registered → DCR),
@@ -105,12 +108,16 @@ Indexes: `UNIQUE(integration_id, external_id, IFNULL(base_url,''))`,
 `UNIQUE(integration_id) WHERE is_default = 1` (partial), `(status)`.
 
 `integration_account_agents(account_id TEXT FK ON DELETE CASCADE, agent_id TEXT FK agents ON DELETE
-CASCADE, PRIMARY KEY(account_id, agent_id))` — agents allowed to act through one account.
+CASCADE, PRIMARY KEY(account_id, agent_id))` — agents allowed to act through one account. A
+`bridge` entry's account has exactly one agent (the agent the chat bridge talks to, L18 §5.14);
+`setAccountAgents` with more than one id for it fails with `integrations.bridge_single_agent`.
 
 `integration_grants(integration_id TEXT, agent_id TEXT FK ON DELETE CASCADE, access TEXT
-'off'|'read'|'write' DEFAULT 'off', ask_first INTEGER DEFAULT 1, updated_at INTEGER, PRIMARY
-KEY(integration_id, agent_id))` — the per-agent access level the drawer and the agent editor show;
-the source of `Agent.tools` (L10 view).
+'off'|'read'|'write' DEFAULT 'off', ask_first INTEGER DEFAULT 1, mac TEXT, updated_at INTEGER,
+PRIMARY KEY(integration_id, agent_id))` — the per-agent access level the drawer and the agent
+editor show; the source of `Agent.tools` (L10 view). `mac` is the row MAC of L09 §5.19 over
+`(integration_id, agent_id, access, ask_first)` (`vault.rowMac`, L03 §5.14), written in the same
+transaction as every change; a row that fails verification is treated as `off` by L09.
 
 `integration_scope_policy(integration_id TEXT, scope_id TEXT, enabled INTEGER, PRIMARY
 KEY(integration_id, scope_id))` — rows only where the user changed the catalogue default.
@@ -148,18 +155,18 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 
 ### 3.2 Commands
 
-| Name                             | Input                                                                                                                                                                             | Output                                                                          | Principal                                                                                    | Errors                                                      |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `integrations.startConnect`      | `{ id, mode: {kind:'new'}\|{kind:'add'}\|{kind:'reconnect', accountId}, method, input? }` — `input` carries a token / client id / URL / base URL typed into the Secure Form (L03) | `{ flowId }`                                                                    | local-only                                                                                   | `integrations.method_unavailable`, `integrations.not_found` |
-| `integrations.cancelConnect`     | `{ flowId }`                                                                                                                                                                      | `{ ok }`                                                                        | local-only                                                                                   |                                                             |
-| `integrations.nameAccount`       | `{ flowId, name, handle }` (when identity is `ask`)                                                                                                                               | `{ ok }`                                                                        | local-only                                                                                   |                                                             |
-| `integrations.setDefaultAccount` | `{ id, accountId }`                                                                                                                                                               | `Integration`                                                                   | remote-with-approval                                                                         | `integrations.account_not_found`                            |
-| `integrations.setAccountAgents`  | `{ id, accountId, agentIds }`                                                                                                                                                     | `Integration`                                                                   | widening: local-only; narrowing: remote-allowed                                              |                                                             |
-| `integrations.setAgentAccess`    | `{ id, agentId, access, askFirst }`                                                                                                                                               | `Integration` + grants                                                          | widening (`off→read`, `read→write`, `askFirst→false`): local-only; narrowing: remote-allowed |                                                             |
-| `integrations.setScopeEnabled`   | `{ id, scopeId, enabled }`                                                                                                                                                        | `Integration` (+ `reconsent: accountId[]` when enabling needs new OAuth scopes) | enabling: local-only; disabling: remote-allowed                                              |                                                             |
-| `integrations.disconnectAccount` | `{ id, accountId }`                                                                                                                                                               | `Integration`                                                                   | remote-with-approval (confirmed at the desktop, L24)                                         |                                                             |
-| `integrations.disconnectAll`     | `{ id }`                                                                                                                                                                          | `Integration`                                                                   | same                                                                                         |                                                             |
-| `integrations.checkAccount`      | `{ id, accountId }`                                                                                                                                                               | account view (runs the identity probe)                                          | remote-allowed                                                                               |                                                             |
+| Name                             | Input                                                                                                                                                                                                                                                                                                                          | Output                                                                          | Principal                                                                                    | Errors                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `integrations.startConnect`      | `{ id, mode: {kind:'new'}\|{kind:'add'}\|{kind:'reconnect', accountId}, method, input? }` — `input` carries non-secret values (client id, base URL) and secret values (token, client secret, secret URL, connection string) only as a `secretFormId` from an L03 Secure Form, claimed for the account with `secrets.claimForm` | `{ flowId }`                                                                    | local-only                                                                                   | `integrations.method_unavailable`, `integrations.not_found` |
+| `integrations.cancelConnect`     | `{ flowId }`                                                                                                                                                                                                                                                                                                                   | `{ ok }`                                                                        | local-only                                                                                   |                                                             |
+| `integrations.nameAccount`       | `{ flowId, name, handle }` (when identity is `ask`)                                                                                                                                                                                                                                                                            | `{ ok }`                                                                        | local-only                                                                                   |                                                             |
+| `integrations.setDefaultAccount` | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | `Integration`                                                                   | remote-with-approval                                                                         | `integrations.account_not_found`                            |
+| `integrations.setAccountAgents`  | `{ id, accountId, agentIds }`                                                                                                                                                                                                                                                                                                  | `Integration`                                                                   | widening: local-only; narrowing: remote-allowed                                              |                                                             |
+| `integrations.setAgentAccess`    | `{ id, agentId, access, askFirst }`                                                                                                                                                                                                                                                                                            | `Integration` + grants                                                          | widening (`off→read`, `read→write`, `askFirst→false`): local-only; narrowing: remote-allowed |                                                             |
+| `integrations.setScopeEnabled`   | `{ id, scopeId, enabled }`                                                                                                                                                                                                                                                                                                     | `Integration` (+ `reconsent: accountId[]` when enabling needs new OAuth scopes) | enabling: local-only; disabling: remote-allowed                                              |                                                             |
+| `integrations.disconnectAccount` | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | `Integration`                                                                   | remote-with-approval (confirmed at the desktop, L24)                                         |                                                             |
+| `integrations.disconnectAll`     | `{ id }`                                                                                                                                                                                                                                                                                                                       | `Integration`                                                                   | same                                                                                         |                                                             |
+| `integrations.checkAccount`      | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | account view (runs the identity probe)                                          | remote-allowed                                                                               |                                                             |
 
 ### 3.3 Streams
 
@@ -167,8 +174,8 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 | -------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
 | `integrations.connectFlow` | `{ flowId }` | `{ state: 'opening-browser' }`, `{ state: 'awaiting-user', deviceCode?: { userCode, verificationUri, expiresAt } }`, `{ state: 'exchanging' }`, `{ state: 'probing-identity' }`, `{ state: 'needs-name' }`, `{ state: 'completed', accountId }`, `{ state: 'failed', error: KodaError }`, `{ state: 'cancelled' }` | local-only |
 
-A `device:` principal calling a `local-only` procedure, or a widening command, gets
-`remote.local_only` (L24).
+A `device:` principal calling a `local-only` procedure, or a widening command, gets `rpc.forbidden`
+with `params.reason = 'local_only'` (L01 §5.9, R33).
 
 ### 3.4 Events
 
@@ -181,11 +188,11 @@ triggers) and `integration.account_error`, both `{ integrationId, accountId, rea
 
 Bus-only: `integration.account_connected`, `integration.account_reconnected`,
 `integration.account_removed`, `integration.default_changed`, `integration.grant_changed`
-(`{ integrationId, agentId, access, askFirst }`; consumed by L12), `integration.scopes_changed`.
+(`{ integrationId, agentId, access, askFirst }`; consumed by L09 and L12), `integration.scopes_changed`.
 
 Consumed: `mcp.auth_required` (→ account `expired`), `mcp.tools_changed` (integration servers;
-batched review, §5.5), `agent.deleted` (cascade), `tool.completed` with an `integrationAccountId`
-(→ activity row, L08).
+batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.finished` with an
+`integrationAccountId` (→ activity row, L08 §3.4).
 
 ### 3.5 Ports (Core-internal)
 
@@ -197,6 +204,8 @@ batched review, §5.5), `agent.deleted` (cascade), `tool.completed` with an `int
 | `hasConnectedAccount(integrationId)`                | L12             | true when any account is `connected`                                                                                                                                                                                           |
 | `revokeAccount(accountId)` / `revokeAll()`          | L02, L26 (wipe) | §5.7 revocation for one or every account, 5 s per account, returns the failures; does not delete rows (wipe does)                                                                                                              |
 | `accountsFor(integrationId)`                        | L18, L13        | account ids, labels and status for trigger and source pickers                                                                                                                                                                  |
+| `forgeLogins(host)`                                 | L17             | the logins of the `connected` GitHub/GitLab accounts whose forge host is `host` (L17 §5.5 rule 3: "PR by someone else")                                                                                                        |
+| `bridgeUpdates(accountId)`                          | L18             | the Telegram long-poll loop of a `bridge` account delivers each update to L18's bridge port (L18 §5.14) with the bound agent id; stops on disconnect                                                                           |
 
 ## 4. State machines
 
@@ -405,7 +414,8 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
 ### 5.7 Disconnect
 
 Per account, in order: stop its MCP connections and client instance; revoke per §5.2 (failures are
-logged as an activity row, never block); delete its secrets and grant row; delete its agent links
+logged as an activity row, never block); delete its secrets (`secrets.deleteOwned`, L03) and grant
+row; delete its agent links
 and activity; reassign default (§5.4); emit `integration.account_removed`. Git profiles that point
 at it keep the id and show the "needs sign-in" warning (L20). When the last account goes, every
 `integration_grants` row of the integration becomes `off` (the UI's `syncAccess`). Disconnect all
@@ -455,6 +465,7 @@ end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with
 | Vendor changed auth after release   | discovery, registration or token exchange no longer matches the entry's path (e.g. DCR/CIMD gone, PRM missing, endpoint 404): account `error` with `vendor_auth_changed`; the connect dialog offers "Add as MCP server" (L15 user-added server, BYO client) | next release with a corrected entry    |
 | Vendor MCP down                     | account stays `connected`; tool calls fail with `mcp.*`; row shows nothing until 3 consecutive failures, then `error`                                                                                                                                       | automatic recovery on the next success |
 | Revocation fails on disconnect      | account removed anyway; activity row `revoke_failed` with the link to revoke manually                                                                                                                                                                       | —                                      |
+| Second agent on a bridge account    | `integrations.bridge_single_agent`; the drawer offers a second bot account instead (the bridge talks to one agent per bot, L18 §5.14)                                                                                                                       | —                                      |
 | Vault unreadable (L03)              | every account `error` with `secrets_unreadable`; recovery flow is L03's                                                                                                                                                                                     | —                                      |
 
 ## 7. Security
@@ -488,7 +499,7 @@ end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `services.integrations.list()`                                        | `integrations.list`                                                                                                                                                  |
 | `Integration.status` / `account` / `agentIds` / `connectedAt`         | derived in the Core exactly as `features/integrations/lib/accounts.ts#summarize` (worst status; default "name · handle"; union; earliest)                            |
-| `IntegrationAccount.avatarUrl`                                        | the stored avatar blob: `koda-blob:` URL on the desktop; on paired devices the blob travels over `/rpc` (`blobs.read`, L24) and the L30 resolver makes an object URL |
+| `IntegrationAccount.avatarUrl`                                        | the stored avatar blob: `koda-blob:` URL on the desktop; on paired devices the blob travels over `/rpc` (`blobs.read`, L14) and the L30 resolver makes an object URL |
 | `IntegrationActivity.agentId`                                         | optional (`agentId?: ID`): null for user, system and L13 sync rows                                                                                                   |
 | `useIntegrations.connect(id, mode)`                                   | `startConnect` + `connectFlow` stream (replaces `nextAccount` simulation)                                                                                            |
 | `disconnect`, `disconnectAccount`, `setDefaultAccount`, `grantAgents` | the matching commands                                                                                                                                                |
@@ -552,7 +563,7 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
     `m5-verify` endpoint's PRM/AS metadata or probe and asserts the documented auth path; a failing
     entry opens an issue and is marked hidden in the release catalogue. `network`
 15. Widening commands (`setAgentAccess` to `write`, `setScopeEnabled(true)`) with a `device:`
-    principal fail with `remote.local_only`; narrowing ones succeed. `linux-ci`
+    principal fail with `rpc.forbidden` (`reason: 'local_only'`); narrowing ones succeed. `linux-ci`
 16. A connect of an MCP entry approves the previewed tool list; a later vendor description change
     that adds no risk class is auto-accepted and logged; a new tool stays hidden and two such
     changes on one day produce one inbox item. `linux-ci`
@@ -566,35 +577,20 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
     `client_id` different from `KODA_CIMD_URL`. `linux-ci`
 21. Every `integration.*` event carries `actor`; `integration.account_expired` and
     `integration.account_error` are persisted, the others are not. `linux-ci`
-22. A run calling a tool through an `expired` account enters `waiting_input` with a sign-in
+22. `integration_grants` rows are written with a valid `mac`; a row edited in the database without
+    it is treated as `off` by the decision (L09 §5.19). `linux-ci`
+23. `startConnect` with a token in `input` instead of a `secretFormId` fails validation; disconnect
+    leaves no vault entry owned by the account (`secrets.deleteOwned`). `linux-ci`
+24. A run calling a tool through an `expired` account enters `waiting_input` with a sign-in
     request, not a hold. `linux-ci`
 
 ## 11. Open contract additions
 
 - Maintainers / coordinator: choose the project domain and GitHub organisation that host
   `KODA_CIMD_URL` (§5.3), set up CODEOWNERS and branch protection for `site/oauth/`, and register
-  the GitHub OAuth App and GitLab application under that organisation. Blocks M5. Owner:
+  the GitHub OAuth App and GitLab application under that organisation (R49). Blocks M5. Owner:
   coordinator.
-- L29: the Pages workflow publishing `site/oauth/client.json`, the CI test of §10 #20, and the
-  weekly scheduled catalogue verification job (§10 #14) that opens an issue on failure. Owner: L29.
-- L13: the `m5-verify` spike records the search and fetch tools L13 §5.1 relies on (§5.2); L13
-  reaches account tools through L15 `callInternal` and clones through `getForgeCredential`. Owner:
-  L13 (confirm the tool names per entry before the spike).
-- L18 §2.6: `integration.account_expired` / `integration.account_error` payload
-  `{ integrationId, accountId, reason, actor }`. Owner: L18.
-- L24 / L30: `blobs.read` over `/rpc` and the object-URL resolver used for avatars on devices
-  (edge#23). Owner: L24, L30.
-- L02: replace its L16 registry rows if any still differ from §2.2 (`integration_accounts`,
-  `integration_account_agents`, `integration_grants`, `integration_scope_policy`,
-  `integration_activity`; no `integrations` table, no `int_` ids). Owner: L02.
-- L08: tool results may declare a short `target` for the activity line; native forge tools and
-  integration tools report `integrationAccountId` on `tool.completed`. Owner: L08.
-- L09: the decision input includes `integration_grants` (access, `askFirst`), scope `riskClasses`
-  and `toolPolicy` (classes, `recipientArgs`) of §2.1; widening/narrowing principal rule of §3.2.
-  Owner: L09.
-- L18 / L19: Telegram bridge behaviour (pairing, inbound messages as conversations or triggers,
-  outbound replies) for M7, and the Webhooks entry moving to Automations. Owner: L18, L19.
-- L03: the Secure Form submits `integrations.startConnect.input` (tokens, client secrets, secret
-  URLs, connection strings); vault refs owned by accounts are deleted on disconnect. Owner: L03.
+- L13: confirm, per `m5-verify` entry, the search and fetch tool names L13 §5.1 relies on before
+  the M0 spike records them (§5.2). Owner: L13.
 - Domain types (R18): `IntegrationActivity.agentId?`, `IntegrationActivity.action` as
   `{ key, params }`, `Integration.auth` values of §9. Owner: coordinator at M5.

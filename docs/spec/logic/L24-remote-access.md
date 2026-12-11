@@ -13,9 +13,10 @@ threat model.
 
 Not covered: the RPC contract, dispatcher and change feed (L01), the authorisation engine,
 approval kinds, `answerableBy` and expiry (L09; this document supplies the device principal, the
-policy tags and the device-side confirmation), unattended-run rules for device-started runs (L09
-§5.14), the vault and Secure Forms (L03), when a needs-you item escalates to a device (L25 §5.11;
-this document only delivers the push), blob access rules (L14), the PWA transport and caches (L30),
+policy tags and the device-side confirmation), the mode cap and approval expiry of device-started
+runs (L09 §5.1, §5.14: attended, capped at `auto-edit`, R47), the vault and Secure Forms (L03), when a needs-you item escalates to a device (L25 §5.11;
+this document only delivers the push), the chunked blob read `blobs.read` and blob access rules
+(L14, R43), the PWA transport and caches (L30),
 inbound webhooks (L18 — a separate listener, never this server), outbound SSH hosts (L24b).
 
 Screens served: **new** Settings section "Remote access" (switch, reach mode, address, devices,
@@ -97,21 +98,14 @@ lift them.
 (`lan` mode), `remote.vapid_private_key` (Web Push), `remote.relay_room_key` (32 random bytes,
 `relay` mode).
 
-### 2.6 Settings keys (registry owned by L26)
+### 2.6 Settings keys
 
-| Key                         | Type   | Default | Range                                                                     |
-| --------------------------- | ------ | ------- | ------------------------------------------------------------------------- |
-| `remote.enabled`            | bool   | `false` | —                                                                         |
-| `remote.reach`              | enum   | `local` | `local` \| `tailscale` \| `tunnel` \| `lan` \| `relay` (§5.1)             |
-| `remote.port`               | int    | 7319    | 1024–65535; the loopback or LAN listener port                             |
-| `remote.publicOrigin`       | string | —       | `https://host[:port]`; required for `tunnel`                              |
-| `remote.tunnelClientHeader` | string | null    | header carrying the client address, read only from a loopback peer (§5.7) |
-| `remote.relay.url`          | string | —       | `https://` base URL of a relay the user runs; required for `relay`        |
-| `remote.keepAwake`          | bool   | `false` | keep the computer from sleeping while remote access is on (§5.11)         |
-| `remote.deviceLifetimeDays` | int    | 30      | 1–365; default lifetime offered at pairing and renewal                    |
-
-Escalation timing (`escalateAfterMinutes`, idle threshold) is not a remote setting: it belongs to
-L25 §5.11 and its keys to the L26 registry.
+The keys this module reads are declared, with type, default and range, only in the L26 registry
+(L26 §5.1, R42): `remote.enabled`, `remote.reach` (§5.1), `remote.port`, `remote.publicOrigin`,
+`remote.tunnelClientHeader` (§5.7), `remote.relay.url` (§5.8), `remote.keepAwake` (§5.11) and
+`remote.deviceLifetimeDays` (§5.4). Escalation timing (`notifications.escalateAfterMinutes`,
+`notifications.idleSeconds`) is not a remote setting: L25 §5.11 owns when to escalate; this module
+only delivers (§5.10).
 
 ## 3. Contract
 
@@ -141,7 +135,8 @@ L25 §5.11 and its keys to the L26 registry.
 webauthnRegistered, pairedAt, lastSeenAt, lastSource, expiresAt, current: boolean }`.
 
 Port offered to other modules (`core/remote/ports.ts`): `RemotePush.push({ itemId, titleKey,
-titleParams, href }) → { delivered: number }` (L25 calls it; §5.10) and
+titleParams, href }) → { delivered: number }` (L25 calls it; §5.10), `RemoteVerify.check(deviceId,
+approvalId, userVerification) → boolean` (L09 calls it, §5.9) and
 `RemoteDevices.revokeAll() → { revoked: number }` (used by "Delete all data", L26 §5.6).
 
 ### 3.2 Domain events
@@ -155,31 +150,35 @@ reason), `remote.connection_opened`, `remote.connection_closed`, `remote.push_se
 
 ### 3.3 Error codes (owned here)
 
-`remote.local_only`, `remote.desktop_confirm_only`, `remote.verification_required`,
+`remote.desktop_confirm_only`, `remote.call_expired`, `remote.call_denied`, `remote.verification_required`,
 `remote.verification_failed`, `remote.webauthn_invalid`, `remote.webauthn_missing`,
 `remote.tls_required`, `remote.port_in_use`, `remote.tailscale_unavailable`,
 `remote.invalid_origin`, `remote.relay_unreachable`, `remote.disabled`, `remote.pairing_locked`,
 `remote.pairing_invalid`, `remote.pairing_expired`, `remote.rate_limited`,
-`remote.device_not_found`, `remote.device_revoked`, `remote.push_invalid`. Approval expiry and
-"already answered" are L09's (`approval.expired`, `approval.already_resolved`).
+`remote.device_not_found`, `remote.device_revoked`, `remote.push_invalid`. A `device:` principal
+calling a `local-only` procedure gets L01's `rpc.forbidden` with `params.reason = 'local_only'`
+(L01 §5.9; R33 retired `remote.local_only`). Approval expiry, "already answered" and answering an
+approval the device may not answer are L09's (`approval.expired`, `approval.already_resolved`,
+`approval.forbidden_principal`).
 
 ### 3.4 Per-procedure remote policy
 
 Every procedure in `src/contracts/rpc` carries one tag (L00 §4.2). The L01 dispatcher checks it
 before the handler runs; the check is table-driven and covered by a matrix test (§10). For a
-`device:` principal the refusal code is `remote.local_only`.
+`device:` principal the refusal is `rpc.forbidden` with `reason: 'local_only'` (L01 §5.9).
 
 | Tag                    | Device behaviour                                                                                                                                                                                                                                                                                                      |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `local-only`           | rejected with `remote.local_only` for every `device:` principal, whatever its scopes                                                                                                                                                                                                                                  |
+| `local-only`           | rejected with `rpc.forbidden` (`local_only`) for every `device:` principal, whatever its scopes                                                                                                                                                                                                                       |
 | `remote-allowed`       | allowed when the device holds the scope the procedure names (defaults below)                                                                                                                                                                                                                                          |
 | `remote-with-approval` | the call is parked: a `remote_call` approval (L09) describing the exact call is created with `answerableBy: 'local-desktop'`. It runs after a "yes" at the desktop, or — only on a device with `confirm_on_device = 1` — after that same device confirms with a fresh biometric assertion (§5.9). Expiry follows L09. |
 
-**Desktop-confirm only.** For `code.createTerminal`, `code.writeTerminal` (L20) and starting a run
-whose effective permission mode is `full-access`, on-device confirmation is never offered: the
-`remote_call` approval is answerable at `local-desktop` only, and a device attempting
-`remote.verify` for it gets `remote.desktop_confirm_only`. Setting `full-access` itself is
-local-only (L06, L09).
+**Desktop-confirm only.** For `code.createTerminal` and `code.writeTerminal` (L20), on-device
+confirmation is never offered: the `remote_call` approval is answerable at `local-desktop` only, and
+a device attempting `remote.verify` for it gets `remote.desktop_confirm_only`. A run a device starts
+is attended for approval expiry and its effective mode is capped at `auto-edit` (L09 §5.1, §5.14;
+R47), so no device call runs at `full-access`; setting `full-access` itself is local-only (L06,
+L09).
 
 **Default scope per procedure** (a document may name a stricter one for its procedure): queries and
 streams `read`, except live computer-use frames (L23) and terminal output (L20), which need
@@ -189,9 +188,9 @@ tasks) `chat`; answering tool approvals, `form` and `decision` blocks `approve`;
 
 Assignments decided here (other documents tag their own procedures; these are binding minimums):
 
-| Never remote (`local-only`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Remote with approval                                                                                                                                                                                                                                                                                    | Remote allowed                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| reveal or export a secret; **submitting any Secure Form** (`secrets.submitRequested`, R14); add/replace provider keys and integration credentials; vault backup/restore/re-key; `remote.*` configuration, pairing, device scope, renewal and biometric changes; creating, editing or confirming guardrail rules (including a device's pending "Always allow"); releasing the kill switch (L09); setting `full-access`; hosts create/update/host-key confirm (L24b); folder trust (L20); Settings → Privacy (export, delete all, clear memory); backup restore; update install; app quit; MCP server create/enable (stdio commands); agent import; desktop computer-use session start (L23) | starting a run whose effective mode is `full-access` (desktop-confirm only); `code.createTerminal`, `code.writeTerminal` (desktop-confirm only); git push, merge, PR close (L20); deleting agents, tasks, automations, conversations; "Run now" on an automation; enabling an integration grant `write` | reading everything else (with the redactions of L22 §3.2 for status); sending messages, steer, stop, pause, resume; answering tool approvals, `form` and `decision` blocks (`approve`); cancelling a Secure Form (`secrets.cancelRequested`); creating tasks; `computer.stop`; live frames and terminal output (`observe`) |
+| Never remote (`local-only`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Remote with approval                                                                                                                                                                                                       | Remote allowed                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| reveal or export a secret; **submitting any Secure Form** (`secrets.submitRequested`, R14); add/replace provider keys and integration credentials; vault backup/restore/re-key; `remote.*` configuration, pairing, device scope, renewal and biometric changes; creating, editing or confirming guardrail rules (including a device's pending "Always allow"); releasing the kill switch (L09); setting `full-access`; hosts create/update/host-key confirm (L24b); folder trust (L20); Settings → Privacy (export, delete all, clear memory); backup restore; update install; app quit; MCP server create/enable (stdio commands); agent import; desktop computer-use session start (L23) | `code.createTerminal`, `code.writeTerminal` (desktop-confirm only); git push, merge, PR close (L20); deleting agents, tasks, automations, conversations; "Run now" on an automation; enabling an integration grant `write` | reading everything else (with the redactions of L22 §3.2 for status); sending messages, steer, stop, pause, resume; answering tool approvals, `form` and `decision` blocks (`approve`); cancelling a Secure Form (`secrets.cancelRequested`); creating tasks; `computer.stop`; live frames and terminal output (`observe`) |
 
 Whether a `device:` principal may message a given agent is decided by that agent's `audience`
 (L09 owns the field); this document only guarantees the principal reaching L09 is the device's.
@@ -432,9 +431,14 @@ sha256, size }[] }`; the relay asks for the files it lacks and keeps them **in m
 - A `remote_call` approval (§3.4) is answerable at `local-desktop`. If the device that made the
   call has `confirm_on_device = 1` and the call is not desktop-confirm only, that device may answer
   it: the Core issues a challenge `SHA-256(approvalId ‖ callDigest ‖ random 16 bytes)`, the PWA
-  runs `navigator.credentials.get` with `userVerification: 'required'`, and `remote.verify` checks
-  the signature against `webauthn_public_key`, the RP ID hash of the device's origin, the UV flag
-  and a signature counter that increased (or is 0 on both sides). Other devices cannot answer it.
+  runs `navigator.credentials.get` with `userVerification: 'required'` and sends the assertion as
+  `approvals.answer({ approvalId, answer, userVerification: { challengeId, assertion } })` (L09
+  §5.8). L09 hands it to this module's port `RemoteVerify.check(deviceId, approvalId,
+userVerification)`, which checks the signature against `webauthn_public_key`, the RP ID hash of
+  the device's origin, the UV flag and a signature counter that increased (or is 0 on both sides).
+  Other devices cannot answer it.
+- When the `remote_call` approval expires (L09: 10 min) the parked call fails with
+  `remote.call_expired`; when it is denied, with `remote.call_denied`. Neither is retried.
 - **Enabling it.** The device registers a platform credential
   (`authenticatorAttachment: 'platform'`, `userVerification: 'required'`, attestation `none`) with
   `remote.devices.registerWebauthn`; the desktop then turns on "Confirm on this device with
@@ -469,9 +473,9 @@ sha256, size }[] }`; the relay asks for the files it lacks and keeps them **in m
 ### 5.12 Blobs, images and artifacts on devices
 
 - `koda-blob://`, `koda-artifact://` and `koda-frame://` do not exist in a browser. Devices fetch
-  bytes over the encrypted `/rpc` channel with L14's chunked blob read (≤ 256 KiB per chunk, same
-  access check as `blobs.url`); the PWA's resolver (L30) turns them into object URLs kept in an LRU
-  of 64 MiB.
+  bytes over the encrypted `/rpc` channel with `blobs.read` (L14 owns the procedure, its chunk size
+  and its access check, R43); this module only states that it is `remote-allowed` with device scope
+  `read`. The PWA's resolver (L30) turns the chunks into object URLs kept in an LRU of 64 MiB.
 - HTML artifacts and MCP App blocks (L15) are not rendered on devices; the device shows the
   artifact's metadata or the tool's text result with "Open on your computer".
 
@@ -545,7 +549,8 @@ sha256, size }[] }`; the relay asks for the files it lacks and keeps them **in m
    (crawl of all routes).
 4. A connection that does not complete the handshake within 5 s is closed with code 4401.
 5. Every procedure in the contract has exactly one tag; a matrix test calls every `local-only`
-   procedure as a `device:` principal with all scopes and gets `remote.local_only`.
+   procedure as a `device:` principal with all scopes and gets `rpc.forbidden` with
+   `reason: 'local_only'`; a device calling `blobs.read` without scope `read` is refused.
 6. A pairing token claimed twice fails the second time; a token claimed after 5 min (fake clock)
    fails with `remote.pairing_expired`.
 7. 21 failed pairing claims within an hour set `remote.pairing_locked` until a new pairing is
@@ -568,11 +573,12 @@ sha256, size }[] }`; the relay asks for the files it lacks and keeps them **in m
 14. With `confirm_on_device = 1`, a valid WebAuthn assertion (test authenticator, UV set) on the
     challenge confirms the device's own `remote_call`; an assertion without UV, with a stale
     counter or for another device's call fails; for `code.writeTerminal` the attempt gets
-    `remote.desktop_confirm_only`.
+    `remote.desktop_confirm_only`. A `remote_call` left unanswered for 10 min (fake clock) fails the
+    parked call with `remote.call_expired`.
 15. An opt-in device idle for 15 min (fake clock) gets `remote.verification_required` on its next
     command until it verifies.
-16. `secrets.reveal` and `secrets.submitRequested` (L03) from any device return
-    `remote.local_only`; `secrets.cancelRequested` from a device with `chat` succeeds.
+16. `secrets.reveal` and `secrets.submitRequested` (L03) from any device return `rpc.forbidden`
+    (`local_only`); `secrets.cancelRequested` from a device with `chat` succeeds.
 17. "Always allow" answered from a device lets the action run once and leaves a pending rule that
     only `local-desktop` can confirm.
 18. Two answers to one approval from desktop and device: exactly one succeeds; the other gets
@@ -605,29 +611,5 @@ Safari PWA install and push, WebAuthn with a real platform authenticator.
 
 ## 11. Open contract additions
 
-- L00 §4.2: pseudo-principal `pairing` (only `remote.pairing.claim` and `remote.pairing.result`).
-  Owner: L00 (coordinator).
-- L22: status bar remote item (`StatusSnapshot.remote?: { enabled, devicesConnected, state }`); L22
-  has no remote field yet. Owner: L22.
-- L01 §5.9: for `device:` principals the dispatcher answers a `local-only` procedure with
-  `remote.local_only` (the code catalogued here), not `rpc.forbidden`; the `remote-with-approval`
-  row creates a `remote_call` approval with `answerableBy: 'local-desktop'` (§3.4). Owner: L01.
-- L01 §5.6: `keepAwake` also true while `remote.keepAwake` is on and the remote server is
-  `listening`; main delivers `network.changed` to the Core. Owner: L01.
-- L03: CSP `connect-src` extension for a relay origin is no longer needed (in `relay` mode the
-  shell and `/rpc` share the relay origin); vault entry renamed `remote.relay_room_key`; the
-  `lan` TLS key. Owner: L03.
-- L09: `remote_call` approvals may be answered by the originating device after `remote.verify`
-  succeeds when `confirm_on_device = 1`, except for the desktop-confirm-only calls of §3.4. Owner:
-  L09.
-- L14: a chunked blob read procedure for devices (`{ blobId, derivative?, offset, length ≤ 256 KiB }
-→ bytes`, same access rule as `blobs.url`), replacing the "HTTPS blob URLs for remote clients"
-  request. Owner: L14.
-- L15: `mcp-app` blocks are not rendered for `device:` principals (§5.12). Owner: L15.
-- L18: the webhook public base URL is a separate L18 setting (the webhook listener is a different
-  server and port); the relay does not forward `/hooks/*` (§5.8). L18 §5.5 should drop "or the
-  relay of L24". Declined request; owner: L18.
-- L26: registry entries for the keys of §2.6 (replacing `remote.bind`, `remote.tls`,
-  `remote.relay.enabled`, `remote.escalateAfterMinutes`, `remote.idleSeconds`). Owner: L26.
-- L30: the `pwa` build's resolver for chunked blob reads with a 64 MiB LRU, the expired/unpaired
-  states and the lock screen. Owner: L30.
+None. The `pairing` principal (L00 §4.2), `remote.relay_room_key` (L03 §5.3), `blobs.read` (L14
+§3.1, R43) and the separate webhook listener with its own keys (L18 §5.5, L26 §5.1) are in place.

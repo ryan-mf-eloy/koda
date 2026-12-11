@@ -135,9 +135,9 @@ Names follow L18 §2.6 (work#23).
 | `skill.created` and `skill.revised` (`version`, `author`) when `author = agent`                                                                                         | yes           | `{ skillId, agentId, version }` | `activity` (L10 `tool` row)      |
 | the same two events for other authors, `skill.moved`, `skill.deleted`, `skill.restored`, `skill.enabled_changed` (`agentId`), `skill.scripts_trusted`, `skill.imported` | no (bus only) | ids                             | materialiser (§5.6), change feed |
 
-Consumed: `approval.resolved` (L09; pending skills and versions); the runtime process start and
-exit notifications of L05 (bus only; materialisation, §5.6); L16's grant-change notification (bus
-only; availability). Agent delete reaches this module as a port call of L10 §5.4.
+Consumed: `approval.resolved` (L09; pending skills and versions); `runtime.process_started` and
+`runtime.process_exited` (L05, bus only; materialisation, §5.6); `integration.grant_changed` (L16,
+bus only; availability). Agent delete reaches this module as a port call of L10 §5.4.
 
 ## 4. State machines
 
@@ -335,7 +335,7 @@ the library original to that agent's `disabledSkills` in the same transaction.
 
 | Failure                                                                              | Behaviour                                                                                          | User sees                                                    |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Materialisation write fails (disk, permissions) or folder name held by another skill | process starts without that skill; error event                                                     | warning notice in the chat (key `skills.materialize_failed`) |
+| Materialisation write fails (disk, permissions) or folder name held by another skill | process starts without that skill; warning logged                                                  | warning notice in the chat (key `skills.materialize_failed`) |
 | Core crash with folders materialised                                                 | at boot every `ref_count` resets to 0 and the folders are removed (external edits preserved first) | nothing                                                      |
 | Built-in bundle corrupt at boot                                                      | built-ins from the last good version stay; logged                                                  | nothing                                                      |
 | `load_skill` for a deleted or disabled skill                                         | tool error `skill.not_available`                                                                   | the agent adapts                                             |
@@ -425,18 +425,7 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 
 ## 11. Open contract additions
 
-- L05: the working root per runtime and the skill directory each CLI reads (confirmed by the M6
-  spike); process start and exit notifications carrying agent id and working root, used for the
-  reference count of §5.6.
-- L09: approval kind `skill.write` with the proposed version as payload (R23) applies the §5.5
-  table, including the "exposed" flag (work#15; L11 §11 asks L09 to name it).
-- L08: `skill_search`, a required `note` on `revise_skill`, `create_skill` and `revise_skill`
-  return `status`.
-- L14: blob refs with `owner_kind = 'skill_file'`; artifact tracking ignores `.claude/` and
-  `.agents/` under output folders (L14 §5.6 states it; confirm when L14's ignore rules land).
-- L16: a grant-change notification (bus) and a "connected account exists" query; ship the
-  catalogue's referenced skills in `resources/skills/`.
-- L18 §2.6: add the persisted events `skill.external_edit_detected`, and `skill.created` /
-  `skill.revised` with `author = agent` (§3.5).
-- L24b: the run bundle carries the agent's effective skills (R29).
+- **L05**: the working root per runtime and the skill directory each CLI reads, confirmed by the M6
+  spike (§5.6 materialises into them). Owner: L05 (M6 spike).
 - Contracts (views, R18): `Skill` gains `version`, `scriptsTrusted`, `available`, `missingTools`.
+  Owner: coordinator.

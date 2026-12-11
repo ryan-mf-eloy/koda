@@ -162,7 +162,8 @@ schema_json, state TEXT, created_at, answered_at)` — the content of answers is
 
 Principal rules: anything that makes Koda execute a new command, change what a server can reach or
 reveal a credential is `local-only`. Starting an already-consented server is `remote-allowed`. A
-`device:` principal calling a `local-only` procedure gets `remote.local_only` (L24).
+`device:` principal calling a `local-only` procedure gets `rpc.forbidden` with
+`params.reason = 'local_only'` (L01 §5.9, R33).
 
 ### 3.1 Queries
 
@@ -209,7 +210,7 @@ reveal a credential is `local-only`. Starting an already-consented server is `re
 ### 3.4 Events
 
 Every command bumps the change feed on topic `mcp`. Persisted events (catalogued in L18 §2.6):
-`mcp.server_failed` (crash loop, `{ serverId, code }`), `mcp.tools_changed`
+`mcp.server_failed` (crash loop, `{ serverId, code }`, inbox), `mcp.tools_changed`
 (`{ serverId, added, changed, removed }`, inbox), `mcp.auth_required` (`{ serverId?,
 integrationAccountId? }`, inbox and L16). Bus-only (not persisted): `mcp.server_added`,
 `mcp.server_started`, `mcp.server_stopped`, `mcp.consent_required`, `mcp.auth_completed`,
@@ -385,9 +386,10 @@ default is off because most servers need network; the consent dialog states "not
 
 ### 5.5 Namespacing
 
-Exposed tool name = `mcp__<server.name>__<tool.name>`, characters outside `[A-Za-z0-9_-]` replaced
-by `_`, truncated to 64 characters; on collision or truncation the last 7 characters become a
-base32 hash of the full name. Integration servers use `<integration_id>__<tool.name>` (L16). The
+Exposed tool name = `mcp__<server-slug>__<tool>`, built by L08's naming rule (L08 §5.1: lower-cased,
+characters outside `[a-z0-9_]` replaced by `_`, names over 64 characters keep the first 57 and
+append `_` + 6 hex of sha256; a collision rejects the later definition with `tool.name_conflict`,
+shown on the server row). Integration servers use `<integration-key>__<tool>` (L16). The
 model sees the server's `title`/`description` wrapped in the untrusted-content delimiters of L07.
 Tool results are untrusted content and taint the run (L09).
 
@@ -488,12 +490,15 @@ list. L09 decides.
 - Effective servers of a session = enabled workspace servers ∪ the agent's servers ∪ the project's
   servers (coding sessions in a worktree of that project) ∪ integration servers of accounts the
   agent may use (L16), minus tools the agent's grants turn off.
-- **Deferred loading**: tool definitions come from `mcp_tools` (no process start needed), so
+- **Deferred loading**: for every approved, enabled tool of an enabled server this module upserts
+  one L08 `tool_definitions` row (`origin = 'mcp'`, `origin_ref` = server id, `definition_hash` =
+  `def_hash`, classes from §5.7) and deletes it when the tool or server stops being usable; the FTS
+  row follows by L08's triggers. Definitions come from `mcp_tools` (no process start needed), so
   searching and loading them never starts a server. MCP and integration tools are "deferrable" in
   the L08 §5.8 sense: the threshold (≤ 15 000 tokens and ≤ 10 % of the window, else deferred),
   `tool_search`, the 64-tool cap and LRU eviction are L08's; this module supplies each tool's
-  `token_estimate` (computed once per `def_hash`) and its FTS row (name, title, description). There
-  is no MCP-specific search tool (R6).
+  `token_estimate` (computed once per `def_hash`). This module has no deferral threshold of its
+  own and there is no MCP-specific search tool (R6).
 - Processes start on the first call that needs them; the call waits for `ready` up to the
   `starting` timeout.
 - **CLI runtimes** (L05) never get the user's MCP servers, raw server configs or secrets (R7). MCP
@@ -657,7 +662,7 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 | Malicious authorization redirect / local page killing a flow         | fixed loopback ports, listener ignores requests without the flow `state`, PKCE (§5.8)                                                                                                                                  |
 | MCP App exfiltration or privilege use                                | flag off by default; opaque random origin, CSP with `form-action 'none'`, navigation blocked, WebRTC removed, same-server tools only, tainted agent-initiated evaluation with a user gesture, never on devices (§5.13) |
 | Server reading user files                                            | optional sandbox with the L09 §5.9 denylist (roots are advisory only)                                                                                                                                                  |
-| Remote device adding a server                                        | create/update/consent/import are `local-only` (`remote.local_only`)                                                                                                                                                    |
+| Remote device adding a server                                        | create/update/consent/import are `local-only` (`rpc.forbidden`, reason `local_only`)                                                                                                                                   |
 | CLI runtimes bypassing guardrails                                    | `koda` bridge only (R7, §5.9)                                                                                                                                                                                          |
 | Remote-core host receiving unrelated secrets                         | only servers marked for that host travel in the run bundle (§5.15)                                                                                                                                                     |
 
@@ -760,7 +765,7 @@ Criteria not verifiable on Linux CI are marked so.
     applying creates disabled servers and leaves the source files byte-identical. `linux-ci`
 20. Registry search with the network off returns the cached page and its age. `linux-ci`
 21. `mcp.createServer`, `mcp.consent`, `mcp.applyImport` and `mcp.appToolCall` called with a
-    `device:` principal fail with `remote.local_only`. `linux-ci`
+    `device:` principal fail with `rpc.forbidden` (`reason: 'local_only'`). `linux-ci`
 22. Enabling a consented server calls `previewTools` (one start, one `tools/list`); enabling with that
     `toolsHash` approves exactly those tools; a tool added by the server afterwards is `pending`.
     `linux-ci`
@@ -792,24 +797,8 @@ Criteria not verifiable on Linux CI are marked so.
 - L00 / chat types: new `MessageBlock` `{ type: 'mcp-app'; serverId; resourceUri; frameBlobId;
 toolCallId? }`; constant `KODA_OAUTH_REDIRECTS` in `src/contracts`. Owner: coordinator.
 - L03 §5.10: for MCP App frames only, `connect-src` lists the domains the resource declares and
-  the user allowed for that server (default stays `'none'`); main blocks frame navigation after
-  first load and denies media permissions for `koda-frame:`; the bootstrap script of §5.13 is
-  prepended by the frame handler. Owner: L03.
-- L01: the Core binds the OAuth loopback listener itself on 127.0.0.1:47613–47615; `os.openExternal`
-  opens the authorization URL. Confirm no main bridge call is needed. Owner: L01.
-- L02 §5.1: list the MCP root (§2.4) with owner L15, no quota category, removed by wipe after
-  `McpPort.revokeAll()`. Owner: L02.
-- L03 §5.5: the MCP consumer row sets `TMPDIR`/`TEMP`/`TMP` to `<MCP root>/tmp/<server_id>/`; vault
-  API `resolveForSpawn(refs[]) → env` that also registers exact
-  values with the redactor for that child's stderr. Owner: L03.
-- L26: setting `labs.mcpApps` (bool, default `false`, local-only, workspace scope). Owner: L26.
-- L18 §2.6: payloads of `mcp.server_failed`, `mcp.tools_changed` and `mcp.auth_required` as in
-  §3.4. Owner: L18.
-- L24b: the run bundle carries host-marked MCP server configs and resolved env values (§5.15);
-  agentless spawns receive env per spawn. Owner: L24b.
-- L09: `mcp.appToolCall` is evaluated as a tainted agent-initiated call of the originating run
-  (§5.13); MCP risk derivation per §5.7. Owner: L09.
-- L29: instructions for bubblewrap on Ubuntu 24.04 that the `userns_restricted` message links to.
-  Owner: L29.
-- L13: knowledge sync uses `McpPort.callInternal` (§5.9) and owns the taint of its results.
-  Owner: L13.
+  the user allowed for that server (L03 still sends `connect-src 'none'` for every frame); main
+  blocks frame navigation after first load and denies media permissions for `koda-frame:`; the
+  bootstrap script of §5.13 is prepended by the frame handler. Owner: L03.
+- L03 §5.5: the MCP stdio consumer row sets `TMPDIR`/`TEMP`/`TMP` to `<MCP root>/tmp/<server_id>/`.
+  Owner: L03.

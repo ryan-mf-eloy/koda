@@ -21,13 +21,13 @@ splash during first-launch migration.
 
 No tables. Persistent state:
 
-| Item                | Where                                                                                 | Notes                                                                                                                                                                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Update state        | in memory in main; settings keys `updates.auto`, `updates.channel` (L26)              | downloaded update cached by electron-updater in its own cache dir (install mode only)                                                                                                                                                |
-| Rollout bucket      | `userData/update-bucket` (an integer 0–99 drawn once from the injected random source) | compared with the feed's `stagingPercentage` (§5.5)                                                                                                                                                                                  |
-| Build manifest      | `resources/build-manifest.json` inside the app                                        | `{ version, commit, buildDate, channel, signingTrack: 'signed' \| 'unsigned', updateMode: 'install' \| 'notify' \| 'off', contractVersion, schemaVersion, coreBundles: { "<os>-<arch>": { url, sha256, size } }, releasePublicKey }` |
-| Crash dumps         | `userData/Crashpad` (Electron default)                                                | never uploaded; listed by "Open crash reports folder"; included in a diagnostics export only when the user ticks it (§5.9)                                                                                                           |
-| Third-party notices | `resources/THIRD_PARTY_NOTICES.txt`                                                   | generated at build from the production dependency tree                                                                                                                                                                               |
+| Item                | Where                                                                                 | Notes                                                                                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Update state        | in memory in main; settings keys `updates.auto`, `updates.channel` (L26)              | downloaded update cached by electron-updater in `<cache>/koda-updater/` (install mode only): `~/Library/Caches/koda-updater` (macOS), `%LOCALAPPDATA%\koda-updater` (Windows), `~/.cache/koda-updater` (Linux); deleted by "Delete all data" (L02 §5.11) |
+| Rollout bucket      | `userData/update-bucket` (an integer 0–99 drawn once from the injected random source) | compared with the feed's `stagingPercentage` (§5.5)                                                                                                                                                                                                      |
+| Build manifest      | `resources/build-manifest.json` inside the app                                        | `{ version, commit, buildDate, channel, signingTrack: 'signed' \| 'unsigned', updateMode: 'install' \| 'notify' \| 'off', contractVersion, schemaVersion, coreBundles: { "<os>-<arch>": { url, sha256, size } }, releasePublicKey }`                     |
+| Crash dumps         | `userData/Crashpad` (Electron default)                                                | never uploaded; listed by "Open crash reports folder"; included in a diagnostics export only when the user ticks it (§5.9)                                                                                                                               |
+| Third-party notices | `resources/THIRD_PARTY_NOTICES.txt`                                                   | generated at build from the production dependency tree                                                                                                                                                                                                   |
 
 `signingTrack` and `updateMode` are fixed per artifact at build time (§5.4): macOS and Windows
 artifacts are `signed`/`install` only when that platform's signing secrets were present; `deb` and
@@ -143,7 +143,14 @@ guided restore (§5.5).
   (`/proc/sys/kernel/apparmor_restrict_unprivileged_userns` = 1 and no profile for its path) and
   shows a clear error with the documented profile snippet and the `deb` as the alternative; the
   M0 spike decides whether the check runs in the AppImage's launcher script or in main before the
-  first window. The supported-distro list in the docs names the tested ones.
+  first window. The supported-distro list in the docs names the tested ones. The profile snippet
+  and its install commands (`sudo install -m 644 dev.koda.app /etc/apparmor.d/`,
+  `sudo apparmor_parser -r /etc/apparmor.d/dev.koda.app`) and, as the second fix, the sysctl
+  `kernel.apparmor_restrict_unprivileged_userns=0` with its system-wide trade-off stated, are
+  published on one page of the release notes and website, "Linux: sandbox on Ubuntu 24.04"; the
+  same page is the target of
+  L09's `guardrails.sandbox.ubuntu_userns` notice and of L15's `mcp.sandbox_unavailable` with
+  reason `userns_restricted`.
 - Playwright browsers are **not** packaged (L23 §5.1 downloads them on first use).
 
 ### 5.2 Native modules, helpers and ASAR
@@ -156,7 +163,7 @@ guided restore (§5.5).
 | `robotjs` 0.9.1                                            | desktop input (L23)                                 | rebuilt; `asarUnpack`; loaded only by the driver utility process                                                                                                                                                                                        |
 | `onnxruntime-node` (via `@huggingface/transformers`)       | local embeddings                                    | `asarUnpack`; other platforms' binaries pruned (§5.1); model weights downloaded after consent (L11), not packaged                                                                                                                                       |
 | Git credential helper (L20 §5.6)                           | gives git a forge token per call                    | macOS/Linux: a POSIX `sh` script using only POSIX utilities; Windows: a small native `.exe` per arch built in CI from `helpers/win/` (C, MSVC, no runtime dependency) and signed on the signed track; shipped in `resources/helpers/`, outside the ASAR |
-| Claude Code permission hook helper (L05 §5.6)              | mediation when the pinned CLI has no HTTP hook      | same form as the git helper; not used when L05 selects the HTTP hook to the loopback bridge                                                                                                                                                             |
+| Claude Code permission hook helper `koda-hook` (L05 §5.6)  | mediation when the pinned CLI has no HTTP hook      | same form as the git helper (a thin shim that connects back to the Core, R46); built only if the M6 spike finds no HTTP hook; not used when L05 selects the HTTP hook to the loopback bridge                                                            |
 
 - `asar: true`; `asarUnpack: ['**/*.node', '**/node_modules/sqlite-vec*/**', '**/node_modules/node-pty/**', '**/node_modules/onnxruntime-node/**']`.
 - `npmRebuild: true` with `@electron/rebuild`; prebuilt binaries used when they match the ABI.
@@ -165,6 +172,9 @@ guided restore (§5.5).
   sandbox-runtime and others are ESM-only); the Core is a separate entry (`out/main/core.js`)
   started with `utilityProcess.fork`. The oRPC-over-`utilityProcess` choice is recorded by the M0
   spike in `docs/research/spikes/orpc-utility-process.md` and exercised by `--smoke`.
+- Development: `pnpm dev:core` (L30) runs the headless Core from `out/main/core-cli.js` with its data
+  in `.koda-dev-data/` (R48); `.gitignore` lists `.koda-dev-data/`, and electron-builder's `files`
+  never includes it.
 - No helper relies on Electron-as-Node: the `RunAsNode` fuse is off (§5.3) and Koda ships no Node
   binary in the desktop app.
 - The packaged smoke check (§5.7) proves every native module loads from the unpacked path and runs
@@ -289,7 +299,15 @@ for every public release on both tracks.
 
 ### 5.7 CI workflows
 
-**`.github/workflows/ci.yml`** (replaces today's single job)
+**As it exists today.** `ci.yml` has one `check` job on `ubuntu-latest`, `macos-latest` and
+`windows-latest`: plain clone, `pnpm install --frozen-lockfile`, `format:check` (Linux), `pnpm
+check`, `pnpm build`; on the Linux leg only, Playwright Chromium and `pnpm e2e`, then the Electron
+smoke test: `node node_modules/electron/install.js` (the Electron binary is downloaded on first
+use) and `xvfb-run -a pnpm e2e:electron`, which runs `e2e/electron/core.electron.ts` (boot, renderer
+↔ Core, reload, Core restart; L28 §5.6). The test launches Electron with `--no-sandbox` on Linux,
+so this leg does not yet need the userns step below. The table is the target layout.
+
+**`.github/workflows/ci.yml`** (target; replaces today's single job)
 
 ```yaml
 on:
@@ -305,7 +323,7 @@ concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
 | `check`            | ubuntu-24.04                                                                                                                            | clone, pnpm install (frozen), `format:check`, `typecheck`, `lint`, commitlint, `pnpm audit --prod`, `spec:coverage`                                                | push/PR            |
 | `test`             | matrix ubuntu-24.04, macos-15, windows-2025; plus one ubuntu-24.04 leg on Node 22                                                       | Vitest `node` + `web` projects (sharded ×4 on Linux), property tests, contract suite, headless e2e                                                                 | push/PR            |
 | `e2e-web`          | ubuntu-24.04                                                                                                                            | `build` and `build:web`, renderer bundle checks (L30 §10 #1), Playwright e2e + a11y (mock), `@core-flow` tests against a headless real Core, PWA mobile (L28 §5.1) | push/PR            |
-| `e2e-electron`     | ubuntu-24.04 (xvfb) on push/PR; + macos-15, windows-2025 on `main`/`claude/**`                                                          | build with test hooks, rebuild natives, Playwright `_electron`                                                                                                     | as stated          |
+| `e2e-electron`     | ubuntu-24.04 (xvfb) on push/PR; + macos-15, windows-2025 on `main`/`claude/**`                                                          | build with test hooks, rebuild natives, `node node_modules/electron/install.js`, `xvfb-run -a pnpm e2e:electron` on Linux (L28 §5.6)                               | as stated          |
 | `ssh`              | ubuntu-24.04                                                                                                                            | build `koda-core` linux-x64 tarball (Debian 11 container), Docker OpenSSH container tests with the tarball installed (L28), B26 (L27)                              | `main`/`claude/**` |
 | `perf`             | ubuntu-24.04                                                                                                                            | L27 suite: counter gate, timing report, trend alarm                                                                                                                | `main`/`claude/**` |
 | `package-smoke`    | matrix macos-15 (arm64), macos-15-intel (x64), windows-2025 (x64), windows-11-arm (arm64), ubuntu-24.04 (x64), ubuntu-24.04-arm (arm64) | `pnpm package --publish never` for the runner's architecture (signed when secrets exist, otherwise unsigned), then launch the packaged binary with `--smoke`       | `main`/`claude/**` |
@@ -494,18 +512,9 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
 
 ## 11. Open contract additions
 
-- L01: `--smoke` and `--hidden` launch flags; the "Go back to vX" action on the safe-mode and
-  "database is newer" screens calls L29 §5.5; Crashpad started with uploads disabled.
-- L02: pre-update backup named `pre-update-<fromVersion>-<ts>` and kept until the next successful
-  update; restore keeps the replaced database as `rolled-back-<version>-<ts>`.
-- L03: what the vault does on the unsigned macOS track when an update changes the ad-hoc
-  signature and the keychain item prompts or refuses (R31).
-- L05 / L20: the protocol each helper speaks (§5.2) and whether L05 uses the HTTP hook; this
-  document only packages them.
-- L16: the catalogue verification job's contents and the custom-domain decision for
-  `client.json`; `pages.yml` and `catalogue-verify` run them.
-- L24b: reads `build-manifest.json#releasePublicKey` (renamed from `coreSigningKey`) and
-  `coreBundles`.
+- L16 / owner: the project domain for `client.json` (R49, blocks M5); `pages.yml` and
+  `catalogue-verify` run L16's job. Owner: project owner.
 - Coordinator: `package.json#repository` set to the canonical GitHub URL (used by the updater,
   About and the download page); `helpers/win/` C sources and the MSVC toolchain step are a new
-  build dependency; dev dependency `git-cliff` and commitlint config.
+  build dependency; dev dependency `git-cliff` and commitlint config; `.koda-dev-data/` in
+  `.gitignore`.
