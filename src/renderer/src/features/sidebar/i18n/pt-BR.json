@@ -96,8 +96,7 @@
       "pt-BR": "Português (Brasil)"
     },
     "shortcuts": "Atalhos de teclado",
-    "signOut": "Sair",
-    "signedOut": "Este é um espaço de demonstração, então você continua conectada.",
+    "quit": "Sair do Koda",
     "helpToast": "Documentação e comunidade em koda.dev/help"
   },
   "rail": {

@@ -11,14 +11,15 @@ import {
   MenuRadioItem,
   MenuSeparator,
   MenuSub,
-  toast,
 } from '@/design-system/primitives';
+import { KODA_TARGET } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { useFooterLinks } from '../hooks/use-footer-links';
 
 export interface UserMenuProps {
   trigger: ReactElement;
-  email?: string;
+  /** `null` when the profile has no email (L26 §5.3). */
+  email?: string | null;
   side?: 'top' | 'right';
 }
 
@@ -26,7 +27,15 @@ const themes: ThemePreference[] = ['dark', 'light', 'system'];
 const locales: Locale[] = ['en', 'pt-BR'];
 const icon = { strokeWidth: 1.75 } as const;
 
-/** Account menu: profile, workspace utilities (integrations, models, settings, help), theme and language submenus, shortcuts, sign out. */
+/**
+ * Closes the window, which on Windows and Linux quits through main's quit gate (L01 §5.5). The
+ * preload bridge has no quit call yet, so on macOS this only closes the window.
+ */
+function quitKoda() {
+  window.close();
+}
+
+/** Account menu: profile, workspace utilities (integrations, models, settings, help), theme and language submenus, shortcuts, Quit Koda. */
 export function UserMenu({ trigger, email, side = 'top' }: UserMenuProps) {
   const { t } = useTranslation('sidebar');
   const navigate = useNavigate();
@@ -79,13 +88,16 @@ export function UserMenu({ trigger, email, side = 'top' }: UserMenuProps) {
       >
         {t('footer.shortcuts')}
       </MenuItem>
-      <MenuSeparator />
-      <MenuItem
-        icon={<LogOut {...icon} />}
-        onSelect={() => toast({ title: t('footer.signOut'), description: t('footer.signedOut') })}
-      >
-        {t('footer.signOut')}
-      </MenuItem>
+      {/* L26 §5.3: there is no account to sign out of; on a paired device the item becomes
+          "revoke this device" with remote access (L24), so it is not shown there yet. */}
+      {KODA_TARGET === 'pwa' ? null : (
+        <>
+          <MenuSeparator />
+          <MenuItem icon={<LogOut {...icon} />} kbd={['mod', 'Q']} onSelect={quitKoda}>
+            {t('footer.quit')}
+          </MenuItem>
+        </>
+      )}
     </Menu>
   );
 }

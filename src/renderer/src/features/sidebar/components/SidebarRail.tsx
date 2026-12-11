@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AgentAvatar, AgentStack } from '@/design-system/mascots';
 import { Avatar } from '@/design-system/primitives';
 import { useLayout } from '@/shared/layout';
-import { services, useResource } from '@/services';
+import { useQuery } from '@/services';
 import { useDestinations } from '../hooks/use-destinations';
 import { useRailConversations } from '../hooks/use-rail-conversations';
 import { useSidebarContext } from '../hooks/sidebar-context';
@@ -23,7 +23,7 @@ export function SidebarRail() {
   const toggleSidebar = useLayout((state) => state.toggleSidebar);
   const destinations = useDestinations();
   const conversations = useRailConversations();
-  const user = useResource(() => services.session.user(), []);
+  const user = useQuery('profile.get', {});
   const shown = conversations.slice(0, MAX_AVATARS);
   const rest = conversations.length - shown.length;
 
