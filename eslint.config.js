@@ -219,6 +219,8 @@ function rendererImportRules({ orpcClientValues = false } = {}) {
 export default tseslint.config(
   {
     ignores: [
+      '.claude/worktrees',
+      '.koda-dev-data',
       'out',
       'dist-web',
       'release',
