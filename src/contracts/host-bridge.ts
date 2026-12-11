@@ -173,6 +173,19 @@ export const CORE_TO_MAIN_CALLS = {
     result: Ok,
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
+  /**
+   * What only Electron knows about the user's OS session: `app.getPreferredSystemLanguages()` and
+   * the reduced-motion preference. Feeds the first-run defaults of `locale` and `reducedMotion`
+   * (L26 §2.1); the headless Core has no host and falls back to `en` / `false`.
+   */
+  'os.environment': {
+    params: NoParams,
+    result: z.object({
+      systemLanguages: z.array(z.string().min(1).max(64)).max(32),
+      reducedMotion: z.boolean(),
+    }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
   /** Reveal a file or folder in the OS file manager (L26 `app.revealPath`). */
   'os.showItemInFolder': {
     params: z.strictObject({ path: AbsolutePath }),
@@ -257,6 +270,7 @@ const CoreToMainCallSchema = z.discriminatedUnion('method', [
   callSchema('os.pickFiles', C['os.pickFiles'].params),
   callSchema('os.pickSave', C['os.pickSave'].params),
   callSchema('os.openExternal', C['os.openExternal'].params),
+  callSchema('os.environment', C['os.environment'].params),
   callSchema('os.showItemInFolder', C['os.showItemInFolder'].params),
   callSchema('os.confirm', C['os.confirm'].params),
   callSchema('os.clipboardWriteSecret', C['os.clipboardWriteSecret'].params),

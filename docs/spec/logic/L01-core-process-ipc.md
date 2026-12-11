@@ -264,7 +264,7 @@ this table is the complete list (R25). A call not listed here does not exist.
 `ping`/`pong`, `prepareShutdown`, `boot.progress`, `ready`/`fatal`, `activity`, `vault.backend`,
 `vault.wrap`, `vault.unwrap`, `legacy.readUiSettings`, `os.pickFolder`, `os.pickFiles`,
 `os.pickSave`, `os.openExternal`, `os.showItemInFolder`, `os.confirm`, `os.clipboardWriteSecret`,
-`os.setLoginItem`, `os.setThemeSource`, and `loginItem.remove` and `power.cancelAllWakes` (both
+`os.environment`, `os.setLoginItem`, `os.setThemeSource`, and `loginItem.remove` and `power.cancelAllWakes` (both
 needed by L02's storage wipe, L02 §5.11 and AC 32, as well as by L29 `app.prepareRemoval`). Every
 other message of the table lands at the milestone `DEFERRED_BRIDGE_MESSAGES` names for it.
 
@@ -303,27 +303,32 @@ Main-only duties that need no Core (edge6, round 8):
 
 ### 3.7 Error codes defined here
 
-| Code                    | Retryable | Meaning                                                                       |
-| ----------------------- | --------- | ----------------------------------------------------------------------------- |
-| `core.unavailable`      | yes       | no Core reachable (transport down, restart in progress)                       |
-| `core.starting`         | yes       | Core not `ready` yet                                                          |
-| `core.shutting_down`    | yes       | Core `draining`; command not `allowedWhileDraining`                           |
-| `core.safe_mode`        | no        | feature disabled in safe mode (§5.3)                                          |
-| `core.internal`         | yes       | unexpected error; stack only in the log                                       |
-| `core.no_host`          | no        | bridge call in headless mode                                                  |
-| `core.host_timeout`     | yes       | a main-bridge call got no answer within its timeout, or main failed it (§3.6) |
-| `core.datadir_locked`   | no        | another Core holds the data dir (`params: { pid, kind }`)                     |
-| `core.invalid_config`   | no        | argv, environment or paths invalid at boot step 1 (exit 2)                    |
-| `rpc.invalid_input`     | no        | input failed its schema (issue paths in `detail`, no values)                  |
-| `rpc.forbidden`         | no        | principal not allowed (`params.reason`: `local_only`, `scope`, `principal`)   |
-| `rpc.payload_too_large` | no        | message over `maxInputBytes` or transport limit                               |
-| `rpc.rate_limited`      | yes       | rate limit hit (`params.retryAfterMs`)                                        |
-| `rpc.timeout`           | yes       | `timeoutMs` passed                                                            |
-| `rpc.cancelled`         | no        | caller aborted                                                                |
-| `rpc.not_found`         | no        | the addressed entity does not exist                                           |
-| `contract.incompatible` | no        | client and Core contract versions differ (§5.9)                               |
-| `idempotency.conflict`  | no        | key reused with another procedure or input                                    |
-| `devattach.refused`     | no        | dev-attach connection rejected (origin, second connection, token) (§5.13)     |
+| Code                    | Retryable | Meaning                                                                                             |
+| ----------------------- | --------- | --------------------------------------------------------------------------------------------------- |
+| `core.unavailable`      | yes       | no Core reachable (transport down, restart in progress)                                             |
+| `core.starting`         | yes       | Core not `ready` yet                                                                                |
+| `core.shutting_down`    | yes       | Core `draining`; command not `allowedWhileDraining`                                                 |
+| `core.safe_mode`        | no        | feature disabled in safe mode (§5.3)                                                                |
+| `core.internal`         | yes       | unexpected error; stack only in the log                                                             |
+| `core.no_host`          | no        | bridge call in headless mode                                                                        |
+| `core.host_timeout`     | yes       | a main-bridge call got no answer within its timeout, or main failed it (§3.6)                       |
+| `core.datadir_locked`   | no        | another Core holds the data dir (`params: { pid, kind }`)                                           |
+| `core.invalid_config`   | no        | argv, environment or paths invalid at boot step 1 (exit 2)                                          |
+| `rpc.invalid_input`     | no        | input failed its schema (issue paths in `detail`, no values)                                        |
+| `rpc.forbidden`         | no        | principal not allowed (`params.reason`: `local_only`, `scope`, `principal`, `approval`, `contract`) |
+| `rpc.payload_too_large` | no        | message over `maxInputBytes` or transport limit                                                     |
+| `rpc.rate_limited`      | yes       | rate limit hit (`params.retryAfterMs`)                                                              |
+| `rpc.timeout`           | yes       | `timeoutMs` passed                                                                                  |
+| `rpc.cancelled`         | no        | caller aborted                                                                                      |
+| `rpc.not_found`         | no        | the addressed entity does not exist                                                                 |
+| `contract.incompatible` | no        | client and Core contract versions differ (§5.9)                                                     |
+| `idempotency.conflict`  | no        | key reused with another procedure or input                                                          |
+| `devattach.refused`     | no        | dev-attach connection rejected (origin, second connection, token) (§5.13)                           |
+
+`rpc.forbidden` reasons: `local_only` (a `local-only` procedure called by a device or host),
+`scope` (the principal lacks the scope), `principal` (the principal kind may not call it at all),
+`approval` (a `remote-with-approval` call while no approval flow exists — every such call until
+L09 lands in M3) and `contract` (`accessFor` returned a tag weaker than `access`; fails closed).
 
 The `params` of any retryable error may carry `retryAfterMs`. On the `KodaError` class the
 `{ key, params }` reference is `messageRef` and `message` is a code-like string for logs; on the

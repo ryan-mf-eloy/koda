@@ -57,7 +57,7 @@ export const HelloSchema = z.object({
   dataEpoch: z.string().max(64).optional(),
   coreEpoch: z.number().int().min(0),
   changeSeqHead: z.number().int().min(0),
-  /** `<procedure>@<since>` for every procedure this Core serves (meta.ts `capabilities`). */
+  /** `<procedure>@<since>` for every procedure this Core serves, stubs left out (L01 §5.9). */
   capabilities: z.array(z.string()),
   safeMode: z.boolean(),
   principal: PrincipalSchema,

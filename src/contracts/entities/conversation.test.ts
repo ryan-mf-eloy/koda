@@ -36,6 +36,7 @@ function conversationFixture(): Record<string, unknown> {
     muted: false,
     queueState: 'open',
     preview: '',
+    rev: 1,
     lastMessageId: null,
     lastMessageAt: null,
     unread: 0,

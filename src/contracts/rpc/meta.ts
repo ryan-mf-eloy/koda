@@ -83,7 +83,10 @@ export function procedureMeta(path: string): ProcedureMeta | undefined {
   return Object.hasOwn(meta, path) ? meta[path as ProcedurePath] : undefined;
 }
 
-/** `capabilities` entries advertised by `system.hello`/`system.boot`: `<path>@<since>`. */
+/**
+ * `<path>@<since>` for every procedure of the contract. A Core advertises only the ones it serves
+ * (`core/api/routes/shared.ts`); the mock Core, which serves all of them, uses this list.
+ */
 export function capabilities(): string[] {
   return Object.entries(meta).map(([path, m]) => `${path}@${m.since}`);
 }

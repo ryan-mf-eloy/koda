@@ -118,6 +118,8 @@ export const ConversationSchema = z.object({
   lastMessageAt: IsoTime.nullable(),
   /** `unread_count` (L06 §5.10). 0 without messages, except the `markUnread` override (≥ 1). */
   unread: z.number().int().min(0),
+  /** Row revision for `expectedRev` on updates (L01 §5.6); starts at 1. */
+  rev: z.number().int().min(1),
   createdAt: IsoTime,
   updatedAt: IsoTime,
 });

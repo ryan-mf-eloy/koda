@@ -41,14 +41,14 @@ to their owning milestone (R98)". Tables defined here:
 
 **`trusted_folders`**
 
-| Column      | Type    | Null | Default | Notes                                                   |
-| ----------- | ------- | ---- | ------- | ------------------------------------------------------- |
-| path        | TEXT    | no   | —       | PK; realpath, NFC, no trailing separator                |
-| granted_at  | INTEGER | no   | —       |                                                         |
-| granted_by  | TEXT    | no   | —       | principal (always `local-desktop` today)                |
-| config_hash | TEXT    | yes  | —       | sha256 of the project config files consented to (§5.13) |
-| revoked_at  | INTEGER | yes  | —       |                                                         |
-| mac         | TEXT    | no   | —       | row MAC (§5.14)                                         |
+| Column      | Type    | Null | Default      | Notes                                                   |
+| ----------- | ------- | ---- | ------------ | ------------------------------------------------------- |
+| path        | TEXT    | no   | —            | PK; realpath, NFC, no trailing separator                |
+| granted_at  | INTEGER | no   | —            |                                                         |
+| granted_by  | TEXT    | no   | —            | principal (always `local-desktop` today)                |
+| config_hash | TEXT    | yes  | —            | sha256 of the project config files consented to (§5.13) |
+| revoked_at  | INTEGER | yes  | —            |                                                         |
+| mac         | TEXT    | no   | `'unsigned'` | row MAC (§5.14); `'unsigned'` until M3 seals it (§11)   |
 
 **`media_allowlist`**
 

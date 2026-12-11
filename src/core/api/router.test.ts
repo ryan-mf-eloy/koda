@@ -57,6 +57,16 @@ describe('system procedures', () => {
     expect(hello.capabilities).toContain('feed.changes@0.1');
   });
 
+  it('advertises only the procedures it serves, not the stubs (L01 §5.9)', async () => {
+    const { hello } = await client.system.boot({});
+    expect(hello.capabilities).toEqual([
+      'system.ping@0.1',
+      'system.info@0.1',
+      'system.boot@0.1',
+      'feed.changes@0.1',
+    ]);
+  });
+
   it('rejects invalid input with rpc.invalid_input, naming the path but not the value (L01 §10.12)', async () => {
     const secret = 'x'.repeat(65);
     const error = await failure(client.system.ping({ nonce: secret }));
@@ -71,6 +81,8 @@ describe('system procedures', () => {
   });
 
   it('refuses local-only procedures to remote principals before running them (L01 §10.11)', async () => {
+    t.close();
+    t = openTestCore({}, undefined, { guards: { scopes: { scopesOf: () => ['read'] } } });
     const device = createInProcessClient(t.core, 'device:dev_01JF0000000000000000000000');
     expect((await failure(device.system.info({}))).code).toBe('rpc.forbidden');
     await expect(device.system.ping({})).resolves.toMatchObject({ ok: true });

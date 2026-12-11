@@ -1,4 +1,4 @@
-import { implement, isProcedure, traverseContractProcedures, type AnyRouter } from '@orpc/server';
+import { implement, isProcedure, type AnyRouter } from '@orpc/server';
 import { contract, meta, procedureMeta, type ProcedurePath } from '@koda/contracts/rpc';
 import { KodaError } from '../../kernel';
 import type { RpcContext } from '../context';
@@ -31,14 +31,25 @@ export function notImplemented(path: ProcedurePath): () => never {
   return handler;
 }
 
-/** Paths of `router` whose handler is real (not `notImplemented`), in router order. */
+/**
+ * Paths of `router` whose handler is real (not `notImplemented`), in router order. Walks the
+ * implemented procedures themselves: oRPC's `traverseContractProcedures` would visit the contract
+ * hidden on an `implement()` router instead.
+ */
 export function servedProcedures(router: AnyRouter): ProcedurePath[] {
   const served: ProcedurePath[] = [];
-  traverseContractProcedures({ router, path: [] }, ({ contract: procedure, path }) => {
-    if (!isProcedure(procedure) || STUBS.has(procedure['~orpc'].handler)) return;
-    const name = path.join('.');
-    if (procedureMeta(name)) served.push(name as ProcedurePath);
-  });
+  const walk = (node: unknown, path: readonly string[]): void => {
+    if (isProcedure(node)) {
+      const name = path.join('.');
+      if (!STUBS.has(node['~orpc'].handler) && procedureMeta(name)) {
+        served.push(name as ProcedurePath);
+      }
+      return;
+    }
+    if (typeof node !== 'object' || node === null) return;
+    for (const [key, child] of Object.entries(node)) walk(child, [...path, key]);
+  };
+  walk(router, []);
   return served;
 }
 
