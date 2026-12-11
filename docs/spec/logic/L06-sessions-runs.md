@@ -1282,11 +1282,8 @@ L18 (`external_thread_key` formats, §2.1; the inbound delivery's thread key is 
 (`agent.archived` refusal, §3.2; hold reason `home`, §4.1 row 31b, §4.2), L10 (imported history,
 §3.2 `Conversations.importHistory`), L25 (`SearchSource.document`, §5.19), L24b (mirror text
 replaced by links, §5.17, R71; workers and autonomous runs, §5.17 items 4–5; `home.deferred_result`,
-§3.4; hold reason `home`). Open:
-
-- **L19 §5.4 and L24b §5.32:** "`delegate { wait: true }` keeps the run in `waiting` with reason
-  `home`" should read "holds the run with reason `home` (L06 §4.2)": the wait is a hold, not a
-  run state (L00 §5.1). Owners: L19, L24b.
+§3.4; hold reason `home`). This document's wording request to L19 §5.4 and L24b §5.32 (the
+`delegate { wait: true }` wait is a hold with reason `home`) is satisfied there. Open: none.
 
 ### Contracts (coordinator, at the owning milestone)
 

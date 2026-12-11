@@ -560,7 +560,8 @@ derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blo
 - HTML artifacts and `mcp-app` blocks render on the PWA through one component, `SrcdocFrame`
   (`src/renderer/src/components/frames/`), per L24 §5.12, L15 §5.13 and L14 §5.9:
   1. The HTML bytes are read with `blobs.read` through the same chunked reader (the artifact
-     version's blob from `artifacts.content { purpose: 'viewer' }`, or the block's stored resource
+     version's entry file from `artifacts.content { purpose: 'viewer' }`, L14 deciding which files
+     a device frame receives, or the block's stored resource
      blob); nothing is fetched from the relay or any other origin (R51). An `mcp-app` block renders
      only while the setting `labs.mcpApps` is on (L15 §5.13); otherwise the text result and the
      notice key `mcp.app_available_off` show.
