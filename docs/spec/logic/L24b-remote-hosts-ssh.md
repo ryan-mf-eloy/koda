@@ -1734,6 +1734,10 @@ Approvals of host runs are answered through L09 as usual and forwarded (§4.7, �
   kill-switch state, and `hostlink.killSwitch` is the first call after `hostlink.hello` on reconnect
   (§5.28). The kill switch does **not** reach a disconnected host before then; the status bar's
   kill-switch item and the host row say "Will stop work on mac-mini when it reconnects".
+- **Frozen link.** While the link is `frozen` or the host is `newer_on_host` (§5.22) only
+  `system.v1.*` exists, so an engaged kill switch is delivered as `system.v1.stopRuns` (every run of
+  the namespace is stopped, not paused: L06 stop, reason `user`) and the host, `quiesced`, fires
+  nothing (§5.28).
 - **Offline limit (`hosts.maxOfflineHours`).** `hostlink.hello` sends the setting as
   `maxOfflineMs`; the host stores it and `lastLinkedAt` (`link_state`). When the host has had no
   linked desktop for `maxOfflineMs`, it pauses every non-terminal run of the namespace exactly like
@@ -2214,13 +2218,12 @@ AutomationIntakeV1 }`. The host reports `unknown` exactly when, after applying t
   `pausedReason` `failures` is the host's auto-pause (adopted, §4.8 rule 1); `lease_expired` and
   `orphan_stopped` are observed stops, never adopted (§4.8 rule 2). `intake` is returned for every
   install that is `removed` or `tombstoned` in this answer, until the desktop stops listing it
-  (edge4#8). L18 owns `AutomationIntakeV1` (§5.13.3): this install's own poll cursor and ETag, its
-  subscription's handled delivery ids, and its `handled` events keyed so both receivers agree —
-  for a source with a vendor version, the key built from that version (equal on every receiver);
-  for a source without one, `{ itemId, field, toValue, at }` plus `firedThrough`, from which the
-  desktop skips an equal change observed at or before `firedThrough`. A receiver-scoped key (one
-  built from a receiver's own `change_seq`) is never in it and is never merged into another
-  receiver's `event_keys` (work5#1).
+  (edge4#8). L18 owns `AutomationIntakeV1` (§5.13.3): this install's poll cursor and ETag, its
+  `handled` list (shared dedup keys in `key` form; field changes of sources whose keys are
+  receiver-scoped in `value` form `{ itemId, field, toValue, at }`), `firedThrough`, and through
+  the `key` entries the shared `event_keys` it consumed; the desktop skips an equal `value` change
+  observed at or before `firedThrough`. A receiver-scoped key (one built from a receiver's own
+  `change_seq`) is never in it and is never merged into another receiver's `event_keys` (work5#1).
 - The host applies, in one transaction per install, removals first, then pauses, then installs and
   updates; a generation not above `link_installs.generation` changes nothing; a removal writes the
   `install_tombstones` row (with the intake state and `lastScheduledAt`) and stops the install
@@ -2843,10 +2846,10 @@ task boot services, real vendor CLI sign-in in a host terminal.
     ends once the mirrors reached the first watch item's `lastSeq` and the ledger its `usageHead`,
     and step 6 starts; a run that ended 40 days before a late reconnect keeps its `host_runs` row
     until 30 days after that sync and while a deferred call names it. `linux-ci` (M10)
-91. Intake keys (work5#1): an install's returned `AutomationIntakeV1` holds vendor-version keys for a
-    Linear trigger and `{ itemId, field, toValue, at }` entries with `firedThrough` for a source
-    without a vendor version, and no key built from the host's `change_seq` (L18 owns the merge and
-    its acceptance). `linux-ci` (M10)
+91. Intake keys (work5#1): an install's returned `AutomationIntakeV1` holds `key`-form entries
+    (shared, vendor-version keys) for a Linear trigger and `value`-form `{ itemId, field, toValue,
+at }` entries with `firedThrough` for a source whose change version is null (Sentry), and no key
+    built from the host's `change_seq` (L18 §5.13.3 owns the merge and its acceptance). `linux-ci` (M10)
 92. Calling run's agent (work5#13): on a host, a worker of agent B under a root of agent A calls
     `task_update` to reassign a task assigned to B, then one assigned to A; the desktop decides both
     as B (L17 §3.4 hand-off rule) — the first applies, the second is refused — and `task_comment`
@@ -2897,7 +2900,7 @@ callId }` result of the deferrable `home.*` commands); the §3.1 procedures `hos
   (`v`, `role`, `nonceC`, `nonceS`, `meta { contractMajor, schemaVersion }`, `proofS`, `proofC`;
   labels `koda-link-v1` and `koda-bridge-v1`) and the bridge per-message MAC header (§5.31 item 4);
   probe field `posix.supervisor` (`hook` \| `sh`); `InstallObservedV1.pausedReason` values of
-  §5.33.4; `AutomationIntakeV1` key shape of §5.33.4 (vendor-version keys, `firedThrough`); schema:
+  §5.33.4; `AutomationIntakeV1` as L18 §5.13.3 defines it (`handled` `key`/`value` union, `firedThrough`); schema:
   `host_sync.runs_cursor` INTEGER and `host_sync.deferred_acked_seq`, `host_runs.created_at`,
   `host_installs.removed_at` (and `state` derived, `update_owed` dropped), `host_home_calls.seq`.
 
@@ -2909,3 +2912,10 @@ references); L06 §10 #62; L09 §5.15 and §5.20 (host callers decided as tainte
 §5.14.5 (paths, bridge, supervisor, `cliHelper`); L19 §5.4 (detached worker); L25 §5.2 and §5.13
 (`host.deferred_needs_user` decision, `host.deferred_resolved`, the owed-cleanup notice on
 `host.archived { cleanup: 'pending' }`, `DeferredWriteSource`).
+
+Round 7 requests answered by their owners: L05 §5.14.2 (the TCP fallback under §5.14's challenge
+with `koda-bridge-v1` and the per-message MAC of §5.31 item 4; the `/bin/sh` supervisor tier), L08
+§5.7 (`capabilities.posix.supervisor`; streaming spawns on both POSIX tiers), L15 §5.15 and L28 §5.4
+(both tiers), L18 §4.4, §2.6 and §5.13.3 (derived install states, take-over "may fire from now on"
+with `last_scheduled_at = now`, `AutomationIntakeV1`), L21 §5.12 (run-header feed read before any
+ledger page), L25 §5.2 (the 24 h install item names what is waiting), L28 S17b.

@@ -157,7 +157,8 @@ written in the same transaction as every change (R74).
 **Covered columns and their defaults** (L03 §5.14 registry entry `integration_grants`, kind
 `default`): `access` (`off`), `ask_first` (1), `reply_in_place` (0). A write that widens any of them
 while the vault is not `unlocked` fails `vault.locked`; a narrowing (lower access, `ask_first` on,
-`reply_in_place` off) may be written then and is signed at unlock per L03 §5.14 item 1. A row found
+`reply_in_place` off) is accepted then as a row of L03's overlay `guardrail_narrowings`, applies at
+once and is merged and signed at the first cache build while unlocked (L03 §5.14 item 1). A row found
 `unsigned`, with a bad MAC or with a version older than the anchor's is reset to the narrower of
 the found values and the defaults and reported (`row_mac.invalid`); unlock never signs a row as
 found (R74, core4#1). `import.sanitize` applies the same reset (L02 §5.10).
@@ -254,7 +255,7 @@ triggers) and `integration.account_error`, both `{ integrationId, accountId, rea
 
 Bus-only: `integration.account_connected`, `integration.account_reconnected`,
 `integration.account_removed`, `integration.default_changed`, `integration.grant_changed`
-(`{ integrationId, agentId, access, askFirst, replyInPlace }`; consumed by L09 and L12),
+(`{ integrationId, agentId, access, askFirst, replyInPlace, actor }`; consumed by L09 and L12),
 `integration.scopes_changed`, `integration.host_grant_changed` (`{ accountId, hostId, grantId,
 status }`, §5.11; consumed by L24b's owed list and L25's inbox for `needs_reauthorize`).
 
@@ -459,7 +460,9 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
   account is the default; removing the default promotes the first `connected` account by
   `connected_at`, else the oldest. Order: default first, then oldest (same as `lib/accounts.ts`).
 - An account is reachable by an agent only if the agent is in `integration_account_agents` for it
-  **and** the agent's `integration_grants.access` is not `off`.
+  **and** the agent's `integration_grants.access` is not `off`. `integration_account_agents` is not
+  covered by the row MAC (the grant row is); a same-user process could add an agent to an account,
+  which still needs a grant other than `off` — the residual L03 §7 T15 and L09 §5.19 name (core5#8).
 - Consistency (Core-enforced, same as the store's `grantAgent`/`revokeAgent`/`syncAccess`):
   setting access from `off` to `read`/`write` adds the agent to the default account when it is on
   none; setting `off` removes it from every account; an agent added to an account with access `off`
@@ -929,7 +932,8 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
     `access = 'write'`, `ask_first = 0` with `mac = 'unsigned'` boots as `off`/`ask_first = 1`,
     signed, with a `row_mac.invalid` audit row (never signed as found); an older valid row copied back
     over a narrower one is reset as replayed; widening while the vault is locked fails
-    `vault.locked`; turning `ask_first` on while locked succeeds (R74). `linux-ci`
+    `vault.locked`; turning `ask_first` on while locked succeeds as a `guardrail_narrowings` row
+    that applies at once and is merged into the signed row at unlock (R74, core5#1). `linux-ci`
 23. `startConnect` with a token in `input` instead of a `secretFormId` fails validation; disconnect
     leaves no vault entry owned by the account (`secrets.deleteOwned`). `linux-ci`
 24. A run calling a tool through an `expired` account enters `waiting_input` with a sign-in

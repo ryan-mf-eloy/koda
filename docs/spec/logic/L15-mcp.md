@@ -678,7 +678,8 @@ may run on a host and how they are pinned there.
   desktop; host runs either call them through `home.mcp.call` (L24b §5.20) or, for an integration
   whose token may travel (L16 §5.11), connect from the host with that token.
 - **Agentless host** (L24b §5.7): the server is spawned through that host's `Workspace` in
-  streaming mode under the L24b §5.6 stream supervisor (channel pipes, no files; the process group
+  streaming mode under the L24b §5.6 stream supervisor (`koda-hook supervise` or, without a helper,
+  the `/bin/sh` supervisor; on Windows L24b §5.30's tier; channel pipes, no files; the process group
   is killed on channel EOF, SIGHUP or 15 s without a heartbeat, R73); env values are resolved
   on the desktop per spawn and sent only in the spawn's stdin script, never stored on the host.
 - **Remote-core run** (M10 phase 2): servers "marked to run on that host" (stdio servers whose

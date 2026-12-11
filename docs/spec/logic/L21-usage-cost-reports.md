@@ -561,7 +561,9 @@ and calls `mirror(hostId, rows)`:
    autonomous (an installed automation's run, whose mirror L24b §5.33.9 creates at sync before the
    ledger pull — also for an install that is removed but not yet deleted: L24b §2.8 keeps the
    `host_installs` row until a run sync and ledger pull started after the removal have completed,
-   so the runs and spend of a removed install are never rejected, edge5#1). A row whose mirror does not exist yet is held in memory for the rest of that sync
+   so the runs and spend of a removed install are never rejected, edge5#1). The run-header feed
+   (`hostlink.runs.after`, L24b §5.16) is read before any ledger page (L24b §5.28 steps 4–5), so a
+   host run's mirror normally exists when its rows arrive. A row whose mirror does not exist yet is held in memory for the rest of that sync
    and retried once after the mirrors step; still unknown, it is rejected. A host cannot add spend
    to local runs or other hosts' runs.
    2a. **Model check.** The row's `model_id` must be in the model chain of that host run (L24b

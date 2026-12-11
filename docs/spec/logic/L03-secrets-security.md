@@ -1061,7 +1061,7 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     signed, with one `row_mac.invalid` audit event carrying the found values and every effective
     mode capped at `ask` until review; an `unsigned` `allow` rule or `runtime_full_access_acks`
     row outside the reset case is deleted at unlock (an `ask` rule is kept and signed, core5#11); `agents.update` raising a mode while the vault is `locked` fails
-    `vault.locked`, and lowering it succeeds and is signed at unlock; importing an archive whose
+    `vault.locked`, and lowering it succeeds as a `guardrail_narrowings` row merged and signed at unlock; importing an archive whose
     `guardrail_rules` contain an allow rule and whose `integration_grants` say `write`,
     `ask_first = 0` yields no rule, default grants and, after unlock, valid MACs on the defaults
     only with no cap; restoring a backup made on another machine behaves as the import;

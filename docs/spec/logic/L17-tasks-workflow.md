@@ -655,7 +655,7 @@ For each, in one transaction:
 
 After the transaction, `external_updated_at` is set to the snapshot's `updatedAt` when it is
 larger. Inbound sync is a provenance write of its own kind (§5.13): it sets `origin_tainted = 1`
-and changes no other `origin_*` value.
+and `origin_mode_cap` = min(current, `auto-edit`), and changes no other `origin_*` value.
 
 Latency follows the intake (L18 §5.7.1): webhook ≤ 10 s, poll about one interval. The `sync_jobs`
 row of the account is L18's (`integration-events:<accountId>`). The link's intake is always the

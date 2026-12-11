@@ -737,7 +737,7 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     peer on `127.0.0.1` (and to a LAN fixture address) gathers no `host` or `srflx` candidate, the
     UDP fixture listener receives no packet and the connection never reaches `connected`; the
     launch arguments of a host browser carry the same two flags. `linux-ci`
-31. Vault fill on a remote-core host (with L24b #34): the desktop fill approval shows the host and
+31. Vault fill on a remote-core host (with L24b §10 #34 and #84): the desktop fill approval shows the host and
     the checked origin; the values reach the host only after it is allowed; a `frameOrigin` that
     does not match the entry is denied with `browser.credential_origin_mismatch` and nothing is
     sent; for a TOTP entry the host receives a 6-digit code and the seed canary appears nowhere on

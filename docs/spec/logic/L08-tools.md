@@ -474,6 +474,7 @@ interface Workspace {
     listeningPorts: boolean;
     sandbox: SandboxStatus; // L09 §5.10
     windows?: WindowsCaps; // win32 hosts only: tier and its differences (L24b §5.30; R75)
+    posix?: { supervisor: 'hook' | 'sh' }; // POSIX SSH hosts: streaming-spawn supervisor tier (L24b §5.6)
   };
   realpath(p: string): Promise<string>; // deepest existing ancestor + rest
   lstat(p: string): Promise<Stat | null>;
@@ -644,7 +645,7 @@ ANSI escapes are stripped from what the model sees.
 
 | Tool         | Input                                                    | Output                                                      | Classes              | Notes                                                                                                                                                                                                                                  |
 | ------------ | -------------------------------------------------------- | ----------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web_fetch`  | `{ url, format?='markdown'\|'text', max_bytes? }`        | `{ url (final), status, content_type, title?, content }`    | read, network; taint | http/https only; SSRF guard row `web_fetch` of L03 §5.11 (redirects, size cap, user agent); HTML → Markdown (defuddle + turndown); PDF → text (unpdf); other binary → `tool.unsupported_content`; no cookies; 15-min per-session cache |
+| `web_fetch`  | `{ url, format?='markdown'\|'text', max_bytes? }`        | `{ url (final), status, content_type, title?, content }`    | read, network; taint | http/https only; SSRF guard row `web-fetch` of L03 §5.11 (redirects, size cap, user agent); HTML → Markdown (defuddle + turndown); PDF → text (unpdf); other binary → `tool.unsupported_content`; no cookies; 15-min per-session cache |
 | `web_search` | `{ query, max_results?=8 (1–20), site?, recency_days? }` | `{ results[{ title, url, site, snippet, published_at? }] }` | read, network; taint | Backend order: the model's provider-native search when its profile has it (L04; per-request fee to L21), else a connected search integration (L16), else not exposed                                                                   |
 
 Every URL returned by `web_search` and every URL a person wrote in the conversation is recorded in
@@ -1180,4 +1181,5 @@ calling run's agent for home calls (work5#13), and the POSIX streaming superviso
 - M7: `tool_definitions.mac` (§2.1); `vault.locked` on `tools.setOverride`.
 - M10: `SpawnOpts.streaming`, `WatchHandle`; `delegate.on`, `delegate.wait`; the `'deferred'`
   and `'deferred_full'` statuses in the result schemas of the tools of §5.10 "Host runs";
-  `Workspace.capabilities.windows?: WindowsCaps` (L24b §5.30).
+  `Workspace.capabilities.windows?: WindowsCaps` (L24b §5.30) and `capabilities.posix?.supervisor`
+  (L24b §5.6).

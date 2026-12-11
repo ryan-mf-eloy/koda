@@ -797,17 +797,17 @@ completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.
 
 #### 5.14.1 What runs where
 
-| Aspect                     | Remote-core host (L24b §5.12)                                                              | Agentless host (L24b §5.7), `drive = 'ssh-channel'`                                                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Who spawns the CLI         | the host Core, through its own `LocalWorkspace`                                            | the desktop Core, through `SshWorkspace.spawn(argv, { streaming: true })` (L08 §5.7, L24b §5.6)                                                           |
-| Binary and login           | the host's own CLI and a credential with `host_id` = that host (§5.1)                      | same                                                                                                                                                      |
-| `koda` bridge              | the host Core's own loopback bridge, exactly as §5.6                                       | the desktop's bridge, reached through a stream-local forward to a socket in `rts/<prc_id>/`, or the TCP fallback with per-call HMAC (§5.14.2; L24b §5.31) |
-| Guardrail decisions        | the host Core's L09 with the bundle's snapshot (L09 §5.20)                                 | the desktop's L09, as for a local session                                                                                                                 |
-| Approvals                  | proxied to the desktop (L24b §5.18)                                                        | the desktop's own                                                                                                                                         |
-| Usage and budgets          | the host's ledger, mirrored (L24b §5.17); hard kill by the host Core under the bundle caps | the desktop's ledger; hard kill by the desktop (§5.9.3)                                                                                                   |
-| Skills in the working root | materialised by the host Core (L12 §5.6)                                                   | materialised by the desktop's L12 through the same `SshWorkspace`                                                                                         |
-| Run temp dir               | the host Core's (its L02 §5.1)                                                             | `~/.koda/n/<namespace>/run/rts/<prc_id>/` (0700, deleted at process end; L24b §2.6)                                                                       |
-| Host platforms             | every platform L24b supports for a host Core, Windows included (R60)                       | every platform L24b supports for agentless mode, Windows included (R60; PowerShell `Workspace`, L08 §5.7)                                                 |
+| Aspect                     | Remote-core host (L24b §5.12)                                                              | Agentless host (L24b §5.7), `drive = 'ssh-channel'`                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Who spawns the CLI         | the host Core, through its own `LocalWorkspace`                                            | the desktop Core, through `SshWorkspace.spawn(argv, { streaming: true })` (L08 §5.7, L24b §5.6)                                                                                |
+| Binary and login           | the host's own CLI and a credential with `host_id` = that host (§5.1)                      | same                                                                                                                                                                           |
+| `koda` bridge              | the host Core's own loopback bridge, exactly as §5.6                                       | the desktop's bridge, reached through a stream-local forward to a socket in `rts/<prc_id>/`, or the TCP fallback under the challenge and per-message MAC (§5.14.2; L24b §5.31) |
+| Guardrail decisions        | the host Core's L09 with the bundle's snapshot (L09 §5.20)                                 | the desktop's L09, as for a local session                                                                                                                                      |
+| Approvals                  | proxied to the desktop (L24b §5.18)                                                        | the desktop's own                                                                                                                                                              |
+| Usage and budgets          | the host's ledger, mirrored (L24b §5.17); hard kill by the host Core under the bundle caps | the desktop's ledger; hard kill by the desktop (§5.9.3)                                                                                                                        |
+| Skills in the working root | materialised by the host Core (L12 §5.6)                                                   | materialised by the desktop's L12 through the same `SshWorkspace`                                                                                                              |
+| Run temp dir               | the host Core's (its L02 §5.1)                                                             | `~/.koda/n/<namespace>/run/rts/<prc_id>/` (0700, deleted at process end; L24b §2.6)                                                                                            |
+| Host platforms             | every platform L24b supports for a host Core, Windows included (R60)                       | every platform L24b supports for agentless mode, Windows included (R60; PowerShell `Workspace`, L08 §5.7)                                                                      |
 
 The feature flags and disclosures of §5.10 are the desktop's; the run bundle carries the flag state
 of the runtime it needs, and a host Core refuses a runtime whose flag is off
@@ -835,10 +835,12 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
    `koda-hook mcp --socket <path>` and, for `claude-cli`, the hook command `koda-hook --socket
 <path>` (mediation `helper` over the socket). Fallback, where sshd refuses stream-local but
    allows TCP forwarding: a `tcpip-forward` of `127.0.0.1:0` on which `koda-hook` and the bridge
-   first run L24b §5.14's mutual challenge under `bridgeKey`, the per-process key in the 0600 token
-   file (one protocol for both TCP fallbacks; edge5#10): `koda-hook` sends a call body only after the
-   bridge's proof verifies, every call (request and response) then carries a per-call HMAC over a
-   single-use nonce and the body, `koda-hook` verifies the MAC on every response and fails closed
+   first run L24b §5.14's mutual challenge under `bridgeKey` (label `koda-bridge-v1`, context the
+   `prc_id`), `bridgeKey` being the per-process key in the 0600 token file (one protocol for both
+   TCP fallbacks; edge5#10): `koda-hook` sends a call body only after the bridge's proof verifies,
+   every request and response then carries the per-message MAC of L24b §5.31 item 4 (over the
+   direction, both challenge nonces, a per-connection counter, method, path and body hash),
+   `koda-hook` verifies the MAC on every response and fails closed
    (a missing or bad response MAC is a deny), and the desktop checks that the call arrived on the
    forward it requested; no bearer token crosses that port. `bridgeTokenVia` only decides how the
    key reaches `koda-hook` (environment through the stdin script, or the token file).
@@ -846,11 +848,12 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
    answered `401` and the connection closed; unauthenticated connections are capped at 4
    concurrent with a 1 s read deadline; the audit event `runtime.bridge_rejected { hostId,
 sessionId, count }` is written at most once a minute per session. The session is ended only for
-   a call carrying a valid MAC under another live process's key. (The earlier
+   a connection whose challenge proof verifies under another live process's key of the namespace
+   (L24b §5.31 item 5). (The earlier
    `runtime.bridge_attacked` rule, which let any co-tenant stop sessions, is removed.)
 4. **Hook helper.** `koda-hook` for the host's platform is the copy L24b §5.31 item 6 keeps at
    `~/.koda/bin/<sha256>/` (verified per connect, shared by namespaces). Both bridge transports
-   need it (the socket needs a stdio client, the TCP fallback needs the per-call HMAC, which a
+   need it (the socket needs a stdio client, the TCP fallback needs the challenge and per-message MAC, which a
    CLI's own HTTP hook cannot compute). No build for that platform, or a tier-2 Windows host
    (`cliHelper: false`, L24b §5.30) → no bridge on that host: `claude-cli` runs with mediation
    `none` (`runtime.helper_unavailable` in the session's mediation reason), and every runtime runs
@@ -977,29 +980,29 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
 
 ## 6. Failure and recovery
 
-| Code                                   | Cause                                                                             | Retryable  | User sees                                                | Recovery                                                                              |
-| -------------------------------------- | --------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `runtime.not_installed`                | binary missing                                                                    | no         | "Install {CLI} to use this agent" + link                 | detection reruns; fallback (L04)                                                      |
-| `runtime.version_unsupported`          | below `minVersion`                                                                | no         | "Update {CLI} to {version}"                              | —                                                                                     |
-| `runtime.blocked_by_policy`            | `blocked: true`                                                                   | no         | inbox item                                               | API key route                                                                         |
-| `runtime.disclosure_required`          | flag on without acceptance                                                        | no         | disclosure dialog                                        | —                                                                                     |
-| `runtime.host_login_missing`           | no `cli` credential of that runtime on the session's host (§5.1)                  | no         | "Sign in to {CLI} on {host}"                             | `runtimes.addLogin` + `runtimes.signIn`; run held `runtime-unavailable`               |
-| `runtime.bridge_forward_refused`       | the host's sshd refused the remote forward (§5.14.2)                              | no         | session notice with the sshd setting                     | mediation `none` rules (§5.7 rule 2); retried at the next process start               |
-| `runtime.bridge_rejected` (audit only) | a host bridge call with a bad MAC, stale nonce or malformed body (§5.14.2 step 3) | no         | nothing in the session; the host's audit list            | none: the call is refused and the session continues                                   |
-| `runtime.bridge_cross_session`         | a call with a valid MAC under another live process's key                          | no         | "Another Koda session on {host} tried to use this agent" | that process ended, held `runtime-unavailable` until restarted                        |
-| `runtime.helper_unavailable`           | no `koda-hook` build for the host's platform, or a tier-2 Windows host            | no         | mediation reason in the guarantee popover                | no bridge on that host (§5.14.2 step 4): `claude-cli` mediation `none`, no Koda tools |
-| `runtime.ack_stale`                    | acknowledgement rows or version do not match the current set                      | no         | the dialog reloads with the current rows                 | acknowledge again                                                                     |
-| `runtime.system_login_exists`          | a second system login for the same runtime and machine                            | no         | field error                                              | —                                                                                     |
-| `runtime.no_installer`                 | no install command known for that OS                                              | no         | vendor link only                                         | —                                                                                     |
-| `runtime.one_shot_unsupported`         | `oneShot` called while `capabilities().oneShot` is false                          | no         | —                                                        | L04 degraded rule                                                                     |
-| `runtime.sign_in_port_busy`            | the login's callback port is taken on this machine                                | no         | terminal notice with the device-code command             | device-code flow, or free the port                                                    |
-| `provider.cli_signed_out`              | probe or session auth error                                                       | no         | "Sign in to {CLI}"                                       | `runtimes.signIn`; fallback                                                           |
-| `runtime.process_exited`               | crash, OOM, signal                                                                | yes (once) | chat notice "The CLI stopped"                            | restart with resume if `resumable`, else fail the run (L06)                           |
-| `runtime.protocol_error`               | malformed JSON, unknown required message, oversize line                           | no         | "{CLI} sent something Koda doesn't understand"           | session failed; detail logged redacted                                                |
-| `runtime.start_timeout`                | no init within 30 s                                                               | yes (once) | —                                                        | retry, then fail                                                                      |
-| `runtime.hook_unreachable`             | the hook cannot reach the bridge                                                  | no         | —                                                        | the hook **denies** (fail closed); turn continues with the denial                     |
-| `runtime.killed`                       | budget, loop, kill switch, shutdown                                               | no         | reason notice                                            | run held, paused or cancelled (L06)                                                   |
-| `runtime.not_executable`               | path not a regular executable                                                     | no         | field error                                              | —                                                                                     |
+| Code                                   | Cause                                                                                            | Retryable  | User sees                                                | Recovery                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `runtime.not_installed`                | binary missing                                                                                   | no         | "Install {CLI} to use this agent" + link                 | detection reruns; fallback (L04)                                                      |
+| `runtime.version_unsupported`          | below `minVersion`                                                                               | no         | "Update {CLI} to {version}"                              | —                                                                                     |
+| `runtime.blocked_by_policy`            | `blocked: true`                                                                                  | no         | inbox item                                               | API key route                                                                         |
+| `runtime.disclosure_required`          | flag on without acceptance                                                                       | no         | disclosure dialog                                        | —                                                                                     |
+| `runtime.host_login_missing`           | no `cli` credential of that runtime on the session's host (§5.1)                                 | no         | "Sign in to {CLI} on {host}"                             | `runtimes.addLogin` + `runtimes.signIn`; run held `runtime-unavailable`               |
+| `runtime.bridge_forward_refused`       | the host's sshd refused the remote forward (§5.14.2)                                             | no         | session notice with the sshd setting                     | mediation `none` rules (§5.7 rule 2); retried at the next process start               |
+| `runtime.bridge_rejected` (audit only) | a host bridge call with a bad MAC, stale nonce or malformed body (§5.14.2 step 3)                | no         | nothing in the session; the host's audit list            | none: the call is refused and the session continues                                   |
+| `runtime.bridge_cross_session`         | a connection whose challenge proof verifies under another live process's key (L24b §5.31 item 5) | no         | "Another Koda session on {host} tried to use this agent" | that process ended, held `runtime-unavailable` until restarted                        |
+| `runtime.helper_unavailable`           | no `koda-hook` build for the host's platform, or a tier-2 Windows host                           | no         | mediation reason in the guarantee popover                | no bridge on that host (§5.14.2 step 4): `claude-cli` mediation `none`, no Koda tools |
+| `runtime.ack_stale`                    | acknowledgement rows or version do not match the current set                                     | no         | the dialog reloads with the current rows                 | acknowledge again                                                                     |
+| `runtime.system_login_exists`          | a second system login for the same runtime and machine                                           | no         | field error                                              | —                                                                                     |
+| `runtime.no_installer`                 | no install command known for that OS                                                             | no         | vendor link only                                         | —                                                                                     |
+| `runtime.one_shot_unsupported`         | `oneShot` called while `capabilities().oneShot` is false                                         | no         | —                                                        | L04 degraded rule                                                                     |
+| `runtime.sign_in_port_busy`            | the login's callback port is taken on this machine                                               | no         | terminal notice with the device-code command             | device-code flow, or free the port                                                    |
+| `provider.cli_signed_out`              | probe or session auth error                                                                      | no         | "Sign in to {CLI}"                                       | `runtimes.signIn`; fallback                                                           |
+| `runtime.process_exited`               | crash, OOM, signal                                                                               | yes (once) | chat notice "The CLI stopped"                            | restart with resume if `resumable`, else fail the run (L06)                           |
+| `runtime.protocol_error`               | malformed JSON, unknown required message, oversize line                                          | no         | "{CLI} sent something Koda doesn't understand"           | session failed; detail logged redacted                                                |
+| `runtime.start_timeout`                | no init within 30 s                                                                              | yes (once) | —                                                        | retry, then fail                                                                      |
+| `runtime.hook_unreachable`             | the hook cannot reach the bridge                                                                 | no         | —                                                        | the hook **denies** (fail closed); turn continues with the denial                     |
+| `runtime.killed`                       | budget, loop, kill switch, shutdown                                                              | no         | reason notice                                            | run held, paused or cancelled (L06)                                                   |
+| `runtime.not_executable`               | path not a regular executable                                                                    | no         | field error                                              | —                                                                                     |
 
 Restart and recovery:
 
@@ -1019,7 +1022,7 @@ Restart and recovery:
 - Koda never reads, copies, stores or forwards CLI tokens; isolated config dirs are created by Koda
   but their contents are written only by the CLI. File tools deny those dirs (L09 denylist).
 - The bridge and the HTTP hook endpoint listen on loopback only (on an agentless host: a socket in a
-  0700 directory, or the TCP fallback with per-call HMAC, §5.14.2), require the 256-bit per-process
+  0700 directory, or the TCP fallback under the challenge and per-message MAC, §5.14.2), require the 256-bit per-process
   token or key, and accept calls only for that process's `(ses_, agt_)`. The token is a 0600 file in the
   run temp dir or an env var on that child only, in every mediation mode; it is never in argv and is
   rotated per process.
@@ -1037,8 +1040,8 @@ Restart and recovery:
 - **Hosts.** A CLI login never leaves the machine it was made on; Koda does not copy or read it
   there either. On an agentless host the bridge is a stream-local socket inside the run's 0700
   directory, so no other host user can connect or re-bind it; where only TCP forwarding is allowed,
-  no bearer token crosses the port (per-call HMAC over a single-use nonce and the body, forward
-  check), and rejected calls are audited at most once a minute and never stop the session
+  no bearer token crosses the port (L24b §5.14's mutual challenge under `bridgeKey` before any body,
+  then a per-message MAC on every request and response, forward check), and rejected calls are audited at most once a minute and never stop the session
   (§5.14.2, core4#6). The CLI runs under a supervisor that kills its group within 15 s of link
   loss, so it never runs unbudgeted, past the kill switch or against a re-bound port (core4#5). The
   `koda-hook` helper is checksum-verified per connect (L24b §5.31). A compromised
@@ -1153,9 +1156,10 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     through `spawn({ streaming: true })` under the supervisor; a stream-local forward of
     `rts/<prc_id>/bridge.sock` is requested and the MCP config is a stdio entry `koda-hook mcp
 --socket <path>`; with a fake sshd that refuses stream-local but allows TCP forwarding, a
-    `tcpip-forward` of `127.0.0.1:0` is used and a call without a valid per-call HMAC (or replaying
-    a used nonce) gets 401, the session continues, and 100 such calls in a minute write one
-    `runtime.bridge_rejected` audit row; a call with a valid MAC under another live process's key
+    `tcpip-forward` of `127.0.0.1:0` is used, `koda-hook` sends no body before the bridge's challenge
+    proof verifies, a call without a valid per-message MAC (or replaying a used counter) gets 401, the session continues, and 100 such calls in a minute write one
+    `runtime.bridge_rejected` audit row; a connection whose challenge proof verifies under another
+    live process's key
     ends that session with `runtime.bridge_cross_session` (core4#6); a fake sshd that refuses both
     forwards yields mediation `none` for `claude-cli` and `runtime.bridge_forward_refused`, while
     the fake `codex` keeps `ask` through its channel-borne approval requests; dropping the link

@@ -231,6 +231,11 @@ copies the source agent's own `agent-day` row of `budgets` (if it has one; the d
 it when duplicating an agent (L10 §5.3); `budget_state` is not copied. Deleting an agent's rows is the
 `budgets.agent_id` FK cascade (§2.3).
 
+Internal port `Taint.fileMark(realpath, sha256, hostId?): boolean` (work5#3): a read of
+`tainted_files` — true when a mark exists for that realpath (and host) whose `sha256` equals the
+given one. L13 calls it at ingest, re-index, daily sync and freshness check to set a document's
+`tainted` (L13 §5.2 step 5); it never writes marks.
+
 ### 3.3 Streams
 
 None of its own: approvals reach clients through `sessions.events` (decision blocks), the change
@@ -503,7 +508,7 @@ rest of `outputDir`, extra dirs and worktrees dropped; core5#5) — the system p
 is that path (L07 §5.2) and artifact tools list only artifacts of that conversation (L14), so the
 run still writes and attaches files (§5.6.4) but never reads what the owner's runs produced; an
 owner who wants the agent to share other files with external senders moves or copies them into
-that folder, which the `audience = anyone` dialog says; the request carries no project instructions or
+that folder, which the `audience = anyone` dialog says (key `agents.audience_anyone_folder`, L10 §5.5); the request carries no project instructions or
 sub-agent roster, and its history is only the delivering thread's own session (L07 §5.1
 "External-instruction runs", L06 §5.3 rule 8; core3#4). Memory, knowledge and skill writes follow
 the agent's opt-ins (L10 §2, set only at `local-desktop` after the statements
@@ -526,7 +531,8 @@ WhatsApp; L18 §5.14) → `owner` when the sender's pairing is an owner pairing,
 (R80, work4#6). Each sender has its own conversation (`external_thread_key =
 <acc_id>:<chat_id>:<external_user_id>`, L06 §5.3 rule 8), so an owner pairing and another sender
 never share a session, also in a group chat; the surrounding thread a run sees is the visible
-messages only, delimited as untrusted. `@Agent` text in a bridge message is plain text, never a
+messages only (Discord's channel history, or for Telegram and WhatsApp the bridge's own
+`bridge_chat_buffer`, L18 §5.14 rule 3), delimited as untrusted and tainting the run. `@Agent` text in a bridge message is plain text, never a
 mention (L06 §5.3 rule 6 does not parse it); `agent:*` → `agent`;
 `webhook:*` → `owner` (payload is data, tainted) unless the automation marks the payload as the
 request → `external`. `host:*` relays the original principal.
@@ -562,9 +568,9 @@ policy (work3#1):
    `origin_tainted = 1` (§4.3), is capped at `origin_mode_cap` (§5.1) and inherits `unattended`
    from the origin root run. A task imported by a `system` sync (L17 §5.13, work4#13) has no origin
    root run: its routing start runs as the user in `routing_principal` (attended as that
-   principal), tainted, with the assignee's mode capped at `auto-edit`. Inbound sync of a link only
-   sets `origin_tainted = 1`; it never lowers `chain_depth` nor widens `origin_mode_cap` (L17 keeps
-   the max and min of old and new). **Provenance is monotonic** (work5#2): no write by an agent or
+   principal), tainted, with the assignee's mode capped at `auto-edit`. Inbound sync of a link sets
+   `origin_tainted = 1` and `origin_mode_cap` = min(current, `auto-edit`); it never lowers
+   `chain_depth` nor widens `origin_mode_cap` (L17 §5.13's table). **Provenance is monotonic** (work5#2): no write by an agent or
    by sync ever clears taint, widens the cap or lowers the depth of a task. An agent run R's
    `task_create`, `task_update` or reassignment sets `origin_tainted` = max(current, R's taint),
    `origin_mode_cap` = min(current when set, R's effective mode) and `chain_depth` = max(current,
@@ -588,8 +594,9 @@ A **reply in place** is a pre-authorised send (§5.2 step 10a) when all hold:
 - the target is the same thread, channel or direct conversation, or the same sender;
 - every URL in the text appeared verbatim in the delivered message (exact URLs only; no host
   exemption, core3#6);
-- every attachment is an artifact or file this same run created (written by the run under
-  `outputDir`, recorded in its `tool_calls`); any other file makes the call ask as usual — with an
+- every attachment is an artifact or file this same run created (written by the run under its
+  output folder — for an external-instruction run `<outputDir>/external/<cnv_id>/`, §5.6.1 —
+  recorded in its `tool_calls`); any other file makes the call ask as usual — with an
   owner pairing a normal approval, for an external sender an approval the owner answers (R80,
   work4#7);
 - at most 10 replies per run and 60 per agent per hour (fixed).
@@ -780,7 +787,8 @@ never create rules.
 5. Answer → `approval.resolved`; `allow-once` runs the call (L08 §5.3 step 5); `always-allow` also
    inserts the rule and a `guardrail_first_use` row — while the vault is not `unlocked` the rule (a
    grant row) cannot be written, so `always-allow` is applied as `allow-once`, the result carries
-   `ruleCreated: false` and the card says "rule not saved: vault locked" (core5#9); `deny` returns `guardrail.denied`
+   `ruleCreated: false` and the card says "rule not saved: vault locked" (key
+   `approvals.rule_not_saved_vault_locked`, core5#9); `deny` returns `guardrail.denied`
    (`user_denied`) to the model; `continue`/`extend` resume the run; `stop` stops it (L06). The
    inbox item resolves and the decision block shows `resolvedOptionId`.
 6. **Expiry = deny and hold** (blocking kinds): the call is denied with `approval_expired`, the run
@@ -1182,7 +1190,7 @@ and executing anything is governed by the `execute` rules here, not by the skill
 ### 5.16 Kill switch
 
 Engaging takes effect within 1 s: running, waiting, queued and held runs → `paused` immediately
-with `resume_to = queued` and their queue position kept (L06 rows 18, 19a; core3#11), and stay
+with `resume_to = queued` and their queue position kept (L06 rows 19, 19a; core3#11), and stay
 paused after release; in-flight tool calls are aborted and their
 process groups killed (L08 §4.1 decides `cancelled` or `unknown` per call); background jobs killed;
 external runtimes killed (L05 §5.12 timings); browser and desktop control stopped (L23); MCP stdio
@@ -1430,9 +1438,9 @@ Message keys are `error.<code>` (L00 §4.5). Documents that return these codes l
 | Credential exfiltration via child env or files                             | scrubbed env (L03 §5.5), denylist in tools and sandbox                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Spoofed approvals in model text                                            | approval blocks are created only by the Core with `apr_` ids; agent questions use `dec_` ids and cannot grant anything; UI marks approvals as "Permission request"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Approval fatigue                                                           | narrow proposed rules; reply in place; automation recipient rules; spend and tainted asks never become rules                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Exfiltration through link previews and attachments of pre-authorised sends | while tainted a recipient-rule send is pre-authorised only with free URLs and files the run wrote, no-preview option set (§5.2 step 10a); reply in place: verbatim URLs and own artifacts only (§5.6.4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | a vendor without a no-preview option still unfurls URLs that were free   |
-| Rule evasion through aliases, case, PowerShell syntax or wrapper programs  | PowerShell tokenizer, opaque set, case/extension/alias normalisation, `WRAPPERS` opacity and unwrapping, PowerShell dangerous patterns (§5.7.2, §5.7.4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | aliases the user defines in a profile (Koda runs `-NoProfile`, L08 §5.7) |
-| Imported or externally written memory as trusted context                   | stored `tainted = 1`, unpinned; recall taints the session until reviewed (§5.15)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | —                                                                        |
+| Exfiltration through link previews and attachments of pre-authorised sends | while tainted a recipient-rule send is pre-authorised only with free URLs and files the run wrote, no-preview option set (§5.2 step 10a); reply in place: verbatim URLs and own artifacts only (§5.6.4). Residual: a vendor without a no-preview option still unfurls URLs that were free                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Rule evasion through aliases, case, PowerShell syntax or wrapper programs  | PowerShell tokenizer, opaque set, case/extension/alias normalisation, `WRAPPERS` opacity and unwrapping, PowerShell dangerous patterns (§5.7.2, §5.7.4). Residual: aliases the user defines in a profile (Koda runs `-NoProfile`, L08 §5.7)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Imported or externally written memory as trusted context                   | stored `tainted = 1`, unpinned; recall taints the session until reviewed (§5.15)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Stolen or compromised paired device                                        | `remote_call` and `outcome_unknown` answerable only at the desktop (or the calling device with biometric verification); device "Always allow" only proposes a rule; devices cannot release the kill switch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Confused deputy through delegation                                         | targets limited to conversation members; child mode ≤ parent and ≤ target; taint inherited; borrowed integration access asks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Runaway agent-created task chains                                          | agent-created tasks never auto-start; chain depth and per-root-run start caps; taint and mode inherited                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -1836,11 +1844,13 @@ always asks, flag `global`, step 16), L06 (fork of imported history starts taint
    §5.7.4); core5#5 (§5.6.1 per-conversation folder); core5#7 (§2.4 `unsandboxed_targets` as a
    `default` table); core5#8 (§5.19 uncovered decision inputs, §7); core5#9 (§5.8.2 item 5);
    core5#10 (§3.1 integrity shape); work5#2 (§5.6.3); work5#3 (§5.15); work5#13 and edge5#3
-   (§5.20). Criteria 25, 32, 37, 67 updated, 68–75 added. Requests to other owners from this round:
-   L17 §5.13 and §3.4 (monotonic provenance; host task tools use the calling run's agent), L13
+   (§5.20). Criteria 25, 32, 37, 67 updated, 68–75 added. This round's requests to other owners are
+   answered there: L17 §5.13 and §3.4 (monotonic provenance; host task tools use the calling run's agent), L13
    (per-file taint of marked files at ingest), L14 (external runs list only their conversation's
    artifacts), L10 (the `audience = anyone` dialog names the per-conversation folder), L24b §5.19
-   (an in-flight home call is repeated with the same `callId` after reconnect).
+   (an in-flight home call is repeated with the same `callId` after reconnect). The closing pass
+   added the internal port `Taint.fileMark` (§3.2) that L13 reads, and the message keys of the
+   contracts list below.
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -1854,5 +1864,7 @@ always asks, flag `global`, step 16), L06 (fork of imported history starts taint
   `review_pending` (replacing `row_counts` and `allow_unsandboxed`/`unsandboxed_ack_at`);
   table `guardrail_narrowings` (L03 §2); `tool_definitions.mac` (L08 §2.1);
   `approvals.retry_grant_json` removed (grant in memory, core4#11).
-- Strings: `guardrails.reply_in_place_risk`; the PowerShell alias table is compiled in
+- Strings: `guardrails.reply_in_place_risk`; `approvals.rule_not_saved_vault_locked` (the card
+  line of §5.8.2 item 5, "Rule not saved: the vault is locked"); `agents.audience_anyone_folder`
+  (L10 §11, named by §5.6.1); the PowerShell alias table is compiled in
   (`core/guardrails/argv/pwsh-aliases.ts`), not a contract.

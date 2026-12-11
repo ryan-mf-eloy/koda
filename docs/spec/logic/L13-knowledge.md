@@ -279,7 +279,8 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
    then update storage counters (L10 §5.7) after L02's `storage.assertQuota(agentId, bytes)`.
    **File-taint mark** (work5#3). For every document read from this computer's disk (`local-folder`,
    a local-path `git` repo, an upload whose original path is known), the doc row's `tainted` is
-   set from L09's `tainted_files` (L09 §5.15 effect 5): 1 when a mark exists for its realpath and
+   set from L09's `tainted_files` (L09 §5.15 effect 5, read through L09's port `Taint.fileMark`, L09
+   §3.2): 1 when a mark exists for its realpath and
    its sha256 equals the bytes indexed, else 0. The value is re-evaluated at every ingest, re-index,
    daily sync and freshness check (§5.3, §5.4), also for a document whose content is unchanged, so
    a mark added after indexing is picked up and a mark the user cleared

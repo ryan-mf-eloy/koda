@@ -316,7 +316,7 @@ applied (after the run rows are synced, L24b §5.28 step 4):
 | terminal, older than 24 h, or no root cap left      | not started: event `worker.deferred_waiting` raises an inbox decision "Run it now?" with the instruction (L25 §5.2, needs-you `home:<callId>`); "Run it now" starts it as a detached worker initiated by the user who answers, as the worker the call asked for (the target agent, or the caller's agent for an anonymous worker, work5#12) with the recorded mode and taint; "Discard" ends it |
 
 A detached worker has no caller to stop it: L24b §4.9's rule that stops a desktop worker whose
-caller is terminal does not apply to it (requested of L24b); Stop on its card and the kill switch
+caller is terminal does not apply to it (L24b §4.9 and §5.32 exempt it); Stop on its card and the kill switch
 do. Replaying the same `callId` twice starts at most one worker (`deferred_call_id` UNIQUE where not
 null).
 

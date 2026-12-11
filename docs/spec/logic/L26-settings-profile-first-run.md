@@ -37,8 +37,9 @@ A key without a row has its registry default. A `guardrails.*` row is never sign
 `guardrail_state.row_versions`) is reset to the narrower of the found value and the registry
 default, signed, and reported with `row_mac.invalid` (L03 §5.14, L09 §2.5, §5.19). Writing a
 `guardrails.*` key that widens it while the vault is not `unlocked` fails with `vault.locked`, also
-for `settings.set`; a narrowing (a longer denylist, a lower limit) is stored `unsigned` and signed
-at unlock (L03 §5.14 item 1). These rows are the `COVERED_ROWS` entry `settings` rows
+for `settings.set`; a narrowing (a longer denylist, a lower limit) is written to L03's overlay
+`guardrail_narrowings`, applies at once and is merged and signed at the first cache build while
+unlocked (L03 §5.14 item 1). These rows are the `COVERED_ROWS` entry `settings` rows
 `guardrails.*` (L03 §5.14 registry, kind `default`, `narrower` per key as L09 §2.5 orders it, the
 compiled defaults of §5.1). `import.sanitize` resets every `guardrails.*` row to the narrower of
 the imported value and its registry default as `unsigned` (L02 §5.10), and the next unlock signs
@@ -573,9 +574,11 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
 24. A `guardrails.*` settings row edited in the database without a valid `mac` reads as its
     default and emits one `row_mac.invalid` (with L09 §10). The same row widened and marked
     `mac = 'unsigned'` boots as the registry default, signed, never as the widened value; a row
-    copied back from an older valid state (old value, old MAC) is rejected as replayed; `settings.set`
-    of a `guardrails.*` key while the vault is locked fails with `vault.locked`; after an import
-    every `guardrails.*` row holds its registry default (R74, core4#1).
+    copied back from an older valid state (old value, old MAC) is rejected as replayed; a widening
+    `settings.set` of a `guardrails.*` key while the vault is locked fails with `vault.locked`, a
+    narrowing one writes a `guardrail_narrowings` row and no settings row; after an import every
+    `guardrails.*` row holds the narrower of the imported value and its registry default (R74,
+    core4#1, core5#1).
 
 ## 11. Open contract additions
 
