@@ -385,20 +385,20 @@ Consumed: `runtime.usage_reported` and `runtime.rate_limit_reported` (L05), `sec
 
 ### 4.1 Credential status
 
-| State \ Event | test ok | test fails auth | test fails other | call fails auth | CLI reports signed out | key replaced | removed |
-| ------------- | ------- | --------------- | ---------------- | --------------- | ---------------------- | ------------ | ------- |
-| `untested`    | `ok`    | `error`         | `error`          | `error`         | `signed-out`           | `untested`   | deleted |
-| `ok`          | `ok`    | `error`         | `ok`¹            | `error`         | `signed-out`           | `untested`   | deleted |
-| `error`       | `ok`    | `error`         | `error`          | `error`         | `signed-out`           | `untested`   | deleted |
-| `signed-out`  | `ok`    | `signed-out`    | `signed-out`     | `signed-out`    | `signed-out`           | —            | deleted |
+| State \ Event | test ok | test fails auth | test fails other                | call fails auth | CLI reports signed out | key replaced | removed |
+| ------------- | ------- | --------------- | ------------------------------- | --------------- | ---------------------- | ------------ | ------- |
+| `untested`    | `ok`    | `error`         | `error`; transient: `untested`¹ | `error`         | `signed-out`           | `untested`   | deleted |
+| `ok`          | `ok`    | `error`         | `ok`¹                           | `error`         | `signed-out`           | `untested`   | deleted |
+| `error`       | `ok`    | `error`         | `error`                         | `error`         | `signed-out`           | `untested`   | deleted |
+| `signed-out`  | `ok`    | `signed-out`    | `signed-out`                    | `signed-out`    | `signed-out`           | —            | deleted |
 
-¹ A transient failure (timeout, 5xx, rate limit) on an `ok` credential does not flip it; it is
-reported in the test result only. Triggers: test = user (`providers.test`) or `system` after key
-save; call failures = `system` from the engine; "key replaced" = user, and so is a change of the
-connection's effective base URL (`updateConnection`, same origin for a stored key, §7), which moves
-every `ok` or `error` credential of the connection to `untested` the same way: the last test was of
-another address. A credential in `error` or
-`signed-out` is never selected for a run (§5.9).
+¹ A transient failure (timeout, 5xx, rate limit) on an `ok` or `untested` credential does not flip
+it (an `untested` one stays `untested`, §4.2); it is reported in the test result only. Triggers:
+test = user (`providers.test`) or `system` after key save; call failures = `system` from the engine;
+"key replaced" = user, and so is a change of the connection's effective base URL
+(`updateConnection`, same origin for a stored key, §7), which moves every `ok` or `error` credential
+of the connection to `untested` the same way: the last test was of another address. A credential in
+`error` or `signed-out` is never selected for a run (§5.9).
 
 ### 4.2 Connection status (derived, shown as `Provider.status`)
 
