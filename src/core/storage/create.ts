@@ -71,8 +71,14 @@ export interface Storage {
   /** The interceptor's `DiskGuard` (`api/ports.ts`). */
   diskGuard: { state(): 'ok' | 'low' | 'critical' };
   /** Boot steps once the database is open and migrated (L02 §2.2, §5.1, §5.9, §5.11 step 8). */
-  boot(args: { wiped?: readonly WipeStepResult[] | undefined; uncleanShutdown: boolean }): void;
-  start(): void;
+  /** `safeMode` (L01 §5.3): no recurring maintenance is scheduled. */
+  boot(args: {
+    wiped?: readonly WipeStepResult[] | undefined;
+    uncleanShutdown: boolean;
+    safeMode?: boolean;
+  }): void;
+  /** `safeMode`: the runner drains only on manual commands (no poll timer). */
+  start(options?: { safeMode?: boolean }): void;
   stop(): void;
 }
 
@@ -196,7 +202,7 @@ export function createStorage(deps: StorageDeps): Storage {
     runner,
     blobs,
     diskGuard: createDiskGuard(disk, clock),
-    boot({ wiped, uncleanShutdown }) {
+    boot({ wiped, uncleanShutdown, safeMode = false }) {
       for (const dir of [layout.blobsSha, layout.daily, layout.manual, layout.cache]) {
         mkdirSync(dir, { recursive: true, mode: 0o700 });
       }
@@ -215,7 +221,7 @@ export function createStorage(deps: StorageDeps): Storage {
         }
       });
       jobs.recoverLeased();
-      scheduleRecurring(jobs, clock);
+      if (!safeMode) scheduleRecurring(jobs, clock);
       if (uncleanShutdown) {
         jobs.enqueue({
           kind: 'storage.checkIntegrity',
@@ -228,7 +234,7 @@ export function createStorage(deps: StorageDeps): Storage {
         () => undefined,
       );
     },
-    start: () => runner.start(),
+    start: (options = {}) => runner.start({ poll: !(options.safeMode ?? false) }),
     stop: () => runner.stop(),
   };
 }

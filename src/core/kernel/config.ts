@@ -3,6 +3,9 @@ import * as z from 'zod';
 import { KodaError } from '@koda/contracts/errors';
 import { defaultHeadlessDataDir, type PlatformDirs } from './paths';
 
+/** Why a Core runs in safe mode (L01 §3.5 `core.safe_mode_entered`). */
+export type SafeModeReason = 'crash-loop' | 'user';
+
 /** Everything the Core needs to know at boot (L01 §5.2 step 1). */
 export interface CoreConfig {
   flavour: 'desktop' | 'headless';
@@ -11,7 +14,37 @@ export interface CoreConfig {
   appVersion: string | undefined;
   safeMode: boolean;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
+  /**
+   * Git commit plus build number (L01 §3.3, L29), from `--build-id` or `KODA_BUILD_ID`. A build
+   * that was not stamped reports `dev`. Absent = `dev`.
+   */
+  buildId?: string;
+  /** `crash-loop` when main restarts a looping Core in safe mode, else `user`. Absent = `user`. */
+  safeModeReason?: SafeModeReason;
 }
+
+/** `koda-core serve` options (L01 §5.13). */
+export interface ServeOptions {
+  /** Loopback by default; dev attach refuses any other address. */
+  listen: { host: string; port: number };
+  devAttach: boolean;
+  /** Dev attach on a data dir without the development marker. */
+  iKnow: boolean;
+  /** The only `Origin` a dev-attach upgrade may come from. */
+  devOrigin: string;
+}
+
+/** What a host entry runs: `serve`, `version`, or the M0 one-shot `info` (no command). */
+export type HostCommand = 'serve' | 'version' | 'info';
+
+export interface HostArgs {
+  command: HostCommand;
+  config: CoreConfig;
+  serve: ServeOptions;
+}
+
+export const DEFAULT_LISTEN = { host: '127.0.0.1', port: 7317 } as const;
+export const DEFAULT_DEV_ORIGIN = 'http://localhost:5173';
 
 const ConfigSchema = z.object({
   flavour: z.enum(['desktop', 'headless']),
@@ -19,18 +52,43 @@ const ConfigSchema = z.object({
   coreEpoch: z.coerce.number().int().min(0),
   appVersion: z.string().min(1).optional(),
   safeMode: z.boolean(),
+  safeModeReason: z.enum(['crash-loop', 'user']),
   logLevel: z.enum(['debug', 'info', 'warn', 'error']),
+  buildId: z
+    .string()
+    .regex(/^[A-Za-z0-9._+-]{1,128}$/)
+    .optional(),
 });
 
+const ListenSchema = z.string().regex(/^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/);
+const OriginSchema = z.url().refine((url) => new URL(url).origin === url, 'not an origin');
+
+function invalid(detail: string): KodaError {
+  return new KodaError('core.invalid_config', { detail });
+}
+
+function parseListen(value: string | undefined): ServeOptions['listen'] {
+  if (value === undefined) return { ...DEFAULT_LISTEN };
+  if (!ListenSchema.safeParse(value).success) throw invalid('invalid: listen');
+  const cut = value.lastIndexOf(':');
+  const host = value.slice(0, cut).replace(/^\[(.*)\]$/, '$1');
+  const port = Number(value.slice(cut + 1));
+  if (port < 1 || port > 65_535) throw invalid('invalid: listen');
+  return { host, port };
+}
+
+const COMMANDS: readonly HostCommand[] = ['serve', 'version', 'info'];
+
 /**
- * Reads argv and env. `--data-dir` wins over `KODA_DATA_DIR`, which wins over the headless default.
- * The desktop flavour always receives `--data-dir` from main (which decides whether the env
- * override applies, L02 §5.1). Fails with `core.invalid_config`.
+ * Reads argv and env for a host entry. `--data-dir` wins over `KODA_DATA_DIR`, which wins over
+ * the headless default. The desktop flavour always receives `--data-dir` from main (which decides
+ * whether the env override applies, L02 §5.1). Fails with `core.invalid_config` (exit 2).
  */
-export function loadCoreConfig(argv: string[], dirs: PlatformDirs): CoreConfig {
+export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
   let values;
+  let positionals: string[];
   try {
-    ({ values } = parseArgs({
+    ({ values, positionals } = parseArgs({
       args: argv,
       strict: true,
       allowPositionals: true,
@@ -39,13 +97,21 @@ export function loadCoreConfig(argv: string[], dirs: PlatformDirs): CoreConfig {
         'data-dir': { type: 'string' },
         'core-epoch': { type: 'string', default: '0' },
         'app-version': { type: 'string' },
+        'build-id': { type: 'string' },
         'safe-mode': { type: 'boolean', default: false },
+        'safe-mode-reason': { type: 'string', default: 'user' },
         'log-level': { type: 'string', default: 'info' },
+        listen: { type: 'string' },
+        'dev-attach': { type: 'boolean', default: false },
+        'i-know': { type: 'boolean', default: false },
+        'dev-origin': { type: 'string', default: DEFAULT_DEV_ORIGIN },
       },
     }));
   } catch (error) {
-    throw new KodaError('core.invalid_config', { detail: (error as Error).message });
+    throw invalid((error as Error).message);
   }
+  const command = (positionals[0] ?? 'info') as HostCommand;
+  if (!COMMANDS.includes(command) || positionals.length > 1) throw invalid('unknown command');
   const dataDir = values['data-dir'] ?? dirs.env['KODA_DATA_DIR'] ?? defaultHeadlessDataDir(dirs);
   const parsed = ConfigSchema.safeParse({
     flavour: values.flavour,
@@ -53,14 +119,34 @@ export function loadCoreConfig(argv: string[], dirs: PlatformDirs): CoreConfig {
     coreEpoch: values['core-epoch'],
     appVersion: values['app-version'],
     safeMode: values['safe-mode'],
+    safeModeReason: values['safe-mode-reason'],
     logLevel: values['log-level'],
+    buildId: values['build-id'] ?? dirs.env['KODA_BUILD_ID'],
   });
   if (!parsed.success) {
     const paths = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
-    throw new KodaError('core.invalid_config', { detail: `invalid: ${paths}` });
+    throw invalid(`invalid: ${paths}`);
   }
   if (parsed.data.flavour === 'desktop' && values['data-dir'] === undefined) {
-    throw new KodaError('core.invalid_config', { detail: 'desktop flavour needs --data-dir' });
+    throw invalid('desktop flavour needs --data-dir');
   }
-  return { ...parsed.data, appVersion: parsed.data.appVersion };
+  if (!OriginSchema.safeParse(values['dev-origin']).success) throw invalid('invalid: dev-origin');
+  const { buildId, appVersion, ...rest } = parsed.data;
+  const config: CoreConfig = {
+    ...rest,
+    appVersion,
+    ...(buildId === undefined ? {} : { buildId }),
+  };
+  const serve: ServeOptions = {
+    listen: parseListen(values.listen),
+    devAttach: values['dev-attach'],
+    iKnow: values['i-know'],
+    devOrigin: values['dev-origin'],
+  };
+  return { command, config, serve };
+}
+
+/** The Core configuration alone (see `loadHostArgs`). */
+export function loadCoreConfig(argv: string[], dirs: PlatformDirs): CoreConfig {
+  return loadHostArgs(argv, dirs).config;
 }

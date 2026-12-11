@@ -48,6 +48,11 @@ export interface SecretsDeps {
   random?: RandomBytes;
   /** Tests lower the cost; production uses N = 2^17 (L03 §5.1). */
   scryptCost?: ScryptCost;
+  /**
+   * Safe mode (L01 §5.3): no periodic Secure Form sweep timer. Expired forms are still refused
+   * when claimed (`secure_form.expired`) and swept at the next normal boot.
+   */
+  safeMode?: boolean;
 }
 
 export interface Secrets {
@@ -149,7 +154,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     }
     cancelSweep = clock.setTimer(SWEEP_INTERVAL_MS, sweep);
   };
-  cancelSweep = clock.setTimer(SWEEP_INTERVAL_MS, sweep);
+  if (!deps.safeMode) cancelSweep = clock.setTimer(SWEEP_INTERVAL_MS, sweep);
 
   const storePort: SecretStore = {
     resolve: store.resolve,

@@ -62,4 +62,10 @@ export interface KernelEvents extends Record<string, unknown> {
   /** A write transaction that appended change-feed rows committed; `head` is the new head. */
   'feed.appended': { head: number };
   'core.stopping': { reason: string };
+  /** OS power and session events forwarded by main (L01 §3.5, §5.6); not stored. */
+  'power.suspended': { at: string };
+  'power.resumed': { at: string };
+  'screen.locked': { at: string };
+  'screen.unlocked': { at: string };
+  'network.changed': { online: boolean };
 }

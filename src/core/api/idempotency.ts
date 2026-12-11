@@ -1,0 +1,107 @@
+import { createHmac } from 'node:crypto';
+import type { Principal } from '@koda/contracts/principal';
+import { KodaError, type Clock } from '../kernel';
+import type { Db } from '../db';
+import type { IdempotencyArgs, IdempotencyStore } from './ports';
+
+/** Rows live 24 h (L01 §5.10, L02 §5.7). */
+export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1_000;
+
+interface Row {
+  procedure: string;
+  input_hash: string;
+  result: string;
+  created_at: number;
+}
+
+/** JSON with object keys sorted, so equal inputs hash equally whatever their key order. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+function withoutKey(input: unknown): unknown {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) return input;
+  const { idempotencyKey: _key, ...rest } = input as Record<string, unknown>;
+  return rest;
+}
+
+export interface IdempotencyStoreDeps {
+  db: Db;
+  clock: Clock;
+  /** Per-boot HMAC key, held only in memory (L01 §5.10, R92). */
+  hmacKey: Buffer;
+  /** When this boot started: rows created before it match on key, principal and procedure. */
+  bootStartedAt: number;
+}
+
+/**
+ * `idempotency_keys` (L01 §5.10, R92). A repeat of `(key, principal)` within 24 h returns the
+ * stored result when the procedure and the HMAC of the input match, and fails
+ * `idempotency.conflict` otherwise. A row of an earlier boot (its HMAC key is gone) matches on the
+ * procedure alone. While a call with a key runs, a second call with the same key waits for it.
+ * The interceptor never calls this store for a `sensitive` procedure.
+ */
+export function createIdempotencyStore(deps: IdempotencyStoreDeps): IdempotencyStore {
+  const { db, clock } = deps;
+  const select = db.conn.prepare(
+    'select procedure, input_hash, result, created_at from idempotency_keys where key = ? and principal = ?',
+  );
+  const insert = db.conn.prepare(
+    `insert into idempotency_keys (key, principal, procedure, input_hash, result, created_at)
+     values (?, ?, ?, ?, ?, ?)
+     on conflict (key, principal) do update set procedure = excluded.procedure,
+       input_hash = excluded.input_hash, result = excluded.result, created_at = excluded.created_at`,
+  );
+  const prune = db.conn.prepare('delete from idempotency_keys where created_at < ?');
+  const inFlight = new Map<string, Promise<void>>();
+  const done = new Map<string, () => void>();
+  const slot = (key: string, principal: Principal) => `${principal}\u0000${key}`;
+
+  const hash = (input: unknown): string =>
+    createHmac('sha256', deps.hmacKey)
+      .update(canonicalJson(withoutKey(input)))
+      .digest('hex');
+
+  const finish = (args: { key: string; principal: Principal }): void => {
+    const id = slot(args.key, args.principal);
+    done.get(id)?.();
+    done.delete(id);
+    inFlight.delete(id);
+  };
+
+  return {
+    async lookup({ key, principal, path, input }: IdempotencyArgs) {
+      const id = slot(key, principal);
+      for (let wait = inFlight.get(id); wait; wait = inFlight.get(id)) await wait;
+      const row = select.get(key, principal) as Row | undefined;
+      if (row && row.created_at >= clock.now() - IDEMPOTENCY_TTL_MS) {
+        const sameBoot = row.created_at >= deps.bootStartedAt;
+        if (row.procedure !== path || (sameBoot && row.input_hash !== hash(input))) {
+          throw new KodaError('idempotency.conflict');
+        }
+        return { result: JSON.parse(row.result) as unknown };
+      }
+      inFlight.set(id, new Promise<void>((resolve) => done.set(id, resolve)));
+      return undefined;
+    },
+    record({ key, principal, path, input, result }) {
+      try {
+        const now = clock.now();
+        db.write(() => {
+          prune.run(now - IDEMPOTENCY_TTL_MS);
+          insert.run(key, principal, path, hash(input), JSON.stringify(result ?? null), now);
+        });
+      } finally {
+        finish({ key, principal });
+      }
+    },
+    release: finish,
+  };
+}

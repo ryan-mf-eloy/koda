@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
 import { KodaError, type CoreConfig } from '../kernel';
 import { tempDir, testKernel } from '../kernel/testing';
-import { openCore, type Core, type CoreOverrides, type CorePorts } from './compose';
+import { abandonCore, openCore, type Core, type CoreOverrides, type CorePorts } from './compose';
 import type { GitConfig, HostBridge, KeyWrapper, OsUser, OsUserInfo } from './ports';
 
 /** Test-only helpers (reached only from `*.test.ts`, eslint boundaries). */
@@ -13,6 +13,8 @@ export { createInProcessClient } from './client';
 export interface TestCoreOptions extends CoreOverrides {
   /** Replaces individual host ports (`hostBridge`, `keyWrapper`, `gitConfig`, `osUser`, …). */
   ports?: Partial<CorePorts>;
+  /** Start of the fake clock (UTC ms); a reopened data dir usually needs a later one. */
+  clockStart?: number;
 }
 
 /**
@@ -25,7 +27,7 @@ export function openTestCore(
   options: TestCoreOptions = {},
 ) {
   const dir = dataDir ? undefined : tempDir();
-  const kernel = testKernel();
+  const kernel = testKernel(options.clockStart);
   const config: CoreConfig = {
     flavour: 'headless',
     dataDir: dataDir ?? dir?.path ?? '',
@@ -50,6 +52,10 @@ export function openTestCore(
     close() {
       core.close();
       dir?.cleanup();
+    },
+    /** Dies like a killed process: no clean-shutdown mark, lock released, temp dir kept. */
+    crash() {
+      abandonCore(core);
     },
   };
 }

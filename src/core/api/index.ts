@@ -2,7 +2,17 @@
 export { openCore, type Core, type CoreOverrides, type CorePorts } from './compose';
 export { createInProcessClient } from './client';
 export { createPortServer, type SupportedMessagePort } from './message-port';
+export { createWsServer } from './ws';
 export { createRouter, type KodaRouter, type ModuleFacades, type RouterDeps } from './router';
-export { DEFAULT_GUARDS, noHostBridge } from './port-defaults';
+export { noHostBridge, passThroughGuards } from './port-defaults';
+export { bridgeKeyWrapper, createBridgeClient, type BridgeClient } from './host-bridge';
+export { createStreamRegistry, CreditWindow } from './streams';
+export {
+  BOOT_STABLE_AFTER_MS,
+  type BootFacts,
+  type BootProgress,
+  type CoreStopReason,
+} from './compose';
+export type { Lifecycle } from './lifecycle';
 export type * from './ports';
 export type { RpcContext } from './context';

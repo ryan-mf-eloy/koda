@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadCoreConfig } from './config';
+import { DEFAULT_DEV_ORIGIN, DEFAULT_LISTEN, loadCoreConfig, loadHostArgs } from './config';
 import { dataDirLayout, defaultHeadlessDataDir } from './paths';
 
 const linux = { platform: 'linux' as const, home: '/home/u', env: {} };
@@ -50,5 +50,59 @@ describe('paths', () => {
       join('/x', 'koda-core'),
     );
     expect(dataDirLayout('/d').db).toBe(join('/d', 'koda.db'));
+  });
+
+  it('reads the build id from --build-id or KODA_BUILD_ID, and the safe-mode reason', () => {
+    expect(loadCoreConfig(['--build-id', 'abc123+7'], linux).buildId).toBe('abc123+7');
+    expect(loadCoreConfig([], { ...linux, env: { KODA_BUILD_ID: 'env.1' } }).buildId).toBe('env.1');
+    expect(loadCoreConfig([], linux).buildId).toBeUndefined();
+    expect(() => loadCoreConfig(['--build-id', 'bad id'], linux)).toThrow(/build/);
+    expect(
+      loadCoreConfig(['--safe-mode', '--safe-mode-reason', 'crash-loop'], linux),
+    ).toMatchObject({ safeMode: true, safeModeReason: 'crash-loop' });
+    expect(() => loadCoreConfig(['--safe-mode-reason', 'bored'], linux)).toThrow();
+  });
+
+  it('parses the host command and the serve options', () => {
+    expect(loadHostArgs([], linux)).toMatchObject({
+      command: 'info',
+      serve: {
+        listen: DEFAULT_LISTEN,
+        devAttach: false,
+        iKnow: false,
+        devOrigin: DEFAULT_DEV_ORIGIN,
+      },
+    });
+    const args = loadHostArgs(
+      [
+        'serve',
+        '--dev-attach',
+        '--i-know',
+        '--listen',
+        '[::1]:9000',
+        '--dev-origin',
+        'http://localhost:5174',
+      ],
+      linux,
+    );
+    expect(args).toMatchObject({
+      command: 'serve',
+      serve: {
+        listen: { host: '::1', port: 9000 },
+        devAttach: true,
+        iKnow: true,
+        devOrigin: 'http://localhost:5174',
+      },
+    });
+    expect(loadHostArgs(['version'], linux).command).toBe('version');
+    for (const bad of [
+      ['nope'],
+      ['serve', 'extra'],
+      ['--listen', '127.0.0.1:0'],
+      ['--listen', 'nohost'],
+      ['--dev-origin', 'http://localhost:5173/path'],
+    ]) {
+      expect(() => loadHostArgs(bad, linux), bad.join(' ')).toThrow();
+    }
   });
 });

@@ -1,0 +1,266 @@
+import {
+  CoreToMainMessageSchema,
+  START_TIMEOUT_MS,
+  type Activity,
+  type MainToCoreMessage,
+} from '@koda/contracts/host-bridge';
+import type { KodaErrorData } from '@koda/contracts/errors';
+import { BACKOFF_RESET_AFTER_MS, CrashHistory } from './crash-history';
+import { answerCall, startPinging, type Pinger } from './liveness';
+import { PortBroker } from './port-broker';
+import {
+  CORE_EXIT,
+  FAILED_CODES,
+  UNREADY_STOP_MS,
+  type ClientTarget,
+  type CoreChild,
+  type SupervisorDeps,
+  type SupervisorState,
+} from './supervisor-ports';
+
+export * from './supervisor-ports';
+
+/**
+ * The supervisor state machine of L01 §4.1, free of Electron so it runs on a fake clock and a fake
+ * Core. It owns the crash history, the start timer (restarted by `boot.progress`), ping/pong, the
+ * backoff and safe mode, and hands every window a fresh port on each `ready` (§5.4).
+ */
+export class Supervisor<P> {
+  state: SupervisorState = 'idle';
+  coreEpoch = 0;
+  activity: Activity | undefined;
+  private child: CoreChild<P> | undefined;
+  private readonly history: CrashHistory;
+  private safe = false;
+  private timers: (() => void)[] = [];
+  private cancelStop: (() => void) | undefined;
+  private updatingShown = false;
+  private pinger: Pinger | undefined;
+  private stopping: { promise: Promise<void>; resolve: () => void } | undefined;
+  private readonly broker: PortBroker<P>;
+
+  constructor(private readonly deps: SupervisorDeps<P>) {
+    this.history = new CrashHistory(deps.clock);
+    this.broker = new PortBroker(deps);
+  }
+
+  get pid(): number | undefined {
+    return this.child?.pid;
+  }
+
+  get serving(): boolean {
+    return this.state === 'running' || this.state === 'safe-running';
+  }
+
+  start(): void {
+    if (['stopping', 'stopped'].includes(this.state) || this.child) return;
+    this.clearTimers();
+    this.coreEpoch += 1;
+    this.state = this.safe ? 'safe-starting' : 'starting';
+    const child = this.deps.spawn(
+      { coreEpoch: this.coreEpoch, safeMode: this.safe },
+      {
+        message: (raw) => this.onMessage(child, raw),
+        exit: (code) => this.onExit(child, code),
+      },
+    );
+    this.child = child;
+    this.armStartTimer();
+  }
+
+  /** `failed` → "Restart": history cleared, normal mode. */
+  restart(): void {
+    if (this.state !== 'failed') return;
+    this.history.clear();
+    this.safe = false;
+    this.start();
+  }
+
+  /** `blocked` → "Retry". */
+  retry(): void {
+    if (this.state === 'blocked') this.start();
+  }
+
+  /** A window asked for a port (every load); answered now or on the next `ready`, never before. */
+  requestPort(target: ClientTarget<P>): void {
+    this.broker.request(target, this.serving ? this.child : undefined, this.coreEpoch);
+  }
+
+  forget(id: number): void {
+    this.broker.forget(id, this.child);
+  }
+
+  /** OS power and session events (L01 §5.6), for a Core that is serving; dropped otherwise. */
+  notify(
+    message: Extract<
+      MainToCoreMessage,
+      { type: 'suspend' | 'resume' | 'screen.locked' | 'screen.unlocked' | 'network.changed' }
+    >,
+  ): void {
+    if (this.serving) this.child?.post(message);
+  }
+
+  /** Quit, update or OS shutdown, from any state. Never restarts afterwards. */
+  stop(
+    reason: 'quit' | 'update' | 'restart' | 'os-shutdown' = 'quit',
+    deadlineMs = 15_000,
+  ): Promise<void> {
+    if (this.stopping) return this.stopping.promise;
+    let resolve = (): void => undefined;
+    const promise = new Promise<void>((r) => (resolve = r));
+    this.stopping = { promise, resolve };
+    const ready = this.serving;
+    this.clearTimers();
+    const child = this.child;
+    if (!child) {
+      this.state = 'stopped';
+      resolve();
+      return promise;
+    }
+    this.state = 'stopping';
+    child.post({ type: 'prepareShutdown', reason, deadlineMs });
+    this.cancelStop = this.deps.clock.setTimer(ready ? deadlineMs : UNREADY_STOP_MS, () => {
+      this.deps.log('core did not stop in time; killing it');
+      child.kill();
+    });
+    return promise;
+  }
+
+  private onMessage(child: CoreChild<P>, raw: unknown): void {
+    if (child !== this.child) return;
+    const parsed = CoreToMainMessageSchema.safeParse(raw);
+    if (!parsed.success) return this.deps.log('ignored malformed core message');
+    const message = parsed.data;
+    switch (message.type) {
+      case 'boot.progress':
+        if (this.state !== 'starting' && this.state !== 'safe-starting') return;
+        this.armStartTimer();
+        if (!this.updatingShown) this.deps.ui.updating((this.updatingShown = true));
+        return;
+      case 'ready':
+        return this.onReady(child);
+      case 'fatal':
+        return this.onFatal(message.error);
+      case 'activity':
+        this.activity = message.activity;
+        this.deps.onActivity?.(message.activity);
+        return;
+      case 'reply':
+        // Only `ping` is called main → Core in M1: any reply is a pong.
+        this.pinger?.pong();
+        return;
+      case 'call':
+        void answerCall(child, message, this.deps.handleCall);
+        return;
+    }
+  }
+
+  private onReady(child: CoreChild<P>): void {
+    if (this.state !== 'starting' && this.state !== 'safe-starting') return;
+    this.clearTimers();
+    this.hideUpdating();
+    this.state = this.state === 'starting' ? 'running' : 'safe-running';
+    this.deps.log(`core ready epoch=${this.coreEpoch}${this.safe ? ' (safe mode)' : ''}`);
+    if (!this.safe) {
+      this.timers.push(
+        this.deps.clock.setTimer(BACKOFF_RESET_AFTER_MS, () => this.history.resetBackoff()),
+      );
+    }
+    this.pinger = startPinging({ clock: this.deps.clock, child, log: this.deps.log });
+    this.broker.handAll(child, this.coreEpoch);
+    if (this.deps.onSystemPort) {
+      const { core, client } = this.deps.channel();
+      const clientId = `system-${this.coreEpoch}`;
+      child.post({ type: 'attachClient', clientId, windowId: null, principal: 'system' }, [core]);
+      this.deps.onSystemPort(client);
+    }
+  }
+
+  private onFatal(error: KodaErrorData): void {
+    this.deps.log(`core fatal: ${error.code}`);
+    if (this.state !== 'starting' && this.state !== 'safe-starting') return;
+    if (error.code === 'core.datadir_locked') {
+      this.enter('blocked');
+      const params = error.message.params ?? {};
+      this.deps.ui.blocked({
+        pid: Number(params['pid'] ?? -1),
+        kind: String(params['kind'] ?? ''),
+      });
+    } else if (FAILED_CODES.has(error.code)) {
+      this.enter('failed');
+      this.deps.ui.failed(error);
+    }
+  }
+
+  private onExit(child: CoreChild<P>, code: number | null): void {
+    if (child !== this.child) return;
+    this.child = undefined;
+    this.clearTimers();
+    this.hideUpdating();
+    this.deps.onSystemPort?.(undefined);
+    const state = this.state;
+    if (state === 'stopping') {
+      this.cancelStop?.();
+      this.state = 'stopped';
+      this.stopping?.resolve();
+      return;
+    }
+    if (state === 'failed' || state === 'blocked' || state === 'stopped') return;
+    if (code === CORE_EXIT.restartNormally && this.serving) {
+      // `system.leaveSafeMode` (or a Core-initiated restart): start normally, history cleared.
+      this.history.clear();
+      this.safe = false;
+      return this.start();
+    }
+    if (code === CORE_EXIT.usage && (state === 'starting' || state === 'safe-starting')) {
+      this.enter('failed');
+      return this.deps.ui.failed(undefined);
+    }
+    this.deps.log(`core exited (code ${String(code)}) in ${state}`);
+    if (this.safe) {
+      if (this.history.safeCrash()) {
+        this.enter('failed');
+        return this.deps.ui.failed(undefined);
+      }
+      if (state === 'safe-running') return this.start();
+    }
+    const delay = this.history.crash();
+    this.state = 'backoff';
+    this.timers.push(
+      this.deps.clock.setTimer(delay, () => {
+        if (this.history.isLooping()) this.safe = true;
+        this.start();
+      }),
+    );
+  }
+
+  private enter(state: 'failed' | 'blocked'): void {
+    this.clearTimers();
+    this.hideUpdating();
+    this.state = state;
+  }
+
+  private armStartTimer(): void {
+    this.clearTimers();
+    const child = this.child;
+    this.timers.push(
+      this.deps.clock.setTimer(START_TIMEOUT_MS, () => {
+        this.deps.log(`core sent neither ready nor boot.progress in ${START_TIMEOUT_MS} ms`);
+        child?.kill();
+      }),
+    );
+  }
+
+  private hideUpdating(): void {
+    if (!this.updatingShown) return;
+    this.updatingShown = false;
+    this.deps.ui.updating(false);
+  }
+
+  private clearTimers(): void {
+    for (const cancel of this.timers) cancel();
+    this.timers = [];
+    this.pinger?.cancel();
+    this.pinger = undefined;
+  }
+}

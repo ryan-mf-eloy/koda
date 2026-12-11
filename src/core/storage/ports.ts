@@ -88,7 +88,11 @@ export interface JobRunner {
   drain(): Promise<number>;
   /** Wakes the runner soon (after an enqueue). */
   poke(): void;
-  start(): void;
+  /**
+   * Starts draining. `poll: false` (safe mode, L01 §5.3) runs jobs only when poked by a manual
+   * command: no timer stays armed between drains.
+   */
+  start(options?: { poll?: boolean }): void;
   stop(): void;
 }
 

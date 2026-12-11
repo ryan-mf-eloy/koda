@@ -171,6 +171,7 @@ describe('secrets canary (L03 §3, §5.6)', () => {
     const dataDir = t.dataDir;
     const again = openTestCore({}, dataDir, {
       ports: { hostBridge: bridge, keyWrapper: testKeyWrapper() },
+      clockStart: t.clock.now() + 60_000,
     });
     const client2 = clientOf(again.core);
     await fail(client2.vault.unlock({ passphrase: PASS }));

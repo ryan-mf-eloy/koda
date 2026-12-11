@@ -59,11 +59,19 @@ describe('system procedures', () => {
 
   it('advertises only the procedures it serves, not the stubs (L01 §5.9)', async () => {
     const { hello } = await client.system.boot({});
-    expect(hello.capabilities.slice(0, 4)).toEqual([
+    expect(hello.capabilities.slice(0, 12)).toEqual([
       'system.ping@0.1',
       'system.info@0.1',
+      'system.hello@0.2',
       'system.boot@0.1',
+      'system.health@0.2',
+      'system.activity@0.2',
+      'system.leaveSafeMode@0.2',
+      'system.v1.version@0.2',
+      'system.v1.metrics@0.2',
       'feed.changes@0.1',
+      'streams.cancel@0.2',
+      'streams.ack@0.2',
     ]);
     // Composed modules are advertised; stubs are not.
     for (const path of [
@@ -80,7 +88,6 @@ describe('system procedures', () => {
     ]) {
       expect(hello.capabilities).toContain(`${path}@0.2`);
     }
-    expect(hello.capabilities).not.toContain('system.health@0.2');
     expect(hello.capabilities).not.toContain('storage.recount@0.2');
   });
 

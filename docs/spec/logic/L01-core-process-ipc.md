@@ -154,7 +154,7 @@ type CommandResult<T> = { value: T; changeSeq: number }; // changeSeq = feed hea
 | `system.health`        | query   | `{}`                                                                              | `{ state: CoreState, uptimeMs, eventLoopLagMs, dbWriterQueue, activeStreams }`                                                                                                                                                                                                                                                                                                                                                                            | remote-allowed | —                        |
 | `system.info`          | query   | `{}`                                                                              | `{ coreVersion, contractVersion, dataDir, schemaHead, platform, node, electron?, safeMode }`                                                                                                                                                                                                                                                                                                                                                              | local-only     | —                        |
 | `system.activity`      | query   | `{}`                                                                              | `Activity` (§5.5)                                                                                                                                                                                                                                                                                                                                                                                                                                         | remote-allowed | —                        |
-| `system.leaveSafeMode` | command | `{}`                                                                              | `{ ok: true }` (Core restarts normally)                                                                                                                                                                                                                                                                                                                                                                                                                   | local-only     | —                        |
+| `system.leaveSafeMode` | command | `{}`                                                                              | `{ ok: true }` (Core drains and exits with code 75; main starts it normally, crash history cleared)                                                                                                                                                                                                                                                                                                                                                       | local-only     | —                        |
 | `system.v1.version`    | query   | `{}`                                                                              | `{ coreVersion, contractVersion, buildId, platform, arch }`                                                                                                                                                                                                                                                                                                                                                                                               | remote-allowed | —                        |
 | `system.v1.listRuns`   | query   | `{ states?: ('running'\|'waiting'\|'queued'\|'held')[] }`                         | `{ items: { runId, sessionId, agentId, state, startedAt }[] }` (≤ 500, from L06's run port)                                                                                                                                                                                                                                                                                                                                                               | remote-allowed | —                        |
 | `system.v1.stopRuns`   | command | `{ runIds?: string[] }` (absent = all)                                            | `{ stopped: number }` (L06 stop with reason `user`)                                                                                                                                                                                                                                                                                                                                                                                                       | remote-allowed | —                        |
@@ -690,11 +690,14 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
   and `core/api/message-port.ts` change.
 - Validation: every input is parsed with its Zod schema in the Core before the handler runs
   (`rpc.invalid_input` with the Zod issue paths in `detail`, values omitted). Outputs are validated
-  in every build, so a handler cannot return data outside its contract.
+  in every build, so a handler cannot return data outside its contract: a field of the wrong type
+  fails `core.internal`, a field the schema does not declare is dropped before the reply.
 - Size: 16 MiB per message on MessagePort, 4 MiB per WebSocket message (L24); larger payloads go
   through blobs (L02 §5.6), never inline.
 - Idempotency: a command input may carry `idempotencyKey` (ULID, ≤ 64 chars). The Core stores
-  `(key, principal, procedure, input_hash, result)` in the command's transaction; a repeat within
+  `(key, principal, procedure, input_hash, result)` in the command's transaction (M1 interim: right
+  after that transaction commits, because the writer has no before-commit hook yet; a crash between
+  the two leaves no row and a resend runs the command again); a repeat within
   24 h with the same procedure and input hash returns the stored result and `changeSeq`; a repeat
   with a different procedure or input hash fails with `idempotency.conflict`. Keys are valid only
   within one `dataEpoch`: a restore or import mints a new epoch and clients drop pending commands
@@ -768,13 +771,16 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
     `koda.lock.json` (the token is not in that file); the token is deleted at shutdown;
   - the WebSocket upgrade is accepted only when `Origin` equals the configured dev-server origin
     (default `http://localhost:5173`, set with `--dev-origin`) and the token, compared in constant
-    time, is presented in the first message; any other upgrade closes with 4403 and
+    time, is presented in the first message (a text frame holding only the token; every later
+    message is oRPC; no token within 10 s also refuses); any other upgrade closes with 4403 and
     `devattach.refused` in the log;
   - one dev-attach connection at a time: while one is open, a second upgrade is refused; the token
     is bound to that connection and rotated when it closes.
 - Exit codes: 0 clean, 2 usage, 3 data dir locked, 4 DB newer than binary, 5 migration failed,
   6 vault locked or wrong passphrase (`serve` continues with a locked vault only with
-  `--allow-locked-vault`), 70 internal error. SIGINT/SIGTERM run the drain (§5.5) with 15 s deadline.
+  `--allow-locked-vault`), 70 internal error, 75 drained to restart normally (desktop only:
+  `system.leaveSafeMode`). SIGINT/SIGTERM run the drain (§5.5) with 15 s deadline. Until L24 adds
+  remote access, `serve` without `--dev-attach` opens no listener.
 - No power-save, tray or notifications; `os.*` HostBridge calls fail with `core.no_host` and
   callers degrade (notifications are dropped and logged).
 - Test-only procedures (`test.*`) are compiled in only with `KODA_TEST_HOOKS=1` (L28 §3); a
@@ -802,6 +808,9 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 | OS sleep mid-run                  | `suspend`                    | nothing                                                    | §5.6                                                                |
 | Child reaping fails (permission)  | boot step 8                  | inbox item `core.orphan_process { pid }`                   | user can kill from Activity popover                                 |
 | Dev-attach from another origin    | upgrade check                | nothing (dev only)                                         | connection refused, logged                                          |
+
+A utility process gets no event when `parentPort` closes: the Core treats a main that has sent
+nothing (not even a `ping`) for 3 ping intervals after `ready` as gone.
 
 ## 7. Security
 

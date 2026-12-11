@@ -1,6 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import {
   createIdGenerator,
   createLogger,
@@ -14,7 +15,7 @@ import {
   type LogSink,
   type Logger,
 } from '../kernel';
-import type { CorePorts, OsUser } from '../api';
+import type { CorePorts, EventLoopMonitor, OsUser } from '../api';
 
 /**
  * The OS account from `os.userInfo()`. The platform full-name lookup of L26 §5.3 is P5's; until
@@ -25,17 +26,39 @@ const osUser: OsUser = {
     Promise.resolve({ username: userInfo().username, fullName: null, homeDir: homedir() }),
 };
 
+/**
+ * Event-loop delay of this thread from `perf_hooks` (L01 §8): the mean of the last window, reset
+ * on every read so a pong reports recent lag rather than the lifetime average.
+ */
+export function eventLoopMonitor(): EventLoopMonitor {
+  const histogram = monitorEventLoopDelay({ resolution: 20 });
+  histogram.enable();
+  return {
+    lagMs() {
+      const mean = histogram.mean;
+      histogram.reset();
+      // Nanoseconds; NaN before the first sample.
+      return Number.isFinite(mean) ? Math.max(0, mean / 1e6) : 0;
+    },
+  };
+}
+
 /** Production ports shared by both hosts: real clock, ULIDs, logs to stderr and the data dir. */
-export function productionPorts(argv: string[]): {
+export function productionPorts(
+  argv: string[],
+  loaded?: CoreConfig,
+): {
   config: CoreConfig;
   ports: CorePorts;
   logger: Logger;
 } {
-  const config = loadCoreConfig(argv, {
-    platform: process.platform,
-    home: homedir(),
-    env: process.env,
-  });
+  const config =
+    loaded ??
+    loadCoreConfig(argv, {
+      platform: process.platform,
+      home: homedir(),
+      env: process.env,
+    });
   const layout = dataDirLayout(config.dataDir);
   ensureDataDir(layout);
   const day = toIso(realClock.now()).slice(0, 10);
@@ -60,8 +83,10 @@ export function productionPorts(argv: string[]): {
       platform: process.platform,
       node: process.versions.node,
       ...(electron ? { electron } : {}),
+      arch: process.arch,
     },
     osUser,
+    eventLoop: eventLoopMonitor(),
   };
   return { config, ports, logger };
 }

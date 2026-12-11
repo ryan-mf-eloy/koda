@@ -1,12 +1,19 @@
 /**
- * Core entry inside an Electron `utilityProcess` (L01 §3.1, §3.6). Boots the Core, reports
- * `ready`/`fatal` to main over `process.parentPort`, and serves each client port main attaches.
- * Never imports `electron`: `parentPort` is typed structurally. Shutdown is explicit because a
- * utility process does not exit when its event loop drains (ADR 0002).
+ * Core entry inside an Electron `utilityProcess` (L01 §3.1, §3.6). Boots the Core with the
+ * bridge-backed ports, and hands every `parentPort` message to the host channel
+ * (`bridge-channel.ts`), which owns the protocol. Never imports `electron`: `parentPort` is typed
+ * structurally. Shutdown is explicit because a utility process does not exit when its event loop
+ * drains (ADR 0002).
  */
-import { CoreToMainSchema, MainToCoreSchema, type CoreToMain } from '@koda/contracts/host-bridge';
-import { createPortServer, openCore, type Core, type SupportedMessagePort } from '../api';
+import {
+  bridgeKeyWrapper,
+  createPortServer,
+  openCore,
+  type Core,
+  type SupportedMessagePort,
+} from '../api';
 import { EXIT_CODES, asKodaError, exitCodeFor, realClock } from '../kernel';
+import { createHostChannel, SELF_DRAIN_DEADLINE_MS } from './bridge-channel';
 import { productionPorts } from './runtime';
 
 interface ParentMessageEvent {
@@ -25,68 +32,32 @@ if (!parentPort) {
   process.exit(EXIT_CODES.usage);
 }
 
-function send(message: CoreToMain): void {
-  parentPort?.postMessage(CoreToMainSchema.parse(message));
-}
-
 const started = realClock.now();
+const channel = createHostChannel({
+  clock: realClock,
+  post: (message) => parentPort?.postMessage(message),
+  exit: (code) => process.exit(code),
+});
+parentPort.on('message', (event) => channel.handle(event.data, event.ports));
+
 let core: Core | undefined;
 try {
   const { config, ports } = productionPorts(process.argv.slice(2));
-  core = openCore(config, ports);
-  send({
-    type: 'ready',
-    coreEpoch: config.coreEpoch,
-    bootMs: realClock.now() - started,
-    safeMode: config.safeMode,
+  core = openCore(config, {
+    ...ports,
+    hostBridge: channel.bridge,
+    keyWrapper: bridgeKeyWrapper(channel.bridge),
+    host: channel.host,
+    bootProgress: (progress) => channel.bootProgress(progress),
   });
 } catch (error) {
   const koda = asKodaError(error);
   process.stderr.write(`core boot failed: ${koda.code} ${koda.detail ?? ''}\n`);
-  send({ type: 'fatal', error: koda.toJSON() });
-  process.exit(exitCodeFor(koda));
+  channel.fatal(koda, exitCodeFor(koda));
 }
 
-const opened = core;
-const server = createPortServer(opened);
-let stopping = false;
-
-function shutdown(code: number): void {
-  if (stopping) return;
-  stopping = true;
-  try {
-    opened.close();
-  } catch (error) {
-    opened.ports.logger.error('shutdown failed', { error });
-    code = EXIT_CODES.internal;
-  }
-  process.exit(code);
+if (core) {
+  channel.ready(core, createPortServer(core), realClock.now() - started);
+  process.on('SIGTERM', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
+  process.on('SIGINT', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
 }
-
-parentPort.on('message', (event) => {
-  const parsed = MainToCoreSchema.safeParse(event.data);
-  if (!parsed.success) {
-    opened.ports.logger.warn('ignored malformed host-bridge message');
-    return;
-  }
-  const message = parsed.data;
-  switch (message.type) {
-    case 'attachClient': {
-      const port = event.ports[0];
-      if (!port) return;
-      server.attach(port, { principal: message.principal, clientId: message.clientId });
-      opened.ports.logger.info('client attached', { clientId: message.clientId });
-      break;
-    }
-    case 'detachClient':
-      opened.ports.logger.info('client detached', { clientId: message.clientId });
-      break;
-    case 'prepareShutdown':
-      opened.ports.logger.info('shutdown requested', { reason: message.reason });
-      shutdown(EXIT_CODES.clean);
-      break;
-  }
-});
-
-process.on('SIGTERM', () => shutdown(EXIT_CODES.clean));
-process.on('SIGINT', () => shutdown(EXIT_CODES.clean));

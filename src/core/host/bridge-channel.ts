@@ -1,0 +1,227 @@
+/**
+ * The Core side of the main ⇄ Core control channel (L01 §3.6), independent of Electron so it can
+ * be tested with a fake channel. The utility-process entry feeds every `parentPort` message to
+ * `handle` and gives it a `post` and an `exit`.
+ *
+ * - Core → main calls go through `bridge` (correlation ids, 10 s timeout, `host-bridge.ts`).
+ * - main → Core: `attachClient`/`detachClient` serve client ports; `prepareShutdown` drains with
+ *   main's deadline and exits 0; `suspend`/`resume` move the lifecycle and emit `power.*`;
+ *   `screen.*`/`network.changed` are re-emitted on the bus; `ping` is answered with a pong.
+ * - main gone (L01 §7 "Main crash"): no message from main for `MISSED_PONGS_LIMIT` ping intervals
+ *   after `ready` means `parentPort` is closed, because a utility process has no close event; the
+ *   Core drains with a 5 s deadline and exits.
+ */
+import {
+  CoreToMainMessageSchema,
+  MISSED_PONGS_LIMIT,
+  MainToCoreMessageSchema,
+  PING_INTERVAL_MS,
+  type CoreToMainMessage,
+  type MainToCoreMessage,
+} from '@koda/contracts/host-bridge';
+import {
+  createBridgeClient,
+  type BootProgress,
+  type BridgeClient,
+  type Core,
+  type CoreHost,
+  type CoreStopReason,
+  type EventLoopMonitor,
+  type SupportedMessagePort,
+} from '../api';
+import { EXIT_CODES, KodaError, asKodaError, toIso, type CancelTimer, type Clock } from '../kernel';
+
+/** L01 §7: main crashed → drain with a 5 s deadline. */
+export const PARENT_GONE_DEADLINE_MS = 5_000;
+/** Deadline of a drain the Core starts itself (`system.leaveSafeMode`), as for a quit (§5.5). */
+export const SELF_DRAIN_DEADLINE_MS = 15_000;
+
+export interface PortServer {
+  attach(
+    port: SupportedMessagePort,
+    context: { principal: 'local-desktop' | 'system'; clientId: string },
+  ): void;
+  detach(clientId: string): void;
+}
+
+export interface HostChannelDeps {
+  clock: Clock;
+  /** `parentPort.postMessage`. */
+  post(message: CoreToMainMessage): void;
+  /** `process.exit`; called once. */
+  exit(code: number): void;
+  eventLoop?: EventLoopMonitor;
+}
+
+export interface HostChannel {
+  readonly bridge: BridgeClient;
+  /** `CorePorts.bootProgress`. */
+  bootProgress(progress: BootProgress): void;
+  /** `CorePorts.host`. */
+  readonly host: CoreHost;
+  /** Boot finished: serve clients, send `ready` and the first `activity`, start step 12. */
+  ready(core: Core, server: PortServer, bootMs: number): void;
+  /** Boot failed: send `fatal` and exit with the error's code. */
+  fatal(error: unknown, exitCode: number): void;
+  /** Every `parentPort` message. */
+  handle(data: unknown, ports: readonly SupportedMessagePort[]): void;
+  /** A signal or main gone: drain with `deadlineMs`, then exit 0. */
+  stop(reason: CoreStopReason, deadlineMs: number, exitCode?: number): Promise<void>;
+}
+
+export function createHostChannel(deps: HostChannelDeps): HostChannel {
+  const send = (message: CoreToMainMessage): void => {
+    deps.post(CoreToMainMessageSchema.parse(message));
+  };
+  const bridge = createBridgeClient({ clock: deps.clock, post: send });
+  let core: Core | undefined;
+  let server: PortServer | undefined;
+  let stopping: Promise<void> | undefined;
+  let exited = false;
+  let cancelWatchdog: CancelTimer | undefined;
+
+  const exit = (code: number): void => {
+    if (exited) return;
+    exited = true;
+    cancelWatchdog?.();
+    deps.exit(code);
+  };
+
+  const armWatchdog = (): void => {
+    cancelWatchdog?.();
+    cancelWatchdog = deps.clock.setTimer(PING_INTERVAL_MS * MISSED_PONGS_LIMIT, () => {
+      cancelWatchdog = undefined;
+      core?.ports.logger.warn('main is silent; draining');
+      void stop('parent-closed', PARENT_GONE_DEADLINE_MS);
+    });
+  };
+
+  const stop = (
+    reason: CoreStopReason,
+    deadlineMs: number,
+    exitCode: number = EXIT_CODES.clean,
+  ) => {
+    if (stopping) return stopping;
+    cancelWatchdog?.();
+    bridge.failAll(new KodaError('core.shutting_down'));
+    const opened = core;
+    stopping = (async () => {
+      let code = exitCode;
+      if (opened) {
+        try {
+          await opened.drain(reason, deadlineMs);
+        } catch (error) {
+          opened.ports.logger.error('drain failed', { error });
+          code = EXIT_CODES.internal;
+        }
+      }
+      exit(code);
+    })();
+    return stopping;
+  };
+
+  const emit = (name: 'power.suspended' | 'power.resumed' | 'screen.locked' | 'screen.unlocked') =>
+    core?.bus.emit(name, { at: toIso(deps.clock.now()) });
+
+  const dispatch = (message: MainToCoreMessage, ports: readonly SupportedMessagePort[]): void => {
+    const opened = core;
+    switch (message.type) {
+      case 'reply':
+        bridge.handleReply(message);
+        return;
+      case 'call': {
+        // `ping` is the only main → Core call in M1.
+        const lag = deps.eventLoop?.lagMs() ?? 0;
+        send({
+          type: 'reply',
+          id: message.id,
+          ok: true,
+          result: { state: opened?.lifecycle.state ?? 'booting', eventLoopLagMs: Math.max(0, lag) },
+        });
+        return;
+      }
+      case 'prepareShutdown':
+        opened?.ports.logger.info('shutdown requested', { reason: message.reason });
+        void stop(message.reason, message.deadlineMs);
+        return;
+      default:
+        break;
+    }
+    if (!opened || !server) return;
+    switch (message.type) {
+      case 'attachClient': {
+        const port = ports[0];
+        if (!port) {
+          opened.ports.logger.warn('attachClient without a port', { clientId: message.clientId });
+          return;
+        }
+        server.attach(port, { principal: message.principal, clientId: message.clientId });
+        opened.ports.logger.info('client attached', { clientId: message.clientId });
+        return;
+      }
+      case 'detachClient':
+        server.detach(message.clientId);
+        opened.ports.logger.info('client detached', { clientId: message.clientId });
+        return;
+      case 'suspend':
+        if (opened.lifecycle.suspend()) emit('power.suspended');
+        return;
+      case 'resume':
+        if (opened.lifecycle.resume()) emit('power.resumed');
+        return;
+      case 'screen.locked':
+      case 'screen.unlocked':
+        emit(message.type);
+        return;
+      case 'network.changed':
+        opened.bus.emit('network.changed', { online: message.online });
+        return;
+    }
+  };
+
+  const host: CoreHost = {
+    restartNormally() {
+      void stop('restart', SELF_DRAIN_DEADLINE_MS, EXIT_CODES.restartNormally);
+    },
+  };
+
+  return {
+    bridge,
+    host,
+    bootProgress(progress) {
+      send({ type: 'boot.progress', ...progress });
+    },
+    ready(opened, portServer, bootMs) {
+      core = opened;
+      server = portServer;
+      send({
+        type: 'ready',
+        coreEpoch: opened.config.coreEpoch,
+        bootMs: Math.max(0, bootMs),
+        safeMode: opened.config.safeMode,
+      });
+      opened.markReady();
+      send({ type: 'activity', activity: opened.activity() });
+      armWatchdog();
+    },
+    fatal(error, exitCode) {
+      const koda = asKodaError(error);
+      try {
+        send({ type: 'fatal', error: koda.toJSON() });
+      } finally {
+        exit(exitCode);
+      }
+    },
+    handle(data, ports) {
+      if (exited) return;
+      const parsed = MainToCoreMessageSchema.safeParse(data);
+      if (core && !stopping) armWatchdog();
+      if (!parsed.success) {
+        core?.ports.logger.warn('ignored malformed host-bridge message');
+        return;
+      }
+      dispatch(parsed.data, ports);
+    },
+    stop,
+  };
+}

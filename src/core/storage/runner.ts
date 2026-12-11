@@ -15,6 +15,7 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
   let timer: CancelTimer | undefined;
   let started = false;
   let stopped = false;
+  let polling = true;
 
   async function runOnce(): Promise<number> {
     let count = 0;
@@ -32,8 +33,12 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
           });
         }
         await handler(job, { setProgress: (p) => jobs.setProgress(job.id, p) });
+        // Stopped while the handler ran: the database may be closed; the lease is recovered at
+        // the next boot (`recoverLeased`).
+        if (stopped) return count;
         if (jobs.get(job.id)?.status === 'leased') jobs.complete(job.id);
       } catch (error) {
+        if (stopped) return count;
         const koda = asKodaError(error);
         logger.warn('job failed', { kind: job.kind, code: koda.code });
         jobs.fail(job.id, koda);
@@ -58,7 +63,9 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
       timer = undefined;
       void drain()
         .catch((error: unknown) => logger.error('job runner failed', { error }))
-        .finally(() => schedule(RUNNER_POLL_MS));
+        .finally(() => {
+          if (polling) schedule(RUNNER_POLL_MS);
+        });
     });
   }
 
@@ -68,10 +75,11 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
     },
     drain,
     poke: () => schedule(0),
-    start() {
+    start(options = {}) {
       started = true;
       stopped = false;
-      schedule(0);
+      polling = options.poll ?? true;
+      if (polling) schedule(0);
     },
     stop() {
       started = false;

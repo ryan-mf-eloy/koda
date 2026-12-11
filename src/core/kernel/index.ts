@@ -37,5 +37,15 @@ export {
   type DataDirLayout,
   type PlatformDirs,
 } from './paths';
-export { loadCoreConfig, type CoreConfig } from './config';
+export {
+  DEFAULT_DEV_ORIGIN,
+  DEFAULT_LISTEN,
+  loadCoreConfig,
+  loadHostArgs,
+  type CoreConfig,
+  type HostArgs,
+  type HostCommand,
+  type SafeModeReason,
+  type ServeOptions,
+} from './config';
 export { CORE_VERSION } from './version';
