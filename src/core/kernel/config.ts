@@ -54,7 +54,7 @@ export const DEFAULT_DEV_ORIGIN = 'http://localhost:5173';
 const ConfigSchema = z.object({
   flavour: z.enum(['desktop', 'headless']),
   dataDir: z.string().min(1),
-  coreEpoch: z.coerce.number().int().min(0),
+  coreEpoch: z.coerce.number().int().min(1),
   appVersion: z.string().min(1).optional(),
   safeMode: z.boolean(),
   safeModeReason: z.enum(['crash-loop', 'user']),
@@ -100,7 +100,8 @@ export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
       options: {
         flavour: { type: 'string', default: 'headless' },
         'data-dir': { type: 'string' },
-        'core-epoch': { type: 'string', default: '0' },
+        // L01 §3.1: a headless Core starts at epoch 1; main passes its own count from 1.
+        'core-epoch': { type: 'string', default: '1' },
         'app-version': { type: 'string' },
         'build-id': { type: 'string' },
         'safe-mode': { type: 'boolean', default: false },
