@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
@@ -167,6 +167,23 @@ describe('workspace folder (§5.8)', () => {
     const ok = join(home.path, 'Elsewhere', 'Koda');
     await service.set({ key: 'workspaceFolder', value: ok }, 'local-desktop');
     expect(await service.settings.get('workspaceFolder')).toBe(ok);
+  });
+
+  it('L26 §5.8: a symlink to the data dir or to an agent folder is refused like the folder itself', async () => {
+    const home = tempDir();
+    cleanups.push(home.cleanup);
+    const agentFolder = join(home.path, 'agents', 'rune');
+    mkdirSync(agentFolder, { recursive: true });
+    const { service, dir } = setup({
+      agents: { ...NO_AGENTS, outputFolders: () => Promise.resolve([agentFolder]) },
+    });
+    mkdirSync(join(dir, 'data'), { recursive: true });
+    symlinkSync(join(dir, 'data'), join(home.path, 'to-data'));
+    symlinkSync(agentFolder, join(home.path, 'to-rune'));
+    for (const value of [join(home.path, 'to-data', 'ws'), join(home.path, 'to-rune')]) {
+      const error = await failure(service.set({ key: 'workspaceFolder', value }, 'local-desktop'));
+      expect(error.code, value).toBe('settings.invalid_value');
+    }
   });
 
   it('refuses a folder under a file (not creatable)', async () => {

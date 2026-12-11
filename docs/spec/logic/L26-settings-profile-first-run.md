@@ -440,7 +440,9 @@ System directories are the filesystem root and, at or below them, `/System`, `/L
 `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`, `C:\ProgramData`); a refused path
 is `settings.invalid_value` with `params.reason` (`not_absolute`, `root`, `system`, `data_dir`,
 `agent_folder`, `not_writable`: the path or its nearest existing parent is not a writable
-directory). In M1 any change of `workspaceFolder` while a run is active is
+directory). The path, the data dir and agent folders are compared both as written and after
+`realpath` of their nearest existing ancestor, so a symlink is refused like its target. In M1 any
+change of `workspaceFolder` while a run is active is
 `settings.precondition` (`params.reason = 'runs_active'`); the move itself needs L10's folder
 relocation and lands with it.
 Changing it applies to new output folders; the dialog offers "Move existing agent folders"
