@@ -197,6 +197,7 @@ export function createStorage(deps: StorageDeps): Storage {
       runTempRoot,
       stopStorage: () => runner.stop(),
       guard,
+      ...opt('fault', deps.fault),
       restart: deps.restart,
     },
     exportGrants,

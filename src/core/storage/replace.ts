@@ -15,6 +15,7 @@ import type { WipeStepResult } from '@koda/contracts/entities/storage';
 import { WipeStepResultSchema } from '@koda/contracts/entities/storage';
 import { KodaError } from '../kernel';
 import { fsyncDir } from './blob-files';
+import { deleteDataDirEntries } from './wipe-paths';
 import type { StorageLayout } from './layout';
 
 /**
@@ -26,11 +27,21 @@ import type { StorageLayout } from './layout';
  * the marker boots the old database and deletes `koda.db.next`; after it, the new one.
  */
 
-const MarkerSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('swap') }),
-  z.object({ op: z.literal('wipe'), results: z.array(WipeStepResultSchema).max(256) }),
-]);
-export type ReplaceMarker = z.infer<typeof MarkerSchema>;
+/**
+ * `{ op: 'swap' }`, or `{ op: 'wipe', phase, results }`: a wipe writes `started` before its first
+ * step and `done` with its results after the last (L02 §5.11 M1).
+ */
+export type ReplaceMarker =
+  { op: 'swap' } | { op: 'wipe'; phase: 'started' | 'done'; results: WipeStepResult[] };
+
+const OpSchema = z.object({ op: z.enum(['swap', 'wipe']) });
+const WipeFieldsSchema = z.object({
+  // No phase: a marker of the first M1 format, written once the wipe was done.
+  phase: z.enum(['started', 'done']).default('done').catch('started'),
+  results: z.array(z.unknown()).max(1_024).catch([]),
+});
+/** Rows kept from a marker (the `storage.wiped` payload holds at most 256). */
+const MARKER_RESULTS_MAX = 256;
 
 function fsyncFile(path: string): void {
   const fd = openSync(path, 'r+');
@@ -50,14 +61,29 @@ export function writeMarker(layout: StorageLayout, marker: ReplaceMarker): void 
   fsyncDir(layout.root);
 }
 
+/**
+ * The marker on disk. `op` decides alone: a wipe marker whose other fields are damaged is still a
+ * wipe (its phase read as `started`, bad result rows dropped), never a silent no-op.
+ */
 function readMarker(layout: StorageLayout): ReplaceMarker | undefined {
   if (!existsSync(layout.replaceMarker)) return undefined;
+  let raw: unknown;
   try {
-    const parsed = MarkerSchema.safeParse(JSON.parse(readFileSync(layout.replaceMarker, 'utf8')));
-    return parsed.success ? parsed.data : undefined;
+    raw = JSON.parse(readFileSync(layout.replaceMarker, 'utf8'));
   } catch {
     return undefined;
   }
+  const op = OpSchema.safeParse(raw);
+  if (!op.success) return undefined;
+  if (op.data.op === 'swap') return { op: 'swap' };
+  const fields = WipeFieldsSchema.parse(raw);
+  const results = fields.results
+    .flatMap((row) => {
+      const parsed = WipeStepResultSchema.safeParse(row);
+      return parsed.success ? [parsed.data] : [];
+    })
+    .slice(0, MARKER_RESULTS_MAX);
+  return { op: 'wipe', phase: fields.phase, results };
 }
 
 function removeDbFiles(layout: StorageLayout): void {
@@ -78,9 +104,17 @@ export function applyPendingReplacement(layout: StorageLayout): WipeStepResult[]
     renameSync(layout.next, layout.db);
     fsyncDir(layout.root);
   } else if (marker?.op === 'wipe') {
+    wiped = marker.results;
+    if (marker.phase === 'started') {
+      // The wipe was cut short: finish its deletions (step 7) before the database goes.
+      wiped = [
+        ...wiped,
+        { step: 'wipe', target: 'interrupted', ok: false, errorKey: 'storage.wipe.interrupted' },
+        ...deleteDataDirEntries(layout.root).filter((r) => !r.ok),
+      ];
+    }
     removeDbFiles(layout);
     rmSync(layout.db, { force: true });
-    wiped = marker.results;
   }
   for (const suffix of ['', '-wal', '-shm', '-journal']) {
     rmSync(layout.next + suffix, { force: true });

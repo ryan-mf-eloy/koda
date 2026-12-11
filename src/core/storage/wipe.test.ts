@@ -6,7 +6,10 @@ import { toKodaError } from '@koda/contracts/errors';
 import { createInProcessClient, fakeHostBridge, openTestCore } from '../api/testing';
 import { KodaError } from '../kernel';
 import { tempDir, testKernel } from '../kernel/testing';
-import type { WipeParticipants } from './ports';
+import { storageLayout } from './layout';
+import type { FaultPoint, WipeParticipants } from './ports';
+import { applyPendingReplacement } from './replace';
+import { WIPE_PARTICIPANT_MAX_MS } from './wipe';
 import { truncateResults } from './wipe';
 
 let kernel: ReturnType<typeof testKernel>;
@@ -40,7 +43,7 @@ const participants = (): WipeParticipants => ({
   },
 });
 
-function boot() {
+function boot(options: { fault?: FaultPoint; participants?: WipeParticipants } = {}) {
   const restarts: string[] = [];
   const bridge = fakeHostBridge({
     'os.confirm': () => ({ confirmed: true }),
@@ -51,7 +54,8 @@ function boot() {
     ports: { clock: kernel.clock, ids: kernel.ids, hostBridge: bridge },
     storage: {
       restart: { request: (reason) => restarts.push(reason) },
-      participants: participants(),
+      participants: options.participants ?? participants(),
+      ...(options.fault ? { fault: options.fault } : {}),
       secrets: {
         forget: () => void calls.push('vault.forget'),
         exportExcludedTables: () => [],
@@ -203,5 +207,86 @@ describe('storage.wipe (L02 §5.11)', () => {
     const last = fitted.at(-1);
     expect(last?.step).toBe('truncated');
     expect(Number(last?.target) + fitted.length - 1).toBe(400);
+  });
+});
+
+describe('wipe crash safety (L02 §5.11; review M1 #9, #10)', () => {
+  const storedWiped = () => {
+    const conn = new Database(join(data.path, 'koda.db'), { readonly: true });
+    const payload = conn
+      .prepare("select payload from events where name = 'storage.wiped'")
+      .pluck()
+      .get() as string;
+    conn.close();
+    return (JSON.parse(payload) as { results: { step: string; target: string; ok: boolean }[] })
+      .results;
+  };
+
+  it('L02 AC 14: a Core killed after the deletions but before the final marker still boots empty', async () => {
+    const crash: FaultPoint = (point) => {
+      if (point === 'wipe.afterDeletions') throw new KodaError('core.internal', { detail: point });
+    };
+    const a = boot({ fault: crash });
+    a.t.core.settings.set('theme', 'dark', 'system');
+    mkdirSync(join(data.path, 'crash', 'outbox'), { recursive: true });
+    await a.client.storage.wipe({ confirm: 'delete-all' }).catch(() => undefined);
+    a.t.close();
+    // A path the killed wipe had not reached yet: the boot finishes the deletions.
+    writeFileSync(join(data.path, 'late-file'), 'x');
+    const b = boot();
+    expect(b.t.core.settings.get('theme')).toBeUndefined();
+    b.t.close();
+    expect(existsSync(join(data.path, 'late-file'))).toBe(false);
+    expect(storedWiped()).toContainEqual(
+      expect.objectContaining({ step: 'wipe', target: 'interrupted', ok: false }),
+    );
+  });
+
+  it('a wipe marker whose results fail the schema still deletes the database', () => {
+    const layout = storageLayout(data.path);
+    writeFileSync(layout.db, 'old database');
+    writeFileSync(
+      layout.replaceMarker,
+      JSON.stringify({
+        op: 'wipe',
+        results: [{ step: 'os', target: 'x', ok: true }, { step: 7 }, 'junk'],
+      }),
+    );
+    expect(applyPendingReplacement(layout)).toEqual([{ step: 'os', target: 'x', ok: true }]);
+    expect(existsSync(layout.db)).toBe(false);
+  });
+
+  it('participant rows are validated, and a participant that never answers is cut off', async () => {
+    const a = boot({
+      participants: {
+        removeVendorHooks: () =>
+          Promise.resolve([{ step: 'revoke', target: 'x'.repeat(10_000), ok: true }] as unknown as {
+            step: string;
+            target: string;
+            ok: boolean;
+          }[]),
+        mcpRevokeAll: () => new Promise(() => undefined),
+      },
+    });
+    const wipe = a.client.storage.wipe({ confirm: 'delete-all' });
+    for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+    kernel.clock.advance(WIPE_PARTICIPANT_MAX_MS);
+    const { value } = await wipe;
+    expect(value.results).toContainEqual({
+      step: 'revoke',
+      target: 'vendor-hooks',
+      ok: false,
+      errorKey: 'core.internal',
+    });
+    expect(value.results).toContainEqual({
+      step: 'revoke',
+      target: 'mcp',
+      ok: false,
+      errorKey: 'rpc.timeout',
+    });
+    a.t.close();
+    const b = boot();
+    b.t.close();
+    expect(storedWiped()).toEqual(value.results);
   });
 });

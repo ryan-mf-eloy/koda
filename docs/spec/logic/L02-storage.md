@@ -1015,11 +1015,30 @@ the wipe. The command returns after step 8 and the Core restarts.
 The vault's wrapped key is inside the DB, so its deletion makes any leftover ciphertext unusable.
 
 M1 (P3): step 7's deletion of `koda.db` and step 8 happen at the restart boot, not in the running
-Core (the shared connection cannot be closed under the modules, as in §4.4): the command deletes
-every other path, writes the marker `koda.replace.json` `{ op: 'wipe', results }` and returns with
-the `database` row meaning "scheduled". The next boot deletes `koda.db*`, creates the fresh database
-and emits `storage.wiped { results }` from the marker. Steps 2–4 run through optional participant
-ports; a participant that is not composed yet records no row.
+Core (the shared connection cannot be closed under the modules, as in §4.4). Order:
+
+1. after the native confirm, the job runner stops and the job in flight returns (§4.4: one
+   replacement at a time);
+2. the marker `koda.replace.json` `{ op: 'wipe', phase: 'started' }` is written atomically: this is
+   the commit point, so a crash anywhere after it still deletes the database at the next boot;
+3. steps 1–7 run as above, deleting every data-dir path but `koda.db*`, the lock, the marker and
+   the logs;
+4. the marker is rewritten `{ op: 'wipe', phase: 'done', results }` and the command returns with
+   the `database` row meaning "scheduled".
+
+The next boot deletes `koda.db*`, creates the fresh database and emits `storage.wiped { results }`
+from the marker. With a `started` marker it first finishes step 7's deletions and adds the row
+`{ step: 'wipe', target: 'interrupted', ok: false, errorKey: 'storage.wipe.interrupted' }` (the
+revocations of steps 2–4 that did not run are not retried: their remote grants stay until revoked
+at the vendor). The marker's `op` alone decides: a wipe marker whose other fields are damaged is
+still a wipe (a bad `phase` reads as `started`, a missing one — the first M1 format — as `done`;
+bad result rows are dropped).
+
+Steps 2–4 and 6 run through optional participant ports; a participant that is not composed yet
+records no row. Each participant keeps the per-item limits above (5 s per hook or grant, 10 s per
+host); storage bounds each participant call at 60 s (a row with `errorKey = 'rpc.timeout'`) and
+checks every row it returns against the `WipeStepResult` schema (a bad answer becomes one failed
+row, `core.internal`). Crash injection: `wipe.afterDeletions`.
 
 ### 5.12 Disk space and quotas
 
