@@ -932,15 +932,12 @@ ISODate` and `stale: boolean`.
 
 ## 11. Open contract additions
 
-Contract and view type changes are listed in §9.1 (R18). Error codes are catalogued in §6 (R17).
-Resolved here: R1 (`prr_`), R22 (no `precheck`), L06 (per-connection run limit, reset time), L07
-and L08 (profile flags), L11 and L14 (model kinds, embedding and PDF fields), L23 (computer-use
-fields), L26 (subscription options query), L28 (`fake` brand). Resolved in the Round 3 pass: L10
-(`agents.fallback_allow_crossing`, L10 §2.1), L05 (`oneShot` capability and the `runtimes.list`
-fields onboarding reads, L05 §3), L06 (`model.effort_adjusted`, `model.fallback_blocked`,
-`effective_effort`, `hold_until` from `limitResetAt`, L06 §2 and §3.4), L26 (catalogue and retry
-settings), L03 (Secure Form outside a run, L03 §5.4), L18 (catalogue rows, L18 §2.6) and L25 (inbox
-kind for `provider.defaults_changed`, L25 §5.2). Round 5: L24b's request (R70 (1)) is applied in §5.9
-"Host runs"; the bundle mechanics stay in L24b §5.15. L05's request (`provider_credentials.host_id` and the
-per-machine system-login index) is in §2.2. Open: **L26** registry key `providers.testTimeoutSeconds`
-(int 5–60, `20`, workspace scope), answering L26 §11's range request. Owner: L26.
+Every request made of this document is applied: R1, R22, L05 (`oneShot`, the `runtimes.list` fields,
+`provider_credentials.host_id` and the per-machine system-login index, §2.2), L06, L07, L08, L10
+(`fallback_allow_crossing`, L10 §2), L11, L14, L18 (catalogue rows, L18 §2.6), L23, L24b (R70 (1),
+§5.9 "Host runs"; the bundle mechanics stay in L24b §5.15), L25 (L25 §5.2) and L26 (L26 §5.1 holds
+`providers.testTimeoutSeconds`). Open:
+
+### Contracts (coordinator, at the owning milestone)
+
+- The contract and view type changes of §9.1 (R18, M2) and the error codes of §6 (R17).

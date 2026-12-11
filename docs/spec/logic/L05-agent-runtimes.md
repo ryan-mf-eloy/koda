@@ -311,7 +311,7 @@ approval expiry), an L06 hold arising mid-run (`hold`) or shutdown. While the ha
 pending permission or input callback, the L06 run is `waiting_*` and keeps its slot; `interrupt`
 ends the turn and the callback with it (L06 §4.1 rows 12a, 17a, 31a). `killing` sends SIGTERM to the
 process group (Windows: Job Object terminate), then SIGKILL. Idle CLI processes are disposed after
-10 min (range 1–60) and resumed on the next `send` when `resumable`. `runtime_sessions.state` is
+10 min (setting `runtimes.idleProcessMinutes`, range 1–60) and resumed on the next `send` when `resumable`. `runtime_sessions.state` is
 `live` while the handle is `starting`, `idle`, `busy`, `stopping` or `killing`; `idle` after
 `exited` or `disposed`; `lost` after a resume attempt fails.
 
@@ -1151,43 +1151,24 @@ Tagged `manual`; run by the M6 owner on macOS and Windows (core#42):
 
 ## 11. Open contract additions
 
-Requests satisfied by L29 (`koda-hook` packaging and smoke), L26 (Labs switches) and L20
-(`terminals.spawnForSignIn`) were removed in earlier passes; R34 is replaced by R59 (§5.14). Open:
+Requests satisfied by L04 (`provider_credentials.host_id` and the per-machine login index, L04
+§2.2), L18 (catalogue rows, L18 §2.6), L20 (`terminals.spawnForSignIn` with `hostId` and
+`prefill`, L20 §3.2), L24b (paths, forwarding refused, sign-in forward, bundle `runtime` member,
+`runtimes.list { hostId }` in place of `hosts.runtimes`, §2.6 and §5.31 there), L26 (runtime keys,
+L26 §5.1) and L29 (`koda-hook` for every host platform, L29 §5.2) were removed; R34 is replaced by
+R59 (§5.14). L12's request (the skill directory each CLI reads) is in the M6 spike below. Open:
 
-1. **Contracts (views)** — `RuntimeKind`, `RuntimeCapabilities` (with `oneShot` and `fullAccess`),
-   `EnforcementRow { guardrail, level: 'M'|'O'|'A'|'N', noteKey }`, `SessionView.notEnforced:
+- **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
+  `oneShot`, `isolatedHome`, `copilotTransport`, `installCommand`, `fullAccessAckVersion`;
+  confirms the §5.9.2 tool names per pinned CLI, the one-shot flags of §5.13, and the skill
+  directory each CLI reads in its working root, which L12 §5.6 materialises into (L12 §11). It also
+  confirms each CLI's permission-callback timeout can be set above L09's longest approval expiry
+  (§5.12); where it cannot, the adapter records the limit in `runtimes.json` and L06 treats the
+  callback's own timeout like row 12a. Owner: M6 lead.
+
+### Contracts (coordinator, at the owning milestone)
+
+- M6: `RuntimeKind`, `RuntimeCapabilities` (with `oneShot` and `fullAccess`),
+  `EnforcementRow { guardrail, level: 'M'|'O'|'A'|'N', noteKey }`, `SessionView.notEnforced:
 string[]`; domain `PermissionMode` unchanged; `InterruptReason` gains `'hold'` (§3.1, L06 §4.1
-   row 31a); error codes of §6. Owner: coordinator (R18).
-2. **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
-   `oneShot`, `isolatedHome`, `copilotTransport`, `installCommand`, `fullAccessAckVersion`;
-   confirms the §5.9.2 tool names per pinned CLI, the one-shot flags of §5.13, and the skill
-   directory each CLI reads in its working root, which L12 §5.6 materialises into (L12 §11). It also
-   confirms each CLI's permission-callback timeout can be set above L09's longest approval expiry
-   (§5.12); where it cannot, the adapter records the limit in `runtimes.json` and L06 treats the
-   callback's own timeout like row 12a. Owner: M6 lead.
-3. **L04 §2** — `provider_credentials.host_id TEXT NULL` FK `hosts.id` ON DELETE CASCADE (`cli`
-   credentials only; §2.6, §5.1) and its unique "one system login per runtime and machine" index on
-   `(runtime, IFNULL(host_id,''))` where `config_dir IS NULL`. Owner: L04.
-4. **L24b** — §5.31 already places the processes, the bridge forward and the host login; left:
-   (a) §2.6: `rts/<rts_id>/` becomes `rts/<prc_id>/` (the CLI's `processes` row; no new prefix) and
-   `cli/<credential_id>/` reads `cli/<crd_id>/`; (b) §5.31 item 7 (forwarding refused): follow
-   §5.14.2 item 6 here — `claude-cli` gets the mediation-`none` rules of §5.7 rule 2 (`plan`, and
-   `full-access` behind the acknowledgement), `codex` and ACP keep `ask`/`auto-edit` because their
-   approvals travel on the channel; the session notice is `runtime.bridge_forward_refused`, the
-   host card keeps `host.forwarding_denied`; (c) the sign-in callback forward (§5.14.6 step 3);
-   (d) the run bundle's `runtime` member (§5.14.3); (e) `hosts.runtimes` and
-   `hosts.runtimeSignIn` (§3 there) become views over `runtimes.list { hostId }` and
-   `runtimes.signIn` (§3.3 here), or are removed, so one procedure owns each action; drop
-   `host.runtime_unavailable` where it means "CLIs are not offered on hosts" (keep it for "this
-   CLI is not installed on that host"). Owner: L24b.
-5. **L20 §3.2** — `terminals.spawnForSignIn` takes `hostId?` and opens the PTY on that host; the
-   terminal input can be pre-filled without executing (`runtimes.openInstaller`). Owner: L20.
-6. **L29** — ship the `koda-hook` builds for every host platform L24b supports (Linux x64/arm64,
-   macOS x64/arm64, Windows x64) in every desktop build's resources, with their SHA-256 in the build
-   manifest (§5.14.2 step 4). Owner: L29.
-7. **L26** — registry keys `runtimes.maxProcesses` (int 1–32, 8), `runtimes.idleProcessMinutes`
-   (int 1–60, 10) and `runtimes.turnCapMinutes` (int 1–240, 30), local-only (answers L26 §11's
-   range request; §5.12). Owner: L26.
-8. **L18 §2.6** — catalogue rows `runtime.full_access_acknowledged` (L05 §3, yes audit),
-   `runtime.full_access_revoked` (yes audit), `runtime.bridge_rejected` (yes audit); `runtime.detected`
-   payload gains `hostId`. Owner: L18.
+  row 31a); error codes of §6. (R18).

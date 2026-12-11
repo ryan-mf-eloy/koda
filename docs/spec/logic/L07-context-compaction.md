@@ -183,11 +183,22 @@ trigger payload of webhook and event runs.
 
 **External-instruction runs** (`runs.instruction_source = 'external'`, L09 §5.6.1; core3#4). For
 these runs the request omits section 6 (project instructions), section 8 except the skills the
-reply needs (L09 §5.6.4), section 9 (sub-agents), section 10 (pinned memory) and the recalled
-memory and knowledge parts of section 13; section 12 holds only the delivering thread's own session
-(L06 §5.3 rule 8). Sections 11 and 13 otherwise apply. The omission is applied at assembly, whatever
-tools the run is offered, so no setting or agent flag re-enables it. This is the rule behind L09's
-promise that such a run "never sees your memory".
+reply needs (L09 §5.6.4) and section 9 (sub-agents); section 12 holds only the delivering thread's
+own session (L06 §5.3 rule 8). Memory and knowledge follow the agent's two opt-ins, both off by
+default, local-only and covered by `perm_mac` (L10 §2, R58):
+
+| Agent column                            | Section 10 (pinned memory)                             | Section 13 recall                                  | Section 13 knowledge                     |
+| --------------------------------------- | ------------------------------------------------------ | -------------------------------------------------- | ---------------------------------------- |
+| `external_memory = 'off'`               | omitted                                                | omitted                                            | —                                        |
+| `external_memory = 'pinned'`            | the agent's pinned entries only, never the workspace's | omitted                                            | —                                        |
+| `external_memory = 'pinned-and-recall'` | as `pinned`                                            | recall over the agent's own untainted entries only | —                                        |
+| `external_knowledge = 0`                | —                                                      | —                                                  | omitted; `knowledge_search` not offered  |
+| `external_knowledge = 1`                | —                                                      | —                                                  | auto-injection as for any run (L13 §3.3) |
+
+The memory provider (L11 §5.5) and the knowledge provider (L13 §3.3) apply these rules themselves
+and return empty sections otherwise, so an assembly change here cannot widen them; with both at
+their defaults the run "never sees your memory" as L09 promises. Sections 11 and 13 otherwise
+apply. Memory the run writes always asks (L09 §5.6.1).
 
 History conversion per provider (done by the native runtime adapter, L05): reasoning blocks from
 another provider are dropped; tool calls are re-keyed to the provider's id format; messages of
@@ -626,17 +637,23 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
 31. Only `tool_search` is named in the system prompt and tool list; no `mcp_tool_search` exists.
 32. Every knowledge snippet in section 13 is inside an `untrusted_content` envelope with a `[kN]`
     label, whatever its origin.
-33. External-instruction run (core3#4): with a pinned workspace memory string, a pinned agent
-    memory string, an `AGENTS.md` in the worktree and a recallable memory matching the incoming
-    text, the assembled request of an `instruction_source = 'external'` run contains none of the
-    four strings, no sub-agent section, and no message from any session other than the delivering
-    thread's; an internal run of the same agent contains all of them.
+33. External-instruction run (core3#4, R58): with a pinned workspace memory string, a pinned agent
+    memory string, an `AGENTS.md` in the worktree, a recallable agent memory and a knowledge snippet
+    matching the incoming text, the assembled request of an `instruction_source = 'external'` run
+    of an agent at the defaults contains none of the five strings, no sub-agent section, no
+    `knowledge_search` tool and no message from any session other than the delivering thread's;
+    with `external_memory = 'pinned'` it contains only the pinned agent string; with
+    `pinned-and-recall` also the recalled agent memory; with `external_knowledge = 1` also the
+    snippet; the workspace memory string and `AGENTS.md` never appear; an internal run of the same
+    agent contains all of them.
 34. Seeded taint (R56): a handoff from a tainted session sends the handoff summary inside an
     `untrusted_content` envelope; from an untainted session it is not wrapped. An automation run
     whose previous run was tainted carries `{{last_run}}` text inside an envelope.
 
 ## 11. Open contract additions
 
-Satisfied and removed: L19 (channel section), L18 (synthetic instruction message; previous-run text
-marked untrusted, R56), L11 §5.5 (no pinned or recalled memory for external-instruction runs), L26
-(the catch-up bound is now fixed). Open: none.
+Requests other documents made of this one are applied: L19 (channel section), L18 (synthetic
+instruction message; previous-run text marked untrusted, R56), L10, L11 and L13 (memory and
+knowledge of external-instruction runs per `external_memory` / `external_knowledge`, §5.1,
+criterion 33), L24b (host runs use the full fallback chain, §5.14), L26 (the catch-up bound is
+fixed, §5.11; the ranged value L26 §11 cites is L08 §5.4's, now marked fixed there). Open: none.

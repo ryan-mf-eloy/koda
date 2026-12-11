@@ -129,19 +129,19 @@ scope L24 assigns, never through a custom protocol.
 
 Browser tools (driver `playwright`):
 
-| Tool                                                                                         | Action class |
-| -------------------------------------------------------------------------------------------- | ------------ |
-| `browser_open { url, profile? }`, `browser_back {}`                                          | `navigate`   |
-| `browser_snapshot {}` → ARIA snapshot with element refs                                      | `observe`    |
-| `browser_screenshot { fullPage? }`                                                           | `observe`    |
-| `browser_extract { ref? }` → Markdown                                                        | `observe`    |
-| `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll` | `pointer`    |
-| `browser_type { ref, text, submit? }`, `browser_press { keys }`                              | `keyboard`   |
-| `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \|      |
-| `browser_upload { ref, uploadId \| artifactId }`                                             |
-| `browser_download { ref }` → `art_`                                                          | `download`   |
-| `browser_tabs { op: list \| open \|                                                          |
-| `browser_take_over { reason }`                                                               | `takeover`   |
+| Tool                                                                                                                | Action class |
+| ------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `browser_open { url, profile? }`, `browser_back {}`                                                                 | `navigate`   |
+| `browser_snapshot {}` → ARIA snapshot with element refs                                                             | `observe`    |
+| `browser_screenshot { fullPage? }`                                                                                  | `observe`    |
+| `browser_extract { ref? }` → Markdown                                                                               | `observe`    |
+| `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll`                        | `pointer`    |
+| `browser_type { ref, text, submit? }`, `browser_press { keys }`                                                     | `keyboard`   |
+| `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \| `totp` for a `login` entry) | `credential` |
+| `browser_upload { ref, uploadId \| artifactId }`                                                                    | `upload`     |
+| `browser_download { ref }` → `art_`                                                                                 | `download`   |
+| `browser_tabs { op: list \| open \| switch \| close }`                                                              | `navigate`   |
+| `browser_take_over { reason }`                                                                                      | `takeover`   |
 
 Risk classes of every tool are L08 §5.10's (the tool catalogue owns them); the action class above
 drives §5.5's approvals.
@@ -325,7 +325,7 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   Settings still shows Koda as allowed while capture returns a blank frame and input is dropped.
   So `computer.status.desktop.permissions` is not taken from the OS flags alone: on the first
   desktop-session start after a version change, and whenever a flag says "granted", the Core asks
-  main over the L01 HostBridge (`computer.selfTest { kind }` → `{ ok, reason }`, L01 §3.6) to run a
+  main over the L01 HostBridge (`computer.selfTest { kind }` → `{ ok, reason? }`, L01 §3.6) to run a
   self-test — capture one frame and check it is not uniformly blank, and post a zero-distance
   pointer move through the driver and check the cursor read-back. A failing self-test with the
   flag granted sets the permission to `stale`; the permissions card then shows the reset steps
@@ -490,8 +490,9 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
 ### 5.11 Computer use on SSH hosts
 
 Host runs (L24b §5.12) get browser and desktop tools as on the desktop, with the differences below.
-L24b §2 and §5.29 report each host's display capability in `hostlink.capabilities`
-(`display: { kind: 'aqua' | 'win-interactive' | 'x11' | 'wayland' | null, permissions }`).
+L24b's capability probe reports each host's display capability as the `display` field of
+`HostCapabilities` (L24b §5.8; `{ kind: 'aqua' | 'win-interactive' | 'x11' | 'wayland' | null,
+permissions }`).
 
 | Host and mode                      | Browser tools                                                                                                                                                                         | Desktop tools                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -685,26 +686,22 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 
 ## 11. Open contract additions
 
-- L01 (R54, R25): main bridge call to show, update and close the non-activating approval panel of
-  §5.7 on the controlled display, reporting its bounds with the other Koda windows to the driver,
-  and the capture/input self-test of §5.4 (`computer.selfTest { kind }` → `{ ok, reason }`). Owner:
-  L01.
-- L09 §5.11: a per-context listener of the egress proxy for browser contexts that applies only
-  §5.1's address rules (resolved IP at connect time, Koda's loopback ports refused, detected
-  coding ports and egress-allowed hosts let through) and proxies WebSockets and `CONNECT`. Owner:
-  L09.
-- Contracts (coordinator): error code `computer.permission_stale`; `stale` in the permission value
-  union. Owner: coordinator.
-- L08 §11 item 2 answered: §3.2 drops its risk-class column and links L08 §5.10. L01 §11 answered:
-  §5.7 names `computer.approvalPanel.show/update/hide`.
-- L24b (mine, same round): `hostlink.capabilities.display` (§5.11), `koda-desk` in the helper set,
-  the live-view screencast over the host link, and one-fill credential delivery for vault entries
-  allowed on hosts. Owner: L24b.
-- L29 (mine, same round): `koda-desk` is built per host platform (L29 §5.2). Done.
-- L03: vault records gain a local-only "Allow on hosts" switch for `login` entries, with the risk
-  text key `computer.vault_on_host_risk`; the Wayland portal restore token is stored as a vault
-  record of kind `token` owned by `computer`. Owner: L03.
-- Coordinator: `platformSupport` values `wayland-portal`, `wayland-no-portal` (retire
-  `wayland-unsupported`); error code `computer.secret_not_on_host`; setting key
-  `computer.desktop.uinputOptIn` (added to the L26 registry this round); dependency for a
-  D-Bus client in the driver process. Owner: coordinator.
+Applied in the closing pass: L01 §11 (§5.4 runs the self-test through `computer.selfTest`, §5.7
+names `computer.approvalPanel.show/update/hide` and the panel's `local-desktop` client) and L08
+§11 item 2 (§3.2 has no risk-class column and links L08 §5.10). The requests to L01 (bridge
+messages, L01 §3.6), L09 (browser-context listener, L09 §5.11), L24b (`display` in the probe,
+`koda-desk`, live view, one-fill vault values) and L29 (`koda-desk` builds, L29 §5.2) are satisfied
+there. Open:
+
+### Contracts (coordinator, at the owning milestone)
+
+- Error codes `computer.permission_stale`, `computer.secret_not_on_host`; `stale` in the permission
+  value union; `platformSupport` values `wayland-portal`, `wayland-no-portal` (retire
+  `wayland-unsupported`); setting key `computer.desktop.uinputOptIn` (in the L26 registry) in
+  `src/contracts/settings.ts`; a dependency for a D-Bus client in the driver process.
+
+### Other documents
+
+- **L03:** vault records gain a local-only "Allow on hosts" switch for `login` entries, with the
+  risk text key `computer.vault_on_host_risk` (§5.11 one-fill delivery); the Wayland portal restore
+  token is stored as a vault record of kind `token` owned by `computer` (§5.4). Owner: L03.

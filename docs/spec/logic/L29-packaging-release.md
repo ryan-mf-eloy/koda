@@ -494,10 +494,13 @@ integrations are off.
 
 **Path.** On crash, main (for native crashes at next launch) or the Core writes the scrubbed
 envelope to `crash/outbox/` — the scrubber is an allow-list builder, not a redactor, and a canary
-test proves content cannot reach it. A sender in main posts outbox files to the DSN's envelope
-endpoint over HTTPS (proxy per L03), at most 10 per hour, and deletes each after a 2xx; failures
-retry with backoff for 30 days, then the file is dropped. Turning the setting off deletes the
-outbox. The endpoint must be `https:` (a loopback `http:` endpoint is allowed for local testing).
+test proves content cannot reach it. The sender sends **only** the sanitised envelopes in
+`crash/outbox/`: it never reads `Crashpad/`, minidumps, logs or any other file, so nothing that did
+not pass the scrubber can leave the machine. A sender in main posts outbox files to the DSN's
+envelope endpoint over HTTPS (proxy per L03), at most 10 per hour, and deletes each after a 2xx;
+failures retry with backoff for 30 days, then the file is dropped. Turning the setting off deletes
+the outbox. The endpoint must be `https:` (a loopback `http:` endpoint is allowed for local
+testing).
 
 ### 5.10 Managed runtimes (R66)
 
@@ -668,27 +671,27 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
 
 ## 11. Open contract additions
 
-- L16 / owner: the project domain for `client.json` (R49, blocks M5); `pages.yml` and
-  `catalogue-verify` run L16's job. Owner: project owner.
-- Coordinator: `package.json#repository` set to the canonical GitHub URL (used by the updater,
-  About and the download page); `helpers/win/` C sources and the MSVC toolchain step are a new
-  build dependency; dev dependency `git-cliff` and commitlint config; `.koda-dev-data/` in
+Applied: L05 §11 item 6 (`koda-hook` for every host platform, §5.2 host helpers), L02 §11 (updater
+cache per OS, §2; the crash upload sends only the sanitised envelopes in `crash/outbox/`, §5.9.2),
+L18 §11 (uninstall removes the wake task, §5.11), L30 §11 (renderer bundle checks in `e2e-web`,
+`out/main/core.js`, `.koda-dev-data/`). The requests this document made of L26
+(`diagnostics.crashUpload.*`), L01 (`power.cancelAllWakes`, `loginItem.remove`, native crash
+envelopes, L01 §3.6), L02 (wipe and backup exclusions of `crash/outbox/` and `<MCP root>/runtime/`)
+and L28 (M22 GlitchTip item, `ssh-windows`/`ssh-musl` legs) are satisfied there. Open:
+
+### Contracts (coordinator, at the owning milestone)
+
+- `package.json#repository` set to the canonical GitHub URL (used by the updater, About and the
+  download page); dev dependency `git-cliff` and the commitlint config; `.koda-dev-data/` in
   `.gitignore`.
-- Coordinator (R65, R66, R60): build-manifest fields `hostHelpers`, `managedRuntimes`,
-  `crashDefaultDsn`; procedures `app.crashUploadStatus`, `app.previewCrashEnvelope`,
-  `app.prepareRemoval`; build inputs `helpers/linux/` (static C, musl) and
-  `resources/managed-runtimes.json`, `resources/keys/nodejs/`; CI jobs `helpers`, `ssh-windows`,
-  `ssh-musl`. No new runtime dependency: the envelope builder and sender are Koda code (no Sentry
-  SDK). Owner: coordinator.
-- L26: keys `diagnostics.crashUpload.enabled` (bool, false, local-only) and
-  `diagnostics.crashUpload.endpoint` (string URL, `''` = the build's default DSN, local-only).
-  Owner: L26 (mine, same round).
-- L01: main bridge `power.cancelAllWakes` and `loginItem.remove` used by `app.prepareRemoval`
-  (§5.11); native crash envelopes are built by main at next launch from the minidump's crashing
-  thread (§5.9.2). Owner: L01.
-- L02: the wipe deletes `crash/outbox/` and `<MCP root>/runtime/`; backups exclude both. Owner: L02.
-- L28: manual item for the first real crash upload to a self-hosted GlitchTip, and the
-  `ssh-windows`/`ssh-musl` legs (§5.6). Owner: L28 (mine, same round).
-- Answered: L05 §11 item 6 (`koda-hook` for every host platform, §5.2 host helpers); L18 §11
-  (uninstall removes the wake task, §5.11); L02 §11 (updater cache per OS, §2; crash outbox,
-  §5.9.2); L30 §11 (renderer bundle checks in `e2e-web`, `out/main/core.js`, `.koda-dev-data/`).
+- (R65, R66, R60) build-manifest fields `hostHelpers`, `managedRuntimes`, `crashDefaultDsn`;
+  procedures `app.crashUploadStatus`, `app.previewCrashEnvelope`, `app.prepareRemoval`; build
+  inputs `helpers/win/` (C, with the MSVC toolchain step), `helpers/linux/` (static C, musl),
+  `helpers/desk/`, `resources/managed-runtimes.json`, `resources/keys/nodejs/`; CI jobs `helpers`,
+  `ssh-windows`, `ssh-musl`. No new runtime dependency: the envelope builder and sender are Koda
+  code (no Sentry SDK). ADR 0006 records the managed-runtime and host-helper decision.
+
+### Project owner
+
+- The project domain for `client.json` (R49, blocks M5); `pages.yml` and `catalogue-verify` run
+  L16's job.

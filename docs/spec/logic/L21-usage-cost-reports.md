@@ -733,18 +733,15 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
 
 ## 11. Open contract additions
 
-View and contract type changes are in §9.1 (R18); error codes are in §6 (R17). Resolved here: R1,
-R3 (budget table and commands removed), R5, R22, R29 (ledger part), and the §11 requests of L06,
-L07, L09, L10, L11, L14, L17, L18, L19, L20. Resolved in the Round 3 pass: L09 (`budgets`, its
-state and events, L09 §2.3, §5.13), L06 (run attribution and the `storage` hold, L06 §3, §4.2), L05
-(`usage.reported` fields, L05 §3), L24b (§5.17 delivery to `mirror`), L02 (table catalogue, read-only
-worker connection, generated columns), L18 (catalogue rows), L25 (inbox kind), L26
-(`usage.retentionDays`), L09 §5.13 (basis `billable` = `billedMicro`, `equivalent` =
-`billedMicro + equivalentMicro`). Round 5: L24b §11's request (`mirror` accepts rows of every
-`host_runs` kind) is §5.12 rule 2. Open:
+Every request made of this document is applied: R1, R3, R5, R22, R29 (ledger part), the requests
+of L02, L05, L06, L07, L09 (including `budgets` and the §5.13 bases), L10, L11, L14, L17, L18, L19,
+L20, L25, L26, and L24b (`mirror` accepts rows of every `host_runs` kind, §5.12 rule 2). L24b
+answered this document's request: autonomous-run mirrors are created before the ledger pull (L24b
+§5.28 step 7) and `host_runs.model_ids` holds the bundle's model chain for rule 2a (L24b §2.4,
+§5.17). Open: none besides the contracts below.
 
-- Contracts (coordinator): `usage_events.fallback_hop`, `mirror_flag`; purpose `ocr`;
-  `MirroredUsageRow` gains `fallbackHop`. Owner: coordinator.
-- **L24b §5.17, §5.33.9:** the reconnect sequence creates autonomous-run mirrors before the ledger
-  pull (rule 2), and `host_runs` keeps the bundle's model ids for the check of rule 2a. Owner:
-  L24b.
+### Contracts (coordinator, at the owning milestone)
+
+- The view and contract type changes of §9.1 (R18) and the error codes of §6 (R17).
+- `usage_events.fallback_hop`, `mirror_flag`; ledger purpose `ocr` (L13 §5.2.1); `MirroredUsageRow`
+  gains `fallbackHop`.

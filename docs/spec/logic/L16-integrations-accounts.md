@@ -143,6 +143,9 @@ PRIMARY KEY(integration_id, agent_id))` — the per-agent access level the drawe
 editor show; the source of `Agent.tools` (L10 view). `mac` is the row MAC of L09 §5.19 over
 `(integration_id, agent_id, access, ask_first)` (`vault.rowMac`, L03 §5.14), written in the same
 transaction as every change; a row that fails verification is treated as `off` by L09.
+**Covered columns and their defaults** (L03 §5.14 lifecycle, core3#7): `access` (`off`) and
+`ask_first` (1). A row whose `mac` is `unsigned` (written before the vault was unlocked, or by an
+import) is read with those defaults, never wider, until L03 signs it at the next unlock.
 
 `integration_scope_policy(integration_id TEXT, scope_id TEXT, enabled INTEGER, PRIMARY
 KEY(integration_id, scope_id))` — rows only where the user changed the catalogue default.
@@ -238,7 +241,8 @@ batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.f
 | `revokeAccount(accountId)` / `revokeAll()`          | L02, L26 (wipe) | §5.7 revocation for one or every account, 5 s per account, returns the failures; does not delete rows (wipe does)                                                                                                              |
 | `accountsFor(integrationId)`                        | L18, L13        | account ids, labels and status for trigger and source pickers                                                                                                                                                                  |
 | `forgeLogins(host)`                                 | L17             | the logins of the `connected` GitHub/GitLab accounts whose forge host is `host` (L17 §5.5 rule 3: "PR by someone else")                                                                                                        |
-| `bridgeUpdates(accountId)`                          | L18             | the Telegram long-poll loop of a `bridge` account delivers each update to L18's bridge port (L18 §5.14) with the bound agent id; stops on disconnect                                                                           |
+| `bridgeUpdates(accountId)`                          | L18             | the inbound loop of a `bridge` account (Telegram long polling, Discord Gateway, WhatsApp webhook) delivers each update to L18's bridge port (L18 §5.14) with the bound agent id; stops on disconnect                           |
+| `knowledgeReads(accountId)`                         | L13             | `{ changes(scope, cursor?), fetchFile(fileId) }` of the `google` Drive, `dropbox` and `microsoft` connectors (§5.12 "Knowledge reads"); throws `integrations.account_expired` when not `connected`                             |
 
 ## 4. State machines
 
@@ -588,28 +592,35 @@ rest. Every native connector has the same shape:
   deploy promotion, `spend` for refunds and paid actions, `delete`).
 - **Tool sets.**
 
-  | Connector         | Read tools                                                                                     | Write tools (classes)                                                                                              |
-  | ----------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-  | `google` Gmail    | search threads, read message (text parts; attachments as blobs ≤ 25 MiB), list labels          | create draft (`write`), send draft or reply (`send`, recipients in `recipientArgs`), label/archive (`write`)       |
-  | `google` Calendar | list calendars, list events in a range, free/busy                                              | create/update event (`write`; `send` when it has attendees), delete event (`delete`)                               |
-  | `google` Drive    | search, read (Docs/Sheets/Slides exported to text, other files as blobs ≤ 25 MiB), list folder | upload/update file (`write`), share (`publish`)                                                                    |
-  | `google` YouTube  | search, video and channel metadata, playlist items, captions of owned videos                   | update video metadata (`publish`)                                                                                  |
-  | `discord`         | list guilds and channels the bot is in, read recent channel messages                           | send message or reply (`send`), add reaction (`write`)                                                             |
-  | `whatsapp`        | list recent conversations received through the bridge, message templates                       | send text within the 24 h window, send template (`send`)                                                           |
-  | `postgres`        | list schemas and tables, describe table, `query` (read-only transaction), `explain`            | `execute` (`write`; statements matching DDL or `DELETE`/`TRUNCATE` add `delete`), only while the write scope is on |
-  | `bitbucket`       | L20 forge reads (repos, PRs, pipelines, diffs)                                                 | L20 forge writes (PR, comment, review, re-run)                                                                     |
-  | `trello`          | boards, lists, cards, card comments, search                                                    | create/move/update card, comment (`write`), archive card (`delete`)                                                |
-  | `dropbox`         | search, list folder, read file (text, else blob ≤ 25 MiB)                                      | upload (`write`), create shared link (`publish`), delete (`delete`)                                                |
+  | Connector         | Read tools                                                                                      | Write tools (classes)                                                                                                  |
+  | ----------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+  | `google` Gmail    | search threads, read message (text parts; attachments as blobs ≤ 25 MiB), list labels           | create draft (`write`), send draft or reply (`send`, recipients in `recipientArgs`), label/archive (`write`)           |
+  | `google` Calendar | list calendars, list events in a range, free/busy                                               | create/update event (`write`; `send` when it has attendees), delete event (`delete`)                                   |
+  | `google` Drive    | search, read (Docs/Sheets/Slides exported to text, other files as blobs ≤ 25 MiB), list folder  | upload/update file (`write`), share (`publish`)                                                                        |
+  | `google` YouTube  | search, video and channel metadata, playlist items, captions of owned videos                    | update video metadata (`publish`)                                                                                      |
+  | `discord`         | list guilds and channels the bot is in, read recent channel messages                            | send message or reply (`send`), add reaction (`write`)                                                                 |
+  | `whatsapp`        | list recent conversations received through the bridge, message templates                        | send text within the 24 h window, send template (`send`)                                                               |
+  | `postgres`        | list schemas and tables, describe table, `query` (read-only transaction), `explain`             | `execute` (`write`; statements matching DDL or `DELETE`/`TRUNCATE` add `delete`), only while the write scope is on     |
+  | `bitbucket`       | L20 forge reads (repos, PRs, pipelines, diffs)                                                  | L20 forge writes (PR, comment, review, re-run)                                                                         |
+  | `trello`          | boards, lists, cards, card comments, search                                                     | create/move/update card, comment (`write`), archive card (`delete`)                                                    |
+  | `dropbox`         | search, list folder, read file (text, else blob ≤ 25 MiB)                                       | upload (`write`), create shared link (`publish`), delete (`delete`)                                                    |
+  | `microsoft`       | search (Graph `/search/query`), list drive or site folder, read file (text, else blob ≤ 25 MiB) | upload (`write`), create sharing link (`publish`), delete (`delete`)                                                   |
+  | `zoom`            | list meetings, meeting details, cloud recordings and their transcripts                          | create/update meeting (`write`; `send` when it emails invitees)                                                        |
+  | `shopify`         | products, orders, customers (fields per scope), inventory levels                                | update product or inventory (`write`), fulfil order (`write`), refund (`spend`)                                        |
+  | `vercel`          | projects, deployments, build and runtime logs, environment variable **names**                   | redeploy (`write`), promote to production (`publish`), set environment variable (`write`, value through a Secure Form) |
+  | `intercom-rest`   | conversations, contacts, articles search                                                        | reply to conversation (`send`), add note (`write`)                                                                     |
 
-| `microsoft` | search (Graph `/search/query`), list drive or site folder, read file (text, else blob ≤ 25 MiB) | upload (`write`), create sharing link (`publish`), delete (`delete`) |
-| `zoom` | list meetings, meeting details, cloud recordings and their transcripts | create/update meeting (`write`; `send` when it emails invitees) |
-| `shopify` | products, orders, customers (fields per scope), inventory levels | update product or inventory (`write`), fulfil order (`write`), refund (`spend`) |
-| `vercel` | projects, deployments, build and runtime logs, environment variable **names** | redeploy (`write`), promote to production (`publish`), set environment variable (`write`, value through a Secure Form) |
-| `intercom-rest` | conversations, contacts, articles search | reply to conversation (`send`), add note (`write`) |
+  Exact tool names, input schemas and vendor field lists are fixed by the M0 spike per connector
+  and recorded in its evidence file; the classes above are the minimum (the catalogue can only
+  raise them).
 
-Exact tool names, input schemas and vendor field lists are fixed by the M0 spike per connector
-and recorded in its evidence file; the classes above are the minimum (the catalogue can only
-raise them).
+- **Knowledge reads (L13 §5.1).** The `google` Drive, `dropbox` and `microsoft` clients also expose,
+  as port calls for L13's sync (not model tools, so no taint or tool budget applies until L13
+  ingests the bytes), `changes(accountId, scope, cursor?) → { changes, cursor }` (Drive
+  `changes.list` with a page token, Dropbox `list_folder/continue`, Graph `delta`) and
+  `fetchFile(accountId, fileId) → { blobId, contentType, exportedAs? }` (export for Google Docs,
+  Sheets and Slides; download otherwise; ≤ 25 MiB). Both call only the hosts of `native.apiHosts`,
+  use the account's grant and fail with the account's error codes (§6).
 
 - **Postgres specifics.** Each `query` runs in `BEGIN READ ONLY` with `statement_timeout` (default
   30 s, 1–300 s per account) and returns at most 1 000 rows / 1 MiB (the rest summarised by count);
@@ -679,26 +690,27 @@ m5-verify record must hold.
 
 ## 6. Failure and recovery
 
-| Failure                                            | User sees                                                                                                                                                                                                                                                   | Retry                                  |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Browser closed / denied                            | dialog step 1 with "Sign-in was cancelled" / "denied"                                                                                                                                                                                                       | user restarts                          |
-| Device code expired                                | "Code expired" + "Get a new code"                                                                                                                                                                                                                           | user                                   |
-| Same account added twice                           | `integrations.account_exists` naming the handle                                                                                                                                                                                                             | —                                      |
-| Reconnect signed in as someone else                | `integrations.account_mismatch`                                                                                                                                                                                                                             | user retries with the right account    |
-| Refresh fails                                      | account `expired`, row "Reconnect", side panel line, inbox item; runs needing it are `waiting_input` (§5.6)                                                                                                                                                 | after reconnect                        |
-| Entry failed verification at release               | listed with `verification: 'failed'`; connect shows `integrations.unverified_notice` first, then proceeds on the row's next verified path or the user's choice                                                                                              | next release                           |
-| Vendor changed auth after release                  | discovery, registration or token exchange no longer matches the entry's path (e.g. DCR/CIMD gone, PRM missing, endpoint 404): account `error` with `vendor_auth_changed`; the connect dialog offers "Add as MCP server" (L15 user-added server, BYO client) | next release with a corrected entry    |
-| Vendor MCP down                                    | account stays `connected`; tool calls fail with `mcp.*`; row shows nothing until 3 consecutive failures, then `error`                                                                                                                                       | automatic recovery on the next success |
-| Revocation fails on disconnect                     | account removed anyway; activity row `revoke_failed` with the link to revoke manually                                                                                                                                                                       | —                                      |
-| Second agent on a bridge account                   | `integrations.bridge_single_agent`; the drawer offers a second bot account instead (the bridge talks to one agent per bot, L18 §5.14)                                                                                                                       | —                                      |
-| Vault unreadable (L03)                             | every account `error` with `secrets_unreadable`; recovery flow is L03's                                                                                                                                                                                     | —                                      |
-| API credential for another account                 | `integrations.api_credential_wrong_account`; nothing stored                                                                                                                                                                                                 | user pastes the right one              |
-| Native connector asked to call another host        | tool fails `integrations.host_not_allowed`; activity row `failure`                                                                                                                                                                                          | —                                      |
-| WhatsApp message outside the 24 h window           | tool returns `integrations.whatsapp_template_required` with the approved templates                                                                                                                                                                          | the agent or user picks a template     |
-| Discord Gateway drop                               | resumed with session id and sequence; after 5 failed resumes a fresh identify, missed messages fetched from the channel history since the last seen id                                                                                                      | automatic                              |
-| Postgres connection lost during `LISTEN`           | reconnects with backoff; notifications sent meanwhile are lost (stated on the trigger)                                                                                                                                                                      | automatic                              |
-| Host grant refused by the vendor (no second grant) | `integrations.host_grant_unsupported`; the dialog offers the copy option with its risk text                                                                                                                                                                 | user                                   |
-| Revoking a host grant while the host is offline    | row stays `active` with a pending revocation; done at the next link or by forget (L24b §5.23); listed in the wipe result                                                                                                                                    | automatic                              |
+| Failure                                              | User sees                                                                                                                                                                                                                                                   | Retry                                  |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Browser closed / denied                              | dialog step 1 with "Sign-in was cancelled" / "denied"                                                                                                                                                                                                       | user restarts                          |
+| Device code expired                                  | "Code expired" + "Get a new code"                                                                                                                                                                                                                           | user                                   |
+| Same account added twice                             | `integrations.account_exists` naming the handle                                                                                                                                                                                                             | —                                      |
+| Reconnect signed in as someone else                  | `integrations.account_mismatch`                                                                                                                                                                                                                             | user retries with the right account    |
+| Refresh fails                                        | account `expired`, row "Reconnect", side panel line, inbox item; runs needing it are `waiting_input` (§5.6)                                                                                                                                                 | after reconnect                        |
+| Entry failed verification at release                 | listed with `verification: 'failed'`; connect shows `integrations.unverified_notice` first, then proceeds on the row's next verified path or the user's choice                                                                                              | next release                           |
+| Vendor changed auth after release                    | discovery, registration or token exchange no longer matches the entry's path (e.g. DCR/CIMD gone, PRM missing, endpoint 404): account `error` with `vendor_auth_changed`; the connect dialog offers "Add as MCP server" (L15 user-added server, BYO client) | next release with a corrected entry    |
+| Vendor MCP down                                      | account stays `connected`; tool calls fail with `mcp.*`; row shows nothing until 3 consecutive failures, then `error`                                                                                                                                       | automatic recovery on the next success |
+| Revocation fails on disconnect                       | account removed anyway; activity row `revoke_failed` with the link to revoke manually                                                                                                                                                                       | —                                      |
+| Second agent on a bridge account                     | `integrations.bridge_single_agent`; the drawer offers a second bot account instead (the bridge talks to one agent per bot, L18 §5.14)                                                                                                                       | —                                      |
+| Vault unreadable (L03)                               | every account `error` with `secrets_unreadable`; recovery flow is L03's                                                                                                                                                                                     | —                                      |
+| API credential for another account                   | `integrations.api_credential_wrong_account`; nothing stored                                                                                                                                                                                                 | user pastes the right one              |
+| Native connector asked to call another host          | tool fails `integrations.host_not_allowed`; activity row `failure`                                                                                                                                                                                          | —                                      |
+| WhatsApp message outside the 24 h window             | tool returns `integrations.whatsapp_template_required` with the approved templates                                                                                                                                                                          | the agent or user picks a template     |
+| Discord Gateway drop                                 | resumed with session id and sequence; after 5 failed resumes a fresh identify, missed messages fetched from the channel history since the last seen id                                                                                                      | automatic                              |
+| Postgres connection lost during `LISTEN`             | reconnects with backoff; notifications sent meanwhile are lost (stated on the trigger)                                                                                                                                                                      | automatic                              |
+| Host grant refused by the vendor (no second grant)   | `integrations.host_grant_unsupported`; the dialog offers the copy option with its risk text                                                                                                                                                                 | user                                   |
+| Revoking a host grant while the host is offline      | row stays `active` with a pending revocation; done at the next link or by forget (L24b §5.23); listed in the wipe result                                                                                                                                    | automatic                              |
+| Vendor credential lacks a permission a feature needs | the call fails `integration.scope_missing` naming the missing scope (§5.13); the drawer links the integration's permission guide                                                                                                                            |
 
 ## 7. Security
 
@@ -861,53 +873,50 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
 
 ## 11. Open contract additions
 
-Answered this round: L13 §11 (`microsoft` catalogue entry on Microsoft Graph, §5.2 and §5.12;
-`connector` value `microsoft`, added to the coordinator list below).
+Applied: L13 §11 (`microsoft` catalogue entry on Microsoft Graph, §5.2 and §5.12; the
+`knowledgeReads` port calls L13 syncs with, §3.5 and §5.12 "Knowledge reads"); L18 §11 (the
+Slack manifest's `event_subscriptions` with the subscription URL, and Gmail's Pub/Sub guide step,
+in §5.2's Slack and Gmail rows and §5.13); L03 §11 (covered columns, defaults and the `unsigned`
+marker, §2); L02 §11 (core3#8: `import.sanitize` resets `integration_grants.access`/`ask_first` and
+`integration_accounts.allow_on_hosts` to 0 and drops `integration_host_grants` rows). The requests
+this document made of L18 (sources and `stream` delivery in L18 §5.7.1–§5.7.2, bridges in §5.14)
+and L20 (Bitbucket forge, L20 §5.7) are satisfied there. Partly declined (edge3#17): host access
+tokens live ≤ 2 h, not ≤ 1 h, because GitLab's OAuth access tokens, the only expiring native tokens
+Koda holds, live 2 h and cannot be requested shorter; the token is never written on the host and is
+refreshed on the desktop (§5.11). Open:
 
-- Maintainers / coordinator: choose the project domain and GitHub organisation that host
-  `KODA_CIMD_URL` (§5.3), set up CODEOWNERS and branch protection for `site/oauth/`, and register
-  the GitHub OAuth App and GitLab application under that organisation (R49). Blocks M5. Owner:
-  coordinator.
-- L13: confirm, per `m5-verify` entry, the search and fetch tool names L13 §5.1 relies on before
-  the M0 spike records them (§5.2). Owner: L13.
-- Domain types (R18): `IntegrationActivity.agentId?`, `IntegrationActivity.action` as
-  `{ key, params }`, `Integration.auth` values of §9. Owner: coordinator at M5.
-- Coordinator: `integrations.setAllowOnHosts` procedure, `IntegrationAccount.allowOnHosts`, warning
-  key `integrations.host_token_risk` (§5.11). Owner: coordinator.
-- Coordinator (R64, R69): catalogue schema of §2.1 (`kind: 'link'`, the connector list with `microsoft`, `native`,
-  `link`, `events`, `regions`, `delivery`, `verification`); `AuthMethod` types `authorize-token`
-  and `client-credentials` and `extraParams`; procedures `integrations.setApiCredential` and
-  `integrations.authorizeHost`; `IntegrationAccount.apiCredential: boolean`, `region`,
-  `hostGrants`; error codes `integrations.api_credential_invalid`,
-  `integrations.api_credential_wrong_account`, `integrations.host_grant_unsupported`,
-  `integrations.host_not_allowed`, `integrations.whatsapp_template_required`; retire
+### Contracts (coordinator, at the owning milestone)
+
+- Domain types (R18, M5): `IntegrationActivity.agentId?`, `IntegrationActivity.action` as
+  `{ key, params }`, `Integration.auth` values of §9.
+- `integrations.setAllowOnHosts`, `IntegrationAccount.allowOnHosts`, warning key
+  `integrations.host_token_risk` (§5.11).
+- (R64, R69) catalogue schema of §2.1 (`kind: 'link'`, the connector list with `microsoft`,
+  `native`, `link`, `events`, `regions`, `delivery`, `verification`); `AuthMethod` types
+  `authorize-token` and `client-credentials` and `extraParams`; procedures
+  `integrations.setApiCredential` and `integrations.authorizeHost`;
+  `IntegrationAccount.apiCredential: boolean`, `region`, `hostGrants`; error codes
+  `integrations.api_credential_invalid`, `integrations.api_credential_wrong_account`,
+  `integrations.host_grant_unsupported`, `integrations.host_not_allowed`,
+  `integrations.whatsapp_template_required`, `integration.scope_missing`; retire
   `integrations.region_unsupported`; keys `integrations.unverified_notice`,
   `integrations.postgres_tls_risk`; dependencies for the Postgres wire client and the Discord
-  Gateway client (one maintained package each, chosen at M6). Owner: coordinator.
-- Maintainers: register Koda's Google client (and apply for verification of the Calendar,
-  `drive.file` and YouTube scopes), the Dropbox app (and production status), the Trello Power-Up key
-  with loopback origins, and apply for Vercel's MCP client review, under the project organisation.
-  Owner: coordinator.
-- Answered for L18 §11: the Slack manifest's `event_subscriptions` and Gmail's Pub/Sub guide step
-  are in §5.2's Slack and Gmail rows.
-- L18 §5.7.1 and §5.7.2 (applied by L18 this round): add the sources of §5.13 not yet in its tables (Google Calendar, Drive,
-  YouTube, Discord, WhatsApp, Postgres, Trello, Dropbox, Zoom, Shopify, Vercel, Bitbucket) and a
-  third delivery path `stream` for Discord Gateway and Postgres `LISTEN` (no address needed; a
-  reconnect gap is filled by the poll path where the vendor has one); L18 §5.14 generalises the
-  Telegram bridge to `bridgeUpdates` for Discord and WhatsApp. Owner: L18.
-- L20: `GitProvider 'bitbucket'` is a forge adapter again (§5.2 Bitbucket row): forge reads and
-  writes, `EventSource` for Bitbucket, `getForgeCredential` for `bitbucket.org`. Owner: L20 (mine,
-  same round).
-- L03 (core3#7, R55): the covered column of this document is `integration_grants` (`access`,
-  `ask_first`); defaults `access = 'off'`, `ask_first = 1`; an `unsigned` row reads as those
-  defaults and is signed at the first unlock (L03 §5.14 lifecycle). Accepted. L02 (core3#8): the
-  columns `import.sanitize` resets here are `integration_grants.access`/`ask_first` and
-  `integration_accounts.allow_on_hosts` (reset to 0); `integration_host_grants` rows are dropped
-  on import. Confirmed. Owner: L03, L02 (nothing further from L16).
-- L13 (R64): the M0 spike records the Notion and Confluence search and fetch tool names L13 §5.1
-  relies on, and the Google Drive and Dropbox native read tools (§5.12) replace the earlier cut for
-  knowledge sources. Owner: L13.
-- Partly declined (edge3#17): the review asks for host access tokens living ≤ 1 h; §5.11 uses
-  ≤ 2 h because GitLab's OAuth access tokens, the only expiring native tokens Koda holds, live 2 h
-  and cannot be requested shorter. The token is never written on the host and is refreshed on the
-  desktop, so the extra hour only matters while a run is live.
+  Gateway client (one maintained package each, chosen at M6).
+
+### Project owner and maintainers
+
+- Choose the project domain and GitHub organisation that host `KODA_CIMD_URL` (§5.3), set up
+  CODEOWNERS and branch protection for `site/oauth/`, and register the GitHub OAuth App and GitLab
+  application under that organisation (R49). Blocks M5.
+- Register Koda's Google client (and apply for verification of the Calendar, `drive.file` and
+  YouTube scopes), the Dropbox app (and production status), the Microsoft multi-tenant Entra app
+  (publisher verification), the Trello Power-Up key with loopback origins, and apply for Vercel's
+  MCP client review, under the project organisation.
+
+### Spikes
+
+- **M0 spike (`m5-verify`):** record the exact search and fetch tool names of the Notion and
+  Confluence MCP servers that L13 §5.1 calls, and the native read operations and fields of the
+  `google` Drive, `dropbox` and `microsoft` connectors (§5.12), in
+  `docs/research/integrations/<id>.md`; L13 names them in its §5.1 from the result. Owner: L16
+  spike, then L13.

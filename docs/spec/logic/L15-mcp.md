@@ -914,25 +914,20 @@ Criteria not verifiable on Linux CI are marked so.
 
 ## 11. Open contract additions
 
-- L00 / chat types: new `MessageBlock` `{ type: 'mcp-app'; serverId; resourceUri; frameBlobId;
-toolCallId? }`; constant `KODA_OAUTH_REDIRECTS` in `src/contracts`. Owner: coordinator.
-- L03 §5.10: for MCP App frames only, `connect-src` lists the domains the resource declares and
-  the user allowed for that server (L03 still sends `connect-src 'none'` for every frame); main
-  blocks frame navigation after first load and denies media permissions for `koda-frame:`; the
-  bootstrap script of §5.13 is prepended by the frame handler. Owner: L03.
-- L03 §5.5: the MCP stdio consumer row sets `TMPDIR`/`TEMP`/`TMP` to `<MCP root>/tmp/<server_id>/`.
-  Owner: L03.
-- Contracts (coordinator): retire `mcp.shell_refused`, `mcp.shim_refused`,
-  `mcp.host_kind_unsupported` and the `mcp.app_not_supported` key (R58); add error codes
-  `mcp.runtime_download_failed`, `mcp.runtime_verify_failed`; param `offerManaged` on
-  `mcp.runtime_missing`; procedures `mcp.installRuntime`, `mcp.removeRuntime`, `mcp.listRuntimes`,
-  `mcp.runtimeJob`; `mcp.appToolCall` becomes remote-allowed with scope `chat`; message keys
-  `mcp.consent.runs_shell`, `mcp.app_available_off`. Owner: coordinator.
-- L18 §2.6: rows `mcp.runtime_installed` (`{ kind, version }`, bus, not persisted) and
-  `mcp.runtime_failed` (`{ kind, code }`, persisted, inbox). Owner: L18.
-- L26: key `mcp.runtime.preferManaged` (boolean, default false, workspace scope, local-only). Owner:
-  mine (L26, done in this round).
-- L03 §5.10: the paired-device frame uses the same CSP text as a `<meta>` element (§5.13); L03
-  publishes it as one exported constant so both renderers share it. Owner: L03.
-- L02: "Delete all data" removes `<MCP root>/runtime/`; the backup excludes it (re-downloadable).
-  Owner: L02.
+Applied: L02 §11 (§2.4 uses the MCP root and `logs/mcp/` rows of L02 §5.1). The requests this
+document made of L03 (§5.5 MCP stdio temp dirs; §5.10 MCP App `connect-src`, frame navigation and
+media rules, the bootstrap script and the one exported `frameCsp`), L18 §2.6
+(`mcp.runtime_installed`, `mcp.runtime_failed`), L26 (`mcp.runtime.preferManaged`) and L02 (wipe
+removes and backups exclude `<MCP root>/runtime/`) are satisfied there. Open:
+
+### Contracts (coordinator, at the owning milestone)
+
+- New `MessageBlock` `{ type: 'mcp-app'; serverId; resourceUri; frameBlobId; toolCallId? }`;
+  constant `KODA_OAUTH_REDIRECTS`.
+- Retire `mcp.shell_refused`, `mcp.shim_refused`, `mcp.host_kind_unsupported` and the
+  `mcp.app_not_supported` key (R58); add error codes `mcp.runtime_download_failed`,
+  `mcp.runtime_verify_failed`; param `offerManaged` on `mcp.runtime_missing`; procedures
+  `mcp.installRuntime`, `mcp.removeRuntime`, `mcp.listRuntimes`, `mcp.runtimeJob`;
+  `mcp.appToolCall` becomes remote-allowed with scope `chat`; message keys
+  `mcp.consent.runs_shell`, `mcp.app_available_off`; `storage.stats` fields `mcpBytes` and
+  `runtimeBytes` (L02 §5.1).

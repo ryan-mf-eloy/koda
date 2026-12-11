@@ -188,7 +188,9 @@ subscribes to the internal `notifications` channel (§5.9).
 
 Consumes the L18 catalogue through durable consumers `inbox`, `needs-you`, `notifications`,
 `search`. Emits bus-only (L18 §2.6): `inbox.item_created { itemId, kind }`, `inbox.changed
-{ unread }` on any inbox mutation, `needs_you.changed { count }` on any projection change.
+{ unread }` on any inbox mutation, `needs_you.changed { count }` on any projection change. Also
+consumes, in process, `app.started` (L29 §3): with `previousVersion` set, the renderer shows the
+"What's new" toast of L29 (§5.10 suppression does not apply; no inbox item, no OS notification).
 
 ## 4. State machines
 
@@ -568,14 +570,16 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
 
 ## 11. Open contract additions
 
-- **L00 §4.5** (coordinator): a `Text` type `{ key, params } | { raw }` for DTO fields that mix keys
-  and model output.
-- **L06, L20**: implement `SearchSource.document` (§2.1) for conversations and messages (L06), and
-  for repos and pull requests (L20). Owners: L06, L20.
-- `domain/work.ts` `InboxItem` and `NeedsYouItem` changes of §9 (coordinator, R18).
-- Coordinator (R18, R69, R62): `NeedsYouItem.reason` adds `push`; message keys of the rows added to
-  §5.2 in Round 5 (`inbox.events_failing`, `inbox.subscription_failing`, `inbox.task_sync_conflict`,
+Satisfied and removed: L06 and L20 implement `SearchSource.document` (L06 §5.19, L20 §3.2). Open:
+none besides the contracts below.
+
+### Contracts (coordinator, at the owning milestone)
+
+- L00 §4.5: a `Text` type `{ key, params } | { raw }` for DTO fields that mix keys and model output.
+- `domain/work.ts` (R18): `InboxItem` and `NeedsYouItem` changes of §9; `NeedsYouItem.reason` adds
+  `push`.
+- Message keys of the §5.2 rows added in Round 5 (R69, R62), in both languages:
+  `inbox.events_failing`, `inbox.subscription_failing`, `inbox.task_sync_conflict`,
   `inbox.task_push_dropped`, `inbox.task_source_stopped`, `inbox.host_install_waiting`,
   `inbox.host_runs_synced`, `inbox.usage_mirror_flagged`, `inbox.host_autonomy_resumed`,
-  `inbox.mcp_runtime_failed`) in both
-  languages. Owner: coordinator.
+  `inbox.mcp_runtime_failed`.

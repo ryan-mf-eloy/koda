@@ -185,21 +185,23 @@ limits) fail immediately.
 Every source brand of the UI has a path. `mode` says which; `needs` says what the user must still do
 (shown on the tile, never a hidden tile):
 
-| Brand                           | Mode     | Mechanism                                                                                                                                                                                                                                                                                                            | Account and auth (L16)                                                                                                                                                                                                                                               |
-| ------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `github`, `gitlab`, `bitbucket` | native   | git over HTTPS with the forge account (or a local clone), file tree at a ref (§5.2 `git`)                                                                                                                                                                                                                            | the native forge account (L16, L20)                                                                                                                                                                                                                                  |
-| `notion`                        | mcp, api | `mcp`: the vendor MCP server's search tool to browse and fetch tool per picked page and its children; `api`: the Notion REST API (`search`, `blocks.children.list`) with the account's API credential, used when the MCP server lacks a fetch tool or the user added the credential (faster, has `last_edited_time`) | the L16 Notion account; API credential optional (L16 §5.13)                                                                                                                                                                                                          |
-| `confluence`                    | mcp, api | `mcp`: the Atlassian MCP server's CQL search and page fetch; `api`: Confluence REST `content` with `body.storage` and `lastmodified` CQL, with the API credential                                                                                                                                                    | the L16 Confluence account; API credential optional                                                                                                                                                                                                                  |
-| `google-drive`                  | native   | Drive v3: browse with `files.list`; Google Docs exported as HTML, Sheets as CSV, Slides as plain text (`files.export`), other files downloaded (`alt=media`) and converted by §5.2; sync with `changes.list` from the stored page token                                                                              | the L16 `google` connector: Koda's client with `drive.file` (files picked with Google's picker) or `drive.readonly` (whole folders), or the user's own Google client (BYO), as L16's Drive row orders                                                                |
-| `dropbox`                       | native   | `list_folder` (recursive) and `download`; sync with `list_folder/continue` from the stored cursor                                                                                                                                                                                                                    | the L16 `dropbox` connector (Koda's public app or BYO)                                                                                                                                                                                                               |
-| `onedrive`, `sharepoint`        | native   | Microsoft Graph: `me/drive` and `sites/{id}/drives` to browse, `driveItem/content` to download, `delta` links as the sync cursor; SharePoint pages through `sites/{id}/pages` as HTML                                                                                                                                | the user's own Entra app registration (`byo-oauth`, public client, loopback redirect, delegated `Files.Read.All`, `Sites.Read.All`); a work tenant may need its administrator's consent, which the guide names (`needs: 'admin-consent'`). L16 entry requested (§11) |
+| Brand                           | Mode     | Mechanism                                                                                                                                                                                                                                                                                                                                            | Account and auth (L16)                                                                                                                                                                                                                                                       |
+| ------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github`, `gitlab`, `bitbucket` | native   | git over HTTPS with the forge account (or a local clone), file tree at a ref (§5.2 `git`)                                                                                                                                                                                                                                                            | the native forge account (L16, L20)                                                                                                                                                                                                                                          |
+| `notion`                        | mcp, api | `mcp`: the vendor MCP server's search tool to browse and fetch tool per picked page and its children (tool names `m5-verify`, below); `api`: the Notion REST API (`search`, `blocks.children.list`) with the account's API credential, used when the MCP server lacks a fetch tool or the user added the credential (faster, has `last_edited_time`) | the L16 Notion account; API credential optional (L16 §5.13)                                                                                                                                                                                                                  |
+| `confluence`                    | mcp, api | `mcp`: the Atlassian MCP server's CQL search and page fetch (tool names `m5-verify`, below); `api`: Confluence REST `content` with `body.storage` and `lastmodified` CQL, with the API credential                                                                                                                                                    | the L16 Confluence account; API credential optional                                                                                                                                                                                                                          |
+| `google-drive`                  | native   | the `google` Drive read operations of L16 §5.12 (Drive v3): browse with `files.list`; Google Docs exported as HTML, Sheets as CSV, Slides as plain text (`files.export`), other files downloaded (`alt=media`) and converted by §5.2; sync with `changes.list` from the stored page token                                                            | the L16 `google` connector: Koda's client with `drive.file` (files picked with Google's picker) or `drive.readonly` (whole folders), or the user's own Google client (BYO), as L16's Drive row orders                                                                        |
+| `dropbox`                       | native   | the `dropbox` read operations of L16 §5.12: `list_folder` (recursive) and `download`; sync with `list_folder/continue` from the stored cursor                                                                                                                                                                                                        | the L16 `dropbox` connector (Koda's public app or BYO)                                                                                                                                                                                                                       |
+| `onedrive`, `sharepoint`        | native   | the `microsoft` read operations of L16 §5.12 (Microsoft Graph): `me/drive` and `sites/{id}/drives` to browse, `driveItem/content` to download, `delta` links as the sync cursor; SharePoint pages through `sites/{id}/pages` as HTML                                                                                                                 | the L16 `microsoft` connector, auth paths in L16 §5.2's Microsoft row: until Koda's multi-tenant app exists the user's own Entra app registration (`needs: 'byo-app'`); a work tenant may need its administrator's consent, which the guide names (`needs: 'admin-consent'`) |
 
 **Via MCP** sources answer finding 30 this way: the selection is a list of explicit page ids (not a
 search), so enumeration is "each picked page plus the descendants the fetch tool returns", capped at
 §5.8; there is no change cursor, so the daily sync re-fetches every page and compares
 `content_hash`, converting and embedding only changed pages. The tools are called by the Core with
 the `system` principal on behalf of the item, read-only (L15 risk class `read`), with the tool names
-L16's `m5-verify` record holds. A server whose tool list lacks them (checked at that gate and at
+L16's `m5-verify` record holds. No M0 spike record exists yet for Notion or Confluence, so both
+search and fetch tool names stay `m5-verify`: L16's spike writes them to
+`docs/research/integrations/<id>.md` and this table names them from that record before M5 starts. A server whose tool list lacks them (checked at that gate and at
 connect) moves the brand to `api` with `needs: 'api-credential'` until the user adds one; a brand
 whose L16 entry is gated off shows `needs: 'connect'` with L16's explanation.
 
@@ -207,6 +209,15 @@ whose L16 entry is gated off shows `needs: 'connect'` with L16's explanation.
 connected; the UI shows every brand and sends a tile with `needs` to the matching L16 flow (connect,
 add an API key, set up your own app, ask your administrator) before `ConnectSourceDialog` browses
 real entries via `knowledge.sourceBrowse`.
+
+**Native sources** (Google Drive, Dropbox, OneDrive and SharePoint) read through the account's L16
+native connector client (L16 §5.12: its host allow-list, Zod parsing of vendor responses, 30 s
+timeout and `Retry-After` handling), called by the Core with the `system` principal on behalf of
+the item, never through a model. Browsing uses the operations behind the connector's read tools
+(search, list folder); sync and ingestion use L16's `knowledgeReads(accountId)` port (L16 §3.5,
+§5.12 "Knowledge reads"): `changes(scope, cursor?)` over the change cursor named in the table and
+`fetchFile(fileId)`, which stores the bytes (or the Google export) as a blob for §5.2. Exact vendor
+operation and field names are fixed by L16's M0 spike per connector (L16 §5.12, `m5-verify`).
 
 Connector access is read-only; a knowledge item never writes to the source.
 
@@ -268,11 +279,13 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
 #### 5.2.1 Reading images and media (opt-in per item)
 
 - **Images and image-only PDF pages**, with `read_images`:
-  - `local`: an OCR engine in the ingest worker (Tesseract compiled to WebAssembly) with the
-    English and Portuguese language data, downloaded after one consent exactly like the embedding
-    model (pinned host, revision and sha256 in the app's model manifest; `knowledge.acceptOcrDownload`;
-    ≈ 30 MB). Free, offline, 60 s per page timeout. Until consent the item shows "Download text
-    recognition (30 MB)".
+  - `local` (ADR 0005): the ingest worker decodes the image or renders the page (150 dpi, EXIF
+    stripped) and hands the bitmap to a Tesseract build compiled to WebAssembly running in the
+    embedder worker, with the English and Portuguese language data downloaded on demand after one
+    consent exactly like the embedding model (pinned host, revision and sha256 in the app's model
+    manifest, checked before use; `knowledge.acceptOcrDownload`). Free, offline, 60 s per page
+    timeout. Until consent the item shows "Download text recognition" with the download size read
+    from the manifest; size and speed budgets are measured at M4 (ADR 0005).
   - `model`: the page image (rendered at 150 dpi, EXIF stripped, L14 §7) is sent to
     `ocr_model_id`, a connected model that accepts image input, with the instruction "transcribe the
     text as Markdown". The §5.2 cost guard applies (estimate from the page count and L04's price,
@@ -421,10 +434,11 @@ Host runs search through home services while linked (§3.3). For automations ins
 - **Local files:** folder and repo paths are realpath-checked against L09 §5.9's path denylist
   (the data dir, `~/.ssh`, credential stores, CLI configs) at add time and at every sync; symlinks that leave the
   root are skipped.
-- **Connectors** call only read tools (MCP) or read git operations; tokens stay in the vault
-  (L03/L16) and never reach the parsing workers. MCP tool output is untrusted like any page.
-- **Parsing hostile files:** parsers run in the ingest worker with a 60 s timeout and a 1 GB heap
-  cap per worker; a crash kills only the worker, which restarts.
+- **Connectors** call only read tools (MCP), native connector read operations (L16 §5.12) or read
+  git operations; tokens stay in the vault (L03/L16) and never reach the ingest or embedder workers. MCP tool output is untrusted like any page.
+- **Parsing hostile files:** parsers and image decoding run in the ingest worker with a 60 s timeout
+  and a 1 GB heap cap per worker; a crash kills only the worker, which restarts. Text recognition
+  receives only decoded bitmaps in the embedder worker, with its 60 s per page timeout (ADR 0005).
 - Remote principals cannot add local folders or local repos (`local-only`), and cannot clear the
   "Treat as untrusted" switch.
 - **Repositories (work#35):** clone URLs are `https://` only, `GIT_ALLOW_PROTOCOL=https`, no
@@ -526,24 +540,23 @@ unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
+Satisfied and removed: L16 (`microsoft` catalogue entry on Microsoft Graph, L16 §5.2 and §5.12;
+native Google Drive, Dropbox and Microsoft reads through the `knowledgeReads` port, L16 §3.5 and
+§5.12 "Knowledge reads", now the read path of §5.1), L24b (knowledge copy in the install, L24b
+§5.33.4; `home.*` inputs, L24b §3.2), L01 (`accessFor`, L01 §3.2, declared in §3.2 here), L07
+and L09 (knowledge per `external_knowledge`, L07 §5.1, L09 §5.6.1), and the OCR engine decision
+(ADR 0005). Open:
+
 - **L16 M0 spike** (`m5-verify`): record the exact search and fetch tool names of the Notion and
-  Confluence MCP servers that §5.1 calls; this document adds them to the §5.1 table when the spike
-  reports. Owner: L13, from L16's spike result.
-- Contracts (views, R18): `KnowledgeItem` additions of §9; `knowledgeSources` list driven by
+  Confluence MCP servers that §5.1 calls, and the native read operations and fields of the
+  `google` Drive, `dropbox` and `microsoft` connectors; this document names them in §5.1 from
+  `docs/research/integrations/<id>.md` when the spike reports. Owner: L16 spike, then L13.
+
+### Contracts (coordinator, at the owning milestone)
+
+- Views (R18): `KnowledgeItem` additions of §9; `knowledgeSources` list driven by
   `knowledge.sources`; error codes `knowledge.source_unavailable` (replaces
   `knowledge.source_hidden`), `knowledge.needs_reading`, `knowledge.ocr_model_invalid`; ledger
-  purpose `ocr` (L21); message keys `agents.external_knowledge_risk`. Owner: coordinator.
-- **Coordinator (dependency, ADR):** a WebAssembly OCR engine (Tesseract) in the ingest worker and
-  its language data in the model manifest (§5.2.1). Owner: coordinator.
-- **L16** (R64): a `microsoft` catalogue entry (OneDrive, SharePoint) on Microsoft Graph with
-  `byo-oauth` (the user's Entra app registration: public client, loopback redirect, delegated
-  `Files.Read.All`, `Sites.Read.All`, offline access), its guide naming the administrator consent a
-  work tenant may require, and Koda's own multi-tenant app as an added path once registered;
-  `knowledge.sources` reports `needs: 'byo-app'` until then. Owner: L16.
-- **L24b §5.33.4** (R62): the install carries the knowledge copy of §5.10 (as L18 §11 asks). Owner:
-  L24b.
-- **L07 §5.1, L09 §5.6.1** (R58): external-instruction runs get knowledge per L10
-  `external_knowledge` (§3.3). Owners: L07, L09.
-- **L01** (Round 4, core3#10): `knowledge.addRepo` (local-only for `path`, remote-with-approval for
-  `url`) and `knowledge.setUntrusted` (local-only to turn off) declare their input-dependent access
-  with `accessFor` (L01 §3.2). L01 §3.2 must define `accessFor`. Owner: L01.
+  purpose `ocr` (L21); message key `agents.external_knowledge_risk`.
+- Dependency (ADR 0005): the WebAssembly Tesseract package for the embedder worker, chosen and
+  licence-checked at M4, and its language data entries in the model manifest (§5.2.1).

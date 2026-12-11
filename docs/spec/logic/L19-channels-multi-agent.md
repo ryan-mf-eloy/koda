@@ -128,17 +128,19 @@ Schemas are registered in L08 §5.10; this document owns their effect. Available
 in a channel, except where noted. Risk class: none of their own; the work a worker does is classed
 by its own tools.
 
-| Tool               | Caller                         | Input                                            | Effect                                                                                                             |
-| ------------------ | ------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `channel_assign`   | lead                           | `{ agentId, instruction, synthesize?: boolean }` | starts a worker for a member (§5.2) and appends a `worker` block to the lead's message                             |
-| `channel_transfer` | lead                           | `{ agentId, note }`                              | ends the lead's run; the member answers the request directly in the channel with `note` as handoff                 |
-| `channel_reply`    | lead, worker                   | `{ markdown }` (≤ 8,000 chars)                   | posts a message in the channel as the caller without ending its run; for a worker, also sets the block to `update` |
-| `channel_result`   | worker                         | `{ markdown, blocks? }`                          | posts the worker's result in the channel, sets the block to `finished` with `summary`, ends the worker run         |
-| `channel_cancel`   | lead                           | `{ workerId, reason }`                           | cancels a worker of the same request                                                                               |
-| `delegate`         | any run, any conversation kind | `{ agent_id?, instruction, label?, model? }`     | starts an anonymous or agent worker (§5.4); waits and returns its result as the tool result                        |
+| Tool               | Caller                         | Input                                                                                                                          | Effect                                                                                                             |
+| ------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `channel_assign`   | lead                           | `{ agentId, instruction, synthesize?: boolean }`                                                                               | starts a worker for a member (§5.2) and appends a `worker` block to the lead's message                             |
+| `channel_transfer` | lead                           | `{ agentId, note }`                                                                                                            | ends the lead's run; the member answers the request directly in the channel with `note` as handoff                 |
+| `channel_reply`    | lead, worker                   | `{ markdown }` (≤ 8,000 chars)                                                                                                 | posts a message in the channel as the caller without ending its run; for a worker, also sets the block to `update` |
+| `channel_result`   | worker                         | `{ markdown, blocks? }`                                                                                                        | posts the worker's result in the channel, sets the block to `finished` with `summary`, ends the worker run         |
+| `channel_cancel`   | lead                           | `{ workerId, reason }`                                                                                                         | cancels a worker of the same request                                                                               |
+| `delegate`         | any run, any conversation kind | `{ agent_id?, instruction, label?, model?, on?: 'host' \| 'desktop', wait?: boolean }` (`on`, `wait`: host callers only, §5.4) | starts an anonymous or agent worker (§5.4); waits and returns its result as the tool result                        |
 
 `delegate` always waits for the worker: there is no fire-and-forget mode (reason: a background
-result has no defined way back into the caller's context). `label` names an anonymous worker on its
+result has no defined way back into the caller's context). The one exception is a host caller whose
+call is deferred while the link is down (§5.4): the result is `{ status: 'deferred', callId }`
+unless `wait: true` holds the run until the replay. `label` names an anonymous worker on its
 block (default: the first 60 characters of `instruction`).
 
 ### 3.4 Events
@@ -295,9 +297,8 @@ desktop.
 | any other agent, or `on: 'desktop'`                                                                                                             | **deferred** like the other home writes (L18 §5.13.5): the tool returns `{ status: 'deferred', callId }`; at the next link the desktop decides it as a live call and the result reaches the caller if its run is still waiting, else the caller's conversation as a worker card |
 | `channel_*`                                                                                                                                     | deferred the same way (the channel lives on the desktop)                                                                                                                                                                                                                        |
 
-A caller that needs the result to continue may wait (`delegate { wait: true }` keeps the run in
-`waiting` with reason `home` until the link returns, under L09's unattended expiry) or continue
-without it.
+A caller that needs the result to continue may wait (`delegate { wait: true }` holds the run with
+reason `home`, L06 §4.2, until the replay or L09's unattended expiry) or continue without it.
 
 The worker's first input is the instruction plus the parent's handoff summary (≤ 8,000 chars, L06).
 The worker card links to `/chat/<workerConversationId>`, which opens read-only with its history and
@@ -473,20 +474,13 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
 
 ## 11. Open contract additions
 
-Resolved in the Round 3 pass: L06 (`runs.root_run_id`, slot lending, stop over a run tree, worker
-conversations, `@everyone`, `conversation_members` owned here), L08 (`delegate` input), L09 §5.6.2
-(channel consent, `delegate` targets, borrowed grants ask) and §2.3 (`run` budget per root run),
-L26 (`channels.*` settings).
+Satisfied and removed: L06 (`agent.archived` refusal, L06 §3.2; hold reason `home`, L06 §4.2), L09
+(§4.3 seeded-text rows for a reassigned worker and the lead's follow-up run), L24b
+(`home.workers.start`, its deferral and the host-side decision for installed delegate targets, L24b
+§5.32, §5.33.2), and earlier L06, L08, L09 §5.6.2 and §2.3, L26. L06 §11's wording request (the
+host wait is a hold, not `waiting`) is applied in §5.4. L08 has `delegate { on?, wait? }` and the
+deferred result (L08 §5.10). Open: none besides the contracts below.
 
-- `domain/chat.ts` (coordinator, R18): worker block changes of §9.
-- **L06** (Round 4, work3#8): `sessions.send` in a multi-agent conversation refuses with
-  `agent.archived` a message that would start a run only for an archived agent (no-mention message
-  with an archived lead; L19 §5.1). Owner: L06.
-- **L09** (Round 4, R56): §4.3 lists a reassigned worker (previous worker run's taint) and the lead
-  follow-up run (taint of any worker result in its input) among the seeded-text cases. Owner: L09.
-- **L24b** (Round 5): `home.workers.start` is in place (§5.32). Left (R70 4): deferral of
-  `home.workers.start` while the link is down and host-side decision for installed delegate targets
-  (§5.4 "While the link is down"), as in L18 §11 L24b (a); L24b §5.33.2's "workers on the host from
-  bundles the desktop built at install time" is the first row. Owner: L24b.
-- **L08**: `delegate` result admits `status: 'deferred'`; input `wait?: boolean` for a host caller;
-  **L06**: wait reason `home` (a host run waiting for a deferred home call). Owners: L08, L06.
+### Contracts (coordinator, at the owning milestone)
+
+- `domain/chat.ts` (R18): worker block changes of §9.

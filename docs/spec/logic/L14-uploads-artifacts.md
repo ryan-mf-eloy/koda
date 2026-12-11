@@ -397,8 +397,10 @@ window (finding 16). Thumbnails never run the page; they use the extracted block
 - `rename`: new basename validated (1–255 bytes UTF-8, no path separators, no control chars, no
   trailing dot or space, not a Windows reserved name), renamed in place; `artifact.name_taken` if the
   target exists.
-- `delete`: files go to the OS trash (`shell.trashItem` via main; headless: the data dir's
-  `trash/`, whose retention and wipe behaviour L02 §5.1 defines);
+- `delete`: files go to the OS trash (`shell.trashItem` via main). On a headless Core, where there
+  is no OS trash, they are moved to the data dir's `trash/artifacts/<art_id>/` (L02 §5.1), kept 30
+  days to match the restore window below, then removed by L02's daily retention job (L02 §5.7);
+  "Delete everything" removes the directory (L02 §5.11);
   rows become `deleted`; storage drops by their size; the response returns `freedBytes` for the
   confirmation toast.
 - `restore` (Undo, and any time within 30 days): writes the last version blob back to the original
@@ -503,7 +505,7 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 14. A page artifact loads in an iframe whose document cannot `fetch` any URL, read `parent`, or
     navigate the top window (Electron e2e, `linux-ci` under xvfb).
 15. `koda-artifact://` refuses `../` paths and expired tokens.
-16. Deleting artifacts moves files to the trash (headless data-dir `trash/` in CI; the OS trash
+16. Deleting artifacts moves files to the trash (headless `trash/artifacts/<art_id>/` in CI; the OS trash
     through main is `manual`), returns `freedBytes` equal to their sizes, lowers agent storage by
     that amount, and `restore` puts them back.
 17. With the workspace limit reached, an upload fails with `upload.quota` and `create_artifact`
@@ -530,11 +532,11 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 
 ## 11. Open contract additions
 
-- **L24b §5.33.4** (R62): the install of an automation carries the blobs its prompt references and
-  its last payload blob (§5.6 "Host runs"), counted in the install's size. Owner: L24b.
-- Contracts (views, R18): `VoiceCapabilities.needs?`. Owner: coordinator.
+Satisfied and removed: L24b (prompt blobs and the last payload blob in the install, L24b §5.33.4),
+L02 (`trash/artifacts/<art_id>/` with 30-day retention and wipe, L02 §5.1, §5.7; §5.10 here).
+Open: none besides the contracts below.
 
-- **L02 §5.1**: list the data dir's `trash/` used for artifact deletes when headless (§5.10), with
-  its retention and wipe behaviour, next to L08's `trash/<run_id>/` (core#37). Owner: L02.
-- Contracts (views, R18): `MessageAttachment.url` from `blobs.url`; `ArtifactContent` image gains
-  `src`; `Artifact` gains `currentVersion`. Owner: coordinator.
+### Contracts (coordinator, at the owning milestone)
+
+- Views (R18): `VoiceCapabilities.needs?`; `MessageAttachment.url` from `blobs.url`;
+  `ArtifactContent` image gains `src`; `Artifact` gains `currentVersion`.

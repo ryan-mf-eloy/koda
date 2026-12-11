@@ -551,15 +551,14 @@ unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
-- **L24b §5.19, §5.33.4** (R70 4, R62): deferred memory writes and the memory snapshot travel as L18
-  §11 (L24b) asks; inputs `{ rootRunId, runId, callId }` are used as L24b §3.2 defines. Owner: L24b.
-- **L08** (R70 4): `remember` and `forget_memory` results admit `status: 'deferred'` (same request
-  as L18 §11). Owner: L08.
-- **L09 §5.6.1, L07 §5.1** (R58): external-instruction runs see memory per L10 `external_memory`
-  (§5.5) and their memory writes always ask (§5.2 step 3b; reason `external`). Owners: L07, L09.
+Satisfied and removed: L24b (deferred memory writes in `deferred_home_calls`, the memory snapshot
+in the install template, `home.*` inputs `{ rootRunId, runId, callId }`; L24b §5.19, §5.33.4), L08
+(`remember { pin? }`; `status: 'deferred'` results and the "Host runs" table, L08 §5.10), L09 (a
+pin request and every memory write of an external-instruction run always ask, L09 §5.2 step 16;
+memory per `external_memory`, L09 §5.6.1), L07 (assembly per `external_memory`, L07 §5.1). Open:
+none besides the contracts below.
 
-- Contracts (views, R18): `MemoryEntry` gains `scope`, `status`, `tainted`, `provenance`;
-  `EmbeddingSpaceInfo` gains `download` and `paused`. Owner: coordinator.
-- **L08** (Round 5, R67): `remember` input gains `pin?: boolean`. **L09**: a `remember` with
-  `pin = true` always asks (`memory.write`, details flag `pin`), no rule or "Always allow" covers it
-  (L11 §5.2 step 3a). Owners: L08, L09.
+### Contracts (coordinator, at the owning milestone)
+
+- Views (R18): `MemoryEntry` gains `scope`, `status`, `tainted`, `provenance`;
+  `EmbeddingSpaceInfo` gains `download` and `paused`.

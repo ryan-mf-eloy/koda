@@ -494,20 +494,14 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
 
 ## 11. Open contract additions
 
-View and contract type changes are in §9.1 (R18); error codes in §6 (R17). Resolved here: L01's
-request (latest-value semantics, `os.appMetrics`), L09 (kill switch and sandbox fields), L13 (sync
-counts knowledge jobs), L20 (ports, branch, CI and terminals come from L20; forge sync job), L24
-(remote item), and the pid roles (L06 `processes.owner`). Resolved in the Round 3 pass: L25
-(`needsYou.count`, `needsYou.list`, `needs_you.changed`, R45), L01 (`network.changed`, L01 §3),
-L20 (`worktree.head_changed`, `checks.updated` with `pending`/`running`, `ports.changed` with `pid`,
-`worktreeId` and `unavailable`, L20 §3.6), L13, L18, L20 and L24b (`sync_jobs` rows and
-`sync_job.changed`), L24 (`status.*` under scope `read`, L24 §5.6; server state and connection count
-from `remote.status`). Round 5: L24b's kill-switch and owed-uninstall request is §5.8; L02's
-sealing question is answered in §2.1. Open:
+Every request made of this document is applied (L01, L09, L13, L17, L18, L20, L24, L24b, L25, the
+pid roles of L06 `processes.owner`; L24b's kill-switch and owed-uninstall texts, §5.8; L02's sealing
+question, §2.1). Its own requests are answered: L24b keeps `host-autonomy:<hst_id>` rows and reports
+the envelope state (L24b §5.33.9), and L17 owns `task-sync:<tsl_id>` rows (L17 §5.10.5, §5.10.8).
+Open: none besides the contracts below.
 
-- Contracts (coordinator, R18): `StatusSnapshot.autonomousHosts`, `guardrails.owedOnHosts`,
-  `processes[].cpuPercent`, `sync_jobs.kind` values `task-sync`, `host-autonomy`. Owner:
-  coordinator.
-- **L24b:** keep `sync_jobs` rows `host-autonomy:<hst_id>` (§5.6) and report the envelope state at
-  sync (§5.8 `paused-envelope`). **L17:** `task-sync:<tsl_id>` rows (L17 §5.10.5, §5.10.8). Owners:
-  L24b, L17 (same editor for L17).
+### Contracts (coordinator, at the owning milestone)
+
+- The view and contract type changes of §9.1 (R18) and the error codes of §6 (R17).
+- Not yet in §9.1: `StatusSnapshot.autonomousHosts`, `guardrails.owedOnHosts`,
+  `processes[].cpuPercent`; `sync_jobs.kind` values `task-sync` and `host-autonomy`.

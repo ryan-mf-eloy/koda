@@ -456,9 +456,12 @@ The renderer replaces the constant `FIRST_CHAT = '/chat/launch'` with the return
   `git.projectsFolder`, `git.autoCleanupWorktrees`, `updates.*`, `backup.*`,
   `storage.workspaceLimitBytes`, `catalogue.networkRefresh`, `runs.autoResume`,
   `memory.embeddingDownloadAccepted`, `usage.retentionDays`, `guardrails.*`, `remote.*`,
-  `computer.*`, and `hosts.*` except `hosts.watchPollSeconds`; `runtimes.*` and
-  `guardrails.limits.*` are written only through their owners' local-only commands.
-- The `guardrails.*` keys are integrity-protected as L09 §2.5 decides: §2.1's `mac` column.
+  `computer.*`, `labs.*`, `mcp.runtime.preferManaged`, `automations.relayWebhooks`,
+  `automations.wakeToRun`, `diagnostics.crashUpload.*`, the `runtimes.*` limits, and `hosts.*`
+  except `hosts.watchPollSeconds`; the five `runtimes.*` flags and `guardrails.limits.*` are
+  written only through their owners' local-only commands (L05 §5.10, L09 §3.2).
+- The `guardrails.*` keys are integrity-protected as L09 §2.5 decides (`mac` column of §2.1, rows
+  written only through L09's commands, a failing row read as its default).
 - `workspaceFolder` validation prevents pointing agents' write scope at system or app-data
   folders (L03 denylist applies on top).
 - Avatar uploads are re-encoded to PNG by the Core (strips metadata, rejects non-images).
@@ -560,17 +563,23 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
 
 ## 11. Open contract additions
 
-- Coordinator: registry entries of §5.1 added this round (`runtimes.maxProcesses`,
+Applied: L05 §11 (`runtimes.maxProcesses`, `runtimes.idleProcessMinutes`,
+`runtimes.turnCapMinutes`), L15 §11 (`mcp.runtime.preferManaged`), L18 §11 (`automations.wakeToRun`,
+`automations.relayWebhooks`, `automations.eventPollSeconds`, `automations.reconcileMinutes`), L29
+§11 (`diagnostics.crashUpload.*`), L23 (`computer.desktop.uinputOptIn`), L04 §11
+(`providers.testTimeoutSeconds`), L30 §11 (`settings.importLegacy` and the `kernel_meta` key
+`settings.legacyImportedAt`, §3), L09 §11 item 5 and L03 §11 (`mac` on `guardrails.*` rows, §2.1; §7
+links L09 §2.5), L02 §11 (`settings.privacy.backups_keep_deleted`, §5.6). A sweep of every
+L-document for setting keys found none missing from §5.1. L07's fixed summary reserve no longer has
+a range, which closes the earlier §10 #21 question. Open:
+
+### Contracts (coordinator, at the owning milestone)
+
+- Registry entries of §5.1 added in Round 5 and this pass (`runtimes.maxProcesses`,
   `runtimes.idleProcessMinutes`, `runtimes.turnCapMinutes`, `mcp.runtime.preferManaged`,
   `automations.eventPollSeconds`, `automations.reconcileMinutes`, `automations.relayWebhooks`,
   `automations.wakeToRun`, `diagnostics.crashUpload.enabled`, `diagnostics.crashUpload.endpoint`,
-  `computer.desktop.uinputOptIn`, `providers.testTimeoutSeconds`)
-  in `src/contracts/settings.ts`; procedures `settings.importLegacy`, `settings.legacyReview`,
-  `settings.dismissLegacyReview`; the `settings.mac` column migration. Owner: coordinator.
-- Answered: L05 §11 item 7 (runtime keys; also closes L05's range below), L15 §11
-  (`mcp.runtime.preferManaged`), L18 §11 (four automation keys), L29 §11 (crash upload keys), L30
-  §11 (`settings.importLegacy`), L09 §11 item 5 (`mac` on `guardrails.*` rows, §7 sentence now a
-  link), L02 §11 (`settings.privacy.backups_keep_deleted` shown in §5.6), L04 §11
-  (`providers.testTimeoutSeconds`).
-- Ranges that do not yet satisfy §10 #21 (edge3#25): L07 §5 "8,000 tokens (range
-  1,000–32,000)". Its owner names a registry key (L26 then adds it) or writes "fixed". Owner: L07.
+  `computer.desktop.uinputOptIn`, `providers.testTimeoutSeconds`) in `src/contracts/settings.ts`;
+  procedures `settings.importLegacy`, `settings.legacyReview`, `settings.dismissLegacyReview`; the
+  frozen UI-phase defaults in `src/contracts/legacy-settings.ts` (L30 §5.10.1); the `settings.mac`
+  column migration.

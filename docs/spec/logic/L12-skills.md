@@ -453,16 +453,14 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 
 ## 11. Open contract additions
 
-- **L05**: the working root per runtime and the skill directory each CLI reads, confirmed by the M6
-  spike (§5.6 materialises into them). Owner: L05 (M6 spike).
-- Contracts (views, R18): `Skill` gains `version`, `scriptsTrusted`, `available`, `missingTools`.
-  Owner: coordinator.
-- **L09** (Round 4, work3#9): §5.15 taint sources add "a materialised skill folder edited outside
-  Koda (L12 §5.6): every session with a live CLI process on that root", source kind
-  `skill_external_edit`. Owner: L09.
-- **L24b** (Round 5): `home.skills.write` is in place (L24b §5.19); left: deferral of skill writes
-  while the link is down (L18 §11 L24b (a)). Owner: L24b.
-- **L08** (R58, R70 4): `create_skill` input gains `scope?: 'agent' | 'global'`; results admit
-  `status: 'deferred'`. **L09**: `skill.write` asks always for `scope = 'global'` and for
-  external-instruction runs (details flags `global`, `external`), no rule covers either. Owners:
-  L08, L09.
+Satisfied and removed: L09 (`skill_external_edit` taint source, L09 §5.15; `skill.write` asks
+always for `scope = 'global'` and in external-instruction runs, L09 §5.2 step 16), L24b
+(`home.skills.write` and the deferral of skill writes while the link is down, L24b §5.19), L08
+(`create_skill { scope }` and `status: 'deferred'`, L08 §5.10). Open:
+
+- **L05 M6 spike**: the working root per runtime and the skill directory each CLI reads (§5.6
+  materialises into them); tracked as L05 §11 item 2. Owner: L05 (M6 lead).
+
+### Contracts (coordinator, at the owning milestone)
+
+- Views (R18): `Skill` gains `version`, `scriptsTrusted`, `available`, `missingTools`.

@@ -621,6 +621,12 @@ the link is `active` (§4.6). Before each push the current upstream value is rea
 `base_hash` → pushed; changed → conflict (§5.10.6). The vendor's returned `updatedAt` becomes the
 new `external_updated_at`, so the next poll does not see Koda's own write as an upstream change.
 
+A link with `two_way = 1` or `transport = 'mcp'` owns the `sync_jobs` row `task-sync:<tsl_id>`
+(L22 §2.1, §5.6), created with the link and removed when it is unlinked: `running` while the outbox
+drains or an MCP refresh pass (§5.10.8) runs, `idle` with `last_success_at` after it, `failing` with
+`last_error` while pushes or the pass fail; each change emits `sync_job.changed`. "Sync now" marks
+the outbox and the next refresh pass due at once.
+
 **Pushes held for the user** (`awaiting-user`, event `task.push_pending`, inbox and needs-you row
 `push:<tso>`, L25): a write by an agent run that was tainted when it wrote (an injected issue must not
 be able to rewrite other people's issues through an agent), and every agent comment when
@@ -666,6 +672,7 @@ this transport calls the recorded search tool each pass with the link's filter a
 the last pass" condition (the recorded tool's date filter; when the server's tool has none, the
 pass lists the newest 50 issues and imports those not yet known). The link editor shows the longer
 latency and offers adding an API credential for webhook speed and two-way sync.
+Each refresh pass is reported on the link's `task-sync:<tsl_id>` row (§5.10.5).
 
 ### 5.11 Mentions and comments
 
@@ -918,7 +925,15 @@ type `TaskSourceLink`.
 
 ## 11. Open contract additions
 
-- `domain/work.ts` (coordinator, R18): `TaskDevelopment.run.state` adds `'stopped'`;
+Satisfied and removed: L16 (API credential, permission guides, `integration.scope_missing`, L16
+§5.13), L25 (`push:<outboxId>` needs-you rows and the inbox notices, L25 §5.2, §5.13), L24b
+(deferrable task writes, L24b §5.19; `home.*` inputs, L24b §3.2), L09 (§5.6.3 keeps only the policy
+and links §5.13 here), L06 (`runs.chain_depth` note, L06 §2.3), L22 (`task-sync:<tsl_id>` rows,
+§5.10.5 and §5.10.8 here). Open: none besides the contracts below.
+
+### Contracts (coordinator, at the owning milestone)
+
+- `domain/work.ts` (R18): `TaskDevelopment.run.state` adds `'stopped'`;
   `Task.repoId?`, `Task.version`, `Task.linkSuggestions?`; `TaskEvent.undoable?`,
   `TaskEvent.actor` adds `{ kind: 'system' }` and `{ kind: 'external', name }`; `Task.source` is
   `koda·github·gitlab·linear·jira`; `Task.external?` (§9); new `TaskSourceLink`; RPC procedures of
@@ -926,18 +941,4 @@ type `TaskSourceLink`.
   `tasks.resolveConflict`, `tasks.unlinkExternal`); error codes `tasks.external_not_found`,
   `tasks.external_unparseable`, `tasks.not_external`, `tasks.push_not_found`, `tasks.no_conflict`,
   `tasks.source_exists`, `tasks.source_limit`, `tasks.invalid_filter`,
-  `tasks.transport_read_only`; message key `tasks.two_way_risk`. Owner: coordinator.
-- **L16** (R64, R69): resolved in L16 §5.13 (API credential, read and write permission guides,
-  `integration.scope_missing`). Nothing left.
-- **L25** (R69): needs-you key `push:<outboxId>` for held pushes; inbox notices for
-  `task.sync_conflict`, `task_source.changed` to `disconnected` and dropped outbox rows. Handled in
-  L25 §5.2 and §5.13 (same editor).
-- **L24b** (R70 4): §5.19 marks `task_create`, `task_update` and `task_comment` as deferrable home
-  writes (replayed by `callId`), as L18 §11 asks. Owner: L24b.
-- **L09** (Round 4, work3#1, R55): §5.6.3 keeps only the policy and points to L17 §5.13 for
-  provenance and depth, using the column names `origin_tainted` and `origin_mode_cap`; rule 1 reads
-  "never starts a run by itself; the lead's routing run starts only the task it routes, by
-  assigning it"; rule 2 drops "workflow rule, schedule" (the only system start is the routing
-  assignment); rule 4 reads "the assignee's mode, with the device cap of §5.1". Owner: L09.
-- **L06** (Round 4): `runs.chain_depth` note reads "set at start by L17 §5.13 (task runs), L18 §5.12
-  (automation runs) and L19 §5.4 (workers inherit the caller's); 0 otherwise". Owner: L06.
+  `tasks.transport_read_only`; message key `tasks.two_way_risk`.
