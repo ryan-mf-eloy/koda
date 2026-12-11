@@ -1967,8 +1967,8 @@ C:\x"` and `cmd /c "del /s C:\x"` are opaque and ask `dangerous_command`; "Alway
 80. `[linux-ci]` Computer and desktop observations (guardrails #15, agents-data #2): the first
     `computer` screenshot of a desktop session taints the run; a computer-session action on its own
     observation is not asked by step 14; a file written by `browser_download` or by a mediated CLI
-    write of a tainted run gets a `tainted_files` row through `Taint.markFile`; at the cap the
-    oldest rows are kept and the new file taints its reader by directory rule (§2.4).
+    write of a tainted run gets a `tainted_files` row through `Taint.markFile`; at the cap of
+    10,000 the new mark is recorded and the oldest dropped, a mark of a missing file first (§2.4).
 81. `[linux-ci]` Koda's own state on an SSH host: `read_file` of a path under `~/.koda/` on the host
     other than the three bound paths fails `guardrail.denylisted_path`; an agentless host's sandbox
     has its own network namespace.
