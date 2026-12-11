@@ -7,6 +7,9 @@ import type { GitConfig, HostBridge, KeyWrapper, OsUser, OsUserInfo } from './po
 
 /** Test-only helpers (reached only from `*.test.ts`, eslint boundaries). */
 
+/** Module tests drive a test Core through the real interceptor (boundaries allow only this file). */
+export { createInProcessClient } from './client';
+
 export interface TestCoreOptions extends CoreOverrides {
   /** Replaces individual host ports (`hostBridge`, `keyWrapper`, `gitConfig`, `osUser`, …). */
   ports?: Partial<CorePorts>;

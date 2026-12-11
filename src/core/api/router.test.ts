@@ -66,10 +66,20 @@ describe('system procedures', () => {
       'feed.changes@0.1',
     ]);
     // Composed modules are advertised; stubs are not.
-    for (const path of ['settings.all', 'conversations.list', 'search.query', 'agents.list']) {
+    for (const path of [
+      'settings.all',
+      'conversations.list',
+      'search.query',
+      'agents.list',
+      'app.storageStats',
+      'storage.stats',
+      'storage.wipe',
+      'jobs.watch',
+    ]) {
       expect(hello.capabilities).toContain(`${path}@0.2`);
     }
     expect(hello.capabilities).not.toContain('system.health@0.2');
+    expect(hello.capabilities).not.toContain('storage.recount@0.2');
   });
 
   it('rejects invalid input with rpc.invalid_input, naming the path but not the value (L01 §10.12)', async () => {

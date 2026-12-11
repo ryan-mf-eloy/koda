@@ -1,0 +1,298 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { KodaClient } from '@koda/contracts/rpc';
+import { createInProcessClient, fakeHostBridge, openTestCore } from '../api/testing';
+import { toKodaError } from '@koda/contracts/errors';
+import { KodaError } from '../kernel';
+import { tempDir, testKernel } from '../kernel/testing';
+import { listingProblems } from './archive-check';
+import { ARCHIVE_TTL_MS } from './imports';
+import { storageLayout } from './layout';
+import { openZipEntry, readZipDirectory, type ZipEntry } from './zip-read';
+import { writeZip } from './zip-write';
+
+let kernel: ReturnType<typeof testKernel>;
+let data: ReturnType<typeof tempDir>;
+let out: ReturnType<typeof tempDir>;
+const grants = new Map<string, string>();
+const grant = (path: string) => {
+  const token = createHash('sha256').update(path).digest('base64url').slice(0, 22);
+  grants.set(token, path);
+  return token;
+};
+
+function boot(dir: string) {
+  const t = openTestCore({}, dir, {
+    ports: {
+      clock: kernel.clock,
+      ids: kernel.ids,
+      hostBridge: fakeHostBridge({ 'os.confirm': () => ({ confirmed: true }) }),
+    },
+    storage: {
+      paths: {
+        redeem(token) {
+          const path = grants.get(token);
+          if (!path) throw new KodaError('path.grant_invalid');
+          return { path, kind: 'file' };
+        },
+      },
+      osTmpDir: out.path,
+    },
+  });
+  return { t, client: createInProcessClient(t.core) };
+}
+
+async function finish(client: KodaClient, jobId: string) {
+  kernel.clock.advance(0);
+  let status = '';
+  for await (const frame of await client.jobs.watch({ jobId })) {
+    if (frame.type === 'snapshot') status = frame.value.status;
+  }
+  return status;
+}
+
+const failure = (p: Promise<unknown>) =>
+  p.then(
+    () => undefined,
+    (e: unknown) => toKodaError(e),
+  );
+
+beforeEach(() => {
+  kernel = testKernel();
+  data = tempDir();
+  out = tempDir();
+  grants.clear();
+});
+afterEach(() => {
+  data.cleanup();
+  out.cleanup();
+});
+
+const WRAPPED = 'WRAPPED-KEY-MARKER-0001';
+const CIPHER = 'SECRET-CIPHERTEXT-MARKER-0002';
+
+/** Exports a Core holding a vault key, a secret, an idempotency row and a device setting. */
+async function exportWithSecrets(): Promise<string> {
+  const { t, client } = boot(data.path);
+  t.core.settings.set('workspaceFolder', join(data.path, 'ws'), 'system');
+  const conn = new Database(join(data.path, 'koda.db'));
+  conn
+    .prepare(
+      `insert into vault_keys (id, wrap_method, wrapped_key, check_value, created_at)
+       values ('vk_1', 'safe-storage', ?, x'00', 1)`,
+    )
+    .run(Buffer.from(WRAPPED));
+  conn
+    .prepare(
+      `insert into secrets (id, kind, label, key_id, nonce, ciphertext, created_at, updated_at)
+       values ('sec_1', 'api-key', 'k', 'vk_1', x'01', ?, 1, 1)`,
+    )
+    .run(Buffer.from(CIPHER));
+  conn
+    .prepare(`insert into idempotency_keys values ('idem', 'local-desktop', 'x.y', 'h', '{}', 1)`)
+    .run();
+  conn.prepare(`insert into device_settings values ('device:d', 'k', '1', 1)`).run();
+  conn
+    .prepare(
+      `insert into kernel_meta (key, value, updated_at) values ('guardrail.anchor', '"a"', 1)`,
+    )
+    .run();
+  conn.close();
+  const zip = join(out.path, 'export.zip');
+  const { value } = await client.storage.export({ destination: grant(zip) });
+  expect(await finish(client, value.jobId)).toBe('done');
+  t.close();
+  return zip;
+}
+
+describe('export (L02 §5.10)', () => {
+  it('L02 AC 11: the archive holds no vault key, secret ciphertext or device-local row', async () => {
+    const zip = await exportWithSecrets();
+    const bytes = readFileSync(zip);
+    expect(bytes.includes(Buffer.from(WRAPPED))).toBe(false);
+    expect(bytes.includes(Buffer.from(CIPHER))).toBe(false);
+    const db = join(out.path, 'db.sqlite');
+    await extract(zip, 'db/koda.db', db);
+    const conn = new Database(db, { readonly: true });
+    for (const table of ['vault_keys', 'secrets', 'idempotency_keys', 'device_settings']) {
+      expect(conn.prepare(`select count(*) from ${table}`).pluck().get()).toBe(0);
+    }
+    const anchor = conn.prepare("select 1 from kernel_meta where key = 'guardrail.anchor'").get();
+    expect(anchor).toBeUndefined();
+    conn.close();
+  });
+
+  it('L02 AC 42: a destination inside the data dir fails storage.invalid_destination', async () => {
+    const { t, client } = boot(data.path);
+    const inside = join(data.path, 'export.zip');
+    const error = await failure(client.storage.export({ destination: grant(inside) }));
+    expect(error?.code).toBe('storage.invalid_destination');
+    t.close();
+  });
+});
+
+async function extract(zip: string, name: string, dest: string) {
+  const entry = readZipDirectory(zip).find((e) => e.name === name);
+  if (!entry) throw new Error(`no ${name}`);
+  const chunks: Buffer[] = [];
+  for await (const chunk of openZipEntry(zip, entry)) chunks.push(chunk as Buffer);
+  writeFileSync(dest, Buffer.concat(chunks));
+}
+
+interface Item {
+  name: string;
+  bytes: Uint8Array;
+  mode?: number;
+}
+
+/** Rewrites `zip` with `change` applied; `rehash` recomputes the manifest's entries. */
+async function rezip(zip: string, change: (items: Item[]) => void, rehash = false) {
+  const items: Item[] = [];
+  for (const entry of readZipDirectory(zip)) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of openZipEntry(zip, entry)) chunks.push(chunk as Buffer);
+    items.push({ name: entry.name, bytes: Buffer.concat(chunks) });
+  }
+  change(items);
+  if (rehash) {
+    const manifest = items.find((i) => i.name === 'manifest.json');
+    if (!manifest) throw new Error('no manifest');
+    const parsed = JSON.parse(Buffer.from(manifest.bytes).toString()) as {
+      entries: { path: string; sha256: string; bytes: number }[];
+    };
+    parsed.entries = items
+      .filter((i) => i.name !== 'manifest.json')
+      .map((i) => ({
+        path: i.name,
+        sha256: createHash('sha256').update(i.bytes).digest('hex'),
+        bytes: i.bytes.byteLength,
+      }));
+    manifest.bytes = Buffer.from(JSON.stringify(parsed));
+  }
+  const dest = join(out.path, `bad-${items.length}-${Math.floor(kernel.clock.now())}.zip`);
+  kernel.clock.advance(1);
+  await writeZip(dest, items);
+  return dest;
+}
+
+/** `item`'s database bytes after `sql` ran on them. */
+function patchDb(item: Item, sql: string) {
+  const file = join(out.path, `patch-${kernel.clock.now()}.db`);
+  writeFileSync(file, item.bytes);
+  const conn = new Database(file);
+  conn.exec(sql);
+  conn.close();
+  item.bytes = readFileSync(file);
+}
+
+const mutateManifest = (items: Item[], patch: (m: Record<string, unknown>) => void) => {
+  const manifest = items.find((i) => i.name === 'manifest.json');
+  if (!manifest) throw new Error('no manifest');
+  const parsed = JSON.parse(Buffer.from(manifest.bytes).toString()) as Record<string, unknown>;
+  patch(parsed);
+  manifest.bytes = Buffer.from(JSON.stringify(parsed));
+};
+
+describe('inspectImport (L02 §5.10)', () => {
+  const cases: [string, (items: Item[]) => void, boolean, string][] = [
+    [
+      'a ../ entry',
+      (i) => i.push({ name: '../evil', bytes: Buffer.from('x') }),
+      false,
+      'export.invalid_archive',
+    ],
+    [
+      'an absolute entry',
+      (i) => i.push({ name: '/etc/evil', bytes: Buffer.from('x') }),
+      false,
+      'export.invalid_archive',
+    ],
+    [
+      'a symlink entry',
+      (i) => i.push({ name: 'workspace/agents/l', bytes: Buffer.from('/etc'), mode: 0o120777 }),
+      false,
+      'export.invalid_archive',
+    ],
+    [
+      'an unlisted entry',
+      (i) => i.push({ name: 'workspace/agents/x', bytes: Buffer.from('x') }),
+      false,
+      'export.invalid_archive',
+    ],
+    [
+      'a hash mismatch',
+      (i) => {
+        const db = i.find((x) => x.name === 'db/koda.db');
+        if (db) db.bytes = Buffer.concat([db.bytes, Buffer.from([0])]);
+      },
+      false,
+      'export.invalid_archive',
+    ],
+    [
+      'an unknown schema head',
+      (i) => mutateManifest(i, (m) => (m['schemaHead'] = '29991231000000_x_future')),
+      false,
+      'import.newer_than_app',
+    ],
+    [
+      'an extra trigger',
+      (i) => {
+        const db = i.find((x) => x.name === 'db/koda.db');
+        if (db) patchDb(db, 'create trigger evil after insert on settings begin select 1; end;');
+      },
+      true,
+      'import.schema_mismatch',
+    ],
+  ];
+
+  for (const [what, change, rehash, code] of cases) {
+    it(`L02 AC 12: ${what} fails ${code} and writes nothing`, async () => {
+      const zip = await exportWithSecrets();
+      const bad = await rezip(zip, change, rehash);
+      const { t, client } = boot(data.path);
+      const error = await failure(client.storage.inspectImport({ archive: grant(bad) }));
+      expect(error?.code).toBe(code);
+      const layout = storageLayout(data.path);
+      const leftovers = existsSync(layout.tmp) ? readdirSync(layout.tmp) : [];
+      expect(leftovers.filter((n) => n.startsWith('inspect-'))).toEqual([]);
+      expect(existsSync(layout.next)).toBe(false);
+      t.close();
+    });
+  }
+
+  it('L02 AC 12: an entry compressed over 100:1 is refused from the listing', () => {
+    const entry: ZipEntry = {
+      name: 'blobs/x',
+      method: 8,
+      compressedSize: 1024,
+      size: 200 * 1024 * 1024,
+      localOffset: 0,
+      unixMode: 0o100644,
+      dosAttributes: 0,
+      isDirectory: false,
+    } as ZipEntry;
+    expect(listingProblems([entry], undefined)).toEqual(['compression_ratio:blobs/x']);
+  });
+
+  it('L02 AC 42: plain paths, another client’s archiveId and an expired one are refused', async () => {
+    const zip = await exportWithSecrets();
+    const { t, client } = boot(data.path);
+    const plain = await failure(client.storage.inspectImport({ archive: zip }));
+    expect(plain?.code).toBe('rpc.invalid_input');
+    const { value } = await client.storage.inspectImport({ archive: grant(zip) });
+    const other = createInProcessClient(t.core, 'local-desktop', 'other-window');
+    const stolen = await failure(
+      other.storage.import({ archiveId: value.archiveId, confirm: 'replace' }),
+    );
+    expect(stolen?.code).toBe('path.grant_invalid');
+    kernel.clock.advance(ARCHIVE_TTL_MS + 1);
+    const expired = await failure(
+      client.storage.import({ archiveId: value.archiveId, confirm: 'replace' }),
+    );
+    expect(expired?.code).toBe('path.grant_invalid');
+    t.close();
+  });
+});

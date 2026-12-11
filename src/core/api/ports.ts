@@ -80,7 +80,7 @@ export interface StreamCredit {
   open(args: { principal: Principal; clientId: string; path: ProcedurePath }): () => void;
 }
 
-/** TODO(P3): disk state for the `allowedAtCriticalDisk` gate (L02 §5.12). Not called yet. */
+/** Disk state for the `allowedAtCriticalDisk` gate (L02 §5.12); `full` reads as `low` here. */
 export interface DiskGuard {
   state(): 'ok' | 'low' | 'critical';
 }

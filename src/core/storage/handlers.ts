@@ -1,0 +1,110 @@
+import type { ChangeFeed, Db, EventStore } from '../db';
+import { KodaError, asKodaError, type Clock, type Logger } from '../kernel';
+import type { BlobMaintenance } from './blob-gc';
+import type { Backups } from './backups';
+import { emitEvent } from './emit';
+import { runExport, type ExportDeps } from './export';
+import { runImport, type ArchiveRegistry, type ImportDeps } from './imports';
+import { checkIntegrity, pruneFeed, pruneKernelTables } from './maintenance';
+import type { JobRow, JobRunner, Jobs, ProjectionRebuilders, StorageSettings } from './ports';
+import { scheduleNext, type RecurringKind } from './schedule';
+
+const DAY = 86_400_000;
+
+export interface HandlerDeps {
+  runner: JobRunner;
+  jobs: Jobs;
+  db: Db;
+  feed: ChangeFeed;
+  clock: Clock;
+  logger: Logger;
+  events: EventStore;
+  backups: Backups;
+  maint: BlobMaintenance;
+  registry: ArchiveRegistry;
+  importDeps: ImportDeps;
+  exportDeps: ExportDeps;
+  settings: StorageSettings;
+  projections: ProjectionRebuilders;
+}
+
+const str = (job: JobRow, key: string) => {
+  const value = job.payload[key];
+  if (typeof value !== 'string') throw new KodaError('core.internal', { detail: `job ${key}` });
+  return value;
+};
+
+/** Registers the storage job kinds with the runner (L02 §2.2 `jobs.kind`). */
+export function registerHandlers(deps: HandlerDeps): void {
+  const { runner, jobs, clock, db, events, backups } = deps;
+  const recurring = (kind: RecurringKind, fn: () => Promise<unknown> | unknown) =>
+    runner.register(kind, async (job) => {
+      await fn();
+      scheduleNext(jobs, clock, kind, job.id);
+    });
+
+  const backupFailed = (error: unknown) => {
+    const koda = asKodaError(error);
+    db.write((tx) => emitEvent(events, tx, 'storage.backup_failed', { code: koda.code }));
+    return koda;
+  };
+
+  recurring('feed.prune', () => pruneFeed(deps.feed));
+  recurring('storage.retention', () => {
+    pruneKernelTables(db, clock.now());
+    jobs.prune();
+  });
+  recurring('blobs.gc', () => deps.maint.gc());
+  recurring('blobs.reconcile', () => deps.maint.reconcile());
+  recurring('storage.dailyBackup', () => {
+    if (!deps.settings.backupAuto()) return;
+    const newest = backups.list().find((b) => b.kind === 'daily');
+    if (newest && clock.now() - newest.createdAtMs < DAY) return;
+    try {
+      backups.create('daily');
+    } catch (error) {
+      deps.logger.warn('daily backup failed', { code: backupFailed(error).code });
+    }
+  });
+
+  runner.register('storage.backup', () => {
+    try {
+      backups.create('manual');
+    } catch (error) {
+      throw backupFailed(error);
+    }
+  });
+
+  runner.register('storage.export', async (job, ctx) => {
+    const includeWorkspaceFiles = job.payload['includeWorkspaceFiles'] === true;
+    const bytes = await runExport(
+      deps.exportDeps,
+      { dest: str(job, 'dest'), includeWorkspaceFiles },
+      ctx,
+    );
+    db.write((tx) =>
+      emitEvent(events, tx, 'storage.exported', { bytes, includeWorkspaceFiles }, 'local-desktop'),
+    );
+  });
+
+  runner.register('storage.import', async (job, ctx) => {
+    const archive = deps.registry.get(str(job, 'archiveId'), str(job, 'clientId'));
+    await runImport(deps.importDeps, archive, ctx);
+  });
+
+  runner.register('storage.checkIntegrity', (job) => {
+    const failed = checkIntegrity(db.conn, job.payload['full'] === true);
+    if (!failed) return;
+    db.write((tx) =>
+      emitEvent(events, tx, 'storage.integrity_failed', {
+        check: failed,
+        detailKey: 'storage.integrity_failed',
+      }),
+    );
+    throw new KodaError('db.corrupt', { detail: failed });
+  });
+
+  runner.register('storage.rebuildProjections', async (job) => {
+    for (const which of str(job, 'which').split(',')) await deps.projections[which]?.();
+  });
+}

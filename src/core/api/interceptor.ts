@@ -134,7 +134,8 @@ function withDeadline(
  * `sensitive` procedure without any error text (L01 §5.10).
  *
  * TODO(P1): rate limit (`guards.rateLimit`), draining gate, idempotency (`guards.idempotency`),
- * stream registry and credit (`guards.streams`). TODO(P3): critical-disk gate (`guards.disk`).
+ * stream registry and credit (`guards.streams`). At critical disk (`guards.disk`, L02 §5.12) a
+ * command that does not declare `allowedAtCriticalDisk` fails `db.readonly` before it runs.
  */
 export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
   return async ({ next, ...options }) => {
@@ -148,6 +149,13 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
       if (!declared) throw new KodaError('rpc.not_found', { detail: procedure });
       meta = resolveMeta(declared);
       const needsInput = authorizeCall(procedure, meta, principal, deps.guards);
+      if (
+        meta.kind === 'command' &&
+        !meta.allowedAtCriticalDisk &&
+        deps.guards.disk.state() === 'critical'
+      ) {
+        throw new KodaError('db.readonly', { detail: 'critical disk' });
+      }
       if (inputBytes(options.input) > meta.maxInputBytes) {
         throw new KodaError('rpc.payload_too_large', {
           params: { maxBytes: meta.maxInputBytes },

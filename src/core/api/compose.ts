@@ -1,4 +1,6 @@
+import { randomBytes, randomInt } from 'node:crypto';
 import type { Principal } from '@koda/contracts/principal';
+import type { WipeStepResult } from '@koda/contracts/entities/storage';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import {
@@ -22,6 +24,7 @@ import {
   createEventStore,
   createKernelMeta,
   createSettingsRepository,
+  defaultFreeDiskBytes,
   openDb,
   runMigrations,
   type ChangeFeed,
@@ -53,6 +56,13 @@ import {
   localBuildInfo,
   withFullName,
 } from '../settings';
+import {
+  applyPendingReplacement,
+  createStorage,
+  storageLayout,
+  storageSettings,
+  type StorageDeps,
+} from '../storage';
 import { createBoot } from './boot';
 import { noHostBridge, withDefaultGuards } from './port-defaults';
 import type { GitConfig, HostBridge, KeyWrapper, OsUser, RpcGuards } from './ports';
@@ -84,6 +94,13 @@ export interface CorePorts {
 export interface CoreOverrides {
   facades?: Partial<ModuleFacades>;
   guards?: Partial<RpcGuards>;
+  /** P3: storage ports of modules not composed yet (path grants, wipe participants, restart). */
+  storage?: Partial<
+    Pick<
+      StorageDeps,
+      'paths' | 'secrets' | 'participants' | 'sanitizers' | 'projections' | 'restart' | 'fault'
+    > & { osTmpDir: string }
+  >;
 }
 
 export interface Core {
@@ -124,6 +141,8 @@ export function openCore(
       kind: config.flavour,
       coreVersion: appVersion,
     });
+    // P3 (L02 §4.4, §5.11): finish a committed replacement or wipe before the database opens.
+    const wiped = applyPendingReplacement(storageLayout(layout.root));
     db = openDb(layout.db, { clock, logger });
     const migrated = runMigrations(db, {
       migrations: ports.migrations ?? MIGRATIONS,
@@ -134,7 +153,7 @@ export function openCore(
       dbFile: layout.db,
       ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
     });
-    const opened = { appVersion, layout, lock, db, schemaHead: migrated.head };
+    const opened = { appVersion, layout, lock, db, schemaHead: migrated.head, wiped };
     return compose(config, ports, overrides, opened);
   } catch (error) {
     db?.close();
@@ -149,6 +168,7 @@ interface Opened {
   lock: DataDirLock;
   db: Db;
   schemaHead: string | null;
+  wiped: WipeStepResult[] | undefined;
 }
 
 function compose(
@@ -285,10 +305,37 @@ function compose(
   if (ports.hostBridge) void settingsModule.importLegacyFromHost();
   // ---- end settings ----------------------------------------------------------------------------
 
+  // --- P3 storage block (M1 breakdown §2.5 step 7) -------------------------------------------
+  const storageOverrides = overrides.storage ?? {};
+  const storage = createStorage({
+    db,
+    feed,
+    meta,
+    events,
+    clock,
+    ids,
+    logger,
+    random: () => randomInt(0x100000000) / 0x100000000,
+    randomToken: () => randomBytes(16).toString('base64url'),
+    dataDir: layout.root,
+    appVersion,
+    migrations: ports.migrations ?? MIGRATIONS,
+    freeDiskBytes: ports.freeDiskBytes ?? defaultFreeDiskBytes,
+    bridge: ports.hostBridge ?? noHostBridge,
+    settings: storageSettings(settings, async () => (await ports.osUser.info()).homeDir),
+    restart: storageOverrides.restart ?? {
+      request: (reason) => logger.warn('core restart requested', { reason }),
+    },
+    ...storageOverrides,
+  });
+  storage.boot({ wiped: opened.wiped, uncleanShutdown: previousShutdown === 'running' });
+  storage.start();
+  bus.on('core.stopping', () => storage.stop());
+  // --- end P3 storage block --------------------------------------------------------------------
   // Module blocks (M1 breakdown §2.5) replace these `undefined`s as each package lands.
   const facades: ModuleFacades = {
     secrets: overrides.facades?.secrets,
-    storage: overrides.facades?.storage,
+    storage: overrides.facades?.storage ?? storage.service,
     agents: overrides.facades?.agents ?? agents.service,
     settings: overrides.facades?.settings ?? settingsModule,
     conversations: overrides.facades?.conversations ?? engine.service,
@@ -297,7 +344,11 @@ function compose(
   const boot = createBoot({ hello, ...facades, settings: facades.settings ?? settingsModule });
   const router = createRouter({ system: { clock, bus, feed, info, hello, boot }, ...facades });
   capabilities = capabilitiesOf(servedProcedures(router));
-  const guards = withDefaultGuards({ ...agentGuards, ...overrides.guards });
+  const guards = withDefaultGuards({
+    ...agentGuards,
+    disk: storage.diskGuard,
+    ...overrides.guards,
+  });
 
   let closed = false;
   return {

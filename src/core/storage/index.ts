@@ -1,0 +1,11 @@
+/**
+ * Storage (L02 M1): the durable jobs queue, the blob store, backups and restore, export and
+ * import, "delete everything", integrity checks and disk state. `db` stays the thin driver layer.
+ */
+export { createStorage, type Storage, type StorageDeps } from './create';
+export { applyPendingReplacement } from './replace';
+export { storageLayout, type StorageLayout } from './layout';
+export { diskStateOf, DISK_THRESHOLDS } from './disk';
+export type * from './ports';
+export { BLOB_OWNER_KINDS } from './ports';
+export { storageSettings } from './settings';

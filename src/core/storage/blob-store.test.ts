@@ -1,0 +1,241 @@
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { createBlobMaintenance, GC_GRACE_MS, type BackupTimes } from './blob-gc';
+import { createBlobStore } from './blob-store';
+import { createDiskMonitor } from './disk';
+import { createKeyedMutex } from './keyed-mutex';
+import { blobPath, storageLayout } from './layout';
+import type { FaultPoint } from './ports';
+
+let t: MigratedTestDb;
+let free: number | undefined;
+let fault: FaultPoint | undefined;
+let backupTimes: { daily: number | null; undo: number | null };
+
+function setup() {
+  const layout = storageLayout(t.dir);
+  const mutex = createKeyedMutex();
+  const disk = createDiskMonitor({ dataDir: t.dir, freeDiskBytes: () => free });
+  const faultPoint: FaultPoint = (p) => fault?.(p);
+  const blobs = createBlobStore({ ...t, layout, mutex, disk, fault: faultPoint });
+  const backups: BackupTimes = {
+    oldestDaily: () => backupTimes.daily,
+    oldestUndo: () => backupTimes.undo,
+  };
+  const maint = createBlobMaintenance({ ...t, layout, mutex, backups, fault: faultPoint });
+  return { layout, blobs, maint };
+}
+
+const bytes = (s: string) => new TextEncoder().encode(s);
+const idOf = (s: string) => `blb_${createHash('sha256').update(s).digest('hex')}`;
+const owner = (id: string) => ({ kind: 'upload' as const, id });
+const rows = () => t.db.conn.prepare('select count(*) from blobs').pluck().get();
+
+/** Ages every file under `dir` to `ms` (fake-clock time). */
+function age(path: string, ms: number) {
+  utimesSync(path, ms / 1000, ms / 1000);
+}
+
+beforeEach(() => {
+  t = migratedTestDb();
+  free = undefined;
+  fault = undefined;
+  backupTimes = { daily: null, undo: null };
+});
+afterEach(() => t.close());
+
+describe('blob store (L02 §5.6)', () => {
+  it('L02 AC 7: same bytes for two owners → one file, one row, two refs', async () => {
+    const { blobs, layout } = setup();
+    const a = await blobs.put(bytes('hello'), owner('upl_a'));
+    const b = await blobs.put(bytes('hello'), owner('upl_b'));
+    expect(a.id).toBe(b.id);
+    expect(a.id).toBe(idOf('hello'));
+    expect(rows()).toBe(1);
+    expect(blobs.info(a.id)).toMatchObject({ refs: 2, zeroRefSince: null, sizeBytes: 5 });
+    expect(readFileSync(blobs.pathOf(a.id), 'utf8')).toBe('hello');
+    expect(readdirSync(layout.blobsTmp)).toEqual([]);
+    t.db.write((tx) => blobs.removeRef(tx, a.id, owner('upl_a')));
+    expect(blobs.info(a.id)?.zeroRefSince).toBeNull();
+    t.db.write((tx) => blobs.removeRef(tx, a.id, owner('upl_b')));
+    expect(blobs.info(a.id)?.zeroRefSince).toBe(t.clock.now());
+  });
+
+  it('L02 AC 8: zero refs for 24 h → GC removes file and row; a new ref cancels it', async () => {
+    const { blobs, maint } = setup();
+    const kept = await blobs.put(bytes('kept'), owner('upl_1'));
+    const gone = await blobs.put(bytes('gone'), owner('upl_2'));
+    t.db.write((tx) => {
+      blobs.removeRef(tx, kept.id, owner('upl_1'));
+      blobs.removeRef(tx, gone.id, owner('upl_2'));
+    });
+    t.clock.advance(GC_GRACE_MS - 1);
+    expect(await maint.gc()).toBe(0);
+    t.db.write((tx) => blobs.addRef(tx, kept.id, owner('upl_3')));
+    t.clock.advance(1);
+    expect(await maint.gc()).toBe(1);
+    expect(existsSync(blobs.pathOf(gone.id))).toBe(false);
+    expect(blobs.info(gone.id)).toBeUndefined();
+    expect(blobs.info(kept.id)?.refs).toBe(1);
+    expect(existsSync(blobs.pathOf(kept.id))).toBe(true);
+  });
+
+  it('GC keeps a blob a kept daily backup may still reference (≤ 8 days)', async () => {
+    const { blobs, maint } = setup();
+    backupTimes.daily = t.clock.now() - 1;
+    const b = await blobs.put(bytes('x'), owner('upl_1'));
+    t.db.write((tx) => blobs.removeRef(tx, b.id, owner('upl_1')));
+    t.clock.advance(GC_GRACE_MS);
+    expect(await maint.gc()).toBe(0);
+    t.clock.advance(8 * GC_GRACE_MS);
+    expect(await maint.gc()).toBe(1);
+  });
+
+  it('L02 AC 9: a crash between temp write and rename leaves no row; boot removes the temp', async () => {
+    const { blobs, maint, layout } = setup();
+    fault = (p) => {
+      if (p === 'blob.afterTempWrite') throw new Error('crash');
+    };
+    await expect(blobs.put(bytes('lost'), owner('upl_1'))).rejects.toThrow('crash');
+    expect(rows()).toBe(0);
+    expect(readdirSync(layout.blobsTmp)).toHaveLength(1);
+    maint.sweepAtBoot();
+    expect(readdirSync(layout.blobsTmp)).toEqual([]);
+  });
+
+  it('L02 AC 15: with 400 MiB free a blob write fails storage.disk_full', async () => {
+    const { blobs } = setup();
+    free = 400 * 1024 * 1024;
+    await expect(blobs.put(bytes('x'), owner('upl_1'))).rejects.toMatchObject({
+      code: 'storage.disk_full',
+    });
+  });
+
+  it('resolve serves only an ok, referenced blob and marks an absent file missing', async () => {
+    const { blobs, maint } = setup();
+    const b = await blobs.put(bytes('img'), owner('upl_1'));
+    expect(blobs.resolve(b.id)).toMatchObject({ size: 3, mime: 'application/octet-stream' });
+    writeFileSync(blobs.pathOf(b.id), 'tampered');
+    expect(await blobs.verify(b.id)).toBe('corrupt');
+    expect(blobs.resolve(b.id)).toBeUndefined();
+    await blobs.put(bytes('img'), owner('upl_2'));
+    expect(blobs.info(b.id)?.status).toBe('ok');
+    const c = await blobs.put(bytes('gone'), owner('upl_3'));
+    await import('node:fs').then((fs) => fs.rmSync(blobs.pathOf(c.id)));
+    expect(await maint.reconcile()).toMatchObject({ markedMissing: 1 });
+    expect(blobs.info(c.id)?.status).toBe('missing');
+  });
+});
+
+describe('blob races (L02 AC 20, fault injection)', () => {
+  it('L02 AC 20: GC deleting a hash while a writer of the same bytes runs ends with file, row and ref', async () => {
+    const { blobs, maint } = setup();
+    const b = await blobs.put(bytes('race'), owner('upl_1'));
+    t.db.write((tx) => blobs.removeRef(tx, b.id, owner('upl_1')));
+    t.clock.advance(GC_GRACE_MS);
+    let releaseGc!: () => void;
+    let gcPaused!: () => void;
+    const paused = new Promise<void>((r) => (gcPaused = r));
+    fault = (p) =>
+      p === 'gc.afterUnlink'
+        ? new Promise<void>((r) => {
+            releaseGc = r;
+            gcPaused();
+          })
+        : undefined;
+    const gc = maint.gc();
+    await paused;
+    const write = blobs.put(bytes('race'), owner('upl_2'));
+    await new Promise((r) => setImmediate(r));
+    releaseGc();
+    await gc;
+    await write;
+    expect(existsSync(blobs.pathOf(b.id))).toBe(true);
+    expect(blobs.info(b.id)).toMatchObject({ refs: 1, status: 'ok', zeroRefSince: null });
+    expect(rows()).toBe(1);
+  });
+
+  it('L02 AC 20: reconcile between a writer rename and its transaction keeps the file', async () => {
+    const { blobs, maint } = setup();
+    let release!: () => void;
+    let renamed!: () => void;
+    const atRename = new Promise<void>((r) => (renamed = r));
+    fault = (p) =>
+      p === 'blob.afterRename'
+        ? new Promise<void>((r) => {
+            release = r;
+            renamed();
+          })
+        : undefined;
+    const write = blobs.put(bytes('fresh'), owner('upl_1'));
+    await atRename;
+    const path = blobs.pathOf(idOf('fresh'));
+    age(path, t.clock.now() - 2 * GC_GRACE_MS);
+    t.clock.advance(10 * GC_GRACE_MS);
+    const reconcile = maint.reconcile();
+    release();
+    await write;
+    await reconcile;
+    expect(existsSync(path)).toBe(true);
+    expect(blobs.info(idOf('fresh'))?.refs).toBe(1);
+  });
+
+  it('L02 AC 20: writing bytes whose row is corrupt replaces the file and sets ok', async () => {
+    const { blobs } = setup();
+    const b = await blobs.put(bytes('fix me'), owner('upl_1'));
+    writeFileSync(blobs.pathOf(b.id), 'garbage');
+    expect(await blobs.verify(b.id)).toBe('corrupt');
+    await blobs.put(bytes('fix me'), owner('upl_2'));
+    expect(readFileSync(blobs.pathOf(b.id), 'utf8')).toBe('fix me');
+    expect(blobs.info(b.id)?.status).toBe('ok');
+  });
+});
+
+describe('blob reconcile (L02 §5.6)', () => {
+  function orphan(layout: ReturnType<typeof storageLayout>, content: string, mtime: number) {
+    const hex = createHash('sha256').update(content).digest('hex');
+    const path = blobPath(layout, hex);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+    age(path, mtime);
+    return path;
+  }
+
+  it('L02 AC 40: a row-less file newer than the oldest kept pre-restore backup stays', async () => {
+    const { maint, layout } = setup();
+    const now = t.clock.now();
+    backupTimes.undo = now - 3 * GC_GRACE_MS;
+    const protectedFile = orphan(layout, 'after backup', now - 2 * GC_GRACE_MS);
+    const oldFile = orphan(layout, 'before backup', now - 4 * GC_GRACE_MS);
+    const young = orphan(layout, 'young', now - 60_000);
+    const tmp = join(layout.blobsTmp, 'stale');
+    mkdirSync(layout.blobsTmp, { recursive: true });
+    writeFileSync(tmp, 'x');
+    age(tmp, now - 2 * 3_600_000);
+    const result = await maint.reconcile();
+    expect(existsSync(protectedFile)).toBe(true);
+    expect(existsSync(young)).toBe(true);
+    expect(existsSync(oldFile)).toBe(false);
+    expect(existsSync(tmp)).toBe(false);
+    expect(result.removedFiles).toBe(2);
+  });
+
+  it('protection by an undo backup is capped at 8 days', async () => {
+    const { maint, layout } = setup();
+    const now = t.clock.now();
+    backupTimes.undo = now - 30 * GC_GRACE_MS;
+    const file = orphan(layout, 'nine days', now - 9 * GC_GRACE_MS);
+    await maint.reconcile();
+    expect(existsSync(file)).toBe(false);
+  });
+});

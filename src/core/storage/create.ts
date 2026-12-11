@@ -1,0 +1,239 @@
+import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { WipeStepResult } from '@koda/contracts/entities/storage';
+import type { ChangeFeed, Db, EventStore, KernelMeta, Migration } from '../db';
+import { KodaError, type Clock, type IdGenerator, type Logger, type RandomSource } from '../kernel';
+import { createBlobMaintenance } from './blob-gc';
+import { createBlobStore } from './blob-store';
+import { createBackups } from './backups';
+import { createDiskGuard, createDiskMonitor } from './disk';
+import { emitEvent } from './emit';
+import { createArchiveRegistry, type ImportDeps } from './imports';
+import { createJobs } from './jobs';
+import { createKeyedMutex } from './keyed-mutex';
+import { storageLayout } from './layout';
+import type {
+  Blobs,
+  CoreRestart,
+  FaultPoint,
+  ImportSanitizer,
+  JobRunner,
+  Jobs,
+  PathGrants,
+  ProjectionRebuilders,
+  SecretsForStorage,
+  StorageBridge,
+  StorageService,
+  StorageSettings,
+  WipeParticipants,
+} from './ports';
+import { registerHandlers } from './handlers';
+import { createJobRunner } from './runner';
+import { scheduleRecurring } from './schedule';
+import { createKnownSchemas } from './schema-hash';
+import { createStorageService } from './service';
+import { truncateResults } from './wipe';
+
+export interface StorageDeps {
+  db: Db;
+  feed: ChangeFeed;
+  meta: KernelMeta;
+  events: EventStore;
+  clock: Clock;
+  ids: IdGenerator;
+  logger: Logger;
+  random: RandomSource;
+  /** 128 random bits, base64url (22 chars): `archiveId`s. */
+  randomToken: () => string;
+  dataDir: string;
+  appVersion: string;
+  migrations: readonly Migration[];
+  freeDiskBytes: (dir: string) => number | undefined;
+  bridge: StorageBridge;
+  paths?: PathGrants | undefined;
+  secrets?: SecretsForStorage | undefined;
+  settings: StorageSettings;
+  participants?: WipeParticipants;
+  sanitizers?: readonly ImportSanitizer[];
+  projections?: ProjectionRebuilders;
+  restart: CoreRestart;
+  /** OS temp dir; default `os.tmpdir()` (L02 §5.1 run temp root). */
+  osTmpDir?: string;
+  fault?: FaultPoint;
+}
+
+export interface Storage {
+  service: StorageService;
+  jobs: Jobs;
+  runner: JobRunner;
+  blobs: Blobs;
+  /** The interceptor's `DiskGuard` (`api/ports.ts`). */
+  diskGuard: { state(): 'ok' | 'low' | 'critical' };
+  /** Boot steps once the database is open and migrated (L02 §2.2, §5.1, §5.9, §5.11 step 8). */
+  boot(args: { wiped?: readonly WipeStepResult[] | undefined; uncleanShutdown: boolean }): void;
+  start(): void;
+  stop(): void;
+}
+
+/** Builds the storage module (L02 M1): jobs, blobs, backups, export/import, wipe, stats. */
+export function createStorage(deps: StorageDeps): Storage {
+  const { db, clock, ids, logger, meta, events } = deps;
+  const layout = storageLayout(deps.dataDir);
+  const mutex = createKeyedMutex();
+  const disk = createDiskMonitor({ dataDir: deps.dataDir, freeDiskBytes: deps.freeDiskBytes });
+  const jobs = createJobs({ db, clock, ids, random: deps.random });
+  const runner = createJobRunner({ jobs, clock, logger });
+  const blobs = createBlobStore({
+    db,
+    clock,
+    ids,
+    layout,
+    mutex,
+    disk,
+    ...opt('fault', deps.fault),
+  });
+  const backups = createBackups({
+    db,
+    clock,
+    layout,
+    disk,
+    meta,
+    events,
+    keepDaily: () => deps.settings.backupKeep(),
+  });
+  const maint = createBlobMaintenance({
+    db,
+    clock,
+    logger,
+    layout,
+    mutex,
+    backups,
+    ...opt('fault', deps.fault),
+  });
+  const schemas = createKnownSchemas(deps.migrations, clock);
+  const registry = createArchiveRegistry({ clock, randomToken: deps.randomToken });
+  const instanceId = () => {
+    const id = meta.get('instance.id');
+    if (typeof id !== 'string') throw new KodaError('core.internal', { detail: 'no instance.id' });
+    return id;
+  };
+  const workspaceFolder = () => deps.settings.workspaceFolder();
+  let workspaceAgents = '';
+  const importDeps: ImportDeps = {
+    clock,
+    ids,
+    layout,
+    disk,
+    backups,
+    blobs,
+    sanitizers: () => deps.sanitizers ?? [],
+    instanceId,
+    workspaceFolder,
+    restart: deps.restart,
+    ...opt('fault', deps.fault),
+  };
+  const runTempRoot = () => join(deps.osTmpDir ?? tmpdir(), `koda-${instanceId().slice(0, 8)}`);
+
+  registerHandlers({
+    runner,
+    jobs,
+    db,
+    feed: deps.feed,
+    clock,
+    logger,
+    events,
+    backups,
+    maint,
+    registry,
+    importDeps,
+    settings: deps.settings,
+    projections: deps.projections ?? {},
+    exportDeps: {
+      db,
+      clock,
+      ids,
+      layout,
+      appVersion: deps.appVersion,
+      schemaHead: () => schemas.current(),
+      extraExcludedTables: () => deps.secrets?.exportExcludedTables() ?? [],
+      workspaceFolder,
+    },
+  });
+
+  const service = createStorageService({
+    layout,
+    db,
+    feed: deps.feed,
+    meta,
+    jobs,
+    poke: () => runner.poke(),
+    disk,
+    backups,
+    registry,
+    schemas,
+    bridge: deps.bridge,
+    paths: deps.paths,
+    importDeps,
+    wipeDeps: {
+      clock,
+      logger,
+      layout,
+      bridge: deps.bridge,
+      participants: deps.participants ?? {},
+      vault: deps.secrets,
+      workspaceFolder,
+      runTempRoot,
+      stopStorage: () => runner.stop(),
+      restart: deps.restart,
+    },
+    workspaceAgentsDirSync: () => workspaceAgents,
+  });
+
+  return {
+    service,
+    jobs,
+    runner,
+    blobs,
+    diskGuard: createDiskGuard(disk, clock),
+    boot({ wiped, uncleanShutdown }) {
+      for (const dir of [layout.blobsSha, layout.daily, layout.manual, layout.cache]) {
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+      }
+      maint.sweepAtBoot();
+      mkdirSync(runTempRoot(), { recursive: true, mode: 0o700 });
+      db.write((tx) => {
+        if (meta.get('data.epoch') === undefined) meta.set(tx, 'data.epoch', ids.ulid());
+        if (wiped) {
+          emitEvent(
+            events,
+            tx,
+            'storage.wiped',
+            { results: truncateResults(wiped) },
+            'local-desktop',
+          );
+        }
+      });
+      jobs.recoverLeased();
+      scheduleRecurring(jobs, clock);
+      if (uncleanShutdown) {
+        jobs.enqueue({
+          kind: 'storage.checkIntegrity',
+          payload: { full: false },
+          dedupKey: 'quick_check',
+        });
+      }
+      void workspaceFolder().then(
+        (folder) => (workspaceAgents = join(folder, 'agents')),
+        () => undefined,
+      );
+    },
+    start: () => runner.start(),
+    stop: () => runner.stop(),
+  };
+}
+
+/** `{ [key]: value }` when defined, `{}` otherwise (exactOptionalPropertyTypes). */
+function opt<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
+  return value === undefined ? {} : ({ [key]: value } as { [P in K]?: V });
+}
