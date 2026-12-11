@@ -198,25 +198,25 @@ windows fire independently.
 
 `purpose` says why the call was made; the attribution columns say for whom. The enum is closed:
 
-| `purpose`              | Emitted by                                                                   | Attribution                                                                          |
-| ---------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `chat`                 | each step of an agent run in a conversation, task or channel (L06, L17, L19) | agent, conversation, session, run tree, step, task, project                          |
+| `purpose`              | Emitted by                                                                                            | Attribution                                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `chat`                 | each step of an agent run in a conversation, task or channel (L06, L17, L19)                          | agent, conversation, session, run tree, step, task, project                          |
 | `sub-agent`            | `channel_assign` and `delegate` worker runs (L19 §5.8; a `mention` worker answering a user is `chat`) | the worker agent and run; `parent_run_id`, `root_run_id`; root's task and automation |
-| `automation`           | automation and routine runs (L18)                                            | as `chat`, plus `automation_id`, `automation_run_id`                                 |
-| `routing`              | the workspace lead's routing run for "Let {lead} decide" (L17)               | lead agent, run, task                                                                |
-| `review`               | reviewer runs (L20)                                                          | as `chat`                                                                            |
-| `explain-failure`      | CI failure explanation (L20)                                                 | as `chat`; project                                                                   |
-| `title`                | conversation and session titles (L06)                                        | conversation; agent if any; the triggering run                                       |
-| `handoff`              | handoff summaries on model switch (L06)                                      | session; the triggering run                                                          |
-| `compaction`           | L07 summarise-and-continue, provider-native compaction calls                 | session; the run that triggered it (null for a manual compaction outside a run)      |
-| `token-count`          | provider token-count calls (L07)                                             | session; the triggering run                                                          |
-| `embedding`            | L11, L13 indexing and queries                                                | agent or null; the run when a tool call in a run caused it                           |
-| `memory-consolidation` | L11                                                                          | agent                                                                                |
-| `transcription`        | voice input (L14)                                                            | conversation                                                                         |
-| `speech`               | read aloud (L14)                                                             | conversation                                                                         |
-| `ocr`                  | text recognition of knowledge pages with a model (L13 §5.2.1)                | agent; knowledge item in `step_id` as `kno_…`                                        |
-| `probe`                | CLI auth probe (L05)                                                         | credential only                                                                      |
-| `connection-test`      | provider test that needed a generation (L04)                                 | credential only                                                                      |
+| `automation`           | automation and routine runs (L18)                                                                     | as `chat`, plus `automation_id`, `automation_run_id`                                 |
+| `routing`              | the workspace lead's routing run for "Let {lead} decide" (L17)                                        | lead agent, run, task                                                                |
+| `review`               | reviewer runs (L20)                                                                                   | as `chat`                                                                            |
+| `explain-failure`      | CI failure explanation (L20)                                                                          | as `chat`; project                                                                   |
+| `title`                | conversation and session titles (L06)                                                                 | conversation; agent if any; the triggering run                                       |
+| `handoff`              | handoff summaries on model switch (L06)                                                               | session; the triggering run                                                          |
+| `compaction`           | L07 summarise-and-continue, provider-native compaction calls                                          | session; the run that triggered it (null for a manual compaction outside a run)      |
+| `token-count`          | provider token-count calls (L07)                                                                      | session; the triggering run                                                          |
+| `embedding`            | L11, L13 indexing and queries                                                                         | agent or null; the run when a tool call in a run caused it                           |
+| `memory-consolidation` | L11                                                                                                   | agent                                                                                |
+| `transcription`        | voice input (L14)                                                                                     | conversation                                                                         |
+| `speech`               | read aloud (L14)                                                                                      | conversation                                                                         |
+| `ocr`                  | text recognition of knowledge pages with a model (L13 §5.2.1)                                         | agent; knowledge item in `step_id` as `kno_…`                                        |
+| `probe`                | CLI auth probe (L05)                                                                                  | credential only                                                                      |
+| `connection-test`      | provider test that needed a generation (L04)                                                          | credential only                                                                      |
 
 Not purposes: `precheck` (automation prechecks make no model call, R22), `summary` (automation and
 run summaries are the first line of the final text, L18), `tool-model` (no model-backed tool exists
@@ -399,17 +399,17 @@ SUM(unpriced) AS unpriced, SUM(estimated) AS estimated
 `GROUP BY` bucket (`local_bucket` for 24h; `substr(local_bucket,1,10)` for days), filled with zero
 points for empty buckets, ascending.
 
-| Field                  | Definition                                                       |
-| ---------------------- | ---------------------------------------------------------------- |
-| `date`                 | bucket start as ISO-8601 with the zone offset                    |
-| `inputTokens`          | `input`                                                          |
-| `outputTokens`         | `output`                                                         |
-| `cachedTokens`         | `cached`                                                         |
+| Field                  | Definition                                                                                                                 |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `date`                 | bucket start as ISO-8601 with the zone offset                                                                              |
+| `inputTokens`          | `input`                                                                                                                    |
+| `outputTokens`         | `output`                                                                                                                   |
+| `cachedTokens`         | `cached`                                                                                                                   |
 | `billedUsd`            | `billed / 1e6`, with the null rule of §5.9 applied per bucket (a bucket whose only API rows are unpriced is `null`, not 0) |
-| `equivalentUsd`        | `equivalent / 1e6`, null rule per bucket                         |
-| `requests`             | `requests`                                                       |
-| `billedByProvider`     | `billed` grouped additionally by `provider_id` (`''` → `device`) |
-| `equivalentByProvider` | `equivalent` grouped additionally by `provider_id`               |
+| `equivalentUsd`        | `equivalent / 1e6`, null rule per bucket                                                                                   |
+| `requests`             | `requests`                                                                                                                 |
+| `billedByProvider`     | `billed` grouped additionally by `provider_id` (`''` → `device`)                                                           |
+| `equivalentByProvider` | `equivalent` grouped additionally by `provider_id`                                                                         |
 
 `reports.series` returns the same points restricted to one row of a breakdown
 (`provider_id`/`model_id`/`agent_id`/`project_id = :id`), replacing the UI's synthetic `rowSeries`.

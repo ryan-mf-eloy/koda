@@ -50,7 +50,8 @@ None. (Runtime guards in §5.3 are stateless thresholds.)
 ### 5.1 Runner classes and workloads
 
 Budgets are measured on named runner classes, not on personal machines, so every number has an
-owner (the CI configuration in L29) and can be reproduced.
+owner (the CI configuration in L29) and can be reproduced. The `ci-linux` runner class is the machine
+of the `linux-ci` tag (L28 §1).
 
 | Id         | Machine                                                                    | Use                                                                            |
 | ---------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -98,7 +99,7 @@ sizes) and gate CI; `timing` and `memory` values vary with the runner and are re
 | B17 | Reports page, 1M ledger rows, 90-day range                                                                          | ≤ 500 ms query (worker), ≤ 800 ms to chart painted; 0 report statements on the Core thread           | timing, counter | marks; connection id                                                                             |
 | B18 | Local RPC round trip (renderer ↔ Core, small query)                                                                 | p50 ≤ 2 ms, p95 ≤ 5 ms                                                                               | timing          | contract benchmark                                                                               |
 | B19 | Initial renderer JavaScript                                                                                         | ≤ 600 KB gzip for the entry chunk; each route chunk ≤ 250 KB gzip                                    | counter         | build stats                                                                                      |
-| B20 | Remote PWA warm open over Tailscale                                                                                 | ≤ 1 s to inbox painted from cache; ≤ 2 s to live data                                                | timing          | PWA marks                                                                                        |
+| B20 | Remote PWA warm open, PWA mobile layer (L28 §5.1) against a headless Core on loopback | shell painted from the service-worker precache ≤ 1 s; inbox painted with live data ≤ 2 s | timing | marks recorded in the page and read by the Playwright harness (PWA mobile job) |
 | B21 | Status bar update cost                                                                                              | ≤ 1 tick/s while visible (counter); ≤ 1 ms renderer scripting per tick (timing)                      | counter, timing | tracing                                                                                          |
 | B22 | Session event replay to rebuild a 10k-message projection                                                            | ≤ 3 s, in a worker                                                                                   | timing          | Core benchmark                                                                                   |
 | B23 | Shutdown with no active runs                                                                                        | ≤ 1.5 s from quit to process exit                                                                    | timing          | e2e                                                                                              |
@@ -141,7 +142,9 @@ screen. These have no fixed number; their budget is the committed baseline.
 
 - **Benchmarks** (`pnpm perf`): Vitest bench for Core micro-benchmarks (B3, B15, B18, B22, B25,
   B28) and a Playwright + Electron harness (`_electron.launch`) for B1, B2, B4–B14, B16, B17, B19,
-  B21, B23, B24, B29 with Chrome tracing. Results written as one JSON per run with every budget id,
+  B21, B23, B24, B29 with Chrome tracing; B20 in the PWA mobile job (L28 §5.1, Playwright mobile
+  emulation of the real `pwa` bundle against a headless Core on loopback; a device cannot call
+  `diagnostics.mark`, so the page records its own marks). Results written as one JSON per run with every budget id,
   its kind, value and runner class.
 - **Counter gate** (CI, every runner class): every `counter` budget with a fixed number must hold,
   and no recorded counter may exceed its committed baseline (`perf/baselines/<runner-class>.json`).
@@ -201,8 +204,10 @@ No view type changes.
 
 Criteria without a tag run on `linux-ci` (L28 §1).
 
-1. A perf run on `ci-linux` writes a result for every budget id of §5.2 (except B26, written by the
-   `ssh` job, and B29, written by release runs); a missing id fails the job.
+1. A perf run on `ci-linux` writes a result for every budget id of §5.2 (except B20, written by the
+   PWA mobile job; B26, by the `ssh` job; B27, by the weekly soak job; B29, by release runs); a
+   missing id fails the job, and each excepted id is written by its own job, whose run fails on a
+   missing id.
 2. With a fixture history in which a timing metric's last 10 runs are 35 % slower than the previous
    10, the trend alarm posts the annotation and the job still passes; at 25 % no alarm.
 3. Opening the 10k-message conversation fetches one messages page before paint, and scrolling it
@@ -230,6 +235,7 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 
 ## 11. Open contract additions
 
-None. The requests to L01 (`diagnostics.*`, coalescing rates), L02 (statement timer, reader pool),
+Round 8: B20 (§5.2) is measured by the PWA mobile job, whose layer L28 §5.1 owns; L24 §8 quotes
+B20. Nothing is open. The requests to L01 (`diagnostics.*`, coalescing rates), L02 (statement timer, reader pool),
 L06 (500 ms snapshots), L20 (checkpoint skip list, `pty-host` cap) and L22 (sampler cadence) are
 satisfied in those documents.

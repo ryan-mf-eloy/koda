@@ -69,31 +69,31 @@ One row per user message that starts work in a multi-agent conversation.
 A worker is a run that this document supervises; this table holds what the `worker` block and the
 controls need.
 
-| Column                    | Type    | Null | Notes                                                                                    |
-| ------------------------- | ------- | ---- | ---------------------------------------------------------------------------------------- |
-| `run_id`                  | TEXT    | no   | PK, FK `runs.id`; the worker's current run                                               |
-| `worker_id`               | TEXT    | no   | stable id across Continue (`run_` of the first run)                                      |
-| `conversation_id`         | TEXT    | no   | the conversation the request or call came from                                           |
-| `worker_conversation_id`  | TEXT    | yes  | child conversation (`assign`/`delegate`); null for `mention` (runs in `conversation_id`) |
-| `session_id`              | TEXT    | no   | session the run is in                                                                    |
-| `request_id`              | TEXT    | yes  | FK `channel_requests.id`                                                                 |
-| `parent_run_id`           | TEXT    | yes  | the run that started it; null for `mention`                                              |
-| `root_run_id`             | TEXT    | no   | top of the tree (its own run for `mention`)                                              |
-| `depth`                   | INTEGER | no   | 1 for a direct worker; 0 for `mention`                                                   |
-| `origin`                  | TEXT    | no   | `channel_assign·delegate·mention` (a transfer target is `mention`)                       |
-| `agent_id`                | TEXT    | yes  | target agent; null for an anonymous `delegate` worker                                    |
-| `name`                    | TEXT    | no   | agent name, or the `delegate` label (≤ 60 chars)                                         |
-| `provider_id`, `model_id` | TEXT    | no   | what it runs on                                                                          |
-| `instruction`             | TEXT    | no   | ≤ 8,000 chars                                                                            |
-| `state`                   | TEXT    | no   | §4.1                                                                                     |
-| `summary`                 | TEXT    | yes  | ≤ 600 chars, model text                                                                  |
-| `block_message_id`        | TEXT    | yes  | message holding its `worker` block; null for `mention`                                   |
-| `block_index`             | INTEGER | yes  | null for `mention`                                                                       |
-| `synthesize`              | INTEGER | no   | 1 when the lead wants the result back                                                    |
+| Column                    | Type    | Null | Notes                                                                                                                                                              |
+| ------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `run_id`                  | TEXT    | no   | PK, FK `runs.id`; the worker's current run                                                                                                                         |
+| `worker_id`               | TEXT    | no   | stable id across Continue (`run_` of the first run)                                                                                                                |
+| `conversation_id`         | TEXT    | no   | the conversation the request or call came from                                                                                                                     |
+| `worker_conversation_id`  | TEXT    | yes  | child conversation (`assign`/`delegate`); null for `mention` (runs in `conversation_id`)                                                                           |
+| `session_id`              | TEXT    | no   | session the run is in                                                                                                                                              |
+| `request_id`              | TEXT    | yes  | FK `channel_requests.id`                                                                                                                                           |
+| `parent_run_id`           | TEXT    | yes  | the run that started it; null for `mention`                                                                                                                        |
+| `root_run_id`             | TEXT    | no   | top of the tree (its own run for `mention`)                                                                                                                        |
+| `depth`                   | INTEGER | no   | 1 for a direct worker; 0 for `mention`                                                                                                                             |
+| `origin`                  | TEXT    | no   | `channel_assign·delegate·mention` (a transfer target is `mention`)                                                                                                 |
+| `agent_id`                | TEXT    | yes  | target agent; null for an anonymous `delegate` worker                                                                                                              |
+| `name`                    | TEXT    | no   | agent name, or the `delegate` label (≤ 60 chars)                                                                                                                   |
+| `provider_id`, `model_id` | TEXT    | no   | what it runs on                                                                                                                                                    |
+| `instruction`             | TEXT    | no   | ≤ 8,000 chars                                                                                                                                                      |
+| `state`                   | TEXT    | no   | §4.1                                                                                                                                                               |
+| `summary`                 | TEXT    | yes  | ≤ 600 chars, model text                                                                                                                                            |
+| `block_message_id`        | TEXT    | yes  | message holding its `worker` block; null for `mention`                                                                                                             |
+| `block_index`             | INTEGER | yes  | null for `mention`                                                                                                                                                 |
+| `synthesize`              | INTEGER | no   | 1 when the lead wants the result back                                                                                                                              |
 | `lender_run_id`           | TEXT    | yes  | the blocked ancestor whose `taskLimit` slot it uses: the nearest ancestor run of the same agent blocked on this worker's branch (§5.3); null when it holds its own |
-| `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended (§5.4); default 0            |
-| `deferred_call_id`        | TEXT    | yes  | the host's `callId` when the worker came from a deferred `delegate` (§5.4)               |
-| `started_at`, `ended_at`  | INTEGER |      |                                                                                          |
+| `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended (§5.4); default 0                                                                                      |
+| `deferred_call_id`        | TEXT    | yes  | the host's `callId` when the worker came from a deferred `delegate` (§5.4)                                                                                         |
+| `started_at`, `ended_at`  | INTEGER |      |                                                                                                                                                                    |
 
 Indexes: `(conversation_id, state)`, `(root_run_id)`, `(worker_id)`, `(lender_run_id)` where not
 null, UNIQUE `(deferred_call_id)` where not null.
@@ -162,22 +162,22 @@ worker runs (L06), `agent.deleted` (L10) and `conversation.deleted` (L06). Chang
 Block `event` shown in parentheses (§9 adds `stopped` and `cancelled`; `mention` workers have no
 block).
 
-| State                        | Event                                                     | Next                                                                               | Who                 |
-| ---------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------- |
-| —                            | `channel_assign` / `delegate` / mention run accepted      | `queued` (`started`)                                                               | lead, any run, user |
-| —                            | `delegate` or `channel_assign` refused (§5.3, §5.4)       | no worker; tool error                                                              | system              |
-| `queued`                     | limits allow, or slots lent by a blocked caller (§5.3)    | `running` (`started`)                                                              | system              |
-| `running`                    | `channel_reply`                                           | `running` (`update`)                                                               | worker              |
-| `running`                    | run `waiting_approval`/`waiting_input`                    | `waiting` (`update`)                                                               | system              |
-| `waiting`                    | answered                                                  | `running`                                                                          | user                |
-| `running`·`waiting`·`queued` | Stop                                                      | `stopped` (`stopped`); L06 interrupt, resumable                                    | user                |
-| `stopped`                    | Continue (optional text)                                  | `running` (`update`); new run in the same session                                  | user                |
-| `running`                    | `channel_result`, or run `completed`                      | `finished` (`finished`)                                                            | worker, system      |
-| `running`                    | run `failed`                                              | `failed` (`failed`)                                                                | system              |
-| `queued`·`waiting`           | run `failed` (start failure, provider error while waiting) | `failed` (`failed`)                                                               | system              |
+| State                        | Event                                                      | Next                                                                               | Who                 |
+| ---------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------- |
+| —                            | `channel_assign` / `delegate` / mention run accepted       | `queued` (`started`)                                                               | lead, any run, user |
+| —                            | `delegate` or `channel_assign` refused (§5.3, §5.4)        | no worker; tool error                                                              | system              |
+| `queued`                     | limits allow, or slots lent by a blocked caller (§5.3)     | `running` (`started`)                                                              | system              |
+| `running`                    | `channel_reply`                                            | `running` (`update`)                                                               | worker              |
+| `running`                    | run `waiting_approval`/`waiting_input`                     | `waiting` (`update`)                                                               | system              |
+| `waiting`                    | answered                                                   | `running`                                                                          | user                |
+| `running`·`waiting`·`queued` | Stop                                                       | `stopped` (`stopped`); L06 interrupt, resumable                                    | user                |
+| `stopped`                    | Continue (optional text)                                   | `running` (`update`); new run in the same session                                  | user                |
+| `running`                    | `channel_result`, or run `completed`                       | `finished` (`finished`)                                                            | worker, system      |
+| `running`                    | run `failed`                                               | `failed` (`failed`)                                                                | system              |
+| `queued`·`waiting`           | run `failed` (start failure, provider error while waiting) | `failed` (`failed`)                                                                | system              |
 | `running`                    | run `held` (budget, credentials, `agent-busy`, …)          | `waiting` (`update`); back to `running` when the hold ends                         | system              |
-| any non-final                | Cancel, `channel_cancel`, parent cancelled, agent removed | `cancelled` (`cancelled`)                                                          | user, lead, system  |
-| any non-final                | Reassign to B                                             | `cancelled`; a new worker for B starts `queued` with this worker's handoff summary | user                |
+| any non-final                | Cancel, `channel_cancel`, parent cancelled, agent removed  | `cancelled` (`cancelled`)                                                          | user, lead, system  |
+| any non-final                | Reassign to B                                              | `cancelled`; a new worker for B starts `queued` with this worker's handoff summary | user                |
 
 `finished`, `failed`, `cancelled` are final. A run `completed` without `channel_result` uses the
 first 600 chars of its final message as `summary`; a `channel_assign` or `mention` worker then posts
@@ -186,10 +186,10 @@ result (or, when detached, its worker card, §5.4), never a channel post.
 
 ### 4.2 Channel request
 
-| State  | Event                                                                     | Next                                                      |
-| ------ | ------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `open` | every run and worker of the request is final, and no follow-up is pending | `settled`                                                 |
-| `open` | user presses Stop in the composer                                         | `cancelled`: root run and all workers cancelled (cascade) |
+| State  | Event                                                                                                                                                   | Next                                                                                                                  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `open` | every run and worker of the request is final, and no follow-up is pending                                                                               | `settled`                                                                                                             |
+| `open` | user presses Stop in the composer                                                                                                                       | `cancelled`: root run and all workers cancelled (cascade)                                                             |
 | `open` | the last `synthesize = 1` worker of the round becomes final, and `followup_run_id` is null or that run is terminal and newer `synthesize` workers exist | `open` with one lead follow-up run queued in the same transaction; `followup_run_id` set, `followup_round` + 1 (§5.2) |
 
 ## 5. Rules and limits
@@ -325,12 +325,12 @@ at call time, taint being the stricter of recorded and desktop-known; L24b §5.1
 section's rules, as a live call would be decided. Then, by the caller's state when the replay is
 applied (after the run rows are synced, L24b §5.28 step 4):
 
-| Caller at replay                                    | Behaviour                                                                                                                                                                                                                                                                                                                                                                                       |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| non-terminal, waiting with `wait: true`             | an ordinary worker; its result reaches the caller as the tool result                                                                                                                                                                                                                                                                                                                             |
-| non-terminal, continued without `wait`              | a worker recorded `detached = 1` at replay (so the caller ending later does not stop it, L24b §4.9); its result reaches the caller as a tool-result addendum at its next step while the caller is non-terminal (L24b §5.19), else as the detached worker card and inbox notice below                                                                                                          |
-| terminal, `recorded_at` within the last 24 h        | a **detached** worker (`detached = 1`): it runs once, charged to the caller root's remaining run cap (L09 §5.13; refused `budget` when none is left, which makes it the row below); its result is a worker card in the caller's conversation plus an inbox notice (`worker.finished` with `detached`, L25 §5.2)                                                                                 |
-| terminal, older than 24 h, or no root cap left      | not started: event `worker.deferred_waiting` raises an inbox decision "Run it now?" with the instruction (L25 §5.2, needs-you `home:<callId>`); "Run it now" starts it as a detached worker initiated by the user who answers, as the worker the call asked for (the target agent, or the caller's agent for an anonymous worker, work5#12) with the recorded mode and taint; "Discard" ends it |
+| Caller at replay                               | Behaviour                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| non-terminal, waiting with `wait: true`        | an ordinary worker; its result reaches the caller as the tool result                                                                                                                                                                                                                                                                                                                            |
+| non-terminal, continued without `wait`         | a worker recorded `detached = 1` at replay (so the caller ending later does not stop it, L24b §4.9); its result reaches the caller as a tool-result addendum at its next step while the caller is non-terminal (L24b §5.19), else as the detached worker card and inbox notice below                                                                                                            |
+| terminal, `recorded_at` within the last 24 h   | a **detached** worker (`detached = 1`): it runs once, charged to the caller root's remaining run cap (L09 §5.13; refused `budget` when none is left, which makes it the row below); its result is a worker card in the caller's conversation plus an inbox notice (`worker.finished` with `detached`, L25 §5.2)                                                                                 |
+| terminal, older than 24 h, or no root cap left | not started: event `worker.deferred_waiting` raises an inbox decision "Run it now?" with the instruction (L25 §5.2, needs-you `home:<callId>`); "Run it now" starts it as a detached worker initiated by the user who answers, as the worker the call asked for (the target agent, or the caller's agent for an anonymous worker, work5#12) with the recorded mode and taint; "Discard" ends it |
 
 **Other deferred `channel_*` calls** (tasks-usage #11), by the same provenance rules: a deferred
 `channel_assign` or `channel_cancel` is applied as a live one whatever the caller's state (a lead's
@@ -413,17 +413,17 @@ tainting as L07 §5.11 specifies (catch-up injection, core#22).
 
 ## 6. Failure and recovery
 
-| Failure                          | Behaviour                                                                                      | User sees                                                |
-| -------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Worker run fails                 | block `failed` with error key as summary; lead follow-up still runs if `synthesize`            | danger-bordered card                                     |
-| Lead's provider fails            | request `settled` with the lead's run `failed`                                                 | error block in the channel                               |
+| Failure                          | Behaviour                                                                                                                                                                                                                 | User sees                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Worker run fails                 | block `failed` with error key as summary; lead follow-up still runs if `synthesize`                                                                                                                                       | danger-bordered card                                     |
+| Lead's provider fails            | request `settled` with the lead's run `failed`                                                                                                                                                                            | error block in the channel                               |
 | Core restart with active workers | L06 recovery resumes or interrupts runs; `workers.state` is recomputed from run states at boot; a request whose `synthesize` workers are all final and whose round has no follow-up gets it now (`followup_run_id`, §5.2) | cards show `stopped` for interrupted runs, with Continue |
-| Caller of `delegate` interrupted | the child keeps its lent slots until final; Continue of the caller sees the child's result     | `stopped` card on the caller                             |
-| Assigned agent deleted           | its workers cancelled                                                                          | `cancelled` card                                         |
-| Delegate target not allowed      | `worker.target_not_allowed` tool error; nothing started                                        | tool error in the caller's run                           |
-| Delegate model not allowed (R57) | `worker.model_not_allowed` tool error; nothing started                                         | tool error in the caller's run                           |
-| Limit queue starvation           | queued workers start in FIFO order as slots free; a queued worker older than 24 h is cancelled | `cancelled` card                                         |
-| Follow-up input too large        | results truncated to the limits of §5.2 with a notice                                          |                                                          |
+| Caller of `delegate` interrupted | the child keeps its lent slots until final; Continue of the caller sees the child's result                                                                                                                                | `stopped` card on the caller                             |
+| Assigned agent deleted           | its workers cancelled                                                                                                                                                                                                     | `cancelled` card                                         |
+| Delegate target not allowed      | `worker.target_not_allowed` tool error; nothing started                                                                                                                                                                   | tool error in the caller's run                           |
+| Delegate model not allowed (R57) | `worker.model_not_allowed` tool error; nothing started                                                                                                                                                                    | tool error in the caller's run                           |
+| Limit queue starvation           | queued workers start in FIFO order as slots free; a queued worker older than 24 h is cancelled                                                                                                                            | `cancelled` card                                         |
+| Follow-up input too large        | results truncated to the limits of §5.2 with a notice                                                                                                                                                                     |                                                          |
 
 ## 7. Security
 

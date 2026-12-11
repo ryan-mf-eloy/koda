@@ -86,27 +86,27 @@ The only table holding per-session runtime state. A channel session holds severa
 own runtime, so the key is `(session_id, agent_id)` (core#22). L06 no longer has a
 `runtime_threads` table; it reads this one.
 
-| Column                      | Type    | Null | Default   | Notes                                                                                  |
-| --------------------------- | ------- | ---- | --------- | -------------------------------------------------------------------------------------- |
-| `session_id`                | TEXT    | no   |           | PK part; `ses_…` (L06), FK ON DELETE CASCADE                                           |
-| `agent_id`                  | TEXT    | no   |           | PK part; FK `agents.id`                                                                |
-| `runtime`                   | TEXT    | no   |           | `native` \| `claude-cli` \| `codex` \| `copilot` \| `acp`                              |
-| `credential_id`             | TEXT    | yes  | null      | FK `provider_credentials` (L04)                                                        |
-| `external_id`               | TEXT    | yes  | null      | claude session uuid, codex thread id, Copilot session id, ACP `sessionId`              |
-| `state`                     | TEXT    | no   | `'idle'`  | `idle` \| `live` (a process or handle is attached) \| `lost` (resume failed)           |
-| `cwd`                       | TEXT    | no   |           | realpath; worktree, agent output dir, or `<outputDir>/external/<cnv_id>/` for an external-instruction run (§5.16) |
-| `model_slug`                | TEXT    | yes  | null      | last model the runtime confirmed                                                       |
-| `permission_mode`           | TEXT    | no   |           | Koda mode at start (L09)                                                               |
-| `native_mode`               | TEXT    | yes  | null      | the runtime's own mode/policy value actually used                                      |
-| `mediation`                 | TEXT    | no   | `'none'`  | `native` \| `http-hook` \| `helper` \| `handler` \| `acp` \| `none` (§5.6)             |
-| `guarantee_level`           | TEXT    | no   |           | `full` \| `partial` \| `minimal` (§5.9)                                                |
-| `host_id`                   | TEXT    | yes  | null      | FK `hosts.id`; null = this machine (the session's execution target, L00 §4.8)          |
-| `drive`                     | TEXT    | no   | `'local'` | `local` \| `ssh-channel` (agentless host, §5.14.2); a host Core's own rows are `local` |
+| Column                      | Type    | Null | Default   | Notes                                                                                                                                                               |
+| --------------------------- | ------- | ---- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session_id`                | TEXT    | no   |           | PK part; `ses_…` (L06), FK ON DELETE CASCADE                                                                                                                        |
+| `agent_id`                  | TEXT    | no   |           | PK part; FK `agents.id`                                                                                                                                             |
+| `runtime`                   | TEXT    | no   |           | `native` \| `claude-cli` \| `codex` \| `copilot` \| `acp`                                                                                                           |
+| `credential_id`             | TEXT    | yes  | null      | FK `provider_credentials` (L04)                                                                                                                                     |
+| `external_id`               | TEXT    | yes  | null      | claude session uuid, codex thread id, Copilot session id, ACP `sessionId`                                                                                           |
+| `state`                     | TEXT    | no   | `'idle'`  | `idle` \| `live` (a process or handle is attached) \| `lost` (resume failed)                                                                                        |
+| `cwd`                       | TEXT    | no   |           | realpath; worktree, agent output dir, or `<outputDir>/external/<cnv_id>/` for an external-instruction run (§5.16)                                                   |
+| `model_slug`                | TEXT    | yes  | null      | last model the runtime confirmed                                                                                                                                    |
+| `permission_mode`           | TEXT    | no   |           | Koda mode at start (L09)                                                                                                                                            |
+| `native_mode`               | TEXT    | yes  | null      | the runtime's own mode/policy value actually used                                                                                                                   |
+| `mediation`                 | TEXT    | no   | `'none'`  | `native` \| `http-hook` \| `helper` \| `handler` \| `acp` \| `none` (§5.6)                                                                                          |
+| `guarantee_level`           | TEXT    | no   |           | `full` \| `partial` \| `minimal` (§5.9)                                                                                                                             |
+| `host_id`                   | TEXT    | yes  | null      | FK `hosts.id`; null = this machine (the session's execution target, L00 §4.8)                                                                                       |
+| `drive`                     | TEXT    | no   | `'local'` | `local` \| `ssh-channel` (agentless host, §5.14.2); a host Core's own rows are `local`                                                                              |
 | `unenforced_json`           | TEXT    | no   | `'[]'`    | the §5.9 row keys, with their letters from §5.9's letters table, that need acknowledgement for `full-access` on this session's runtime, drive and OS (§5.15 item 1) |
-| `full_access_ack_id`        | TEXT    | yes  | null      | FK `runtime_full_access_acks.id` that covered `full-access` here (§5.15); null = none  |
-| `resumable`                 | INTEGER | no   | 0         | runtime advertised resume/load for this session                                        |
-| `last_seen_seq`             | INTEGER | no   | 0         | highest `session_events.seq` this agent's runtime has been given (L07 §5.11 catch-up)  |
-| `created_at` / `updated_at` | INTEGER | no   |           |                                                                                        |
+| `full_access_ack_id`        | TEXT    | yes  | null      | FK `runtime_full_access_acks.id` that covered `full-access` here (§5.15); null = none                                                                               |
+| `resumable`                 | INTEGER | no   | 0         | runtime advertised resume/load for this session                                                                                                                     |
+| `last_seen_seq`             | INTEGER | no   | 0         | highest `session_events.seq` this agent's runtime has been given (L07 §5.11 catch-up)                                                                               |
+| `created_at` / `updated_at` | INTEGER | no   |           |                                                                                                                                                                     |
 
 ### 2.4 `runtime_disclosures`
 
@@ -115,17 +115,17 @@ disclosure_version))` — a flag can be turned on only after the current version
 
 ### 2.5 `runtime_full_access_acks` (R63, §5.15)
 
-| Column        | Type    | Null | Default | Notes                                                                                     |
-| ------------- | ------- | ---- | ------- | ----------------------------------------------------------------------------------------- |
-| `id`          | TEXT    | no   | —       | PK, ULID with prefix `fac_` (L00 §4.1)                                                    |
-| `runtime`     | TEXT    | no   | —       | `claude-cli` \| `codex` \| `copilot` \| `acp` (Grok Build is `acp`)                       |
-| `target_key`  | TEXT    | no   | —       | execution target: `local` or the host's `hst_` id (R72, core4#10)                         |
+| Column        | Type    | Null | Default | Notes                                                                                                               |
+| ------------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| `id`          | TEXT    | no   | —       | PK, ULID with prefix `fac_` (L00 §4.1)                                                                              |
+| `runtime`     | TEXT    | no   | —       | `claude-cli` \| `codex` \| `copilot` \| `acp` (Grok Build is `acp`)                                                 |
+| `target_key`  | TEXT    | no   | —       | execution target: `local` or the host's `hst_` id (R72, core4#10)                                                   |
 | `rows_json`   | TEXT    | no   | —       | sorted JSON array of the §5.9 row keys acknowledged as not enforced, each with its letter from §5.9's letters table |
-| `ack_version` | INTEGER | no   | —       | `runtimes.json` `fullAccessAckVersion` for that runtime at acceptance                     |
-| `accepted_at` | INTEGER | no   | —       | ms                                                                                        |
-| `accepted_by` | TEXT    | no   | —       | always `local-desktop` (§3.3)                                                             |
-| `revoked_at`  | INTEGER | yes  | null    | set by `runtimes.revokeFullAccess`; a revoked row covers nothing                          |
-| `mac`         | TEXT    | no   | —       | row MAC (L03 §5.14, kind `grant`); a row that fails or is found `unsigned` is deleted     |
+| `ack_version` | INTEGER | no   | —       | `runtimes.json` `fullAccessAckVersion` for that runtime at acceptance                                               |
+| `accepted_at` | INTEGER | no   | —       | ms                                                                                                                  |
+| `accepted_by` | TEXT    | no   | —       | always `local-desktop` (§3.3)                                                                                       |
+| `revoked_at`  | INTEGER | yes  | null    | set by `runtimes.revokeFullAccess`; a revoked row covers nothing                                                    |
+| `mac`         | TEXT    | no   | —       | row MAC (L03 §5.14, kind `grant`); a row that fails or is found `unsigned` is deleted                               |
 
 Index `(runtime, target_key, revoked_at)`. **Coverage order** (core4#9), defined once here and cited
 by §5.14.3 and L09 §5.18: letters are ordered by lack of guarantee, `M = O < A < N`. An
@@ -710,21 +710,21 @@ table only, and is the cell's **weakest part** under §2.5's order (`M = O < A <
 named where the letter differs by mode; "external" is the letter for an external-instruction run
 (capped at `ask`, or `plan` with mediation `none`; reads included, §5.16).
 
-| Row            | `claude-cli` (hook or helper) | `claude-cli` mediation `none`   | `codex`                                                                     | `copilot` | `acp` / Grok |
-| -------------- | ----------------------------- | ------------------------------- | --------------------------------------------------------------------------- | --------- | ------------ |
-| `approval`     | M                             | N                               | `plan` O; `ask` M; `auto-edit` N; `full-access` N (`never` sends no request); external M | M         | N            |
-| `scope`        | N (Bash)                      | N                               | N (reads)                                                                   | N (shell) | N            |
-| `denylist`     | N (Bash)                      | N                               | N (reads)                                                                   | N (shell) | N            |
-| `cli_sandbox`  | O                             | O                               | O                                                                           | N         | N            |
-| `koda_sandbox` | M when `kodaSandbox` is "yes" for the OS, else N (§5.9.1) | same | same | same | N |
-| `egress`       | N (Bash)                      | N                               | O                                                                           | N (shell) | N            |
-| `taint`        | M                             | N                               | A                                                                           | M         | N            |
-| `loops`        | A                             | A                               | A                                                                           | A         | A            |
-| `budgets`      | A                             | A                               | A                                                                           | A         | A; N when the agent reports no usage |
-| `redaction`    | N                             | N                               | N                                                                           | N         | N            |
-| `env`          | M                             | M                               | M                                                                           | M         | M            |
-| `mcp`          | M; N on a host with no bridge | M; N on a host with no bridge   | M; N on a host with no bridge                                               | M; N on a host with no bridge | N (servers the agent loads itself) |
-| `kill`         | A                             | A                               | A                                                                           | A         | A            |
+| Row            | `claude-cli` (hook or helper)                             | `claude-cli` mediation `none` | `codex`                                                                                  | `copilot`                     | `acp` / Grok                         |
+| -------------- | --------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------ |
+| `approval`     | M                                                         | N                             | `plan` O; `ask` M; `auto-edit` N; `full-access` N (`never` sends no request); external M | M                             | N                                    |
+| `scope`        | N (Bash)                                                  | N                             | N (reads)                                                                                | N (shell)                     | N                                    |
+| `denylist`     | N (Bash)                                                  | N                             | N (reads)                                                                                | N (shell)                     | N                                    |
+| `cli_sandbox`  | O                                                         | O                             | O                                                                                        | N                             | N                                    |
+| `koda_sandbox` | M when `kodaSandbox` is "yes" for the OS, else N (§5.9.1) | same                          | same                                                                                     | same                          | N                                    |
+| `egress`       | N (Bash)                                                  | N                             | O                                                                                        | N (shell)                     | N                                    |
+| `taint`        | M                                                         | N                             | A                                                                                        | M                             | N                                    |
+| `loops`        | A                                                         | A                             | A                                                                                        | A                             | A                                    |
+| `budgets`      | A                                                         | A                             | A                                                                                        | A                             | A; N when the agent reports no usage |
+| `redaction`    | N                                                         | N                             | N                                                                                        | N                             | N                                    |
+| `env`          | M                                                         | M                             | M                                                                                        | M                             | M                                    |
+| `mcp`          | M; N on a host with no bridge                             | M; N on a host with no bridge | M; N on a host with no bridge                                                            | M; N on a host with no bridge | N (servers the agent loads itself)   |
+| `kill`         | A                                                         | A                             | A                                                                                        | A                             | A                                    |
 
 The native column is `M` in every row. With the system login, the rows the user's own CLI config
 may override are `N` (note `own_config`, §5.15 item 1). A host changes letters only as §5.14.5
@@ -824,17 +824,17 @@ other apps to use a Gemini sign-in; use an API key"), with a link to ADR 0003's 
 
 ### 5.12 Limits
 
-| Item                                        | Default | Range / setting                                                                                                                                                                                                                                 |
-| ------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Item                                        | Default | Range / setting                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | concurrent CLI processes per machine        | 8       | 1–32, setting `runtimes.maxProcesses` (L26); a host Core applies its own value from its bundle. At the cap a new start disposes the oldest `idle` handle (§4.1; it resumes on its next `send` when `resumable`); with no `idle` handle the run is `held(task-limit)` (L06 §4.2, L00 §5.1 "a global limit is full") and dispatched when a process exits (core6#17) |
-| idle CLI process lifetime                   | 10 min  | 1–60 min, setting `runtimes.idleProcessMinutes` (L26)                                                                                                                                                                                           |
-| interrupt ack wait before SIGTERM           | 5 s     | fixed                                                                                                                                                                                                                                           |
-| SIGTERM → SIGKILL                           | 5 s     | fixed                                                                                                                                                                                                                                           |
-| per-turn duration cap without usage reports | 30 min  | 1–240 min, setting `runtimes.turnCapMinutes` (L26)                                                                                                                                                                                              |
-| stdout line from a CLI                      | 8 MB    | fixed; longer lines fail the session with `runtime.protocol_error`                                                                                                                                                                              |
-| version / detection command timeout         | 5 s     | fixed (15 s over SSH, which includes channel setup)                                                                                                                                                                                             |
-| hook / permission answer deadline           | 10 s    | fixed; the bridge must accept and start answering in 10 s, else deny; a decision that is `ask` keeps the request open until the approval is answered or expires (L06 §4.1 row 12a), so the hook's own timeout is set above L09's longest expiry |
-| one-shot call                               | 60 s    | fixed; timeout → L04's degraded rule for that call (§5.13)                                                                                                                                                                                      |
+| idle CLI process lifetime                   | 10 min  | 1–60 min, setting `runtimes.idleProcessMinutes` (L26)                                                                                                                                                                                                                                                                                                             |
+| interrupt ack wait before SIGTERM           | 5 s     | fixed                                                                                                                                                                                                                                                                                                                                                             |
+| SIGTERM → SIGKILL                           | 5 s     | fixed                                                                                                                                                                                                                                                                                                                                                             |
+| per-turn duration cap without usage reports | 30 min  | 1–240 min, setting `runtimes.turnCapMinutes` (L26)                                                                                                                                                                                                                                                                                                                |
+| stdout line from a CLI                      | 8 MB    | fixed; longer lines fail the session with `runtime.protocol_error`                                                                                                                                                                                                                                                                                                |
+| version / detection command timeout         | 5 s     | fixed (15 s over SSH, which includes channel setup)                                                                                                                                                                                                                                                                                                               |
+| hook / permission answer deadline           | 10 s    | fixed; the bridge must accept and start answering in 10 s, else deny; a decision that is `ask` keeps the request open until the approval is answered or expires (L06 §4.1 row 12a), so the hook's own timeout is set above L09's longest expiry                                                                                                                   |
+| one-shot call                               | 60 s    | fixed; timeout → L04's degraded rule for that call (§5.13)                                                                                                                                                                                                                                                                                                        |
 
 ### 5.13 One-shot role calls
 
@@ -845,7 +845,7 @@ completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.
 | Runtime      | One-shot invocation (no tools, no MCP, no session kept)                                                                                                                                                                            |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `claude-cli` | `claude -p --output-format json --max-turns 1 --model <slug> --strict-mcp-config --mcp-config <empty file> --tools "" --no-session-persistence --append-system-prompt <file>`, prompt on stdin (flag names confirmed by the spike) |
-| `codex`      | a short-lived `codex app-server`: `thread/start { sandbox: 'read-only', approvalPolicy: 'untrusted' }` with no MCP, one `turn/start`, then the process ends; every command and file-change request is declined (core6#12)      |
+| `codex`      | a short-lived `codex app-server`: `thread/start { sandbox: 'read-only', approvalPolicy: 'untrusted' }` with no MCP, one `turn/start`, then the process ends; every command and file-change request is declined (core6#12)          |
 | `copilot`    | an SDK session with no tools and an empty `mcpServers`, one `send`, then `destroy`                                                                                                                                                 |
 | `acp`        | `session/new` on an empty temp dir with no MCP servers and every client capability off; one `session/prompt`; every `request_permission` is answered `reject_once`                                                                 |
 

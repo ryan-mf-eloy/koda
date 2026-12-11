@@ -435,7 +435,7 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    **every** covered row of the backup (not only the confirmed wider ones) and advances the anchor
    (§5.8). Anything else — the vault not `unlocked` (a restore chosen from a boot-failure dialog), a
    current database that cannot be read or is newer than the binary, a backup row that fails its
-   MAC, a foreign key — takes the foreign branch above (L03 §5.14 lifecycle, storage-secrets #4).
+   MAC, a backup whose `vault_keys` this machine cannot unwrap — takes the foreign branch above (L03 §5.14 lifecycle, storage-secrets #4).
    If the anchor write fails, the replacement is aborted (the `any` row of the table);
 7. paired devices (restore only; storage-secrets #10): every `remote_devices` row of the backup
    that is absent from the current database or revoked there is revoked in `koda.db.next` (reason
@@ -546,7 +546,10 @@ writer connection opens, an older library fails with `db.sqlite_too_old` (§3.1)
 - The **writer connection** lives on the Core thread. All writes go through `db.write(fn)`, which
   runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not await. Budget per
   transaction: L27 B15 (the DB stall budget); the statement timer below logs any statement over
-  25 ms.
+  25 ms. The one sanctioned awaited pre-step of a write is L03's `vault.prepareCovered` (L03 §3.1,
+  §5.14 write protocol; storage-secrets #3): a command that writes a covered guardrail row awaits
+  it **before** calling `db.write`, and inside `fn` signs synchronously with the ticket it got; no
+  other work runs inside the covered transaction, and nothing is awaited while it is open.
 - **Durability.** With `synchronous=NORMAL` in WAL mode a committed transaction survives a crash of
   the Core or of the app, but the last transactions can be lost on OS crash or power loss.
   `db.writeDurable(fn)` runs one transaction with `PRAGMA synchronous=FULL` (restored to `NORMAL`
@@ -589,7 +592,10 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
   2. any applied ID whose checksum differs → refuse with `db.migration_tampered`;
   3. pending IDs → require free disk ≥ `db size × 1.1 + 256 MiB`, then
      `VACUUM INTO backups/pre-migrate/<ts>_<head>_<appVersion>.db`, then apply each in its own
-     transaction, then `PRAGMA foreign_key_check` (any row → fail).
+     transaction, then `PRAGMA foreign_key_check` (any row → fail). While the backup and the
+     migrations run the Core reports `boot.progress { phase: 'backup' | 'migrate', step, of }` to
+     main at their start and at least every 10 s (L01 §3.6, §4.1), so the supervisor does not count
+     a long migration as a failed start (core-runtimes-tools #4).
 - A data change that plain SQL cannot express, or that is expected to take more than 1 s on a
   1 GB DB, is split: a fast schema migration plus a `jobs` backfill (`dedup_key = migration id`,
   idempotent); readers handle the not-yet-backfilled state.
@@ -633,10 +639,17 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
 - GC: `blobs.gc` job every 6 h and 10 min after boot. For each candidate (zero refs for ≥ 24 h and
   not protected by a backup, §5.8), under the mutex: re-check in the same tick that there are still
   no refs, unlink the file, then delete the row. A crash between the two leaves a row without a file,
-  which the next GC deletes.
+  which the next GC deletes. One exception (agents-data #6): a version blob whose only reference was
+  an `artifact_version` ref released by L14's version pruning (the 20-version or 500 MB cap, L14
+  §5.6) is deleted by the same job run under the mutex, without the 24 h grace and without the
+  backup protection (a version restored from an older backup then shows "file damaged").
 - Reconcile: `blobs.reconcile` (weekly, L14) deletes files with no row only when the file is older
-  than 1 h (so a write between `rename` and its transaction is never touched), temp files older than
-  1 h, and marks rows whose file is absent `missing`. `tmp/` and `blobs/.tmp/` are emptied at boot.
+  than 1 h (so a write between `rename` and its transaction is never touched) **and** older than
+  the oldest kept `pre-restore`, `pre-import` or `rolled-back` backup, up to the same 8 days the GC
+  rule of §5.8 uses (so "undo restore" and the rolled-back copy keep their blobs; storage-secrets
+  #20), temp files older than 1 h, and marks rows whose file is absent `missing`. `tmp/` and
+  `blobs/.tmp/` are emptied at boot. Files an aborted import added (§4.4 `preparing`) have no row
+  and are removed by the same rule.
 
 ### 5.7 Retention
 
@@ -651,7 +664,7 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
 | `usage_events`               | kept while the workspace exists (L21)                                                                                 | —                         |
 | logs                         | 14 days or 200 MiB total, oldest first                                                                                | daily                     |
 | crash files                  | newest 20                                                                                                             | at write                  |
-| backups                      | pre-migrate 3; pre-update 1 (until the next successful update); daily `backup.keep` (default 7); manual until deleted | after each backup         |
+| backups                      | pre-migrate 3; pre-update 1 (until the next successful update); daily `backup.keep` (default 7); manual (including `pre-restore`, `pre-import`) and `rolled-back` until deleted with `storage.deleteBackup` | after each backup         |
 | `cache/img`                  | 500 MiB LRU                                                                                                           | on write                  |
 | `cache/previews`             | 7 days                                                                                                                | daily                     |
 | `cache/agents/<id>/`         | until `storage.clearCache` or agent deletion (L10)                                                                    | —                         |
@@ -662,7 +675,8 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
 | blobs                        | zero-ref GC (§5.6)                                                                                                    | 6 h                       |
 
 Backups are full copies of the database: content deleted after a backup was taken (a message, a
-memory) stays in that backup until it rotates out. Settings → Privacy & data says so (key
+memory) stays in that backup until it rotates out or the user deletes it (`storage.deleteBackup`,
+the Delete action of each row of the Backups list). Settings → Privacy & data says so (key
 `settings.privacy.backups_keep_deleted`, core#35).
 
 ### 5.8 Backups and restore
