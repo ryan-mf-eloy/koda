@@ -169,7 +169,8 @@ has no budget command.
 credentialId, windowKey, used, threshold }` and `usage.mirror_flagged { hostId, runId, usageEventId,
 reason: model_not_in_bundle·cost_mismatch }` (§5.12). Bus-only: `usage.recorded { usageEventId, runId?,
 rootRunId?, agentId?, billedMicro, equivalentMicro }`, coalesced to the `usage` change topic at most
-once per second. L21 emits no budget events (L09 owns `budget.warned` and `budget.exceeded`).
+once per second. `record` refuses attribution the event could not carry: `agentId` is an `agt_`
+id and every other attribution ref is at most 64 characters (`UsageEventInput`). L21 emits no budget events (L09 owns `budget.warned` and `budget.exceeded`).
 Consumed: `runtime.usage_reported` (L05), engine step completion (L06), `usage_window.updated` and
 `usage_window.reset` (L04), changes of the setting `timezone` (L26).
 
