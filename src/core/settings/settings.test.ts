@@ -153,6 +153,13 @@ describe('workspace folder (§5.8)', () => {
     expect(host.calls.filter((c) => c.method === 'os.setLoginItem')).toHaveLength(1);
   });
 
+  it('the boot login-item sync never rejects (a failing bootstrap is logged)', async () => {
+    const host = fakeHostBridge({ 'os.getLoginItem': () => ({ openAtLogin: false }) });
+    const osUser = { info: () => Promise.reject(new Error('no passwd entry')) };
+    const { service } = setup({ host, osUser });
+    await expect(service.syncLoginItem()).resolves.toBeUndefined();
+  });
+
   it('L26 AC 28: the data dir, / and an agent output folder are refused', async () => {
     const home = tempDir();
     cleanups.push(home.cleanup);

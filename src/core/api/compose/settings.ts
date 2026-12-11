@@ -57,7 +57,10 @@ export function buildSettings(
   if (ports.hostBridge) {
     // L30 §5.10.1: the UI-phase settings are read from main and imported once; then L26 §5.7:
     // the login item as the OS reports it.
-    void settings.importLegacyFromHost().then(() => settings.syncLoginItem());
+    void settings
+      .importLegacyFromHost()
+      .then(() => settings.syncLoginItem())
+      .catch((error: unknown) => k.logger.warn('boot settings sync failed', { error }));
   }
   return settings;
 }
