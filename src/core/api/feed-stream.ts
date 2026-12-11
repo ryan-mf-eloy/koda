@@ -22,7 +22,8 @@ export interface FeedStreamOptions {
   credit?: StreamCredit | undefined;
 }
 
-type Batch = { type: 'resync'; head: number } | { type: 'items'; items: ChangeRow[]; cursor: number };
+type Batch =
+  { type: 'resync'; head: number } | { type: 'items'; items: ChangeRow[]; cursor: number };
 
 const READ_PAGE = STREAM_LIMITS.maxItemsPerFrame;
 
@@ -115,7 +116,8 @@ export async function* watchChanges(
           continue;
         }
         const items = batch.items.slice(0, STREAM_LIMITS.maxItemsPerFrame);
-        const frameCursor = items.length === batch.items.length ? batch.cursor : (items.at(-1)?.seq ?? cursor);
+        const frameCursor =
+          items.length === batch.items.length ? batch.cursor : (items.at(-1)?.seq ?? cursor);
         for (const row of items) credit.sent(row.seq, itemBytes(row));
         cursor = frameCursor;
         lastFrameAt = clock.now();

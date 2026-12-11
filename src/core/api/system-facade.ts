@@ -5,12 +5,7 @@ import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { KodaError, type Clock, type EventBus, type KernelEvents } from '../kernel';
 import { defaultFreeDiskBytes, type ChangeFeed } from '../db';
 import type { Lifecycle } from './lifecycle';
-import type {
-  CoreHost,
-  EventLoopMonitor,
-  ProcessStats,
-  StreamRegistry,
-} from './ports';
+import type { CoreHost, EventLoopMonitor, ProcessStats, StreamRegistry } from './ports';
 import type { SystemFacade } from './routes/system';
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/;

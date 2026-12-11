@@ -101,6 +101,16 @@ export interface CoreOverrides {
   recovery?: BootRecovery;
 }
 
+const abandonHooks = new WeakMap<Core, () => void>();
+
+/**
+ * Releases a Core's database and lock without the clean-shutdown mark, as process death does
+ * (tests of crash recovery; not exported from `index.ts`).
+ */
+export function abandonCore(core: Core): void {
+  abandonHooks.get(core)?.();
+}
+
 /** Facts about this boot (L01 §2, §5.2 step 6). */
 export interface BootFacts {
   /** `boot.count` after this boot incremented it, as a decimal string (L06 stamps runs with it). */
@@ -113,6 +123,8 @@ export interface BootFacts {
 
 export interface Core {
   readonly config: CoreConfig;
+  /** The writer connection (module blocks and tests; RPC clients never see it). */
+  readonly db: Db;
   readonly router: KodaRouter;
   readonly bus: EventBus<KernelEvents>;
   readonly feed: ChangeFeed;
@@ -224,7 +236,17 @@ function compose(
   const feed = createChangeFeed({ db, clock, bus });
   const settings = createSettingsRepository({ db, feed, clock });
 
-  const facts = recordBoot({ db, meta, events, clock, ids, config, appVersion, schemaHead, opened });
+  const facts = recordBoot({
+    db,
+    meta,
+    events,
+    clock,
+    ids,
+    config,
+    appVersion,
+    schemaHead,
+    opened,
+  });
   const { instanceId, dataEpoch } = facts;
   if (facts.previousShutdown === 'running') logger.warn('previous shutdown was not clean');
   logger.info('core opened', {
@@ -337,8 +359,9 @@ function compose(
       lock.release();
     }
   };
-  return {
+  const core: Core = {
     config,
+    db,
     router,
     bus,
     feed,
@@ -373,7 +396,9 @@ function compose(
       if (lifecycle.drain()) {
         logger.info('core draining', { reason, deadlineMs });
         try {
-          db.write((tx) => events.append(tx, { name: 'core.stopping', principal: 'system', payload: { reason } }));
+          db.write((tx) =>
+            events.append(tx, { name: 'core.stopping', principal: 'system', payload: { reason } }),
+          );
         } catch (error) {
           logger.error('core.stopping not recorded', { error });
         }
@@ -385,4 +410,13 @@ function compose(
     },
     close,
   };
+  abandonHooks.set(core, () => {
+    if (closed) return;
+    closed = true;
+    cancelStable?.();
+    guards.streams.closeAll();
+    db.close();
+    lock.release();
+  });
+  return core;
 }

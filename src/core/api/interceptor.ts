@@ -30,18 +30,21 @@ export function toWireError(error: KodaError): ORPCError<string, ReturnType<Koda
   });
 }
 
-/** Zod issue paths, without values (L01 §5.10, §10.12). */
-function invalidInput(issues: readonly { path?: readonly unknown[] | undefined }[]): KodaError {
-  const paths = issues.map(
-    (issue) =>
-      (issue.path ?? [])
-        .map((part) =>
-          typeof part === 'object' && part !== null && 'key' in part
-            ? String(part.key)
-            : String(part),
-        )
-        .join('.') || '(root)',
-  );
+/**
+ * Zod issue paths, without values (L01 §5.10, §10.12). An unknown key is reported by its name
+ * under its parent's path (`unrecognized_keys` issues carry the names in `keys`).
+ */
+function invalidInput(
+  issues: readonly { path?: readonly unknown[] | undefined; keys?: unknown }[],
+): KodaError {
+  const paths = issues.flatMap((issue) => {
+    const base = (issue.path ?? []).map((part) =>
+      typeof part === 'object' && part !== null && 'key' in part ? String(part.key) : String(part),
+    );
+    const keys = Array.isArray(issue.keys) ? issue.keys.map(String) : [];
+    if (keys.length === 0) return [base.join('.') || '(root)'];
+    return keys.map((key) => [...base, key].join('.'));
+  });
   return new KodaError('rpc.invalid_input', { detail: `invalid: ${paths.join(', ')}` });
 }
 
@@ -155,7 +158,10 @@ function isAsyncIterator(value: unknown): value is AsyncIterator<unknown> {
  * stream's signal first, so a generator suspended on an event wakes up and ends (an async
  * generator queues `return()` behind a pending `next()`).
  */
-function releasing(inner: AsyncIterator<unknown>, handle: StreamHandle): AsyncIterator<unknown> & AsyncIterable<unknown> {
+function releasing(
+  inner: AsyncIterator<unknown>,
+  handle: StreamHandle,
+): AsyncIterator<unknown> & AsyncIterable<unknown> {
   const finish = (): void => handle.release();
   return {
     async next() {
@@ -209,6 +215,7 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
     const started = deps.clock.now();
     let meta: ResolvedProcedureMeta | undefined;
     let code = 'ok';
+    let issues: string | undefined;
     let claimed: { key: string; input: unknown } | undefined;
     try {
       const declared = procedureMeta(procedure);
@@ -226,14 +233,20 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         });
       }
       if (deps.lifecycle) assertAccepting(deps.lifecycle, meta);
-      const rawKey = meta.kind === 'command' && !meta.sensitive ? idempotencyKeyOf(options.input) : undefined;
+      const rawKey =
+        meta.kind === 'command' && !meta.sensitive ? idempotencyKeyOf(options.input) : undefined;
       let input: unknown = options.input;
       if (needsInput || rawKey !== undefined || meta.kind === 'stream') {
         input = await parseInput(options);
       }
       if (needsInput) await authorizeInput(path, meta, principal, input, deps.guards);
       if (rawKey !== undefined) {
-        const stored = await deps.guards.idempotency.lookup({ key: rawKey, principal, path, input });
+        const stored = await deps.guards.idempotency.lookup({
+          key: rawKey,
+          principal,
+          path,
+          input,
+        });
         if (stored) return stored.result;
         claimed = { key: rawKey, input };
       }
@@ -266,7 +279,13 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         throw error;
       }
       if (claimed) {
-        deps.guards.idempotency.record({ key: claimed.key, principal, path, input: claimed.input, result });
+        deps.guards.idempotency.record({
+          key: claimed.key,
+          principal,
+          path,
+          input: claimed.input,
+          result,
+        });
         claimed = undefined;
       }
       if (handle) {
@@ -287,10 +306,18 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         deps.logger.error('rpc call failed', { procedure, error });
       }
       code = koda.code;
+      // Issue paths only: `invalidInput` never puts a value in `detail` (L01 §10.12).
+      if (koda.code === 'rpc.invalid_input') issues = koda.detail;
       throw toWireError(koda);
     } finally {
       const ms = deps.clock.now() - started;
-      const fields = { procedure, principal: principalKind(principal), ms, code };
+      const fields = {
+        procedure,
+        principal: principalKind(principal),
+        ms,
+        code,
+        ...(issues === undefined ? {} : { issues }),
+      };
       if (ms > 100) deps.logger.info('rpc call', fields);
       else deps.logger.debug('rpc call', fields);
     }

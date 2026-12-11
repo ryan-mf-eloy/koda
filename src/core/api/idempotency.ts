@@ -65,7 +65,9 @@ export function createIdempotencyStore(deps: IdempotencyStoreDeps): IdempotencyS
   const slot = (key: string, principal: Principal) => `${principal}\u0000${key}`;
 
   const hash = (input: unknown): string =>
-    createHmac('sha256', deps.hmacKey).update(canonicalJson(withoutKey(input))).digest('hex');
+    createHmac('sha256', deps.hmacKey)
+      .update(canonicalJson(withoutKey(input)))
+      .digest('hex');
 
   const finish = (args: { key: string; principal: Principal }): void => {
     const id = slot(args.key, args.principal);
@@ -86,10 +88,7 @@ export function createIdempotencyStore(deps: IdempotencyStoreDeps): IdempotencyS
         }
         return { result: JSON.parse(row.result) as unknown };
       }
-      inFlight.set(
-        id,
-        new Promise<void>((resolve) => done.set(id, resolve)),
-      );
+      inFlight.set(id, new Promise<void>((resolve) => done.set(id, resolve)));
       return undefined;
     },
     record({ key, principal, path, input, result }) {

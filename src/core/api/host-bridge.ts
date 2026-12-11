@@ -87,7 +87,8 @@ export function createBridgeClient(deps: {
       }
       const result = parseBridgeResult('core-to-main', pending.method, reply.result);
       if (result.success) pending.resolve(result.data);
-      else pending.reject(new KodaError('core.internal', { detail: `bad reply: ${pending.method}` }));
+      else
+        pending.reject(new KodaError('core.internal', { detail: `bad reply: ${pending.method}` }));
     },
     failAll(error) {
       for (const [id, pending] of [...open]) {

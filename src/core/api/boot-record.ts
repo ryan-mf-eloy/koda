@@ -76,6 +76,12 @@ export function recordBoot(deps: RecordBootDeps): BootRecord {
         previousShutdown,
       },
     });
-    return { instanceId, dataEpoch, bootId: String(bootCount), previousShutdown, previousBootStable };
+    return {
+      instanceId,
+      dataEpoch,
+      bootId: String(bootCount),
+      previousShutdown,
+      previousBootStable,
+    };
   });
 }
