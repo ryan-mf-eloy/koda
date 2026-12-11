@@ -39,58 +39,58 @@ through L09).
 
 ### 2.1 `usage_events` (the ledger; append-only facts)
 
-| Column                                               | Type    | Null | Default | Notes                                                                                                                                  |
-| ---------------------------------------------------- | ------- | ---- | ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                                 | TEXT PK | no   |         | `use_…`; for mirrored rows, the id the host assigned (§5.12)                                                                           |
-| `at`                                                 | INTEGER | no   |         | ms, end of the call or turn                                                                                                            |
-| `started_at`                                         | INTEGER | no   |         | ms, start of the call or turn                                                                                                          |
-| `idempotency_key`                                    | TEXT    | no   |         | `<run or job id>:<step>:<attempt>:<model_slug>:<report_seq>` (§5.2); `UNIQUE` — a replayed write is ignored                            |
-| `origin`                                             | TEXT    | no   | `local` | `local` \| `host` (mirrored from a host Core, §5.12)                                                                                   |
-| `purpose`                                            | TEXT    | no   |         | closed enum, §5.1                                                                                                                      |
-| `runtime`                                            | TEXT    | no   |         | `native` \| `claude-cli` \| `codex` \| `copilot` \| `acp` \| `embedder`                                                                |
-| `source`                                             | TEXT    | no   |         | `api` \| `subscription` \| `local`                                                                                                     |
-| `provider_id`                                        | TEXT    | yes  |         | `prv_…`; null only for the on-device embedder                                                                                          |
-| `credential_id`                                      | TEXT    | yes  |         | `crd_…`                                                                                                                                |
-| `provider_brand`                                     | TEXT    | no   |         | snapshot (connection may be deleted later)                                                                                             |
-| `provider_label`                                     | TEXT    | no   |         | snapshot                                                                                                                               |
-| `model_id`                                           | TEXT    | no   |         | `<prv_id>:<slug>` or `device:<model>`                                                                                                  |
-| `model_slug`                                         | TEXT    | no   |         |                                                                                                                                        |
-| `model_label`                                        | TEXT    | no   |         | snapshot                                                                                                                               |
-| `agent_id`                                           | TEXT    | yes  |         | null for work not done by an agent (titles of agentless chats, probes, embeddings of workspace knowledge)                              |
-| `conversation_id`, `session_id`, `run_id`, `step_id` | TEXT    | yes  |         | L06 ids; `run_id` is also set on non-step rows a run triggered (§5.1)                                                                  |
-| `parent_run_id`                                      | TEXT    | yes  |         | L06/L19: the run that started this run (workers, delegates)                                                                            |
-| `root_run_id`                                        | TEXT    | yes  |         | the root of the run tree; equals `run_id` for a root run; null when `run_id` is null                                                   |
-| `task_id`                                            | TEXT    | yes  |         | L17 (the root run's task for workers)                                                                                                  |
-| `automation_id`, `automation_run_id`                 | TEXT    | yes  |         | L18 (`aut_`, `arn_`; the root run's for workers)                                                                                       |
-| `project_id`                                         | TEXT    | yes  |         | `rep_…` of the session's project/worktree (L20)                                                                                        |
-| `host_id`                                            | TEXT    | yes  |         | execution target (L00 §4.8); null = local                                                                                              |
-| `fallback_hop`                                       | INTEGER | no   | 0       | 0 = the run's primary model; n = the n-th fallback hop L04 §5.9 took (local or on a host)                                              |
-| `mirror_flag`                                        | TEXT    | yes  |         | mirrored rows only: `model_not_in_bundle` when the row's model was not in the host run's model chain (§5.12)                           |
-| `calls`                                              | INTEGER | yes  |         | model API calls in this row: 1 on the native runtime; null when the runtime reports per turn (§5.2)                                    |
-| `input_tokens`                                       | INTEGER | no   | 0       | input that was neither read from nor written to cache                                                                                  |
-| `cache_read_tokens`                                  | INTEGER | no   | 0       |                                                                                                                                        |
-| `cache_write_5m_tokens`                              | INTEGER | no   | 0       |                                                                                                                                        |
-| `cache_write_1h_tokens`                              | INTEGER | no   | 0       |                                                                                                                                        |
-| `output_tokens`                                      | INTEGER | no   | 0       | includes reasoning                                                                                                                     |
-| `reasoning_tokens`                                   | INTEGER | no   | 0       | subset of output, for display                                                                                                          |
-| `audio_in_tokens`, `audio_out_tokens`                | INTEGER | no   | 0       |                                                                                                                                        |
-| `image_count`                                        | INTEGER | no   | 0       | input images billed per image                                                                                                          |
-| `tool_fees_json`                                     | TEXT    | no   | `'{}'`  | `{ web_search: 3, code_execution_seconds: 40 }`                                                                                        |
-| `tokens_total`                                       | INTEGER | —    |         | **generated stored**: `input + cache_read + cache_write_5m + cache_write_1h + output` (audio counted inside input/output by providers) |
-| `cost_micro`                                         | INTEGER | yes  |         | null = no price known                                                                                                                  |
-| `cost_source`                                        | TEXT    | no   |         | `provider` \| `computed` \| `runtime` \| `none`                                                                                        |
-| `billed_micro`                                       | INTEGER | —    |         | **generated stored**: `CASE source WHEN 'api' THEN cost_micro ELSE 0 END` (null when an `api` row is unpriced)                         |
-| `equivalent_micro`                                   | INTEGER | —    |         | **generated stored**: `CASE source WHEN 'subscription' THEN cost_micro ELSE 0 END` (null when unpriced)                                |
-| `price_rule_id`                                      | TEXT    | yes  |         | `prr_…` used (R1)                                                                                                                      |
-| `price_rule_version`                                 | INTEGER | yes  |         |                                                                                                                                        |
-| `price_tier`                                         | INTEGER | yes  |         | index of the tier applied; null = base                                                                                                 |
-| `estimated`                                          | INTEGER | no   | 0       | 1 when any token count is an estimate                                                                                                  |
-| `estimate_reason`                                    | TEXT    | yes  |         | `aborted` \| `no-usage` \| `partial`                                                                                                   |
-| `status`                                             | TEXT    | no   |         | `ok` \| `error` \| `aborted`                                                                                                           |
-| `error_code`                                         | TEXT    | yes  |         | `KodaError.code`                                                                                                                       |
-| `latency_ms`, `ttft_ms`                              | INTEGER | yes  |         |                                                                                                                                        |
-| `local_bucket`                                       | TEXT    | no   |         | `YYYY-MM-DDTHH` in the workspace time zone at insert (derived; §5.6)                                                                   |
-| `local_weekday`                                      | INTEGER | no   |         | 0 = Monday … 6 = Sunday (derived)                                                                                                      |
+| Column                                               | Type    | Null | Default | Notes                                                                                                                                    |
+| ---------------------------------------------------- | ------- | ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                 | TEXT PK | no   |         | `use_…`; for mirrored rows, the id the host assigned (§5.12)                                                                             |
+| `at`                                                 | INTEGER | no   |         | ms, end of the call or turn                                                                                                              |
+| `started_at`                                         | INTEGER | no   |         | ms, start of the call or turn                                                                                                            |
+| `idempotency_key`                                    | TEXT    | no   |         | `<run or job id>:<step>:<attempt>:<model_slug>:<report_seq>` (§5.2); `UNIQUE` — a replayed write is ignored                              |
+| `origin`                                             | TEXT    | no   | `local` | `local` \| `host` (mirrored from a host Core, §5.12)                                                                                     |
+| `purpose`                                            | TEXT    | no   |         | closed enum, §5.1                                                                                                                        |
+| `runtime`                                            | TEXT    | no   |         | `native` \| `claude-cli` \| `codex` \| `copilot` \| `acp` \| `embedder`                                                                  |
+| `source`                                             | TEXT    | no   |         | `api` \| `subscription` \| `local`                                                                                                       |
+| `provider_id`                                        | TEXT    | yes  |         | `prv_…`; null only for the on-device embedder                                                                                            |
+| `credential_id`                                      | TEXT    | yes  |         | `crd_…`                                                                                                                                  |
+| `provider_brand`                                     | TEXT    | no   |         | snapshot (connection may be deleted later)                                                                                               |
+| `provider_label`                                     | TEXT    | no   |         | snapshot                                                                                                                                 |
+| `model_id`                                           | TEXT    | no   |         | `<prv_id>:<slug>` or `device:<model>`                                                                                                    |
+| `model_slug`                                         | TEXT    | no   |         |                                                                                                                                          |
+| `model_label`                                        | TEXT    | no   |         | snapshot                                                                                                                                 |
+| `agent_id`                                           | TEXT    | yes  |         | null for work not done by an agent (titles of agentless chats, probes, embeddings of workspace knowledge)                                |
+| `conversation_id`, `session_id`, `run_id`, `step_id` | TEXT    | yes  |         | L06 ids; `run_id` is also set on non-step rows a run triggered (§5.1)                                                                    |
+| `parent_run_id`                                      | TEXT    | yes  |         | L06/L19: the run that started this run (workers, delegates)                                                                              |
+| `root_run_id`                                        | TEXT    | yes  |         | the root of the run tree; equals `run_id` for a root run; null when `run_id` is null                                                     |
+| `task_id`                                            | TEXT    | yes  |         | L17 (the root run's task for workers)                                                                                                    |
+| `automation_id`, `automation_run_id`                 | TEXT    | yes  |         | L18 (`aut_`, `arn_`; the root run's for workers)                                                                                         |
+| `project_id`                                         | TEXT    | yes  |         | `rep_…` of the session's project/worktree (L20)                                                                                          |
+| `host_id`                                            | TEXT    | yes  |         | execution target (L00 §4.8); null = local                                                                                                |
+| `fallback_hop`                                       | INTEGER | no   | 0       | 0 = the run's primary model; n = the n-th fallback hop L04 §5.9 took (local or on a host)                                                |
+| `mirror_flag`                                        | TEXT    | yes  |         | mirrored rows only: `model_not_in_bundle` (model not in the host run's chain) or `cost_mismatch` (provider cost outside the band, §5.12) |
+| `calls`                                              | INTEGER | yes  |         | model API calls in this row: 1 on the native runtime; null when the runtime reports per turn (§5.2)                                      |
+| `input_tokens`                                       | INTEGER | no   | 0       | input that was neither read from nor written to cache                                                                                    |
+| `cache_read_tokens`                                  | INTEGER | no   | 0       |                                                                                                                                          |
+| `cache_write_5m_tokens`                              | INTEGER | no   | 0       |                                                                                                                                          |
+| `cache_write_1h_tokens`                              | INTEGER | no   | 0       |                                                                                                                                          |
+| `output_tokens`                                      | INTEGER | no   | 0       | includes reasoning                                                                                                                       |
+| `reasoning_tokens`                                   | INTEGER | no   | 0       | subset of output, for display                                                                                                            |
+| `audio_in_tokens`, `audio_out_tokens`                | INTEGER | no   | 0       |                                                                                                                                          |
+| `image_count`                                        | INTEGER | no   | 0       | input images billed per image                                                                                                            |
+| `tool_fees_json`                                     | TEXT    | no   | `'{}'`  | `{ web_search: 3, code_execution_seconds: 40 }`                                                                                          |
+| `tokens_total`                                       | INTEGER | —    |         | **generated stored**: `input + cache_read + cache_write_5m + cache_write_1h + output` (audio counted inside input/output by providers)   |
+| `cost_micro`                                         | INTEGER | yes  |         | null = no price known                                                                                                                    |
+| `cost_source`                                        | TEXT    | no   |         | `provider` \| `computed` \| `runtime` \| `none`                                                                                          |
+| `billed_micro`                                       | INTEGER | —    |         | **generated stored**: `CASE source WHEN 'api' THEN cost_micro ELSE 0 END` (null when an `api` row is unpriced)                           |
+| `equivalent_micro`                                   | INTEGER | —    |         | **generated stored**: `CASE source WHEN 'subscription' THEN cost_micro ELSE 0 END` (null when unpriced)                                  |
+| `price_rule_id`                                      | TEXT    | yes  |         | `prr_…` used (R1)                                                                                                                        |
+| `price_rule_version`                                 | INTEGER | yes  |         |                                                                                                                                          |
+| `price_tier`                                         | INTEGER | yes  |         | index of the tier applied; null = base                                                                                                   |
+| `estimated`                                          | INTEGER | no   | 0       | 1 when any token count is an estimate                                                                                                    |
+| `estimate_reason`                                    | TEXT    | yes  |         | `aborted` \| `no-usage` \| `partial`                                                                                                     |
+| `status`                                             | TEXT    | no   |         | `ok` \| `error` \| `aborted`                                                                                                             |
+| `error_code`                                         | TEXT    | yes  |         | `KodaError.code`                                                                                                                         |
+| `latency_ms`, `ttft_ms`                              | INTEGER | yes  |         |                                                                                                                                          |
+| `local_bucket`                                       | TEXT    | no   |         | `YYYY-MM-DDTHH` in the workspace time zone at insert (derived; §5.6)                                                                     |
+| `local_weekday`                                      | INTEGER | no   |         | 0 = Monday … 6 = Sunday (derived)                                                                                                        |
 
 Indexes: `(at)`, `(agent_id, at)`, `(provider_id, at)`, `(model_id, at)`, `(project_id, at)`,
 `(session_id)`, `(run_id)`, `(root_run_id)`, `(automation_run_id)`, `(task_id)`, `(local_bucket)`,
@@ -567,17 +567,29 @@ and calls `mirror(hostId, rows)`:
    money was spent and the report must show it) with `mirror_flag = 'model_not_in_bundle'`, and
    `usage.mirror_flagged` raises an inbox notice naming the host and model, because a host calling a
    model the desktop did not send is either a bug or a compromised host.
-3. `origin = 'host'`, `host_id` forced to `hostId`. Cost is recomputed locally by §5.3 from the
-   token counts with the desktop's price rules at `started_at`; when no local rule exists, the
-   host's value is kept with `cost_source = 'runtime'`. `local_bucket`/`local_weekday` are computed
-   by the desktop.
+3. `origin = 'host'`, `host_id` forced to `hostId`. `MirroredUsageRow` carries the host's
+   `cost_source`, its `cost_micro` (the provider-reported cost when `cost_source = 'provider'`),
+   `image_count`, `tool_fees_json` and the `price_rule_id`/`price_rule_version` the host used
+   (work4#19). The desktop then computes its own value `C` by §5.3 steps 1–3 with the rule the row
+   names (the bundle carried it, L04 §5.9), falling back to its own rule at `started_at` when that
+   rule id is unknown here, including images and tool fees:
+   - `provider` row: the provider's cost is kept (`cost_source = 'provider'`, §5.3 preference (a))
+     when it is within ±25 % or ±$0.01 of `C`, whichever is wider; otherwise it is still kept (it is
+     what the provider billed) with `mirror_flag = 'cost_mismatch'` and `usage.mirror_flagged`
+     (reason `cost_mismatch`), and the report counts the row as flagged;
+   - `computed` row: `cost_micro = C` (`computed`);
+   - `runtime` row: kept as `runtime` when no rule exists here, else `C` (`computed`);
+   - `none`: `C` when a rule exists, else `null`.
+     So a call that ran on a host shows the same billed amount as the same call run locally.
+     `local_bucket`/`local_weekday` are computed by the desktop.
 4. `INSERT … ON CONFLICT(id) DO NOTHING` (and the `idempotency_key` uniqueness) makes delivery
    at-least-once safe: a row pulled twice is stored once.
 
 While the desktop is off or the link is down, host rows wait on the host and appear in reports when
 they arrive; `spend` returns them from then on (§5.4). Rows of autonomous runs also count against
 the host's budget envelope (L24b §5.33.7), which L09 holds as committed spend until they arrive;
-L21 only returns them. Fallback hops on hosts are visible per row (`fallback_hop`, `source`), so a
+L21 only returns them; L24b §5.17 clamps committed spend (cap sent − mirrored spend) at zero, so
+a mirrored figure above the cap never makes committed spend negative (requested of L24b). Fallback hops on hosts are visible per row (`fallback_hop`, `source`), so a
 hop that crossed to a billed model shows as billed spend like a local one (L04 §5.9). Everything else about the link and the host
 run (dispatch, states, delivery order) is L24b's (R50); rule 2 above is this module's application
 of L24b §5.16's rule that every id in mirrored data belongs to that host's mirror.
@@ -730,18 +742,26 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
     `mirror_flag = 'model_not_in_bundle'`, counted in reports and `spend`, and emits one
     `usage.mirror_flagged`.
 29. A host run that fell back once records its fallback rows with `fallback_hop = 1`.
+30. Mirrored cost (work4#19): an OpenRouter-style mirrored row with `cost_source = 'provider'`,
+    `usage.cost` within the band of the desktop computation, two images and one web-search fee is
+    stored with the provider's cost and `cost_source = 'provider'`, equal to the same call run
+    locally; the same row with a provider cost 3× the computation is stored with that cost,
+    `mirror_flag = 'cost_mismatch'`, and one `usage.mirror_flagged`; a `computed` row is
+    recomputed with the rule id it names, image and tool fees included.
 
 ## 11. Open contract additions
 
 Every request made of this document is applied: R1, R3, R5, R22, R29 (ledger part), the requests
 of L02, L05, L06, L07, L09 (including `budgets` and the §5.13 bases), L10, L11, L14, L17, L18, L19,
-L20, L25, L26, and L24b (`mirror` accepts rows of every `host_runs` kind, §5.12 rule 2). L24b
-answered this document's request: autonomous-run mirrors are created before the ledger pull (L24b
-§5.28 step 7) and `host_runs.model_ids` holds the bundle's model chain for rule 2a (L24b §2.4,
-§5.17). Open: none besides the contracts below.
+L20, L25 and L26.
+
+Open (round 6, requested of L24b): §5.17 clamps committed spend at zero (§5.12), and the host's
+ledger rows carry the fields `MirroredUsageRow` gains below.
 
 ### Contracts (coordinator, at the owning milestone)
 
 - The view and contract type changes of §9.1 (R18) and the error codes of §6 (R17).
-- `usage_events.fallback_hop`, `mirror_flag`; ledger purpose `ocr` (L13 §5.2.1); `MirroredUsageRow`
-  gains `fallbackHop`.
+- `usage_events.fallback_hop`, `mirror_flag` (values `model_not_in_bundle`, `cost_mismatch`); ledger
+  purpose `ocr` (L13 §5.2.1); `MirroredUsageRow` gains `fallbackHop`, `costSource`, `costMicro`,
+  `imageCount`, `toolFees`, `priceRuleId`, `priceRuleVersion`; `usage.mirror_flagged` gains
+  `reason`.

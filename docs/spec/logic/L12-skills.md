@@ -129,7 +129,10 @@ On a remote-core host run (edge3#7, R58) they call back to the desktop through
 §5.5 and L09 exactly as for a local run, with the host run's taint, and the result (including
 `pending_approval`) is returned to the host. While the Core link is down they are **deferred** (L18
 §5.13.5): the model receives `status: 'deferred'` and the call is replayed with its `callId` at the
-next link and decided by §5.5 then. A version created either way reaches host runs in their next
+next link and decided by §5.5 then, with the caller's recorded provenance (R77, R79): the taint,
+instruction source, effective mode and chain depth the host stored with the call, taint being the
+stricter of the recorded and the desktop-known value (L24b §5.28). A write the desktop refuses on
+replay becomes a needs-you item with the payload (L18 §5.13.5). A version created either way reaches host runs in their next
 bundle, and installed automations with their next `rev` (§5.6, L18 §5.13.2).
 
 ### 3.4 Streams
@@ -449,13 +452,17 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 19. An external-instruction run's `create_skill` asks even in `full-access` with an "Always allow"
     rule; approved, the skill is `tainted = 1` with scripts untrusted.
 20. A host run with the link down gets `status: 'deferred'` from `revise_skill`; at reconnect one
-    version is created (two replays of the same `callId` create one).
+    version is created (two replays of the same `callId` create one). A deferred `create_skill`
+    recorded by a tainted or external-instruction host run asks (`skill.write` approval with the
+    recorded taint sources) and the approved skill is `tainted = 1`, whatever the desktop-known
+    taint of the run (R77).
 
 ## 11. Open contract additions
 
 Satisfied and removed: L09 (`skill_external_edit` taint source, L09 §5.15; `skill.write` asks
 always for `scope = 'global'` and in external-instruction runs, L09 §5.2 step 16), L24b
-(`home.skills.write` and the deferral of skill writes while the link is down, L24b §5.19), L08
+(`home.skills.write` and the deferral of skill writes while the link is down, L24b §5.19; the
+recorded caller provenance of a deferred write is requested of L24b §5.28 in round 6), L08
 (`create_skill { scope }` and `status: 'deferred'`, L08 §5.10). Open:
 
 - **L05 M6 spike**: the working root per runtime and the skill directory each CLI reads (§5.6

@@ -462,6 +462,7 @@ interface Workspace {
     handlePathCheck: boolean; // L09 §5.9 step 4 available
     listeningPorts: boolean;
     sandbox: SandboxStatus; // L09 §5.10
+    windows?: WindowsCaps; // win32 hosts only: tier and its differences (L24b §5.30; R75)
   };
   realpath(p: string): Promise<string>; // deepest existing ancestor + rest
   lstat(p: string): Promise<Stat | null>;
@@ -511,29 +512,40 @@ interface SpawnOpts extends ExecOpts {
 }
 ```
 
-| Implementation   | Used when                       | Notes                                                                                                                                                            |
-| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LocalWorkspace` | `hostId` null                   | `node:fs`, bundled ripgrep (`@vscode/ripgrep`), `node-pty`, process groups / Job Objects                                                                         |
-| `SshWorkspace`   | host in agentless mode (L24b)   | SFTP for files, exec channels for processes, host's `rg` or a `grep -rn` fallback; a POSIX driver (`/bin/sh -s`) or a PowerShell driver on Windows hosts (below) |
-| remote Core      | host in remote-Core mode (L24b) | the tool executes inside the remote Core's `LocalWorkspace`; this Core only relays                                                                               |
+| Implementation   | Used when                       | Notes                                                                                                                                                                     |
+| ---------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LocalWorkspace` | `hostId` null                   | `node:fs`, bundled ripgrep (`@vscode/ripgrep`), `node-pty`, process groups / Job Objects                                                                                  |
+| `SshWorkspace`   | host in agentless mode (L24b)   | SFTP for files, exec channels for processes, host's `rg` or a `grep -rn` fallback; a POSIX driver (`/bin/sh -s`) or the Windows driver in tier 1 or 2 (below, L24b §5.30) |
+| remote Core      | host in remote-Core mode (L24b) | the tool executes inside the remote Core's `LocalWorkspace`; this Core only relays                                                                                        |
 
-**PowerShell implementation contract (R60).** On a Windows host (OpenSSH for Windows; L24b §5.30
-decides the driver from the capability probe) `SshWorkspace` implements every member with the same
-semantics; what changes is only how:
+**Member semantics and the Windows mechanisms (R60, R75; core4#17).** This section owns what every
+member guarantees; L24b §5.30 alone owns how a Windows host provides it, in two tiers chosen by the
+probe (`capabilities.windows.driver`: tier 1 `winsup`, the uploaded native helper `koda-winsup`;
+tier 2 `powershell`, pure PowerShell with no upload). Where a tier cannot meet a guarantee, the
+difference is a `capabilities.windows` flag, read by the consumer named, never hidden. On every
+Windows host the exec request is L24b §5.30's fixed bootstrap string; arguments, environment and
+secrets travel on stdin only, never through a shell parser.
 
-| Member                                                                                      | PowerShell driver                                                                                                                                                                         |
-| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| every command                                                                               | the SSH exec request is the fixed string `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command -`; the script arrives on stdin, never in argv               |
-| quoting                                                                                     | arguments are passed as a base64 JSON array decoded inside the script and splatted (`& $exe @args`), so no PowerShell or `cmd` parsing touches them                                       |
-| environment                                                                                 | set in the script with `[Environment]::SetEnvironmentVariable(..., 'Process')` from the same allow-list (L03 §5.5); secrets only in the stdin stream                                      |
-| `realpath`, `lstat`                                                                         | `Get-Item -Force` + `.ResolveLinkTarget($true)`; junctions and symlinks resolved; L09 §5.9 Windows rules (device names, ADS, UNC) applied on the host                                     |
-| `readFile`, `listDir`, `writeFileAtomic`, `mkdir`, `move`, `copy`, `symlink`, `moveToTrash` | SFTP where the Windows sshd serves it, else .NET `System.IO` calls in the script; atomic write = temp file in the same directory + `[IO.File]::Replace`/`Move`                            |
-| `search`                                                                                    | the host's `rg.exe` when probed, else `Select-String -Path … -Pattern …` with the same output shape                                                                                       |
-| `exec`, `spawn` (pipes)                                                                     | the command runs in a **Job Object** created by the script (`KILL_ON_JOB_CLOSE`); durable jobs run under a detached supervisor process instead of tmux (L24b §5.30); abort closes the job |
-| `spawn({ streaming: true })`, PTY                                                           | streaming over the exec channel; PTY through ConPTY on the host (`pty-req` honoured by Windows OpenSSH)                                                                                   |
-| `watch`                                                                                     | polling, as POSIX hosts                                                                                                                                                                   |
-| `listListeningPorts`                                                                        | `Get-NetTCPConnection -State Listen`                                                                                                                                                      |
-| credential side channel                                                                     | a named pipe in the call dir with an ACL for the host user only                                                                                                                           |
+| Member                                                    | Guarantee (every implementation)                                                     | Windows mechanism        | Tier-2 difference (flag)                            |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------ | --------------------------------------------------- |
+| `realpath`, `lstat`                                       | links and junctions resolved; L09 §5.9 refusals (device names, streams, UNC) applied | L24b §5.30 members table | —                                                   |
+| `readFile`, `listDir`, `mkdir`, `move`, `copy`, `symlink` | as the signatures above; both ends verified                                          | L24b §5.30               | —                                                   |
+| `writeFileAtomic`                                         | readers never see a partial file; `expectSha256`/`expectMtimeMs` checked             | L24b §5.30               | no write-through flush (`atomicWrite: 'replace'`)   |
+| `moveToTrash`                                             | recoverable for `tools.trashRetentionDays`                                           | L24b §5.30               | —                                                   |
+| `search`                                                  | same output shape as ripgrep                                                         | L24b §5.30               | —                                                   |
+| `exec`, `spawn` (pipes)                                   | own process tree; abort kills the whole tree; pid-reuse guarded                      | L24b §5.30               | tree kill by `taskkill /T` (`treeKill: 'taskkill'`) |
+| `spawn({ streaming: true })`                              | pipes end to end; killed within 15 s of link loss (L24b §5.6 heartbeat)              | L24b §5.30               | `treeKill: 'taskkill'`                              |
+| `spawn` with `pty`                                        | a terminal; durable across link loss where the target supports it (L20)              | L24b §5.30               | not durable (`durableTerminals: false`, L20 `lost`) |
+| `watch`                                                   | events for changes under the root; `WatchHandle.mode` says how                       | L24b §5.30               | `watch: 'polling'`                                  |
+| `listListeningPorts`, `forward`                           | as the signatures above                                                              | L24b §5.30               | —                                                   |
+| `credentials` side channel                                | never argv or env                                                                    | L24b §5.30               | —                                                   |
+
+**Contract test suite.** `core/workspace/contract.ts` is one Vitest suite parameterised by a
+`Workspace` factory; it asserts every guarantee above and, for a factory reporting a capability
+difference, asserts the stated capability instead. L28 runs it against `LocalWorkspace` on every OS
+CI target, `SshWorkspace` POSIX against the fake SSH server, and the Windows driver in both tiers
+(`[windows-ci]`, forced `driver = 'winsup'` and `driver = 'powershell'`); a new implementation is
+done only when the suite passes.
 
 `Workspace.platform` is `win32` for such a host; tools that build commands (the `shell` tool's
 `[shell, '-c', command]`) use `[pwsh-or-powershell, '-NoProfile', '-Command', command]` there, and
@@ -761,7 +773,8 @@ tool is exposed as locally. Tools whose data lives on the desktop call it throug
 through home on the next `load_skill`), routine tools, and `delegate`/`channel_*` (L24b §5.32, L19
 §5.4: the worker runs on the host by default, or on the desktop with `on: 'desktop'`). Each such
 call carries `{ rootRunId, runId, callId }`; `callId` is its idempotency key; the desktop decides it
-with its own rules for the root run's agent. While the Core link is down (L18 §5.13.5, L24b
+with its own `decide` for the root run's agent, as tainted whatever the host reports (L09 §5.20;
+R79, edge4#4, edge4#12); an `ask` is a desktop approval and the call waits for it. While the Core link is down (L18 §5.13.5, L24b
 §5.19):
 
 | Tools                                                                                                             | Result while the link is down                                                                                                                                                                                              |
@@ -774,10 +787,22 @@ with its own rules for the root run's agent. While the Core link is down (L18 §
 | `delegate` to an installed target or an anonymous worker of the caller's own agent                                | runs on the host as usual (L19 §5.4)                                                                                                                                                                                       |
 | reads: `memory_search`, `knowledge_search`, `task_list`, `task_get`, `routine_list`, `skill_search`, `load_skill` | answered from what the host holds (pinned memory, the memory snapshot, the knowledge copy, the bundle's skills); a read only the desktop can answer fails with the retryable `host.home_unreachable` and the run continues |
 
-The host records each deferred call with its `callId` in `deferred_home_calls` and replays it at the
-next link, where the desktop decides it by its rules then, approvals included, and applies a
-`callId` once (L24b §5.19). The model is told the write is not yet applied; it must not assume an
-id it was not given. On agentless hosts nothing changes:
+At most 500 deferred calls are pending per host namespace; at the cap a further deferrable write
+returns `{ status: 'deferred_full' }` (nothing recorded) and the run is held `home` until the
+backlog drains (L06 §4.1 row 31c; core4#16). Nothing is failed or dropped silently: a read the host
+cannot answer fails `host.home_unreachable`, a write is deferred or, at the cap, reported
+`deferred_full` with the run held.
+
+The host records each deferred call with its `callId` and its provenance at call time (`taint`,
+`instructionSource`, `mode`, `chainDepth`, `unattended`) in `deferred_home_calls` and replays it at
+reconnect step 6 (L24b §5.19, §5.28), where the desktop decides it with the stricter of the recorded
+and its current state, approvals included, and applies a `callId` once (R77). The model is told the
+write is not yet applied; it must not assume an id it was not given. The replayed outcome reaches
+the model when the run is still non-terminal: as a tool-result addendum at its next step (native)
+or in the next `TurnInput.preamble` (external runtime). When the run has ended, a denied, expired
+or failed deferred write becomes a needs-you item on the mirrored session with the payload and
+"Apply now" / "Dismiss" (L24b §5.19, L25); a deferred non-waiting `delegate` is started only while
+its root run is non-terminal, else it is listed the same way. On agentless hosts nothing changes:
 the run is on the desktop and only `Workspace` calls go to the host. MCP servers on hosts follow
 L24b §5.34 and L15.
 
@@ -867,23 +892,25 @@ untrusted repository `run_hooks = true` fails `code.untrusted` (L20).
 
 ## 6. Failure and recovery
 
-| Failure                                         | What the model gets                                                                               | What the user sees                                                   | Retry                                                          |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Unknown tool / invalid input                    | error with closest names / issues                                                                 | nothing extra (row `failed` only when visible)                       | model may retry                                                |
-| Guardrail deny                                  | `guardrail.denied` + reason                                                                       | row failed, "Denied: <reason>"                                       | no                                                             |
-| Approval denied / expired                       | `guardrail.denied` reason `user_denied` / `approval_expired`                                      | decision block resolved; on expiry the run is held (L09 §5.8.2)      | user retries from the inbox                                    |
-| Agent input expired                             | `{ answered: false, reason: 'expired' }`                                                          | form/decision block shows "Expired"                                  | the run continues                                              |
-| Timeout, call in neither set                    | `tool.timeout` + partial output                                                                   | row failed "Timed out after 120 s"                                   | model decides                                                  |
-| Timeout, stop, kill switch or quit, process set | `tool.terminated` + partial output + partial-effect notice                                        | row failed "Stopped after N s"                                       | model decides                                                  |
-| Timeout or abort, remote-effect set             | — (no result until answered)                                                                      | "Did this happen?" (L06 §6.2)                                        | never automatic                                                |
-| Workspace host offline                          | `tool.host_offline`                                                                               | run held `offline` (L06)                                             | resumes on reconnect                                           |
-| Desktop unreachable from a remote-Core host     | writes: `{ status: 'deferred', callId }`; desktop-only reads: `host.home_unreachable` (retryable) | row done "Saved for when <desktop> is back" / row failed with reason | replayed at the next link (L24b §5.19) / model may retry later |
-| MCP server down / integration expired           | `tool.unavailable`                                                                                | row failed; integration needs-attention (L16)                        | no automatic retry                                             |
-| Stale or ambiguous edit                         | `tool.stale_file`, `tool.edit_not_unique`, `tool.edit_no_match`                                   | row failed with reason                                               | model re-reads and retries                                     |
-| Disk full / storage limit                       | `guardrail.storage_full`                                                                          | agent Storage shows "full"                                           | after the user frees space                                     |
-| Secret ref toward another origin                | `secret.origin_mismatch`                                                                          | row failed                                                           | no                                                             |
-| Core crash mid-call                             | L06 marks `unknown` or `failed`                                                                   | "Did this happen?" for calls in either set                           | never automatic                                                |
-| Result > 64 MB                                  | truncated result with `lost_bytes`                                                                | row shows "output truncated"                                         | —                                                              |
+| Failure                                                       | What the model gets                                                                               | What the user sees                                                   | Retry                                                          |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Unknown tool / invalid input                                  | error with closest names / issues                                                                 | nothing extra (row `failed` only when visible)                       | model may retry                                                |
+| Guardrail deny                                                | `guardrail.denied` + reason                                                                       | row failed, "Denied: <reason>"                                       | no                                                             |
+| Approval denied / expired                                     | `guardrail.denied` reason `user_denied` / `approval_expired`                                      | decision block resolved; on expiry the run is held (L09 §5.8.2)      | user retries from the inbox                                    |
+| Agent input expired                                           | `{ answered: false, reason: 'expired' }`                                                          | form/decision block shows "Expired"                                  | the run continues                                              |
+| Timeout, call in neither set                                  | `tool.timeout` + partial output                                                                   | row failed "Timed out after 120 s"                                   | model decides                                                  |
+| Timeout, stop, kill switch or quit, process set               | `tool.terminated` + partial output + partial-effect notice                                        | row failed "Stopped after N s"                                       | model decides                                                  |
+| Timeout or abort, remote-effect set                           | — (no result until answered)                                                                      | "Did this happen?" (L06 §6.2)                                        | never automatic                                                |
+| Workspace host offline                                        | `tool.host_offline`                                                                               | run held `offline` (L06)                                             | resumes on reconnect                                           |
+| Desktop unreachable from a remote-Core host                   | writes: `{ status: 'deferred', callId }`; desktop-only reads: `host.home_unreachable` (retryable) | row done "Saved for when <desktop> is back" / row failed with reason | replayed at the next link (L24b §5.19) / model may retry later |
+| Host's deferred backlog full (500 pending)                    | `{ status: 'deferred_full' }` (not recorded)                                                      | run `held(home)` (L06 row 31c)                                       | after the backlog drains the model may repeat the call         |
+| Deferred write denied or failed at replay after its run ended | — (the run is terminal)                                                                           | needs-you item with the payload, "Apply now" / "Dismiss"             | the user applies it                                            |
+| MCP server down / integration expired                         | `tool.unavailable`                                                                                | row failed; integration needs-attention (L16)                        | no automatic retry                                             |
+| Stale or ambiguous edit                                       | `tool.stale_file`, `tool.edit_not_unique`, `tool.edit_no_match`                                   | row failed with reason                                               | model re-reads and retries                                     |
+| Disk full / storage limit                                     | `guardrail.storage_full`                                                                          | agent Storage shows "full"                                           | after the user frees space                                     |
+| Secret ref toward another origin                              | `secret.origin_mismatch`                                                                          | row failed                                                           | no                                                             |
+| Core crash mid-call                                           | L06 marks `unknown` or `failed`                                                                   | "Did this happen?" for calls in either set                           | never automatic                                                |
+| Result > 64 MB                                                | truncated result with `lost_bytes`                                                                | row shows "output truncated"                                         | —                                                              |
 
 ## 7. Security
 
@@ -1060,12 +1087,19 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
     `deferred_home_calls` row is written, nothing is applied on the desktop, and at reconnect each
     is applied once (a second replay of the same `callId` changes nothing); `memory_search` with no
     snapshot fails `host.home_unreachable` and the run continues; `load_skill` reads a bundled skill
-    without a home call.
+    without a home call. With 500 calls pending, the next `remember` returns
+    `{ status: 'deferred_full' }` and the run is `held(home)`; a deferred `remember` recorded while
+    the host run was tainted is decided tainted at replay although the desktop's mirror is clean; a
+    deferred write denied at replay after its run completed becomes one needs-you item with the
+    payload (core4#16, R77).
 32. `spawn({ streaming: true })` on a fake host connects stdin/stdout end to end and writes no
     `.in`/`.out` files; on `LocalWorkspace` the option changes nothing.
-33. `[windows-ci]` PowerShell driver against a fake Windows OpenSSH endpoint: an argument containing
-    `"; Remove-Item C:\ -Recurse #` reaches the program as one literal argument; aborting a spawned
-    tree kills every process of its Job Object; no secret value appears in the exec request.
+33. `[windows-ci]` Windows driver against a Windows OpenSSH endpoint, run once per tier (`winsup`,
+    `powershell`): the `Workspace` contract suite passes, with tier 2's flags (`treeKill`,
+    `durableTerminals`, `atomicWrite`, `watch`) asserted instead of the stronger guarantee; an
+    argument containing `"; Remove-Item C:\ -Recurse #` reaches the program as one literal argument;
+    aborting a spawned tree kills every process of it; no secret value appears in the exec request
+    (R75, core4#17).
 34. `remember { pin: true }` is accepted by the schema; `routine_create` with a `webhook` trigger
     carrying `payloadIsRequest` fails validation; `delegate { on: 'desktop' }` from a desktop run is
     accepted and ignored.
@@ -1088,11 +1122,18 @@ Requests other documents made of this one are applied: L11, L12, L17, L18, L19 a
 (routine trigger union), L20 (git ref and URL validation, §5.10), L24b (`spawn({ streaming })`,
 `WatchHandle.mode` and `pollIntervalMs`, §5.7), L26 (the `max_result_tokens` range marked fixed,
 §5.4). The requests this document made of L23 (§3.2 links §5.10) and L24b (`home.*` procedures,
-PowerShell detection) are satisfied there. Open: none besides contracts.
+PowerShell detection) are satisfied there. Open (round 6):
+
+1. **L28** runs the `Workspace` contract suite of §5.7 against both Windows tiers (`[windows-ci]`,
+   forced driver) and the fake SSH server (core4#17, R75). Owner: L28.
+2. **L24b §5.19** delivers a replayed outcome to a non-terminal run (addendum or preamble) and
+   turns a denied or failed replay of an ended run into a needs-you item (core4#16); already
+   stated there, listed for the coordinator's check. Owner: L24b, L25.
 
 ### Contracts (coordinator, at the owning milestone)
 
 - M3: `FormField.kind = 'secret'`, `koda-blob://` sources and the placeholder state (§9.3); error
   code `tool.terminated` (§4.1, R52); `remember.pin`; `create_skill.scope`.
 - M10: `SpawnOpts.streaming`, `WatchHandle`; `delegate.on`, `delegate.wait`; the `'deferred'`
-  status in the result schemas of the tools of §5.10 "Host runs".
+  and `'deferred_full'` statuses in the result schemas of the tools of §5.10 "Host runs";
+  `Workspace.capabilities.windows?: WindowsCaps` (L24b §5.30).

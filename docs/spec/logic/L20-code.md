@@ -482,8 +482,22 @@ Command map:
 | stash list / pop         | `stash list -z --format=%gd%x00%s%x00%aI` / `stash pop --index stash@{<n>}` (n validated as an integer)                                                                                  |
 | worktree add             | `-c protocol.file.allow=user -c submodule.recurse=false worktree add [-b <branch>] --end-of-options <path> <start>`                                                                      |
 | worktree remove / prune  | `worktree remove [--force] --end-of-options <path>` / `worktree prune`                                                                                                                   |
-| PR head                  | GitHub `fetch --end-of-options <remote> pull/<n>/head:<branch>`; GitLab `… merge-requests/<n>/head:<branch>`                                                                             |
+| PR head                  | GitHub `fetch --end-of-options <remote> pull/<n>/head:<branch>`; GitLab `… merge-requests/<n>/head:<branch>`; Bitbucket `fetch --end-of-options <source clone URL> refs/heads/<source branch>:<branch>` (rule below the table, edge4#20) |
 | push outcome check       | `ls-remote --end-of-options <remote> refs/heads/<branch>`                                                                                                                                |
+
+**Bitbucket PR head (edge4#20).** Bitbucket Cloud exposes no pull-request ref, so the head is fetched
+from the source repository, which may be a fork. `<source clone URL>` is the HTTPS `clone` link of
+the API's `source.repository` (re-read through the account's token, never taken from a webhook
+body); it is accepted only when its host equals the account's forge host and it passes this
+section's URL rules, else `git.url_refused`. `<source branch>` (`source.branch.name`) and
+`<branch>` pass the ref rules. The fetch uses the credential helper of §5.6 with the account of
+the destination repository (the forge-host rule keeps the token on that host). After the fetch,
+`rev-parse --verify --end-of-options refs/heads/<branch>^{commit}` must equal the API's
+`source.commit.hash` (compared as a prefix when the API returns the short form, at least 12 hex
+characters, else the full ID); otherwise the branch is deleted (`branch -D`) and the call fails
+with `forge.pr_head_mismatch`, because the source branch moved or the source is not what the API
+described. A fork the account cannot read fails with `forge.not_found` and the PR stays
+reviewable from its diff only.
 
 ### 5.2 Object IDs (SHA-1 and SHA-256)
 
@@ -617,6 +631,14 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). Failure → `git.signing_f
   rule and "any number of `get` requests for the life of the git process" apply, the token travels
   only inside the SSH channel, and the dir is removed when the call ends. On remote-core hosts the
   host Core runs this same helper locally with the credential it received in memory (L24b §5.10).
+  On a Windows agentless host on L24b §5.30 tier 2 (`capabilities.windows.gitCredential = 'env'`,
+  no executable uploaded, R75) the helper is an inline `credential.helper` string run by Git for
+  Windows' own `sh`: it answers `get` only when `protocol = https` and `host` equals the account's
+  forge host, with the token from a variable set only in that git child's environment (never in
+  argv, never written to disk, the variable name per call), and nothing for `store`/`erase`; the
+  Core still checks the forge host before setting the variable, and every other host gets no
+  answer (`git.credential_host_mismatch`). The variable is visible to processes running as the
+  same Windows user for the life of that git call, which the host card states for tier 2.
   This section is the only definition of the helper; L24b only transports it.
 - SSH remotes use the user's own SSH setup through the agent socket (§5.1); Koda supplies no key.
   A `local` profile pushes with the user's ambient credentials and cannot use forge features.
@@ -1090,6 +1112,14 @@ Criteria not verifiable on Linux CI are marked so.
     with `prefill` the text is in the input line and nothing has run until Enter. `linux-ci`
 39. Removing a worktree deletes `<run temp root>/cache/<wtr id>/`; a `session`-kind fork of a host
     mirror message creates the worktree on the fake host from the checkpoint ref. `linux-ci`
+40. Bitbucket PR head with the fake forge (edge4#20): a PR from a fork is fetched from the source
+    clone URL into the local branch and its `rev-parse` equals `source.commit.hash`; a fake whose
+    source branch moves between the API read and the fetch leaves no branch and fails with
+    `forge.pr_head_mismatch`; a `source.repository` clone link on another host, or one starting
+    with `-`, fails with `git.url_refused` before git runs. `linux-ci`
+41. On a fake Windows tier-2 host (`gitCredential: 'env'`), a push to the forge host receives the
+    token through the inline helper, the token appears in no argv and no file on the host, and a
+    request for another host gets no answer (R75). `linux-ci` (M10)
 
 ## 11. Open contract additions
 
@@ -1109,3 +1139,5 @@ item 8 (run cache deleted with the worktree, §5.4), L25 (`SearchSource.document
 - (R64, R65, R69): `GitProvider 'bitbucket'` visible again; `Pipeline.stagesInferred?`; error codes
   `forge.hook_permission`, `forge.auto_merge_unavailable`; `SpawnForSignIn` input `hostId?`,
   `prefill?`.
+- (Round 6, edge4#20, R75) error code `forge.pr_head_mismatch`; the Bitbucket PR-head fetch of §5.1
+  and the tier-2 Windows inline credential helper of §5.6.

@@ -3,7 +3,8 @@
 This folder specifies **how Koda works** behind the screens described in `docs/spec/01..15`.
 The plan that produced it is `docs/plan/logic-phase.pt-BR.md`; the research behind the choices is in
 `docs/research/`; the adversarial findings every document must satisfy are in
-`docs/plan/adversarial-review-01.md` and `adversarial-review-02-{core,edge,work}.md`; cross-document
+`docs/plan/adversarial-review-01.md`, `adversarial-review-02-{core,edge,work}.md`,
+`adversarial-review-03-{core,edge,work}.md` and `adversarial-review-04-{core,edge,work}.md`; cross-document
 decisions are recorded in `RECONCILIATION.md` (this folder).
 
 L00 is the anchor: every other document uses its vocabulary, IDs, error model and template. When a

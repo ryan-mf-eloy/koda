@@ -30,10 +30,15 @@ theme, language, shortcuts, sign out), the status bar (reads `usageDisplay`, `st
 | `value`      | TEXT    | no   | —       | JSON, validated by the key's Zod schema                                                                                                                                           |
 | `updated_at` | INTEGER | no   | —       |                                                                                                                                                                                   |
 | `updated_by` | TEXT    | no   | —       | principal                                                                                                                                                                         |
-| `mac`        | TEXT    | yes  | —       | row MAC over `(key, value)` (L03 §5.14) for `guardrails.*` keys only, written only through L09's commands; `unsigned` after seed, import or vault reset; null for every other key |
+| `mac`        | TEXT    | yes  | —       | row MAC over `(key, value, ver)` (L03 §5.14, per-row version) for `guardrails.*` keys only, written only through L09's commands while the vault is unlocked; `unsigned` after seed, import or vault reset; null for every other key |
 
-A key without a row has its registry default. A `guardrails.*` row whose `mac` fails verification
-is read as the key's default and raises `row_mac.invalid` (L09 §2.5, §5.19). Rows are written only when the value differs from
+A key without a row has its registry default. A `guardrails.*` row is never signed as found
+(R74): a row that is `unsigned`, fails its MAC or is replayed (its version is not the one in
+`guardrail_state.row_versions`) is reset to the narrower of the found value and the registry
+default, signed, and reported with `row_mac.invalid` (L03 §5.14, L09 §2.5, §5.19). Writing a
+`guardrails.*` key while the vault is not `unlocked` fails with `vault.locked`, also for
+`settings.set`. `import.sanitize` resets every `guardrails.*` row to its registry default as
+`unsigned` (L02 §5.10), and the next unlock signs that default, never an imported value. Rows are written only when the value differs from
 the default, so changing a default in a release reaches users who never touched it.
 
 ### 2.2 `device_settings` — per device
@@ -257,7 +262,7 @@ the names).
 | Git → Profiles                                        | L20 `git_profiles`                                                         |
 | Providers, Integrations summary rows                  | read-only views of L04, L16                                                |
 | Memory and knowledge → Embedding model                | L11 embedding spaces (`memory.setEmbeddingModel`)                          |
-| Permissions & safety → Run commands without a sandbox | L09 `guardrail_state.allow_unsandboxed` (`guardrails.setAllowUnsandboxed`) |
+| Permissions & safety → Run commands without a sandbox | L09 `unsandboxed_targets`, one row per target: this machine and each host (`guardrails.setAllowUnsandboxed { value, hostId? }`, R72) |
 | Permissions & safety → Budgets, rules, egress hosts   | L09 tables (`guardrails.*` commands)                                       |
 | Labs → disclosures                                    | L05 `runtime_disclosures`                                                  |
 | Privacy & data → vault rows, image hosts, audit log   | L03                                                                        |
@@ -460,8 +465,10 @@ The renderer replaces the constant `FIRST_CHAT = '/chat/launch'` with the return
   `automations.wakeToRun`, `diagnostics.crashUpload.*`, the `runtimes.*` limits, and `hosts.*`
   except `hosts.watchPollSeconds`; the five `runtimes.*` flags and `guardrails.limits.*` are
   written only through their owners' local-only commands (L05 §5.10, L09 §3.2).
-- The `guardrails.*` keys are integrity-protected as L09 §2.5 decides (`mac` column of §2.1, rows
-  written only through L09's commands, a failing row read as its default).
+- The `guardrails.*` keys are integrity-protected as L09 §2.5 and L03 §5.14 decide (`mac` column
+  of §2.1 over a per-row version, rows written only through L09's commands and only while the vault
+  is unlocked, a row found unsigned, failing or replayed reset to the narrower of found and default
+  and never signed as found, R74).
 - `workspaceFolder` validation prevents pointing agents' write scope at system or app-data
   folders (L03 denylist applies on top).
 - Avatar uploads are re-encoded to PNG by the Core (strips metadata, rejects non-images).
@@ -554,12 +561,17 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
     the same sentence or table row, a "setting `<key>`" that is in the registry, a backticked column
     name of a table, or the word "fixed"; the check fails on a range with none of them (edge3#25).
 22. `settings.importLegacy` follows L30 §10 #31; a `permissionMode: 'full-access'` legacy value is
-    not applied and appears in `settings.legacyReview`; `dismissLegacyReview` empties it.
+    not applied and appears in `settings.legacyReview`, and so do legacy `git.worktreePath` and
+    `launchAtLogin` values (core4#14); `dismissLegacyReview` empties it.
 23. `diagnostics.crashUpload.enabled` is `false` on a fresh install; setting it from a `device:`
     principal gets `rpc.forbidden`; an `http://` non-loopback endpoint fails with
     `settings.invalid_value`.
 24. A `guardrails.*` settings row edited in the database without a valid `mac` reads as its
-    default and emits one `row_mac.invalid` (with L09 §10).
+    default and emits one `row_mac.invalid` (with L09 §10). The same row widened and marked
+    `mac = 'unsigned'` boots as the registry default, signed, never as the widened value; a row
+    copied back from an older valid state (old value, old MAC) is rejected as replayed; `settings.set`
+    of a `guardrails.*` key while the vault is locked fails with `vault.locked`; after an import
+    every `guardrails.*` row holds its registry default (R74, core4#1).
 
 ## 11. Open contract additions
 
@@ -570,8 +582,12 @@ Applied: L05 §11 (`runtimes.maxProcesses`, `runtimes.idleProcessMinutes`,
 (`providers.testTimeoutSeconds`), L30 §11 (`settings.importLegacy` and the `kernel_meta` key
 `settings.legacyImportedAt`, §3), L09 §11 item 5 and L03 §11 (`mac` on `guardrails.*` rows, §2.1; §7
 links L09 §2.5), L02 §11 (`settings.privacy.backups_keep_deleted`, §5.6). A sweep of every
-L-document for setting keys found none missing from §5.1. L07's fixed summary reserve no longer has
-a range, which closes the earlier §10 #21 question. Open:
+L-document for setting keys found none missing from §5.1. Round 6 (R72, R74): the `mac` rule of
+§2.1, §7 and #24 follow L03 §5.14 (never signed as found, per-row version, `vault.locked`, import
+reset); the unsandboxed row of the "Stored elsewhere" table points at L09 `unsandboxed_targets`.
+The host lease (`autonomy_max_offline_days`, default 30) and the orphan timer
+(`autonomy_orphan_days`) are columns of L24b `hosts`, set per host, not registry keys. The
+diagnostics export procedure is `app.exportDiagnostics` (L29), the only name. Open:
 
 ### Contracts (coordinator, at the owning milestone)
 

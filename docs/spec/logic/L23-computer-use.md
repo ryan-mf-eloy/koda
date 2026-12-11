@@ -210,13 +210,20 @@ acceptDownloads: true, downloadsPath: <agent output dir>/downloads })`.
   Settings. Reason: it adds ~170 MB per platform to every download for a feature many users never
   open. Users with Chrome or Edge installed may pick `chrome`/`msedge` instead and skip the
   download.
-- Download mechanism: main forks the bundled Playwright command-line entry
-  (`playwright-core/cli.js install chromium`, Playwright's public CLI) with `utilityProcess.fork`,
-  `PLAYWRIGHT_BROWSERS_PATH` set and the allow-listed environment of L03; progress is parsed from
-  its output. Playwright publishes no checksums for browser builds, so integrity rests on HTTPS to
-  Playwright's download host plus two checks Koda makes: the installed revision equals the one
-  pinned in the bundled `playwright-core` package, and the executable launches and reports a
-  version. A failed check deletes the folder (`computer.install_failed`).
+- Download mechanism (edge4#18): the archive is pinned like every other downloaded executable.
+  L29 §5.10's `release.yml` downloads Playwright's Chromium archive for every desktop and host
+  platform at the revision pinned by the bundled `playwright-core`, records `{ platform, revision,
+  url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuilds`) and attaches
+  the archives to the release as a mirror. Koda downloads the archive itself (Playwright's CLI is
+  not the downloader): the Core streams it from `url`, falling back to `mirrorUrl`, through the L09
+  egress proxy into a temporary file under `userData`, checks size and SHA-256 against
+  `browserBuilds`, then unpacks it into `PLAYWRIGHT_BROWSERS_PATH` in Playwright's layout
+  (`chromium-<revision>/` plus its marker file), with progress on the `computer` topic. Any
+  mismatch deletes the temporary file and the folder and fails with `computer.install_failed`;
+  the same pin is never retried automatically (a new pin arrives only with an app update; the user
+  may retry, which downloads again from scratch). After unpacking, the revision marker must equal
+  the pinned revision and the executable must launch and report a version, else the same failure.
+  A build without a `browserBuilds` entry for the platform offers only `chrome`/`msedge`.
 - One persistent context per profile at a time (Chromium's own profile lock). Runs that share a
   profile share the context and get their own pages; each run may hold ≤ 4 pages.
 - ≤ 3 contexts open at once across the app. A fourth run needing a different profile is held with
@@ -241,6 +248,15 @@ acceptDownloads: true, downloadsPath: <agent output dir>/downloads })`.
   - `context.route('**/*')` remains only for schemes: `file:`, `chrome:`, `devtools:`,
     `javascript:` and `data:` documents are refused (`browser.url_blocked`).
   - QUIC is disabled (`--disable-quic`) so no UDP path bypasses the proxy.
+  - WebRTC (edge4#17): the browser is launched with
+    `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` and
+    `--webrtc-ip-handling-policy=disable_non_proxied_udp`; for the `chrome` and `msedge` channels,
+    whose user policy can override command-line flags, Koda also sets the enterprise policy
+    `WebRtcIPHandling = disable_non_proxied_udp` (and `WebRtcUdpPortRange` empty) in the profile's
+    managed-policy file for that launch. ICE then gathers no host or server-reflexive candidate and
+    sends media and data only over a proxied TCP TURN relay, which reaches the proxy like any other
+    connection and is subject to the same address rule. **No UDP leaves the browser.** The same
+    flags and policy apply to host browsers (§5.11).
 - Page content is untrusted (L09 taint): any `observe` result taints the run.
 
 ### 5.2 Profiles
@@ -497,8 +513,8 @@ permissions }`).
 | Host and mode                      | Browser tools                                                                                                                                                                         | Desktop tools                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Agentless (any OS)                 | the desktop's browser (the run executes on the desktop); `localhost:<port>` of a port detected on the host is rewritten to its L24b forward, so dev servers on the host are reachable | Linux X11: `koda-desk` (below) started over SSH with the session's `DISPLAY` and `XAUTHORITY` when the host user has a logged-in X session; macOS, Windows and Wayland need a process inside the GUI session, which an SSH session is not: the card offers "Install Koda on <host>" (remote-core)                                                                                                                                   |
-| Remote-core, no display            | the host Core's own Chromium (§5.1 download and revision check on the host, after the same consent), headless                                                                         | not available; the card says the host has no display session                                                                                                                                                                                                                                                                                                                                                                        |
-| Remote-core with a display session | headed or headless per `computer.browser.headless`                                                                                                                                    | `koda-desk` in the GUI session: macOS — the host Core runs as the launch agent of L24b §5.33 in the user's Aqua session and the user grants Screen Recording and Accessibility to the bundle's `node` on the host's own screen (the card shows how, and the §5.4 self-test runs on the host); Windows — the Core runs from the logon scheduled task in the interactive session; Linux — X11 or the Wayland portal as on the desktop |
+| Remote-core, no display            | the host Core's own Chromium (§5.1 download with the `browserBuilds` pin for the host's platform, verified on the host, after the same consent; WebRTC flags of §5.1), headless          | not available; the card says the host has no display session                                                                                                                                                                                                                                                                                                                                                                        |
+| Remote-core with a display session | headed or headless per `computer.browser.headless`                                                                                                                                    | `koda-desk` in the GUI session: macOS — `koda-desk` runs as its own app bundle and launch agent in the user's Aqua session (below) and the user grants Screen Recording and Accessibility to **Koda Desk only**, never to the Core's `node`, on the host's own screen (the card shows how, and the §5.4 self-test runs on the host); Windows — the Core runs from the logon scheduled task in the interactive session; Linux — X11 or the Wayland portal as on the desktop |
 
 - **`koda-desk`** is a host helper (L29 §5.2) with one driver per OS behind the same
   `InputDriver` interface, plus capture and a native **indicator** (a small always-on-top,
@@ -506,17 +522,45 @@ permissions }`).
   ones excluded from capture as on the desktop). Stop on the host's indicator, the desktop's stop
   hotkey and the desktop's kill switch all end the host session; `koda-desk` releases all inputs
   on stop and on losing its parent.
+- **Who holds the macOS grants (edge4#16).** Screen Recording and Accessibility belong to
+  `koda-desk` alone, so that they survive Core updates and no other child of the host Core inherits
+  them:
+  1. `koda-desk` ships as a minimal app bundle with a fixed bundle id (`dev.koda.desk`) at a path
+     that does not change with the core version, `~/.koda/desk/Koda Desk.app` (L24b §2.6), replaced
+     only when its own SHA-256 changes (L29 §5.2 builds it, Developer-ID signed on the signed
+     track), so a Koda update that does not change `koda-desk` keeps the grants.
+  2. It runs as its **own launch agent** (`dev.koda.desk.<namespace>`, loaded by the host Core at
+     the first desktop session), so macOS attributes it to itself as the responsible process, not
+     to the Core.
+  3. It talks to the Core over a Unix socket in `~/.koda/rts/` with mode 0600, and every
+     connection presents a per-start token that the Core writes to the launch agent's environment
+     file (0600) at load and rotates at each start; a connection without it is closed.
+  4. The host Core spawns every other child (shell commands, CLIs, MCP servers, browsers) with
+     responsibility disclaimed (`responsibility_spawnattrs_setdisclaim`), so none inherits a TCC
+     grant through the Core. A grant that goes stale anyway (unsigned track, `koda-desk` hash
+     changed) is detected by the §5.4 self-test as on the desktop.
 - **Take-over of a host browser.** A headless host browser cannot be handed to a person at that
   machine, so take-over opens a **live view** in the desktop's take-over card: the host streams
   CDP `Page.startScreencast` frames over the host link and the card forwards the user's clicks and
   keys as CDP `Input.dispatch*` events; "I'm done" ends it as in §5.8. A headed host browser also
   accepts take-over on the host's own screen.
-- **Vault fill on hosts.** `browser_fill_secret` on a remote-core host needs the value on the host.
-  It is sent for that one fill only, through `hostlink.runs.credentials`, and only for vault
-  entries whose "Allow on hosts" switch is on (local-only opt-in with the risk text: a compromised
-  host can keep the value). The origin check of §5.9 runs on the host, and the desktop re-checks
-  the origin the host reports against the entry before sending. Entries without the switch make
-  the tool return `computer.secret_not_on_host` and offer a take-over instead.
+- **Vault fill on hosts (edge4#5, R79).** `browser_fill_secret` on a remote-core host needs the
+  value on the host. The host can request only a fill of a `login` entry the run's bundle grants,
+  and the desktop decides it; the protocol is L24b §5.20 (`home.vault.requestFill`). The rule:
+  1. only entries whose "Allow on hosts" switch is on (local-only opt-in with the risk text: a
+     compromised host can keep the value) can be filled on a host;
+  2. the host runs §5.9's frame-origin check and reports `origin` and `frameOrigin`; the desktop
+     checks them again against the entry (`browser.credential_origin_mismatch` on a mismatch);
+  3. "every fill asks" (§5.9) is a **desktop** approval, whose card shows the host and the origin
+     the desktop checked; the host's own approval machinery is not involved;
+  4. the desktop sends one value per requested field for that fill only, through
+     `hostlink.runs.credentials` (`kind: 'vault-fill'`); for TOTP it sends the code current at
+     that moment, **never the seed**;
+  5. the host keeps the values in memory only, for §5.9's redactor, until the page navigates to
+     another origin or closes, then zeroes them; the desktop primes its own redactor with the same
+     values, so snapshots of that page pulled into the desktop mirror show `[filled:<field>]`.
+  Entries without the switch, and any fill while the link is down, make the tool return
+  `computer.secret_not_on_host` and offer a take-over instead.
 - **Approvals, recording and limits** are the desktop's: action classes of §5.5 evaluated by the
   host's L09 copy with proxied approvals (L24b §5.11), frames stored on the host and mirrored as
   blobs (L24b §5.16), the same per-session limits. One desktop session per host at a time.
@@ -653,7 +697,10 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 20. Two agents with default settings use two different `agent` profiles; a cookie set in one is
     absent in the other.
 21. An installed engine folder whose revision marker differs from the bundled `playwright-core`
-    revision reports `engineInstalled: false`.
+    revision reports `engineInstalled: false`. A fixture archive served with one byte changed (same
+    size) fails the install with `computer.install_failed`, leaves no folder under
+    `PLAYWRIGHT_BROWSERS_PATH` and is not retried; the correct fixture archive installs and the
+    engine launches (edge4#18).
 22. Real-machine items (permissions, content protection, Retina scaling, UIPI, X11, the
     non-activating approval panel, stale grants after an unsigned update) are covered by L28 manual
     checklist items M7–M9 `[manual]`.
@@ -683,6 +730,22 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     and `releaseAll` is called. `linux-ci` (M10)
 29. On an agentless host run, `browser_open http://localhost:3000` with port 3000 detected on the
     host loads the page through the L24b forward. `linux-ci` (M10)
+30. WebRTC (edge4#17): a fixture page that creates an `RTCPeerConnection` and a data channel to a
+    peer on `127.0.0.1` (and to a LAN fixture address) gathers no `host` or `srflx` candidate, the
+    UDP fixture listener receives no packet and the connection never reaches `connected`; the
+    launch arguments of a host browser carry the same two flags. `linux-ci`
+31. Vault fill on a remote-core host (with L24b #34): the desktop fill approval shows the host and
+    the checked origin; the values reach the host only after it is allowed; a `frameOrigin` that
+    does not match the entry is denied with `browser.credential_origin_mismatch` and nothing is
+    sent; for a TOTP entry the host receives a 6-digit code and the seed canary appears nowhere on
+    the host (wire capture and filesystem); a snapshot of the filled page pulled into the desktop
+    mirror holds `[filled:password]`; with the link down the tool returns
+    `computer.secret_not_on_host`. `linux-ci`
+32. `koda-desk` on macOS (edge4#16): unit test — the host Core's spawn helper sets the
+    responsibility-disclaim attribute for every child except the `koda-desk` launch agent, and a
+    `koda-desk` socket connection without the per-start token is closed; manual (L28 M10) — after a
+    Koda update that does not change the `koda-desk` hash, Screen Recording and Accessibility still
+    work on the host and a shell command started by an agent cannot capture the screen.
 
 ## 11. Open contract additions
 
@@ -702,6 +765,10 @@ there. Open:
 
 ### Other documents
 
+- **Round 6 (edge4#5, #16, #17, #18):** vault fill on hosts follows L24b §5.20; `koda-desk` is an
+  app bundle with its own launch agent (L29 §5.2 builds it, L24b §2.6 places it); WebRTC flags;
+  `browserBuilds` pin (L29 §5.10). Contracts: `browserBuilds` in the build-manifest schema; the
+  `browser.credential_origin_mismatch` code is reused for host fills.
 - **L03:** vault records gain a local-only "Allow on hosts" switch for `login` entries, with the
   risk text key `computer.vault_on_host_risk` (§5.11 one-fill delivery); the Wayland portal restore
   token is stored as a vault record of kind `token` owned by `computer` (§5.4). Owner: L03.

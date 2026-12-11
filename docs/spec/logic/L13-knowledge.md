@@ -86,14 +86,14 @@ progress, success and failure, emitting `sync_job.changed` (work#42).
 
 ### 3.1 Queries
 
-| Name                     | Input                             | Output                                                                                                                                       | Principal      | Errors                                                      |
-| ------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ----------------------------------------------------------- |
-| `knowledge.list`         | `{ agentId }`                     | `KnowledgeItem[]` (≤ 200, `addedAt` order)                                                                                                   | remote-allowed | `agent.not_found`                                           |
-| `knowledge.get`          | `{ id }`                          | `KnowledgeItem & { docs: page, warnings, skipped, lastSyncedAt, nextSyncAt }`                                                                | remote-allowed | `knowledge.not_found`                                       |
-| `knowledge.docs`         | `{ id, cursor?, limit≤200 }`      | page of `{ title, externalId, status, skipReason, sizeBytes }`                                                                               | remote-allowed | —                                                           |
+| Name                     | Input                             | Output                                                                                                                                       | Principal      | Errors                                                       |
+| ------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------ |
+| `knowledge.list`         | `{ agentId }`                     | `KnowledgeItem[]` (≤ 200, `addedAt` order)                                                                                                   | remote-allowed | `agent.not_found`                                            |
+| `knowledge.get`          | `{ id }`                          | `KnowledgeItem & { docs: page, warnings, skipped, lastSyncedAt, nextSyncAt }`                                                                | remote-allowed | `knowledge.not_found`                                        |
+| `knowledge.docs`         | `{ id, cursor?, limit≤200 }`      | page of `{ title, externalId, status, skipReason, sizeBytes }`                                                                               | remote-allowed | —                                                            |
 | `knowledge.sourceBrowse` | `{ brand, accountId, parentId? }` | `{ entries: { externalId, name, kind: 'folder'\|'page'\|'repo'\|'file'\|'site'\|'drive', itemCount? }[] }`                                   | local-only     | `integrations.not_connected`, `knowledge.source_unavailable` |
-| `knowledge.sources`      | `{}`                              | `{ brand, mode: 'native'\|'mcp'\|'api', connected: boolean, accountIds, needs?: 'connect'\|'api-credential'\|'byo-app'\|'admin-consent' }[]` | remote-allowed | —                                                           |
-| `knowledge.chunk`        | `{ itemId, chunk: number }`       | `{ title, headingPath, text, url? }` (for citation preview)                                                                                  | remote-allowed | `knowledge.not_found`                                       |
+| `knowledge.sources`      | `{}`                              | `{ brand, mode: 'native'\|'mcp'\|'api', connected: boolean, accountIds, needs?: 'connect'\|'api-credential'\|'byo-app'\|'admin-consent' }[]` | remote-allowed | —                                                            |
+| `knowledge.chunk`        | `{ itemId, chunk: number }`       | `{ title, headingPath, text, url? }` (for citation preview)                                                                                  | remote-allowed | `knowledge.not_found`                                        |
 
 ### 3.2 Commands
 
@@ -103,7 +103,7 @@ progress, success and failure, emitting `sync_job.changed` (work#42).
 | `knowledge.addLink`           | `{ agentId, url }`                                                                       | `KnowledgeItem`   | remote-allowed                                                                                              | `knowledge.invalid_url`, `knowledge.duplicate`                                                           |
 | `knowledge.addFolder`         | `{ agentId, path, include?: string[] }` (path from main's folder dialog)                 | `KnowledgeItem`   | local-only                                                                                                  | `storage.invalid_dir`, `knowledge.too_large`                                                             |
 | `knowledge.addRepo`           | `{ agentId, source: { path } \| { url, accountId? }, ref? }`                             | `KnowledgeItem`   | `accessFor` (L01 §3.2): local-only for `path`; remote-with-approval for `url`                               | `knowledge.repo_invalid`, `knowledge.repo_scheme` (URL not `https://`), `git.invalid_ref`                |
-| `knowledge.connect`           | `{ agentId, brand, accountId, selection: { externalId, name }[] }`                       | `KnowledgeItem`   | remote-with-approval                                                                                        | `knowledge.source_unavailable` (params `needs`), `integrations.not_connected`                             |
+| `knowledge.connect`           | `{ agentId, brand, accountId, selection: { externalId, name }[] }`                       | `KnowledgeItem`   | remote-with-approval                                                                                        | `knowledge.source_unavailable` (params `needs`), `integrations.not_connected`                            |
 | `knowledge.updateSelection`   | `{ id, selection }`                                                                      | `KnowledgeItem`   | remote-with-approval                                                                                        | —                                                                                                        |
 | `knowledge.retry`             | `{ id }`                                                                                 | `KnowledgeItem`   | remote-allowed                                                                                              | `knowledge.not_failed`                                                                                   |
 | `knowledge.syncNow`           | `{ id }`                                                                                 | `KnowledgeItem`   | remote-allowed                                                                                              | `knowledge.busy`                                                                                         |
@@ -342,7 +342,9 @@ pass L11 §5.6's admission rule (both lists, or vector-only above the higher flo
 L07's budget (6 chunks, 4 000 tokens, L07 §5.8) are placed in the turn context (section 13, L07,
 frozen at the run's first model call, core#29), each wrapped as untrusted content with its `ref`,
 title and heading path. The agent is told it may cite `[k1]`. Injection is skipped when the run is
-a routine whose instruction has no text query, and for external-instruction runs (L09 §5.6).
+a routine whose instruction has no text query, and for external-instruction runs (L09 §5.6) unless
+the agent's `external_knowledge` is on (L10 §2, §3.3 here), in which case they get injection and
+`knowledge_search` as any run does (work4#17).
 
 ### 5.7 Citations
 
@@ -400,7 +402,7 @@ Host runs search through home services while linked (§3.3). For automations ins
 | Failure                                       | Behaviour                                                                                                                                               | User sees                                             |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Network error / 429 / 5xx                     | retry with backoff (§4.1)                                                                                                                               | progress pauses; after 5 attempts `failed` with Retry |
-| 401/403 on a connector or private repo        | item `failed` `integrations.account_expired`; sync paused for that account                                                                               | row failed; inbox item to reconnect (L16)             |
+| 401/403 on a connector or private repo        | item `failed` `integrations.account_expired`; sync paused for that account                                                                              | row failed; inbox item to reconnect (L16)             |
 | Converter throws or times out (60 s per doc)  | doc `failed`; item continues                                                                                                                            | item indexed with warning "N files skipped"           |
 | Embedding fails                               | chunks saved without vectors; re-embed queue retries; FTS still serves                                                                                  | item `indexed`                                        |
 | Crash mid-ingest                              | jobs `leased` at boot return to `queued` (L02, core#43); job resumes; written batches are kept and deduped by hash                                      | progress continues                                    |
@@ -536,13 +538,12 @@ unless tagged otherwise (core#42).
     a sync with an unchanged page token makes zero converter calls; a changed file re-embeds only
     its changed chunks.
 25. An external-instruction run of an agent with `external_knowledge = 0` has no `knowledge_search`
-    tool and no injected chunks; with it on it has both.
+    tool and no injected chunks; with it on it has both: the tool, and chunks injected for a
+    matching trigger message, each wrapped as untrusted content (work4#17).
 
 ## 11. Open contract additions
 
-Satisfied and removed: L16 (`microsoft` catalogue entry on Microsoft Graph, L16 §5.2 and §5.12;
-native Google Drive, Dropbox and Microsoft reads through the `knowledgeReads` port, L16 §3.5 and
-§5.12 "Knowledge reads", now the read path of §5.1), L24b (knowledge copy in the install, L24b
+Satisfied and removed: L24b (knowledge copy in the install, L24b
 §5.33.4; `home.*` inputs, L24b §3.2), L01 (`accessFor`, L01 §3.2, declared in §3.2 here), L07
 and L09 (knowledge per `external_knowledge`, L07 §5.1, L09 §5.6.1), and the OCR engine decision
 (ADR 0005). Open:

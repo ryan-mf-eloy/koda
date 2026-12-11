@@ -207,7 +207,7 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   e2e run; a CI check fails when a recorded call is missing from the list). Every other procedure
   is absent from the mock's `hello.capabilities` and answers as `unavailable`, so screens show
   "Coming soon" exactly as the desktop does before a module ships. Procedures that have no meaning
-  in a browser (`storage.export`, `vault.*`, `system.exportDiagnostics`, `computer.*`) are never
+  in a browser (`storage.export`, `vault.*`, `app.exportDiagnostics` (L29), `computer.*`) are never
   implemented. The contract suite (L28 §5.4) runs against the mock on the implemented subset only.
 - **Writes.** Commands mutate the tables, bump the mock `changeSeq`, append feed items with the
   same topics as the real Core (checked by the contract test on the implemented subset), honour
@@ -434,6 +434,18 @@ the PWA has no legacy keys). Settings go through the one Core call of §5.10.1:
 Before the logic phase the UI kept the user's choices in two zustand `persist` keys. They are
 carried over once so nobody who used a UI-phase build loses them.
 
+- **Where the values come from** (core4#14). On the desktop the renderer's own `localStorage`
+  (origin `app://koda`, L03 §5.8) never holds the UI-phase keys, so the desktop path is in main:
+  at the first boot of a logic build, main enumerates the Electron `Local Storage` leveldb of the
+  previous origins under the same `userData` (`file://` and the dev server's
+  `http://localhost:*` origins; the leveldb is read with a bundled read-only reader, never
+  written), extracts the two keys' JSON values, and answers the Core's bridge call
+  `legacy.readUiSettings()` → `{ preferences?: string, settings?: string, origin }` (L01 §3.6).
+  The Core calls it once after `ready`, parses each value with `JSON.parse` inside a try (an
+  invalid value is `invalid`), and runs the import below as the `system` principal with the same
+  rules; main deletes nothing from the old leveldb. The web build (mock transport) and a
+  development profile whose renderer still sees the keys keep the renderer path: the renderer
+  sends what it finds, and deletes the keys after either answer.
 - **Call.** `settings.importLegacy({ preferences?: unknown, settings?: unknown })` →
   `{ applied: { key, value }[], skipped: { key, reason: 'default' | 'invalid' | 'review' | 'unknown' }[],
 alreadyImported: boolean }`; command, local-only (L26 §3 owns the procedure; this section owns
@@ -447,8 +459,9 @@ alreadyImported: boolean }`; command, local-only (L26 §3 owns the procedure; th
 - **Idempotent.** The first successful call writes `kernel_meta` `settings.legacyImportedAt`; any
   later call (another window, a retry) applies nothing and returns `alreadyImported: true`, and the
   renderer then deletes the keys. Device-scope keys (D) are written for the calling principal.
-- **Nothing that widens power is applied silently.** `permissionMode` other than `ask`/`plan` and a
-  `workspaceFolder` other than the default are `review`: Settings shows a one-time card "Settings
+- **Nothing that widens power or acts on the OS is applied silently.** `permissionMode` other than
+  `ask`/`plan`, a `workspaceFolder` or `worktreePath` other than the default (both decide where
+  agents write), and `launchAtLogin = true` (it installs an OS login item) are `review`: Settings shows a one-time card "Settings
   from an earlier version" with each such value and **Apply** (an ordinary `settings.set`, with its
   usual validation) or **Dismiss**. `telemetry` is not imported (R65's crash upload is a separate,
   explicit opt-in); `storeLocally` has no target (`unknown`).
@@ -459,15 +472,17 @@ alreadyImported: boolean }`; command, local-only (L26 §3 owns the procedure; th
 | `notifications.{needsYou, finished, failed, mentions, sounds}`                                                                         | `notifications.<same>` |
 | `telemetry`                                                                                                                            | — (never imported)     |
 
-| Legacy field (`koda.settings`)                                                         | Target key (L26)                                                                                  |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `launchAtLogin`, `landingPage`, `confirmClose`, `dateFormat`, `timeFormat`, `timezone` | same name (`launchAtLogin` applied through L26 §5.7 like a `settings.set`)                        |
-| `permissionMode`, `workspaceFolder`                                                    | same name; `review` when wider than the default (above)                                           |
-| `doNotDisturb`, `dndFrom`, `dndTo`                                                     | `notifications.doNotDisturb { enabled, from, to }` (one value; `from`/`to` floored to the hour)   |
-| `badge`                                                                                | `notifications.badge`                                                                             |
-| `branchPrefix`, `autoFetch`, `worktreePath`, `draftPrs`, `coAuthor`                    | `git.<same>`                                                                                      |
-| `shortcutOverrides`                                                                    | `shortcuts.overrides`, each entry through `settings.setShortcut`'s checks (conflicts → `invalid`) |
-| `storeLocally`                                                                         | — (`unknown`)                                                                                     |
+| Legacy field (`koda.settings`)                                        | Target key (L26)                                                                                  |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `landingPage`, `confirmClose`, `dateFormat`, `timeFormat`, `timezone` | same name                                                                                         |
+| `launchAtLogin`                                                       | same name; `review` when `true` (Apply goes through L26 §5.7 like a `settings.set`)               |
+| `permissionMode`, `workspaceFolder`                                   | same name; `review` when wider than the default (above)                                           |
+| `doNotDisturb`, `dndFrom`, `dndTo`                                    | `notifications.doNotDisturb { enabled, from, to }` (one value; `from`/`to` floored to the hour)   |
+| `badge`                                                               | `notifications.badge`                                                                             |
+| `branchPrefix`, `autoFetch`, `draftPrs`, `coAuthor`                   | `git.<same>`                                                                                      |
+| `worktreePath`                                                        | `git.worktreePath`; `review` when not the default (above)                                         |
+| `shortcutOverrides`                                                   | `shortcuts.overrides`, each entry through `settings.setShortcut`'s checks (conflicts → `invalid`) |
+| `storeLocally`                                                        | — (`unknown`)                                                                                     |
 
 Sections in v2: built-in sections (`agents`, `channels`, `projects`) list items by default; a
 conversation, agent or repo not placed in any section appears in its kind's built-in section; items
@@ -475,8 +490,9 @@ whose entity no longer exists are hidden and pruned on the next write. The sideb
 `agents.list`, `conversations.list` and `code.listRepos` (when available) plus this layout.
 
 Origin note: the desktop renderer moves from `file://` to `app://koda` (L03 §5.8), which has an
-empty `localStorage`. No release with `file://` shipped, so nothing is lost; the sidebar migration
-above serves the web build and development profiles.
+empty `localStorage`. The settings keys are therefore read by main from the previous origins'
+leveldb (§5.10.1); the cosmetic sidebar migration above serves the web build and development
+profiles only.
 
 ### 5.11 `domain/` → `src/contracts`
 
@@ -690,7 +706,8 @@ otherwise (core#42).
     for one that takes 1.5 s (`?fail=core` in the web e2e).
 15. On the desktop target and on the mock, a query whose procedure is absent from `capabilities`
     renders the "Coming soon" state and issues no request.
-16. With `koda.preferences` and `koda.settings` present, the first load after boot makes exactly
+16. Renderer path (web build, mock transport): with `koda.preferences` and `koda.settings` present,
+    the first load after boot makes exactly
     one `settings.importLegacy` call carrying both and no other `settings.*` command, then deletes
     both keys (R65); with neither present it makes no call.
 17. `koda.sidebar` v1 with a pinned, a muted, an archived and a read-overridden conversation
@@ -731,8 +748,14 @@ otherwise (core#42).
     `default`, returns `permissionMode` as `review` without changing it, and writes
     `settings.legacyImportedAt`; a second call applies nothing and returns `alreadyImported`; the
     renderer deletes both keys after either answer; a field of the wrong type is `invalid` and
-    the rest still apply; `telemetry: true` is never applied.
-32. PWA `SrcdocFrame` (jsdom, fake `blobs.read`): for an HTML artifact and for an `mcp-app` block
+    the rest still apply; `telemetry: true` is never applied; `worktreePath: '~/wt'` and
+    `launchAtLogin: true` are returned as `review` and not applied.
+32. `[linux-ci]` Electron, fixture `userData` (core4#14): a `userData` whose `Local Storage`
+    leveldb holds the `file://` origin's `koda.preferences` (`theme: 'light'`) and `koda.settings`
+    (`permissionMode: 'full-access'`) yields, after the first boot of the logic build with no
+    renderer involvement, `theme` applied and `permissionMode` in the review card; the leveldb is
+    unchanged and a second boot imports nothing.
+33. PWA `SrcdocFrame` (jsdom, fake `blobs.read`): for an HTML artifact and for an `mcp-app` block
     the iframe's `sandbox` is exactly `allow-scripts`, the first element of `srcdoc` is a CSP meta
     whose content equals `ARTIFACT_CSP` and `frameCsp(domains)` respectively (imported from
     `src/contracts/security/frame-csp.ts`); a `postMessage` from another window is ignored; a
@@ -746,6 +769,10 @@ Applied in the closing pass: L24 §11 (PWA renderers for HTML artifacts and `mcp
 validating wrapper, bundle checks, ratchet baseline), L29 (renderer bundle checks, `out/main/core.js`,
 `scripts/dev-core.mjs`, `.koda-dev-data/`) and L26 (`settings.importLegacy`,
 `settings.legacyImportedAt`) are satisfied there and were removed. Open:
+
+- **L01 §3.6** lists the bridge call `legacy.readUiSettings` (owned here; added in this round).
+- **L29**: the bundled read-only leveldb reader main uses for §5.10.1 is a production dependency
+  of main (coordinator: `package.json`).
 
 - **Standing rule** (every owner document whose procedure has a `topics` function): list it in
   `meta.ts` so cache invalidation works; a query without topics is refreshed only on resync.

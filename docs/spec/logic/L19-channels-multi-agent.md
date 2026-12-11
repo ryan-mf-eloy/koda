@@ -89,10 +89,12 @@ controls need.
 | `block_index`             | INTEGER | yes  | null for `mention`                                                                       |
 | `synthesize`              | INTEGER | no   | 1 when the lead wants the result back                                                    |
 | `lender_run_id`           | TEXT    | yes  | the blocked caller whose slots it uses (§5.3)                                            |
+| `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended (§5.4); default 0            |
+| `deferred_call_id`        | TEXT    | yes  | the host's `callId` when the worker came from a deferred `delegate` (§5.4)               |
 | `started_at`, `ended_at`  | INTEGER |      |                                                                                          |
 
 Indexes: `(conversation_id, state)`, `(root_run_id)`, `(worker_id)`, `(lender_run_id)` where not
-null.
+null, UNIQUE `(deferred_call_id)` where not null.
 
 ## 3. Contract
 
@@ -145,7 +147,8 @@ block (default: the first 60 characters of `instruction`).
 
 ### 3.4 Events
 
-Emits (L18 §2.6) `worker.started`, `worker.finished`, `worker.failed`, `worker.cancelled`,
+Emits (L18 §2.6) `worker.started` and `worker.finished` (both with `detached` for a detached worker,
+§5.4), `worker.failed`, `worker.cancelled`, `worker.deferred_waiting` (§5.4),
 `channel.member_added`, `channel.member_removed`, `channel.lead_changed`. Consumes `run.*` for
 worker runs (L06), `agent.deleted` (L10) and `conversation.deleted` (L06). Change-feed topics:
 `conversation:<id>` (members, blocks), `conversations`.
@@ -291,14 +294,31 @@ desktop.
 
 **While the link is down** (R62, R70 4), what the caller can still do:
 
-| Target                                                                                                                                          | Behaviour                                                                                                                                                                                                                                                                       |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| an agent whose template the host holds (installed automation's delegate targets, L18 §5.13.2), or an anonymous worker of the caller's own agent | decided on the host with the rules the install carried (this section's mode, taint and model rules; L09 on the host), runs on the host; the `workers` row and mirror are created on the desktop at sync, with the host's ids (L24b §5.27)                                       |
-| any other agent, or `on: 'desktop'`                                                                                                             | **deferred** like the other home writes (L18 §5.13.5): the tool returns `{ status: 'deferred', callId }`; at the next link the desktop decides it as a live call and the result reaches the caller if its run is still waiting, else the caller's conversation as a worker card |
-| `channel_*`                                                                                                                                     | deferred the same way (the channel lives on the desktop)                                                                                                                                                                                                                        |
+| Target                                                                                                                                          | Behaviour                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| an agent whose template the host holds (installed automation's delegate targets, L18 §5.13.2), or an anonymous worker of the caller's own agent | decided on the host with the rules the install carried (this section's mode, taint and model rules; L09 on the host), runs on the host; the `workers` row and mirror are created on the desktop at sync, with the host's ids (L24b §5.27) |
+| any other agent, or `on: 'desktop'`                                                                                                             | **deferred** like the other home writes (L18 §5.13.5): the tool returns `{ status: 'deferred', callId }`; at the next link the desktop decides it as below                                                                                |
+| `channel_*`                                                                                                                                     | deferred the same way (the channel lives on the desktop)                                                                                                                                                                                  |
 
 A caller that needs the result to continue may wait (`delegate { wait: true }` holds the run with
 reason `home`, L06 §4.2, until the replay or L09's unattended expiry) or continue without it.
+
+**Replay of a deferred `delegate`** (work4#16, R77, R79). The desktop decides it with the caller's
+recorded provenance (the taint, instruction source, effective mode and chain depth the host stored
+at call time, taint being the stricter of recorded and desktop-known; L24b §5.28) and this
+section's rules, as a live call would be decided. Then, by the caller's state when the replay is
+applied (after the run rows are synced, L24b §5.28 step 4):
+
+| Caller at replay                                    | Behaviour                                                                                                                                                                                                                                                                                                       |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| non-terminal (waiting with `wait: true` or running) | an ordinary worker; its result reaches the caller as the tool result (waiting) or as a tool-result addendum at its next step (L24b §5.19)                                                                                                                                                                       |
+| terminal, `recorded_at` within the last 24 h        | a **detached** worker (`detached = 1`): it runs once, charged to the caller root's remaining run cap (L09 §5.13; refused `budget` when none is left, which makes it the row below); its result is a worker card in the caller's conversation plus an inbox notice (`worker.finished` with `detached`, L25 §5.2) |
+| terminal, older than 24 h, or no root cap left      | not started: event `worker.deferred_waiting` raises an inbox decision "Run it now?" with the instruction (L25 §5.2, needs-you `home:<callId>`); "Run it now" starts it as a detached worker initiated by the user who answers, in the caller's agent with the recorded mode and taint; "Discard" ends it        |
+
+A detached worker has no caller to stop it: L24b §4.9's rule that stops a desktop worker whose
+caller is terminal does not apply to it (requested of L24b); Stop on its card and the kill switch
+do. Replaying the same `callId` twice starts at most one worker (`deferred_call_id` UNIQUE where not
+null).
 
 The worker's first input is the instruction plus the parent's handoff summary (≤ 8,000 chars, L06).
 The worker card links to `/chat/<workerConversationId>`, which opens read-only with its history and
@@ -471,16 +491,25 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
     runs on the host and appears on the desktop at sync, and a delegate to any other agent returns
     `status: 'deferred'` and starts exactly one worker after reconnect (two replays of the same
     `callId` start one).
+28. Deferred `delegate` with an ended caller (work4#16): replayed 2 h after `recorded_at`, it
+    starts one detached worker charged to the caller root's remaining cap; the worker is not
+    stopped by the caller-terminal rule, and its result appears as a worker card in the caller's
+    conversation and one inbox notice. Replayed 3 days after `recorded_at`, no worker starts and
+    one `worker.deferred_waiting` decision exists; "Run it now" starts one detached worker.
+29. A deferred `delegate` recorded by a tainted host run is replayed tainted: the worker starts
+    tainted and in at most the recorded mode, whatever the desktop-known taint of the run.
 
 ## 11. Open contract additions
 
 Satisfied and removed: L06 (`agent.archived` refusal, L06 §3.2; hold reason `home`, L06 §4.2), L09
-(§4.3 seeded-text rows for a reassigned worker and the lead's follow-up run), L24b
-(`home.workers.start`, its deferral and the host-side decision for installed delegate targets, L24b
-§5.32, §5.33.2), and earlier L06, L08, L09 §5.6.2 and §2.3, L26. L06 §11's wording request (the
+(§4.3 seeded-text rows for a reassigned worker and the lead's follow-up run), and earlier L06, L08, L09 §5.6.2 and §2.3, L26. L06 §11's wording request (the
 host wait is a hold, not `waiting`) is applied in §5.4. L08 has `delegate { on?, wait? }` and the
-deferred result (L08 §5.10). Open: none besides the contracts below.
+deferred result (L08 §5.10).
+
+L24b applies this document's round-6 rule: detached workers are exempt from its caller-terminal
+stop (L24b §4.9, `host_delegations.detached`), `deferred_home_calls` records the caller provenance
+used in §5.4, and `hosts.resolveDeferred` answers the "Run it now?" decision (L24b §3.2, §5.19).
 
 ### Contracts (coordinator, at the owning milestone)
 
-- `domain/chat.ts` (R18): worker block changes of §9.
+- `domain/chat.ts` (R18): worker block changes of §9, and `detached?: boolean` on the worker block.

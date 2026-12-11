@@ -176,7 +176,10 @@ because it changes more often than instructions. The date is in section 13 so a 
 invalidates the prefix.
 
 Content of section 13: recalled memory in the delimited block L11 §5.5 defines ("notes saved
-earlier, may be outdated"); every knowledge snippet wrapped in an `untrusted_content` envelope (L08
+earlier, may be outdated"), except that an entry stored `tainted = 1` (imported, or written by an
+external-instruction run; L11) is wrapped in an `untrusted_content` envelope (source
+`memory:<mem_id>`) and taints the session (L09 §5.15; core4#13) until the user marks it reviewed —
+the same applies to such an entry in section 10; every knowledge snippet wrapped in an `untrusted_content` envelope (L08
 §5.5) carrying its `ref`, title, heading path and a label `[k1]`, `[k2]`, … that the agent may cite
 (R11: every snippet is wrapped; whether it also taints is L13's origin rule); the reply-to quote; the
 trigger payload of webhook and event runs.
@@ -219,6 +222,9 @@ Section 13 is assembled once per run, at the run's first model call, then frozen
    synthetic instruction message L18 creates. Text from a previous run that L18 puts in that
    message (`{{last_run}}`, the previous-run summary) is wrapped in an `untrusted_content` envelope
    when that run was tainted (R56, L09 §4.3).
+5. A message delivered into the conversation by another run (L06 §5.10 "Delivered messages") whose
+   `deliveredBy.taint` is `tainted` is sent inside an `untrusted_content` envelope (source
+   `run:<run_id>`) wherever it appears in section 12 (work4#2).
 
 This keeps BP3 valid across turns and keeps the snippets an answer cited in the context that follows.
 
@@ -649,6 +655,10 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
 34. Seeded taint (R56): a handoff from a tainted session sends the handoff summary inside an
     `untrusted_content` envelope; from an untainted session it is not wrapped. An automation run
     whose previous run was tainted carries `{{last_run}}` text inside an envelope.
+35. Tainted memory and delivered messages (core4#13, work4#2): a recalled entry with `tainted = 1`
+    is inside an `untrusted_content` envelope and the session becomes `tainted`; the same entry
+    after it is marked reviewed is in the plain recall block; a tainted routine result delivered
+    into a DM is inside an envelope in the next request of that DM, a clean one is not.
 
 ## 11. Open contract additions
 
@@ -656,4 +666,6 @@ Requests other documents made of this one are applied: L19 (channel section), L1
 instruction message; previous-run text marked untrusted, R56), L10, L11 and L13 (memory and
 knowledge of external-instruction runs per `external_memory` / `external_knowledge`, §5.1,
 criterion 33), L24b (host runs use the full fallback chain, §5.14), L26 (the catch-up bound is
-fixed, §5.11; the ranged value L26 §11 cites is L08 §5.4's, now marked fixed there). Open: none.
+fixed, §5.11; the ranged value L26 §11 cites is L08 §5.4's, now marked fixed there). Open: L11
+marks imported and external-run entries `tainted = 1` and offers "Mark reviewed" in the Memory
+page (core4#13; owner L11).

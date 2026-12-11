@@ -119,7 +119,12 @@ interface StatusSnapshot {
   guardrails: {
     killSwitch: 'off' | 'engaged';
     sandbox: { target: string; status: string } | null;
-    owedOnHosts: { hostId: ID; name: string; what: 'kill-switch' | 'uninstall'; count: number }[]; // §5.8
+    owedOnHosts: {
+      hostId: ID;
+      name: string;
+      what: 'kill-switch' | 'uninstall' | 'pause' | 'control';
+      count: number;
+    }[]; // §5.8
   };
   autonomousHosts: {
     hostId: ID;
@@ -128,6 +133,7 @@ interface StatusSnapshot {
     installed: number;
     lastSyncAt: ISODate | null;
     offlineLimitAt: ISODate | null; // when the host stops if it stays unlinked
+    leaseEndsAt: ISODate | null; // earliest install lease end while unlinked (R78); null when every lease is "until I change it"
   }[];
   remote?: { enabled: boolean; devicesConnected: number; state: string }; // absent until M10 / when remote access was never set up
   version: string;
@@ -364,15 +370,21 @@ For each remote-core host with "Run on its own" on (L24b §5.33), `autonomousHos
 | `likely-stopped-offline-limit` | link down for longer than the offline limit (L24b §5.33.8); the desktop cannot see the host, so the wording says "likely" | "<host> has likely stopped (offline limit reached <date>)"        |
 | `paused-envelope`              | the last sync reported the budget envelope exhausted (L24b §5.33.7)                                                       | "<host> paused: autonomy budget used up" with "Raise"             |
 
-`offlineLimitAt` = last link + limit (null with no limit). Synced runs appear through L18
-(`automation.host_runs_synced` refreshes `lastSyncAt`); install changes come from
-`host.automation_install_changed`.
+`offlineLimitAt` = last link + limit (null with no limit). `leaseEndsAt` = the earliest
+`hostInstall.leaseEndsAt` of the host's installs (L18 §3.1, R78); the popover lists per automation
+"runs on <host> until <date> unless they reconnect", since an install whose lease ran out stops
+firing on the host. `installed` counts installs whose desired state is `installed` (L18 §5.13.4).
+Synced runs appear through L18 (`automation.host_runs_synced` refreshes `lastSyncAt`); install
+changes come from `host.automation_install_changed` and the reconcile (R78).
 
 **Owed on hosts** (`guardrails.owedOnHosts`): while a host has not acknowledged the current kill
 switch state (L24b §5.26 `kill_switch_sent`), the kill-switch item shows "Will stop work on <host>
 when it reconnects"; while uninstalls are owed (L24b §4.8 `uninstall_owed`, §5.33.10), it shows
-"<host> may still run N automations until it reconnects". Both are sent within 250 ms like the rest
-of `guardrails` (§5.7).
+"<host> may still run N automations until it reconnects"; while a desired pause is owed (`pause`:
+the user, an agent pause or archive, a needs-confirmation pause or an auto-pause the host has not
+reconciled, R78, L18 §5.13.4) it shows "<host> may still run N paused automations until it
+reconnects", and owed control changes such as Start fresh (`control`) "N changes will reach <host>
+when it reconnects". All are sent within 250 ms like the rest of `guardrails` (§5.7).
 
 ## 6. Failure and recovery
 
@@ -491,6 +503,9 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
 25. An autonomous fake host unlinked for 2 days with a 14-day limit is `running-on-its-own` with
     `offlineLimitAt` = last link + 14 days; at day 15 it is `likely-stopped-offline-limit`; at the next
     link it is `linked` and `lastSyncAt` updates after the sync.
+26. Owed pause (R78): pausing an automation installed on an unlinked fake host adds
+    `{ what: 'pause', count: 1 }` to `owedOnHosts` for that host; it disappears after the host
+    reconciles. With a 2-day lease, `leaseEndsAt` is last link + 2 days.
 
 ## 11. Open contract additions
 
@@ -498,10 +513,13 @@ Every request made of this document is applied (L01, L09, L13, L17, L18, L20, L2
 pid roles of L06 `processes.owner`; L24b's kill-switch and owed-uninstall texts, §5.8; L02's sealing
 question, §2.1). Its own requests are answered: L24b keeps `host-autonomy:<hst_id>` rows and reports
 the envelope state (L24b §5.33.9), and L17 owns `task-sync:<tsl_id>` rows (L17 §5.10.5, §5.10.8).
-Open: none besides the contracts below.
+
+Open (round 6, requested of L24b): the owed-pause and owed-control counts per host from the
+reconcile state (R78), read by §5.8.
 
 ### Contracts (coordinator, at the owning milestone)
 
 - The view and contract type changes of §9.1 (R18) and the error codes of §6 (R17).
-- Not yet in §9.1: `StatusSnapshot.autonomousHosts`, `guardrails.owedOnHosts`,
+- Not yet in §9.1: `StatusSnapshot.autonomousHosts` (with `leaseEndsAt`), `guardrails.owedOnHosts`
+  (with `what` `pause` and `control`),
   `processes[].cpuPercent`; `sync_jobs.kind` values `task-sync` and `host-autonomy`.

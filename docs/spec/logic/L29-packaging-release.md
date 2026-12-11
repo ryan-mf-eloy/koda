@@ -172,7 +172,7 @@ guided restore (§5.5).
 | `onnxruntime-node` (via `@huggingface/transformers`)       | local embeddings                                    | `asarUnpack`; other platforms' binaries pruned (§5.1); model weights downloaded after consent (L11), not packaged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Git credential helper (L20 §5.6)                           | gives git a forge token per call                    | macOS/Linux: a POSIX `sh` script using only POSIX utilities; Windows: a small native `.exe` per arch built in CI from `helpers/win/` (C, MSVC, no runtime dependency) and signed on the signed track; shipped in `resources/helpers/`, outside the ASAR                                                                                                                                                                                                                                                                                                                                                                                             |
 | Claude Code permission hook helper `koda-hook` (L05 §5.6)  | mediation when the pinned CLI has no HTTP hook      | same form as the git helper (a thin shim that connects back to the Core, R46); built only if the M6 spike finds no HTTP hook; not used when L05 selects the HTTP hook to the loopback bridge                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Host helpers (L24b §2.6, §5.30, §5.7; L05 §5.14.2)         | the same helpers for every host platform            | every desktop build carries, in `resources/host-helpers/<os>-<arch>/`, `koda-hook` and the git credential helper for linux-x64/arm64 (glibc and musl), darwin-x64/arm64 and win32-x64/arm64, plus `koda-desk` (host computer use, L23 §5.11; from `helpers/desk/`: macOS Objective-C, Windows C, Linux C with X11/XTEST and the portal client), `koda-winsup.exe` (win32, C from `helpers/win/`) and `koda-netbridge` (linux, static C from `helpers/linux/`, musl-static so one binary serves glibc and musl hosts); all cross-built in the `helpers` job, SHA-256 and size in `hostHelpers` of the build manifest; L24b uploads and verifies them |
+| Host helpers (L24b §2.6, §5.30, §5.7; L05 §5.14.2)         | the same helpers for every host platform            | every desktop build carries, in `resources/host-helpers/<os>-<arch>/`, `koda-hook` and the git credential helper for linux-x64/arm64 (glibc and musl), darwin-x64/arm64 and win32-x64/arm64, plus `koda-desk` (host computer use, L23 §5.11; from `helpers/desk/`: macOS Objective-C built as a minimal app bundle `Koda Desk.app` with the fixed bundle id `dev.koda.desk`, its own `Info.plist` usage strings and a launch-agent template, Developer-ID signed and notarised on the signed track and ad-hoc signed otherwise, its hash recorded for the whole bundle so it changes only when its own code does (edge4#16); Windows C; Linux C with X11/XTEST and the portal client), `koda-winsup.exe` (win32, C from `helpers/win/`, tier 1 of L24b §5.30 including the `proc` and `selftest` subcommands, R75) and `koda-netbridge` (linux, static C from `helpers/linux/`, musl-static so one binary serves glibc and musl hosts); all cross-built in the `helpers` job, SHA-256 and size in `hostHelpers` of the build manifest; L24b uploads and verifies them |
 
 - `asar: true`; `asarUnpack: ['**/*.node', '**/node_modules/sqlite-vec*/**', '**/node_modules/node-pty/**', '**/node_modules/onnxruntime-node/**']`.
 - `npmRebuild: true` with `@electron/rebuild`; prebuilt binaries used when they match the ABI.
@@ -280,14 +280,31 @@ for every public release on both tracks.
   `vX.Y.Z-beta.N` are offered only with `updates.channel = 'beta'`.
 - Verification in install mode: electron-updater checks the SHA-512 from the feed; on macOS and
   Windows it also checks that the code signature matches the running app's publisher (Squirrel.Mac;
-  `publisherName` on Windows). For AppImage (edge3#23), main first fetches `latest-linux*.yml` and
-  its `.minisig` and verifies the signature against `releasePublicKey` before the updater may use
-  the feed (an unsigned or wrongly signed feed ends in `error`, `update.verify_failed`); after the
-  download it requires the file's SHA-512 to equal the one in that verified feed **and** the
+  `publisherName` on Windows). In every mode (edge3#23, edge4#19) main first fetches the feed file
+  and its `.minisig` and verifies the signature and its freshness (below) against
+  `releasePublicKey` before the updater or the notify checker may use the feed (an unsigned,
+  wrongly signed or replayed feed ends in `error`, `update.verify_failed`). For AppImage, in
+  addition, after the
+  download main requires the file's SHA-512 to equal the one in that verified feed **and** the
   AppImage's own minisign signature to verify, and its trusted comment (`koda <version> <arch>`,
   written by `release.yml`) to name the feed's version. Any mismatch discards the file
   (`update.verify_failed`). This binds the version: an older genuine AppImage offered under a newer
   version number is refused.
+- **Feed freshness (edge4#19).** Every feed `.minisig` carries the trusted comment
+  `koda-feed <channel> <version> <feedSeq> <signedAt>` (`channel` = `stable` | `beta`, `signedAt`
+  ISO 8601 UTC). `feedSeq` is strictly increasing per channel across every feed ever signed
+  (release, each rollout step, halts and re-signs); `release.yml` and `rollout.yml` read the current
+  value from the signed `feed-seq-<channel>` release asset of the latest release (its own
+  `.minisig` verified), add 1 and publish the new value with the feeds. The client accepts a feed
+  only when the trusted comment parses, its `channel` and `version` match the feed's content, and
+  `feedSeq` is **≥** the highest value it has accepted for that channel (stored by main in
+  `userData/update-state.json`, written after acceptance; equal is allowed so a re-fetch of the same
+  feed works); a lower `feedSeq` is `update.verify_failed` and the feed is not used. So a 10 % or
+  100 % feed re-uploaded after a halt at 0, or an older version's feed, is refused by every client
+  that has seen the newer one. A verified feed whose `signedAt` is more than 45 days old is still
+  used, but About shows "Update information may be out of date"; `rollout.yml` runs on a monthly
+  schedule that re-signs the latest feed of each channel with a new `feedSeq` and `signedAt`, so
+  this notice appears only when the project has stopped signing.
 - Install: `quitAndInstall` only through the L01 quit gate: with active runs the user sees "N
   agents are working — Restart anyway / Restart when idle". "When idle" installs as soon as no run
   is active.
@@ -402,7 +419,7 @@ environment (required reviewer):
 1. Full clone with tags; verify the tag equals `package.json#version` and the changelog section
    exists; refuse if `RELEASE_SIGNING_KEY` is absent.
 2. Build `koda-core` bundles (§5.6) and host helpers (§5.2); fetch the managed-runtime archives and
-   verify them (§5.10); write `build-manifest.json` with all their hashes (the desktop builds wait
+   verify them, and fetch and hash the Chromium archives (§5.10); write `build-manifest.json` with all their hashes (the desktop builds wait
    for this step).
 3. One build job per OS, both architectures, track detected per §5.4; sign per track; merge feed
    files (§5.5) with `stagingPercentage: 10`.
@@ -413,7 +430,8 @@ environment (required reviewer):
 6. Generate the migration fixture `test/fixtures/db/v<schema>.sqlite` (L28) and open a PR adding it.
 7. Perf release run on `ref-mac` and `ref-win` (L27 §5.4); result table attached to the draft.
 8. Create a **draft** GitHub Release with installers, blockmaps, feed files, core bundles,
-   managed-runtime mirror archives (§5.10), checksums, signatures, the first-launch steps for each unsigned platform, and release notes
+   managed-runtime and Chromium mirror archives (§5.10), the signed `feed-seq-<channel>` asset
+   (§5.5), checksums, signatures, the first-launch steps for each unsigned platform, and release notes
    generated from Conventional Commits by `git-cliff` (edited by hand before publishing).
 9. If `HOMEBREW_TAP_TOKEN` exists, open the cask PR (§5.4).
 10. Build the `koda-relay` Docker image and npm package with the release's static `pwa` bundle
@@ -426,8 +444,11 @@ signature cannot be reused for another version.
 (required reviewer), inputs `version` and `percentage` (0–100). It downloads the version's feed
 files from the published release, refuses if the version is not the latest published one on its
 channel, sets `stagingPercentage`, re-signs each feed with `RELEASE_SIGNING_KEY` (new `.minisig`)
-and re-uploads feed and signature together, replacing the old assets. Percentage 0 halts (§4.2);
-100 completes the rollout. Installers, checksums and their signatures are not touched.
+and re-uploads feed and signature together, replacing the old assets. Each re-sign writes the
+`koda-feed` trusted comment of §5.5 with the next `feedSeq` and uploads the new signed
+`feed-seq-<channel>` asset. Percentage 0 halts (§4.2); 100 completes the rollout. A monthly
+`schedule` run (no inputs) re-signs the latest feed of each channel unchanged except for `feedSeq`
+and `signedAt` (edge4#19). Installers, checksums and their signatures are not touched.
 
 **`.github/workflows/pages.yml`** — publishes `site/` (including `site/oauth/client.json`, L16) to
 the project's Pages site on pushes to `main` that touch `site/**`; a test in `check` fails if
@@ -526,6 +547,16 @@ not packaged in the installer; the app carries only their pins.
   `managed-runtimes.json` (`uv python install <pin>`).
 - **Licences.** Node.js (MIT plus bundled licences) and `uv` (MIT/Apache-2.0) notices are added to
   `THIRD_PARTY_NOTICES.txt` because Koda redistributes them through the mirror.
+- **Browser builds (edge4#18).** The Chromium archives L23 §5.1 installs are pinned the same way:
+  `release.yml` step 2 downloads Playwright's Chromium archive for every desktop and host platform
+  (§5.6) at the revision pinned by the bundled `playwright-core`, records `{ platform, revision,
+  url, mirrorUrl, size, sha256 }` in the build manifest's `browserBuilds`, and attaches each archive
+  to the release as `browser-chromium-<revision>-<os>-<arch>.zip` (`mirrorUrl`). Playwright
+  publishes no checksums, so the pin is the hash CI saw over HTTPS at release time, and a later
+  download that differs from it is refused (L23 §5.1, `computer.install_failed`). A platform for
+  which Playwright publishes no build has no entry, and L23 offers only the `chrome`/`msedge`
+  channels there. Chromium's licence notices are added to `THIRD_PARTY_NOTICES.txt` because the
+  mirror redistributes it.
 
 ### 5.11 Uninstall
 
@@ -537,8 +568,11 @@ not packaged in the installer; the app carries only their pins.
 | AppImage              | nothing to run; the same in-app "Remove Koda from this computer" does the clean-up above                                                                                                                                                                                                                       | data directory unless wiped                                                                                                     |
 
 Remote hosts are not touched by uninstalling the desktop; their autonomous automations keep
-running until their offline limit (L24b §5.33), and "Remove Koda from this computer" lists them and
-offers "Forget all hosts" first (L24b §5.23).
+running until their lease ends (`autonomy_max_offline_days`, L24b §5.33.8), and "Remove Koda from
+this computer" lists them with what is still owed to each (`hosts.owed`, `HostOwedView`: vault
+entries, installs, uninstalls, deferred calls, revocations; L24b §3.1) and offers "Forget all
+hosts" first (L24b §5.23); a host that cannot be reached is listed with `hosts.abandon` and the
+orphan timer that will clean it up on its own (L24b §5.23).
 
 ## 6. Failure and recovery
 
@@ -547,6 +581,9 @@ offers "Forget all hosts" first (L24b §5.23).
 | Update feed unreachable                         | About shows "Couldn't check for updates"                                | next scheduled check                                                |
 | Feed answers 404                                | nothing (logged)                                                        | next scheduled check                                                |
 | Feed or download signature mismatch             | "Update failed verification"                                            | download discarded; retried at next check                           |
+| Feed with a lower `feedSeq` than already seen   | "Update failed verification"                                            | feed ignored; the next check fetches again (edge4#19)               |
+| Feed `signedAt` older than 45 days              | About: "Update information may be out of date"                          | monthly re-sign by `rollout.yml`                                    |
+| Chromium archive does not match `browserBuilds` | "Browser download failed verification" (L23)                            | not retried with that pin; next app update brings a new pin         |
 | Quit during download                            | nothing                                                                 | partial file discarded; next launch checks again                    |
 | Install fails (permissions, AV lock on Windows) | error toast on next launch with the installer log path                  | manual download link                                                |
 | Crash loop or newer database after an update    | safe mode / "database is newer" screen (L01) with the guided recovery   | §5.5 guided recovery                                                |
@@ -665,9 +702,17 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
 23. `rollout.yml` (dry-run with fixture feeds and a test key): 10 → 100 produces feeds with
     `stagingPercentage: 100` whose new `.minisig` verifies, and a notify-mode client with bucket 50
     is offered the version; → 0 produces a verifying feed that no bucket is offered; `SHA256SUMS`
-    lists no feed file and still verifies after both runs (edge3#24).
+    lists no feed file and still verifies after both runs (edge3#24). Each step's feed carries a
+    `koda-feed` trusted comment with a `feedSeq` one higher than the step before; a client that
+    accepted the halted (0) feed refuses the 10 % feed replayed afterwards with
+    `update.verify_failed`; a feed with `signedAt` 46 days before the fake clock is used and sets the
+    "may be out of date" notice (edge4#19).
 24. Real first launch of unsigned artifacts per OS and real updates per mode are covered by L28
     manual items M3 and M4 `[manual]`.
+25. The build manifest's `browserBuilds` lists every desktop and host platform with a SHA-256
+    that matches the attached mirror archive (fixture release, script test); `Koda Desk.app` is
+    listed in `hostHelpers` as one entry whose hash covers the bundle, and on the signed track
+    `codesign --verify --deep --strict` passes on it `[macos-ci]` (edge4#16, #18).
 
 ## 11. Open contract additions
 
@@ -684,6 +729,10 @@ and L28 (M22 GlitchTip item, `ssh-windows`/`ssh-musl` legs) are satisfied there.
 - `package.json#repository` set to the canonical GitHub URL (used by the updater, About and the
   download page); dev dependency `git-cliff` and the commitlint config; `.koda-dev-data/` in
   `.gitignore`.
+- (Round 6, edge4#16, #18, #19) build-manifest field `browserBuilds`; `hostHelpers` entry for the
+  `Koda Desk.app` bundle; the `koda-feed` trusted-comment format and the `feed-seq-<channel>` asset;
+  `userData/update-state.json` (main) for the highest accepted `feedSeq`; error
+  `update.verify_failed` reused for a replayed feed.
 - (R65, R66, R60) build-manifest fields `hostHelpers`, `managedRuntimes`, `crashDefaultDsn`;
   procedures `app.crashUploadStatus`, `app.previewCrashEnvelope`, `app.prepareRemoval`; build
   inputs `helpers/win/` (C, with the MSVC toolchain step), `helpers/linux/` (static C, musl),

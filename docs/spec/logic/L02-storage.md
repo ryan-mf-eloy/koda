@@ -243,7 +243,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | channel_requests, workers                                                                                                                                                                                                                   | L19                                                       | channel routing and worker runs                                                                          | `id` / `run_id`                                                                                  |
 | compactions, context_prunes, context_snapshots, message_token_estimates, section_token_cache, token_calibration                                                                                                                             | L07                                                       | compaction records and token caches                                                                      | `id` `cmp_` / `session_id` / …                                                                   |
 | tool_definitions, tool_calls, shell_jobs, session_tools, agent_inputs                                                                                                                                                                       | L08                                                       | tools, calls, background shell jobs                                                                      | `name` / `step_id` / `id` `shj_` / `session_id`+`tool_name`                                      |
-| guardrail_rules, approvals, guardrail_decisions, session_taint, run_urls, tainted_files, guardrail_first_use, guardrail_recipients, egress_hosts, budgets, budget_state, run_budget_extensions, guardrail_state                             | L09 (R3: the only budget table)                           | rules, approvals, taint, egress, budgets, kill switch                                                    | `id` `rul_` / `id` `apr_`, `kind`, `run_id` (nullable), `answerable_by` / … / `id` `bud_`        |
+| guardrail_rules, approvals, guardrail_decisions, session_taint, run_urls, tainted_files, guardrail_first_use, guardrail_recipients, egress_hosts, budgets, budget_state, run_budget_extensions, guardrail_state, unsandboxed_targets        | L09 (R3: the only budget table)                           | rules, approvals, taint, egress, budgets, kill switch                                                    | `id` `rul_` / `id` `apr_`, `kind`, `run_id` (nullable), `answerable_by` / … / `id` `bud_`        |
 | agents, agent_instruction_versions, agent_extra_dirs, agent_storage_usage, agent_activity, agent_templates, agent_template_skills, agent_drafts, agent_imports, agent_tombstones                                                            | L10 (`agent_storage_usage`, `agent_activity` projections) | agents                                                                                                   | `id` `agt_`, `storage_limit_bytes` / …                                                           |
 | memories, memory_revisions, memories_fts, embedding_spaces, vec_memory_&lt;ems&gt;, vec_chunks_&lt;ems&gt;                                                                                                                                  | L11 (R9: embedding spaces)                                | memory; embedding spaces and their vector tables                                                         | `seq` INTEGER PK, `id` `mem_` / … / `id` `ems_` / `rowid` = `memories.seq` / `rowid` = chunk id  |
 | skills, skill_versions, agent_disabled_skills, skill_materializations, skills_fts                                                                                                                                                           | L12                                                       | skills                                                                                                   | `id` `skl_` / `skill_id`+`version` / …                                                           |
@@ -702,7 +702,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   is resolved in that review. Conversations are copied with new `cnv_`/`ses_`/`msg_` IDs and are
   read-only history (no runs resume). The package is untrusted input there too: L10's review caps
   the agent at `ask`, leaves scripts untrusted, resets flags, grants and `audience` to the
-  defaults `import.sanitize` uses, and lists what it changed. `storage.inspectImport` validates
+  defaults `import.sanitize` uses (including `external_memory`, `external_knowledge` and
+  `fallback_allow_crossing`), and lists what it changed. Memory entries it brings are stored
+  `tainted = 1`, `author = 'import'`, `pinned = 0` (L11; core4#13): recalling one taints the session
+  until the user marks it reviewed, and an entry that asked to be pinned is shown in the review with
+  its full text and a Pin switch (local-desktop). `storage.inspectImport` validates
   first, for both modes,
   writing nothing:
   - entry names: relative, no `..`, no absolute or drive paths, no backslashes, NFC, ≤ 512 bytes;
@@ -764,10 +768,18 @@ the wipe. The command returns after step 8 and the Core restarts.
 1. Cancel all runs; stop the scheduler, MCP servers, remote server, host links and terminals; kill
    child groups.
 2. Revoke every OAuth grant and device-flow token at its vendor: L15 `McpPort.revokeAll()` and L16
-   `IntegrationsPort.revokeAll()`, 5 s per grant.
+   `IntegrationsPort.revokeAll()`, 5 s per grant; this includes the grants authorised for hosts,
+   which L16 revokes from the desktop with the stored revoke secret (L16 §5.11, edge4#11).
 3. Revoke every paired device (L24 `RemoteDevices.revokeAll()`).
 4. On every reachable SSH host, delete the host-side Koda data (`~/.koda/`) through L24b
-   `HostsPort.wipeRemoteData()`, 10 s per host; unreachable hosts are listed in `results`.
+   `HostsPort.wipeRemoteData()`, 10 s per host. **Unreachable hosts are owed, not forgotten**
+   (R78, edge4#10): before the wipe starts, its confirmation lists each host that did not answer a
+   connection test, and for an autonomous one its `host_vault_index` (which credentials were copied
+   there, with each vendor's rotation link, L24b §5.33.3). Step 8 carries each unreachable host into
+   the fresh database as an owed wipe: its `hosts` row in L24b's `wipe_owed` state with only its
+   connection secret and link token (L24b §5.23), retried at every start until the host is wiped
+   or the user chooses "Abandon <host>" (which shows the same list again). `results` and the
+   onboarding screen say "Data is still on <host>; Koda will delete it when it can reach it".
 5. Remove the login item and every OS wake timer (bridge `loginItem.remove` and
    `power.cancelAllWakes`, L01 §3.6).
 6. If `alsoWorkspaceFiles`: remove Koda-created git worktrees from their repos' metadata
@@ -776,8 +788,8 @@ the wipe. The command returns after step 8 and the Core restarts.
 7. Close the DB and readers; delete every path whose wipe column in §5.1 says "deleted", including
    backups, `Crashpad/`, `crash/outbox/`, the MCP root with its managed runtimes `runtime/` (after step 2), `browser-profiles/`, `ms-playwright/`, caches, the run temp root and the updater
    cache; truncate today's log.
-8. Create a fresh `koda.db` with a new `instance.id` and `data.epoch`; write the audit event
-   `storage.wiped { results }`.
+8. Create a fresh `koda.db` with a new `instance.id` and `data.epoch`; insert the owed hosts of
+   step 4; write the audit event `storage.wiped { results }`.
 9. Clear `localStorage` (including `koda.boot`) in every window (L30 §2.3) and reload windows to
    onboarding, which shows `results`.
 
@@ -838,8 +850,9 @@ Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, r
 - Import is a hostile-input parser: path traversal, links and special files, zip bombs, hash
   mismatches and foreign schemas are rejected before any write; the imported database is opened
   only after `integrity_check` and boots only after `import.sanitize` (§5.10). Residual: content
-  (transcripts, memory, instructions) imported from an untrusted archive is trusted data afterwards;
-  the import dialog warns to import only archives the user made.
+  (transcripts, memory, instructions) of a whole-archive import (`storage.import`) is trusted data
+  afterwards; the import dialog warns to import only archives the user made. Memory brought by
+  "Add agents" is stored tainted until reviewed (§5.10).
 - Restore and import are crash-safe and change `data.epoch`, so no client keeps a cursor or an
   idempotent result from the replaced timeline.
 - `trusted_schema=OFF` and no runtime extension loading other than `sqlite-vec`.
@@ -962,10 +975,25 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 32. `storage.wipe` calls the fake bridge's `loginItem.remove` and `power.cancelAllWakes` and deletes
     `crash/outbox/` and `<MCP root>/runtime/`; no backup file and no export archive contains a path
     under either.
+33. `import.sanitize` is driven by L03's `COVERED_ROWS`: a fixture archive with a
+    `runtime_full_access_acks` row, an accepted `runtime_disclosures` row, an `unsandboxed_targets`
+    row, a grant with `reply_in_place = 1` and `guardrails.denylistExtra = []` boots with no
+    acknowledgement, no disclosure (the CLI flag needs the disclosure again), no target, the grant
+    at `reply_in_place = 0`, the setting at its registry default, and after unlock no
+    `guardrails.integrity_failed` cap (core4#3).
+34. Same-machine restore of a backup that holds an allow rule deleted since lists it in the
+    native confirm (fake `os.confirm`); No keeps the current database; Yes restores it signed with
+    a new version (L03 §10 #39).
+35. `storage.wipe` with one reachable and one unreachable fake host: the reachable host's `~/.koda/`
+    is deleted; the fresh database holds exactly one `hosts` row, the unreachable one, in
+    `wipe_owed` with its connection secret and no other secret; the host OAuth grants authorised
+    for it were revoked through L16's stored revoke secret.
 
 ## 11. Open contract additions
 
-Requests other documents made of this one are applied: L10 and L16 column names and L18/L24b/L16
+Round 6: `import.sanitize` follows L03's covered-row registry (core4#3, R74), the anchor key and
+same-machine restore confirm (§2.2, §5.8), owed host wipes (§5.11, R78, edge4#10). Requests other
+documents made of this one are applied: L10 and L16 column names and L18/L24b/L16
 host and event rows in `import.sanitize` (§5.10), L18 and L22 sealing columns (§4.4), L14 artifact
 trash, L15 MCP root and managed runtimes, L29 crash outbox and updater cache (§5.1, §5.7, §5.11),
 backup exclusions (§5.8), L24b table index (§2.3). This document's request to L10 (`agents.importStage
@@ -975,6 +1003,10 @@ Open:
 - **Standing rule** (L03, L05, L09, L10, L12, L15, L16, L18, L24b): an owner that adds or renames
   a column reset by `import.sanitize` or by sealing updates §4.4 / §5.10 in the same change; the
   static test of §4.4 and §5.10 fails otherwise.
+- **L24b §5.23**: a `hosts` state `wipe_owed` (only the connection secret and link token kept;
+  retried at each start; "Abandon <host>" shows the `host_vault_index` list) and
+  `HostsPort.listUnreachable()` for the wipe confirmation. **L16 §5.11**: `revokeAll()` includes
+  host grants through `integration_host_grants.revoke_secret_ref` (edge4#11). Owners: L24b, L16.
 
 ### Contracts (coordinator, at the owning milestone)
 

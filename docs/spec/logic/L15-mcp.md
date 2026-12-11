@@ -668,7 +668,8 @@ may run on a host and how they are pinned there.
   desktop; host runs either call them through `home.mcp.call` (L24b §5.20) or, for an integration
   whose token may travel (L16 §5.11), connect from the host with that token.
 - **Agentless host** (L24b §5.7): the server is spawned through that host's `Workspace` in
-  streaming mode (L24b §5.6: channel pipes, no files, killed on link loss); env values are resolved
+  streaming mode under the L24b §5.6 stream supervisor (channel pipes, no files; the process group
+  is killed on channel EOF, SIGHUP or 15 s without a heartbeat, R73); env values are resolved
   on the desktop per spawn and sent only in the spawn's stdin script, never stored on the host.
 - **Remote-core run** (M10 phase 2): servers "marked to run on that host" (stdio servers whose
   `host_id` equals the run's host and that the agent may use) run in the host Core. The run bundle
@@ -681,7 +682,9 @@ may run on a host and how they are pinned there.
   tool unavailable for that run (`mcp.tool_changed`) until reviewed on the desktop. Every other
   server the agent may use (desktop-local stdio, HTTP, integration servers) is in the bundle with
   `via: 'home'` and runs on the desktop through `home.mcp.call` while the link is up (L24b §5.20);
-  its credentials never leave the desktop.
+  its credentials never leave the desktop. The desktop's L09 decides each such call itself with
+  the caller treated as tainted (source `host:<hst_id>`); the host's verdict is recorded for audit
+  only, and a call that asks waits for a desktop approval (R79).
 
 ### 5.16 Process interpreter summary
 

@@ -453,11 +453,22 @@ For a user without a tunnel, the relay can receive vendor webhooks for L18 (sett
 
 - **Announce.** The Core includes `ingress: true` in its `WS /v1/core` attach message only while the
   setting is on; the relay keeps that flag with the room and drops it when the core socket closes.
-  Turning the setting off re-sends the attach message without it.
-- **Endpoint.** `POST /w/<roomId>/<L18 path>`, where `<L18 path>` is `hooks/<webhook_token>` or
-  `events/<subscription_token>` (L18 §5.5). Other methods `405`; an unlisted room `404`; a room
-  without `ingress` `404`; a room whose Core is not attached `503` with `Retry-After: 60`, so the
-  vendor retries later.
+  Turning the setting off re-sends the attach message without it. With the flag the Core sends
+  `ingressPaths: string[]`, the lowercase hex `SHA-256` of each live ingress path (the `<path>` of
+  the grammar below, without the `/w/<roomId>/` prefix), at attach and again, as a control frame
+  `{ type: 'ingress-paths', ingressPaths }`, whenever L18 creates or removes a webhook token or
+  subscription token (edge4#14). The relay keeps the set in memory with the room (≤ 1 000 entries;
+  a larger list is refused and ingress stays off for that room) and drops it with the core socket.
+  The relay therefore learns how many paths exist but not the tokens.
+- **Path grammar (the single definition; L18 §5.5 quotes it).** `POST /w/<roomId>/<path>` where
+  `<roomId>` is the room id of §5.8 and `<path>` is exactly `hooks/<token>` or `events/<token>`,
+  `<token>` = 43 characters of base64url without padding (32 random bytes, L18 §2), no query
+  string, no trailing slash, no percent-encoding. Anything else is `404`.
+- **Endpoint.** Checks run in this order, each answering before anything later is counted:
+  method not `POST` → `405`; path not matching the grammar, unlisted room, room without `ingress`,
+  or `SHA-256(<path>)` not in the room's announced set → `404` (not forwarded, not counted against
+  any limit, logged only as a count); a room whose Core is not attached → `503` with
+  `Retry-After: 60`, so the vendor retries later; over a limit (below) → `429` with `Retry-After`.
 - **Forwarding.** The relay sends the request on the core socket as frames of type `ingress`
   (distinct from device stream frames, so a delivery can never be read as an RPC frame):
   `{ ingressId, method, path, headers, bodyChunk, last }`. Headers are an allow-list (`content-type`,
@@ -466,8 +477,15 @@ For a user without a tunnel, the relay can receive vendor webhooks for L18 (sett
   the reassembled request to L18's listener in process, which runs every check of L18 §4.3
   (`reachability: 'relay'`) and answers a status; the relay returns that status, with no body, to
   the vendor within 10 s, else `504`.
-- **Limits.** 30 requests/s and 120 in flight per room; frames count toward the room's limits.
-  The relay logs only counts and statuses, never paths, headers or bodies.
+- **Limits.** Only requests to announced paths count. Per path 10 requests/s; per room 30
+  requests/s and 120 in flight; over either → `429` with `Retry-After: <seconds until a slot>`
+  (at least 1). Ingress has its **own frame budget** on the core socket, separate from the 100
+  frames/s of device streams: up to 200 ingress frames/s per room, sent only when the socket has no
+  RPC stream frame waiting (stream frames always go first); an ingress request whose frames cannot
+  be sent within its 10 s answer window gets `504` and its remaining frames are dropped, never
+  queued without bound. So a flood on announced paths delays at most other deliveries, never a
+  device's RPC (an `approvals.answer` included). The relay logs only counts and statuses, never
+  paths, headers or bodies.
 - **What the relay can do.** Read bodies (the stated risk), drop or delay deliveries, replay them
   (L18's replay window and dedup drop replays) — it cannot forge one, because signatures are
   verified on the desktop with secrets the relay never sees.
@@ -697,6 +715,14 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
     `reachability: 'relay'` and the vendor receives the listener's status; with the Core detached
     the relay answers `503` with `Retry-After`; a 2 MiB body gets `413`; the relay log contains no
     path, header or body (log scan).
+34. Relay ingress paths (edge4#14): a `POST` to a well-formed but unannounced
+    `/w/<room>/hooks/<token>` answers `404` and the fake Core receives no frame and the room's
+    counters do not change; after L18 creates a webhook token the Core sends `ingress-paths` and the
+    same request is forwarded; a malformed path (`hooks/<token>/x`, a query string, an encoded
+    slash) answers `404`; 11 requests in one second to one announced path give one `429` with
+    `Retry-After`; during a flood of 1 MiB deliveries at the room limit, an `approvals.answer` from
+    a paired fake device reaches the Core within the same time (± 100 ms on the fake clock) as
+    without the flood. `linux-ci`
 33. A device with scope `read` renders an HTML artifact in a `srcdoc` iframe whose `sandbox`
     attribute is exactly `allow-scripts` and whose first element is the CSP meta; a `fetch` from
     inside it to any origin fails; reading `localStorage` or `indexedDB` inside it throws.
@@ -715,6 +741,7 @@ listener keys, L18 §5.5, L26 §5.1) are satisfied there. Open:
 ### Contracts (coordinator, at the owning milestone)
 
 - Relay frame type `ingress` and the attach flag `ingress` in `packages/relay`'s protocol types;
+  (Round 6, edge4#14) attach field `ingressPaths` and the control frame `ingress-paths`;
   `mcp.appToolCall` remote-allowed with scope `chat` (L15 §11).
 
 ### Other documents

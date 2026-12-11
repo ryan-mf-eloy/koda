@@ -20,27 +20,28 @@ Screens served: the editor's Memory section, the editor preview ("memory" line),
 
 **`memories`**
 
-| Column                                                  | Type                             | Null | Default    | Notes                                                                                                                                     |
-| ------------------------------------------------------- | -------------------------------- | ---- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `seq`                                                   | INTEGER PK AUTOINCREMENT         | no   |            | stable integer key for FTS and vector tables; an explicit `INTEGER PRIMARY KEY` so `VACUUM` and `VACUUM INTO` never renumber it (work#14) |
-| `id`                                                    | TEXT UNIQUE                      | no   |            | `mem_<ulid>`; the id every contract and other table uses                                                                                  |
-| `scope`                                                 | TEXT                             | no   |            | `agent` \| `workspace` (CHECK)                                                                                                            |
-| `agent_id`                                              | TEXT FK→agents ON DELETE CASCADE | yes  |            | required when `scope = 'agent'`, NULL otherwise (CHECK)                                                                                   |
-| `kind`                                                  | TEXT                             | no   |            | `fact` \| `preference` \| `project` \| `feedback`; workspace scope allows `fact` \| `preference` only                                     |
-| `title`                                                 | TEXT                             | no   |            | 1–120 chars                                                                                                                               |
-| `content`                                               | TEXT                             | no   |            | 1–4 000 chars                                                                                                                             |
-| `source`                                                | TEXT                             | no   |            | `user` \| `agent`                                                                                                                         |
-| `pinned`                                                | INTEGER                          | no   | 0          |                                                                                                                                           |
-| `status`                                                | TEXT                             | no   | `'active'` | `pending` \| `active` \| `rejected`                                                                                                       |
-| `content_hash`                                          | TEXT                             | no   |            | sha256 of normalised `kind + title + content` (§5.4)                                                                                      |
-| `tainted`                                               | INTEGER                          | no   | 0          | written by a tainted run                                                                                                                  |
-| `author_agent_id`                                       | TEXT                             | yes  |            | agent that wrote it (also for workspace scope)                                                                                            |
-| `run_id`, `session_id`, `conversation_id`, `message_id` | TEXT                             | yes  |            | provenance (agent writes)                                                                                                                 |
-| `approval_id`                                           | TEXT                             | yes  |            | `apr_…` when the write needed approval                                                                                                    |
-| `use_count`                                             | INTEGER                          | no   | 0          | times retrieved into a context                                                                                                            |
-| `last_used_at`                                          | INTEGER                          | yes  |            |                                                                                                                                           |
-| `consolidated_at`                                       | INTEGER                          | yes  |            |                                                                                                                                           |
-| `created_at` / `updated_at`                             | INTEGER                          | no   |            |                                                                                                                                           |
+| Column                                                  | Type                             | Null | Default    | Notes                                                                                                                                                                     |
+| ------------------------------------------------------- | -------------------------------- | ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `seq`                                                   | INTEGER PK AUTOINCREMENT         | no   |            | stable integer key for FTS and vector tables; an explicit `INTEGER PRIMARY KEY` so `VACUUM` and `VACUUM INTO` never renumber it (work#14)                                 |
+| `id`                                                    | TEXT UNIQUE                      | no   |            | `mem_<ulid>`; the id every contract and other table uses                                                                                                                  |
+| `scope`                                                 | TEXT                             | no   |            | `agent` \| `workspace` (CHECK)                                                                                                                                            |
+| `agent_id`                                              | TEXT FK→agents ON DELETE CASCADE | yes  |            | required when `scope = 'agent'`, NULL otherwise (CHECK)                                                                                                                   |
+| `kind`                                                  | TEXT                             | no   |            | `fact` \| `preference` \| `project` \| `feedback`; workspace scope allows `fact` \| `preference` only                                                                     |
+| `title`                                                 | TEXT                             | no   |            | 1–120 chars                                                                                                                                                               |
+| `content`                                               | TEXT                             | no   |            | 1–4 000 chars                                                                                                                                                             |
+| `source`                                                | TEXT                             | no   |            | `user` \| `agent` \| `import` (§5.11)                                                                                                                                     |
+| `pinned`                                                | INTEGER                          | no   | 0          |                                                                                                                                                                           |
+| `status`                                                | TEXT                             | no   | `'active'` | `pending` \| `active` \| `rejected`                                                                                                                                       |
+| `content_hash`                                          | TEXT                             | no   |            | sha256 of normalised `kind + title + content` (§5.4)                                                                                                                      |
+| `tainted`                                               | INTEGER                          | no   | 0          | written by a tainted run, or imported (§5.11)                                                                                                                             |
+| `reviewed_at`                                           | INTEGER                          | yes  |            | when a person accepted this text (approval of a pending write, import review, Memory review); a tainted entry with `reviewed_at` null taints the session it enters (§5.5) |
+| `author_agent_id`                                       | TEXT                             | yes  |            | agent that wrote it (also for workspace scope)                                                                                                                            |
+| `run_id`, `session_id`, `conversation_id`, `message_id` | TEXT                             | yes  |            | provenance (agent writes)                                                                                                                                                 |
+| `approval_id`                                           | TEXT                             | yes  |            | `apr_…` when the write needed approval                                                                                                                                    |
+| `use_count`                                             | INTEGER                          | no   | 0          | times retrieved into a context                                                                                                                                            |
+| `last_used_at`                                          | INTEGER                          | yes  |            |                                                                                                                                                                           |
+| `consolidated_at`                                       | INTEGER                          | yes  |            |                                                                                                                                                                           |
+| `created_at` / `updated_at`                             | INTEGER                          | no   |            |                                                                                                                                                                           |
 
 Indexes: `ix_mem_agent (agent_id, status, pinned DESC, updated_at DESC)`,
 `ix_mem_ws (scope, status, pinned DESC, updated_at DESC)`,
@@ -96,17 +97,18 @@ agentId }` (UI change, §9). `memory.embeddingStatus` also returns `download: 'n
 
 ### 3.2 Commands
 
-| Name                         | Input                                                                                                         | Output                | Principal      | Errors                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `memory.create`              | `{ scope, agentId?, kind, title, content, pinned? }`                                                          | `MemoryEntry`         | remote-allowed | `memory.invalid`, `memory.limit_reached`, `memory.pin_limit`, `memory.duplicate` (returns existing id in params)                |
-| `memory.update`              | `{ id, patch: { title?, content?, kind?, pinned? } }`                                                         | `MemoryEntry`         | remote-allowed | `memory.not_found`, `memory.invalid`, `memory.pin_limit`                                                                        |
-| `memory.delete` (forget)     | `{ ids: ID[] }` (≤ 200)                                                                                       | ok                    | remote-allowed | `memory.not_found`                                                                                                              |
-| `memory.clear`               | `{ agentId, confirmName }`                                                                                    | `{ deleted }`         | local-only     | `agent.confirm_mismatch`                                                                                                        |
-| `memory.restoreRevision`     | `{ id, rev }`                                                                                                 | `MemoryEntry`         | remote-allowed | `memory.not_found`                                                                                                              |
-| `memory.consolidateNow`      | `{ agentId }`                                                                                                 | `{ merged, removed }` | remote-allowed | `memory.busy`                                                                                                                   |
-| `memory.setEmbeddingModel`   | `{ kind: 'local' } \| { kind: 'provider', providerId, model, confirmEstimate?: boolean } \| { kind: 'none' }` | `EmbeddingSpaceInfo`  | local-only     | `provider.not_connected`, `embedding.model_unsupported`, `embedding.confirm_required` (params `tokens`, `costMicro` or unknown) |
-| `memory.acceptModelDownload` | `{}`                                                                                                          | `EmbeddingSpaceInfo`  | local-only     | —                                                                                                                               |
-| `memory.resumeEmbedding`     | `{ confirmEstimate: true }`                                                                                   | `EmbeddingSpaceInfo`  | local-only     | `embedding.nothing_paused`                                                                                                      |
+| Name                         | Input                                                                                                                | Output                   | Principal      | Errors                                                                                                                          |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `memory.create`              | `{ scope, agentId?, kind, title, content, pinned? }`                                                                 | `MemoryEntry`            | remote-allowed | `memory.invalid`, `memory.limit_reached`, `memory.pin_limit`, `memory.duplicate` (returns existing id in params)                |
+| `memory.update`              | `{ id, patch: { title?, content?, kind?, pinned?, reviewed?: true } }` (`reviewed` sets `reviewed_at`, §5.5)         | `MemoryEntry`            | remote-allowed | `memory.not_found`, `memory.invalid`, `memory.pin_limit`                                                                        |
+| `memory.delete` (forget)     | `{ ids: ID[] }` (≤ 200)                                                                                              | ok                       | remote-allowed | `memory.not_found`                                                                                                              |
+| `memory.clear`               | `{ agentId, confirmName }`                                                                                           | `{ deleted }`            | local-only     | `agent.confirm_mismatch`                                                                                                        |
+| `memory.restoreRevision`     | `{ id, rev }`                                                                                                        | `MemoryEntry`            | remote-allowed | `memory.not_found`                                                                                                              |
+| `memory.consolidateNow`      | `{ agentId }`                                                                                                        | `{ merged, removed }`    | remote-allowed | `memory.busy`                                                                                                                   |
+| `memory.setEmbeddingModel`   | `{ kind: 'local' } \| { kind: 'provider', providerId, model, confirmEstimate?: boolean } \| { kind: 'none' }`        | `EmbeddingSpaceInfo`     | local-only     | `provider.not_connected`, `embedding.model_unsupported`, `embedding.confirm_required` (params `tokens`, `costMicro` or unknown) |
+| `memory.acceptModelDownload` | `{}`                                                                                                                 | `EmbeddingSpaceInfo`     | local-only     | —                                                                                                                               |
+| `memory.resumeEmbedding`     | `{ confirmEstimate: true }`                                                                                          | `EmbeddingSpaceInfo`     | local-only     | `embedding.nothing_paused`                                                                                                      |
+| `memory.reviewImported`      | `{ ids: ID[] (≤ 200), action: 'accept'·'reject', pin?: ID[] }` (imported entries waiting in the review queue, §5.11) | `{ accepted, rejected }` | local-only     | `memory.not_found`, `memory.pin_limit`                                                                                          |
 
 Approving or rejecting a pending write is an approval answer (L09 `approvals.answer`, kinds
 `memory.write` and `memory.delete`, R23); this document defines what each answer does (§4.1).
@@ -136,7 +138,10 @@ run-start recall call back to the desktop through `home.memory.*` (L24b §5.19, 
 runId, callId }`); pinned memory travels in the run bundle. While the Core link is down:
 `remember` and `forget_memory` are **deferred** (L18 §5.13.5): the model receives
 `{ memory_id: null, status: 'deferred' }`, and at the next link the call is replayed with its
-`callId` and decided by §5.2 then, with the run's taint at the time of the call; `memory_search`
+`callId` and decided by §5.2 then, with the caller's recorded provenance (R77, R79): the taint,
+instruction source, effective mode and chain depth the host stored with the call, taint being the
+stricter of the recorded and the desktop-known value (L24b §5.28); so a tainted autonomous run's
+deferred `remember` becomes a `memory.write` approval with the taint sources shown; `memory_search`
 answers from the memory snapshot when the run has one (installed automations, §5.10), else fails with
 the retryable `host.home_unreachable`; run-start recall uses the snapshot or is skipped.
 
@@ -163,19 +168,23 @@ reaches this module as the `memory.clear` port call of L10 §5.4, not as an even
 
 ### 4.1 Memory entry
 
-| From \ Event                                    | approve (user)      | reject (user) | approval expires (system) | update (user)                              | delete/forget | consolidation merge (system)                               |
-| ----------------------------------------------- | ------------------- | ------------- | ------------------------- | ------------------------------------------ | ------------- | ---------------------------------------------------------- |
-| (new, untainted agent write to own agent scope) | → `active` directly |               |                           |                                            |               |                                                            |
-| (new agent write needing approval)              | → `pending`         |               |                           |                                            |               |                                                            |
-| (new user write)                                | → `active` directly |               |                           |                                            |               |                                                            |
-| `pending`                                       | `active`            | `rejected`    | `rejected`                | `pending` (user may edit before approving) | removed       | —                                                          |
-| `active`                                        | —                   | —             | —                         | `active` (+ revision)                      | removed       | `active` (survivor, + revision) or removed (merged source) |
-| `rejected`                                      | —                   | —             | —                         | —                                          | removed       | —                                                          |
+| From \ Event                                    | approve (user)                                                                                                 | reject (user) | approval expires (system) | update (user)                              | delete/forget | consolidation merge (system)                               |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------- | ------------------------------------------ | ------------- | ---------------------------------------------------------- |
+| (new, untainted agent write to own agent scope) | → `active` directly                                                                                            |               |                           |                                            |               |                                                            |
+| (new agent write needing approval)              | → `pending`                                                                                                    |               |                           |                                            |               |                                                            |
+| (new user write)                                | → `active` directly                                                                                            |               |                           |                                            |               |                                                            |
+| (imported entry, §5.11)                         | → `active` with `reviewed_at` when accepted in the import review, else → `pending` (no approval; review queue) |               |                           |                                            |               |                                                            |
+| `pending`                                       | `active`                                                                                                       | `rejected`    | `rejected`                | `pending` (user may edit before approving) | removed       | —                                                          |
+| `active`                                        | —                                                                                                              | —             | —                         | `active` (+ revision)                      | removed       | `active` (survivor, + revision) or removed (merged source) |
+| `rejected`                                      | —                                                                                                              | —             | —                         | —                                          | removed       | —                                                          |
 
 `rejected` rows are purged after 7 days; they exist so the same proposal is not asked again
 (the step-2 lookup of §5.2 finds them and the tool returns `duplicate`). They are outside
 `ux_mem_hash`, so a person may still save the same text themselves. Pending entries are never
-retrieved, injected or counted in limits other than the pending cap.
+retrieved, injected or counted in limits other than the pending cap. Approving a pending write and
+accepting an imported entry set `reviewed_at`; an imported `pending` entry is answered by
+`memory.reviewImported` (accept → `active`, reject → `rejected`), not by an approval, and does not
+expire.
 
 ### 4.2 Embedding space
 
@@ -293,6 +302,11 @@ it.
    verbatim in later turns (core#29); entries that do not fit are reported as `dropped`.
 3. **Tool:** `memory_search` gives the agent explicit access beyond the recall.
 
+An `active` entry with `tainted = 1` and `reviewed_at` null (an entry stored before this rule, or
+one an auto-allow rule let through) enters pinned context, recall and `memory_search` results
+wrapped as untrusted content, and taints the session it enters (L09 §5.15 lists it as a source);
+the Memory page shows it with "Mark reviewed", which sets `reviewed_at` (core4#13).
+
 Each retrieval bumps `use_count` and `last_used_at` in a batched write at run end.
 
 ### 5.6 Hybrid retrieval
@@ -403,7 +417,7 @@ applies meanwhile. Vectors are never compared across spaces.
 An automation installed on a host (L18 §5.13.2) carries a snapshot of its agent's memory so its
 runs can search memory while this computer is off:
 
-- **Contents:** the agent's `active`, untainted, agent-scope entries (pinned ones are in the bundle
+- **Contents:** the agent's `active` agent-scope entries that are untainted or reviewed (pinned ones are in the bundle
   anyway), as text with their FTS index; vectors only when the embedding space is the local model
   (the host Core runs the same model when present in its cache, else the snapshot is `text-only`).
   Workspace entries are not copied: they belong to every agent and stay on this computer.
@@ -414,6 +428,22 @@ runs can search memory while this computer is off:
 - **Forget:** deleting or clearing memory (§5.8) bumps the `rev` of every installed automation of the
   agent, so the host drops the forgotten entries at its next link; the editor says the host may hold
   them until then.
+
+### 5.11 Imported entries (work4#18, core4#13)
+
+Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrusted input:
+
+- every entry is stored with `source = 'import'`, `tainted = 1`, `pinned = 0`, the agent's id,
+  and no run provenance; `kind` must be valid for the scope (agent scope only; workspace entries
+  in a package are dropped and counted in the review's warnings); limits of §5.1 apply, and
+  entries over them are dropped and counted;
+- entries accepted in the import review (L10 `acceptMemory`, which listed each text in full) are
+  `active` with `reviewed_at` = the commit time; the others are `pending` in the Memory page's
+  review queue, outside pinned context and recall, until `memory.reviewImported`;
+- a pin the file asked for is never applied from the file: the review shows it with R67's
+  statement and applies it only to an accepted entry the user switched on (L10 `pinMemory`), and
+  the review queue offers the same switch;
+- consolidation (§5.7) never merges an imported entry until it is reviewed.
 
 ## 6. Failure and recovery
 
@@ -434,7 +464,9 @@ runs can search memory while this computer is off:
 - **Persistent prompt injection (finding 15):** agent writes after untrusted content need approval
   and keep `tainted` and provenance; workspace writes by agents always ask; an agent's pin is a
   request that always asks (R67); recall
-  is wrapped in a delimited, labelled block (L07) and treated as data.
+  is wrapped in a delimited, labelled block (L07) and treated as data. Imported entries are
+  tainted, unpinned and out of context until a person accepts their text, and an unreviewed
+  tainted entry taints the session it enters (§5.5, §5.11).
 - Memory is plaintext in `koda.db` (declared in L03). The Memory section shows a hint not to save
   secrets; the L03 secret redactor runs over `remember` input and rejects content matching a
   stored secret value with `memory.contains_secret`.
@@ -546,8 +578,17 @@ unless tagged otherwise (core#42).
     `status: 'deferred'`, nothing is stored; at reconnect the replay stores one entry (two replays
     of the same `callId` store one) with provenance on the mirror session.
 29. Snapshot: an installed automation's host run with the link down finds an agent entry through
-    `memory_search` from the snapshot; a workspace entry and a tainted entry are not in it;
-    forgetting the agent entry bumps the automation's `rev`.
+    `memory_search` from the snapshot; a workspace entry and a tainted unreviewed entry are not in
+    it; forgetting the agent entry bumps the automation's `rev`.
+30. Deferred write provenance (R77): a tainted autonomous host run's deferred `remember`, replayed
+    while the desktop-known taint of its mirror is clean, becomes a `memory.write` approval that
+    shows the recorded taint sources; nothing is stored `active` before the answer.
+31. Imports (work4#18): an imported entry is stored `source = 'import'`, `tainted = 1`,
+    `pinned = 0`; while `pending` it is neither recalled nor in pinned context; after
+    `memory.reviewImported { accept }` it is recalled, has `reviewed_at`, and its run stays clean;
+    `memory.reviewImported` from a device is refused.
+32. A legacy `active` entry with `tainted = 1` and `reviewed_at` null that is recalled taints the run
+    and appears inside untrusted-data delimiters; after "Mark reviewed" it does neither.
 
 ## 11. Open contract additions
 
@@ -555,10 +596,14 @@ Satisfied and removed: L24b (deferred memory writes in `deferred_home_calls`, th
 in the install template, `home.*` inputs `{ rootRunId, runId, callId }`; L24b §5.19, §5.33.4), L08
 (`remember { pin? }`; `status: 'deferred'` results and the "Host runs" table, L08 §5.10), L09 (a
 pin request and every memory write of an external-instruction run always ask, L09 §5.2 step 16;
-memory per `external_memory`, L09 §5.6.1), L07 (assembly per `external_memory`, L07 §5.1). Open:
-none besides the contracts below.
+memory per `external_memory`, L09 §5.6.1), L07 (assembly per `external_memory`, L07 §5.1).
+
+Open (round 6, requested of their owners): L09 §5.15 lists "memory entries with `tainted = 1` and
+`reviewed_at` null" as a taint source (§5.5); L02 §5.10 imports memory through §5.11.
 
 ### Contracts (coordinator, at the owning milestone)
 
-- Views (R18): `MemoryEntry` gains `scope`, `status`, `tainted`, `provenance`;
+- Views (R18): `MemoryEntry` gains `scope`, `status`, `tainted`, `provenance`, `reviewedAt`,
+  `source` adds `import`; RPC `memory.reviewImported` (§3.2), and "Mark reviewed" as
+  `memory.update { reviewed: true }`;
   `EmbeddingSpaceInfo` gains `download` and `paused`.

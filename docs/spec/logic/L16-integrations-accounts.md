@@ -75,6 +75,8 @@ so no unsigned data can add endpoints. Schema (abridged):
                    taints?: boolean;        // result taints the run (default true, L09)
                    recipientArgs?: string[] // argument names holding recipients, for L09 recipient rules
                    replyTool?: boolean      // the account's "reply in place" tool (L09 §5.6.4)
+                   suppressPreview?: { arg: string; value: unknown }  // the vendor's "no unfurl / no
+                                            // link preview" argument, set on tainted sends (L09 §5.2 step 10a)
                  }[];
     skills?: string[];                      // built-in skill ids installed with the integration (L12)
     multiAccount: boolean;                  // false for "this computer" entries
@@ -86,7 +88,12 @@ so no unsigned data can add endpoints. Schema (abridged):
 ```
 
 `toolPolicy` answers L08 and L09: per-tool classes (including `send`, `spend`, `publish`), taint
-and read-only flags, recipient arguments and the `replyTool` flag live in the catalogue entry; the
+and read-only flags, recipient arguments, the `replyTool` flag and `suppressPreview` live in the
+catalogue entry. `suppressPreview` names the argument that turns off the receiving service's link
+unfurling and attachment previews (Slack `unfurl_links`/`unfurl_media` false, Discord the
+`SUPPRESS_EMBEDS` flag, Teams and mail: none exists, so the entry omits it); the send tool sets it
+whenever the calling session is tainted, so a pre-authorised send cannot leak through a preview
+fetch (core4#12; L09 §5.2 step 10a decides which tainted sends are pre-authorised at all); the
 integration key is the exposed tool-name prefix (`<integration-key>__<tool>`, L08 §5.1). L16 writes
 one L08 `tool_definitions` row per exposed tool (`origin = 'integration'`, classes and `taints`
 resolved as in §5.5). The first matching `toolPolicy` row applies; tools without
@@ -138,14 +145,22 @@ CASCADE, PRIMARY KEY(account_id, agent_id))` — agents allowed to act through o
 `setAccountAgents` with more than one id for it fails with `integrations.bridge_single_agent`.
 
 `integration_grants(integration_id TEXT, agent_id TEXT FK ON DELETE CASCADE, access TEXT
-'off'|'read'|'write' DEFAULT 'off', ask_first INTEGER DEFAULT 1, mac TEXT, updated_at INTEGER,
-PRIMARY KEY(integration_id, agent_id))` — the per-agent access level the drawer and the agent
-editor show; the source of `Agent.tools` (L10 view). `mac` is the row MAC of L09 §5.19 over
-`(integration_id, agent_id, access, ask_first)` (`vault.rowMac`, L03 §5.14), written in the same
-transaction as every change; a row that fails verification is treated as `off` by L09.
-**Covered columns and their defaults** (L03 §5.14 lifecycle, core3#7): `access` (`off`) and
-`ask_first` (1). A row whose `mac` is `unsigned` (written before the vault was unlocked, or by an
-import) is read with those defaults, never wider, until L03 signs it at the next unlock.
+'off'|'read'|'write' DEFAULT 'off', ask_first INTEGER DEFAULT 1, reply_in_place INTEGER DEFAULT 0,
+mac TEXT, updated_at INTEGER, PRIMARY KEY(integration_id, agent_id))` — the per-agent access level
+the drawer and the agent editor show; the source of `Agent.tools` (L10 view). `reply_in_place` = 1
+lets a call that satisfies L09 §5.6.4 (a reply in the delivering thread) skip the `ask_first` step
+(L09 §5.2 step 12) and changes nothing else (core4#4); it is set only from `local-desktop`, in the
+dialog that sets `audience = anyone` and in the automation editor for event triggers, after the
+statement `integrations.reply_in_place_risk`. `mac` is the row MAC of L03 §5.14 over the key
+`(integration_id, agent_id)` and the covered columns, with the row's version (`vault.rowMac`),
+written in the same transaction as every change (R74).
+**Covered columns and their defaults** (L03 §5.14 registry entry `integration_grants`, kind
+`default`): `access` (`off`), `ask_first` (1), `reply_in_place` (0). A write that widens any of them
+while the vault is not `unlocked` fails `vault.locked`; a narrowing (lower access, `ask_first` on,
+`reply_in_place` off) may be written then and is signed at unlock per L03 §5.14 item 1. A row found
+`unsigned`, with a bad MAC or with a version older than the anchor's is reset to the narrower of
+the found values and the defaults and reported (`row_mac.invalid`); unlock never signs a row as
+found (R74, core4#1). `import.sanitize` applies the same reset (L02 §5.10).
 
 `integration_scope_policy(integration_id TEXT, scope_id TEXT, enabled INTEGER, PRIMARY
 KEY(integration_id, scope_id))` — rows only where the user changed the catalogue default.
@@ -168,10 +183,25 @@ KEY(integration_id, scope_id))` — rows only where the user changed the catalog
 Index `(integration_id, at DESC)`, `(account_id, at DESC)`. Retention: newest 500 rows per account
 and at most 90 days (pruned daily by the L18 maintenance job).
 
-`integration_host_grants(account_id TEXT FK ON DELETE CASCADE, host_id TEXT FK hosts ON DELETE
-CASCADE, kind TEXT 'oauth-grant'|'copy', created_at INTEGER, status TEXT 'active'|'revoked',
-PRIMARY KEY(account_id, host_id))` — which autonomous hosts (L24b §5.33) hold a credential of this
-account and how (§5.11); the credential itself is only in the host vault.
+`integration_host_grants` — which autonomous hosts (L24b §5.33) hold a credential of this account
+and how (§5.11, R79, edge4#11). Recorded on the desktop so a grant can be pushed again while owed,
+reported owed, and revoked at the vendor even when the host is gone.
+
+| Column              | Type    | Null | Notes                                                                                                                                                                       |
+| ------------------- | ------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                | TEXT PK | no   | `ihg_<ulid>`                                                                                                                                                                |
+| `account_id`        | TEXT    | no   | FK ON DELETE RESTRICT (disconnect first revokes, §5.7)                                                                                                                      |
+| `host_id`           | TEXT    | no   | FK `hosts.id` ON DELETE RESTRICT; `UNIQUE(account_id, host_id) WHERE status <> 'revoked'`                                                                                   |
+| `kind`              | TEXT    | no   | `oauth-grant` \| `copy`                                                                                                                                                     |
+| `vault_ref`         | TEXT    | no   | the host-vault ref (L24b `host_vault_index.ref`)                                                                                                                            |
+| `revoke_secret_ref` | TEXT    | yes  | `oauth-grant` only: `secret://…` holding the grant's **initial** refresh token (and the client registration it was issued to); used only for the owed first push and for revocation |
+| `revocation`        | TEXT    | no   | `endpoint` (revoking the initial refresh token revokes the grant's whole token family, per the vendor's m5-verify record) \| `manual` (it does not: the vendor's revoke link is shown) \| `none` (`copy`: rotation link) |
+| `status`            | TEXT    | no   | `push_owed` \| `active` \| `needs_reauthorize` \| `revoke_owed` \| `revoked`                                                                                                 |
+| `created_at`, `updated_at` | INTEGER | no |                                                                                                                                                                       |
+
+The credential value itself is never in this table: a `copy` is the account's own secret pushed
+from the vault; an `oauth-grant`'s live refresh token exists only in the host vault, and the desktop
+keeps only the initial one under `revoke_secret_ref`.
 
 Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, deadline).
 
@@ -195,13 +225,13 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 | `integrations.nameAccount`       | `{ flowId, name, handle }` (when identity is `ask`)                                                                                                                                                                                                                                                                            | `{ ok }`                                                                        | local-only                                                                                                                                         |                                                                                    |
 | `integrations.setDefaultAccount` | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | `Integration`                                                                   | remote-with-approval                                                                                                                               | `integrations.account_not_found`                                                   |
 | `integrations.setAccountAgents`  | `{ id, accountId, agentIds }`                                                                                                                                                                                                                                                                                                  | `Integration`                                                                   | remote-allowed; `accessFor` (L01 §3.2): `local-only` when `agentIds` adds an agent                                                                 |                                                                                    |
-| `integrations.setAgentAccess`    | `{ id, agentId, access, askFirst }`                                                                                                                                                                                                                                                                                            | `Integration` + grants                                                          | remote-allowed; `accessFor` (L01 §3.2, core3#10): `local-only` when the input widens the stored grant (`off→read`, `read→write`, `askFirst→false`) |                                                                                    |
+| `integrations.setAgentAccess`    | `{ id, agentId, access, askFirst, replyInPlace? }`                                                                                                                                                                                                                                                                                          | `Integration` + grants                                                          | remote-allowed; `accessFor` (L01 §3.2, core3#10): `local-only` when the input widens the stored grant (`off→read`, `read→write`, `askFirst→false`, `replyInPlace→true`) |                                                                                    |
 | `integrations.setScopeEnabled`   | `{ id, scopeId, enabled }`                                                                                                                                                                                                                                                                                                     | `Integration` (+ `reconsent: accountId[]` when enabling needs new OAuth scopes) | remote-allowed; `accessFor` (L01 §3.2): `local-only` when `enabled` is true                                                                        |                                                                                    |
 | `integrations.disconnectAccount` | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | `Integration`                                                                   | remote-with-approval (confirmed at the desktop, L24)                                                                                               |                                                                                    |
 | `integrations.disconnectAll`     | `{ id }`                                                                                                                                                                                                                                                                                                                       | `Integration`                                                                   | same                                                                                                                                               |                                                                                    |
 | `integrations.setAllowOnHosts`   | `{ id, accountId, allow: boolean }` (§5.11; turning it on shows the risk text first)                                                                                                                                                                                                                                           | `Integration`                                                                   | local-only                                                                                                                                         | `integrations.not_found`                                                           |
 | `integrations.setApiCredential`  | `{ id, accountId, secretFormId \| null }` (§5.13; null removes it)                                                                                                                                                                                                                                                             | `{ ok, apiScopes }`                                                             | local-only                                                                                                                                         | `integrations.api_credential_invalid`, `integrations.api_credential_wrong_account` |
-| `integrations.authorizeHost`     | `{ id, accountId, hostId }` (§5.11; opens a connect flow whose grant goes to the host vault)                                                                                                                                                                                                                                   | `{ flowId }`                                                                    | local-only                                                                                                                                         | `integrations.host_grant_unsupported`, `host.autonomy_not_installed`               |
+| `integrations.authorizeHost`     | `{ id, accountId, hostId }` (§5.11; opens a connect flow whose grant is recorded in `integration_host_grants` and pushed to the host vault; also the re-authorisation of a `needs_reauthorize` row)                                                                                                                                                                                                                                 | `{ flowId }`                                                                    | local-only                                                                                                                                         | `integrations.host_grant_unsupported`, `host.autonomy_not_installed`               |
 | `integrations.checkAccount`      | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | account view (runs the identity probe)                                          | remote-allowed                                                                                                                                     |                                                                                    |
 
 ### 3.3 Streams
@@ -224,7 +254,9 @@ triggers) and `integration.account_error`, both `{ integrationId, accountId, rea
 
 Bus-only: `integration.account_connected`, `integration.account_reconnected`,
 `integration.account_removed`, `integration.default_changed`, `integration.grant_changed`
-(`{ integrationId, agentId, access, askFirst }`; consumed by L09 and L12), `integration.scopes_changed`.
+(`{ integrationId, agentId, access, askFirst, replyInPlace }`; consumed by L09 and L12),
+`integration.scopes_changed`, `integration.host_grant_changed` (`{ accountId, hostId, grantId,
+status }`, §5.11; consumed by L24b's owed list and L25's inbox for `needs_reauthorize`).
 
 Consumed: `mcp.auth_required` (→ account `expired`), `mcp.tools_changed` (integration servers;
 batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.finished` with an
@@ -478,7 +510,8 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
 ### 5.7 Disconnect
 
 Per account, in order: stop its MCP connections and client instance; revoke per §5.2 (failures are
-logged as an activity row, never block); delete its secrets (`secrets.deleteOwned`, L03) and grant
+logged as an activity row, never block); revoke its host grants per §5.11 (at the vendor, whether or
+not the host is reachable); delete its secrets (`secrets.deleteOwned`, L03) and grant
 row; delete its agent links
 and activity; reassign default (§5.4); emit `integration.account_removed`. Git profiles that point
 at it keep the id and show the "needs sign-in" warning (L20). When the last account goes, every
@@ -557,19 +590,43 @@ automation needs, the automation's install dialog shows one of these, per accoun
 | Credential of the account                                                 | How the host gets it                                                                                                                                                                                                                                                                                                                                                                                     | Row in `integration_host_grants` |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | Non-rotating credential (API key, PAT, bot token, connection string, S2S) | a copy pushed to the host vault with `hostlink.vault.put`, scoped to the automations that use it; requires the account's "Allow on hosts" (same risk text)                                                                                                                                                                                                                                               | `copy`                           |
-| OAuth grant (native or MCP) whose vendor rotates refresh tokens           | a **separate grant for the host**: `integrations.authorizeHost` runs a normal connect flow on the desktop with the same client, checks the identity equals the account's `external_id`, and pushes the new refresh token and client registration to the host vault without storing them on the desktop; the host refreshes it itself, so the desktop's and the host's tokens never rotate each other out | `oauth-grant`                    |
+| OAuth grant (native or MCP) whose vendor rotates refresh tokens           | a **separate grant for the host**: `integrations.authorizeHost` runs a normal connect flow on the desktop with the same client, checks the identity equals the account's `external_id`, records the grant (initial refresh token kept only for the owed first push and revocation, below) and pushes it to the host vault; the host refreshes it itself, so the desktop's and the host's tokens never rotate each other out | `oauth-grant`                    |
 | OAuth grant whose vendor does not rotate refresh tokens                   | the same separate grant (simpler to revoke independently); no copy of the desktop's refresh token is ever made                                                                                                                                                                                                                                                                                           | `oauth-grant`                    |
 | `gh`/`glab` CLI login                                                     | not copied (it belongs to the CLI); the dialog offers a separate device-flow grant for the host (`oauth-grant`) or a PAT copy                                                                                                                                                                                                                                                                            | either                           |
 | Local MCP integration (L)                                                 | unavailable to the host while the desktop is off: the automation's runs that call it fail that tool with `host.home_unreachable` and the install dialog says so; the user can add the server on the host instead (L15 §5.15)                                                                                                                                                                             | —                                |
 
 A vendor whose OAuth does not allow a second grant for the same client and user (recorded by the
 m5-verify record) gets `integrations.host_grant_unsupported` and the copy option with its risk
-text. Disconnecting the account, uninstalling the last automation that uses it, or disabling
-autonomy revokes the host grant (the host calls the revocation endpoint, else the desktop does at
-the next link) and deletes the vault entry; the row becomes `revoked`. `integrations.revokeAll()`
-includes host grants: those on hosts that are offline are listed in the wipe result with the host
-name so the user knows a credential remains there until the host is reached or forgotten
-(L24b §5.23 deletes the vault on forget).
+text.
+
+**Host grants are recorded on the desktop (R79, edge4#11).** `authorizeHost` runs the connect flow
+on the desktop, checks the identity, and in one transaction inserts the `integration_host_grants`
+row (`push_owed`) and stores the **initial** refresh token and client registration under
+`revoke_secret_ref` (L03 vault, owner `integration_host_grants:<ihg_id>`). L24b pushes it with
+`hostlink.vault.put { kind: 'oauth-grant', oauth: { grantId } }`, owed until acknowledged
+(`host_vault_index.state = 'put_owed'`, L24b §5.33.3); the ack moves the row to `active`. A link
+drop between the token exchange and the ack therefore loses nothing: the put is repeated at the next
+link. After the first push the host refreshes the grant itself and the desktop never uses
+`revoke_secret_ref` to refresh, so the two never rotate each other out.
+
+- **Re-push.** Only the owed first push uses the stored token. When the host vault is re-keyed or
+  lost (L24b §5.33.3 `key_file_insecure`, `host_key_mismatch`, the orphan timer of §5.33.8), the
+  host's live refresh token may have rotated past the stored one, so the row becomes
+  `needs_reauthorize` (inbox item "Authorize <account> for <host> again"); the user runs
+  `authorizeHost` again. A stale copy is never pushed.
+- **Revocation** (disconnecting the account, removing the last install that uses it, turning
+  autonomy off, `hosts.abandon`, "Delete all data", `revokeAll`) is the desktop's, at the vendor:
+  with `revocation = 'endpoint'` the desktop calls the vendor's revocation endpoint with the
+  `revoke_secret_ref` token (RFC 7009 `token_type_hint=refresh_token`), which the m5-verify record
+  confirms revokes the whole family for that vendor; with `manual` the dialog shows the vendor's
+  revoke link (as for GitHub OAuth App tokens, §5.7) and the row stays `revoke_owed` until the user
+  confirms. The host also deletes its vault entry when reachable (`hostlink.vault.delete`, owed).
+  Then `revoke_secret_ref` is deleted and the row becomes `revoked`. A host that is offline or
+  abandoned does not delay the vendor-side revocation. A `copy` cannot be revoked by Koda: the
+  dialog lists it with the vendor's rotation link (L24b `HostOwedView`).
+- `integrations.revokeAll()` includes host grants and returns, per offline host, what remains there
+  (copies, manual revocations) with the host name, so the user knows a credential remains until the
+  host is reached, its orphan timer deletes it (L24b §5.33.8) or the key is rotated at the vendor.
 
 ### 5.12 Native connectors and chat bridges (R64)
 
@@ -600,7 +657,7 @@ rest. Every native connector has the same shape:
   | `google` YouTube  | search, video and channel metadata, playlist items, captions of owned videos                    | update video metadata (`publish`)                                                                                      |
   | `discord`         | list guilds and channels the bot is in, read recent channel messages                            | send message or reply (`send`), add reaction (`write`)                                                                 |
   | `whatsapp`        | list recent conversations received through the bridge, message templates                        | send text within the 24 h window, send template (`send`)                                                               |
-  | `postgres`        | list schemas and tables, describe table, `query` (read-only transaction), `explain`             | `execute` (`write`; statements matching DDL or `DELETE`/`TRUNCATE` add `delete`), only while the write scope is on     |
+  | `postgres`        | list schemas and tables, describe table, `query` (one parsed read-only statement), `explain`    | `execute` (`write`; classes from the parse tree, `delete` added for DDL, `DELETE`, `TRUNCATE` and anything unclassifiable), only while the write scope is on |
   | `bitbucket`       | L20 forge reads (repos, PRs, pipelines, diffs)                                                  | L20 forge writes (PR, comment, review, re-run)                                                                         |
   | `trello`          | boards, lists, cards, card comments, search                                                     | create/move/update card, comment (`write`), archive card (`delete`)                                                    |
   | `dropbox`         | search, list folder, read file (text, else blob ≤ 25 MiB)                                       | upload (`write`), create shared link (`publish`), delete (`delete`)                                                    |
@@ -622,12 +679,30 @@ rest. Every native connector has the same shape:
   Sheets and Slides; download otherwise; ≤ 25 MiB). Both call only the hosts of `native.apiHosts`,
   use the account's grant and fail with the account's error codes (§6).
 
-- **Postgres specifics.** Each `query` runs in `BEGIN READ ONLY` with `statement_timeout` (default
-  30 s, 1–300 s per account) and returns at most 1 000 rows / 1 MiB (the rest summarised by count);
-  `execute` runs in its own transaction and is never auto-approved by "Always allow" when it carries
-  `delete`. The connection string is parsed with Zod; the client never runs `COPY … PROGRAM` or
-  `\` meta-commands (it speaks the wire protocol only). One pooled connection per account, closed
-  after 5 min idle.
+- **Postgres specifics (edge4#15).** The read-only guarantee does not rest on the transaction alone:
+  - **One statement per call.** Both tools send the SQL with the extended query protocol (Parse /
+    Bind / Execute), which accepts exactly one statement; text containing a second statement is a
+    protocol error returned as `integrations.sql_multiple_statements`. The simple query protocol is
+    never used, so `COMMIT; DELETE …` cannot be sent.
+  - **Parsed before it is sent.** The SQL is parsed with the real PostgreSQL parser (libpg_query
+    compiled to WebAssembly, pinned in the lockfile) into a parse tree; a text that does not parse
+    is refused (`integrations.sql_unparsable`).
+  - **`query`** accepts only a tree that is one `SELECT`, `VALUES`, `SHOW` or `EXPLAIN` (without
+    `ANALYZE` of a non-`SELECT`) with no data-modifying CTE (`WITH … AS (INSERT|UPDATE|DELETE|MERGE
+    …)`), no `SELECT … INTO`, no `FOR UPDATE`/`FOR SHARE` locking clause, and no `COPY` of any form
+    (`integrations.sql_not_read_only`). It runs on a session with `default_transaction_read_only =
+    on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s per account) and
+    returns at most 1 000 rows / 1 MiB (the rest summarised by count). A function with side effects
+    called from a `SELECT` still meets the server's read-only transaction, which refuses writes;
+    the guide recommends connecting with a role that has only `SELECT` grants, and the drawer shows
+    whether the connected role can write (`has_table_privilege` probe at connect).
+  - **`execute`** derives its classes from the parse tree: `write` always; `delete` added for any
+    DDL (`CREATE`/`ALTER`/`DROP`/`TRUNCATE`/`GRANT`/`REVOKE`), `DELETE`, a `DELETE` or `TRUNCATE`
+    inside a CTE, `DO` blocks, `CALL`, `COPY … PROGRAM`/`FROM PROGRAM`, and any statement the
+    classifier cannot place. It runs in its own transaction and is never auto-approved by "Always
+    allow" when it carries `delete`.
+  The connection string is parsed with Zod; meta-commands do not exist on the wire protocol. One
+  pooled connection per account, closed after 5 min idle.
 - **Identity.** Each connector's `identity.ts` calls the vendor's "who am I" endpoint (Google
   userinfo, Discord `/users/@me` for the bot, WhatsApp phone-number metadata, Postgres
   `current_user` + host + database as `external_id`, Trello `/members/me`, Dropbox
@@ -694,6 +769,9 @@ m5-verify record must hold.
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | Browser closed / denied                              | dialog step 1 with "Sign-in was cancelled" / "denied"                                                                                                                                                                                                       | user restarts                          |
 | Device code expired                                  | "Code expired" + "Get a new code"                                                                                                                                                                                                                           | user                                   |
+| SQL with two statements, unparsable, or not read-only on `query` | tool error `integrations.sql_multiple_statements` / `integrations.sql_unparsable` / `integrations.sql_not_read_only` naming the offending node; nothing sent to the server | model rewrites the call |
+| Host grant not pushed (link down after the token exchange) | account drawer "Waiting to reach <host>" | pushed at the next link (owed) |
+| Host vault re-keyed or lost                          | inbox "Authorize <account> for <host> again" (`needs_reauthorize`)                                                                                                                                                                                          | user runs `authorizeHost`              |
 | Same account added twice                             | `integrations.account_exists` naming the handle                                                                                                                                                                                                             | —                                      |
 | Reconnect signed in as someone else                  | `integrations.account_mismatch`                                                                                                                                                                                                                             | user retries with the right account    |
 | Refresh fails                                        | account `expired`, row "Reconnect", side panel line, inbox item; runs needing it are `waiting_input` (§5.6)                                                                                                                                                 | after reconnect                        |
@@ -729,9 +807,10 @@ m5-verify record must hold.
 | Remote device widening access                       | widening commands are `local-only` (§3.2)                                                                                                                                                                        |
 | Chat bridge strangers (Telegram, Discord, WhatsApp) | paired sender ids only; unpaired messages are dropped and counted (§5.12)                                                                                                                                        |
 | Native connector reaching unintended hosts          | per-entry `apiHosts` allow-list, redirects to other hosts refused (§5.12)                                                                                                                                        |
-| Agent running destructive SQL                       | read-only transaction by default; `execute` only with the write scope and classed `delete` for DDL and deletes, never "Always allow" (§5.12)                                                                     |
+| Agent running destructive SQL                       | one statement per call (extended protocol), parsed with the PostgreSQL parser; `query` accepts only read-only trees on a read-only session; `execute` only with the write scope, classed from the parse tree (`delete` for DDL, deletes, `DO`, `CALL`, `COPY … PROGRAM` and anything unclassifiable), never "Always allow" (§5.12) |
+| Leak through link previews on a tainted send        | send tools set the catalogue's `suppressPreview` argument whenever the session is tainted (§2.1, L09 §5.2 step 10a)                                                                                              |
 | Postgres credentials over the network in clear      | TLS `verify-full` by default; weaker modes are a per-account opt-in with the risk named                                                                                                                          |
-| Autonomous host holding integration credentials     | separate revocable OAuth grants instead of copies of the desktop's refresh tokens; copies only for non-rotating credentials with "Allow on hosts"; scoped per automation in the host vault (§5.11, L24b §5.33.3) |
+| Autonomous host holding integration credentials     | separate OAuth grants recorded on the desktop (owed push, revocation at the vendor with the initial refresh token even when the host is gone, manual link where the vendor cannot revoke the family) instead of copies of the desktop's refresh tokens; copies only for non-rotating credentials with "Allow on hosts"; scoped per automation in the host vault; the host deletes its vault after the orphan time (§5.11, L24b §5.33.3, §5.33.8) |
 | Webhook bodies from vendors                         | signatures verified by L18 with the secret this account stores; parsed with Zod                                                                                                                                  |
 | Slack manifest over-scoping                         | the manifest requests only the scopes of the catalogue entry; the guide shows them                                                                                                                               |
 | Malicious avatars / remote content                  | avatars proxied once into blobs; no remote URL rendered                                                                                                                                                          |
@@ -836,8 +915,11 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
     `client_id` different from `KODA_CIMD_URL`. `linux-ci`
 21. Every `integration.*` event carries `actor`; `integration.account_expired` and
     `integration.account_error` are persisted, the others are not. `linux-ci`
-22. `integration_grants` rows are written with a valid `mac`; a row edited in the database without
-    it is treated as `off` by the decision (L09 §5.19). `linux-ci`
+22. `integration_grants` rows are written with a valid `mac`; a row edited in the database to
+    `access = 'write'`, `ask_first = 0` with `mac = 'unsigned'` boots as `off`/`ask_first = 1`,
+    signed, with a `row_mac.invalid` audit row (never signed as found); an older valid row copied back
+    over a narrower one is reset as replayed; widening while the vault is locked fails
+    `vault.locked`; turning `ask_first` on while locked succeeds (R74). `linux-ci`
 23. `startConnect` with a token in `input` instead of a `secretFormId` fails validation; disconnect
     leaves no vault entry owned by the account (`secrets.deleteOwned`). `linux-ci`
 24. A run calling a tool through an `expired` account enters `waiting_input` with a sign-in
@@ -853,23 +935,37 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
     method of the row, identity sets `external_id`, a read tool returns Zod-validated trimmed fields,
     a write tool carries its catalogue classes, a redirect to another host fails with
     `integrations.host_not_allowed`, and disconnect calls the row's revocation. `linux-ci`
-28. Postgres against a test database: `query` cannot write (an `INSERT` inside it fails with the
-    read-only error), `statement_timeout` stops a `pg_sleep(60)`, `execute` is absent until the
-    write scope is on and `DROP TABLE` through it is classed `delete`; with TLS `verify-full` a
-    self-signed server is refused until the per-account opt-in. `linux-ci`
+28. Postgres against a test database: `query` refuses before sending anything `INSERT …`,
+    `COMMIT; DELETE FROM t`, `SET TRANSACTION READ WRITE; DELETE FROM t`, `WITH x AS (DELETE FROM t
+    RETURNING *) SELECT * FROM x`, `COPY t TO PROGRAM 'id'`, `SELECT … FOR UPDATE` and an unparsable
+    text (each with its code; the table is unchanged and the server log shows no statement);
+    `SELECT f()` where `f` writes fails with the server's read-only error; `statement_timeout` stops
+    a `pg_sleep(60)`; `execute` is absent until the write scope is on, and `DROP TABLE`,
+    `WITH x AS (DELETE …) SELECT 1`, `DO $$ … $$` and `CALL p()` through it are classed `delete`;
+    with TLS `verify-full` a self-signed server is refused until the per-account opt-in. `linux-ci`
 29. `setApiCredential` with a token whose identity differs fails with
     `integrations.api_credential_wrong_account`; a valid one sets `api_scopes`; the token never
     appears in tool lists or run bundles. `linux-ci`
 30. A remote-MCP integration's access token (≤ 2 h) is in `hostlink.runs.credentials` for a host run
     and its refresh token is in no `hostlink.*` payload; a local-MCP integration tool on a host run
     goes through `home.mcp.call`. `linux-ci` (M10)
-31. `authorizeHost` against a fake AS that rotates refresh tokens creates a second grant whose
-    refresh token reaches only the fake host vault; refreshing on the desktop and on the host
-    afterwards both succeed; disconnect revokes both. `linux-ci` (M10)
+31. `authorizeHost` against a fake AS that rotates refresh tokens creates a second grant, recorded
+    in `integration_host_grants` with `revoke_secret_ref`, whose refresh token reaches the host only
+    in `hostlink.vault.put`; dropping the link before the put's ack leaves it `push_owed` and it is
+    pushed once at the next link; refreshing on the desktop and on the host afterwards both succeed;
+    disconnect revokes both at the fake AS with the host unreachable; a host reporting
+    `host_key_mismatch` moves the row to `needs_reauthorize` and nothing is re-pushed; a vendor
+    marked `manual` shows the revoke link and stays `revoke_owed` until confirmed. `linux-ci` (M10)
 32. Discord bridge against a fake Gateway: a paired sender's message reaches the bound agent, an
     unpaired one is dropped and counted, and after a forced disconnect the session resumes with the
     last sequence. WhatsApp bridge: a webhook body with a wrong `X-Hub-Signature-256` is rejected;
     a send outside the 24 h window returns `integrations.whatsapp_template_required`. `linux-ci`
+33. `reply_in_place` (core4#4): with `ask_first = 1` and `reply_in_place = 1` a reply in the
+    delivering thread by an `anyone` agent runs without an approval; with `reply_in_place = 0` it asks
+    `grant_ask_first`; a device setting `replyInPlace: true` gets `rpc.forbidden` (`local_only`).
+    `linux-ci`
+34. `suppressPreview` (core4#12): a tainted session's Slack send through the fake Slack server carries
+    `unfurl_links: false` and `unfurl_media: false`; an untainted one does not set them. `linux-ci`
 
 ## 11. Open contract additions
 
@@ -902,6 +998,12 @@ refreshed on the desktop (§5.11). Open:
   `integrations.region_unsupported`; keys `integrations.unverified_notice`,
   `integrations.postgres_tls_risk`; dependencies for the Postgres wire client and the Discord
   Gateway client (one maintained package each, chosen at M6).
+- Round 6: `integration_grants.reply_in_place` and `setAgentAccess` input `replyInPlace` (key
+  `integrations.reply_in_place_risk`); catalogue `toolPolicy.suppressPreview`; the
+  `integration_host_grants` columns of §2.2 and `IntegrationAccount.hostGrants[]` as
+  `{ id, hostId, kind, status, revocation }`; error codes `integrations.sql_multiple_statements`,
+  `integrations.sql_unparsable`, `integrations.sql_not_read_only`; dependency `libpg-query` (WASM
+  build) for the Postgres parse step.
 
 ### Project owner and maintainers
 
@@ -915,6 +1017,10 @@ refreshed on the desktop (§5.11). Open:
 
 ### Spikes
 
+- **m5-verify, host grants (edge4#11):** per vendor with an `oauth-grant` row in §5.11, whether
+  revoking the initial (superseded) refresh token at the revocation endpoint revokes the whole token
+  family; the answer sets `revocation` (`endpoint` or `manual` with the vendor's revoke URL). Owner:
+  L16 spike.
 - **M0 spike (`m5-verify`):** record the exact search and fetch tool names of the Notion and
   Confluence MCP servers that L13 §5.1 calls, and the native read operations and fields of the
   `google` Drive, `dropbox` and `microsoft` connectors (§5.12), in
