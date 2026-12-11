@@ -422,7 +422,8 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
 - **Argument and URL injection** (edge#12). Every user-, agent-, forge- or file-supplied ref,
   branch, path, remote name and URL goes after `--end-of-options` (refs, remotes, URLs) or `--`
   (paths) in argv. Independently, any such value that starts with `-`, contains a control
-  character, or fails `git check-ref-format --allow-onelevel` (refs and branch names) is rejected
+  character, or breaks the `git check-ref-format --allow-onelevel` rules (refs and branch names;
+  checked in the Core, the rule set tested against git) is rejected
   with `git.invalid_ref` before git runs. Clone and fetch URLs are accepted only in the forms
   `https://host/…`, `ssh://[user@]host[:port]/…` and scp form `user@host:path` (no `::`, no
   leading `-` in host or path); `ext::`, `file://`, `fd::`, other transports and local paths →
@@ -449,14 +450,17 @@ Command map:
 | status                   | `status --porcelain=v2 -z --branch --untracked-files=all --find-renames`                                 |
 | diff (unstaged / staged) | `diff [--cached] --no-color --no-ext-diff --no-textconv --find-renames -U<n> -z -- <path>`               |
 | numstat for `+/−`        | `diff --numstat -z <merge-base>` + untracked line counts (files ≤ 1 MiB)                                 |
-| log                      | `log -n <k> --format=%H%x00%s%x00%an%x00%aI%x1e <rev>`                                                   |
+| log                      | `log -n <k> --format=%H%x00%s%x00%an%x00%aI%x1e --end-of-options <rev> --`                               |
 | stage / unstage          | `add -- <paths>` / `restore --staged -- <paths>`                                                         |
 | discard tracked          | `restore --worktree --source=HEAD -- <paths>`                                                            |
 | commit                   | `[signing flags] commit -F - [--amend]` with `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env from the profile       |
-| push                     | `push -u <remote> HEAD:refs/heads/<branch> [--force-with-lease=<branch>:<sha>]`                          |
-| worktree add             | `worktree add [-b <branch>] <path> <start>`                                                              |
-| worktree remove / prune  | `worktree remove [--force] <path>` / `worktree prune`                                                    |
-| PR head                  | GitHub `fetch <remote> pull/<n>/head:<branch>`; GitLab `fetch <remote> merge-requests/<n>/head:<branch>` |
+| push                     | `push -u [--force-with-lease=<branch>:<sha>] --end-of-options <remote> HEAD:refs/heads/<branch>`         |
+| fetch / clone            | `fetch --no-recurse-submodules --end-of-options <remote> [<ref>]` / `clone --no-recurse-submodules --end-of-options <url> <dir>` |
+| stash list / pop         | `stash list -z --format=%gd%x00%s%x00%aI` / `stash pop --index stash@{<n>}` (n validated as an integer)  |
+| worktree add             | `worktree add [-b <branch>] --end-of-options <path> <start>`                                             |
+| worktree remove / prune  | `worktree remove [--force] --end-of-options <path>` / `worktree prune`                                   |
+| PR head                  | GitHub `fetch --end-of-options <remote> pull/<n>/head:<branch>`; GitLab `… merge-requests/<n>/head:<branch>` |
+| push outcome check       | `ls-remote --end-of-options <remote> refs/heads/<branch>`                                                |
 
 ### 5.2 Object IDs (SHA-1 and SHA-256)
 
