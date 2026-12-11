@@ -108,25 +108,25 @@ coreEpoch }, [port2])`.
 
 Every procedure in `src/contracts/rpc` is declared with Zod input/output schemas and this metadata:
 
-| Field                  | Values                                                 | Default                                       | Meaning                                                                                                                                                            |
-| ---------------------- | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kind`                 | `query \| command \| stream`                           | — (required)                                  | L00 §4.3                                                                                                                                                           |
-| `access`               | `local-only \| remote-allowed \| remote-with-approval` | — (required)                                  | principal rule (§5.9); the base tag, checked before parsing                                                                                                        |
-| `accessFor`            | `(input, stored, principal) => AccessTag`              | absent                                        | input- or state-dependent tightening (§5.9; core3#10); may only return a tag at least as strict as `access`                                                        |
-| `scope`                | a device scope name (L24 §5.6)                         | required when `access` is not `local-only`    | the device scope that must cover the call (§5.9)                                                                                                                   |
-| `scopeFor`             | `(input, principal) => DeviceScope`                    | absent                                        | per-input device scope (L24 §5.6), replacing `scope` for this input; returns `scope` or `manage`; not consulted for `local-desktop`, `host:` or `agent:` principals |
-| `topics`               | `(input) => string[]`                                  | `[]`                                          | change-feed topics a query depends on, in the §5.8 grammar (L30 uses it)                                                                                           |
-| `idempotent`           | boolean                                                | `true` for queries, `false` for commands      | command may be retried without a key                                                                                                                               |
-| `sensitive`            | boolean                                                | `false`                                       | input/output never logged, never in `detail`, never in traces, and never persisted outside the vault: no `idempotency_keys` row, no input hash (§5.10; storage6#1) |
-| `heavy`                | boolean                                                | `false`                                       | query runs on a read-only worker connection (L02 §5.3)                                                                                                             |
-| `allowedWhileDraining` | boolean                                                | `false`                                       | command still accepted in Core state `draining` (§4.2)                                                                                                             |
-| `allowedAtCriticalDisk` | boolean                                               | `false`                                       | command still runs when the disk state is `critical` and the database is read-only: it stops or narrows something, or frees space (the L02 §5.12 exempt set)     |
-| `nativeConfirm`        | boolean                                                | `false`                                       | the handler asks main for a native confirmation (`os.confirm`, §3.6) and proceeds only on Yes; such a command has `timeoutMs` 600 000 (the user-wait timeout)    |
-| `maxInputBytes`        | integer                                                | 1 MiB                                         | rejected above with `rpc.payload_too_large`                                                                                                                        |
-| `timeoutMs`            | integer                                                | queries 30 000, commands 60 000, streams none | server-side deadline; 600 000 (`USER_WAIT_TIMEOUT_MS`) for a procedure that waits for the user in a native dialog or confirm                                       |
-| `since`                | `"<major>.<minor>"`                                    | contract version of introduction              | capability check (§5.9)                                                                                                                                            |
-| `frozen`               | `'system.v1'` or absent                                | absent                                        | member of the frozen subset exempt from the contract-version check (§5.9)                                                                                          |
-| `principals`           | `['pairing']` or absent                                | absent                                        | the only procedures a `pairing` principal may call (§5.9; L24's `remote.pairing.*`)                                                                                |
+| Field                   | Values                                                 | Default                                       | Meaning                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`                  | `query \| command \| stream`                           | — (required)                                  | L00 §4.3                                                                                                                                                            |
+| `access`                | `local-only \| remote-allowed \| remote-with-approval` | — (required)                                  | principal rule (§5.9); the base tag, checked before parsing                                                                                                         |
+| `accessFor`             | `(input, stored, principal) => AccessTag`              | absent                                        | input- or state-dependent tightening (§5.9; core3#10); may only return a tag at least as strict as `access`                                                         |
+| `scope`                 | a device scope name (L24 §5.6)                         | required when `access` is not `local-only`    | the device scope that must cover the call (§5.9)                                                                                                                    |
+| `scopeFor`              | `(input, principal) => DeviceScope`                    | absent                                        | per-input device scope (L24 §5.6), replacing `scope` for this input; returns `scope` or `manage`; not consulted for `local-desktop`, `host:` or `agent:` principals |
+| `topics`                | `(input) => string[]`                                  | `[]`                                          | change-feed topics a query depends on, in the §5.8 grammar (L30 uses it)                                                                                            |
+| `idempotent`            | boolean                                                | `true` for queries, `false` for commands      | command may be retried without a key                                                                                                                                |
+| `sensitive`             | boolean                                                | `false`                                       | input/output never logged, never in `detail`, never in traces, and never persisted outside the vault: no `idempotency_keys` row, no input hash (§5.10; storage6#1)  |
+| `heavy`                 | boolean                                                | `false`                                       | query runs on a read-only worker connection (L02 §5.3)                                                                                                              |
+| `allowedWhileDraining`  | boolean                                                | `false`                                       | command still accepted in Core state `draining` (§4.2)                                                                                                              |
+| `allowedAtCriticalDisk` | boolean                                                | `false`                                       | command still runs when the disk state is `critical` and the database is read-only: it stops or narrows something, or frees space (the L02 §5.12 exempt set)        |
+| `nativeConfirm`         | boolean                                                | `false`                                       | the handler asks main for a native confirmation (`os.confirm`, §3.6) and proceeds only on Yes; such a command has `timeoutMs` 600 000 (the user-wait timeout)       |
+| `maxInputBytes`         | integer                                                | 1 MiB                                         | rejected above with `rpc.payload_too_large`                                                                                                                         |
+| `timeoutMs`             | integer                                                | queries 30 000, commands 60 000, streams none | server-side deadline; 600 000 (`USER_WAIT_TIMEOUT_MS`) for a procedure that waits for the user in a native dialog or confirm                                        |
+| `since`                 | `"<major>.<minor>"`                                    | contract version of introduction              | capability check (§5.9)                                                                                                                                             |
+| `frozen`                | `'system.v1'` or absent                                | absent                                        | member of the frozen subset exempt from the contract-version check (§5.9)                                                                                           |
+| `principals`            | `['pairing']` or absent                                | absent                                        | the only procedures a `pairing` principal may call (§5.9; L24's `remote.pairing.*`)                                                                                 |
 
 A contract test fails the build if any procedure lacks `kind` or `access`, if a non-`local-only`
 procedure lacks `scope`, or if any `topics` output fails to parse with the §5.8 grammar.
@@ -181,7 +181,13 @@ frame union over an oRPC event iterator:
 | `lagged`    | `{ type: 'lagged', resumeAfter }`        | server dropped the subscriber (§5.7); client re-subscribes with `after: resumeAfter` |
 | `resync`    | `{ type: 'resync', head }`               | cursor no longer valid; client refetches, then subscribes with `after: head`         |
 | `heartbeat` | `{ type: 'heartbeat', at }`              | every 15 s on idle streams so dead WS links are detected                             |
-| `end`       | `{ type: 'end', reason }`                | server closed the stream (`entity-deleted`, `shutdown`, `revoked`)                   |
+| `end`       | `{ type: 'end', reason }`                | server closed the stream (`entity-deleted`, `shutdown`, `revoked`, `completed`)      |
+
+`completed` means the watched thing reached its terminal state (L02 `jobs.watch`).
+
+A stream id is chosen by the client: every subscribe input accepts an optional `streamId` (UUID or
+ULID, `[A-Za-z0-9_-]{8,64}`), and `streams.ack` / `streams.cancel` name the stream by it. A stream
+subscribed without one can be cancelled only by aborting its iterator.
 
 The item type `T` and the cursor type are defined by the stream's owner; L01 treats both as opaque.
 Session streams carry L06's item kinds (`event`, `delta` with `offset`, `live.snapshot`,
@@ -203,6 +209,10 @@ Change-feed item: `{ seq: number, topic: string, entityId: string | null, op: 'u
 | `power.suspended` / `power.resumed`        | bridge `suspend` / `resume` (§5.6)                 | `{ at }`                                              | no                     |
 | `screen.locked` / `screen.unlocked`        | bridge `screen.locked` / `screen.unlocked`         | `{ at }`                                              | no                     |
 | `network.changed`                          | bridge `network.changed` (main's `net.isOnline()`) | `{ online }`                                          | no                     |
+
+`core.started.previousShutdown` is `boot.lastShutdown` before this boot (`clean`, `running`) or
+`none` on a new data directory. `client.*.kind` is the channel the client came in on (§3.1):
+`desktop`, `remote`, `host-link`, `dev-attach` or `bridge`.
 
 L01 consumes `run.*` state changes (L06) to maintain `Activity` (§5.5). L18 (scheduler), L24b
 (host reconnect) and L25 (notification suppression) consume the power, screen and network events.
@@ -249,6 +259,14 @@ this table is the complete list (R25). A call not listed here does not exist.
 | Core → main | `computer.approvalPanel.show { sessionId, displayId, approvalIds }` / `.update { approvalIds }` / `.hide { sessionId }`                                                                       | R54, L23 §5.7: main shows the pending approvals of a live desktop session in a non-activating, always-on-top panel window; empty list hides it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Core → main | `computer.selfTest { kind: 'capture' \| 'input' }` → `{ ok, reason? }` (`reason`: `blank_frame` \| `input_dropped` \| `driver_unavailable`)                                                   | L23 §5.4: main captures one frame and checks it is not uniformly blank, or posts a zero-distance pointer move through the driver and reads the cursor back; the Core maps a failure with the OS flag granted to `stale`                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Core → main | `computer.wasInjected { at }` → `{ injected }`                                                                                                                                                | L23 §5.7 injected-input check: asked before the Core applies an `approvals.answer` that a `local-desktop` client sends for a click during a live desktop session, with the click time `at` the client reports; main asks the driver whether it injected a pointer-button event within 100 ms of `at`; `injected: true` → `approval.injected_input` (L09)                                                                                                                                                                                                                                                                                                                                  |
+
+**Served at M1** (the schemas in `src/contracts/host-bridge.ts`): `attachClient`, `detachClient`,
+`ping`/`pong`, `prepareShutdown`, `boot.progress`, `ready`/`fatal`, `activity`, `vault.backend`,
+`vault.wrap`, `vault.unwrap`, `legacy.readUiSettings`, `os.pickFolder`, `os.pickFiles`,
+`os.pickSave`, `os.openExternal`, `os.showItemInFolder`, `os.confirm`, `os.clipboardWriteSecret`,
+`os.setLoginItem`, `os.setThemeSource`, and `loginItem.remove` and `power.cancelAllWakes` (both
+needed by L02's storage wipe, L02 §5.11 and AC 32, as well as by L29 `app.prepareRemoval`). Every
+other message of the table lands at the milestone `DEFERRED_BRIDGE_MESSAGES` names for it.
 
 Client-facing procedures such as L26's `app.chooseFolder` / `app.revealPath`, L22's
 `status.openPort` (opens `http://127.0.0.1:<port>` through `os.openExternal`) and L29's `updates.*`
@@ -551,8 +569,8 @@ Overflow policy:
    snapshot + replay). Token deltas are never buffered per subscriber beyond the coalescing window.
 3. Status stream: only the latest snapshot is kept (latest-value semantics).
 
-Cancellation: aborting the client iterator (or `streams.cancel`) releases server resources within
-100 ms. Closing a port or socket cancels all its streams.
+Cancellation: aborting the client iterator (or `streams.cancel { streamId }`, for a stream
+subscribed with the client-chosen `streamId` of §3.4) releases server resources within 100 ms. Closing a port or socket cancels all its streams.
 
 ### 5.8 Change feed
 
@@ -592,9 +610,9 @@ scoped table, it is a scoped topic; anything else is invalid (contract test over
 | `artifacts:`  | `<agt_id>`                    | L14   |
 | `jobs:`       | `<ses_id>`                    | L08   |
 
-Collections with no entity or scoped form: `workflow`, `inbox`, `providers`, `mcp`, `skills`,
+Collections with no entity or scoped form: `workflow`, `taskSources`, `inbox`, `providers`, `mcp`, `skills`,
 `templates`, `tools`, `guardrails`, `git-profiles`, `devices`, `remote`, `computer`, `settings`,
-`profile`, `usage`, `status`, `app`. Their rows may still carry an `entity_id` (the changed row);
+`profile`, `usage`, `status`, `app`, `vault`. Their rows may still carry an `entity_id` (the changed row);
 subscribers filter them by collection only. `src/contracts/topics.ts` is generated from these
 tables and L00 §4.6.
 
@@ -967,8 +985,8 @@ native crash envelopes; L03 anchor and L30 legacy import bridge calls) are appli
 
 - `accessFor` and the `loadForAccess` port in the contract metadata (§3.2), M1.
 - HostBridge messages in `src/contracts/host-bridge.ts` (§3.6): `computer.approvalPanel.*` and
-  `computer.selfTest` (M9); `loginItem.remove`, `power.scheduleWake`, `power.cancelWake`,
-  `power.cancelAllWakes` (M7).
+  `computer.selfTest` (M9); `loginItem.remove` and `power.cancelAllWakes` (M1, for L02's storage
+  wipe); `power.scheduleWake`, `power.cancelWake` (M7).
 - Round 6: `vault.anchorRead` / `vault.anchorWrite` (L03 §5.14, M3 with the row MAC — one
   milestone for the row MAC in L00 §7, L01 and L03 §11, storage6#23; macOS needs L29's
   `koda-keychain` addon) and `legacy.readUiSettings` (L30 §5.10.1, M1); removal of

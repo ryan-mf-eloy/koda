@@ -95,9 +95,9 @@ command takes an optional `idempotencyKey` (L00 §4.3) and returns `CommandResul
 | `system.boot`                      | query   | `{}` → `{hello, settings, onboarding, status, profile, sidebar}` (`status` is L22/M3: `null` in M1, see §6)                      | R            |
 | `system.health`                    | query   | `{}` → `{state, uptimeMs, eventLoopLagMs, dbWriterQueue, activeStreams}`                                                         | R            |
 | `system.info`                      | query   | existing; add `safeMode`                                                                                                         | L            |
-| `system.activity`                  | query   | `{}` → `Activity` (§5.5; run counts are 0 until M3)                                                                              | L            |
+| `system.activity`                  | query   | `{}` → `Activity` (§5.5; run counts are 0 until M3); scope `read`                                                                | R            |
 | `system.leaveSafeMode`             | command | `{}` → `{ok}`                                                                                                                    | L            |
-| `system.v1.version`, `.v1.metrics` | query   | frozen (`frozen: true`)                                                                                                          | L            |
+| `system.v1.version`, `.v1.metrics` | query   | frozen (`frozen: 'system.v1'`); scope `read`                                                                                     | R            |
 | `feed.changes`                     | stream  | `{after, topics?}` → frames `items`, `snapshot`, `lagged`, `resync`, `heartbeat`, `end`                                          | R (by topic) |
 | `streams.cancel`                   | command | `{streamId}` → `{ok}`                                                                                                            | R            |
 | `streams.ack`                      | command | `{streamId, cursor}` → `{ok}` (`allowedWhileDraining`, `idempotent`)                                                             | R            |

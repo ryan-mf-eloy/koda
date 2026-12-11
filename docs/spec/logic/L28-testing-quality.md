@@ -215,7 +215,7 @@ deterministic. A **fake computer-use model** variant emits `computer` actions wi
   sentinel and no `ZodError`.
 - **Ratchet** (L30 §5.6, §10 #20): a test counts `useResource(` call sites and fails when the count
   exceeds the baseline in `src/renderer/src/services/use-resource.ratchet.json`
-  (`{ "callSites": 94 }` at the start of M1); lowering the baseline is part of a migration commit.
+  (`{ "callSites": 95 }`, measured in 66 files at the M1 contract freeze); lowering the baseline is part of a migration commit.
 - Exit gate of M1 (L00 §8) and required on every push afterwards.
 
 - **`Workspace` contract suite** (L08 §5.7, R75): `core/workspace/contract.ts` runs against
@@ -487,7 +487,7 @@ Criteria without a tag run on `linux-ci`.
 ## 11. Open contract additions
 
 Applied: L30 §11 (contract suite on `mock-core/implemented.ts`, the validating wrapper, bundle
-checks and the ratchet baseline `{ "callSites": 94 }`, §5.4). This document's request to L29 (CI
+checks and the ratchet baseline, now `{ "callSites": 95 }`, §5.4). This document's request to L29 (CI
 jobs `helpers`, `ssh-windows`, `ssh-musl`, L29 §5.7) is satisfied there. Round 6: L08 §11's
 request (the `Workspace` contract suite on every implementation and both Windows tiers) is §5.3 (d)
 and §5.4.

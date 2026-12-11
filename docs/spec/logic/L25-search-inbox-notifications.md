@@ -29,17 +29,17 @@ Inbox badge (02), Settings → Notifications (13), OS notification centre, dock/
 
 `search_fts` is an FTS5 table with external content kept by triggers from `search_docs`:
 
-| `search_docs` column | Type    | Null | Notes                                                                   |
-| -------------------- | ------- | ---- | ----------------------------------------------------------------------- |
-| `rowid`              | INTEGER | no   | PK                                                                      |
-| `kind`               | TEXT    | no   | `agent·conversation·message·task·artifact·automation·repo·pull_request` |
-| `entity_id`          | TEXT    | no   | id of the entity (`msg_` for messages)                                  |
-| `parent_id`          | TEXT    | yes  | conversation of a message, repo of a PR                                 |
-| `title`              | TEXT    | no   | normalised display title (≤ 300 chars)                                  |
-| `body`               | TEXT    | no   | searchable text (≤ 32 KB per row; longer text is cut)                   |
-| `keywords`           | TEXT    | no   | key, labels, role, branch, member names, `#number`                      |
-| `updated_at`         | INTEGER | no   | for recency                                                             |
-| `hidden`             | INTEGER | no   | 1 for hidden conversations, archived agents                             |
+| `search_docs` column | Type    | Null | Notes                                                                                                                  |
+| -------------------- | ------- | ---- | ---------------------------------------------------------------------------------------------------------------------- |
+| `rowid`              | INTEGER | no   | integer primary key: a declared column named `rowid` (the rowid alias L02 §2.1 requires), the FTS external-content key |
+| `kind`               | TEXT    | no   | `agent·conversation·message·task·artifact·automation·repo·pull_request`                                                |
+| `entity_id`          | TEXT    | no   | id of the entity (`msg_` for messages)                                                                                 |
+| `parent_id`          | TEXT    | yes  | conversation of a message, repo of a PR                                                                                |
+| `title`              | TEXT    | no   | normalised display title (≤ 300 chars)                                                                                 |
+| `body`               | TEXT    | no   | searchable text (≤ 32 KB per row; longer text is cut)                                                                  |
+| `keywords`           | TEXT    | no   | key, labels, role, branch, member names, `#number`                                                                     |
+| `updated_at`         | INTEGER | no   | for recency                                                                                                            |
+| `hidden`             | INTEGER | no   | 1 for hidden conversations, archived agents                                                                            |
 
 UNIQUE `(kind, entity_id)`; index `(kind, updated_at DESC)`, `(parent_id)`. FTS5 options:
 `tokenize = 'unicode61 remove_diacritics 2'`, `prefix = '2 3'`, columns `title, body, keywords`.
@@ -150,33 +150,43 @@ Principal rules: R = `remote-allowed`, L = `local-only`.
 
 ### 3.1 Queries
 
-| Name                    | Input                                                                                                        | Output                                                           | Rule |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ---- |
-| `search.query`          | `{ q (≤ 200 chars), scope?: GroupId·'channels'·'messages'·'artifacts', limit? (1–50, default 5 per group) }` | `{ groups: { id, total, items: SearchHit[] }[] }`                | R    |
-| `search.inConversation` | `{ conversationId, q, cursor?, limit? (≤ 100) }`                                                             | page of `{ messageId, snippet, ranges, at }`, newest first       | R    |
-| `search.home`           | `{}`                                                                                                         | `{ needsYou: SearchHit[] (≤ 4, from the needs-you projection) }` | R    |
-| `inbox.list`            | `{ filter: all·needs-you·mentions·finished·failed, showRead?, cursor?, limit? (≤ 100, default 50) }`         | page of `InboxItem` sorted as §5.4                               | R    |
-| `inbox.counts`          | `{}`                                                                                                         | `{ all, needsYou, mentions, finished, failed }` (§5.7)           | R    |
-| `inbox.latest`          | `{ count? (≤ 10, default 5) }`                                                                               | `InboxItem[]` for the status bar bell                            | R    |
-| `needsYou.list`         | `{ cursor?, limit? (≤ 100, default 50) }`                                                                    | page of `NeedsYouItem`, oldest `pendingSince` first              | R    |
-| `needsYou.count`        | `{}`                                                                                                         | `{ count, oldestPendingSince? }`                                 | R    |
+| Name                    | Input                                                                                                             | Output                                                           | Rule |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---- |
+| `search.query`          | `{ q (1–200 chars), scope?: GroupId·'channels'·'messages', limit? (per group, 1–50; default 5 without a scope) }` | `{ groups: { id, total, items: SearchHit[] }[] }`                | R    |
+| `search.inConversation` | `{ conversationId, q, cursor?, limit? (≤ 100) }`                                                                  | page of `{ messageId, snippet, ranges, at }`, newest first       | R    |
+| `search.home`           | `{}`                                                                                                              | `{ needsYou: SearchHit[] (≤ 4, from the needs-you projection) }` | R    |
+| `inbox.list`            | `{ filter: all·needs-you·mentions·finished·failed, showRead?, cursor?, limit? (≤ 100, default 50) }`              | page of `InboxItem` sorted as §5.4                               | R    |
+| `inbox.counts`          | `{}`                                                                                                              | `{ all, needsYou, mentions, finished, failed }` (§5.7)           | R    |
+| `inbox.latest`          | `{ count? (≤ 10, default 5) }`                                                                                    | `InboxItem[]` for the status bar bell                            | R    |
+| `needsYou.list`         | `{ cursor?, limit? (≤ 100, default 50) }`                                                                         | page of `NeedsYouItem`, oldest `pendingSince` first              | R    |
+| `needsYou.count`        | `{}`                                                                                                              | `{ count, oldestPendingSince? }`                                 | R    |
 
 `SearchHit` = `{ id, kind, entityId, title, subtitle?, ranges: [start, end][], snippet?, at?,
-href, score }`. The renderer maps `kind` to its existing `Leading` and `Meta`.
+href, score }`. The renderer maps `kind` to its existing `Leading` and `Meta`. `title` is a plain
+string (the indexed title, ≤ 300 chars, data rather than prose) and `ranges` index into it;
+`subtitle` is `Text` (L00 §4.5). At M1 a hit is an agent or a conversation; other kinds join at
+their milestones, and `snippet`, with its own ranges, arrives with message hits (M3). `search.query`
+scopes are the Core's groups (`GroupId`: agents, conversations, tasks, automations, artifacts,
+projects), `channels` and `messages`; `commands` and `settings` are renderer-side only (§5.3) and
+never sent. A scope whose kind is not indexed yet returns no groups.
 `NeedsYouItem` = `{ key, reason, runId?, approvalId?, agentId?, conversationId?, taskId?,
 inboxItemId?, title: Text, href, pendingSince, expiresAt? }`.
 
 ### 3.2 Commands
 
-| Name                        | Input                                                             | Rule | Errors               |
-| --------------------------- | ----------------------------------------------------------------- | ---- | -------------------- |
-| `inbox.markRead`            | `{ ids (≤ 500), read: boolean }`                                  | R    |                      |
-| `inbox.markAllRead`         | `{ filter }`                                                      | R    |                      |
-| `inbox.snooze`              | `{ id, until? }` (default now + 3 h; 15 min–7 days) → `{ until }` | R    | `inbox.snooze_range` |
-| `inbox.unsnooze`            | `{ id }`                                                          | R    |                      |
-| `notifications.test`        | `{ kind }` (the Settings "Preview")                               | L    |                      |
-| `notifications.setPresence` | `{ windowId, focused, visibleRoute, lastInputAt }` (main → Core)  | L    |                      |
-| `search.rebuild`            | `{}`                                                              | L    |                      |
+| Name                        | Input                                                             | Rule | Errors                                |
+| --------------------------- | ----------------------------------------------------------------- | ---- | ------------------------------------- |
+| `inbox.markRead`            | `{ ids (1–500), read: boolean }` → `{ ok: true }`                 | R    |                                       |
+| `inbox.markAllRead`         | `{ filter }` → `{ ok: true }`                                     | R    |                                       |
+| `inbox.snooze`              | `{ id, until? }` (default now + 3 h; 15 min–7 days) → `{ until }` | R    | `inbox.snooze_range`, `rpc.not_found` |
+| `inbox.unsnooze`            | `{ id }` → `{ ok: true }`                                         | R    | `rpc.not_found`                       |
+| `notifications.test`        | `{ kind }` (the Settings "Preview")                               | L    |                                       |
+| `notifications.setPresence` | `{ windowId, focused, visibleRoute, lastInputAt }` (main → Core)  | L    |                                       |
+| `search.rebuild`            | `{}`                                                              | L    |                                       |
+
+The inbox read and snooze commands change only the user's own read state and need device scope
+`read` (L24 §5.6), like the queries. `InboxItem.decision` (the approval's options) and `actions`
+(§5.2.1) arrive with their producers at M7; M1 ships the inbox with no producers.
 
 There is no inbox-specific answer command. A `decision` item backed by an approval is answered with
 `approvals.answer` (L09 §3.2) using its `approval_id`; one backed by an agent input (form, choice)
@@ -255,8 +265,8 @@ The needs-you consumer marks the item of a removed row read in the transaction t
    pull_request 0.9, repo 0.9, artifact 0.9, message 0.7) × recency (1.0 for the last 7 days,
    decaying linearly to 0.6 at 365 days). Ties keep `updated_at` order.
 6. Groups follow the UI order: Agents · Conversations (with message hits) · Tasks · Automations ·
-   Artifacts (new group) · Projects & pull requests · Commands · Settings. Max 5 per group;
-   a scope returns up to 50.
+   Artifacts (new group) · Projects & pull requests · Commands · Settings. Without a scope, at most
+   `limit` per group (default 5); a scope returns up to `limit` (default 50, at most 50).
 
 Hidden rows (archived agents, hidden run and worker conversations) are excluded unless scoped by
 id.

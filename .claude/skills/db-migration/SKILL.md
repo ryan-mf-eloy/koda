@@ -61,8 +61,8 @@ non-empty database checks free disk (`size × 1.1 + 256 MiB`), writes the pre-mi
 migration in its own transaction followed by `PRAGMA foreign_key_check`.
 
 Long data changes (> 1 s on a 1 GB DB, or not expressible in SQL) are a fast schema migration plus
-an idempotent `jobs` backfill keyed by the migration id (L02 §5.4). The `jobs` table does not exist
-yet; if you need it, say so rather than adding one.
+an idempotent `jobs` backfill keyed by the migration id (L02 §5.4); the `jobs` table is created by
+`20261214000000_kernel_m1`.
 
 ## 5. Drizzle schema (planned, not in code yet)
 

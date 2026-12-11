@@ -360,7 +360,7 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
 - High-frequency data (token deltas, terminal bytes, live mood, status samples) never goes through
   the cache; it comes from streams into stores (§5.7).
 - `useResource` stays as a deprecated wrapper for adapters during migration. A ratchet test counts
-  `useResource(` call sites (94 in 65 files at the start of M1) and fails if the count grows.
+  `useResource(` call sites (95 in 66 files measured at the M1 contract freeze; 94 in 65 were counted earlier) and fails if the count grows.
 
 ### 5.7 Streams in the renderer
 
@@ -490,13 +490,13 @@ alreadyImported: boolean }`; command, local-only (L26 §3 owns the procedure; th
   agents write) are `review`: Settings shows a one-time card "Settings
   from an earlier version" with each such value and **Apply** (an ordinary `settings.set`, with its
   usual validation) or **Dismiss**. `telemetry` is not imported (R65's crash upload is a separate,
-  explicit opt-in); `storeLocally` has no target (`unknown`).
+  explicit opt-in) and is skipped with reason `unknown`; `storeLocally` has no target (`unknown`).
 
-| Legacy field (`koda.preferences`)                                                                                                      | Target key (L26)       |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `theme`, `density`, `locale`, `reduceMotion`, `animateMascots`, `usageDisplay`, `statusBarDetail`, `sendWith`, `fontSize`, `chatWidth` | same name              |
-| `notifications.{needsYou, finished, failed, mentions, sounds}`                                                                         | `notifications.<same>` |
-| `telemetry`                                                                                                                            | — (never imported)     |
+| Legacy field (`koda.preferences`)                                                                                                      | Target key (L26)                      |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `theme`, `density`, `locale`, `reduceMotion`, `animateMascots`, `usageDisplay`, `statusBarDetail`, `sendWith`, `fontSize`, `chatWidth` | same name                             |
+| `notifications.{needsYou, finished, failed, mentions, sounds}`                                                                         | `notifications.<same>`                |
+| `telemetry`                                                                                                                            | — (never imported; skipped `unknown`) |
 
 | Legacy field (`koda.settings`)                                        | Target key (L26)                                                                                           |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |

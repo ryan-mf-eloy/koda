@@ -40,7 +40,7 @@ counter bumped on every write.
 | `mascot_accessory`                                          | TEXT    | no   | `'none'`      | `MascotAccessory` enum (CHECK)                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `provider_id`                                               | TEXT    | yes  |               | `prv_…` connection (L04); null = no model chosen yet                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `model_id`                                                  | TEXT    | yes  |               | model profile id (L04)                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `effort`                                                    | TEXT    | no   | `'medium'`    | stored as chosen; L04 maps/rounds per model                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `effort`                                                    | TEXT    | no   | `'medium'`    | L04 §2.6 `EffortLevel` (`none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max`), stored as chosen; L04 maps/rounds per model                                                                                                                                                                                                                                                                                                                                      |
 | `fallback_provider_id`                                      | TEXT    | yes  |               |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `fallback_model_id`                                         | TEXT    | yes  |               | must differ from (`provider_id`,`model_id`); when the hop crosses a billing or provider boundary L04 §5.9 decides whether it may happen                                                                                                                                                                                                                                                                                                                                           |
 | `fallback_allow_crossing`                                   | INTEGER | no   | 0             | consent for a crossing fallback hop (L04 §5.9, work#13); set only by `local-desktop`                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -139,16 +139,19 @@ event; `<evt_>:<stepId>` for tool rows), `agent_id` FK CASCADE, `at` INTEGER, `k
 `error`\|`tool`), `key` TEXT, `params` TEXT JSON, `ref_type` TEXT NULL, `ref_id` TEXT NULL.
 Index `(agent_id, at DESC)`. Retention: newest 500 per agent and 90 days.
 
-**`agent_templates`** — `id` `tpl_<ulid>`, `name` (1–48), `name_key` UNIQUE among non-deleted,
-`role`, `description`, mascot columns as in `agents`, `provider_id`, `model_id`, `effort`,
-`instructions`, `tools` TEXT JSON (`AgentToolGrant[]`), `library_skills` TEXT JSON (names),
-`saved_at`, `deleted_at` NULL. **`agent_template_skills`** — `template_id` FK CASCADE, `name`,
-`title`, `description`, `instructions`, `files` TEXT JSON (`{path, blobId, sizeBytes}`), `tools`
-JSON. Template skills hold a snapshot so "Use" works after the source agent is gone; their blobs
+**`agent_templates`** — `id` `tpl_<ulid>`, `name` (1–48), `name_key` UNIQUE among non-deleted
+(partial unique index), `role`, `description` (default `''`), mascot columns as in `agents`,
+`provider_id` NULL, `model_id` NULL, `effort` (`EffortLevel`, default `'medium'`), `instructions`,
+`tools` TEXT JSON (`AgentToolGrant[]`, default `'[]'`), `library_skills` TEXT JSON (names, default
+`'[]'`), `saved_at`, `deleted_at` NULL; every other column NOT NULL. **`agent_template_skills`** —
+`template_id` FK CASCADE, `name`, `title`, `description` (default `''`), `instructions`, `files`
+TEXT JSON (`{path, blobId, sizeBytes}`, default `'[]'`), `tools` JSON (default `'[]'`); PK
+(`template_id`, `name`). Template skills hold a snapshot so "Use" works after the source agent is gone; their blobs
 hold a `template_skill` reference (L14 §2).
 
 **`agent_drafts`** — `id` `drf_<ulid>`, `client_id` TEXT (device or window), `step` TEXT, `form` TEXT
-JSON (`CreationForm`), `updated_at`. One open draft per client; expire after 7 days.
+JSON (`CreationForm`), `updated_at`. One open draft per client (UNIQUE index on `client_id`);
+expire after 7 days.
 
 **`onboarding_created_agents`** — `onboarding_run` TEXT (the `onboarding.createTeam` idempotency
 key), `starter_id` TEXT, `agent_id` TEXT FK→agents ON DELETE CASCADE. PK (`onboarding_run`,
@@ -207,7 +210,11 @@ Grid, sidebar, mentions and pickers use it.
 | `agents.importStage`                               | `{ grant }`: a path grant (L03 §5.8) for the folder or `.zip` the user picked (the Core opens main's dialog with `os.pickFolder`/`os.pickFiles` and mints the grant itself) or dropped; a plain path is not accepted. Or `{ fromArchive: { path, agentId, include: { memory, knowledgeFiles, conversations } } }`, accepted only through the internal port L02's `storage.importAgents` calls (§5.9); over RPC it fails `import.invalid` | `ImportReview`                                     | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `import.invalid`, `import.unsafe_path`, `import.too_large`, `import.version_unsupported`, `path.grant_invalid`                                    |
 | `agents.importCommit`                              | `{ importId, name, acceptSkills: string[], trustScripts: string[], acceptMemory: 'all'·'none'·string[], pinMemory: string[] }` (memory ids are the staged entries' indexes)                                                                                                                                                                                                                                                              | `Agent`                                            | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `import.expired`, `agent.name_taken`, `agent.limit_reached`                                                                                       |
 | `agents.importDiscard`                             | `{ importId }`                                                                                                                                                                                                                                                                                                                                                                                                                           | ok                                                 | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | —                                                                                                                                                 |
-| `onboarding.createTeam`                            | `{ starters: { id, name, role }[], providerId?, modelId? }`                                                                                                                                                                                                                                                                                                                                                                              | `Agent[]`                                          | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `agent.invalid`, `agent.name_taken`                                                                                                               |
+| `onboarding.createTeam`                            | `{ starters: { id, name, role }[] (1–6, distinct ids), providerId?, modelId? }`, `idempotencyKey` required (the onboarding run id, §5.10)                                                                                                                                                                                                                                                                                                | `Agent[]`                                          | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `agent.invalid`, `agent.name_taken`                                                                                                               |
+
+Error codes defined here beyond the `agent.*` and `template.*` codes of the table: `storage.invalid_dir`
+(not retryable): an `outputDir` or `extraDirs` path fails §5.5's checks (`agents.update`; L13
+`knowledge.addFolder` uses it for its folder).
 
 `AgentPatch` is a partial of the editable fields of the view (`name`, `role`, `description`,
 `mascot`, `providerId`, `modelId`, `credentialId`, `effort`, `fallbackModelId`, `fallbackAllowCrossing`, `temperature`,
@@ -322,8 +329,8 @@ quota warning on reaching `near` (at most once per day) and the quota-exceeded i
 
 ### 5.1 Validation (shared by renderer and Core)
 
-Validation functions move from `features/agents/lib/creation.ts` into `src/contracts/agents` so the
-renderer and `agents.validate` run the same code. The Core re-validates every write.
+Validation functions move from `features/agents/lib/creation.ts` into
+`src/contracts/entities/agent-validation.ts` so the renderer and `agents.validate` run the same code. The Core re-validates every write.
 
 | Field        | Rule                                                                                                             | Error key                                      |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
@@ -350,6 +357,12 @@ output folder is `~/Koda/agents/<slug>`; when the slug folder is owned by anothe
 `output_dir` or an extra folder of it; names are unique but slugs are not: "Data Bot" and
 "Data-Bot"), or exists and is non-empty, `-2`, `-3`… is appended until neither holds. The draft is removed. An `idempotencyKey` replay
 returns the first result.
+
+**Knowledge items at M1.** Until L13 lands (M4) there is nothing that can ingest a knowledge item,
+so the desktop build does not offer the knowledge step of the creation flow (it shows the "available
+with the knowledge base" empty state, AGENTS.md rule 12) and `agents.create` ignores a form's
+`knowledge` list: no row is written and the draft is removed as usual. The step and the ingestion
+arrive together at M4; nothing the user entered is dropped silently, because nothing can be entered.
 
 Defaults for fields the form does not carry: mode from the Settings `permissionMode` (L26, default
 `ask`), every `can*` flag false and audience `only-me` (L09 §5.5); `browserProfile` `own`; limits as
@@ -682,7 +695,7 @@ UI. `createTeam` receives the names and roles already translated by the renderer
 agent with: description, instructions and skill seeds from the bundled seed in the user's language
 (`en` or `pt-BR`, L26), tool grants all `off`, the chosen model (or `ModelDefaults.chat`, L04), or no
 model when no provider is connected. Name clashes get ` 2`. The call is idempotent per onboarding
-run (idempotencyKey) and records each created agent in `onboarding_created_agents`. A repeated
+run (the `idempotencyKey`, required: a call without it fails `rpc.invalid_input`) and records each created agent in `onboarding_created_agents`. A repeated
 call in the same run with a different selection creates the newly selected starters, keeps those
 still selected, and archives (never deletes) agents it created earlier in that run whose starter
 was deselected. Each created agent gets a DM conversation (L06 `conversations.create`), and the
@@ -728,16 +741,16 @@ snapshot they started with.
 
 ## 6. Failure and recovery
 
-| Failure                                   | Behaviour                                                                                                                         | User sees                                                |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `rev` mismatch on update                  | `db.conflict`, nothing written                                                                                                    | editor reloads the agent and keeps the draft diff; toast |
-| Crash during delete cascade               | resumed at boot from `state = 'deleting'`                                                                                         | agent stays hidden; cascade completes                    |
-| Crash during create                       | single transaction; output folder created after commit and retried at boot if missing                                             | nothing or the whole agent                               |
-| Output folder missing or unwritable later | `storage.dir_unavailable` on writes; folder recreated if the parent exists; `agent.output_dir_unavailable` once per episode       | Storage section shows the error state; inbox item (L25)  |
-| Model deleted or provider disconnected    | `modelStatus: 'missing' \| 'provider-disconnected'`; runs fail fast with `agent.model_unavailable` unless a fallback is set (L04) | warning on card and editor Model section                 |
-| Recount worker fails                      | counters kept; retried next cycle; logged                                                                                         | stale numbers with "counted <time>"                      |
-| Import staging hits a limit               | stage removed, error code                                                                                                         | dialog error with the code's message                     |
-| Trash unavailable (Linux without trash)   | files left in place; reported                                                                                                     | toast with "Reveal folder"                               |
+| Failure                                   | Behaviour                                                                                                                                 | User sees                                                |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `rev` mismatch on update                  | `db.conflict`, nothing written                                                                                                            | editor reloads the agent and keeps the draft diff; toast |
+| Crash during delete cascade               | resumed at boot from `state = 'deleting'`                                                                                                 | agent stays hidden; cascade completes                    |
+| Crash during create                       | single transaction; output folder created after commit and retried at boot if missing                                                     | nothing or the whole agent                               |
+| Output folder missing or unwritable later | `storage.dir_unavailable` on writes; folder recreated if the parent exists; `agent.output_dir_unavailable` once per episode               | Storage section shows the error state; inbox item (L25)  |
+| Model deleted or provider disconnected    | `modelStatus: 'missing' \| 'provider-disconnected'`; runs fail fast with `model.unavailable` (L04 §6) unless a fallback is set (L04 §5.9) | warning on card and editor Model section                 |
+| Recount worker fails                      | counters kept; retried next cycle; logged                                                                                                 | stale numbers with "counted <time>"                      |
+| Import staging hits a limit               | stage removed, error code                                                                                                                 | dialog error with the code's message                     |
+| Trash unavailable (Linux without trash)   | files left in place; reported                                                                                                             | toast with "Reveal folder"                               |
 
 ## 7. Security
 
