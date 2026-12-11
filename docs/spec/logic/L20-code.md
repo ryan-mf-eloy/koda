@@ -997,10 +997,7 @@ Criteria not verifiable on Linux CI are marked so.
 
 ## 11. Open contract additions
 
-- L08 §5.12: the agent git tools validate refs and URLs with §5.1's rules (edge#12). L08 §5.12's
-  environment forbids `GIT_SSH_COMMAND` "from
-  anywhere else", while L03 §5.5 and §5.1 here set Koda's own `GIT_SSH_COMMAND="ssh -o
-BatchMode=yes"` for SSH remotes (edge#15); L08 should allow exactly that value. Owner: L08.
+- L08 §5.12: the agent git tools validate refs and URLs with §5.1's rules (edge#12). Owner: L08.
 - L03 §5.5: add a "sign-in terminal" consumer row (base env + the runtime's given env, §3.2
   `openSigninTerminal`). Owner: L03.
 - L17 §3 (and its §5 trigger table, §11): it consumes `pull.*`, `checks.failed`/`checks.passed`

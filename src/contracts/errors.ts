@@ -10,7 +10,7 @@ export const ERROR_CATALOGUE = {
   'core.unavailable': { retryable: true },
   'core.starting': { retryable: true },
   'core.shutting_down': { retryable: true },
-  'core.internal': { retryable: false },
+  'core.internal': { retryable: true },
   'core.no_host': { retryable: false },
   'core.datadir_locked': { retryable: false },
   'core.invalid_config': { retryable: false },
@@ -29,9 +29,9 @@ export const ERROR_CATALOGUE = {
   'db.migration_failed': { retryable: false },
   'db.conflict': { retryable: false },
   'db.corrupt': { retryable: false },
-  'db.readonly': { retryable: false },
+  'db.readonly': { retryable: true },
   'db.sqlite_too_old': { retryable: false },
-  'storage.disk_full': { retryable: false },
+  'storage.disk_full': { retryable: true },
 } as const satisfies Record<string, { retryable: boolean }>;
 
 export type KodaErrorCode = keyof typeof ERROR_CATALOGUE;

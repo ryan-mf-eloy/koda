@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KodaError, isKodaErrorData, toKodaError } from './errors';
+import { ERROR_CATALOGUE, KodaError, isKodaErrorData, toKodaError } from './errors';
 import { KodaErrorSchema } from './schemas/error';
 
 describe('KodaError', () => {
@@ -11,6 +11,14 @@ describe('KodaError', () => {
       params: { pid: 42, kind: 'headless' },
     });
     expect(new KodaError('core.unavailable').retryable).toBe(true);
+  });
+
+  it('marks transient failures retryable as L01 §3.7 and L02 §3.1 define', () => {
+    for (const code of ['core.internal', 'db.readonly', 'storage.disk_full'] as const) {
+      expect(ERROR_CATALOGUE[code].retryable).toBe(true);
+      expect(new KodaError(code).retryable).toBe(true);
+    }
+    expect(ERROR_CATALOGUE['db.corrupt'].retryable).toBe(false);
   });
 
   it('serialises to the schema shape and back', () => {

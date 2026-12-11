@@ -755,7 +755,12 @@ commits and pushes, in trusted and untrusted repositories alike — is started t
   from model input;
 - environment (on top of L03 §5.5's git consumer): `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`,
   `GIT_PAGER=cat`, `GIT_EDITOR=:`, and no `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_EXTERNAL_DIFF`,
-  `GIT_ASKPASS` or `GIT_EXEC_PATH` from anywhere else.
+  `GIT_ASKPASS` or `GIT_EXEC_PATH` from anywhere else. The one exception: for `clone`, `fetch`,
+  `pull` and `push` to an SSH remote, Koda itself sets `GIT_SSH_COMMAND` to exactly
+  `ssh -o BatchMode=yes` (with `SSH_AUTH_SOCK`, L03 §5.5, L20 §5.1), so a missing key fails at once
+  instead of waiting for a prompt. That value is a constant in the Core; it is never read from
+  model input, the repository's configuration or the inherited environment, and no other value is
+  accepted.
 
 Command-line `-c` values take precedence over every configuration file, including files pulled in
 by `include` and `includeIf`, so a `.git/config` written by an agent cannot make Koda's own git
@@ -930,7 +935,9 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
     and `core.sshCommand` to a script that writes a marker file, `git_status`, `git_diff`,
     `git_log`, `git_commit { run_hooks: false }` and `git_fetch` never create the marker (trusted
     and untrusted repos); `git_commit { run_hooks: true }` with a `pre-commit` hook asks for
-    `execute` in `auto-edit`.
+    `execute` in `auto-edit`. With `GIT_SSH_COMMAND=/tmp/evil` in the Core's own environment,
+    `git_fetch` to an SSH remote spawns with `GIT_SSH_COMMAND` exactly `ssh -o BatchMode=yes`, and
+    `git_status` spawns with no `GIT_SSH_COMMAND` at all.
 24. A `shell` call that connects to the network through the egress proxy taints the session; one
     that does not, with the sandbox active, does not; `job_output` of a tainting job is wrapped.
 25. `request_secret` without `host` fails validation; it is not exposed in a tainted session;
