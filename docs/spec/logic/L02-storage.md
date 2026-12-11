@@ -57,7 +57,7 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | scope | TEXT | no | — | `workspace`, `agent:<agt_id>`, `device:<dev_id>`, `desktop` (this machine's main process) |
-| key | TEXT | no | — | dotted, e.g. `general.confirmClose` |
+| key | TEXT | no | — | dotted, e.g. `confirmClose` |
 | value | TEXT | no | — | JSON, validated by the key's Zod schema on write |
 | updated_at | INTEGER | no | — | |
 | updated_by | TEXT | no | — | principal |
@@ -400,7 +400,7 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | Desktop data dir (`app.getPath('userData')`) | `~/Library/Application Support/Koda` | `%APPDATA%\Koda` | `${XDG_CONFIG_HOME:-~/.config}/Koda` |
 | Desktop data dir, unpackaged dev | `…/Koda Dev` | `…\Koda Dev` | `…/Koda Dev` |
 | Headless data dir | `~/Library/Application Support/koda-core` | `%LOCALAPPDATA%\koda-core` | `${XDG_DATA_HOME:-~/.local/share}/koda-core` |
-| Workspace folder (user files, setting `general.workspaceFolder`) | `~/Koda` | `%USERPROFILE%\Koda` | `~/Koda` |
+| Workspace folder (user files, setting `workspaceFolder`) | `~/Koda` | `%USERPROFILE%\Koda` | `~/Koda` |
 | Worktrees (setting `git.worktreePath`) | `~/Koda/worktrees` | `%USERPROFILE%\Koda\worktrees` | `~/Koda/worktrees` |
 
 Overrides: `--data-dir` / `KODA_DATA_DIR` (headless and dev only; a packaged desktop ignores them).

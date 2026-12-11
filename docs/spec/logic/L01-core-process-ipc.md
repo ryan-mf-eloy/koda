@@ -335,7 +335,7 @@ lock; exit 0. Default `deadlineMs` 15 000 for quit/update, 5 000 for OS shutdown
   stream died are retried per L06, WebSocket clients get heartbeats within 1 s.
 - `lock-screen`/`unlock-screen` are forwarded for notification suppression (L25).
 - Launch at login: main owns `app.setLoginItemSettings({ openAtLogin, openAsHidden: true })` from
-  the Core setting `general.launchAtLogin` (L26); launched hidden, the app starts in the tray.
+  the Core setting `launchAtLogin` (L26); launched hidden, the app starts in the tray.
 
 ### 5.7 Streams and backpressure
 
@@ -529,7 +529,7 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 | --- | --- |
 | `src/main/index.ts` | becomes the supervisor: single-instance lock, `app://` protocol (L03), Core spawn via `utilityProcess.fork(join(import.meta.dirname, 'core.js'), argv, { serviceName: 'Koda Core', stdio: 'pipe' })`, port handover, tray, quit/update gate, power blocker |
 | `src/preload/index.ts`, `api.d.ts` | `KodaBridge` becomes `{ platform, versions: { app, electron, chrome } }`; the preload forwards `koda:core-port` to the page (§3.1). No other API. |
-| Settings → General "Confirm before closing with running agents" | drives §5.5 (setting `general.confirmClose`, L26) |
+| Settings → General "Confirm before closing with running agents" | drives §5.5 (setting `confirmClose`, L26) |
 | Settings → General "Launch at login" | §5.6 |
 | Settings → About "Check for updates" | real updater states (L29) and the update gate |
 | Shell | new banners: "Reconnecting…" (`shell.reconnecting`), safe mode (`shell.safe_mode`) |
@@ -588,6 +588,6 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
   within `deadlineMs − 3 000`; `Activity` counters come from run states.
 - L22: status stream uses latest-value semantics (§5.7) and `os.appMetrics`.
 - L24: device scopes per module for `remote-allowed`; `remote-with-approval` flow; WS limits.
-- L26: settings `general.confirmClose` (default true), `general.launchAtLogin` (default true).
+- L26: settings `confirmClose` and `launchAtLogin` are read by main through the bridge (already in L26 §5.1).
 - L29: `utilityProcess` entry `out/main/core.js`; Node-24 `koda-core` package; oRPC spike record.
 - L30: transport must honour `coreEpoch`, frame types and the retry rule of §5.4.
