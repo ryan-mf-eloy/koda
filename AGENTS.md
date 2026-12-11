@@ -18,13 +18,18 @@ Read before changing anything:
 ```bash
 pnpm install
 pnpm check         # typecheck + lint + unit tests — must pass before you say work is done
-pnpm test          # unit tests only (Vitest: `web` project in jsdom, `node` project for Core and contracts)
-pnpm test:contract # contract suites in test/contract/**/*.contract.ts (Vitest `contract` project, Node)
+pnpm test          # unit tests only (Vitest: `web` project in jsdom, `node` project for Core, contracts, lint rules)
+pnpm test:contract # contract suites in test/contract/**/*.contract.ts against the mock Core (Vitest `contract`)
+pnpm test:contract:real # build + build:web, then the same suites against the mock AND a real headless
+                   # Core over dev attach, plus the bundle checks (Vitest `contract-real`; CI `contract` job)
+pnpm contract:top-commands # renderer call-site counts behind test/contract/behaviour.list.json
+                   # (`-- --write` updates the list, `-- --check` fails when it is stale)
 pnpm e2e           # Playwright against the web build (mock transport)
 pnpm e2e:electron  # Electron smoke test: real Core, port handover, reload, Core restart
                    # (Linux: `xvfb-run -a pnpm e2e:electron`; the app runs with --no-sandbox)
-pnpm dev:web       # UI in the browser on mock data
-pnpm dev:core      # headless Core serving dev attach on 127.0.0.1:7317, data in .koda-dev-data/
+pnpm dev:web       # UI in the browser on mock data (`?seed=empty`, `?live=off`, `?latency=`, `?fail=`)
+pnpm dev:core      # headless Core serving dev attach on 127.0.0.1:7317, data in .koda-dev-data/;
+                   # with dev:web running, open http://localhost:5173/?core=attach to use it
 pnpm dev           # full Electron app with the real Core
 pnpm core:info     # build, then run the headless Core once (prints system.info; --data-dir D)
 pnpm format        # Prettier

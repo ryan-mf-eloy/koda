@@ -171,33 +171,39 @@ const allow = (from, to) => ({
 });
 
 /**
- * Renderer import restrictions (L30 §5.12): no Zod and no oRPC server code; the Zod-backed
- * contract files and every `@orpc/*` package are type-only (`import type`). Value imports stay
- * allowed for the plain contract files (`errors`, `meta`, `topics`, `version`, `desktop-ipc`, …).
+ * The contract files the renderer may import as values (L30 §5.12 rule 3): plain, Zod-free
+ * constants and helpers. Every other `@koda/contracts` path is type-only (`import type`), so Zod
+ * stays out of the renderer bundle.
+ */
+const CONTRACT_VALUE_IMPORTS = [
+  'meta',
+  'errors',
+  'topics',
+  'version',
+  'desktop-ipc',
+  'legacy-settings',
+];
+
+/**
+ * Renderer import restrictions (L30 §5.12): no Zod and no oRPC server code; `@koda/contracts` is
+ * type-only except `CONTRACT_VALUE_IMPORTS`; every `@orpc/*` package is type-only.
  * `orpcClientValues` lets the transport import the `@orpc/client` runtime.
  */
 function rendererImportRules({ orpcClientValues = false } = {}) {
-  const typesOnly = 'Import contract types only (`import type`), so Zod stays out of the bundle.';
+  const typesOnly = `Import contract types only (\`import type\`), so Zod stays out of the bundle. Value imports: @koda/contracts/{${CONTRACT_VALUE_IMPORTS.join(',')}}.`;
   return {
     paths: [
       { name: 'zod', message: 'The renderer never imports Zod; the Core validates.' },
       { name: '@orpc/server', message: 'Server code stays in src/core.' },
       { name: '@koda/contracts/host-bridge', message: 'Main ⇄ Core only.' },
-      ...['@koda/contracts', '@koda/contracts/events', '@koda/contracts/text'].map((name) => ({
-        name,
-        allowTypeImports: true,
-        message: typesOnly,
-      })),
-      { name: '@koda/contracts/settings', allowTypeImports: true, message: typesOnly },
     ],
     patterns: [
       {
-        group: [
-          '@koda/contracts/rpc',
-          '@koda/contracts/rpc/*',
-          '@koda/contracts/schemas/*',
-          '@koda/contracts/entities/*',
-        ],
+        group: ['zod/*', '@orpc/server/*'],
+        message: 'The renderer never imports Zod or oRPC server code.',
+      },
+      {
+        regex: `^@koda/contracts(?!/(${CONTRACT_VALUE_IMPORTS.join('|')})$)(/.*)?$`,
         allowTypeImports: true,
         message: typesOnly,
       },
@@ -258,6 +264,8 @@ export default tseslint.config(
         { type: 'app', pattern: `${renderer}/app/**` },
         { type: 'feature', pattern: `${renderer}/features/*`, capture: ['feature'] },
         { type: 'design-system', pattern: `${renderer}/design-system/**` },
+        // Before `services`: the first matching element wins.
+        { type: 'mock-core', pattern: `${renderer}/services/mock-core/**` },
         { type: 'services', pattern: `${renderer}/services/**` },
         { type: 'mocks', pattern: `${renderer}/mocks/**` },
         { type: 'domain', pattern: `${renderer}/domain/**` },
@@ -282,7 +290,9 @@ export default tseslint.config(
             allow('app', ['app', 'feature', 'design-system', 'shared', 'services', 'domain']),
             allow('feature', ['feature', 'design-system', 'shared', 'services', 'domain']),
             allow('design-system', ['design-system', 'shared', 'domain']),
-            allow('services', ['services', 'mocks', 'domain', 'contracts']),
+            // Only services/ reaches the mock Core (L30 §5.1 rule 1, §5.12 rule 4), tests included.
+            allow('services', ['services', 'mock-core', 'mocks', 'domain', 'contracts']),
+            allow('mock-core', ['mock-core', 'services', 'mocks', 'domain', 'contracts']),
             allow('mocks', ['mocks', 'domain']),
             allow('shared', ['shared', 'domain']),
             allow('domain', ['domain', 'contracts']),

@@ -54,6 +54,8 @@ export interface MockCore {
   feed: MockFeed;
   params: MockParams;
   identity: MockIdentity;
+  /** `KODA_MOCK_CORE_SENTINEL`: held by every mock Core, so a bundle with the mock has the string. */
+  sentinel: string;
 }
 
 /** One in-memory Core implementing `MOCK_IMPLEMENTED` (L30 §5.2). */
@@ -84,7 +86,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     failPaths: params.failPaths,
     ...(options.onCall ? { onCall: options.onCall } : {}),
   });
-  return { client, kernel, state, feed, params, identity };
+  return { client, kernel, state, feed, params, identity, sentinel: mockCoreMarker.sentinel };
 }
 
 /**

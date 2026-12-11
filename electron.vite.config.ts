@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
-import { rendererConfig } from './vite.shared';
+import { rendererConfig, targetDefine } from './vite.shared';
 
 const alias = { '@koda/contracts': resolve(import.meta.dirname, 'src/contracts') };
 
@@ -23,5 +23,6 @@ export default defineConfig({
     // Sandboxed preloads must be CommonJS (spike S2 §E).
     build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } },
   },
-  renderer: rendererConfig,
+  // The desktop target: the mock Core and its sentinel are dropped from this bundle (L30 §5.1).
+  renderer: { ...rendererConfig, define: targetDefine('desktop') },
 });

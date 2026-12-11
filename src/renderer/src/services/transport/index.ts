@@ -26,14 +26,10 @@ export {
   type WsTransportOptions,
 } from './ws-client';
 
-// Module-local declaration: the global one comes with the coordinator's env.d.ts.
-declare const __KODA_TARGET__: KodaTarget | undefined;
-
 /**
  * Creates this window's transport (L30 §5.1). The mock Core is reached only through the dynamic
  * import below, guarded by the build-time target, so the desktop and PWA bundles drop it (rule 1,
- * sentinel check). Without the define (before the coordinator adds it) the guard falls back to
- * "no preload bridge", the M0 behaviour.
+ * sentinel check): the guard compares the define itself, so the minifier removes the branch.
  */
 export async function createTransport(
   target: KodaTarget,
@@ -47,10 +43,7 @@ export async function createTransport(
     });
   }
   if (kind === 'ws') return createWsTransport(browserWsOptions());
-  if (
-    __KODA_TARGET__ === 'web' ||
-    (typeof __KODA_TARGET__ === 'undefined' && typeof window !== 'undefined' && !window.koda)
-  ) {
+  if (__KODA_TARGET__ === 'web') {
     const { createMockTransport } = await import('../mock-core');
     return createMockTransport({ params });
   }

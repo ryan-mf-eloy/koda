@@ -1,0 +1,132 @@
+import { resolve } from 'node:path';
+import { ESLint } from 'eslint';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * The import rules of `eslint.config.js` (L30 §5.12, §10 #21): each case lints a snippet as if it
+ * were a file at `path` and reads the rules that fired. The files need not exist.
+ */
+const ROOT = resolve(import.meta.dirname, '../..');
+const eslint = new ESLint({ cwd: ROOT });
+
+const RESTRICTED = [
+  'no-restricted-imports',
+  '@typescript-eslint/no-restricted-imports',
+  'boundaries/dependencies',
+];
+
+async function rulesFired(path: string, code: string): Promise<string[]> {
+  const [result] = await eslint.lintText(`${code}\n`, { filePath: resolve(ROOT, path) });
+  const messages = result?.messages ?? [];
+  const fatal = messages.find((message) => message.fatal);
+  if (fatal) throw new Error(`${path}: ${fatal.message}`);
+  return messages
+    .map((message) => message.ruleId ?? '')
+    .filter((rule) => RESTRICTED.includes(rule));
+}
+
+const FEATURE = 'src/renderer/src/features/agents/lint-fixture.ts';
+const DATA = 'src/renderer/src/services/data/lint-fixture.ts';
+const TRANSPORT = 'src/renderer/src/services/transport/lint-fixture.ts';
+
+describe('renderer import rules (L30 §5.12)', () => {
+  it('L30 AC 21: a renderer value import from @koda/contracts/rpc fails; a type import passes', async () => {
+    expect(
+      await rulesFired(DATA, "import { contract } from '@koda/contracts/rpc';\nvoid contract;"),
+    ).not.toEqual([]);
+    expect(
+      await rulesFired(
+        DATA,
+        "import type { KodaClient } from '@koda/contracts/rpc';\nexport type C = KodaClient;",
+      ),
+    ).toEqual([]);
+  });
+
+  it('L30 AC 21: any renderer import of zod fails, type-only included', async () => {
+    expect(await rulesFired(DATA, "import * as z from 'zod';\nvoid z;")).not.toEqual([]);
+    expect(
+      await rulesFired(DATA, "import type { ZodType } from 'zod';\nexport type Z = ZodType;"),
+    ).not.toEqual([]);
+  });
+
+  it('only the listed contract files are value imports', async () => {
+    for (const name of ['meta', 'errors', 'topics', 'version', 'desktop-ipc', 'legacy-settings']) {
+      expect(
+        await rulesFired(DATA, `import * as m from '@koda/contracts/${name}';\nvoid m;`),
+        name,
+      ).toEqual([]);
+    }
+    for (const name of [
+      '',
+      '/settings',
+      '/entities/agent',
+      '/schemas/common',
+      '/procedure-meta',
+      '/ids',
+    ]) {
+      expect(
+        await rulesFired(DATA, `import * as m from '@koda/contracts${name}';\nvoid m;`),
+        name,
+      ).not.toEqual([]);
+    }
+  });
+
+  it('the @orpc/client runtime is a value import only under services/transport', async () => {
+    const code = "import { createORPCClient } from '@orpc/client';\nvoid createORPCClient;";
+    expect(await rulesFired(TRANSPORT, code)).toEqual([]);
+    expect(await rulesFired(DATA, code)).not.toEqual([]);
+    expect(await rulesFired(FEATURE, code)).not.toEqual([]);
+    expect(
+      await rulesFired(
+        DATA,
+        "import type { ClientLink } from '@orpc/client';\nexport type L = ClientLink<never>;",
+      ),
+    ).toEqual([]);
+  });
+
+  it('the mock Core is imported only from services/, tests included', async () => {
+    const code = "import { createMockCore } from '@/services/mock-core';\nvoid createMockCore;";
+    expect(await rulesFired(DATA, code)).toEqual([]);
+    expect(await rulesFired(FEATURE, code)).not.toEqual([]);
+    expect(
+      await rulesFired('src/renderer/src/features/agents/lint-fixture.test.ts', code),
+    ).not.toEqual([]);
+    expect(await rulesFired('src/renderer/src/app/lint-fixture.ts', code)).not.toEqual([]);
+    expect(await rulesFired('src/renderer/src/shared/lint-fixture.ts', code)).not.toEqual([]);
+  });
+});
+
+describe('process-side import rules (L30 §5.12)', () => {
+  it('L30 AC 21: an electron import under src/core fails', async () => {
+    expect(
+      await rulesFired(
+        'src/core/agents/lint-fixture.ts',
+        "import { app } from 'electron';\nvoid app;",
+      ),
+    ).not.toEqual([]);
+  });
+
+  it("L30 AC 21: a core module importing another module's internal file fails", async () => {
+    const path = 'src/core/agents/lint-fixture.ts';
+    expect(
+      await rulesFired(
+        path,
+        "import { createSettings } from '../settings/service';\nvoid createSettings;",
+      ),
+    ).not.toEqual([]);
+    expect(
+      await rulesFired(path, "import { createSettings } from '../settings';\nvoid createSettings;"),
+    ).toEqual([]);
+  });
+
+  it('L30 AC 21: a src/contracts file importing outside contracts (other than zod, @orpc/contract) fails', async () => {
+    const path = 'src/contracts/lint-fixture.ts';
+    expect(await rulesFired(path, "import { ulid } from 'ulid';\nvoid ulid;")).not.toEqual([]);
+    expect(
+      await rulesFired(
+        path,
+        "import { oc } from '@orpc/contract';\nimport * as z from 'zod';\nvoid oc;\nvoid z;",
+      ),
+    ).toEqual([]);
+  });
+});

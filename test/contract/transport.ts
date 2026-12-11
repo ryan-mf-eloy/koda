@@ -74,10 +74,15 @@ const CORE_CLI = resolve(ROOT, 'out/main/core-cli.js');
 const DEV_ORIGIN = 'http://localhost:5173';
 
 /**
- * The real leg runs when the headless Core is built (`out/main/core-cli.js`) and
- * `KODA_CONTRACT_REAL=1`. The first message is the token as a text frame.
+ * The real leg runs with `KODA_CONTRACT_REAL=1` (`pnpm test:contract:real`, the `contract-real`
+ * Vitest project), and then requires the headless Core build (`out/main/core-cli.js`): a missing
+ * build fails the suite rather than skipping the leg. The first message is the token as a text
+ * frame.
  */
-export const REAL_CORE_LEG = process.env['KODA_CONTRACT_REAL'] === '1' && existsSync(CORE_CLI);
+export const REAL_CORE_LEG = process.env['KODA_CONTRACT_REAL'] === '1';
+if (REAL_CORE_LEG && !existsSync(CORE_CLI)) {
+  throw new Error(`KODA_CONTRACT_REAL=1 needs ${CORE_CLI}: run \`pnpm build\` first`);
+}
 
 async function freePort(): Promise<number> {
   return new Promise((done, fail) => {
