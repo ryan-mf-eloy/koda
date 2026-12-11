@@ -44,7 +44,7 @@ through L09).
 | `id`                                                 | TEXT PK | no   |         | `use_…`; for mirrored rows, the id the host assigned (§5.12)                                                                           |
 | `at`                                                 | INTEGER | no   |         | ms, end of the call or turn                                                                                                            |
 | `started_at`                                         | INTEGER | no   |         | ms, start of the call or turn                                                                                                          |
-| `idempotency_key`                                    | TEXT    | no   |         | `<run or job id>:<step>:<attempt>:<model_slug>:<report_seq>` (§5.2); `UNIQUE` — a replayed write is ignored                           |
+| `idempotency_key`                                    | TEXT    | no   |         | `<run or job id>:<step>:<attempt>:<model_slug>:<report_seq>` (§5.2); `UNIQUE` — a replayed write is ignored                            |
 | `origin`                                             | TEXT    | no   | `local` | `local` \| `host` (mirrored from a host Core, §5.12)                                                                                   |
 | `purpose`                                            | TEXT    | no   |         | closed enum, §5.1                                                                                                                      |
 | `runtime`                                            | TEXT    | no   |         | `native` \| `claude-cli` \| `codex` \| `copilot` \| `acp` \| `embedder`                                                                |
@@ -131,18 +131,18 @@ bundled plan list are L04's (§2.8 there). L21 defines no budget or plan table.
 
 ## 3. Contract
 
-| Name                   | Kind    | Input                                                                                           | Output                                                                                                                                  | Principal      | Errors                 |
-| ---------------------- | ------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------- |
-| `reports.usage`        | query   | `{ range: ReportRange, agentId?, modelId?, projectId? }`                                        | `UsageReport`                                                                                                                           | remote-allowed | `usage.invalid_filter` |
-| `reports.series`       | query   | `{ range, dimension: 'provider' \| 'model' \| 'agent' \| 'project', id, agentId?, modelId?, projectId? }` | `UsagePoint[]` for one breakdown row (§5.9.2 definitions)                                                                      | remote-allowed | `usage.invalid_filter` |
-| `reports.sessions`     | query   | `{ range, agentId?, modelId?, projectId?, status?, query?, cursor?, limit≤100 }`                | page of `SessionUsageRow`                                                                                                               | remote-allowed | —                      |
-| `reports.sessionSteps` | query   | `{ sessionId }`                                                                                 | `{ steps: SessionStep[], overhead: Usage }` (§5.9.8)                                                                                    | remote-allowed | `usage.not_found`      |
-| `reports.limits`       | query   | —                                                                                               | `{ providerId, windows: UsageWindow[], history: Record<windowKey, number[]>, rule: { enabled, threshold } }[]`                          | remote-allowed | —                      |
-| `reports.export`       | query   | `{ range, filters, format: 'csv' }`                                                             | `{ blobId, rows }` (raw events, one row per ledger row)                                                                                 | local-only     | —                      |
-| `usage.today`          | query   | —                                                                                               | `TodayUsage` (§5.9.9)                                                                                                                   | remote-allowed | —                      |
-| `usage.agentStats`     | query   | `{ agentId }`                                                                                   | ledger fields of `AgentStats` (§5.9.10)                                                                                                 | remote-allowed | —                      |
-| `usage.costOf`         | query   | exactly one of `{ rootRunId }`, `{ automationRunId }`, `{ taskId }`, `{ sessionId }`            | `Usage & { truncated: boolean }` (raw; `truncated` when rows older than retention were deleted)                                        | remote-allowed | `usage.invalid_filter` |
-| `usage.setAlertRule`   | command | `{ providerId, enabled?, threshold? }`                                                          | rule                                                                                                                                    | remote-allowed | `usage.invalid_filter` |
+| Name                   | Kind    | Input                                                                                                     | Output                                                                                                         | Principal      | Errors                 |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------- |
+| `reports.usage`        | query   | `{ range: ReportRange, agentId?, modelId?, projectId? }`                                                  | `UsageReport`                                                                                                  | remote-allowed | `usage.invalid_filter` |
+| `reports.series`       | query   | `{ range, dimension: 'provider' \| 'model' \| 'agent' \| 'project', id, agentId?, modelId?, projectId? }` | `UsagePoint[]` for one breakdown row (§5.9.2 definitions)                                                      | remote-allowed | `usage.invalid_filter` |
+| `reports.sessions`     | query   | `{ range, agentId?, modelId?, projectId?, status?, query?, cursor?, limit≤100 }`                          | page of `SessionUsageRow`                                                                                      | remote-allowed | —                      |
+| `reports.sessionSteps` | query   | `{ sessionId }`                                                                                           | `{ steps: SessionStep[], overhead: Usage }` (§5.9.8)                                                           | remote-allowed | `usage.not_found`      |
+| `reports.limits`       | query   | —                                                                                                         | `{ providerId, windows: UsageWindow[], history: Record<windowKey, number[]>, rule: { enabled, threshold } }[]` | remote-allowed | —                      |
+| `reports.export`       | query   | `{ range, filters, format: 'csv' }`                                                                       | `{ blobId, rows }` (raw events, one row per ledger row)                                                        | local-only     | —                      |
+| `usage.today`          | query   | —                                                                                                         | `TodayUsage` (§5.9.9)                                                                                          | remote-allowed | —                      |
+| `usage.agentStats`     | query   | `{ agentId }`                                                                                             | ledger fields of `AgentStats` (§5.9.10)                                                                        | remote-allowed | —                      |
+| `usage.costOf`         | query   | exactly one of `{ rootRunId }`, `{ automationRunId }`, `{ taskId }`, `{ sessionId }`                      | `Usage & { truncated: boolean }` (raw; `truncated` when rows older than retention were deleted)                | remote-allowed | `usage.invalid_filter` |
+| `usage.setAlertRule`   | command | `{ providerId, enabled?, threshold? }`                                                                    | rule                                                                                                           | remote-allowed | `usage.invalid_filter` |
 
 `Usage` is the shared aggregate shape: `{ tokens, inputTokens, outputTokens, cachedTokens, requests,
 cliTurns, billedUsd: number | null, equivalentUsd: number | null, unpricedRequests,
@@ -155,13 +155,13 @@ has no budget command.
 
 **Internal ports** (not RPC; injected in `core/api/compose.ts`):
 
-| Port                                                            | Used by        | Contract                                                                                                                       |
-| --------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `record(event: UsageEventInput): void`                          | L05, L06, L07, L11, L13, L14, L04 | synchronous insert on the writer thread; the only way local rows are created                                              |
-| `mirror(hostId, rows: MirroredUsageRow[]): { inserted, ignored }` | L24b           | idempotent insert of host rows (§5.12)                                                                                         |
-| `spend(q)`                                                      | L09            | `{ billedMicro, equivalentMicro, unpricedRequests, tokens, estimatedRequests }` for `{ scope: 'run', rootRunId }`, `{ scope: 'agent_day', agentId, day }` or `{ scope: 'workspace_month', month }` (§5.4) |
-| `maxNextCallCost(modelId, inputTokens, maxOutputTokens)`        | L09            | `{ micro: number \| null }` — §5.3 applied to that call at the current price rule; `null` when the model has no price          |
-| `dailySpend(from, to)`                                          | L09, §5.5      | per local day `{ day, billedMicro, equivalentMicro }`                                                                          |
+| Port                                                              | Used by                           | Contract                                                                                                                                                                                                  |
+| ----------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `record(event: UsageEventInput): void`                            | L05, L06, L07, L11, L13, L14, L04 | synchronous insert on the writer thread; the only way local rows are created                                                                                                                              |
+| `mirror(hostId, rows: MirroredUsageRow[]): { inserted, ignored }` | L24b                              | idempotent insert of host rows (§5.12)                                                                                                                                                                    |
+| `spend(q)`                                                        | L09                               | `{ billedMicro, equivalentMicro, unpricedRequests, tokens, estimatedRequests }` for `{ scope: 'run', rootRunId }`, `{ scope: 'agent_day', agentId, day }` or `{ scope: 'workspace_month', month }` (§5.4) |
+| `maxNextCallCost(modelId, inputTokens, maxOutputTokens)`          | L09                               | `{ micro: number \| null }` — §5.3 applied to that call at the current price rule; `null` when the model has no price                                                                                     |
+| `dailySpend(from, to)`                                            | L09, §5.5                         | per local day `{ day, billedMicro, equivalentMicro }`                                                                                                                                                     |
 
 **Domain events.** Persisted (catalogue L18 §2.6): `usage_alert.triggered { providerId,
 credentialId, windowKey, used, threshold }`. Bus-only: `usage.recorded { usageEventId, runId?,
@@ -179,11 +179,11 @@ are new price-rule versions for future rows only. A mirrored row that arrives ag
 
 ### 4.2 Usage alert (per connection × credential × window)
 
-| State \ Event                         | `usage_window.updated`, `used ≥ threshold`, rule enabled                 | `usage_window.reset`, or an update whose `resets_at` differs from `period_key` | `used` drops below threshold with `resets_at` unknown | rule disabled | rule threshold changed |
-| ------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------- | ------------- | ---------------------- |
-| `armed` (no state row for the period) | `fired`: write `usage_alert_state`, emit `usage_alert.triggered`         | `armed`                                                                        | `armed`                                              | `off`         | `armed`                |
-| `fired`                               | `fired` (no re-emit)                                                     | `armed` (new period)                                                           | `armed`                                              | `off`         | `armed`, re-evaluated  |
-| `off`                                 | —                                                                        | —                                                                              | —                                                    | enabled → `armed`, re-evaluated | — |
+| State \ Event                         | `usage_window.updated`, `used ≥ threshold`, rule enabled         | `usage_window.reset`, or an update whose `resets_at` differs from `period_key` | `used` drops below threshold with `resets_at` unknown | rule disabled                   | rule threshold changed |
+| ------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------- | ------------------------------- | ---------------------- |
+| `armed` (no state row for the period) | `fired`: write `usage_alert_state`, emit `usage_alert.triggered` | `armed`                                                                        | `armed`                                               | `off`                           | `armed`                |
+| `fired`                               | `fired` (no re-emit)                                             | `armed` (new period)                                                           | `armed`                                               | `off`                           | `armed`, re-evaluated  |
+| `off`                                 | —                                                                | —                                                                              | —                                                     | enabled → `armed`, re-evaluated | —                      |
 
 Triggers: `system` on L04 events; rule changes by any principal allowed by §3. A window with
 `used = null` never fires. One rule covers every credential of its connection; each credential's
@@ -195,24 +195,24 @@ windows fire independently.
 
 `purpose` says why the call was made; the attribution columns say for whom. The enum is closed:
 
-| `purpose`              | Emitted by                                                                      | Attribution                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `chat`                 | each step of an agent run in a conversation, task or channel (L06, L17, L19)     | agent, conversation, session, run tree, step, task, project                         |
-| `sub-agent`            | worker and delegate runs (L19)                                                  | the worker agent and run; `parent_run_id`, `root_run_id`; root's task and automation |
-| `automation`           | automation and routine runs (L18)                                               | as `chat`, plus `automation_id`, `automation_run_id`                                |
-| `routing`              | the workspace lead's routing run for "Let {lead} decide" (L17)                  | lead agent, run, task                                                               |
-| `review`               | reviewer runs (L20)                                                             | as `chat`                                                                           |
-| `explain-failure`      | CI failure explanation (L20)                                                    | as `chat`; project                                                                  |
-| `title`                | conversation and session titles (L06)                                           | conversation; agent if any; the triggering run                                      |
-| `handoff`              | handoff summaries on model switch (L06)                                         | session; the triggering run                                                         |
-| `compaction`           | L07 summarise-and-continue, provider-native compaction calls                    | session; the run that triggered it (null for a manual compaction outside a run)     |
-| `token-count`          | provider token-count calls (L07)                                                | session; the triggering run                                                         |
-| `embedding`            | L11, L13 indexing and queries                                                   | agent or null; the run when a tool call in a run caused it                          |
-| `memory-consolidation` | L11                                                                             | agent                                                                               |
-| `transcription`        | voice input (L14)                                                               | conversation                                                                        |
-| `speech`               | read aloud (L14)                                                                | conversation                                                                        |
-| `probe`                | CLI auth probe (L05)                                                            | credential only                                                                     |
-| `connection-test`      | provider test that needed a generation (L04)                                    | credential only                                                                     |
+| `purpose`              | Emitted by                                                                   | Attribution                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `chat`                 | each step of an agent run in a conversation, task or channel (L06, L17, L19) | agent, conversation, session, run tree, step, task, project                          |
+| `sub-agent`            | worker and delegate runs (L19)                                               | the worker agent and run; `parent_run_id`, `root_run_id`; root's task and automation |
+| `automation`           | automation and routine runs (L18)                                            | as `chat`, plus `automation_id`, `automation_run_id`                                 |
+| `routing`              | the workspace lead's routing run for "Let {lead} decide" (L17)               | lead agent, run, task                                                                |
+| `review`               | reviewer runs (L20)                                                          | as `chat`                                                                            |
+| `explain-failure`      | CI failure explanation (L20)                                                 | as `chat`; project                                                                   |
+| `title`                | conversation and session titles (L06)                                        | conversation; agent if any; the triggering run                                       |
+| `handoff`              | handoff summaries on model switch (L06)                                      | session; the triggering run                                                          |
+| `compaction`           | L07 summarise-and-continue, provider-native compaction calls                 | session; the run that triggered it (null for a manual compaction outside a run)      |
+| `token-count`          | provider token-count calls (L07)                                             | session; the triggering run                                                          |
+| `embedding`            | L11, L13 indexing and queries                                                | agent or null; the run when a tool call in a run caused it                           |
+| `memory-consolidation` | L11                                                                          | agent                                                                                |
+| `transcription`        | voice input (L14)                                                            | conversation                                                                         |
+| `speech`               | read aloud (L14)                                                             | conversation                                                                         |
+| `probe`                | CLI auth probe (L05)                                                         | credential only                                                                      |
+| `connection-test`      | provider test that needed a generation (L04)                                 | credential only                                                                      |
 
 Not purposes: `precheck` (automation prechecks make no model call, R22), `summary` (automation and
 run summaries are the first line of the final text, L18), `tool-model` (no model-backed tool exists
@@ -227,13 +227,13 @@ asserts one ledger row per call per purpose.
 
 **One row per usage report.** What a report covers depends on the runtime:
 
-| Runtime              | Report                                                                                       | Rows                               | `calls`          |
-| -------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------- | ---------------- |
-| native               | the AI SDK `usage` of one model call                                                         | 1 per call                         | 1                |
-| `claude-cli`         | `result.modelUsage` at turn end: one entry per model used in the turn                        | 1 per model entry                  | null             |
-| `codex`              | `thread/tokenUsage/updated` per turn: per-turn values when present, else cumulative totals   | 1 per turn and model               | null             |
-| `copilot`, `acp`     | as the runtime reports (L05)                                                                 | 1 per report and model             | as reported, else null |
-| embedder             | one batch                                                                                    | 1 per batch                        | 1                |
+| Runtime          | Report                                                                                     | Rows                   | `calls`                |
+| ---------------- | ------------------------------------------------------------------------------------------ | ---------------------- | ---------------------- |
+| native           | the AI SDK `usage` of one model call                                                       | 1 per call             | 1                      |
+| `claude-cli`     | `result.modelUsage` at turn end: one entry per model used in the turn                      | 1 per model entry      | null                   |
+| `codex`          | `thread/tokenUsage/updated` per turn: per-turn values when present, else cumulative totals | 1 per turn and model   | null                   |
+| `copilot`, `acp` | as the runtime reports (L05)                                                               | 1 per report and model | as reported, else null |
+| embedder         | one batch                                                                                  | 1 per batch            | 1                      |
 
 **Idempotency key.** `<run or job id>:<step>:<attempt>:<model_slug>:<report_seq>`, where
 `report_seq` is the 0-based index of the report for the same run/job, step, attempt and model, in
@@ -295,11 +295,11 @@ L09 owns budgets (R3): the `budget_limits` table, scopes, defaults, `basis`, war
 persisted evaluation state, the pre-call estimate formula and the hold, approval or kill (L09
 §5.13). L21 only answers "how much has been spent", always as the split plus tokens:
 
-| Scope             | Rows                                                                                     | Read from                                |
-| ----------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `run`             | `root_run_id = :rootRunId` — the whole tree, including the non-step rows it triggered     | raw `usage_events`, index `(root_run_id)` |
-| `agent_day`       | `agent_id = :agentId` and `local_bucket` in `:day` (`'YYYY-MM-DDT00'`…`'T23'`)            | `usage_hourly`                           |
-| `workspace_month` | `local_bucket` in `:month`                                                               | `usage_hourly`                           |
+| Scope             | Rows                                                                                  | Read from                                 |
+| ----------------- | ------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `run`             | `root_run_id = :rootRunId` — the whole tree, including the non-step rows it triggered | raw `usage_events`, index `(root_run_id)` |
+| `agent_day`       | `agent_id = :agentId` and `local_bucket` in `:day` (`'YYYY-MM-DDT00'`…`'T23'`)        | `usage_hourly`                            |
+| `workspace_month` | `local_bucket` in `:month`                                                            | `usage_hourly`                            |
 
 - Reading `usage_hourly` is exact: it is maintained in the same transaction as each insert.
 - `tokens` and `unpricedRequests` let L09 bound runs on unpriced models by tokens instead of money
@@ -387,17 +387,17 @@ SUM(unpriced) AS unpriced, SUM(estimated) AS estimated
 `GROUP BY` bucket (`local_bucket` for 24h; `substr(local_bucket,1,10)` for days), filled with zero
 points for empty buckets, ascending.
 
-| Field                  | Definition                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| `date`                 | bucket start as ISO-8601 with the zone offset                                   |
-| `inputTokens`          | `input`                                                                         |
-| `outputTokens`         | `output`                                                                        |
-| `cachedTokens`         | `cached`                                                                        |
-| `billedUsd`            | `billed / 1e6`                                                                  |
-| `equivalentUsd`        | `equivalent / 1e6`                                                              |
-| `requests`             | `requests`                                                                      |
-| `billedByProvider`     | `billed` grouped additionally by `provider_id` (`''` → `device`)                |
-| `equivalentByProvider` | `equivalent` grouped additionally by `provider_id`                              |
+| Field                  | Definition                                                       |
+| ---------------------- | ---------------------------------------------------------------- |
+| `date`                 | bucket start as ISO-8601 with the zone offset                    |
+| `inputTokens`          | `input`                                                          |
+| `outputTokens`         | `output`                                                         |
+| `cachedTokens`         | `cached`                                                         |
+| `billedUsd`            | `billed / 1e6`                                                   |
+| `equivalentUsd`        | `equivalent / 1e6`                                               |
+| `requests`             | `requests`                                                       |
+| `billedByProvider`     | `billed` grouped additionally by `provider_id` (`''` → `device`) |
+| `equivalentByProvider` | `equivalent` grouped additionally by `provider_id`               |
 
 `reports.series` returns the same points restricted to one row of a breakdown
 (`provider_id`/`model_id`/`agent_id`/`project_id = :id`), replacing the UI's synthetic `rowSeries`.
@@ -407,14 +407,14 @@ points for empty buckets, ascending.
 Grouped by `provider_id` over the range, then joined in the mapper with current connections and
 credentials (L04).
 
-| Field                        | Definition                                                                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                         | `provider_id` (`device` for the on-device embedder)                                                                              |
-| `brand`, `label`             | current connection; else the latest snapshot `provider_brand`/`provider_label`                                                   |
-| `Usage` fields               | as §5.9 per provider                                                                                                             |
-| `local`                      | connection kind `local`, or `device`                                                                                             |
-| `share`                      | `{ billed, equivalent, tokens }`: the row's value ÷ the total of the same field; 0 when that total is 0                           |
-| `plan`                       | present when the connection has, or had in the range, a `cli` credential: see below                                              |
+| Field            | Definition                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `id`             | `provider_id` (`device` for the on-device embedder)                                                     |
+| `brand`, `label` | current connection; else the latest snapshot `provider_brand`/`provider_label`                          |
+| `Usage` fields   | as §5.9 per provider                                                                                    |
+| `local`          | connection kind `local`, or `device`                                                                    |
+| `share`          | `{ billed, equivalent, tokens }`: the row's value ÷ the total of the same field; 0 when that total is 0 |
+| `plan`           | present when the connection has, or had in the range, a `cli` credential: see below                     |
 
 `plan` reads L04 `plan_periods` of the connection overlapping the range:
 
@@ -453,24 +453,24 @@ cell = value ÷ max cell (0 when all zero). Row 0 = Monday (matches `ActivityHea
 
 The report embeds the 50 most recent; the Sessions tab pages through `reports.sessions`.
 
-| Field                                     | Definition                                                                                                                                                                                  |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| inclusion                                 | sessions with ≥ 1 ledger row in the range matching `F`                                                                                                                                      |
-| `id`, `title`, `startedAt`                | L06 session                                                                                                                                                                                 |
-| `agentId`                                 | session lead agent                                                                                                                                                                          |
-| `modelId`                                 | `model_id` with the largest `SUM(tokens_total)` in the session                                                                                                                              |
-| `durationSeconds`                         | Σ over the session's runs of `(COALESCE(ended_at, now) − started_at)` — active time                                                                                                         |
-| `tokens`, `billedUsd`, `equivalentUsd`    | **whole-session** sums (not clipped to the range): a session is read as one unit                                                                                                            |
-| `status`                                  | `running` if any run is `queued`/`running`/`waiting_*`; `failed` if the latest run failed; `stopped` if the latest run is `paused`/`held`/`interrupted`/`cancelled`; else `completed`       |
+| Field                                  | Definition                                                                                                                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| inclusion                              | sessions with ≥ 1 ledger row in the range matching `F`                                                                                                                                |
+| `id`, `title`, `startedAt`             | L06 session                                                                                                                                                                           |
+| `agentId`                              | session lead agent                                                                                                                                                                    |
+| `modelId`                              | `model_id` with the largest `SUM(tokens_total)` in the session                                                                                                                        |
+| `durationSeconds`                      | Σ over the session's runs of `(COALESCE(ended_at, now) − started_at)` — active time                                                                                                   |
+| `tokens`, `billedUsd`, `equivalentUsd` | **whole-session** sums (not clipped to the range): a session is read as one unit                                                                                                      |
+| `status`                               | `running` if any run is `queued`/`running`/`waiting_*`; `failed` if the latest run failed; `stopped` if the latest run is `paused`/`held`/`interrupted`/`cancelled`; else `completed` |
 
 #### 5.9.7 `budget` (Reports budget card)
 
-| Field             | Definition                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `monthlyLimitUsd` | L09 `budget_limits` row of scope `workspace_month`; `null` when off                                               |
-| `basis`           | that row's basis (L09 §5.13)                                                                                     |
+| Field             | Definition                                                                                                                                   |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `monthlyLimitUsd` | L09 `budget_limits` row of scope `workspace_month`; `null` when off                                                                          |
+| `basis`           | that row's basis (L09 §5.13)                                                                                                                 |
 | `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace_month' })`; **calendar month, independent of the report range** |
-| `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                            |
+| `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                                                       |
 
 The card shows the component(s) L09's basis uses, each with its own label; it writes the limit with
 `guardrails.setBudget` (L09).
@@ -567,17 +567,17 @@ they arrive; budgets count them from then on (§5.4).
 
 ## 6. Failure and recovery
 
-| Failure                                                     | Behaviour                                                                                                                                                   |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Insert fails for lack of space                              | `record` throws `db.write_failed` (L02); L06 holds the run with reason `storage` (L00 §5.1); a call is never left unrecorded silently                       |
-| Duplicate idempotency key or mirrored id                    | ignored (replay after crash, re-pulled host rows)                                                                                                           |
-| Unknown price                                               | `cost_micro = null`; reports show "Some calls have no price" with the count; the affected component is partial or unknown (§5.3)                             |
-| Cumulative report goes backwards                            | §5.2: estimated `partial` row                                                                                                                               |
-| Invalid or foreign mirrored row                             | rejected with `usage.mirror_invalid`; logged with the host id; other rows of the batch are stored                                                           |
-| Report query > 5 s                                          | cancelled; `usage.report_timeout` (retryable); UI shows the error state with Retry                                                                          |
-| Projection drift detected (invariant 6 run nightly at idle) | rebuild `usage_hourly`; log once                                                                                                                            |
-| Time-zone rebuild interrupted                               | resumes from the last committed batch at boot                                                                                                               |
-| Alert state lost (DB restored from backup)                  | a window above its threshold fires once more for the current period                                                                                         |
+| Failure                                                     | Behaviour                                                                                                                             |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Insert fails for lack of space                              | `record` throws `db.write_failed` (L02); L06 holds the run with reason `storage` (L00 §5.1); a call is never left unrecorded silently |
+| Duplicate idempotency key or mirrored id                    | ignored (replay after crash, re-pulled host rows)                                                                                     |
+| Unknown price                                               | `cost_micro = null`; reports show "Some calls have no price" with the count; the affected component is partial or unknown (§5.3)      |
+| Cumulative report goes backwards                            | §5.2: estimated `partial` row                                                                                                         |
+| Invalid or foreign mirrored row                             | rejected with `usage.mirror_invalid`; logged with the host id; other rows of the batch are stored                                     |
+| Report query > 5 s                                          | cancelled; `usage.report_timeout` (retryable); UI shows the error state with Retry                                                    |
+| Projection drift detected (invariant 6 run nightly at idle) | rebuild `usage_hourly`; log once                                                                                                      |
+| Time-zone rebuild interrupted                               | resumes from the last committed batch at boot                                                                                         |
+| Alert state lost (DB restored from backup)                  | a window above its threshold fires once more for the current period                                                                   |
 
 Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usage.report_timeout`,
 `usage.mirror_invalid`.
@@ -726,7 +726,7 @@ L07, L09, L10, L11, L14, L17, L18, L19, L20. Still open, each with its owner:
 4. **L24b** — delivers host ledger rows to `mirror(hostId, rows)` after a cursor and supplies the
    mirror-session mapping §5.12 checks (R29).
 5. **L18 §2.6** — catalogue row `usage_alert.triggered { providerId, credentialId, windowKey, used,
-   threshold }` (producer L21); `usage.limit_reached` has producer L04 only; `usage.recorded` is
+threshold }` (producer L21); `usage.limit_reached` has producer L04 only; `usage.recorded` is
    bus-only.
 6. **L25** — inbox kind for `usage_alert.triggered` (work#22); budget items come from L09's events.
 7. **L26** — setting `usage.retentionDays` (400, 90–3650) (R26, edge#31); L21 reads the existing

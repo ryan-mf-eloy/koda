@@ -476,7 +476,11 @@ Command map:
 ### 5.3 Projects
 
 - `addProject` accepts a folder (realpath; must not be inside the L03 denylist, `code.path_denied`)
-  or a clone URL (`git clone` into `<into>`, default the workspace folder `~/Koda/projects`).
+  or a clone URL (validated per §5.1; `git clone` into `<into>`, default setting `git.projectsPath`,
+  default `~/Koda/projects`).
+- Each added, renamed or removed project updates its L25 `search_docs` row (kind `repo`) through
+  L25's search index port; pull requests in `forge_objects` are indexed the same way (kind `pull`,
+  title and number) on upsert and removed with the repo.
 - Forge detection: parse the `remote_name` URL (https or scp/ssh form); host `github.com` or a host
   matching a connected GHES account → `github`; `gitlab.com` or a GitLab account `base_url` host →
   `gitlab`; anything else (including Bitbucket) → `local`, where git works and forge features are
@@ -487,12 +491,13 @@ Command map:
 
 ### 5.4 Worktrees
 
-- Location: `<settings.worktreePath>/<repo name>/<worktree name>` (default `~/Koda/worktrees`) on
-  the project's host. Branch name: `<settings.branchPrefix><slug>` (default prefix `koda/`); from an
+- Location: `<git.worktreePath>/<repo name>/<worktree name>` (default `~/Koda/worktrees`) on
+  the project's host. Branch name: `<git.branchPrefix><slug>` (default prefix `koda/`); from an
   issue: `<prefix><number>-<slug of title, ≤ 40 chars>`; from a PR: the PR's head branch name, or
   `<prefix>pr-<number>` when it exists locally with another upstream.
 - Start ref: `from.ref` resolved after `git fetch <remote> <ref>`; issue → the default branch; pull
-  → the PR head.
+  → the PR head; checkpoint → the checkpoint commit (L06 fork-from-checkpoint), on a new branch.
+- `taskId` (when given, or set later by L17) is stored on the worktree for task development.
 - Shared files: `.worktreeinclude` (gitignore syntax) and `.koda/worktree.json`
   `{ "include": string[], "link": string[], "setup": string[], "archive": string[] }`, both read
   from the primary worktree. `include` entries are copied (≤ 2 000 files, ≤ 200 MiB total, else
@@ -505,8 +510,8 @@ Command map:
 - Limits: 50 worktrees per repo, 200 in total (`worktree.limit`).
 - Cleanup: `removeWorktree` refuses a dirty tree without `force`, refuses the primary, and refuses
   while a run is active in it. `deleteBranch` defaults to true when the branch's PR is merged, else
-  false. Setting "auto-cleanup merged worktrees" (L26 adds it): `off` (default), `1d`, `7d`, `30d`
-  after merge, applied only to clean, idle worktrees; it creates an inbox item before deleting and
+  false. Setting `git.autoCleanupWorktrees` (L26): `off` (default), `1d`, `7d`, `30d` after merge,
+  applied only to clean, idle worktrees; it emits `worktree.cleanup_scheduled` (inbox item) and
   deletes 24 h later unless kept. `worktree prune` runs at project open.
 
 ### 5.5 Source-control state and diffs
@@ -523,7 +528,12 @@ Command map:
 - Refresh: a watcher on the worktree (native recursive watch locally and on remote Cores; 5 s
   polling of `status` for agentless hosts) debounced 300 ms, active only while the worktree is shown
   or has a running session; otherwise refreshed on open. `.git` internals other than `HEAD`, `index`
-  and refs are ignored. Each refresh emits a `worktree:<id>` change.
+  and refs are ignored. The watcher does not descend into directories git ignores (read once with
+  `git status --ignored=matching --porcelain=v2 -z` at attach, refreshed when `.gitignore` changes)
+  nor into `node_modules`, `dist`, `build`, `target`, `.venv`, `venv`. If the platform refuses a
+  watch (`ENOSPC` from the inotify limit, `EMFILE`), that worktree falls back to 5 s status polling
+  and the source-control view shows a one-time hint. Each refresh emits a `worktree:<id>` change;
+  a HEAD change also emits `worktree.head_changed`.
 - Discard: tracked files via `restore`; untracked files go through `Workspace.moveToTrash` (L08
   §5.7: data-dir trash locally, `~/.koda-trash/` on a host, kept 7 days).
 
@@ -545,26 +555,51 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). Failure → `git.signing_f
   `Co-authored-by: <Agent name> (Koda) <<agent slug>@agents.koda.invalid>`.
 - Messages are typed by people or written by agents in their runs; Koda does not generate commit
   messages in the panel.
-- Hooks run (trusted repos only). `--no-verify` is never used by the panel; an agent tool may pass
-  it only with an approval (L09).
-- Push credentials: HTTPS remotes use the profile's account (or, without a profile account, the
-  repo forge's default account). Git is run with `-c credential.helper=` and `GIT_ASKPASS` pointing
-  to `koda-askpass`, which asks the Core over a per-call one-time channel (60 s, single use) for the
-  token; the token never appears in argv, repo config or the child env. On agentless SSH hosts the
-  helper is written to a 0700 temp dir for that call and reads the token from a variable set only on
-  that git process (stated in the host's audit log). SSH remotes use the user's own SSH setup;
-  Koda supplies no key. A `local` profile pushes with the user's ambient credentials and cannot use
-  forge features.
-- Risk classes (L09): stage/unstage/commit = `write`; discard = `write` + `delete`; push and PR
-  creation = `publish`; `--force-with-lease` = `publish` + `delete`; merge = `publish`.
+- Hooks run (trusted repos only) and only in the commit itself, which is an `execute`-class
+  operation (L09): the panel's Commit button is the user's explicit action; an agent's commit with
+  hooks needs an `execute` decision. Before committing, the `.git/config` and hooks hash is compared
+  with `git_config_hash` (§4.1). `--no-verify` is never used by the panel; an agent tool may pass it
+  only with an approval (L09).
+- **Push and fetch credentials** (edge#14). HTTPS remotes use the profile's account (or, without a
+  profile account, the repo forge's default account). Git runs with `-c credential.helper=` (clears
+  every configured helper) followed by `-c credential.helper=<koda-git-credential> <call dir>`
+  (both paths shell-quoted, since git hands helper strings to a shell),
+  `-c credential.useHttpPath=true` and `GIT_TERMINAL_PROMPT=0`. Git calls the helper with
+  `get`/`store`/`erase` and the request fields `protocol`, `host`, `path`. The helper answers `get`
+  only after the Core checks `protocol = https` and `host` equals the account's forge host
+  (`getForgeCredential`, L16 §3.5); any other host gets no answer and the call fails with
+  `git.credential_host_mismatch`, so a remote, redirect or submodule on another host never receives
+  the token. `store`/`erase` are ignored. The token never appears in argv, repo config or the child
+  env; each call dir allows any number of `get` requests (git asks for username and password in one
+  exchange, and may ask again after a redirect) for the 120 s life of that git process, then is
+  deleted.
+- **Helper interpreter.** The packaged build turns the `RunAsNode` fuse off (L29), so the helper
+  cannot be Electron running as Node and Koda ships no Node binary. `koda-git-credential` is a
+  shim with no logic: a POSIX `sh` script on macOS and Linux and a small signed native `.exe` on
+  Windows, shipped unpacked from ASAR (L29) and exercised by `--smoke`. Locally the call dir is a
+  0700 temp dir holding two named pipes (Windows: one named pipe whose name is in the call dir
+  file); the shim writes git's request to one and copies the Core's answer from the other. All
+  checks and the vault read happen in the Core (its utility process). On agentless SSH hosts the
+  shim is written to a 0700 temp dir for that call and its pipes are bridged by L24b's credential
+  side channel of the `Workspace` port (R24); the token travels only inside the SSH channel.
+- SSH remotes use the user's own SSH setup through the agent socket (§5.1); Koda supplies no key.
+  A `local` profile pushes with the user's ambient credentials and cannot use forge features.
+- Risk classes (L09): stage/unstage = `write`; commit = `write`, plus `execute` when the repo has
+  hooks that would run; discard = `write` + `delete`; stash pop = `write`; push and PR creation =
+  `publish`; `--force-with-lease` = `publish` + `delete`; merge = `publish`.
 - Idempotency: `commit` and `push` take `idempotencyKey`; a repeated key returns the first result.
   After a crash, an interrupted push is "outcome unknown" (L06) and is checked with
   `ls-remote` before anything is retried.
-- **Checkpoint** (for L06 rewind): writes the working tree including untracked files to a commit
-  using a temporary index (`GIT_INDEX_FILE`), `commit-tree` on HEAD, and `update-ref
-refs/koda/checkpoints/<session>/<n>`; never touches the branch, the user's index or the stash.
-  Refs older than 30 days or beyond 200 per session are deleted. The `checkpoints` rows that point
-  at these refs belong to L06.
+- **Checkpoint** (primitive for L06 rewind; L06 decides when, taking one at run start and one at
+  run end, core#30): copies the real index to a temporary index file (`GIT_INDEX_FILE`), so
+  unchanged tracked files are not re-hashed; adds untracked, non-ignored files of ≤ 10 MiB with
+  `add -A` on that index (larger ones are skipped and listed in the result's `skipped`);
+  `write-tree`, `commit-tree` on HEAD, and `update-ref refs/koda/checkpoints/<session>/<n>`. It
+  never touches the branch, the user's index or the stash. Deadline 2 s (L27 budget: ≤ 2 s p95 on a
+  100 000-file repo with a warm index); past it the git child is killed and
+  `code.checkpoint_timeout` is returned. Refs older than 30 days or beyond 200 per session are
+  deleted. The `checkpoints` rows that point at these refs belong to L06. Restore is
+  `restoreCheckpoint` (§3.2 ports): only the paths L06 passes, never others.
 
 ### 5.7 Forges and accounts
 
@@ -579,14 +614,14 @@ refs/koda/checkpoints/<session>/<n>`; never touches the branch, the user's index
   (`REVIEW_REQUIRED` → `review-required`); `mergeable` from `mergeable_state` (`clean`,
   `dirty` → `conflicts`, `blocked`/`behind`/`unstable` → `blocked`, null → `checking`).
   GitLab → views: MR `draft`, approvals → `reviewDecision`, `detailed_merge_status` → `mergeable`.
-- Authors: a PR is `author.kind = 'agent'` when Koda recorded that an agent created it
-  (`pull.opened` event with `agentId`), else `human`. Comments are `bot` when the forge marks the
-  user as a bot.
+- Authors: a PR is `author.kind = 'agent'` when `koda_pulls` records an `agent_id` for it, else
+  `human`. Comments are `bot` when the forge marks the user as a bot.
 
 ### 5.8 Pull requests
 
-- Create: from the worktree's branch after it is pushed (`git.not_pushed` otherwise); `draft`
-  default = `settings.draftPrs` (default true); title/body as typed; linked tasks/issues from
+- Create: from the worktree's branch after it is pushed (`git.not_pushed` otherwise); writes a
+  `koda_pulls` row; `draft` default = `git.draftPrs` (default true); title/body as typed; linked
+  tasks/issues from
   `issue_links` and task development (L17) are appended as `Closes #n` only when the user keeps the
   prefilled line. "Opening as @handle" = the resolved account's handle.
 - Review: approve is refused when the PR author is the same account (`forge.cannot_review_own`).
@@ -603,7 +638,7 @@ refs/koda/checkpoints/<session>/<n>`; never touches the branch, the user's index
   `{ path, line, side, body, codeContext (3 lines) }` and is marked as quoted forge content
   (untrusted when written by others).
 - Merge: methods allowed by the repo settings only (`forge.method_not_allowed`); `expectedHeadSha`
-  must match (`forge.head_changed`); `deleteBranch` default true for branches Koda created.
+  must match (`forge.head_changed`); `deleteBranch` default true for PRs in `koda_pulls`.
   "Merge when ready": GitHub GraphQL `enablePullRequestAutoMerge` (requires the repo's auto-merge
   setting; otherwise the toggle is disabled with `forge.auto_merge_disabled`), GitLab
   `merge_when_pipeline_succeeds`. No Koda-side auto-merge watcher.
@@ -615,9 +650,9 @@ refs/koda/checkpoints/<session>/<n>`; never touches the branch, the user's index
   `action_required` → `failure`, `cancelled`, `skipped`/`neutral` → `skipped`). GitLab: the head
   pipeline's jobs.
 - Pipelines: GitHub Actions workflow runs (`trigger` from `event`: `push`, `pull_request` →
-  `pull-request`, `schedule`, `workflow_dispatch` → `manual`); stages = topological levels of the
-  workflow file's `needs` graph (YAML read at the run's head SHA through the contents API, cached by
-  blob SHA); jobs without a match form a last stage "Jobs". GitLab: pipelines with native stages.
+  `pull-request`, `schedule`, `workflow_dispatch` → `manual`); stages come only from the API's job
+  data: in v1 every GitHub job of a run is in one stage "Jobs" (deriving stages from the workflow
+  YAML `needs` graph is cut, R32). GitLab: pipelines with native stages.
 - Logs: GitHub job logs exist only after the job completes; a running GitHub job shows its step
   list and the message key `code.log_after_completion`. GitLab traces stream while running
   (`code.jobLog` polls with a byte offset every 3 s). Log text is ANSI-stripped to the colours the
@@ -648,7 +683,8 @@ refs/koda/checkpoints/<session>/<n>`; never touches the branch, the user's index
 
 `reviewer_agent_id` feeds "Ask <agent> to review" and `TaskDevelopment.pull.reviewerAgentId`: the
 review run reads the PR diff and posts a `comment` review through the profile's account (never
-`approve`, which would be self-approval for agent-opened PRs). `ci_agent_id` feeds "Explain
+`approve`, which would be self-approval for agent-opened PRs); its model calls are recorded with
+ledger purpose `review` (L21, R22). `ci_agent_id` feeds "Explain
 failure" and is the fallback for "Fix checks". Both default to null; the UI hides the action until
 one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Code screens.
 
@@ -659,7 +695,8 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 | Checks / pipeline of the shown PR or pipeline while running | 10 s                  | 60 s while a session's worktree has a running pipeline   |
 | PR list, issue list, pipeline list of the shown repo        | 60 s                  | 5 min for repos with open Koda PRs, else none            |
 | Single PR detail / timeline                                 | 30 s                  | none                                                     |
-| `git fetch`                                                 | —                     | `settings.autoFetch` (`off`, `5m`, `15m` default, `60m`) |
+| `git fetch`                                                 | —                     | `git.autoFetch` (`off`, `5m`, `15m` default, `60m`)      |
+| Resources an enabled L18 trigger needs (incl. releases)     | —                     | 60 s (L18 §5.7 owns the interval rules)                  |
 
 - Every GET sends `If-None-Match`/`If-Modified-Since` from `forge_objects`; 304 keeps the cached
   payload (GitHub does not count 304s against the rate limit).

@@ -450,9 +450,9 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
 
 ## 8. Performance
 
-- Screenshot capture + resize + encode: target ≤ 150 ms p95 at 2560×1600. The path (main
-  capture, copy to the Core's worker, WASM WebP encode) is measured in the M0 spike before the
-  number is fixed in L27; until then the value is report-only.
+- Screenshot capture + resize + encode: L27 B29 (target ≤ 150 ms p95 at 2560×1600). The path
+  (main capture, copy to the Core's worker, WASM WebP encode) is measured in the M0 spike before the
+  number is fixed; until then the value is report-only.
 - Resizing and encoding run in a worker thread (`sharp` is not used; WebP via `@jsquash/webp` WASM
   in the worker, PNG via the same worker), never on the Core thread.
 - `computer.live` sends thumbnails ≤ 640 px wide at ≤ 2 fps and only while a subscriber exists.
@@ -550,4 +550,3 @@ takeover | system` as sub-classes of risk class `computer`, and the escalation w
   `computer.stopped { by }`; Core → main `computer.browserProcess { pid, pgid }`,
   `computer.windowState` is main-internal (main → driver). The stop hotkey is handled in main
   (§5.7); `computer.registerStopHotkey` becomes the generic L26 global-shortcut registration.
-- L27: fix the capture budget after the M0 capture-path spike (§8).

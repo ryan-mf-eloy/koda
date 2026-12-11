@@ -240,15 +240,15 @@ plan price until the user confirms it, because region, tax, annual and team pric
 `plan_periods` — the history of what the user said they pay, so reports survive edits and credential
 removal:
 
-| Column          | Type    | Null | Notes                                                                    |
-| --------------- | ------- | ---- | ------------------------------------------------------------------------ |
-| `id`            | INTEGER | no   | PK AUTOINCREMENT                                                         |
-| `credential_id` | TEXT    | no   | the credential id; **no FK** (the row outlives the credential)           |
-| `connection_id` | TEXT    | no   | snapshot, for grouping in reports                                        |
-| `plan_name`     | TEXT    | yes  | snapshot                                                                 |
-| `monthly_micro` | INTEGER | yes  | snapshot of `plan_monthly_micro`; null = unknown                         |
-| `valid_from`    | INTEGER | no   | ms                                                                       |
-| `valid_to`      | INTEGER | yes  | ms; null = current                                                       |
+| Column          | Type    | Null | Notes                                                          |
+| --------------- | ------- | ---- | -------------------------------------------------------------- |
+| `id`            | INTEGER | no   | PK AUTOINCREMENT                                               |
+| `credential_id` | TEXT    | no   | the credential id; **no FK** (the row outlives the credential) |
+| `connection_id` | TEXT    | no   | snapshot, for grouping in reports                              |
+| `plan_name`     | TEXT    | yes  | snapshot                                                       |
+| `monthly_micro` | INTEGER | yes  | snapshot of `plan_monthly_micro`; null = unknown               |
+| `valid_from`    | INTEGER | no   | ms                                                             |
+| `valid_to`      | INTEGER | yes  | ms; null = current                                             |
 
 Index `(connection_id, valid_from)`. A change of `plan_name` or `plan_monthly_micro` closes the open
 row (`valid_to = now`) and opens a new one in the same transaction; removing the credential closes
@@ -298,14 +298,14 @@ crosses the RPC as a value.
 
 **Internal ports** (not RPC; injected in `core/api/compose.ts`):
 
-| Port                                    | Used by  | Returns                                                                                    |
-| --------------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
-| `selectCredential(connectionId, agent)` | L05, L06 | the credential for the next call by §5.2, or `null`                                         |
+| Port                                    | Used by  | Returns                                                                                            |
+| --------------------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| `selectCredential(connectionId, agent)` | L05, L06 | the credential for the next call by §5.2, or `null`                                                |
 | `resolveRole(role)`                     | L06, L11 | `{ modelId, runtime }` callable one-shot by §5.8, or `null` (the caller applies its degraded rule) |
-| `limitResetAt(credentialId)`            | L06      | the earliest known `resets_at` of an exhausted window, or `null`; L06 stores it as `hold_until` |
-| `concurrency(connectionId)`             | L06      | `{ maxInFlight, maxConcurrentRuns }` (defaults §2.1)                                         |
-| `priceRuleAt(modelId, at)`              | L21, L09 | `{ id, version, rule } \| null` (§2.5)                                                       |
-| `profile(modelId)`                      | all      | `ModelProfile`                                                                              |
+| `limitResetAt(credentialId)`            | L06      | the earliest known `resets_at` of an exhausted window, or `null`; L06 stores it as `hold_until`    |
+| `concurrency(connectionId)`             | L06      | `{ maxInFlight, maxConcurrentRuns }` (defaults §2.1)                                               |
+| `priceRuleAt(modelId, at)`              | L21, L09 | `{ id, version, rule } \| null` (§2.5)                                                             |
+| `profile(modelId)`                      | all      | `ModelProfile`                                                                                     |
 
 **Domain events.** Persisted (listed in the catalogue, L18 §2.6): `provider.auth_failed
 { providerId, credentialId, code }` (a credential moved to `error` or `signed-out`),
@@ -343,11 +343,11 @@ round, else `error` (key `provider.local_unreachable`).
 
 ### 4.3 Usage window
 
-| State \ Event         | report with value              | report without value | `resets_at` passes (reset)                                                                         | 15 min without report (cli-event source) | credential removed |
-| --------------------- | ------------------------------ | -------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------ |
-| `unknown` (used null) | `known`; `peak_used := used`   | `unknown`            | — (`resets_at` is null)                                                                            | `unknown`                                | deleted            |
-| `known`               | `known`; `peak_used := max`    | `known`              | write history row from `peak_used`, then `used := null`, `peak_used := null`, `resets_at := null` → `unknown` | `stale`                                  | deleted            |
-| `stale`               | `known`; `peak_used := max`    | `stale`              | same as `known` → `unknown`                                                                        | `stale`                                  | deleted            |
+| State \ Event         | report with value            | report without value | `resets_at` passes (reset)                                                                                    | 15 min without report (cli-event source) | credential removed |
+| --------------------- | ---------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------ |
+| `unknown` (used null) | `known`; `peak_used := used` | `unknown`            | — (`resets_at` is null)                                                                                       | `unknown`                                | deleted            |
+| `known`               | `known`; `peak_used := max`  | `known`              | write history row from `peak_used`, then `used := null`, `peak_used := null`, `resets_at := null` → `unknown` | `stale`                                  | deleted            |
+| `stale`               | `known`; `peak_used := max`  | `stale`              | same as `known` → `unknown`                                                                                   | `stale`                                  | deleted            |
 
 `stale` keeps the last value and is shown with its age (L22). After a reset nothing has reported the
 new period, so the window is `unknown` (never 0%) until the next report. A report whose `resets_at`
@@ -514,12 +514,12 @@ interface ModelDefaults {
 }
 ```
 
-| Role     | Used for                                                                    | Call shape |
-| -------- | --------------------------------------------------------------------------- | ---------- |
+| Role     | Used for                                                                      | Call shape |
+| -------- | ----------------------------------------------------------------------------- | ---------- |
 | `chat`   | new agents and conversations without a model; DM agents created in onboarding | agent runs |
-| `coding` | agents created from Code and code sessions without an agent model           | agent runs |
-| `fast`   | memory consolidation (L11)                                                  | one-shot   |
-| `title`  | conversation and session titles, handoff summaries (L06)                    | one-shot   |
+| `coding` | agents created from Code and code sessions without an agent model             | agent runs |
+| `fast`   | memory consolidation (L11)                                                    | one-shot   |
+| `title`  | conversation and session titles, handoff summaries (L06)                      | one-shot   |
 
 No role serves automation prechecks: prechecks make no model call (L18, R22). Compaction uses the
 **session's own model** (it already fits the context and reuses the prompt cache; L07).
@@ -534,11 +534,11 @@ Resolution when a role's model is missing, disabled, not qualified or its connec
 `tier = flagship` of the first connected connection in list order → for `chat`/`coding`, error
 `provider.no_model`; for `fast`/`title`, `null`, and the feature uses its **degraded rule**:
 
-| Feature                    | Degraded rule when no one-shot model exists                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| conversation/session title | the first 60 characters of the first user message, cut at a word boundary (L06)            |
-| handoff summary            | the last message, truncated to 8,000 characters, plus L06's last 6 messages (L06)          |
-| memory consolidation       | skipped (L11)                                                                              |
+| Feature                    | Degraded rule when no one-shot model exists                                       |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| conversation/session title | the first 60 characters of the first user message, cut at a word boundary (L06)   |
+| handoff summary            | the last message, truncated to 8,000 characters, plus L06's last 6 messages (L06) |
+| memory consolidation       | skipped (L11)                                                                     |
 
 A subscription-only user (only `cli` credentials, none with `oneShot`) therefore gets heuristic
 titles and no consolidation, and makes no hidden API call. When a connection is removed, defaults
@@ -612,15 +612,15 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
 
 ### 5.11 Usage windows: where each number comes from
 
-| Credential                       | Windows                                                 | Source of `used` and `resets_at`                                                                                                                     | Plan name                             | Plan price                                 |
-| -------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------ |
-| `cli` · `claude-cli`             | `5h`, `week`, model-weekly (`opus-week`…) when reported | `rate_limit_event` messages in the CLI's stream-json output during Koda sessions (`cli-event`)                                                       | user-entered                          | user-entered (bundled list pre-fills)      |
-| `cli` · `codex`                  | `5h` (primary), `week` (secondary)                      | `account/rateLimits/read` on demand and `account/rateLimits/updated` notifications (`usedPercent`, `windowDurationMins`, `resetsAt`) (`cli-request`) | `account/read` `planType` (`runtime`) | user-entered (bundled list pre-fills)      |
-| `cli` · `copilot`                | `month` (premium requests)                              | the SDK's quota call if the M6 spike confirms it; else none                                                                                          | user-entered                          | user-entered (bundled list pre-fills)      |
-| `cli` · `acp` (incl. Grok Build) | none                                                    | ACP has no usage-limit message                                                                                                                       | user-entered                          | user-entered                               |
-| `api-key` OpenRouter             | `credits` when the key has a limit with a reset period  | `GET /api/v1/key` (`limit`, `usage`, `limit_reset`) every 15 min while connected                                                                     | —                                     | —                                          |
-| `api-key` others                 | none                                                    | rate-limit headers are per-minute; they drive §5.10 only and are not shown                                                                           | —                                     | —                                          |
-| `local`, `custom`                | none                                                    | —                                                                                                                                                    | —                                     | —                                          |
+| Credential                       | Windows                                                 | Source of `used` and `resets_at`                                                                                                                     | Plan name                             | Plan price                            |
+| -------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------- |
+| `cli` · `claude-cli`             | `5h`, `week`, model-weekly (`opus-week`…) when reported | `rate_limit_event` messages in the CLI's stream-json output during Koda sessions (`cli-event`)                                                       | user-entered                          | user-entered (bundled list pre-fills) |
+| `cli` · `codex`                  | `5h` (primary), `week` (secondary)                      | `account/rateLimits/read` on demand and `account/rateLimits/updated` notifications (`usedPercent`, `windowDurationMins`, `resetsAt`) (`cli-request`) | `account/read` `planType` (`runtime`) | user-entered (bundled list pre-fills) |
+| `cli` · `copilot`                | `month` (premium requests)                              | the SDK's quota call if the M6 spike confirms it; else none                                                                                          | user-entered                          | user-entered (bundled list pre-fills) |
+| `cli` · `acp` (incl. Grok Build) | none                                                    | ACP has no usage-limit message                                                                                                                       | user-entered                          | user-entered                          |
+| `api-key` OpenRouter             | `credits` when the key has a limit with a reset period  | `GET /api/v1/key` (`limit`, `usage`, `limit_reset`) every 15 min while connected                                                                     | —                                     | —                                     |
+| `api-key` others                 | none                                                    | rate-limit headers are per-minute; they drive §5.10 only and are not shown                                                                           | —                                     | —                                     |
+| `local`, `custom`                | none                                                    | —                                                                                                                                                    | —                                     | —                                     |
 
 Rules:
 
@@ -643,19 +643,19 @@ Rules:
 
 ### 5.12 Limits
 
-| Item                                    | Default | Range                         |
-| --------------------------------------- | ------- | ----------------------------- |
-| connections                             | —       | ≤ 64                          |
-| credentials per connection              | —       | ≤ 8                           |
-| models per connection                   | —       | ≤ 2,000 listed, ≤ 200 enabled |
-| catalogue refresh                       | 24 h    | 6–168 h                       |
-| local discovery interval (page visible) | 60 s    | 15–600 s                      |
-| test timeout                            | 20 s    | 5–60 s                        |
-| retries                                 | 4       | 0–8                           |
-| in-flight calls per connection          | 4       | 1–32                          |
-| concurrent runs per connection          | 4 (CLI 2) | 1–16                        |
-| fallback hops per run                   | 2       | fixed                         |
-| plan price                              | —       | $0–$10,000 per month          |
+| Item                                    | Default   | Range                         |
+| --------------------------------------- | --------- | ----------------------------- |
+| connections                             | —         | ≤ 64                          |
+| credentials per connection              | —         | ≤ 8                           |
+| models per connection                   | —         | ≤ 2,000 listed, ≤ 200 enabled |
+| catalogue refresh                       | 24 h      | 6–168 h                       |
+| local discovery interval (page visible) | 60 s      | 15–600 s                      |
+| test timeout                            | 20 s      | 5–60 s                        |
+| retries                                 | 4         | 0–8                           |
+| in-flight calls per connection          | 4         | 1–32                          |
+| concurrent runs per connection          | 4 (CLI 2) | 1–16                          |
+| fallback hops per run                   | 2         | fixed                         |
+| plan price                              | —         | $0–$10,000 per month          |
 
 ## 6. Failure and recovery
 
