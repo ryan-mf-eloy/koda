@@ -36,7 +36,7 @@ async function code(call: Promise<unknown>): Promise<string> {
 describe('stub routes', () => {
   it('answer rpc.not_found for every procedure whose module has not landed', async () => {
     const local = client('local-desktop');
-    expect(await code(local.agents.list({}))).toBe('rpc.not_found');
+    expect(await code(local.conversations.list({}))).toBe('rpc.not_found');
     expect(await code(local.vault.status({}))).toBe('rpc.not_found');
     expect(await code(local.storage.stats({}))).toBe('rpc.not_found');
     expect(await code(local.system.health({}))).toBe('rpc.not_found');

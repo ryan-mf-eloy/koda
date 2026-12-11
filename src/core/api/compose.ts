@@ -30,6 +30,17 @@ import {
   type Migration,
   type SettingsRepository,
 } from '../db';
+import {
+  createAgents,
+  noConversations,
+  noGrants,
+  noRuns,
+  noSkills,
+  noTrustedFolders,
+  nodeAgentFs,
+  settingsOverDb,
+  unknownModels,
+} from '../agents';
 import { createConversations, emptyAgentDirectory, noJobs } from '../engine';
 import { createInbox } from '../inbox';
 import { createSearch } from '../search';
@@ -198,6 +209,29 @@ function compose(
     principal,
   });
 
+  // --- P4 agents (L10) -------------------------------------------------------------------------
+  // Ports of later packages are their M1 defaults until those packages wire theirs (§2.5 item 4).
+  const agents = createAgents({
+    db,
+    feed,
+    events,
+    clock,
+    ids,
+    logger,
+    dataDir: layout.root,
+    fs: nodeAgentFs(() => ports.osUser.info().then((user) => user.homeDir)),
+    settings: settingsOverDb({ db, feed, settings, clock }),
+    conversations: noConversations,
+    runs: noRuns,
+    catalog: unknownModels,
+    trust: noTrustedFolders,
+    skills: noSkills,
+    grants: noGrants,
+  });
+  agents.recover().catch((error: unknown) => logger.error('agents recovery failed', { error }));
+  const agentGuards: Partial<RpcGuards> = { accessLoader: agents.accessLoader };
+  // --- end P4 agents ---------------------------------------------------------------------------
+
   // --- P6 (L06 M1, L25 M1): conversations, search, inbox shell (breakdown §2.5 steps 5–6) ---
   const engine = createConversations({
     db,
@@ -255,7 +289,7 @@ function compose(
   const facades: ModuleFacades = {
     secrets: overrides.facades?.secrets,
     storage: overrides.facades?.storage,
-    agents: overrides.facades?.agents,
+    agents: overrides.facades?.agents ?? agents.service,
     settings: overrides.facades?.settings ?? settingsModule,
     conversations: overrides.facades?.conversations ?? engine.service,
     search: overrides.facades?.search ?? { search, inbox },
@@ -263,7 +297,7 @@ function compose(
   const boot = createBoot({ hello, ...facades, settings: facades.settings ?? settingsModule });
   const router = createRouter({ system: { clock, bus, feed, info, hello, boot }, ...facades });
   capabilities = capabilitiesOf(servedProcedures(router));
-  const guards = withDefaultGuards(overrides.guards);
+  const guards = withDefaultGuards({ ...agentGuards, ...overrides.guards });
 
   let closed = false;
   return {

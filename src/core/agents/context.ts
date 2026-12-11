@@ -1,0 +1,145 @@
+import { parseEventPayload, type EventName } from '@koda/contracts/events';
+import type { Principal } from '@koda/contracts/principal';
+import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from '../db';
+import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
+import type { FolderDeps } from './folders';
+import type {
+  AgentConversations,
+  AgentFs,
+  AgentSettings,
+  FolderTrust,
+  IntegrationGrants,
+  ModelCatalog,
+  RunControl,
+  SkillsPort,
+} from './ports';
+import type { AgentRow, AgentStore } from './store';
+import type { ViewDeps } from './view';
+
+/** What every operation of the module shares (built once by `createAgents`). */
+export interface AgentsContext {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  clock: Clock;
+  ids: IdGenerator;
+  logger: Logger;
+  store: AgentStore;
+  views: ViewDeps;
+  folders: FolderDeps;
+  conversations: AgentConversations;
+  runs: RunControl;
+  catalog: ModelCatalog;
+  trust: FolderTrust;
+  skills: SkillsPort;
+  grants: IntegrationGrants;
+  settings: AgentSettings;
+  fs: AgentFs;
+}
+
+/** Appends a catalogued, persisted domain event (L18 §2.6) inside `tx`. */
+export function emit(
+  ctx: AgentsContext,
+  tx: WriteTx,
+  name: EventName,
+  principal: Principal,
+  payload: Record<string, JsonValue>,
+): void {
+  const parsed = parseEventPayload(name, payload);
+  if (!parsed.success) throw new KodaError('core.internal', { detail: `bad ${name} payload` });
+  const entityId = 'agentId' in parsed.data ? String(parsed.data.agentId) : undefined;
+  ctx.events.append(tx, {
+    name,
+    principal,
+    payload: parsed.data as Record<string, JsonValue>,
+    entityKind: 'agent',
+    ...(entityId ? { entityId } : {}),
+  });
+}
+
+/** Change-feed rows of one agent (L00 §4.6 topics `agents`, `agent:<id>`). */
+export function agentChange(id: string, op: ChangeEntry['op'] = 'upsert'): ChangeEntry {
+  return { topic: 'agents', entityId: id, op };
+}
+
+/** The stored agent, or `agent.not_found` (a `deleting` row is not found). */
+export function requireAgent(ctx: AgentsContext, id: string): AgentRow {
+  const row = ctx.store.get(id);
+  if (!row) throw new KodaError('agent.not_found');
+  return row;
+}
+
+/** Names of the other non-deleting agents (§5.1 uniqueness). */
+export function takenNames(ctx: AgentsContext, exceptId?: string): string[] {
+  return ctx.store
+    .names()
+    .filter((n) => n.id !== exceptId)
+    .map((n) => n.name);
+}
+
+/** True when a SQLite UNIQUE constraint failed (a race on `name_key`). */
+export function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code: unknown }).code === 'SQLITE_CONSTRAINT_UNIQUE'
+  );
+}
+
+/** §5.1 workspace limits for one more non-archived agent. */
+export function assertRoomForAgents(ctx: AgentsContext, adding = 1): void {
+  const { live, total } = ctx.store.counts();
+  if (live + adding > 200 || total + adding > 1_000) throw new KodaError('agent.limit_reached');
+}
+
+/** §5.11: the lead when it names a non-archived agent. */
+export function currentLead(ctx: AgentsContext): string | null {
+  const id = ctx.settings.leadAgentId();
+  if (!id) return null;
+  const row = ctx.store.get(id);
+  return row && row.state !== 'archived' ? id : null;
+}
+
+/**
+ * §5.11 for archive and delete of `row`: refused while it is the lead and another non-archived
+ * agent exists; the last one clears the setting in `tx`.
+ */
+export function releaseLead(
+  ctx: AgentsContext,
+  tx: WriteTx,
+  row: AgentRow,
+  principal: Principal,
+): void {
+  if (ctx.settings.leadAgentId() !== row.id) return;
+  const others = ctx.store.nonArchived().filter((r) => r.id !== row.id);
+  if (others.length > 0) throw new KodaError('agent.is_lead');
+  ctx.settings.setLeadAgentId(tx, null, principal);
+}
+
+/** §5.11 default: while no lead is set, the agent created now becomes the lead. */
+export function claimLeadIfNone(
+  ctx: AgentsContext,
+  tx: WriteTx,
+  agentId: string,
+  principal: Principal,
+): void {
+  if (currentLead(ctx) === null) ctx.settings.setLeadAgentId(tx, agentId, principal);
+}
+
+/** Folders of every agent except `exceptId` (§5.5 "inside another agent's folder"). */
+export function otherAgentDirs(ctx: AgentsContext, exceptId?: string): string[] {
+  return ctx.store
+    .dirs()
+    .filter((d) => d.agent_id !== exceptId)
+    .map((d) => d.path);
+}
+
+/** Creates an output folder after commit; a failure is logged and retried at the next boot. */
+export function ensureOutputDir(ctx: AgentsContext, path: string): void {
+  try {
+    ctx.fs.mkdirp(path);
+  } catch (error) {
+    ctx.logger.warn('output folder not created', { error });
+  }
+}

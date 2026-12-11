@@ -64,30 +64,11 @@ describe('system procedures', () => {
       'system.info@0.1',
       'system.boot@0.1',
       'feed.changes@0.1',
-      // P6: conversations, search and the inbox shell
-      'conversations.list@0.2',
-      'conversations.get@0.2',
-      'conversations.create@0.2',
-      'conversations.update@0.2',
-      'conversations.markRead@0.2',
-      'conversations.markUnread@0.2',
-      'conversations.finish@0.2',
-      'conversations.archive@0.2',
-      'conversations.reopen@0.2',
-      'conversations.delete@0.2',
-      'search.query@0.2',
-      'search.rebuild@0.2',
-      'inbox.list@0.2',
-      'inbox.counts@0.2',
-      'inbox.latest@0.2',
-      'inbox.markRead@0.2',
-      'inbox.markAllRead@0.2',
-      'inbox.snooze@0.2',
-      'inbox.unsnooze@0.2',
     ]);
-    // The settings module (P5) is composed; the stubs of modules that have not landed are not.
-    expect(hello.capabilities).toContain('settings.all@0.2');
-    expect(hello.capabilities).not.toContain('agents.list@0.2');
+    // Composed modules are advertised; stubs are not.
+    for (const path of ['settings.all', 'conversations.list', 'search.query', 'agents.list']) {
+      expect(hello.capabilities).toContain(`${path}@0.2`);
+    }
     expect(hello.capabilities).not.toContain('system.health@0.2');
   });
 

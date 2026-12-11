@@ -1,0 +1,195 @@
+import type * as z from 'zod';
+import {
+  agentNameKey,
+  normalizeAgentName,
+  validatePatch,
+  type AgentPatch,
+} from '@koda/contracts/entities/agent';
+import { isWideningPatch, type AgentAccessRow } from '@koda/contracts/rpc/agents';
+import type { UpdateInputSchema } from '@koda/contracts/rpc/agents';
+import { KodaError } from '../kernel';
+import {
+  agentChange,
+  emit,
+  isUniqueViolation,
+  otherAgentDirs,
+  requireAgent,
+  type AgentsContext,
+} from './context';
+import { validationContext } from './create';
+import { checkDir } from './folders';
+import { writeInstructions } from './instructions';
+import type { CallContext } from './ports';
+import type { AgentColumns, AgentRow } from './store';
+import { agentOf, permissionsOf } from './view';
+
+/** `agents.update` (L10 §3.2): one transaction, `db.conflict` on a stale `rev`. */
+
+/** The stored row `accessFor` of `agents.update` needs (contract `AgentAccessRow`). */
+export function accessRowOf(ctx: AgentsContext, row: AgentRow): AgentAccessRow {
+  return {
+    permissions: permissionsOf(row),
+    fallbackAllowCrossing: row.fallback_allow_crossing === 1,
+    tools: ctx.grants.list(row.id),
+    // L04 §5.9 crossing needs the provider catalogue (M2): never a crossing in M1.
+    modelChangeCrosses: false,
+  };
+}
+
+const bit = (value: boolean): number => (value ? 1 : 0);
+
+function columnsOf(patch: AgentPatch): AgentColumns {
+  const c: AgentColumns = {};
+  if (patch.name !== undefined) {
+    c.name = normalizeAgentName(patch.name);
+    c.name_key = agentNameKey(patch.name);
+  }
+  if (patch.role !== undefined) c.role = patch.role.trim();
+  if (patch.description !== undefined) c.description = patch.description;
+  if (patch.mascot) {
+    c.mascot_seed = patch.mascot.seed;
+    c.mascot_shape = patch.mascot.shape;
+    c.mascot_hue = patch.mascot.hue;
+    c.mascot_accessory = patch.mascot.accessory;
+  }
+  if (patch.providerId !== undefined) c.provider_id = patch.providerId;
+  if (patch.modelId !== undefined) c.model_id = patch.modelId;
+  if (patch.credentialId !== undefined) c.credential_id = patch.credentialId;
+  if (patch.effort !== undefined) c.effort = patch.effort;
+  if (patch.fallbackModelId !== undefined) c.fallback_model_id = patch.fallbackModelId;
+  if (patch.fallbackAllowCrossing !== undefined)
+    c.fallback_allow_crossing = bit(patch.fallbackAllowCrossing);
+  if (patch.temperature !== undefined) c.temperature = patch.temperature;
+  if (patch.maxOutputTokens !== undefined) c.max_output_tokens = patch.maxOutputTokens;
+  if (patch.autoCompact !== undefined) c.compact_policy = patch.autoCompact;
+  if (patch.memoryEnabled !== undefined) c.memory_enabled = bit(patch.memoryEnabled);
+  if (patch.knowledgeAutoInject !== undefined)
+    c.knowledge_auto_inject = bit(patch.knowledgeAutoInject);
+  if (patch.externalRuntimeAcks !== undefined)
+    c.external_runtime_acks = JSON.stringify(patch.externalRuntimeAcks);
+  const p = patch.permissions ?? {};
+  if (p.mode !== undefined) c.perm_mode = p.mode;
+  if (p.canSendMessages !== undefined) c.perm_send = bit(p.canSendMessages);
+  if (p.canSpendMoney !== undefined) c.perm_spend = bit(p.canSpendMoney);
+  if (p.canDeleteFiles !== undefined) c.perm_delete = bit(p.canDeleteFiles);
+  if (p.canPublish !== undefined) c.perm_publish = bit(p.canPublish);
+  if (p.audience !== undefined) c.perm_audience = p.audience;
+  if (p.browserProfile !== undefined) c.browser_profile = p.browserProfile;
+  if (p.externalMemory !== undefined) c.external_memory = p.externalMemory;
+  if (p.externalKnowledge !== undefined) c.external_knowledge = bit(p.externalKnowledge);
+  const s = patch.storage ?? {};
+  if (s.limitBytes !== undefined) c.storage_limit_bytes = s.limitBytes;
+  if (s.restrictToOutputDir !== undefined) c.restrict_to_output_dir = bit(s.restrictToOutputDir);
+  const l = patch.limits ?? {};
+  if (l.taskLimit !== undefined) c.task_limit = l.taskLimit;
+  if (l.maxSteps !== undefined) c.max_steps_per_run = l.maxSteps;
+  if (l.maxRunMinutes !== undefined) c.max_run_minutes = l.maxRunMinutes;
+  return c;
+}
+
+/** §5.5 checks of the patched folders; returns their stored forms. */
+async function checkFolders(ctx: AgentsContext, id: string, patch: AgentPatch) {
+  const others = otherAgentDirs(ctx, id);
+  const storage = patch.storage ?? {};
+  const outputDir =
+    storage.outputDir === undefined
+      ? undefined
+      : await checkDir(
+          ctx.folders,
+          { path: storage.outputDir, access: 'write', field: 'outputDir' },
+          others,
+        );
+  let extraDirs: { path: string; access: 'read' | 'write' }[] | undefined;
+  if (storage.extraDirs) {
+    extraDirs = [];
+    for (const dir of storage.extraDirs) {
+      const path = await checkDir(ctx.folders, { ...dir, field: 'extraDirs' }, others);
+      if (!extraDirs.some((d) => d.path === path)) extraDirs.push({ path, access: dir.access });
+    }
+  }
+  return { outputDir, extraDirs };
+}
+
+export async function update(
+  ctx: AgentsContext,
+  input: z.output<typeof UpdateInputSchema>,
+  call: CallContext,
+) {
+  const { id, patch } = input;
+  const stored = requireAgent(ctx, id);
+  if (stored.rev !== input.rev) throw new KodaError('db.conflict');
+  if (call.principal !== 'local-desktop' && isWideningPatch(patch, accessRowOf(ctx, stored))) {
+    throw new KodaError('rpc.forbidden', { params: { reason: 'local_only' } });
+  }
+  const errors = validatePatch(
+    patch,
+    {
+      providerId: stored.provider_id,
+      modelId: stored.model_id,
+      fallbackModelId: stored.fallback_model_id,
+    },
+    validationContext(ctx, id),
+  );
+  const fields = Object.keys(errors);
+  if (fields.length === 1 && errors.name === 'nameTaken') throw new KodaError('agent.name_taken');
+  if (fields.length > 0) throw new KodaError('agent.invalid', { params: errors });
+  const folders = await checkFolders(ctx, id, patch);
+
+  const changeSeq = ctx.db.write((tx) => {
+    // Re-read under the write lock: the folder checks above awaited.
+    const row = requireAgent(ctx, id);
+    if (row.rev !== input.rev) throw new KodaError('db.conflict');
+    const columns = columnsOf(patch);
+    if (folders.outputDir !== undefined) columns.output_dir = folders.outputDir;
+    if (folders.extraDirs) ctx.store.replaceExtraDirs(id, folders.extraDirs, ctx.clock.now());
+    if (patch.instructions !== undefined) {
+      columns.instructions_version = writeInstructions(
+        ctx,
+        tx,
+        row,
+        patch.instructions.trim(),
+        'user',
+        call.principal,
+      );
+    }
+    if (patch.tools) ctx.grants.set(tx, id, patch.tools);
+    if (patch.disabledSkills) ctx.skills.setDisabled(tx, id, patch.disabledSkills);
+    columns.rev = row.rev + 1;
+    columns.updated_at = ctx.clock.now();
+    try {
+      ctx.store.update(id, columns);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new KodaError('agent.name_taken');
+      throw error;
+    }
+    emit(ctx, tx, 'agent.updated', call.principal, { agentId: id, fields: Object.keys(patch) });
+    return ctx.feed.append(tx, [agentChange(id)]);
+  });
+  return { value: agentOf(requireAgent(ctx, id), ctx.views), changeSeq };
+}
+
+/** `agents.restoreInstructions`: the chosen version's text becomes the newest version. */
+export function restoreInstructions(
+  ctx: AgentsContext,
+  input: { id: string; version: number },
+  call: CallContext,
+) {
+  const changeSeq = ctx.db.write((tx) => {
+    const row = requireAgent(ctx, input.id);
+    const source = ctx.store.version(input.id, input.version);
+    if (!source) throw new KodaError('agent.version_not_found');
+    const version = writeInstructions(ctx, tx, row, source.text, 'user', call.principal);
+    if (version === row.instructions_version) return ctx.feed.head();
+    ctx.store.update(row.id, {
+      instructions_version: version,
+      rev: row.rev + 1,
+      updated_at: ctx.clock.now(),
+    });
+    emit(ctx, tx, 'agent.updated', call.principal, {
+      agentId: row.id,
+      fields: ['instructions'],
+    });
+    return ctx.feed.append(tx, [agentChange(row.id)]);
+  });
+  return { value: agentOf(requireAgent(ctx, input.id), ctx.views), changeSeq };
+}

@@ -1,0 +1,94 @@
+import { PermissionModeSchema } from '@koda/contracts/entities/common';
+import { KodaError } from '../kernel';
+import {
+  assertRoomForAgents,
+  ensureOutputDir,
+  otherAgentDirs,
+  requireAgent,
+  takenNames,
+  type AgentsContext,
+} from './context';
+import { defaultOutputDir } from './folders';
+import { insertAgent } from './insert';
+import { freshSeed, uniqueName } from './names';
+import type { CallContext } from './ports';
+import { agentOf, mascotOf } from './view';
+
+/**
+ * `agents.duplicate` (L10 §5.3), M1 part: identity (`<name> copy`, fresh mascot seed), brain, the
+ * current instructions as version 1, tool grants and own skills (through their ports),
+ * permissions, limits, `disabledSkills`, storage settings with a new default output folder (extra
+ * folders are not copied: two agents never share a folder, §5.5).
+ * Memory, artifacts, activity, conversations and tasks are not copied. Knowledge, routines and the
+ * agent-day budget join at their milestones (L13, L18, L09).
+ */
+export async function duplicate(
+  ctx: AgentsContext,
+  input: { id: string; name?: string | undefined },
+  call: CallContext,
+) {
+  const source = requireAgent(ctx, input.id);
+  const taken = takenNames(ctx);
+  const name = input.name ?? uniqueName(source.name, taken, { first: ' copy' });
+  if (input.name !== undefined && uniqueName(input.name, taken) !== input.name.trim())
+    throw new KodaError('agent.name_taken');
+  assertRoomForAgents(ctx);
+  const outputDir = await defaultOutputDir(ctx.folders, name, otherAgentDirs(ctx));
+  const instructions = ctx.store.version(source.id, source.instructions_version)?.text ?? '';
+  const mascot = mascotOf(source);
+
+  const result = ctx.db.write((tx) => {
+    const id = insertAgent(
+      ctx,
+      tx,
+      {
+        name,
+        role: source.role,
+        description: source.description,
+        mascot: { ...mascot, seed: freshSeed(mascot.seed, ctx.clock.now()) },
+        providerId: source.provider_id,
+        modelId: source.model_id,
+        effort: source.effort,
+        instructions,
+        author: 'user',
+        outputDir,
+        origin: 'duplicated',
+        originRef: source.id,
+        permissions: {
+          mode: PermissionModeSchema.parse(source.perm_mode),
+          send: source.perm_send === 1,
+          spend: source.perm_spend === 1,
+          delete: source.perm_delete === 1,
+          publish: source.perm_publish === 1,
+          audience: source.perm_audience,
+        },
+        extra: {
+          fallback_model_id: source.fallback_model_id,
+          fallback_allow_crossing: source.fallback_allow_crossing,
+          credential_id: source.credential_id,
+          temperature: source.temperature,
+          max_output_tokens: source.max_output_tokens,
+          compact_policy: source.compact_policy,
+          memory_enabled: source.memory_enabled,
+          external_memory: source.external_memory,
+          external_knowledge: source.external_knowledge,
+          external_runtime_acks: source.external_runtime_acks,
+          knowledge_auto_inject: source.knowledge_auto_inject,
+          browser_profile: source.browser_profile,
+          restrict_to_output_dir: source.restrict_to_output_dir,
+          storage_limit_bytes: source.storage_limit_bytes,
+          task_limit: source.task_limit,
+          max_steps_per_run: source.max_steps_per_run,
+          max_run_minutes: source.max_run_minutes,
+        },
+      },
+      call.principal,
+    );
+    ctx.grants.copy(tx, source.id, id);
+    ctx.skills.copy(tx, source.id, id);
+    ctx.skills.setDisabled(tx, id, ctx.skills.disabledSkills(source.id));
+    return { id, changeSeq: ctx.feed.head() };
+  });
+  ensureOutputDir(ctx, outputDir);
+  return { value: agentOf(requireAgent(ctx, result.id), ctx.views), changeSeq: result.changeSeq };
+}
