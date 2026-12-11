@@ -48,6 +48,7 @@ export function migrateWithProgress<T>(
       return db.write(fn);
     },
     setBeforeCommit: (hook) => db.setBeforeCommit(hook),
+    whenIdle: (fn) => db.whenIdle(fn),
     writeDurable: (fn) => db.writeDurable(fn),
     writeBatches: (rows, fn, options) => db.writeBatches(rows, fn, options),
     close: () => db.close(),

@@ -59,3 +59,43 @@
 - compose.ts 422 lines, interceptor.ts 325 -> split
 - strings: shell.quit._, shell.updating, shell.coreFailed._, shell.blocked.* (in src/main/strings.ts; also renderer locales)
 - open: legacy.readUiSettings null (leveldb reader); Stop koda-core Windows path; tray (L25); os.setLoginItem unsupported on Linux until L29
+
+## R1 (branch worktree-agent-a41f603c09c1fbb17) — merge after Core integration
+
+- **KODA_TARGET** define ('desktop'|'web'|'pwa') in vite.shared.ts, vite.web.config.ts, electron.vite.config.ts + env.d.ts (target.ts guesses via window.koda; desktop bundle may contain mock chunk until then)
+- scripts: dev:core, build:pwa, contract:top-commands
+- CI: contract job (build + build:web before test:contract); real leg KODA_CONTRACT_REAL=1
+- lint ACs 21-24, 26: no zod value imports in renderer; allowed @koda/contracts value imports list; @orpc/client only under services/transport/**
+- zod-free procedure meta/topics table in contracts (renderer keeps copy in services/procedures.ts)
+- app shell (R2): mount banner useReconnectingBanner, setCommandFeedback->toast, importLegacySettings + migrateSidebarV1 at start, DataLayerProvider
+- e2e/fixtures.ts: wrap test with withDataLayerOptions
+- DEV-ATTACH HANDSHAKE MISMATCH: R1 assumed first WS message {"type":"auth","token"} path /rpc Origin http://localhost:5173; P1 says token is first text frame (L01 §5.13). Align ws-client.ts devAttachAuthMessage + test/contract/transport.ts to L01.
+- real leg behaviour cases need seeding (fresh Core has no agents)
+- strings: common.offline_action_failed, changed_elsewhere, local_only, core_reconnecting, coming_soon, core_last_seen
+
+## R2 (branch worktree-agent-a8360afbba31e78b6, on R1 2d305e2) — merge after gate agent
+
+- done rows #21,#32,#2,#20,#24 + profile/user menu + onboarding; ratchet 95->89; e2e 143
+- NOT done: agents stores #8,#7,#4,#10; legacy adapters agents.list/get, agents.templates, chat.conversations; session.user still used by providers/tasks/code/home; sidebar.sections seeds layout; app.chooseFolder not in mock (GeneralSection cycles fixed paths)
+- needs: KodaBridge.quit() in preload/main through quit gate (macOS Quit Koda)
+- web mock: landing DM after onboarding unknown to unmigrated chat screen
+- fixed R1 bug: **KODA_TARGET** read before typeof guard (web build never loaded mock Core)
+- edited R1 files: data/data-layer.ts, hooks.tsx, transport/index.ts, legacy/fixture-ids.ts, mock-core handlers, m1-shapes.contract.ts -> expect conflicts with gate agent
+- behaviour changes: default theme 'system'; "Sign out" -> "Quit Koda"
+
+## Spine fixes (branch worktree-agent-ac76d44bb37379c3d, 19 commits on e238b3c) — to merge
+
+- partly: #3 backup still on Core thread (needs db: backup as own step or onStep in MigrateOptions); #18 Restore backup button
+- strings: shell.coreFailed.openLogs "Open logs"/"Abrir registros"; shell.coreFailed.detailNoRetry
+- mock-core handlers/system.ts coreEpoch 0 -> 1
+
+## Domain fixes (branch worktree-agent-ade547568e55c6d42, 15 commits on e238b3c) — to merge
+
+- contracts comment rpc/agents.ts:214 restoreTemplate lists template.limit_reached
+- renderer: agents.validate test with same literal table (finding 15)
+
+## Secrets/storage fixes (branch worktree-agent-a5a068aab4243faa1, 16 commits on e238b3c) — to merge
+
+- contract: storage.busy error code (now non-retryable db.busy); add to L02 §11
+- strings: storage.import.{trust_cleared,media_removed,job_removed,table_emptied,file_skipped}, storage.wipe.interrupted
+- residual: #7 restore in gap between wipe stopping storage and guard; #9 revocations steps 2-4 not retried after interrupted wipe
