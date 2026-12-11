@@ -1,7 +1,10 @@
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
-import { tempDir } from '../kernel/testing';
+import { MIGRATIONS } from '../db';
+import { tempDir, testKernel } from '../kernel/testing';
+import { openCore } from './compose';
 import { openTestCore } from './testing';
 
 describe('openCore', () => {
@@ -39,6 +42,36 @@ describe('openCore', () => {
     const b = openTestCore({}, dir.path);
     expect(b.sink.records.some((r) => r.msg === 'previous shutdown was not clean')).toBe(true);
     b.core.close();
+    dir.cleanup();
+  });
+
+  it('names the pre-migrate backup with the app version from the Core config (L02 §5.4)', () => {
+    const dir = tempDir();
+    openTestCore({ appVersion: '1.2.3' }, dir.path).core.close();
+    const extra = {
+      id: '20270101000000_test_extra',
+      sql: 'CREATE TABLE extra (id TEXT PRIMARY KEY NOT NULL) STRICT;',
+    };
+    const core = openCore(
+      {
+        flavour: 'headless',
+        dataDir: dir.path,
+        coreEpoch: 1,
+        appVersion: '1.2.4',
+        safeMode: false,
+        logLevel: 'debug',
+      },
+      {
+        ...testKernel(),
+        runtime: { platform: 'linux', node: '22.0.0' },
+        freeDiskBytes: () => undefined,
+        migrations: [...MIGRATIONS, extra],
+      },
+    );
+    core.close();
+    const backups = readdirSync(join(dir.path, 'backups', 'pre-migrate'));
+    expect(backups).toHaveLength(1);
+    expect(backups[0]).toMatch(/_20261211000000_kernel_init_1\.2\.4\.db$/);
     dir.cleanup();
   });
 });

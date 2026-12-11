@@ -3,7 +3,7 @@ import type { Migration } from './types';
 /**
  * Kernel tables M0 needs (L02 §2.2): `kernel_meta`, `settings`, `change_feed` (owner L01) and
  * `events`. `schema_migrations` is created by the runner itself. The remaining kernel tables
- * (`device_settings`, `idempotency_keys`, `jobs`, `locks`, `blobs`, `blob_refs`, `secrets`,
+ * (`device_settings`, `idempotency_keys`, `jobs`, `blobs`, `blob_refs`, `secrets`,
  * `vault_keys`) arrive with the milestones that use them.
  */
 export const kernelInit: Migration = {

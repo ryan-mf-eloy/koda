@@ -106,6 +106,9 @@ describe('runMigrations', () => {
     const result = runMigrations(db, options([...MIGRATIONS, extra]));
     expect(result.applied).toEqual([extra.id]);
     expect(result.backupPath).not.toBeNull();
+    expect(String(result.backupPath)).toMatch(
+      /[/\\]\d{8}T\d{9}Z_20261211000000_kernel_init_0\.1\.0\.db$/,
+    );
     const backup = openDb(String(result.backupPath), kernel);
     expect(backup.conn.prepare('select count(*) from schema_migrations').pluck().get()).toBe(1);
     expect(backup.conn.prepare('select value from kernel_meta').pluck().get()).toBe('1');
@@ -120,6 +123,17 @@ describe('runMigrations', () => {
       runMigrations(db, options([...MIGRATIONS, extra, ...more.slice(0, i)]));
     }
     expect(readdirSync(join(dir.path, 'backups'))).toHaveLength(3);
+  });
+
+  it('names the backup after the app version, made safe for a file name (L02 §5.4)', () => {
+    const db = open();
+    runMigrations(db, options());
+    const result = runMigrations(
+      db,
+      options([...MIGRATIONS, extra], { appVersion: '1.0.0/beta 2' }),
+    );
+    expect(String(result.backupPath)).toMatch(/_20261211000000_kernel_init_1\.0\.0_beta_2\.db$/);
+    expect(readdirSync(join(dir.path, 'backups'))).toHaveLength(1);
   });
 
   it('refuses a database newer than the binary and writes nothing', () => {

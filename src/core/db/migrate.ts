@@ -77,7 +77,8 @@ function backup(db: Db, options: MigrateOptions, head: string): string {
     throw new KodaError('storage.disk_full', { params: { needed, free } });
   }
   const stamp = toIso(options.clock.now()).replace(/[-:.]/g, '');
-  const path = join(options.backupDir, `${stamp}_${head}.db`);
+  const version = options.appVersion.replace(/[^A-Za-z0-9.+-]/g, '_');
+  const path = join(options.backupDir, `${stamp}_${head}_${version}.db`);
   db.conn.prepare('VACUUM INTO ?').run(path);
   const old = readdirSync(options.backupDir)
     .filter((name) => name.endsWith('.db'))
@@ -88,7 +89,8 @@ function backup(db: Db, options: MigrateOptions, head: string): string {
 }
 
 /**
- * Forward-only migration runner (L02 §4.3, §5.4). Refuses a database with an unknown migration
+ * Forward-only migration runner (L02 §4.3, §5.4). The pre-migrate backup is
+ * `<ts>_<head>_<appVersion>.db`, the version being the binary that made it. Refuses a database with an unknown migration
  * (`db.newer_than_app`, nothing written) or a changed checksum (`db.migration_tampered`). Backs
  * up a non-empty database before the first pending migration, then applies each migration in its
  * own transaction with a foreign-key check (`db.migration_failed`, that migration rolled back).
