@@ -45,3 +45,9 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - if: matrix.os == 'ubuntu-latest'
         run: pnpm e2e
+      # Electron smoke test (real Core in a utilityProcess). The Electron binary downloads on first
+      # use; Linux needs a virtual display.
+      - if: matrix.os == 'ubuntu-latest'
+        run: node node_modules/electron/install.js
+      - if: matrix.os == 'ubuntu-latest'
+        run: xvfb-run -a pnpm e2e:electron

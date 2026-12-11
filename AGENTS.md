@@ -20,10 +20,19 @@ pnpm install
 pnpm check         # typecheck + lint + unit tests — must pass before you say work is done
 pnpm test          # unit tests only (Vitest: `web` project in jsdom, `node` project for Core and contracts)
 pnpm e2e           # Playwright against the web build (mock transport)
+pnpm e2e:electron  # Electron smoke test: real Core, port handover, reload, Core restart
+                   # (Linux: `xvfb-run -a pnpm e2e:electron`; the app runs with --no-sandbox)
 pnpm dev:web       # UI in the browser on mock data
 pnpm dev           # full Electron app with the real Core
+pnpm core:info     # build, then run the headless Core once (prints system.info; --data-dir D)
 pnpm format        # Prettier
 ```
+
+`pnpm typecheck` covers three configs: `tsconfig.node.json` (main, preload, e2e, configs),
+`tsconfig.web.json` (renderer) and `tsconfig.core.json` (Core and contracts, with
+`exactOptionalPropertyTypes`). The Electron binary downloads on first use; to fetch it up front run
+`node node_modules/electron/install.js`. Set `KODA_DATA_DIR` to point an unpackaged app or the
+headless Core at a throwaway data directory.
 
 ## Map
 
