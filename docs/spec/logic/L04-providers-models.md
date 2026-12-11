@@ -488,7 +488,8 @@ appears only when the runtime's feature flag is on (L05 §5.10).
   `github-copilot`, ollama→`ollama` (when present; otherwise local-server data only).
 - **Background refresh:** on boot + 60 s, then every 24 h (range 6–168 h, setting
   `catalogue.refreshHours`), `GET https://models.dev/api.json` with `If-None-Match`, timeout 15 s,
-  body cap 25 MB, gzip accepted. The body is validated; on any failure the previous snapshot stays
+  body cap 25 MB, gzip accepted. The body is validated (entries whose `type` is a kind Koda does
+  not map — `image`, `video`, `reranking`… — are skipped unread, so their shape cannot reject it); on any failure the previous snapshot stays
   active and the next try is in 1 h (max 3 failed tries per UTC day, counted in `kernel_meta`
   `catalogue.failuresToday`; after the third the next try is the regular interval or the next UTC
   day, whichever is later, also after a restart). Off when the user disables network catalogue refresh in Settings →
