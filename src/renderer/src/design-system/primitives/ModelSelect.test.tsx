@@ -16,7 +16,10 @@ function model(id: string, name: string, enabled = true): Model {
     capabilities: [],
     enabled,
     tier: 'balanced',
-    efforts: [], available: true, profileSource: 'catalogue', kind: 'chat',
+    efforts: [],
+    available: true,
+    profileSource: 'catalogue',
+    kind: 'chat',
   };
 }
 
@@ -29,7 +32,12 @@ function provider(id: string, status: Provider['status'], models: Model[]): Prov
     status,
     auth: 'api-key',
     usage: [],
-    credentials: [], usageState: 'not-applicable', enabled: true, removable: false, maxInFlight: 4, maxConcurrentRuns: 4,
+    credentials: [],
+    usageState: 'not-applicable',
+    enabled: true,
+    removable: false,
+    maxInFlight: 4,
+    maxConcurrentRuns: 4,
     models,
   };
 }

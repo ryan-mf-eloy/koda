@@ -31,11 +31,11 @@ export function useModelSelectLabels(): ModelLabels {
         input === null || output === null
           ? t('model.priceUnknown')
           : input === 0 && output === 0
-          ? t('model.free')
-          : t('model.price', {
-              input: formatCost(input, locale),
-              output: formatCost(output, locale),
-            }),
+            ? t('model.free')
+            : t('model.price', {
+                input: formatCost(input, locale),
+                output: formatCost(output, locale),
+              }),
       tier: {
         flagship: t('model.tier.flagship'),
         balanced: t('model.tier.balanced'),

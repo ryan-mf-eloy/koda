@@ -41,7 +41,12 @@ export function displayRatio(used: number, mode: 'used' | 'remaining'): number {
 /** Connected providers that report usage windows, most constrained first. */
 export function usageProviders(providers: Provider[]): Provider[] {
   return providers
-    .filter((provider) => provider.status === 'connected' && knownWindows(provider.usage).length > 0)
-    .sort((a, b) => (tightestWindow(knownWindows(b.usage))?.used ?? 0) -
-        (tightestWindow(knownWindows(a.usage))?.used ?? 0),);
+    .filter(
+      (provider) => provider.status === 'connected' && knownWindows(provider.usage).length > 0,
+    )
+    .sort(
+      (a, b) =>
+        (tightestWindow(knownWindows(b.usage))?.used ?? 0) -
+        (tightestWindow(knownWindows(a.usage))?.used ?? 0),
+    );
 }

@@ -14,7 +14,12 @@ const provider = (
   status,
   auth: 'api-key',
   usage: [],
-  credentials: [], usageState: 'not-applicable', enabled: true, removable: false, maxInFlight: 4, maxConcurrentRuns: 4,
+  credentials: [],
+  usageState: 'not-applicable',
+  enabled: true,
+  removable: false,
+  maxInFlight: 4,
+  maxConcurrentRuns: 4,
   models: modelIds.map((modelId, index) => ({
     id: modelId,
     providerId: id,
@@ -26,7 +31,10 @@ const provider = (
     capabilities: [],
     enabled,
     tier: index === 0 ? 'flagship' : 'fast',
-    efforts: [], available: true, profileSource: 'catalogue', kind: 'chat',
+    efforts: [],
+    available: true,
+    profileSource: 'catalogue',
+    kind: 'chat',
   })),
 });
 

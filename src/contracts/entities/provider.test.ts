@@ -22,6 +22,16 @@ import { USAGE_PURPOSES, UsageEventInputSchema } from './usage';
 
 const MODEL = 'prv_01J0000000000000000000000A:claude-sonnet-4-5';
 
+/**
+ * Zod types an optional field as `T | undefined`; the hand-written views (exactOptionalPropertyTypes)
+ * as `T`. Values parsed by the schema never hold an explicit undefined, so compare without it.
+ */
+type Defined<T> = T extends readonly (infer U)[]
+  ? Defined<U>[]
+  : T extends object
+    ? { [K in keyof T]: Defined<Exclude<T[K], undefined>> }
+    : T;
+
 function profile(overrides: Record<string, unknown> = {}) {
   return {
     slug: 'claude-sonnet-4-5',
@@ -81,10 +91,16 @@ describe('provider brands (L04 §5.1, §9.1 item 1)', () => {
 
 describe('views match the schemas (L04 §9.1)', () => {
   it('Provider, Model, Credential and ModelDefaults schemas produce the view types', () => {
-    expectTypeOf<ProviderView>().toExtend<views.Provider>();
-    expectTypeOf<ModelView>().toExtend<views.Model>();
-    expectTypeOf<CredentialView>().toExtend<views.ProviderCredential>();
-    expectTypeOf<ModelDefaults>().toExtend<views.ModelDefaults>();
+    expectTypeOf<
+      Defined<ProviderView> extends views.Provider ? true : false
+    >().toEqualTypeOf<true>();
+    expectTypeOf<Defined<ModelView> extends views.Model ? true : false>().toEqualTypeOf<true>();
+    expectTypeOf<
+      Defined<CredentialView> extends views.ProviderCredential ? true : false
+    >().toEqualTypeOf<true>();
+    expectTypeOf<
+      Defined<ModelDefaults> extends views.ModelDefaults ? true : false
+    >().toEqualTypeOf<true>();
   });
 
   it('ModelDefaults: chat and coding are null before any connection (breakdown §6 Q2)', () => {

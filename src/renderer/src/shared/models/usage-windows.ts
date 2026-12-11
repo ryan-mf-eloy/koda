@@ -9,7 +9,6 @@ export type KnownUsageWindow = UsageWindow & { used: number; resetsInSeconds: nu
  */
 export function knownWindows(windows: readonly UsageWindow[]): KnownUsageWindow[] {
   return windows.filter(
-    (window): window is KnownUsageWindow =>
-      window.used !== null && window.resetsInSeconds !== null,
+    (window): window is KnownUsageWindow => window.used !== null && window.resetsInSeconds !== null,
   );
 }

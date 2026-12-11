@@ -19,7 +19,10 @@ const model = (id: string, patch: Partial<Model>): Model => ({
   capabilities: ['tools'],
   enabled: true,
   tier: 'balanced',
-  efforts: [], available: true, profileSource: 'catalogue', kind: 'chat',
+  efforts: [],
+  available: true,
+  profileSource: 'catalogue',
+  kind: 'chat',
   ...patch,
 });
 

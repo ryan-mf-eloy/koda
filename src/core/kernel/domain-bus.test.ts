@@ -3,7 +3,7 @@ import { EVENT_CATALOGUE, type EventName } from '@koda/contracts/events';
 import { isKodaError } from './errors';
 import { createDomainBus, isBusEventName } from './domain-bus';
 
-const CREDENTIAL = 'crd_01J0000000000000000000000A';
+const CREDENTIAL = 'crd_01J0000000000000000000000A' as const;
 
 describe('domain bus (M2 breakdown §2.3)', () => {
   it('carries exactly the bus-only events of the catalogue', () => {

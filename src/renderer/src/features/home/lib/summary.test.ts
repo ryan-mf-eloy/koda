@@ -135,7 +135,11 @@ describe('tightestLimit', () => {
         { id: '5h', label: '5h', used: 0.83, resetsInSeconds: 500, stale: false },
         { id: 'w', label: 'Weekly', used: 0.83, resetsInSeconds: 200, stale: false },
       ]),
-      provider('c', [{ id: 'w', label: 'Weekly', used: 0.99, resetsInSeconds: 1, stale: false }], 'error'),
+      provider(
+        'c',
+        [{ id: 'w', label: 'Weekly', used: 0.99, resetsInSeconds: 1, stale: false }],
+        'error',
+      ),
     ]);
     expect(result?.provider.id).toBe('b');
     expect(result?.window.id).toBe('w');

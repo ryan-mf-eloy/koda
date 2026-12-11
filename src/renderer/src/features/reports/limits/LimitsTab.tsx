@@ -15,7 +15,9 @@ export function LimitsTab() {
     return <MascotLoader variant="page" className="min-h-80" />;
   }
 
-  const withLimits = providers.data.filter((p) => p.status === 'connected' && knownWindows(p.usage).length > 0);
+  const withLimits = providers.data.filter(
+    (p) => p.status === 'connected' && knownWindows(p.usage).length > 0,
+  );
   if (withLimits.length === 0) {
     return (
       <EmptyState

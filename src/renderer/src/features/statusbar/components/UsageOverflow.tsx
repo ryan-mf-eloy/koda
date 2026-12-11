@@ -27,7 +27,9 @@ export function UsageOverflow({ providers, measure }: UsageOverflowProps) {
   const { t } = useTranslation('statusbar');
   const usageLabel = useUsageLabel();
   const mode = usePreferences((state) => state.usageDisplay);
-  const tone = worstTone(providers.map((p) => usageTone(tightestWindow(knownWindows(p.usage))?.used ?? 0)));
+  const tone = worstTone(
+    providers.map((p) => usageTone(tightestWindow(knownWindows(p.usage))?.used ?? 0)),
+  );
 
   return (
     <StatusItem
