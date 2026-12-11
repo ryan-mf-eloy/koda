@@ -69,17 +69,17 @@ modules; implementations are wired together in `core/api/compose.ts`.
 
 - IDs are **ULIDs** with a type prefix. The registry (a prefix is defined once, here):
 
-  | Area          | Prefixes                                                                                                                                                                                                                                |
-  | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | Agents        | `agt_` agent, `tpl_` template, `drf_` creation draft, `imp_` import staging                                                                                                                                                             |
-  | Conversations | `cnv_` conversation, `ses_` session, `run_` run, `stp_` step, `msg_` message, `apr_` approval, `chk_` checkpoint, `cmp_` compaction, `frm_` form request, `dec_` decision request, `sfm_` secure form, `prc_` process, `shj_` shell job |
-  | Work          | `tsk_` task, `sub_` subtask, `tev_` task event, `wfs_` workflow state, `lbl_` label, `aut_` automation, `rtn_` routine, `arn_` automation run, `inb_` inbox item, `evt_` event                                                          |
-  | Knowledge     | `skl_` skill, `mem_` memory, `ems_` embedding space, `kno_` knowledge item, `art_` artifact, `upl_` pending upload, `blb_` blob (= sha256)                                                                                              |
-  | Providers     | `prv_` provider connection, `crd_` credential, `prr_` price rule, `acp_` ACP agent definition, `use_` usage event, `bud_` budget, `rul_` rule, `fac_` full-access acknowledgement (L05)                                                 |
-  | Integrations  | `acc_` account, `iac_` integration activity, `mcp_` MCP server, `oac_` OAuth client, `ogr_` OAuth grant, `eli_` elicitation                                                                                                             |
-  | Code          | `rep_` repo, `wtr_` worktree, `gpr_` Git profile, `trm_` terminal, `rvn_` review note, `pxp_` pipeline explanation                                                                                                                      |
-  | Machines      | `hst_` host (`hst_local` = this machine), `pfw_` port forward, `dev_` paired device, `pai_` pairing, `bpr_` browser profile, `cus_` computer session                                                                                    |
-  | Kernel        | `sec_` secret, `vk_` vault key, `job_` durable job, `usr_` profile (`usr_local`)                                                                                                                                                        |
+  | Area          | Prefixes                                                                                                                                                                                                                                                          |
+  | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Agents        | `agt_` agent, `tpl_` template, `drf_` creation draft, `imp_` import staging                                                                                                                                                                                       |
+  | Conversations | `cnv_` conversation, `ses_` session, `run_` run, `stp_` step, `msg_` message, `apr_` approval, `chk_` checkpoint, `cmp_` compaction, `frm_` form request, `dec_` decision request, `sfm_` secure form, `prc_` process, `shj_` shell job                           |
+  | Work          | `tsk_` task, `sub_` subtask, `tev_` task event, `wfs_` workflow state, `lbl_` label, `aut_` automation, `rtn_` routine, `arn_` automation run, `inb_` inbox item, `evt_` event, `tsl_` task source link, `tso_` task sync outbox entry, `evs_` event subscription |
+  | Knowledge     | `skl_` skill, `mem_` memory, `ems_` embedding space, `kno_` knowledge item, `art_` artifact, `upl_` pending upload, `blb_` blob (= sha256)                                                                                                                        |
+  | Providers     | `prv_` provider connection, `crd_` credential, `prr_` price rule, `acp_` ACP agent definition, `use_` usage event, `bud_` budget, `rul_` rule, `fac_` full-access acknowledgement (L05)                                                                           |
+  | Integrations  | `acc_` account, `iac_` integration activity, `mcp_` MCP server, `oac_` OAuth client, `ogr_` OAuth grant, `eli_` elicitation                                                                                                                                       |
+  | Code          | `rep_` repo, `wtr_` worktree, `gpr_` Git profile, `trm_` terminal, `rvn_` review note, `pxp_` pipeline explanation                                                                                                                                                |
+  | Machines      | `hst_` host (`hst_local` = this machine), `pfw_` port forward, `dev_` paired device, `pai_` pairing, `bpr_` browser profile, `cus_` computer session                                                                                                              |
+  | Kernel        | `sec_` secret, `vk_` vault key, `job_` durable job, `usr_` profile (`usr_local`)                                                                                                                                                                                  |
 
   Two identifiers have no prefix: the **instance id** (`kernel_meta` key `instance.id`, a bare
   ULID naming the data directory; L01 §2, L02 §2.2) and the **client id** (a bare UUID main mints
@@ -165,7 +165,7 @@ user's language preference (L26).
 - **Session events** are the per-session log (L06), with a per-session monotonic `seq`.
 - **Change feed**: every command bumps a global monotonic `changeSeq` and records
   `(changeSeq, topic, entityId, op)`. Topics are `agents`, `agent:<id>`, `conversations`,
-  `conversation:<id>`, `tasks`, `task:<id>`, `workflow`, `automations`, `automation:<id>`, `inbox`,
+  `conversation:<id>`, `tasks`, `task:<id>`, `workflow`, `taskSources`, `automations`, `automation:<id>`, `inbox`,
   `providers`, `integrations`, `integration:<id>`, `mcp`, `skills`, `templates`, `tools`,
   `guardrails`, `memory:agent:<id>`, `memory:workspace`, `knowledge:<agentId>`,
   `artifacts:<agentId>`, `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`,
@@ -234,21 +234,22 @@ grants × rules × principal × taint.
 
 ### 5.1 Hold reasons
 
-| Reason                | The run waits because                                                  |
-| --------------------- | ---------------------------------------------------------------------- |
-| `agent-busy`          | the agent's own `taskLimit` is full                                    |
-| `task-limit`          | a global, provider-connection or host concurrency limit is full        |
-| `channel-limit`       | the conversation's active-worker limit is full (L19)                   |
-| `usage-limit`         | the provider or plan reported a usage limit; resumes at its reset time |
-| `budget`              | an agent-day or workspace-month budget is reached (a run budget asks)  |
-| `offline`             | the network or the run's host is unreachable                           |
-| `credentials`         | a credential the run needs is missing, expired or locked               |
-| `runtime-unavailable` | the agent CLI is missing, signed out or disabled                       |
-| `agent-paused`        | the user paused the agent                                              |
-| `approval-expired`    | an approval timed out; it was denied and the run waits for the user    |
-| `worktree-busy`       | another run holds the worktree                                         |
-| `computer-busy`       | another session controls the screen or browser profile                 |
-| `storage`             | the disk is full or the ledger could not be written                    |
+| Reason                | The run waits because                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| `agent-busy`          | the agent's own `taskLimit` is full                                                                     |
+| `task-limit`          | a global, provider-connection or host concurrency limit is full                                         |
+| `channel-limit`       | the conversation's active-worker limit is full (L19)                                                    |
+| `usage-limit`         | the provider or plan reported a usage limit; resumes at its reset time                                  |
+| `budget`              | an agent-day or workspace-month budget is reached (a run budget asks)                                   |
+| `offline`             | the network or the run's host is unreachable                                                            |
+| `credentials`         | a credential the run needs is missing, expired or locked                                                |
+| `runtime-unavailable` | the agent CLI is missing, signed out or disabled                                                        |
+| `agent-paused`        | the user paused the agent                                                                               |
+| `approval-expired`    | an approval timed out; it was denied and the run waits for the user                                     |
+| `worktree-busy`       | another run holds the worktree                                                                          |
+| `computer-busy`       | another session controls the screen or browser profile                                                  |
+| `storage`             | the disk is full or the ledger could not be written                                                     |
+| `home`                | a host run chose to wait for a deferred home call while the desktop link is down (L06 §4.2, L24b §5.19) |
 
 Waiting on a person (approval, form, sign-in, elicitation) is a run **state**
 (`waiting_approval`, `waiting_input`), not a hold.
