@@ -184,8 +184,9 @@ Rules:
    `desktop` target a missing `window.koda` (a preload that failed to load) is the "no port within
    10 s" row of §4.1 (`reconnecting`, then main's crash screen); the mock is never a fallback.
 2. `?core=attach` makes the web target fetch `/__koda/attach` from the Vite dev server, which a
-   dev-only Vite plugin answers with `{ url: 'ws://127.0.0.1:7317/rpc', token }`, the token read
-   from `<dataDir>/dev-attach.token` (L01 §2, §5.13). The plugin answers only requests with
+   dev-only Vite plugin answers with `{ url, token }`: `url` is `ws://127.0.0.1:<port>/rpc` for the
+   Core that dev server was started for (`KODA_ATTACH_PORT`, default 7317) and the token is read
+   from that Core's `<dataDir>/dev-attach.token` (`KODA_DATA_DIR`; L01 §2, §5.13). The plugin answers only requests with
    `Sec-Fetch-Site: same-origin` and a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`, with the
    dev-server port); anything else gets 403 (core#45). The Core in turn checks the socket's
    `Origin` against the dev-server origin and accepts one dev-attach connection at a time (L01
@@ -199,7 +200,8 @@ Rules:
    settles). A call that has not settled 30 s (queries) / 60 s (commands) after it was sent is
    rejected `core.unavailable` client-side (matches L01 `timeoutMs`).
 4. The Content-Security-Policy `connect-src` of the web build is `'self'` (L03 §5.8); the Vite dev
-   server adds `ws://127.0.0.1:7317` only when `?core=attach` support is registered.
+   server adds that address (`ws://127.0.0.1:<port>` of rule 2) only when `?core=attach` support is
+   registered.
 
 ### 5.2 Mock Core
 
@@ -726,7 +728,8 @@ otherwise (core#42).
     `idempotencyKey`, and the Core applies it once. A command whose port closes after it was sent,
     with the reconnect taking 8 s, shows no failure toast, is resent once with the same
     `idempotencyKey` after hello and ends `confirmed` with the Core having applied it once (desktop
-    and PWA; settings#1).
+    and PWA; settings#1). The same holds when the Core restarted after committing the command: the
+    resend returns the earlier boot's stored result (L01 §5.10) and nothing is applied twice.
 11. Two commands on the same entity run in call order; the second starts only after the first is
     confirmed or rolled back.
 12. After a simulated Core restart with the feed position still held, no query is refetched except
@@ -836,3 +839,5 @@ validating wrapper, bundle checks, ratchet baseline), L29 (renderer bundle check
 - Root `AGENTS.md`: `pnpm test:contract` and `pnpm dev:core` are new commands (M1).
 - The frozen UI-phase defaults in `src/contracts/legacy-settings.ts` (M1).
 - `src/contracts/security/frame-csp.ts` (L03 §5.10), imported by `SrcdocFrame` (M4; PWA at M10).
+- Dev/test-only inputs of the dev-attach Vite plugin: `KODA_ATTACH_PORT` (default 7317) and
+  `KODA_DATA_DIR` (§5.1 rule 2), set per Playwright worker by L28 §5.1's real-Core web suite.

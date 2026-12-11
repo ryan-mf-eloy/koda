@@ -138,21 +138,21 @@ Unique: `(host_id, remote_host, remote_port) WHERE state='open'`.
 
 ### 2.3 `host_sync` (phase 2)
 
-| Column               | Type    | Null | Default | Notes                                                                                                                                                                                                                                                                                                  |
-| -------------------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `host_id`            | TEXT    | no   | —       | PK, FK `hosts.id` ON DELETE CASCADE                                                                                                                                                                                                                                                                    |
-| `remote_data_dir_id` | TEXT    | yes  | NULL    | the host Core's data-dir identity; NULL = never seen, or cleared by `hosts.forget` and `resetNamespace` (§5.22, §5.23); a `hello` whose `dataDirId` differs from it, or arrives while it is NULL, applies the **new data directory** rule of §5.28 step 1, which resets every other column of this row |
-| `remote_change_seq`  | INTEGER | no   | 0       | last host change-feed position processed                                                                                                                                                                                                                                                               |
-| `usage_cursor`       | TEXT    | yes  | NULL    | opaque cursor into the host ledger (§5.17)                                                                                                                                                                                                                                                             |
-| `last_sync_at`       | INTEGER | yes  | NULL    |                                                                                                                                                                                                                                                                                                        |
-| `kill_switch_sent`   | TEXT    | yes  | NULL    | `engaged` \| `off`: the last kill-switch state the host acknowledged; NULL = never sent (§5.26)                                                                                                                                                                                                        |
-| `pending_closes`     | TEXT    | no   | `'[]'`  | JSON host session ids whose `hostlink.sessions.close` is still owed (§5.23)                                                                                                                                                                                                                            |
-| `pending_deletes`    | TEXT    | no   | `'[]'`  | JSON `{ hostSessionId, messageId, controlId }[]` owed `hostlink.messages.delete` calls (§5.24)                                                                                                                                                                                                         |
-| `automation_cursor`  | TEXT    | yes  | NULL    | opaque cursor into the host's `automation_runs` (§5.33.9)                                                                                                                                                                                                                                              |
-| `runs_cursor`        | INTEGER | no   | 0       | `runSeq` of the last host run header processed (`hostlink.runs.after`); compared with the watch's `runsHead` (§5.16)                                                                                                                                                                                   |
-| `reconciled_at`      | INTEGER | yes  | NULL    | last successful `hostlink.automations.reconcile` (§5.33.4); the lease of every install renews from it                                                                                                                                                                                                  |
-| `autonomy_sent`      | TEXT    | yes  | NULL    | JSON of the last `hostlink.autonomy.set` the host acknowledged; NULL = never sent (§5.33)                                                                                                                                                                                                              |
-| `deferred_acked_seq` | INTEGER | no   | 0       | the last `storedThrough` a flush answer reported; sent back as `ackedSeq` (§5.19)                                                                                                                                                                                                                      |
+| Column               | Type    | Null | Default | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------- | ------- | ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host_id`            | TEXT    | no   | —       | PK, FK `hosts.id` ON DELETE CASCADE                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `remote_data_dir_id` | TEXT    | yes  | NULL    | the host Core's data-dir identity: `hello`'s `dataDirId`, which is the host database's `instance.id` (L02 §2.2; a fresh database has a new one); NULL = never seen, or cleared by `hosts.forget` and `resetNamespace` (§5.22, §5.23); a `hello` whose `dataDirId` differs from it, or arrives while it is NULL, or whose `changeSeqHead` is below `remote_change_seq` (a rolled-back database), applies the **new data directory** rule of §5.28 step 1, which resets every other column of this row |
+| `remote_change_seq`  | INTEGER | no   | 0       | last host change-feed position processed                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `usage_cursor`       | TEXT    | yes  | NULL    | opaque cursor into the host ledger (§5.17)                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `last_sync_at`       | INTEGER | yes  | NULL    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `kill_switch_sent`   | TEXT    | yes  | NULL    | `engaged` \| `off`: the last kill-switch state the host acknowledged; NULL = never sent (§5.26)                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `pending_closes`     | TEXT    | no   | `'[]'`  | JSON host session ids whose `hostlink.sessions.close` is still owed (§5.23)                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `pending_deletes`    | TEXT    | no   | `'[]'`  | JSON `{ hostSessionId, messageId, controlId }[]` owed `hostlink.messages.delete` calls (§5.24)                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `automation_cursor`  | TEXT    | yes  | NULL    | opaque cursor into the host's `automation_runs` (§5.33.9)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `runs_cursor`        | INTEGER | no   | 0       | `runSeq` of the last host run header processed (`hostlink.runs.after`); compared with the watch's `runsHead` (§5.16)                                                                                                                                                                                                                                                                                                                                                                                 |
+| `reconciled_at`      | INTEGER | yes  | NULL    | last successful `hostlink.automations.reconcile` (§5.33.4); the lease of every install renews from it                                                                                                                                                                                                                                                                                                                                                                                                |
+| `autonomy_sent`      | TEXT    | yes  | NULL    | JSON of the last `hostlink.autonomy.set` the host acknowledged; NULL = never sent (§5.33)                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `deferred_acked_seq` | INTEGER | no   | 0       | the last `storedThrough` a flush answer reported; sent back as `ackedSeq` (§5.19)                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### 2.4 `host_runs` (phase 2) — dispatch record and outbox
 
@@ -511,8 +511,8 @@ for a call replayed from `deferred_home_calls` (`replay: true`, §5.19) — in `
 `runId` is a `host_runs` row of this host whose `root_run_id` is `rootRunId`; and the tool and the
 target (agent memory scope, knowledge item ids, task id, skill id, routine id, worker agent id, MCP
 server and tool, vault entry) are checked against the `home_grants` of the calling run's
-`grants_run_id` row (§2.4): the run's own bundle for `root`, `worker` and `autonomous`, the nearest
-such ancestor for `sub`. Authorisation therefore follows the calling run, like the decision: a
+`grants_run_id` row (§2.4): the run's own bundle for `root`, `autonomous` and a `worker` with its own
+bundle, the nearest such ancestor for `sub` and for a host-decided worker of the caller's own agent. Authorisation therefore follows the calling run, like the decision: a
 worker of agent B under a root of agent A is checked against B's grants and decided as B; A's grants
 never authorise it. A run id with no row is first
 looked up by reading the run-header feed to its head once (§5.16 "Run headers": the host creates a
@@ -773,7 +773,8 @@ Rules (edge3#2, R50 a):
    `tombstoned` or `ended` row (so never to a run of a detached mirror), and never before the
    host's acceptance (§5.10).
 4. Mirrored events of a `tombstoned` run (the host ran briefly before the stop arrived) are still
-   appended to the mirror, so the log shows what happened; they never move the local run out of
+   appended to the mirror (not for a run tombstoned by a detach, whose local copy receives no host
+   events, §4.5), so the log shows what happened; they never move the local run out of
    `cancelled`, and its ledger rows are mirrored and counted (§5.17).
 5. **Run sync (R77).** The run-header feed (`hostlink.runs.after`, §5.16) is read before anything
    else about runs. A `dispatching` row the host lists moves to `accepted` (the host accepted and the reply
@@ -970,7 +971,9 @@ UserKnownHostsFile="<koda_known_hosts> <the user's files>" <fixed> <alias>` thro
   commands, not directives that change what reaches the host, so `<fixed>` — given to the master
   and to every client command — is `-T -o ForwardAgent=no -o ForwardX11=no -o
 ClearAllForwardings=yes -o RemoteCommand=none -o RequestTTY=no` (a PTY spawn's client passes
-  `-tt -o RequestTTY=force` instead of `-T`/`RequestTTY=no`, §5.5). The git call of the
+  `-tt -o RequestTTY=force` instead of `-T`/`RequestTTY=no`, §5.5; the `ssh -S <ctl> -O forward`
+  control command, which adds one of Koda's own forwards, omits `ClearAllForwardings=yes` so the
+  forward it asks for is not cleared — m10-verify checks this on the mux client). The git call of the
   agent-forwarding consumer (below) is the only command that passes `-o ForwardAgent=yes`, and only
   with `agent_forwarding = 1`. Before the first connect and at each connect the Core reads `ssh -G
 <alias>` with the same options and refuses with `host.ssh_config_unsupported` (naming the
@@ -1004,14 +1007,16 @@ ClearAllForwardings=yes -o RemoteCommand=none -o RequestTTY=no` (a PTY spawn's c
 ### 5.3 Host-key verification
 
 1. `hostVerifier` computes `SHA256:<base64>` of the presented key.
-2. If `host_key_sha256` is set: equal → continue; different → `blocked`, event
+2. If `host_key_sha256` is set and `host_key_confirmed_at` is not NULL: equal → continue; different → `blocked`, event
    `host.key_mismatch`, inbox item; nothing is sent to the server (not even auth).
-3. If not set: when the user's known_hosts (`~/.ssh/known_hosts` or `UserKnownHostsFile`,
+3. If not set, or set but not confirmed (`host_key_confirmed_at` NULL: an imported host, §5.3 item
+   7): when the user's known_hosts (`~/.ssh/known_hosts` or `UserKnownHostsFile`,
    including hashed `|1|` entries, looked up by `HostKeyAlias` when set) has a matching key for the
    host and port, record it and continue (the user already trusted it). A line marked `@revoked`
    that matches the presented key → `blocked` (`host.key_mismatch`), whatever else matches;
    `@cert-authority` lines are ignored (never a match). Otherwise `awaiting_trust`: the dialog
-   shows algorithm and fingerprint; only `hosts.trustKey` with the identical fingerprint proceeds.
+   shows algorithm and fingerprint, and "previously trusted on another machine" when the stored
+   fingerprint equals the presented one; only `hosts.trustKey` with the identical fingerprint proceeds.
 4. A changed key is trusted again only through `hosts.trustKey` from a dialog showing old and new
    fingerprints side by side. Koda never writes to the user's `known_hosts`.
 5. Every jump host is verified the same way, independently, against its own (possibly hidden) row;
@@ -1032,8 +1037,10 @@ ClearAllForwardings=yes -o RemoteCommand=none -o RequestTTY=no` (a PTY spawn's c
    `link_block = 'needs_user'`; it deletes the host's `host_forwards`, `host_sync`, `host_runs`,
    `host_vault_index`, `host_delegations` and `host_home_calls` rows and sets every mirror session
    `detached` (`namespace_reset`). After import the host shows "not trusted", a `need` stops at
-   `needs_user`, and no connection is attempted before `hosts.connect`. A restore on the same
-   machine (L02) keeps them.
+   `needs_user`, and no connection is attempted before `hosts.connect`; that connect verifies the
+   presented key by rule 3 (rule 2 needs a confirmed key), so it stops at `awaiting_trust` unless
+   this machine's known_hosts already trusts the key. A restore on the same machine (L02) keeps
+   them.
 
 ### 5.4 Connection test (`hosts.test`)
 
@@ -2026,9 +2033,12 @@ that took effect.
    (sends `maxOfflineMs`, `idleExitMs`, `closedSessionRetentionMs`; reads `dataDirId`, `vault`,
    `quiesced`, `offlinePausedRunIds`). A different major, or a host schema newer than the
    desktop's, stops here: §5.22 (`frozen` or `newer_on_host`, `quiesced`, update).
-   **New data directory (hosts-b #1).** When `dataDirId` differs from
-   `host_sync.remote_data_dir_id`, or that column is NULL (the first `hello` ever, and the first
-   after `hosts.forget` or `resetNamespace`, which clear it), every cursor and owed state the desktop
+   **New data directory (hosts-b #1).** `dataDirId` is the host database's `instance.id` (L02
+   §2.2): a fresh database has a new one, while a restore or a file-level copy keeps it. When
+   `dataDirId` differs from `host_sync.remote_data_dir_id`, or that column is NULL (the first
+   `hello` ever, and the first after `hosts.forget` or `resetNamespace`, which clear it), or
+   `hello.changeSeqHead` is below `host_sync.remote_change_seq` (the host database was rolled back to
+   an older copy: its change feed is behind what the desktop already processed), every cursor and owed state the desktop
    holds names another database and is reset in one transaction before anything else is sent:
    every mirror of the host whose `mirror_of` is set (it names a session of the old database)
    becomes `detached` (`data_dir_changed`; its runs settle `ended` with nothing owed, §4.5), while
@@ -3219,7 +3229,9 @@ at }` entries with `firedThrough` for a source whose change version is null (Sen
     `agent_forwarding = 1`, `transport = 'system-ssh'` and `autonomy = 'on'` leaves the host "not
     trusted" with `link_block = 'needs_user'`, a fresh namespace and all of those reset; a send to a
     conversation on it stops at `needs_user` and no TCP connection is attempted before
-    `hosts.connect` (socket spy).
+    `hosts.connect` (socket spy); after `hosts.connect`, with the server presenting the archive's
+    stored key, the link stops at `awaiting_trust` (the dialog says "previously trusted on another
+    machine") and the server receives no authentication attempt until `hosts.trustKey`.
 97. Host-key edge cases (hosts-a #10): `hosts.test { id }` against a server presenting a key that
     differs from the stored one returns `known: 'mismatch'` and the server receives no
     authentication attempt; `hosts.trustKey` with a fingerprint other than the one last presented
@@ -3249,7 +3261,8 @@ at }` entries with `firedThrough` for a source whose change version is null (Sen
       every `host_sync` cursor restarts from 0/NULL, an autonomous run fired by the re-installed Core
       (`runSeq` 1) appears with its ledger row counted, a sub-agent of it keeps its new mirror `live`,
       and the vault rows are pushed again; the same holds after restoring the host's data directory
-      from an older copy. `linux-ci` (M10)
+      from an older copy (same `dataDirId`, `hello.changeSeqHead` below `remote_change_seq`), which
+      triggers the reset by the change-feed rule. `linux-ci` (M10)
 102.  Forget, archive and abandon (hosts-b #3): archive an unreachable host whose installed
       automation fired three runs → at the next connect the three runs and their ledger rows are
       present and the namespace directory is gone, in that order; `hosts.abandon` on a host with an

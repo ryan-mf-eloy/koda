@@ -91,7 +91,7 @@ controls need.
 | `block_index`             | INTEGER | yes  | null for `mention`                                                                                                                                                 |
 | `synthesize`              | INTEGER | no   | 1 when the lead wants the result back                                                                                                                              |
 | `lender_run_id`           | TEXT    | yes  | the blocked ancestor whose `taskLimit` slot it uses: the nearest ancestor run of the same agent blocked on this worker's branch (§5.3); null when it holds its own |
-| `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended (§5.4); default 0                                                                                      |
+| `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended, or whose caller continued without `wait` (§5.4); default 0                                            |
 | `deferred_call_id`        | TEXT    | yes  | the host's `callId` when the worker came from a deferred `delegate` (§5.4)                                                                                         |
 | `started_at`, `ended_at`  | INTEGER |      |                                                                                                                                                                    |
 

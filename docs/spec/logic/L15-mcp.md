@@ -306,21 +306,21 @@ flaps between definitions is never asked twice about the same one.
 
 ### 4.4 OAuth flow (`mcp.authFlow`)
 
-| State               | Event                                                                                                         | Next                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `discovering`       | PRM + AS metadata fetched and validated (incl. `issuer` equality, §5.8)                                       | `registering`, or `confirming-issuer` for a user-added server whose issuer is on another registrable domain |
-| `discovering`       | a discovery or endpoint URL fails only the guard's address or port rule (§5.8 "Private authorization server") | `confirming-issuer` with `reason = 'private_origin'`, before any request to that origin                     |
-| `discovering`       | validation fails                                                                                              | `failed` (terminal, error code)                                                                             |
-| `confirming-issuer` | `mcp.confirmAuthIssuer`                                                                                       | `registering` (or back to `discovering` for a `private_origin` confirmation, which records the origin)      |
-| `confirming-issuer` | cancel / 10 min                                                                                               | `cancelled` / `timed-out` (terminal)                                                                        |
-| `registering`       | client available (§5.8 order) and a loopback port bound                                                       | `awaiting-browser`                                                                                          |
-| `registering`       | no method available                                                                                           | `needs-client` (UI asks for a BYO client id) → `registering`                                                |
-| `registering`       | none of the fixed ports is free and no per-flow DCR is possible                                               | `failed` (`mcp.oauth_ports_unavailable`)                                                                    |
-| `awaiting-browser`  | request without a matching `state`                                                                            | `awaiting-browser` (answered 400, listener stays open)                                                      |
-| `awaiting-browser`  | callback with valid `state` and `iss`                                                                         | `exchanging` (listener closed)                                                                              |
-| `awaiting-browser`  | `error=access_denied` with valid `state` / 10 min timeout / cancel                                            | `denied` / `timed-out` / `cancelled` (terminal)                                                             |
-| `exchanging`        | token response valid (§5.8)                                                                                   | `completed` (terminal)                                                                                      |
-| `exchanging`        | invalid response                                                                                              | `failed` (terminal, error code)                                                                             |
+| State               | Event                                                                                                                                  | Next                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `discovering`       | PRM + AS metadata fetched and validated (incl. `issuer` equality, §5.8)                                                                | `registering`, or `confirming-issuer` for a user-added server whose issuer is on another registrable domain |
+| `discovering`       | a discovery or endpoint URL fails the guard's address rule, port rule or both, and no other rule (§5.8 "Private authorization server") | `confirming-issuer` with `reason = 'private_origin'`, before any request to that origin                     |
+| `discovering`       | validation fails                                                                                                                       | `failed` (terminal, error code)                                                                             |
+| `confirming-issuer` | `mcp.confirmAuthIssuer`                                                                                                                | `registering` (or back to `discovering` for a `private_origin` confirmation, which records the origin)      |
+| `confirming-issuer` | cancel / 10 min                                                                                                                        | `cancelled` / `timed-out` (terminal)                                                                        |
+| `registering`       | client available (§5.8 order) and a loopback port bound                                                                                | `awaiting-browser`                                                                                          |
+| `registering`       | no method available                                                                                                                    | `needs-client` (UI asks for a BYO client id) → `registering`                                                |
+| `registering`       | none of the fixed ports is free and no per-flow DCR is possible                                                                        | `failed` (`mcp.oauth_ports_unavailable`)                                                                    |
+| `awaiting-browser`  | request without a matching `state`                                                                                                     | `awaiting-browser` (answered 400, listener stays open)                                                      |
+| `awaiting-browser`  | callback with valid `state` and `iss`                                                                                                  | `exchanging` (listener closed)                                                                              |
+| `awaiting-browser`  | `error=access_denied` with valid `state` / 10 min timeout / cancel                                                                     | `denied` / `timed-out` / `cancelled` (terminal)                                                             |
+| `exchanging`        | token response valid (§5.8)                                                                                                            | `completed` (terminal)                                                                                      |
+| `exchanging`        | invalid response                                                                                                                       | `failed` (terminal, error code)                                                                             |
 
 Grant status: `valid` → (`expires_at` − 5 min or a 401) → `refreshing` → `valid` | `expired`;
 `revoked` on removal. `expired` raises `mcp.auth_required` (inbox "needs you"). A grant found
@@ -498,10 +498,10 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
   confirmation below comes after discovery, so the guard, not the confirmation, is what protects
   discovery.
 - **Private authorization server.** When a discovery or endpoint URL of a user-added server fails
-  only the guard's address rule (a private or loopback address) or only its port rule (not 443),
-  as L03 §5.11 "Confirmed authorization-server origins" words it, the guard sends nothing to that
+  the guard's address rule (a private or loopback address), its port rule (not 443) or both, and no
+  other rule, as L03 §5.11 "Confirmed authorization-server origins" words it, the guard sends nothing to that
   origin and the flow stops in `confirming-issuer` with `reason = 'private_origin'`. A URL failing
-  both rules, or any other rule, is refused `net.ssrf_blocked` and never offered. The dialog shows the origin and the statement
+  any other rule is refused `net.ssrf_blocked` and never offered. The dialog shows the origin and the statement
   `mcp.oauth.private_issuer_risk` ("this sign-in server is on your private network or a non-standard
   port; continue only if it is your identity provider"). `mcp.confirmAuthIssuer` (local-only)
   records the origin in the server's `oauth_allowed_origins_json` (part of `config_hash`, never
@@ -1012,7 +1012,8 @@ Criteria not verifiable on Linux CI are marked so.
     address; a DCR `registration_endpoint` on a link-local address is refused the same way; a
     loopback server at `http://127.0.0.1:<port>` whose AS metadata lives on that same origin
     completes the flow (the same-origin exemption). A user-added server whose AS is
-    `https://10.0.0.5/` (or a public host on `:8443`) stops in `confirming-issuer` with
+    `https://10.0.0.5/`, a public host on `:8443`, or `https://10.0.0.5:8443/` (address and port
+    rules both fail) stops in `confirming-issuer` with
     `reason = 'private_origin'` and the network spy records no request to that origin; after
     `mcp.confirmAuthIssuer` the origin is in `oauth_allowed_origins_json`, `config_hash` changed, and
     the flow completes; the origin is exempt for that server only (a second server with the same

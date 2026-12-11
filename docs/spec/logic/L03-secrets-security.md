@@ -802,8 +802,8 @@ the image proxy or the tools above.
 
 **Confirmed authorization-server origins** (storage-secrets #11, integrations #7; R58). The
 `mcp-oauth` restriction is one the user can lift knowingly for one server. When a discovery or
-endpoint URL fails only the address rule (a private address) or only the port rule (not 443), the
-guard sends nothing to that origin and L15 §5.8 stops the flow at its issuer-confirmation step,
+endpoint URL fails the address rule (a private address), the port rule (not 443) or both, and no
+other rule, the guard sends nothing to that origin and L15 §5.8 stops the flow at its issuer-confirmation step,
 which shows the origin, why it was refused and the risk statement `mcp.oauth.private_issuer_risk`
 in a local-desktop dialog. On confirmation the origin is stored on the server row
 (`mcp_servers.oauth_allowed_origins_json`, part of its `config_hash`, L15 §2.1) and is user
@@ -891,7 +891,7 @@ by existing. `narrower(column, a, b)` returns the value that allows less (owner-
 | -------------------------------------------------- | ------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `trusted_folders`                                  | §5.13              | `grant`   | deleted                                                                                                                                                                                                                                                                 |
 | `guardrail_rules`                                  | L09 §2.1           | `grant`   | `allow` rows deleted; `ask` rows kept (an `ask` rule can only narrow) and signed                                                                                                                                                                                        |
-| `egress_hosts`                                     | L09 §2.4           | `grant`   | user and approval rows deleted; `default` rows reset to the compiled list                                                                                                                                                                                               |
+| `egress_hosts`                                     | L09 §2.4           | `grant`   | user rows deleted; `default` rows reset to the compiled list                                                                                                                                                                                                            |
 | `runtime_full_access_acks`                         | L05 §2.5           | `grant`   | deleted                                                                                                                                                                                                                                                                 |
 | `unsandboxed_targets`                              | L09 §2.4           | `default` | per-target compiled default (`local` on `win32`: `allow_unsandboxed = 1`; every other target 0; `ack_at`, `ack_source` NULL), no seeded row (absent = default); narrower of found and default with `ack_at`/`ack_source` cleared; a row equal to its default is deleted |
 | `budgets`                                          | L09 §2.3           | `default` | seeded rows set to the narrower of found and seeded; per-agent rows set to the narrower of found and the seeded row of their scope, so a lower per-agent limit is kept (core5#11)                                                                                       |
@@ -1342,8 +1342,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     protected-resource metadata names `https://169.254.169.254/` as its authorization server fails
     with `net.ssrf_blocked`, no request leaves and no confirmation is offered; an `http://`
     metadata URL and a redirect are refused; a loopback server whose metadata URLs share its
-    user-configured origin is not blocked. An authorization server on port 8443 and one on a private
-    address send nothing before the confirmation and stop at L15's issuer-confirmation step; after
+    user-configured origin is not blocked. An authorization server on port 8443, one on a private
+    address and one at `https://10.0.0.5:8443/` (both rules fail) send nothing before the confirmation and stop at L15's issuer-confirmation step; after
     `mcp.confirmAuthIssuer` the flow completes and the origin is stored on that server only (a
     second server with the same issuer is still refused).
 46. Sensitive procedures (storage-secrets #1, BLOCKER): `secrets.reveal`, `secrets.copy`,

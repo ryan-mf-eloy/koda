@@ -887,7 +887,8 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
   fuse. Intake cap 5 MiB/s per terminal: above it the PTY is paused until the parser catches up.
   If `pty-host` crashes, its terminals become `exited` with saved scrollback and main restarts it
   (L01 backoff).
-- On hosts, PTYs are an `ssh2` shell channel with a pty; both kinds sit behind
+- On hosts, PTYs are L24b §5.6's PTY variant (an exec channel with `pty-req` and the fixed exec
+  string, never a shell channel); both kinds sit behind
   `Workspace.spawn(argv, { pty: { cols, rows }, cwd, env })` (L08 §5.7). On agentless hosts with
   `tmux`, a terminal runs inside `tmux new-session -d -s koda-<trm id>` and is attached through the
   channel, so it survives a link loss (§4.3). Shell: the user's login shell (`$SHELL -l`; Windows

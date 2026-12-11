@@ -475,7 +475,8 @@ self-target rule (§5.7), not asked.
 - **Injected-input check (every platform).** The driver records the time of every event it injects
   (keyboard-detection bullet below). When the approval panel's renderer, or any Koda window during
   a live desktop session, calls `approvals.answer` for a click on an answer button, it sends the
-  click time with `approvals.answer`, and the Core asks main (`computer.wasInjected { at }`, L01
+  click time with `approvals.answer` (`clickAt`, L09 §3.1; a `local-desktop` answer without it
+  during a live desktop session is refused `approval.injected_input`), and the Core asks main (`computer.wasInjected { at }`, L01
   §3.6, Core → main) before applying the answer; main asks the driver whether a driver
   pointer-button event was injected within 100 ms of that click. If so, the answer is refused with
   `approval.injected_input`, nothing is answered and the card stays pending. This needs no window
@@ -664,7 +665,7 @@ permissions }`).
 
 | Threat                                                               | Control                                                                                                                                                                                                                                                                                                                                                                                                        |
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop use is full access to the user's account                     | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; runs tainted by a source other than the session's own observation ask every action (§5.5); indicator, stop path, limits                                                                                                                                                                                                                                              |
+| Desktop use is full access to the user's account                     | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; runs tainted by a source other than the session's own observation ask every action (§5.5); indicator, stop path, limits                                                                                                                                                                                  |
 | Prompt injection from a web page drives clicks or purchases          | taint (L09); per-domain first-use approval while the run's only taint is the session's own page, every action asks once any other source taints it (§5.5); escalation word list, agent flags, unattended cap                                                                                                                                                                                                   |
 | Desktop screenshot carries injected text                             | desktop `screenshot`/`zoom` taint the run like a page (§5.1), so every non-computer sensitive call of the run asks (L09 step 14)                                                                                                                                                                                                                                                                               |
 | Downloaded file read later as trusted                                | only `browser_download` saves, into the calling run's root, recorded in `tainted_files`; page-initiated downloads cancelled (§5.1)                                                                                                                                                                                                                                                                             |
@@ -850,7 +851,8 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 36. Injected-input check: with the fake main reporting no window bounds (Wayland), an injected
     driver click on the approval panel's Allow button does not answer the approval
     (`approval.injected_input`, card pending); a user click 500 ms after the last injected event
-    answers it.
+    answers it; an `approvals.answer` from `local-desktop` without `clickAt` during the live session
+    is refused `approval.injected_input`.
 37. Take-over of a headless local browser opens the live view (no relaunch; the page and its cookies
     are unchanged afterwards); `computer.takeover.input` from a `device:` principal gets
     `rpc.forbidden`; while `taken_over`, `computer.live` emits no frame and no take-over frame or
@@ -890,7 +892,8 @@ desktop session; L24b §3.2 `hostlink.computer.screencast` carries JPEG chunks o
 - Round 8: procedures `computer.takeover.view` (stream) and `computer.takeover.input` (both
   local-only); error codes `approval.injected_input`, `browser.download_too_large`,
   `browser.filled_page_copy`; message key `computer.desktop.uinput_warning`; L01 bridge call
-  `computer.wasInjected { at }` → `{ injected }`; `browser_open` loses `profile`.
+  `computer.wasInjected { at }` → `{ injected }`; `browser_open` loses `profile`;
+  `approvals.answer` input field `clickAt?` (L09 §3.1).
 - Error codes `computer.permission_stale`, `computer.secret_not_on_host`; `stale` in the permission
   value union; `platformSupport` values `wayland-portal`, `wayland-no-portal` (retire
   `wayland-unsupported`); setting key `computer.desktop.uinputOptIn` (in the L26 registry) in

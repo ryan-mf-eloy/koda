@@ -114,14 +114,14 @@ Index `(at)` for pruning.
 
 **`idempotency_keys`** (owner L01)
 
-| Column     | Type    | Null | Default | Notes                                                                                                                                                                   |
-| ---------- | ------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| key        | TEXT    | no   | —       | PK part                                                                                                                                                                 |
-| principal  | TEXT    | no   | —       | PK part                                                                                                                                                                 |
-| procedure  | TEXT    | no   | —       |                                                                                                                                                                         |
-| input_hash | TEXT    | no   | —       | HMAC-SHA256 of the canonical input under a 32-byte key drawn at boot and held in memory only; a row of an earlier boot never matches and is pruned (storage-secrets #1) |
-| result     | TEXT    | no   | —       | JSON `CommandResult`                                                                                                                                                    |
-| created_at | INTEGER | no   | —       | index for pruning                                                                                                                                                       |
+| Column     | Type    | Null | Default | Notes                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------- | ------- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| key        | TEXT    | no   | —       | PK part                                                                                                                                                                                                                                                                                                                                                                     |
+| principal  | TEXT    | no   | —       | PK part                                                                                                                                                                                                                                                                                                                                                                     |
+| procedure  | TEXT    | no   | —       |                                                                                                                                                                                                                                                                                                                                                                             |
+| input_hash | TEXT    | no   | —       | HMAC-SHA256 of the canonical input under a 32-byte key drawn at boot and held in memory only; a row of an earlier boot (`created_at` before this boot started) is not pruned at boot: it is matched on `(key, principal, procedure)` alone and returns its stored result, its `input_hash` not compared; it expires by the normal TTL (§5.7; L01 §5.10; storage-secrets #1) |
+| result     | TEXT    | no   | —       | JSON `CommandResult`                                                                                                                                                                                                                                                                                                                                                        |
+| created_at | INTEGER | no   | —       | index for pruning                                                                                                                                                                                                                                                                                                                                                           |
 
 A procedure tagged `sensitive` (L01 §3.2) never has a row here: no result, no input hash; a key
 sent with it is ignored (L03 §3 lists them and why each is safe to repeat). So no secret value, no
@@ -450,6 +450,8 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    (§5.8). Anything else — the vault not `unlocked` (a restore chosen from a boot-failure dialog), a
    current database that cannot be read or is newer than the binary, a backup row that fails its
    MAC, a backup whose `vault_keys` this machine cannot unwrap — takes the foreign branch above (L03 §5.14 lifecycle, storage-secrets #4).
+   The foreign branch also deletes every `runtime_installs` row (L05 §2.1; detection rebuilds it),
+   so no user path recorded in the backup is run.
    If the anchor write fails, the replacement is aborted (the `any` row of the table);
 7. paired devices (restore only; storage-secrets #10): the sealing transaction calls L24's
    `RemoteDevices.sealRestore` on `koda.db.next` (L24 §5.13 owns the rule): every `remote_devices`
@@ -612,7 +614,11 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
      transaction, then `PRAGMA foreign_key_check` (any row → fail). While the backup and the
      migrations run the Core reports `boot.progress { phase: 'backup' | 'migrate', step, of }` to
      main at their start and at least every 10 s (L01 §3.6, §4.1), so the supervisor does not count
-     a long migration as a failed start (core-runtimes-tools #4).
+     a long migration as a failed start (core-runtimes-tools #4). The pre-migrate `VACUUM INTO` runs
+     on a worker connection (a reader worker with its own read-only connection, like the daily
+     backup, §5.8), never on the Core thread, so the Core thread keeps sending `boot.progress`
+     while it runs; the migrations themselves run on the Core thread, each bounded by the 1 s rule
+     below, and progress is sent between them.
 - A data change that plain SQL cannot express, or that is expected to take more than 1 s on a
   1 GB DB, is split: a fast schema migration plus a `jobs` backfill (`dedup_key = migration id`,
   idempotent); readers handle the not-yet-backfilled state.
@@ -733,8 +739,8 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   covered row of the backup and advances the anchor. **Foreign branch** — anything else, which
   includes every restore chosen from a boot-failure dialog (failed migration, damaged database,
   crash loop, database newer than the binary; L01 §4, §6, L29 §5.5), where the vault has not been
-  opened: the registry reset actions of `import.sanitize` (§5.10) and L03's sealing step run in the
-  sealing state (rows `unsigned`, `row_versions` sealed empty, the anchor written with the `reset`
+  opened: the registry reset actions of `import.sanitize` (§5.10) and L03's sealing step run, and
+  every `runtime_installs` row is deleted (L05 §2.1; detection rebuilds it), in the sealing state (rows `unsigned`, `row_versions` sealed empty, the anchor written with the `reset`
   marker). Its native confirm says "Permissions you granted (trusted folders, Always-allow rules,
   acknowledgements) will have to be granted again" (key `storage.restore.permissions_reset`); the
   reset rows are listed in `storage.lastImportReport` with `source = 'restore'`; narrower values
@@ -803,7 +809,7 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   ever boots (core#18), because an archive is untrusted input that could otherwise start code:
   - **guardrail rows, from L03 §5.14's `COVERED_ROWS` registry** (core4#3; the registry, not this
     list, is what the code iterates): `grant` rows deleted — `trusted_folders` (repos show
-    "trust this folder" again), `allow` rows of `guardrail_rules`, user and approval rows of
+    "trust this folder" again), `allow` rows of `guardrail_rules`, user rows of
     `egress_hosts`, `runtime_full_access_acks` (L05 §2.5); `default` tables set,
     column by column, to the narrower of the archive's value and the compiled default and marked
     `unsigned` (so the first unlock signs nothing wider than a default and nothing the archive held
@@ -1043,7 +1049,9 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 9. A crash between temp write and rename leaves no row; the temp file is removed at next boot.
 10. `change_feed`, `idempotency_keys`, `events` and `jobs` are pruned per §5.7 (fake clock test).
     An `idempotency_keys` row's `input_hash` differs from the SHA-256 of its canonical input, and
-    after a restart a repeat of the same key and input is not matched by the old row.
+    after a restart a repeat of the same key and procedure returns the old row's stored result (the
+    old row's `input_hash` is never compared) and the command is not applied again; the old row is
+    pruned only by the 24 h TTL.
 11. An export contains no rows in `secrets`, `vault_keys`, `remote_devices`, `remote_pairings`,
     `bridge_pairings`, `bridge_codes`, and no `kernel_meta` key `guardrail.anchor`; a
     byte scan of the exported `koda.db` for a known secret ciphertext, a known `wrapped_key` and a
@@ -1122,7 +1130,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `ssh` host with `host_key_confirmed_at` set, `agent_forwarding = 1`, `transport = 'system-ssh'`,
     `autonomy = 'on'` and a mirror session shows "not trusted" after import, its session is
     `detached`, a `need` stops at `needs_user`, and no connection is attempted before
-    `hosts.connect` (hosts-a #8).
+    `hosts.connect`; after `hosts.connect` the link stops at `awaiting_trust` and the server receives
+    no authentication attempt until `hosts.trustKey` (hosts-a #8, L24b §5.3 rules 2–3).
 32. `storage.wipe` calls the fake bridge's `loginItem.remove` and `power.cancelAllWakes` and deletes
     `crash/outbox/` and `<MCP root>/runtime/`; no backup file and no export archive contains a path
     under either. With a fake L18 port, `EventsPort.removeVendorHooks()` is called before
@@ -1142,7 +1151,9 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     a new version, and every other covered row of the backup also carries a new version (L03 §10
     #39). Restore from the migration-failure dialog with a locked passphrase vault takes the
     foreign branch: it boots with no allow rule, the backup's `ask` rules kept, no cap, no
-    `row_mac.invalid`, and `storage.lastImportReport` with `source = 'restore'` (storage-secrets #4).
+    `row_mac.invalid`, and `storage.lastImportReport` with `source = 'restore'` (storage-secrets #4);
+    a backup `runtime_installs` row with a user path pointing at a fixture script is gone after that
+    restore and the script never runs (storage-secrets #6).
 35. `storage.wipe` with one reachable and one unreachable fake host: the reachable host's `~/.koda/`
     is deleted; the confirmation listed the unreachable host's `HostOwedView` and offered to save
     it; the host OAuth grants authorised for it were revoked through L16's stored revoke secret;
@@ -1203,10 +1214,11 @@ Open:
   workspace folder; `runtime_installs` dropped by import), L18 §5.14 and §5.16 (bridge pairings,
   `EventsPort.removeVendorHooks()`; §2.6 `storage.restored`, `storage.backup_deleted`), L01 §3.6
   (`boot.progress`, `vault.anchorDelete`), L30 §4.1 and §5.4 (`instanceId`/`dataEpoch`; no key
-  for `sensitive` procedures), L24 §5.13 (`RemoteDevices.sealRestore`), L26 §5.6 (export
-  destination by `os.pickSave`). Still open (exact text):
-  - **L24 §4.3**: "A device can also be revoked by a restore's sealing step (L02 §4.4 step 7, §5.13)
-    with no command; its key is refused at the next handshake." (storage-secrets #10)
+  for `sensitive` procedures), L24 §5.13 (`RemoteDevices.sealRestore`), L24 §4.3 (a restore's
+  sealing step revokes a device with no command; storage-secrets #10), L26 §5.6 (export
+  destination by `os.pickSave`). Round 8 follow-up (verification): an earlier boot's
+  `idempotency_keys` row is matched on `(key, principal, procedure)` without its `input_hash`
+  (§2.2, L01 §5.10); the foreign restore branch deletes `runtime_installs` (§4.4 step 6, §5.8).
 - Settled in round 6: L16 §5.11's `revokeAll()` includes host grants (edge4#11); the request for
   a `wipe_owed` host state was settled the other way — L24b §5.23 keeps the owed list of a wipe
   only as the file the user saves (edge4#10's fix), and step 4 of §5.11 follows it.

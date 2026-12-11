@@ -243,7 +243,7 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 | `integrations.setApiCredential`        | `{ id, accountId, secretFormId \| null }` (§5.13; null removes it)                                                                                                                                                                                                                                                             | `{ ok, apiScopes }`                                                             | local-only                                                                                                                                                              | `integrations.api_credential_invalid`, `integrations.api_credential_wrong_account` |
 | `integrations.authorizeHost`           | `{ id, accountId, hostId }` (§5.11; opens a connect flow whose grant is recorded in `integration_host_grants` and pushed to the host vault; also the re-authorisation of a `needs_reauthorize` row)                                                                                                                            | `{ flowId }`                                                                    | local-only                                                                                                                                                              | `integrations.host_grant_unsupported`, `host.autonomy_not_installed`               |
 | `integrations.revokeHostGrant`         | `{ id, accountId, grantId }` (§5.11 "Revocation" for one host grant; the drawer's "Hosts" row Revoke)                                                                                                                                                                                                                          | `Integration`                                                                   | local-only                                                                                                                                                              | `integrations.account_not_found`, `integrations.host_grant_not_found`              |
-| `integrations.confirmHostGrantRevoked` | `{ grantId }` (the user confirms a `manual` revocation at the vendor; `revoke_owed` → `revoked`)                                                                                                                                                                                                                               | `{ ok }`                                                                        | local-only                                                                                                                                                              | `integrations.host_grant_not_found`                                                |
+| `integrations.confirmHostGrantRevoked` | `{ grantId }` (the user confirms a `manual` revocation, or the rotation of a `copy`, at the vendor; `revoke_owed` → `revoked`)                                                                                                                                                                                                 | `{ ok }`                                                                        | local-only                                                                                                                                                              | `integrations.host_grant_not_found`                                                |
 | `integrations.checkAccount`            | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | account view (runs the identity probe)                                          | remote-allowed                                                                                                                                                          |                                                                                    |
 
 ### 3.3 Streams
@@ -560,8 +560,10 @@ Per account, in order:
    reachable: with `revocation = 'endpoint'` the row becomes `revoked` (and is deleted with the
    account below); with `manual` or a failed endpoint call it becomes `revoke_owed` and is kept with
    `account_id` set to null when the account row goes, shown in L24b's `HostOwedView` with its
-   `account_label` and the vendor's revoke link until `integrations.confirmHostGrantRevoked`. The
-   host's own vault delete is owed separately (`hostlink.vault.delete`, L24b) and never delays this.
+   `account_label` and the vendor's revoke link until `integrations.confirmHostGrantRevoked`. A
+   `copy` row (`revocation = 'none'`) cannot be revoked remotely: it becomes `revoke_owed` the same
+   way, shown with the vendor's rotation link, and follows the `manual` path (kept until
+   `integrations.confirmHostGrantRevoked`). The host's own vault delete is owed separately (`hostlink.vault.delete`, L24b) and never delays this.
 4. Before the account row is deleted, in the same transaction, call the task-sync port of L17
    (`taskSync.onAccountRemoving(accountId)`, L17 §5.10.7) so linked tasks are unlinked and their
    unsent outbox rows are recorded as `dropped` before the cascade.
@@ -597,7 +599,8 @@ end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with
 comment, message, issue, post or reply), its result names the item: the native connector returns
 `{ vendorItemId }` from the vendor's response, and for MCP tools the catalogue's `toolPolicy`
 row names the result field that holds it (`createdIdPath`, a JSON pointer into the structured
-result; absent → no id is reported). L16 passes `{ source, accountId, vendorItemId, runId }` to
+result; absent → no id is reported, and L18 §5.12 "No id reported" then recognises the echo by the
+account's own actor within the run's window). L16 passes `{ source, accountId, vendorItemId, runId }` to
 L18's loop-guard record (L18 §5.12, §5.7.3), which recognises the same item when the vendor later
 reports it as an event, so an automation never retriggers itself through the vendor.
 
@@ -687,7 +690,8 @@ link. After the first push the host refreshes the grant itself and the desktop n
   `integrations.revokeHostGrant` (drawer "Hosts" row). The host also deletes its vault entry when reachable (`hostlink.vault.delete`, owed).
   Then `revoke_secret_ref` is deleted and the row becomes `revoked`. A host that is offline or
   abandoned does not delay the vendor-side revocation. A `copy` cannot be revoked by Koda: the
-  dialog lists it with the vendor's rotation link (L24b `HostOwedView`).
+  row becomes `revoke_owed` and the dialog lists it with the vendor's rotation link (L24b
+  `HostOwedView`) until the user confirms with `integrations.confirmHostGrantRevoked`.
 - `integrations.revokeAll()` includes host grants and returns, per offline host, what remains there
   (copies, manual revocations) with the host name, so the user knows a credential remains until the
   host is reached, its orphan timer deletes it (L24b §5.33.8) or the key is rotated at the vendor.
@@ -860,7 +864,7 @@ m5-verify record must hold.
 | Postgres connection lost during `LISTEN`                         | reconnects with backoff; notifications sent meanwhile are lost (stated on the trigger)                                                                                                                                                                      | automatic                              |
 | Host grant refused by the vendor (no second grant)               | `integrations.host_grant_unsupported`; the dialog offers the copy option with its risk text                                                                                                                                                                 | user                                   |
 | Revoking a host grant while the host is offline                  | vendor-side revocation runs at once (§5.11); only the host's vault delete is owed (`hostlink.vault.delete`, L24b), done at the next link or by forget (L24b §5.23); listed in the wipe result                                                               | automatic                              |
-| Disconnect with a `manual` host grant                            | account removed; one `revoke_owed` row remains in "Hosts owed" with the vendor's revoke link until `confirmHostGrantRevoked`                                                                                                                                | user                                   |
+| Disconnect with a `manual` or `copy` host grant                  | account removed; one `revoke_owed` row remains in "Hosts owed" with the vendor's revoke link (a `copy`: its rotation link) until `confirmHostGrantRevoked`                                                                                                  | user                                   |
 | Vendor credential lacks a permission a feature needs             | `integrations.scope_missing` naming the missing scope (§5.13); the drawer links the integration's permission guide                                                                                                                                          | user grants it, then retries           |
 | No connected account for the requested integration               | `integrations.not_connected` (L13 browse, L17 import); the caller offers to connect one                                                                                                                                                                     | —                                      |
 | Feature needs the REST API credential and none is stored         | `integrations.api_credential_required` (L17 auto-import, L18 event triggers, §5.13); the drawer opens the API credential form                                                                                                                               | —                                      |
@@ -1042,6 +1046,8 @@ RETURNING *) SELECT * FROM x`, `COPY t TO PROGRAM 'id'`, `SELECT … FOR UPDATE`
     account with an offline host and a `manual` vendor removes the account row and leaves exactly
     one `revoke_owed` row (`account_id` null, `account_label` set) with the revoke link;
     `confirmHostGrantRevoked` deletes it; an `endpoint` grant's row is gone after the disconnect.
+    Disconnecting an account with an `active` `copy` grant leaves one `revoke_owed` row (`account_id`
+    null) with the vendor's rotation link until `confirmHostGrantRevoked`.
     `revokeHostGrant` revokes one grant and leaves the account's other host grants. `linux-ci` (M10)
 32. Discord bridge against a fake Gateway: a paired sender's message reaches the bound agent, an
     unpaired one is dropped and counted, and after a forced disconnect the session resumes with the

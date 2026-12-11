@@ -324,7 +324,7 @@ waits for a `remote_call` approval.
 { providerId, credentialId, code }` (a credential moved to `error` or `signed-out`),
 `usage.limit_reached { providerId, credentialId, windowKey?, resetsAt? }` (a call failed with
 `provider.usage_limit`, or a window reported `used = 1`), `provider.defaults_changed { role, fromModelId,
-toModelId }` (§5.8). Bus-only (not persisted; clients use the `providers` change topic):
+toModelId }` (§5.8; `toModelId` null when a `fast` or `title` default was cleared). Bus-only (not persisted; clients use the `providers` change topic):
 `provider.connected`, `provider.disconnected`, `provider.models_synced`, `catalogue.refreshed`,
 `price_rule.added`, `usage_window.updated { credentialId, windowKey, used, resetsAt }`,
 `usage_window.reset { credentialId, windowKey, peakUsed }`. L04 evaluates no usage thresholds; the
@@ -586,9 +586,14 @@ session's or agent's current model:
 or agent behind the call) it resolves by the chain above.
 
 A subscription-only user (only `cli` credentials, none with `oneShot`) therefore gets heuristic
-titles and no consolidation, and makes no hidden API call. When a connection is removed, defaults
-that pointed to it are re-resolved by this chain and `provider.defaults_changed` is emitted per
-changed role (L25 turns it into an inbox item naming the old and new model).
+titles and no consolidation, and makes no hidden API call. When a connection is removed, `chat` and
+`coding` defaults that pointed to it are re-resolved by this chain. A `fast` or `title` default that
+pointed to the removed connection (or to a model that is disabled or removed) becomes `null`, never
+another model: the role then resolves per call by "Boundary for one-shot calls" above, which falls
+back to the session's or agent's own model or the degraded rule, so no one-shot call reaches a
+provider the user did not choose for that role. `provider.defaults_changed` is emitted per changed
+role (`toModelId` null for a cleared `fast`/`title`; L25 turns it into an inbox item naming the old
+and new model).
 
 ### 5.9 Fallback model
 
@@ -984,6 +989,10 @@ ISODate` and `stale: boolean`.
     capture); each uses the Ollama model (it qualifies for one-shot) or the degraded rule. With
     `title` set explicitly to the OpenAI model at `local-desktop`, the title call goes to OpenAI.
     `providers.setDefault({ role: 'title' })` from a `device:` principal returns `rpc.forbidden`.
+    Then removing the OpenAI connection leaves `defaults.title` `null` (not the new `chat` model)
+    and emits `provider.defaults_changed { role: 'title', toModelId: null }`; the next auto title of
+    the Ollama session uses the Ollama model and the fake of every other connected provider records
+    no call.
 39. Held with unknown reset (§5.9): a run whose `api-key` credential returns `provider.billing` with
     no fallback is held `usage-limit` with `hold_until = null`; `runs.resume` releases it to
     `queued`, and, in a second run, a `providers.test` that returns the credential to `ok` releases
