@@ -1,0 +1,107 @@
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Provider } from '@/domain';
+import { TooltipProvider } from '@/design-system/primitives';
+import { DataLayerProvider, REVEAL_MS, readQuery, toProviderView } from '@/services';
+import { setDataLayerForTests } from '@/services/data/runtime';
+import { createHarness, type Harness } from '@/services/data/test-harness';
+import { useProviders } from '../store';
+import { ConnectionCard } from './ConnectionCard';
+
+/**
+ * The connection card on the web mock (L04 §9 item 5, L03 §5.3): Reveal asks the Core and shows
+ * the mock's fixture key in place for 30 s; the sign-in method and "Switch account" keep the UI
+ * demo. The desktop half is `ConnectionCard.desktop.test.tsx`.
+ */
+
+let harness: Harness;
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  harness = createHarness({ target: 'web', params: 'live=off' });
+  setDataLayerForTests(harness.layer);
+  useProviders.setState({ authView: {} });
+});
+
+afterEach(() => {
+  setDataLayerForTests(undefined);
+  vi.useRealTimers();
+});
+
+const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
+const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+async function row(brand: Provider['brand']): Promise<Provider> {
+  const rows = await readQuery('providers.list', {});
+  const found = rows.find((item) => item.brand === brand);
+  if (!found) throw new Error(`no ${brand} row`);
+  return toProviderView(found);
+}
+
+function show(provider: Provider) {
+  render(
+    <DataLayerProvider layer={harness.layer}>
+      <TooltipProvider delayDuration={0}>
+        <MemoryRouter>
+          <ConnectionCard provider={provider} />
+        </MemoryRouter>
+      </TooltipProvider>
+    </DataLayerProvider>,
+  );
+}
+
+describe('ConnectionCard on the web mock', () => {
+  it('L03 §5.3: Reveal shows the fixture key through secrets.reveal, then hides it after 30 s', async () => {
+    show(await row('openai'));
+    await flush();
+    expect(screen.getByLabelText('connection.apiKey')).not.toHaveTextContent(/sk-proj-\w{32}9c1e/);
+    await user().click(screen.getByRole('button', { name: 'connection.revealKey' }));
+    await flush();
+    const shown = screen.getByLabelText('connection.apiKey').textContent ?? '';
+    expect(shown).toMatch(/^sk-proj-\w{32}9c1e$/);
+    expect(harness.callsTo('secrets.reveal')).toHaveLength(1);
+    // The value is in the field only: not in the providers store, not in any cached query.
+    expect(JSON.stringify(useProviders.getState())).not.toContain(shown);
+    for (const entry of harness.layer.cache.all())
+      expect(JSON.stringify(entry.data) ?? '').not.toContain(shown);
+
+    await act(() => vi.advanceTimersByTimeAsync(REVEAL_MS));
+    expect(screen.getByLabelText('connection.apiKey')).not.toHaveTextContent(shown);
+    expect(screen.getByRole('button', { name: 'connection.revealKey' })).toBeInTheDocument();
+  });
+
+  it('Hide puts the mask back at once', async () => {
+    show(await row('openai'));
+    await flush();
+    await user().click(screen.getByRole('button', { name: 'connection.revealKey' }));
+    await flush();
+    await user().click(screen.getByRole('button', { name: 'connection.hideKey' }));
+    expect(screen.getByLabelText('connection.apiKey').textContent).not.toMatch(/\w{32}/);
+  });
+
+  it('L04 §9 item 5: the demo switches the sign-in method and offers Switch account', async () => {
+    show(await row('openai'));
+    await flush();
+    const subscription = screen.getByRole('radio', { name: /connection\.subscription/ });
+    expect(subscription).toBeEnabled();
+    await user().click(subscription);
+    expect(screen.getByText('connection.signedIn')).toBeInTheDocument();
+    const switchAccount = screen.getByRole('button', { name: 'connection.switchAccount' });
+    expect(switchAccount).toBeEnabled();
+    await user().click(screen.getByRole('radio', { name: /connection\.apiKey/ }));
+    expect(screen.getByRole('button', { name: 'connection.revealKey' })).toBeInTheDocument();
+  });
+
+  it('a subscription connection of the demo shows its account, without a key field', async () => {
+    show(await row('anthropic'));
+    await flush();
+    expect(screen.getByRole('radio', { name: /connection\.subscription/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'connection.switchAccount' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'connection.revealKey' })).toBeNull();
+  });
+});

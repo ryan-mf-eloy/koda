@@ -17,12 +17,19 @@ interface ProvidersUiState {
   addOpen: boolean;
   /** Model shown in the Models tab drawer. */
   drawerModelId: ID | null;
+  /**
+   * The sign-in method picked on a connection card in the web mock's UI demo (subscription
+   * connections are M6, L04 §5.1). Never set on a real Core, where the card shows the method the
+   * Core reports and "Subscription" as coming soon.
+   */
+  authView: Record<ID, Provider['auth']>;
 
   setTab: (tab: ProvidersTab) => void;
   /** Opens a provider's detail; `null` goes back to the list. */
   select: (id: ID | null) => void;
   setAddOpen: (open: boolean) => void;
   openModel: (id: ID | null) => void;
+  setAuthView: (providerId: ID, auth: Provider['auth']) => void;
 }
 
 export { allModels };
@@ -46,9 +53,12 @@ export const useProviders = create<ProvidersUiState>((set) => ({
   selectedId: null,
   addOpen: false,
   drawerModelId: null,
+  authView: {},
 
   setTab: (tab) => set({ tab }),
   select: (selectedId) => set({ selectedId }),
   setAddOpen: (addOpen) => set({ addOpen }),
   openModel: (drawerModelId) => set({ drawerModelId }),
+  setAuthView: (providerId, auth) =>
+    set((state) => ({ authView: { ...state.authView, [providerId]: auth } })),
 }));

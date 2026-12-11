@@ -20,7 +20,8 @@ A list, or the detail of one provider (no two-pane split).
 - **Detail** ("All providers" back link):
   - Header: large tile, name, status line, `⋯` (Remove for custom providers).
   - **Connection**: auth method segmented control where applicable (Subscription sign-in / API key /
-    Local). API key field (masked, reveal, replace), optional base URL, "Test connection" → inline
+    Local; "Subscription" and "Switch account" read "Coming soon" until CLI runtimes land, L04 §9
+    item 5). API key field (masked, reveal through the native confirm, replace), optional base URL, "Test connection" → inline
     result (✓ "Connected · 182 ms" or ✗ with the error). OpenRouter error: "Invalid API key" +
     "Update key".
   - **Usage limits** (when reported): each window as a Meter with reset time.
@@ -34,7 +35,10 @@ A list, or the detail of one provider (no two-pane split).
 ### Models
 
 All models grouped by provider, quiet rows as above, with search and filters by provider and
-capability. Empty search shows the mascot empty state. Row click opens a drawer: description,
+capability. "All models" are the models Koda holds (`providers.models`, L04 §2.3): a provider that
+was never connected has none, and the models it would bring show on its "Not connected" detail
+(`providers.catalogue`); a provider in error or disconnected after a sync keeps its rows, labelled
+with its status. Empty search shows the mascot empty state. Row click opens a drawer: description,
 pricing, context, capabilities, "Used by" agents, "Set as default for…".
 
 ### Defaults

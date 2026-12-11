@@ -1,7 +1,8 @@
-import { KeyRound } from 'lucide-react';
-import { useState } from 'react';
+import { Eye, EyeOff, KeyRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Input } from '@/design-system/primitives';
+import { Button, IconButton, Input } from '@/design-system/primitives';
+import { REVEAL_MS } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { useKeyInput } from '../lib/key-input';
 import { concealMasked } from '../lib/mask';
@@ -14,11 +15,18 @@ export interface ApiKeyFieldProps {
   /** Sends the key to the Core (Secure Form); resolves true once it is stored. */
   onSave: (key: string) => Promise<boolean>;
   invalid?: boolean;
+  /**
+   * Asks the Core for the saved key (`secrets.reveal`, native confirm, L03 §5.3); resolves
+   * `undefined` when declined or refused. Omitted where the principal cannot reveal (a device).
+   */
+  onReveal?: () => Promise<string | undefined>;
 }
 
 /**
- * The saved key as the Core's masked hint (L04 §2.2: a key never comes back); "Replace" swaps in
- * an uncontrolled input whose value goes straight to the Secure Form.
+ * The saved key as the Core's masked hint (L04 §2.2: no list or view carries a key); "Reveal"
+ * asks the Core for it through `secrets.reveal` and shows it here only, for 30 s at most (the
+ * value lives in this component's state and nowhere else); "Replace" swaps in an uncontrolled
+ * input whose value goes straight to the Secure Form.
  */
 export function ApiKeyField({
   maskedKey,
@@ -26,6 +34,7 @@ export function ApiKeyField({
   onEditingChange,
   onSave,
   invalid,
+  onReveal,
 }: ApiKeyFieldProps) {
   const { t } = useTranslation('providers');
   const {
@@ -36,6 +45,33 @@ export function ApiKeyField({
     clear: clearKey,
   } = useKeyInput();
   const [saving, setSaving] = useState(false);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
+
+  // L03 §5.3: the UI hides a revealed value after 30 s, and whenever the key changes.
+  useEffect(() => {
+    if (revealed === null) return undefined;
+    const timer = window.setTimeout(() => setRevealed(null), REVEAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [revealed]);
+  const shownFor = `${maskedKey ?? ''}:${String(editing)}`;
+  const [seen, setSeen] = useState(shownFor);
+  if (seen !== shownFor) {
+    setSeen(shownFor);
+    setRevealed(null);
+  }
+
+  const toggleReveal = () => {
+    if (revealed !== null) {
+      setRevealed(null);
+      return;
+    }
+    if (!onReveal || revealing) return;
+    setRevealing(true);
+    void onReveal()
+      .then((value) => setRevealed(value ?? null))
+      .finally(() => setRevealing(false));
+  };
 
   if (editing || !maskedKey) {
     return (
@@ -96,8 +132,20 @@ export function ApiKeyField({
           className="min-w-0 flex-1 truncate font-mono text-xs text-fg-secondary"
           aria-label={t('connection.apiKey')}
         >
-          {concealMasked(maskedKey)}
+          {revealed ?? concealMasked(maskedKey)}
         </span>
+        {onReveal ? (
+          <IconButton
+            size="sm"
+            className="-mr-1.5"
+            label={revealed !== null ? t('connection.hideKey') : t('connection.revealKey')}
+            aria-pressed={revealed !== null}
+            disabled={revealing}
+            onClick={toggleReveal}
+          >
+            {revealed !== null ? <EyeOff strokeWidth={1.75} /> : <Eye strokeWidth={1.75} />}
+          </IconButton>
+        ) : null}
       </div>
       <Button variant="secondary" onClick={() => onEditingChange(true)}>
         {t('connection.replace')}

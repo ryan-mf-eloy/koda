@@ -978,10 +978,18 @@ for local, and `null` when unknown (§9.1); `capabilities`: `vision` ⇐ `image 
    change (toast on adjustment).
 4. `ModelSelect` unchanged in shape; options come from `providers.models({ enabledOnly: true })`
    plus the current value; `price` label shows "Price unknown" when prices are null.
-5. Connection card: auth segmented control shows "Subscription" only when
-   `supportsSubscription(brand)` and the runtime flag is on; a **Credentials** list (label, masked
-   key or account, status, default radio, "Use when at limit" switch) replaces the single key
-   field when there is more than one credential; "Add key" / "Add account".
+5. Connection card: the auth segmented control (Subscription / API key) shows for brands where
+   `supportsSubscription(brand)`; "Subscription" is selectable only once the runtime flag is on
+   (M6, L05). Until then a real Core shows it disabled with the "Coming soon" tooltip, and "Switch
+   account" on a subscription account row likewise (no feature of the finished UI is removed;
+   the web mock keeps the UI demo, where both work). The API key field keeps **Reveal**: it calls
+   `secrets.reveal` for the credential's vault entry (`secrets.list({ ownerKind: 'provider',
+ownerId: credentialId })`), the Core asks main for the native confirm (L03 §5.3), and the value
+   is shown in the field only, for 30 s at most, never in a store, the query cache or a log. It is
+   offered only where the principal is `local-desktop` (the desktop app; the web mock reveals its
+   fixture key), never on a device. A **Credentials** list (label, masked key or account, status,
+   default radio, "Use when at limit" switch) shows under the key field when there is more than
+   one credential; "Add key" / "Add account".
 6. `simulateConnectionTest` → `providers.test`; `standInKey` removed; "Detected N models" and "Pull
    a model" call `providers.discoverLocal` / `providers.pullModel`.
 7. Defaults tab: `fallback` and `defaultEffort` move from `useProviders` local state to

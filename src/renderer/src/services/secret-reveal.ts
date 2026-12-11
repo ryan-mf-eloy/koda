@@ -1,8 +1,8 @@
 import { KodaError } from '@koda/contracts/errors';
 import { runCommand } from './data/hooks';
 import { readQuery } from './data/read';
-import { KODA_TARGET, pageSearch, readStartupParams } from './target';
-import { selectTransport } from './transport/select';
+import { ON_MOCK_CORE } from './demo';
+import { KODA_TARGET } from './target';
 
 /**
  * Revealing a saved provider key (L03 §5.3): `secrets.reveal` is `local-desktop` only, behind a
@@ -20,8 +20,7 @@ export const REVEAL_MS = 30_000;
  * web mock (which reveals its fixture key). A device (PWA) or a browser attached to a Core over the
  * dev socket is never `local-desktop`, so the control is not shown there.
  */
-export const REVEAL_OFFERED =
-  KODA_TARGET === 'desktop' || selectTransport(KODA_TARGET, readStartupParams(pageSearch())) === 'mock';
+export const REVEAL_OFFERED = KODA_TARGET === 'desktop' || ON_MOCK_CORE;
 
 /** The vault entry holding a credential's key (`ownerKind: 'provider'`, owner = the credential). */
 async function secretOf(credentialId: string): Promise<string> {
