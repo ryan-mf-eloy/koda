@@ -1,0 +1,190 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  BRIDGE_TIMEOUT_MS,
+  MISSED_PONGS_LIMIT,
+  PING_INTERVAL_MS,
+  type CoreToMainMessage,
+} from '@koda/contracts/host-bridge';
+import { bridgeKeyWrapper, type Core } from '../api';
+import { openTestCore } from '../api/testing';
+import { EXIT_CODES, KodaError, type FakeClock } from '../kernel';
+import { createHostChannel, PARENT_GONE_DEADLINE_MS, type PortServer } from './bridge-channel';
+
+type Opened = ReturnType<typeof openTestCore>;
+
+function harness() {
+  const opened: Opened = openTestCore();
+  const clock = opened.clock as FakeClock;
+  const sent: CoreToMainMessage[] = [];
+  const exits: number[] = [];
+  const attached: string[] = [];
+  const detached: string[] = [];
+  const channel = createHostChannel({
+    clock,
+    post: (message) => sent.push(message),
+    exit: (code) => exits.push(code),
+    eventLoop: { lagMs: () => 4 },
+  });
+  const server: PortServer = {
+    attach: (_port, context) => attached.push(`${context.principal}:${context.clientId}`),
+    detach: (clientId) => detached.push(clientId),
+  };
+  return { opened, core: opened.core, clock, sent, exits, attached, detached, channel, server };
+}
+
+let current: Opened | undefined;
+afterEach(() => {
+  try {
+    current?.close();
+  } catch {
+    // Already closed by the test.
+  }
+  current = undefined;
+});
+
+function setup() {
+  const h = harness();
+  current = h.opened;
+  return h;
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+const fakePort = {} as never;
+
+describe('host channel', () => {
+  it('sends ready, then the first activity, and starts the stability timer', () => {
+    const { core, channel, server, sent } = setup();
+    channel.ready(core, server, 12);
+    expect(sent.map((m) => m.type)).toEqual(['ready', 'activity']);
+    expect(sent[0]).toMatchObject({ coreEpoch: 1, bootMs: 12, safeMode: false });
+    expect(core.lifecycle.state).toBe('ready');
+  });
+
+  it('answers ping with the lifecycle state and event-loop lag (pong)', () => {
+    const { core, channel, server, sent } = setup();
+    channel.ready(core, server, 1);
+    channel.handle({ type: 'call', id: 7, method: 'ping', params: {} }, []);
+    expect(sent.at(-1)).toEqual({
+      type: 'reply',
+      id: 7,
+      ok: true,
+      result: { state: 'ready', eventLoopLagMs: 4 },
+    });
+  });
+
+  it('serves attached client ports and detaches them', () => {
+    const { core, channel, server, attached, detached } = setup();
+    channel.ready(core, server, 1);
+    channel.handle(
+      { type: 'attachClient', clientId: 'w1', windowId: 1, principal: 'local-desktop' },
+      [fakePort],
+    );
+    channel.handle({ type: 'attachClient', clientId: 'sys', windowId: null, principal: 'system' }, [
+      fakePort,
+    ]);
+    channel.handle({ type: 'detachClient', clientId: 'w1' }, []);
+    expect(attached).toEqual(['local-desktop:w1', 'system:sys']);
+    expect(detached).toEqual(['w1']);
+  });
+
+  it('ignores malformed messages, including a system client with a window', () => {
+    const { core, channel, server, attached, sent } = setup();
+    channel.ready(core, server, 1);
+    const before = sent.length;
+    channel.handle({ type: 'attachClient', clientId: 'x', windowId: 3, principal: 'system' }, [
+      fakePort,
+    ]);
+    channel.handle({ type: 'nonsense' }, []);
+    expect(attached).toEqual([]);
+    expect(sent.length).toBe(before);
+  });
+
+  it('suspend and resume move the lifecycle and emit power events', () => {
+    const { core, channel, server } = setup();
+    channel.ready(core, server, 1);
+    const seen: string[] = [];
+    core.bus.on('power.suspended', () => seen.push('suspended'));
+    core.bus.on('power.resumed', () => seen.push('resumed'));
+    core.bus.on('network.changed', (e) => seen.push(`online:${String(e.online)}`));
+    channel.handle({ type: 'suspend' }, []);
+    expect(core.lifecycle.state).toBe('suspended');
+    channel.handle({ type: 'resume' }, []);
+    channel.handle({ type: 'network.changed', online: false }, []);
+    expect(core.lifecycle.state).toBe('ready');
+    expect(seen).toEqual(['suspended', 'resumed', 'online:false']);
+  });
+
+  it('prepareShutdown drains, marks a clean stop and exits 0', async () => {
+    const { core, channel, server, exits } = setup();
+    channel.ready(core, server, 1);
+    channel.handle({ type: 'prepareShutdown', reason: 'quit', deadlineMs: 15_000 }, []);
+    await flush();
+    expect(exits).toEqual([EXIT_CODES.clean]);
+    expect(core.lifecycle.state).toBe('closing');
+  });
+
+  it('L01 AC 34: main gone (no message for 3 ping intervals) drains with a 5 s deadline and exits', async () => {
+    const { core, channel, server, exits, clock } = setup();
+    const drains: number[] = [];
+    const drain = core.drain.bind(core);
+    (core as { drain: Core['drain'] }).drain = (reason, deadlineMs) => {
+      drains.push(deadlineMs);
+      expect(reason).toBe('parent-closed');
+      return drain(reason, deadlineMs);
+    };
+    channel.ready(core, server, 1);
+    // Pings keep it alive.
+    for (let i = 0; i < 5; i++) {
+      clock.advance(PING_INTERVAL_MS);
+      channel.handle({ type: 'call', id: i + 1, method: 'ping', params: {} }, []);
+    }
+    expect(exits).toEqual([]);
+    clock.advance(PING_INTERVAL_MS * MISSED_PONGS_LIMIT);
+    await flush();
+    expect(drains).toEqual([PARENT_GONE_DEADLINE_MS]);
+    expect(exits).toEqual([EXIT_CODES.clean]);
+  });
+
+  it('restartNormally (system.leaveSafeMode) drains and exits with the restart code', async () => {
+    const { core, channel, server, exits } = setup();
+    channel.ready(core, server, 1);
+    channel.host.restartNormally();
+    await flush();
+    expect(exits).toEqual([EXIT_CODES.restartNormally]);
+  });
+
+  it('fatal sends the error and exits with its code', () => {
+    const { channel, sent, exits } = setup();
+    channel.fatal(new KodaError('core.datadir_locked', { params: { pid: 1, kind: 'desktop' } }), 3);
+    expect(sent[0]).toMatchObject({ type: 'fatal', error: { code: 'core.datadir_locked' } });
+    expect(exits).toEqual([3]);
+  });
+
+  it('bootProgress posts a validated boot.progress', () => {
+    const { channel, sent } = setup();
+    channel.bootProgress({ phase: 'migrate', step: 0, of: 3 });
+    expect(sent).toEqual([{ type: 'boot.progress', phase: 'migrate', step: 0, of: 3 }]);
+  });
+
+  it('routes replies to the bridge client, and the key wrapper works end to end', async () => {
+    const { core, channel, server, sent } = setup();
+    channel.ready(core, server, 1);
+    const wrapper = bridgeKeyWrapper(channel.bridge);
+    const pending = wrapper.wrap('a2V5');
+    const call = sent.at(-1);
+    expect(call).toMatchObject({ type: 'call', method: 'vault.wrap', params: { key: 'a2V5' } });
+    if (call?.type !== 'call') throw new Error('no call');
+    channel.handle({ type: 'reply', id: call.id, ok: true, result: { wrapped: 'd3JhcA==' } }, []);
+    await expect(pending).resolves.toBe('d3JhcA==');
+  });
+
+  it('L01 AC 31: a call main never answers fails core.host_timeout after 10 s', async () => {
+    const { core, channel, server, clock } = setup();
+    channel.ready(core, server, 1);
+    const pending = channel.bridge.call('os.environment', {});
+    clock.advance(BRIDGE_TIMEOUT_MS - 1);
+    expect(channel.bridge.pending()).toBe(1);
+    clock.advance(1);
+    await expect(pending).rejects.toMatchObject({ code: 'core.host_timeout' });
+  });
+});

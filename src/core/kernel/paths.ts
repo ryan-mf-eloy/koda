@@ -7,6 +7,8 @@ export interface DataDirLayout {
   db: string;
   lock: string;
   lockInfo: string;
+  /** Present only while `koda-core serve --dev-attach` runs (L01 §2, §5.13). */
+  devAttachToken: string;
   logs: string;
   crash: string;
   tmp: string;
@@ -19,6 +21,7 @@ export function dataDirLayout(root: string): DataDirLayout {
     db: join(root, 'koda.db'),
     lock: join(root, 'koda.lock'),
     lockInfo: join(root, 'koda.lock.json'),
+    devAttachToken: join(root, 'dev-attach.token'),
     logs: join(root, 'logs'),
     crash: join(root, 'crash'),
     tmp: join(root, 'tmp'),
