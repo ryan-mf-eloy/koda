@@ -83,6 +83,17 @@ describe('redactor (L03 §5.6)', () => {
     expect(JSON.stringify(out)).not.toContain(KEY);
   });
 
+  it('redacts object keys, and cuts subtrees deeper than its depth limit (review M1 #17)', () => {
+    const r = createRedactor();
+    r.addSecret('sec_1', 'Deep', 'api-key', 'sk-deep-value-0123456789');
+    let deep: unknown = { leaf: 'sk-deep-value-0123456789' };
+    for (let i = 0; i < 12; i++) deep = { next: deep };
+    const out = JSON.stringify(r.redactValue({ deep, ['sk-deep-value-0123456789']: 1 }));
+    expect(out).not.toContain('sk-deep-value');
+    expect(out).toContain('[secret:Deep]');
+    expect(out).toContain('[truncated]');
+  });
+
   it('the redacting logger masks message, fields, errors and child bindings', () => {
     const r = createRedactor();
     r.addSecret('sec_1', 'K', 'api-key', KEY);

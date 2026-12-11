@@ -17,6 +17,8 @@ export const MIN_PRIMED_LENGTH = 8;
 /** Stream hold-back floor, so layer-2 tokens split across chunks are caught too. */
 const MIN_HOLD_BACK = 256;
 const MAX_DEPTH = 8;
+/** What stands for a subtree deeper than `MAX_DEPTH` (review M1 #17). */
+const TRUNCATED = '[truncated]';
 
 interface Entry {
   label: string;
@@ -86,14 +88,18 @@ export function createRedactor(): SecretRedactor {
     return { text: patterns.text, hits: exact.hits + patterns.hits };
   };
 
+  /** Strings and object keys redacted; a subtree past `MAX_DEPTH` is cut, never passed through. */
   const redactDeep = (value: unknown, depth: number): unknown => {
     if (typeof value === 'string') return redact(value).text;
-    if (depth > MAX_DEPTH || typeof value !== 'object' || value === null) return value;
+    if (typeof value !== 'object' || value === null) return value;
+    if (depth > MAX_DEPTH) return TRUNCATED;
     if (Array.isArray(value)) return value.map((v) => redactDeep(v, depth + 1));
     if (value instanceof Error) {
       return { name: value.name, message: redact(value.message).text };
     }
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v, depth + 1)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [redact(k).text, redactDeep(v, depth + 1)]),
+    );
   };
 
   const set = (key: string, label: string, values: readonly string[]) => {

@@ -632,6 +632,9 @@ A static test (storage-secrets #18) collects every environment variable name tha
 - Layer 2, patterns: PEM private-key blocks, `Authorization:` header values, URL userinfo,
   `sk-…`, `ghp_…`, `github_pat_…`, `glpat-…`, `xox[abprs]-…`, `AKIA[0-9A-Z]{16}`, JWT-shaped tokens;
   replaced with `[redacted:<pattern>]`.
+- Structured values (`redactor.redactValue`: log fields, event payloads) have every string and
+  every object key redacted; a subtree nested deeper than 8 levels is replaced by `[truncated]`,
+  never passed through unredacted.
 - Declared limits: redaction cannot catch transformed secrets (split, reversed, encrypted), nor
   values of secrets beyond the 5 000 primed at unlock until they are used. It is not a boundary;
   §5.4, §5.5, L09 §5.9 and L09 egress controls are.
