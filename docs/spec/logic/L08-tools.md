@@ -502,14 +502,38 @@ interface ExecOpts {
 }
 interface SpawnOpts extends ExecOpts {
   pty?: { cols: number; rows: number; term: string };
+  streaming?: boolean; // long-lived bidirectional process (MCP stdio server, agent CLI, PTY): pipes are
+  // connected end to end, no output files, not durable across link loss (L24b §5.6); local targets ignore it
 }
 ```
 
-| Implementation   | Used when                       | Notes                                                                                    |
-| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
-| `LocalWorkspace` | `hostId` null                   | `node:fs`, bundled ripgrep (`@vscode/ripgrep`), `node-pty`, process groups / Job Objects |
-| `SshWorkspace`   | host in agentless mode (L24b)   | SFTP for files, exec channels for processes, host's `rg` or a `grep -rn` fallback        |
-| remote Core      | host in remote-Core mode (L24b) | the tool executes inside the remote Core's `LocalWorkspace`; this Core only relays       |
+| Implementation   | Used when                       | Notes                                                                                                                                                            |
+| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LocalWorkspace` | `hostId` null                   | `node:fs`, bundled ripgrep (`@vscode/ripgrep`), `node-pty`, process groups / Job Objects                                                                         |
+| `SshWorkspace`   | host in agentless mode (L24b)   | SFTP for files, exec channels for processes, host's `rg` or a `grep -rn` fallback; a POSIX driver (`/bin/sh -s`) or a PowerShell driver on Windows hosts (below) |
+| remote Core      | host in remote-Core mode (L24b) | the tool executes inside the remote Core's `LocalWorkspace`; this Core only relays                                                                               |
+
+**PowerShell implementation contract (R60).** On a Windows host (OpenSSH for Windows; L24b §5.30
+decides the driver from the capability probe) `SshWorkspace` implements every member with the same
+semantics; what changes is only how:
+
+| Member                                                                                      | PowerShell driver                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| every command                                                                               | the SSH exec request is the fixed string `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command -`; the script arrives on stdin, never in argv               |
+| quoting                                                                                     | arguments are passed as a base64 JSON array decoded inside the script and splatted (`& $exe @args`), so no PowerShell or `cmd` parsing touches them                                       |
+| environment                                                                                 | set in the script with `[Environment]::SetEnvironmentVariable(..., 'Process')` from the same allow-list (L03 §5.5); secrets only in the stdin stream                                      |
+| `realpath`, `lstat`                                                                         | `Get-Item -Force` + `.ResolveLinkTarget($true)`; junctions and symlinks resolved; L09 §5.9 Windows rules (device names, ADS, UNC) applied on the host                                     |
+| `readFile`, `listDir`, `writeFileAtomic`, `mkdir`, `move`, `copy`, `symlink`, `moveToTrash` | SFTP where the Windows sshd serves it, else .NET `System.IO` calls in the script; atomic write = temp file in the same directory + `[IO.File]::Replace`/`Move`                            |
+| `search`                                                                                    | the host's `rg.exe` when probed, else `Select-String -Path … -Pattern …` with the same output shape                                                                                       |
+| `exec`, `spawn` (pipes)                                                                     | the command runs in a **Job Object** created by the script (`KILL_ON_JOB_CLOSE`); durable jobs run under a detached supervisor process instead of tmux (L24b §5.30); abort closes the job |
+| `spawn({ streaming: true })`, PTY                                                           | streaming over the exec channel; PTY through ConPTY on the host (`pty-req` honoured by Windows OpenSSH)                                                                                   |
+| `watch`                                                                                     | polling, as POSIX hosts                                                                                                                                                                   |
+| `listListeningPorts`                                                                        | `Get-NetTCPConnection -State Listen`                                                                                                                                                      |
+| credential side channel                                                                     | a named pipe in the call dir with an ACL for the host user only                                                                                                                           |
+
+`Workspace.platform` is `win32` for such a host; tools that build commands (the `shell` tool's
+`[shell, '-c', command]`) use `[pwsh-or-powershell, '-NoProfile', '-Command', command]` there, and
+L09's argv parser treats those lines with its PowerShell rule (L09 §5.7.2).
 
 Rules every implementation follows:
 
@@ -619,37 +643,37 @@ question; it is not an approval and never grants a permission.
 **Memory, knowledge, skills** (semantics in L11, L13, L12; hidden when the agent's memory is off,
 L11)
 
-| Tool               | Input                                                                                   | Output                                                                                        | Classes                               |
-| ------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `remember`         | `{ title, content, kind, scope?='agent'\|'workspace' }` (no pin field; R10)             | `{ memory_id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate' }` → `memory` block | write; persistence `memory`           |
-| `memory_search`    | `{ query, kind?, scope?, limit?=8 (1–20) }`                                             | `{ items[{ memory_id, title, content, kind, scope, updated_at }] }`                           | read                                  |
-| `forget_memory`    | `{ memory_id }`                                                                         | `{ status: 'deleted'\|'pending_approval' }`                                                   | delete; persistence `memory`          |
-| `knowledge_search` | `{ query, item_ids?, limit?=8 (1–20) }`                                                 | `{ snippets[{ item_id, title, location, ref, heading_path, text, score }] }`                  | read; taint per snippet origin (§5.5) |
-| `skill_search`     | `{ query, limit?=5 (1–10) }`                                                            | `{ skills[{ name, title, description, available }] }`                                         | read                                  |
-| `load_skill`       | `{ name }`                                                                              | `{ instructions, files[{ name, size }] }`                                                     | read                                  |
-| `read_skill_file`  | `{ name, file }`                                                                        | `{ content }`                                                                                 | read                                  |
-| `create_skill`     | `{ name, title, description, instructions, files?[{ path, text }], tools? }`            | `{ skill_id, status: 'created'\|'pending_approval' }`                                         | write; persistence `skill`            |
-| `revise_skill`     | `{ name, note, title?, description?, instructions?, tools?, files? }` (`note` required) | `{ skill_id, version, status }`                                                               | write; persistence `skill`            |
+| Tool               | Input                                                                                                                                                | Output                                                                                        | Classes                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `remember`         | `{ title, content, kind, scope?='agent'\|'workspace', pin?: boolean }` (R67: `pin` is a request; it always asks, L09 §5.2 step 16, L11 §5.2 step 3a) | `{ memory_id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate' }` → `memory` block | write; persistence `memory`           |
+| `memory_search`    | `{ query, kind?, scope?, limit?=8 (1–20) }`                                                                                                          | `{ items[{ memory_id, title, content, kind, scope, updated_at }] }`                           | read                                  |
+| `forget_memory`    | `{ memory_id }`                                                                                                                                      | `{ status: 'deleted'\|'pending_approval' }`                                                   | delete; persistence `memory`          |
+| `knowledge_search` | `{ query, item_ids?, limit?=8 (1–20) }`                                                                                                              | `{ snippets[{ item_id, title, location, ref, heading_path, text, score }] }`                  | read; taint per snippet origin (§5.5) |
+| `skill_search`     | `{ query, limit?=5 (1–10) }`                                                                                                                         | `{ skills[{ name, title, description, available }] }`                                         | read                                  |
+| `load_skill`       | `{ name }`                                                                                                                                           | `{ instructions, files[{ name, size }] }`                                                     | read                                  |
+| `read_skill_file`  | `{ name, file }`                                                                                                                                     | `{ content }`                                                                                 | read                                  |
+| `create_skill`     | `{ name, title, description, instructions, files?[{ path, text }], tools? }`                                                                         | `{ skill_id, status: 'created'\|'pending_approval' }`                                         | write; persistence `skill`            |
+| `revise_skill`     | `{ name, note, title?, description?, instructions?, tools?, files? }` (`note` required)                                                              | `{ skill_id, version, status }`                                                               | write; persistence `skill`            |
 
 Untrusted skills materialise only `SKILL.md` (L12), so their scripts cannot be run from the session;
 running anything is governed by L09's `execute` rules.
 
 **Artifacts, tasks, delegation, secrets, routines**
 
-| Tool                                                                                          | Input                                                                                                                       | Output                                                                              | Classes                                                                        | Owner |
-| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----- |
-| `create_artifact`                                                                             | `{ title, type: ArtifactType, path (relative to outputDir), content? \| from_path?, summary }`                              | `{ artifact_id, version }` → `artifact` block                                       | write                                                                          | L14   |
-| `task_create`                                                                                 | `{ title, description?, priority?, assignee_agent_id?, labels?, due_at? }` (no parent: tasks have checklist subtasks, L17)  | `{ task_id, key }` → `task` block                                                   | write                                                                          | L17   |
-| `task_update`                                                                                 | `{ task_id, title?, description?, state_id?, priority?, assignee_agent_id?, labels?, due_at?, subtasks?, waiting_reason? }` | `{ task_id }`                                                                       | write                                                                          | L17   |
-| `task_comment`                                                                                | `{ task_id, text }` (≤ 10,000 chars)                                                                                        | `{ event_id }`                                                                      | write                                                                          | L17   |
-| `task_list` / `task_get`                                                                      | `{ filter?, cursor? }` / `{ task_id }`                                                                                      | tasks                                                                               | read                                                                           | L17   |
-| `delegate`                                                                                    | `{ agent_id?, instruction, label? (≤ 60), model? }` (L19 §3.3)                                                              | `{ session_id, result }` → `worker` blocks; waits for the worker's result           | inert (L09 §5.6.2 targets, mode and models, budgets and L19 §5.3 limits apply) | L19   |
-| `channel_assign` / `channel_transfer` / `channel_reply` / `channel_result` / `channel_cancel` | per L19                                                                                                                     | per L19                                                                             | inert                                                                          | L19   |
-| `request_secret`                                                                              | `{ name, purpose, host }` (`host` required)                                                                                 | `{ secret_ref: 'secret://sec_…' }` → `form` block (`sfm_…`) with one `secret` field | inert; not exposed while tainted; answer is local-only                         | L03   |
-| `routine_list`                                                                                | `{}`                                                                                                                        | routines                                                                            | read                                                                           | L18   |
-| `routine_create` / `routine_update`                                                           | `{ name, instruction, trigger }` / `{ routine_id, … }`                                                                      | `{ routine_id }`                                                                    | write; persistence `routine`                                                   | L18   |
-| `routine_delete`                                                                              | `{ routine_id }`                                                                                                            | `{ ok }`                                                                            | write; persistence `routine`                                                   | L18   |
-| `routine_run_now`                                                                             | `{ routine_id }`                                                                                                            | `{ run_id }`                                                                        | write                                                                          | L18   |
+| Tool                                                                                          | Input                                                                                                                                                                                                                                                                             | Output                                                                              | Classes                                                                        | Owner |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----- |
+| `create_artifact`                                                                             | `{ title, type: ArtifactType, path (relative to outputDir), content? \| from_path?, summary }`                                                                                                                                                                                    | `{ artifact_id, version }` → `artifact` block                                       | write                                                                          | L14   |
+| `task_create`                                                                                 | `{ title, description?, priority?, assignee_agent_id?, labels?, due_at? }` (no parent: tasks have checklist subtasks, L17)                                                                                                                                                        | `{ task_id, key }` → `task` block                                                   | write                                                                          | L17   |
+| `task_update`                                                                                 | `{ task_id, title?, description?, state_id?, priority?, assignee_agent_id?, labels?, due_at?, subtasks?, waiting_reason? }`                                                                                                                                                       | `{ task_id }`                                                                       | write                                                                          | L17   |
+| `task_comment`                                                                                | `{ task_id, text }` (≤ 10,000 chars)                                                                                                                                                                                                                                              | `{ event_id }`                                                                      | write                                                                          | L17   |
+| `task_list` / `task_get`                                                                      | `{ filter?, cursor? }` / `{ task_id }`                                                                                                                                                                                                                                            | tasks                                                                               | read                                                                           | L17   |
+| `delegate`                                                                                    | `{ agent_id?, instruction, label? (≤ 60), model?, on?: 'host' \| 'desktop' }` (L19 §3.3; `on` only for a caller on a host, default `host`, ignored on the desktop; R61)                                                                                                           | `{ session_id, result }` → `worker` blocks; waits for the worker's result           | inert (L09 §5.6.2 targets, mode and models, budgets and L19 §5.3 limits apply) | L19   |
+| `channel_assign` / `channel_transfer` / `channel_reply` / `channel_result` / `channel_cancel` | per L19                                                                                                                                                                                                                                                                           | per L19                                                                             | inert                                                                          | L19   |
+| `request_secret`                                                                              | `{ name, purpose, host }` (`host` required)                                                                                                                                                                                                                                       | `{ secret_ref: 'secret://sec_…' }` → `form` block (`sfm_…`) with one `secret` field | inert; not exposed while tainted; answer is local-only                         | L03   |
+| `routine_list`                                                                                | `{}`                                                                                                                                                                                                                                                                              | routines                                                                            | read                                                                           | L18   |
+| `routine_create` / `routine_update`                                                           | `{ name, instruction, trigger }` / `{ routine_id, … }`; `trigger` = `{ kind: 'schedule', cron, tz } \| { kind: 'event', source, event, accountId?, filter? } \| { kind: 'webhook', scheme?, filter? }` (no `payloadIsRequest`, no precheck; L18 §5.15 decides which start paused) | `{ routine_id }`                                                                    | write; persistence `routine`                                                   | L18   |
+| `routine_delete`                                                                              | `{ routine_id }`                                                                                                                                                                                                                                                                  | `{ ok }`                                                                            | write; persistence `routine`                                                   | L18   |
+| `routine_run_now`                                                                             | `{ routine_id }`                                                                                                                                                                                                                                                                  | `{ run_id }`                                                                        | write                                                                          | L18   |
 
 Task tools: the rules are L17's (§3.4 limits, §4.3 who starts a run, §5.13 provenance) and L09
 §5.6.3's (policy for agent-written work); this table fixes only the signatures. In particular no
@@ -726,12 +750,17 @@ and changes nothing on it.
 There is **no tool** that changes an agent's instructions, permissions, mode, grants, guardrail
 rules, egress list, budgets, integration accounts or the kill switch. Those are user commands only.
 
-**Remote-Core hosts** (R29, R50): in a run on a remote-Core host, memory, knowledge and task tools
-call back to the desktop over the host link (L24b home services) and fail with retryable
-`host.home_unreachable` while it is down (the run continues). Skill read tools (`skill_search`,
-`load_skill`, `read_skill_file`) read the skills in the run bundle; `create_skill` and
-`revise_skill` are not exposed on host runs (edge3#7). Only MCP servers marked "run on host" are
-exposed (L15, L24b). Which operations a host run supports at all is L24b's list.
+**Host runs** (R70 4, R61; L24b owns the protocol). In a run on a remote-core host every native
+tool is exposed as locally. Tools whose data lives on the desktop call it through home services
+(L24b §5.19): memory (`remember`, `memory_search`, `forget_memory`), knowledge, tasks, skill writes
+(`create_skill`, `revise_skill`; skill reads use the bundle, and skills written mid-run are fetched
+through home on the next `load_skill`), routine tools, and `delegate`/`channel_*` (L24b §5.32, L19
+§5.4: the worker runs on the host by default, or on the desktop with `on: 'desktop'`). Each such
+call carries `{ rootRunId, runId, callId }`; `callId` is its idempotency key; the desktop decides it
+with its own rules for the root run's agent. While the desktop is unreachable these tools fail with
+the retryable `host.home_unreachable` and the run continues. On agentless hosts nothing changes:
+the run is on the desktop and only `Workspace` calls go to the host. MCP servers on hosts follow
+L24b §5.34 and L15.
 
 ### 5.11 `render_block`
 
@@ -1005,21 +1034,32 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
 30. The registry declares `browser_open`, `browser_back` and `browser_tabs` with classes
     `[read, network]` and `taints`; in `plan` mode `browser_open` of a URL is allowed by the base
     table (L09 §5.3) and its result taints the session.
-31. On a remote-Core host run, `create_skill` and `revise_skill` are absent from the definitions
-    sent to the model, and `load_skill` reads a skill from the run bundle without a home call.
+31. On a remote-core host run (fake host link), `create_skill`, `routine_create` and `remember
+{ pin: true }` each make one home call with `{ rootRunId, runId, callId }` and return the
+    desktop's result (a pending approval for the pin); a repeat of the same `callId` returns the
+    first result; with the link down each fails `host.home_unreachable` and the run continues;
+    `load_skill` reads a bundled skill without a home call.
+32. `spawn({ streaming: true })` on a fake host connects stdin/stdout end to end and writes no
+    `.in`/`.out` files; on `LocalWorkspace` the option changes nothing.
+33. `[windows-ci]` PowerShell driver against a fake Windows OpenSSH endpoint: an argument containing
+    `"; Remove-Item C:\ -Recurse #` reaches the program as one literal argument; aborting a spawned
+    tree kills every process of its Job Object; no secret value appears in the exec request.
+34. `remember { pin: true }` is accepted by the schema; `routine_create` with a `webhook` trigger
+    carrying `payloadIsRequest` fails validation; `delegate { on: 'desktop' }` from a desktop run is
+    accepted and ignored.
 
 ## 11. Open contract additions
 
-Requests that the target documents now satisfy (L06, L02, L03, L14, L15, L16, L20, L24b, L18, L00,
-L04, L13, L26, and L05's "CLI runtimes are local-only in v1", R34) were removed in the final consistency
-pass. Open:
+Requests that the target documents now satisfy were removed: L11 (`remember { pin? }`, R67), L18
+(routine trigger union), L19 (`delegate { on? }`, R61), L20 (git ref and URL validation, §5.10),
+L24b (`spawn({ streaming })`; skill tools call home, R70 4). Open:
 
 1. **Contracts** — `FormField.kind = 'secret'`, `koda-blob://` sources and the placeholder state
-   (§9.3) are not yet in `src/contracts`; error code `tool.terminated` (§4.1, R52) is added to the
-   error catalogue. Owner: coordinator.
+   (§9.3) are not yet in `src/contracts`; error code `tool.terminated` (§4.1, R52);
+   `SpawnOpts.streaming`; `remember.pin`; `delegate.on`. Owner: coordinator.
 2. **L23 §3.2** — the "Risk classes" column of its browser table must match §5.10 (L08 owns tool
-   classes): `browser_open`, `browser_back`, `browser_tabs` → `read, network` (taints);
-   `browser_snapshot`, `browser_screenshot`, `browser_extract` → `read, network` (taints). Better:
-   drop the column and link to L08 §5.10, keeping only the action-class column. Owner: L23.
-3. **L18** — R55 and work3#6: the agent routine tools section (allowed triggers, limits, provenance
-   columns, `routine_run_now` principal and depth) that §5.10 links to. Owner: L18.
+   classes), or drop the column and link to L08 §5.10. Owner: L23.
+3. **L24b §5.19** — home procedures for skill writes, routine tools and memory pin requests exist
+   (`home.skills.write`, `home.routines.call`, `home.memory.write` with `pin`), authorised on the
+   root run's `home_grants`; §5.30 states the PowerShell driver detection this section's table
+   assumes. Owner: L24b.

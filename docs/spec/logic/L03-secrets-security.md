@@ -147,32 +147,33 @@ Consumed: `run.completed`/`run.failed`/`run.cancelled` (expire the run's pending
 
 ### 3.3 Error codes defined here
 
-| Code                     | Retryable | Meaning                                                       |
-| ------------------------ | --------- | ------------------------------------------------------------- |
-| `vault.locked`           | yes       | vault not unlocked yet (passphrase mode, or boot in progress) |
-| `vault.unavailable`      | no        | no secure OS backend and no passphrase set                    |
-| `vault.unreadable`       | no        | the wrapped key cannot be unwrapped here                      |
-| `vault.wrong_passphrase` | no        | passphrase does not unwrap the key                            |
-| `vault.weak_passphrase`  | no        | passphrase under 12 characters                                |
-| `secret.not_found`       | no        |                                                               |
-| `secret.in_use`          | no        | an owner still references the secret                          |
-| `secret.not_revealable`  | no        | kind never revealable (§5.3)                                  |
-| `secret.too_large`       | no        | value over 64 KiB                                             |
-| `secret.origin_mismatch` | no        | target origin not in `allowed_origins` (§5.4)                 |
-| `secret.wrong_agent`     | no        | ref requested by another agent (§5.4)                         |
-| `secret.request_tainted` | no        | `request_secret` called from a tainted run (§5.4)             |
-| `secure_form.not_found`  | no        |                                                               |
-| `secure_form.expired`    | no        |                                                               |
-| `secure_form.answered`   | no        | the one "already answered" code for Secure Forms (core#32)    |
-| `folder.forbidden`       | no        | folder cannot be trusted (§5.13)                              |
-| `folder.untrusted`       | no        | operation needs a trusted folder                              |
-| `fs.not_found`           | no        | path does not exist                                           |
-| `net.ssrf_blocked`       | no        | address rule refused the target (§5.11)                       |
-| `net.blocked_scheme`     | no        | scheme not `http`/`https`                                     |
-| `net.timeout`            | yes       | consumer timeout passed                                       |
-| `net.too_large`          | no        | consumer size cap passed                                      |
-| `env.secret_name`        | no        | user-declared env var name matches the secret pattern (§5.5)  |
-| `path.grant_invalid`     | no        | unknown, expired or reused path grant (§5.8)                  |
+| Code                      | Retryable | Meaning                                                                |
+| ------------------------- | --------- | ---------------------------------------------------------------------- |
+| `vault.locked`            | yes       | vault not unlocked yet (passphrase mode, or boot in progress)          |
+| `vault.unavailable`       | no        | no secure OS backend and no passphrase set                             |
+| `vault.unreadable`        | no        | the wrapped key cannot be unwrapped here                               |
+| `vault.wrong_passphrase`  | no        | passphrase does not unwrap the key                                     |
+| `vault.weak_passphrase`   | no        | passphrase under 12 characters                                         |
+| `secret.not_found`        | no        |                                                                        |
+| `secret.in_use`           | no        | an owner still references the secret                                   |
+| `secret.not_revealable`   | no        | kind never revealable (§5.3)                                           |
+| `secret.too_large`        | no        | value over 64 KiB                                                      |
+| `secret.origin_mismatch`  | no        | target origin not in `allowed_origins` (§5.4)                          |
+| `secret.wrong_agent`      | no        | ref requested by another agent (§5.4)                                  |
+| `secret.request_tainted`  | no        | `request_secret` called from a tainted run (§5.4)                      |
+| `secure_form.not_found`   | no        |                                                                        |
+| `secure_form.expired`     | no        |                                                                        |
+| `secure_form.answered`    | no        | the one "already answered" code for Secure Forms (core#32)             |
+| `folder.forbidden`        | no        | folder cannot be trusted (§5.13)                                       |
+| `folder.untrusted`        | no        | operation needs a trusted folder                                       |
+| `fs.not_found`            | no        | path does not exist                                                    |
+| `net.ssrf_blocked`        | no        | address rule refused the target (§5.11)                                |
+| `net.blocked_scheme`      | no        | scheme not `http`/`https`                                              |
+| `net.timeout`             | yes       | consumer timeout passed                                                |
+| `net.too_large`           | no        | consumer size cap passed                                               |
+| `env.secret_name`         | no        | user-declared env var name matches the secret pattern (§5.5)           |
+| `path.grant_invalid`      | no        | unknown, expired or reused path grant (§5.8)                           |
+| `vault.key_file_insecure` | no        | host `vault.key` has the wrong owner, mode, DACL or file type (§5.1.1) |
 
 Path denials (denylist, outside scope, races) use L09's codes (L09 §5.9).
 
@@ -248,9 +249,10 @@ can be lost, so paired devices render the block with "Enter this on your compute
   Node's default (32 MiB) is below what these parameters need. The data key is sealed with
   AES-256-GCM under the KEK. Passphrases are ≥ 12 characters (`vault.weak_passphrase`). Unlock
   attempts: 5 free, then a delay of 30 s doubling to 15 min (`rpc.rate_limited`).
-- **No key-file wrap.** There is no option to store the data key unwrapped on disk, on the desktop or
-  on an SSH host: a host Core receives provider and tool credentials per run and holds them in
-  memory only (L24b §5.10); a headless `koda-core` uses the passphrase wrap.
+- **No key-file wrap for a Core's own vault.** The desktop and a headless `koda-core` never store
+  their data key under a key file: the desktop uses the OS key store or a passphrase, a headless
+  Core the passphrase. A host Core receives provider and tool credentials per run and holds them in
+  memory only (L24b §5.10) — except the host vault of §5.1.1, the one key-file wrap Koda has.
 - **Per-secret AEAD**: AES-256-GCM (`node:crypto`), random 12-byte nonce per encryption, AAD =
   `koda-secret-v1|<secret id>|<key id>|<kind>` so ciphertexts cannot be moved between rows or kinds.
   Values ≤ 64 KiB (`secret.too_large`). `check_value` = AEAD of `"koda-vault-check"` under the data
@@ -261,6 +263,44 @@ can be lost, so paired devices render the block with "Enter this on your compute
   do not depend on the app's signature. Only the OS keychain item that `safeStorage` uses on macOS
   is tied to the app that created it; §5.2 gives the recovery path when a new build cannot read it.
 - Everything else in the DB and blobs is plaintext at rest (L02 §7).
+
+#### 5.1.1 Host vault under a key file (R62, opt-in)
+
+A remote-core host whose user turned on "Run on its own" (L24b §5.33) must run automations while
+the desktop is off, so nobody is there to type a passphrase or answer a keychain prompt, and a
+headless Linux or Windows server usually has no unlocked key store for a service. Koda therefore
+offers, for that case only, a vault wrapped by a key file. L24b §5.33.3 owns the protocol (what is
+pushed, scopes, deletion); this section owns the cryptography and the threat statement.
+
+- **Key file.** `~/.koda/n/<ns>/vault.key`: 32 bytes from `crypto.randomBytes`, created by the host
+  Core with `O_CREAT | O_EXCL` and mode 0600 inside the 0700 namespace directory (Windows: a DACL
+  granting only the host user and SYSTEM, inheritance off). Never sent over the link, never in the
+  database, a log, an event, a backup or a crash report. At every load the Core checks owner, mode
+  (or DACL) and that it is a regular file, not a link; any other state fails with
+  `vault.key_file_insecure` and the host vault stays locked (runs of installed automations are
+  held `credentials`, L00 §5) until the user re-enables autonomy, which creates a fresh key and has the desktop
+  push the credentials again.
+- **Entries.** `host_vault` rows hold `AES-256-GCM(key, value)` with a random 12-byte nonce and
+  AAD = `koda-host-vault-v1|<ns>|<ref>|<kind>`, so entries cannot be moved between refs, kinds or
+  namespaces. Values are primed into the host Core's redactor at load like any secret (§5.6).
+- **Scope.** A credential is handed to a run only if the run's installed automation id is in the
+  entry's scope (L24b §5.33.3); every use is an audit row on the host, synced back.
+- **What it protects and what it does not.** Protected: the credentials against other non-admin
+  users of the host, against a copy of the database or a backup without the key file, and against
+  being moved to another ref. Not protected: anyone who runs code as the host user or as an
+  administrator/root can read the key file and decrypt every entry; a disk image taken with the key
+  file decrypts it. This is the trust Koda already places in that account when it runs agents
+  there. The user accepts it in the opt-in dialog (`hosts.autonomy.risk`, L24b §5.33.1), which says
+  it in plain words: "The credentials of these automations will be stored on <host>, encrypted with
+  a key file only your user account there can read. Anyone who controls that account, or an
+  administrator of that computer, can use them." Mitigations offered in the same dialog: scope each
+  credential to the automations that need it; prefer per-host API keys revocable at the vendor; the
+  offline limit (L24b §5.26) stops the host on its own.
+- **Removal.** Disabling autonomy, `hosts.forget` and `hosts.archive` delete the `host_vault` rows
+  and overwrite and unlink the key file (L24b §5.33.3, §5.23); a host that is unreachable then gets
+  it as owed work, and the desktop shows "credentials still stored on <host>" until acknowledged.
+- **Rotation.** `hostlink.autonomy.set { rotateKey: true }` (requested of L24b) creates a new key,
+  re-encrypts every entry in one transaction and replaces the file atomically.
 
 ### 5.2 Recovery, backup, re-key
 
@@ -611,7 +651,8 @@ compute valid MACs. The `guardrails.unsandboxed.ack` text (L09 §5.10) states th
   write, through `vault.rowMac`.
 - Covered rows: `trusted_folders` (this doc); `guardrail_rules`, `egress_hosts`, `budgets` and
   `guardrail_state` (L09 §5.19, which also keeps signed row counts so deletions are detected); the
-  `perm_*` columns of `agents` (`perm_mac`, L10); `integration_grants` (L16). Owners add their
+  `perm_*` columns of `agents` (`perm_mac`, L10); `integration_grants` (L16); the `guardrails.*` rows of
+  `settings` (L09 §2.5, L26); `runtime_full_access_acks` (L05 §2.5). Owners add their
   `mac` column and define the canonical columns and the default of each covered column.
 - Verified when loaded into memory and on every read the guardrail decision uses. A row whose MAC
   fails is ignored (treated as absent or as its default, which never widens access), reported once
@@ -635,48 +676,50 @@ re-signed as it stands after its key became unknown.
 
 ## 6. Failure and recovery
 
-| Failure                                       | User sees                                                                                    | Recovery                                         |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Linux plaintext keyring backend               | vault screen "Your system has no secure key store" with **Use a passphrase** and a help link | passphrase mode or install a keyring and restart |
-| Unwrap fails (new machine, new app signature) | vault "unreadable" screen                                                                    | Try again, recovery passphrase or reset (§5.2)   |
-| macOS asks to allow key access after update   | OS dialog                                                                                    | Allow → unlocked; Deny → "unreadable" screen     |
-| Passphrase forgotten                          | locked screen with **Reset vault**                                                           | reset (native confirm), re-enter secrets         |
-| Wrong passphrase repeated                     | delay countdown                                                                              | wait                                             |
-| scrypt worker fails (memory)                  | locked screen error `vault.unavailable`                                                      | free memory and retry; logged                    |
-| Main unavailable during unwrap                | Core stays `locked`; retried on next `ready`                                                 | supervisor restarts                              |
-| Secret value used by an expired OAuth token   | account `expired` (L16)                                                                      | reconnect                                        |
-| Secure Form expires                           | form shows "Expired"; run continues with a tool error                                        | agent may ask again                              |
-| Secret ref used for another origin or agent   | tool error `secret.origin_mismatch` / `secret.wrong_agent`; audit event                      | none (by design)                                 |
-| Image host unreachable                        | placeholder "Couldn't load image"                                                            | retry on click                                   |
-| Preview blocked by SSRF guard                 | link shows without preview                                                                   | none                                             |
-| Row MAC invalid                               | inbox item naming the table; the row has no effect                                           | re-create the rule, trust or mode from the UI    |
-| Re-key interrupted                            | nothing visible; mixed key ids remain readable                                               | re-key resumes at next boot                      |
+| Failure                                       | User sees                                                                                          | Recovery                                                       |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Linux plaintext keyring backend               | vault screen "Your system has no secure key store" with **Use a passphrase** and a help link       | passphrase mode or install a keyring and restart               |
+| Unwrap fails (new machine, new app signature) | vault "unreadable" screen                                                                          | Try again, recovery passphrase or reset (§5.2)                 |
+| macOS asks to allow key access after update   | OS dialog                                                                                          | Allow → unlocked; Deny → "unreadable" screen                   |
+| Passphrase forgotten                          | locked screen with **Reset vault**                                                                 | reset (native confirm), re-enter secrets                       |
+| Wrong passphrase repeated                     | delay countdown                                                                                    | wait                                                           |
+| scrypt worker fails (memory)                  | locked screen error `vault.unavailable`                                                            | free memory and retry; logged                                  |
+| Main unavailable during unwrap                | Core stays `locked`; retried on next `ready`                                                       | supervisor restarts                                            |
+| Secret value used by an expired OAuth token   | account `expired` (L16)                                                                            | reconnect                                                      |
+| Secure Form expires                           | form shows "Expired"; run continues with a tool error                                              | agent may ask again                                            |
+| Secret ref used for another origin or agent   | tool error `secret.origin_mismatch` / `secret.wrong_agent`; audit event                            | none (by design)                                               |
+| Image host unreachable                        | placeholder "Couldn't load image"                                                                  | retry on click                                                 |
+| Preview blocked by SSRF guard                 | link shows without preview                                                                         | none                                                           |
+| Row MAC invalid                               | inbox item naming the table; the row has no effect                                                 | re-create the rule, trust or mode from the UI                  |
+| Re-key interrupted                            | nothing visible; mixed key ids remain readable                                                     | re-key resumes at next boot                                    |
+| Host `vault.key` wrong owner, mode or type    | host row shows `vault.key_file_insecure`; runs of its installed automations are held `credentials` | re-enable "Run on its own" (new key, credentials pushed again) |
 
 ## 7. Security — threat model
 
-| #   | Threat                                                                             | Asset                            | Control                                                                                                                                                                                                                                                   | Residual                                                                                                                                                                         |
-| --- | ---------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T1  | Prompt-injected agent reads credentials from disk                                  | user's cloud/SSH/CLI credentials | L09 §5.9 denylist and path checks, folder scope (L09)                                                                                                                                                                                                     | credentials stored in non-standard locations                                                                                                                                     |
-| T2  | Agent runs `env`/`printenv` to dump secrets                                        | provider/integration keys        | env built from allow-list (§5.5), no secrets in any shell env, proxy userinfo stripped                                                                                                                                                                    | secrets the user puts in project files                                                                                                                                           |
-| T3  | Injected markdown image exfiltrates data in the URL                                | transcript content               | no direct remote loads, click-to-load, egress block (§5.8, §5.10)                                                                                                                                                                                         | user clicks "Load" on a hostile URL                                                                                                                                              |
-| T4  | Hostile HTML artifact or MCP App calls home or reaches the app                     | renderer, data                   | opaque origin, CSP `connect-src 'none'`, egress block, no bridge for artifacts                                                                                                                                                                            | side channels via timing                                                                                                                                                         |
-| T5  | Link preview or `web_fetch` used for SSRF into LAN/metadata                        | local network                    | §5.11, loopback only to the session's own ports                                                                                                                                                                                                           | services on public IPs                                                                                                                                                           |
-| T6  | XSS in renderer                                                                    | `local-desktop` principal        | CSP `script-src 'self'`, no raw HTML, sandbox; native confirm for reveal/copy/reset/export/import/delete                                                                                                                                                  | non-destructive local-only commands are reachable                                                                                                                                |
-| T7  | Pasted DevTools console attack                                                     | same                             | DevTools disabled in packaged builds                                                                                                                                                                                                                      | user enabling `KODA_DEVTOOLS`                                                                                                                                                    |
-| T8  | Renderer navigated to a hostile page                                               | Node-less renderer, port         | navigation/window handlers, port accepted only by `app://koda`                                                                                                                                                                                            | none known                                                                                                                                                                       |
-| T9  | Tampering with the app bundle or `NODE_OPTIONS` injection                          | code integrity                   | fuses, ASAR integrity, signing when the signed track is on (L29)                                                                                                                                                                                          | unsigned builds (R31): integrity relies on the download checksum                                                                                                                 |
-| T10 | Stolen laptop, disk read                                                           | DB, blobs, secrets               | secrets wrapped by OS keychain/passphrase; DB plaintext declared, FDE recommended                                                                                                                                                                         | plaintext DB without FDE                                                                                                                                                         |
-| T11 | Backup copied to another machine                                                   | secrets                          | wrapped key bound to OS keychain                                                                                                                                                                                                                          | recovery passphrase guessing (scrypt cost)                                                                                                                                       |
-| T12 | Malicious import archive                                                           | filesystem, DB, code execution   | L02 §5.10: path, link and size checks, schema-hash check, `import.sanitize` disables everything that runs or widens access                                                                                                                                | imported transcripts, memory and instructions are trusted afterwards                                                                                                             |
-| T13 | Malicious project config (`.mcp.json`, scripts)                                    | code execution                   | folder trust + disabled-until-reviewed (§5.13, L15)                                                                                                                                                                                                       | user approving without reading                                                                                                                                                   |
-| T14 | Other local OS user                                                                | data dir                         | 0700/0600 modes                                                                                                                                                                                                                                           | administrators                                                                                                                                                                   |
-| T15 | A process running as the same OS user                                              | everything                       | for processes Koda starts unsandboxed: row MAC as tamper evidence (§5.14), signed row counts (L09 §5.19) and L09's one-time acknowledgement before `full-access` or `applies_unattended` on unsandboxed targets; writer waits on foreign locks (L02 §5.2) | full for malware the user runs; such a process can read the DB and transcripts; on Windows and Linux it can also unwrap the key and re-sign rows (stated in the acknowledgement) |
-| T16 | Secret leaks into logs/events/crash files                                          | secrets                          | redactor (§5.6) primed at unlock, `sensitive` procedures, lint + scan test                                                                                                                                                                                | transformed secrets                                                                                                                                                              |
-| T17 | Remote device or web page abusing the API                                          | everything                       | principals and access tags (L01 §5.9), reveal and Secure Form submit never remote; server auth in L24                                                                                                                                                     | see L24                                                                                                                                                                          |
-| T18 | Compromised dependency (npm)                                                       | everything                       | lockfile, pinned versions, `onlyBuiltDependencies`, review of native deps (L29)                                                                                                                                                                           | supply-chain compromise of a pinned version                                                                                                                                      |
-| T19 | Injected agent phishes a credential with `request_secret` and replays it elsewhere | user credentials                 | `host` required and shown, refused when tainted, refs bound to the agent and to `allowed_origins` (§5.4)                                                                                                                                                  | user typing a real password for a host the attacker controls                                                                                                                     |
-| T20 | Agent-rendered block used as a network beacon                                      | transcript content               | §5.10: remote resources only for allow-listed hosts; `render_block` with a URL is class `network`                                                                                                                                                         | allow-listed hosts that log requests                                                                                                                                             |
-| T21 | Dropped or picked file paths forged by a compromised renderer                      | user files                       | path grants (§5.8)                                                                                                                                                                                                                                        | none known                                                                                                                                                                       |
+| #   | Threat                                                                             | Asset                                    | Control                                                                                                                                                                                                                                                   | Residual                                                                                                                                                                         |
+| --- | ---------------------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T1  | Prompt-injected agent reads credentials from disk                                  | user's cloud/SSH/CLI credentials         | L09 §5.9 denylist and path checks, folder scope (L09)                                                                                                                                                                                                     | credentials stored in non-standard locations                                                                                                                                     |
+| T2  | Agent runs `env`/`printenv` to dump secrets                                        | provider/integration keys                | env built from allow-list (§5.5), no secrets in any shell env, proxy userinfo stripped                                                                                                                                                                    | secrets the user puts in project files                                                                                                                                           |
+| T3  | Injected markdown image exfiltrates data in the URL                                | transcript content                       | no direct remote loads, click-to-load, egress block (§5.8, §5.10)                                                                                                                                                                                         | user clicks "Load" on a hostile URL                                                                                                                                              |
+| T4  | Hostile HTML artifact or MCP App calls home or reaches the app                     | renderer, data                           | opaque origin, CSP `connect-src 'none'`, egress block, no bridge for artifacts                                                                                                                                                                            | side channels via timing                                                                                                                                                         |
+| T5  | Link preview or `web_fetch` used for SSRF into LAN/metadata                        | local network                            | §5.11, loopback only to the session's own ports                                                                                                                                                                                                           | services on public IPs                                                                                                                                                           |
+| T6  | XSS in renderer                                                                    | `local-desktop` principal                | CSP `script-src 'self'`, no raw HTML, sandbox; native confirm for reveal/copy/reset/export/import/delete                                                                                                                                                  | non-destructive local-only commands are reachable                                                                                                                                |
+| T7  | Pasted DevTools console attack                                                     | same                                     | DevTools disabled in packaged builds                                                                                                                                                                                                                      | user enabling `KODA_DEVTOOLS`                                                                                                                                                    |
+| T8  | Renderer navigated to a hostile page                                               | Node-less renderer, port                 | navigation/window handlers, port accepted only by `app://koda`                                                                                                                                                                                            | none known                                                                                                                                                                       |
+| T9  | Tampering with the app bundle or `NODE_OPTIONS` injection                          | code integrity                           | fuses, ASAR integrity, signing when the signed track is on (L29)                                                                                                                                                                                          | unsigned builds (R31): integrity relies on the download checksum                                                                                                                 |
+| T10 | Stolen laptop, disk read                                                           | DB, blobs, secrets                       | secrets wrapped by OS keychain/passphrase; DB plaintext declared, FDE recommended                                                                                                                                                                         | plaintext DB without FDE                                                                                                                                                         |
+| T11 | Backup copied to another machine                                                   | secrets                                  | wrapped key bound to OS keychain                                                                                                                                                                                                                          | recovery passphrase guessing (scrypt cost)                                                                                                                                       |
+| T12 | Malicious import archive                                                           | filesystem, DB, code execution           | L02 §5.10: path, link and size checks, schema-hash check, `import.sanitize` disables everything that runs or widens access                                                                                                                                | imported transcripts, memory and instructions are trusted afterwards                                                                                                             |
+| T13 | Malicious project config (`.mcp.json`, scripts)                                    | code execution                           | folder trust + disabled-until-reviewed (§5.13, L15)                                                                                                                                                                                                       | user approving without reading                                                                                                                                                   |
+| T14 | Other local OS user                                                                | data dir                                 | 0700/0600 modes                                                                                                                                                                                                                                           | administrators                                                                                                                                                                   |
+| T15 | A process running as the same OS user                                              | everything                               | for processes Koda starts unsandboxed: row MAC as tamper evidence (§5.14), signed row counts (L09 §5.19) and L09's one-time acknowledgement before `full-access` or `applies_unattended` on unsandboxed targets; writer waits on foreign locks (L02 §5.2) | full for malware the user runs; such a process can read the DB and transcripts; on Windows and Linux it can also unwrap the key and re-sign rows (stated in the acknowledgement) |
+| T16 | Secret leaks into logs/events/crash files                                          | secrets                                  | redactor (§5.6) primed at unlock, `sensitive` procedures, lint + scan test                                                                                                                                                                                | transformed secrets                                                                                                                                                              |
+| T17 | Remote device or web page abusing the API                                          | everything                               | principals and access tags (L01 §5.9), reveal and Secure Form submit never remote; server auth in L24                                                                                                                                                     | see L24                                                                                                                                                                          |
+| T18 | Compromised dependency (npm)                                                       | everything                               | lockfile, pinned versions, `onlyBuiltDependencies`, review of native deps (L29)                                                                                                                                                                           | supply-chain compromise of a pinned version                                                                                                                                      |
+| T19 | Injected agent phishes a credential with `request_secret` and replays it elsewhere | user credentials                         | `host` required and shown, refused when tainted, refs bound to the agent and to `allowed_origins` (§5.4)                                                                                                                                                  | user typing a real password for a host the attacker controls                                                                                                                     |
+| T20 | Agent-rendered block used as a network beacon                                      | transcript content                       | §5.10: remote resources only for allow-listed hosts; `render_block` with a URL is class `network`                                                                                                                                                         | allow-listed hosts that log requests                                                                                                                                             |
+| T21 | Dropped or picked file paths forged by a compromised renderer                      | user files                               | path grants (§5.8)                                                                                                                                                                                                                                        | none known                                                                                                                                                                       |
+| T22 | Someone with the host user's or an administrator's access reads the host vault     | credentials pushed to an autonomous host | opt-in per host with the risk stated (§5.1.1), key file 0600 / user-only DACL checked at every load, AAD binding, per-automation scope, audit, removal on disable/forget                                                                                  | full for that account and for administrators; accepted at opt-in                                                                                                                 |
 
 ## 8. Performance
 
@@ -775,7 +818,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 27. `koda:grant-dropped-files` with a path not obtained from a dropped `File` cannot be redeemed: a
     token is single-use, bound to its client and rejected after 10 min with `path.grant_invalid`.
 28. Headless `koda-core vault init --key-file` is refused (unknown option); `vault init` creates a
-    passphrase-wrapped key and no `vault.key` file exists in the data directory.
+    passphrase-wrapped key and no `vault.key` file exists in the data directory, nor in
+    `~/.koda/n/<ns>/` of a host without "Run on its own".
 29. On an unsigned macOS build, a fake keychain that denies access after an update leads to the
     `unreadable` screen with Try again, recovery and reset; the real OS prompt is checked by hand on
     each unsigned release (`manual`, `macos-ci` for the fake).
@@ -785,12 +829,25 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `ask_first = 0` yields no rule, default grants and, after unlock, valid MACs on the defaults
     only; restoring a backup made on another machine behaves as the import; `vault.reset` leaves
     covered rows at defaults, not re-signed as found.
+31. Host vault (R62): enabling autonomy on a fake host creates `vault.key` with mode 0600; an entry
+    written under ref A does not decrypt when its row is copied to ref B or another namespace; a run
+    of automation X gets an entry scoped to X and not one scoped only to Y; making the key file
+    group-readable (or replacing it with a symlink) makes the next load fail with
+    `vault.key_file_insecure` and holds the next run of an installed automation `credentials`; disabling autonomy removes the
+    rows and the file. The Windows DACL check runs on `windows-ci`.
+32. A `guardrails.*` setting row and a `runtime_full_access_acks` row changed by a foreign
+    connection without a valid MAC are ignored (setting at its default, acknowledgement absent) and
+    each produces one `row_mac.invalid` event.
 
 ## 11. Open contract additions
 
-Open (round 4): **L10, L16** define the default of each covered column and accept the `unsigned`
-marker of §5.14's lifecycle (`perm_mac`, grant `mac`; core3#7). **Coordinator:** the `guardrails.unsandboxed.ack` text in
-`en.json`/`pt-BR.json` states the Windows/Linux residual.
+Open (round 5): **L10, L16** define the default of each covered column and accept the `unsigned`
+marker of §5.14's lifecycle (`perm_mac`, grant `mac`; core3#7). **L26** stores a `mac` on the
+`guardrails.*` settings rows (§5.14, L09 §2.5). **L24b** §5.33.3: link the cryptography to §5.1.1,
+use the AAD `koda-host-vault-v1|<ns>|<ref>|<kind>`, add `rotateKey` to `hostlink.autonomy.set`,
+and hold runs of installed automations (`credentials`) on `vault.key_file_insecure`. **Coordinator:** the
+`guardrails.unsandboxed.ack` text in `en.json`/`pt-BR.json` states the Windows/Linux residual;
+error code `vault.key_file_insecure` (§3.3).
 
 Earlier: the requests to L08, L09, L10, L04, L16, L18, L24, L24b, L14, L20 and L23 are satisfied by
 those documents and were removed in the final consistency pass; the requests other documents made

@@ -49,7 +49,7 @@ points at a blob; it has no table of its own.
 | `tokens_before` / `tokens_after` | INTEGER | no / yes | —           |                                                                                  |
 | `focus`                          | TEXT    | yes      | null        | `/compact` instructions, ≤ 500 chars                                             |
 | `summary_blob`                   | TEXT    | yes      | null        | FK blobs: structured summary (§5.6)                                              |
-| `native_item_blob`               | TEXT    | yes      | null        | provider compaction item (layer 1, deferred; §5.5)                               |
+| `native_item_blob`               | TEXT    | yes      | null        | provider compaction item (layer 1, per profile; §5.5)                            |
 | `native_provider`                | TEXT    | yes      | null        | provider id the item is valid for                                                |
 | `reinjected`                     | JSON    | no       | `'[]'`      | kinds and ids re-injected (§5.7)                                                 |
 | `tainted`                        | INTEGER | no       | 0           | summarised range included untrusted content (L09)                                |
@@ -251,9 +251,9 @@ The prompt never contains secrets, timestamps or IDs that change per call.
   ratio by family: OpenAI 1.00, Anthropic 1.10, Google 1.05, others 1.10.
 - **Between calls** (a message sent, settings changed): previous snapshot plus estimates of what
   changed; `source = 'estimate'`.
-- **Provider count endpoints** are deferred (core#43): they are called only when the model profile
-  has `tokenCountEndpoint: true` (L04; absent, i.e. false, for every shipped profile in v1), and then
-  only for sections 1–9 whose hash is not in `section_token_cache`. v1 ships the local estimate with
+- **Provider count endpoints** are used per model profile (core#43): they are called only when the model profile
+  has `tokenCountEndpoint: true` (L04; absent, i.e. false, in every profile the catalogue ships today; the path turns on per profile when L04 sets the flag), and then
+  only for sections 1–9 whose hash is not in `section_token_cache`. The local estimate is used with
   calibration.
 
 Category of content placed in history:
@@ -302,16 +302,16 @@ reply".
 ### 5.5 Layered strategy
 
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
-server-side transcript cannot be assumed. v1 ships layers 2–4 with the local estimate; layer 1 is
-deferred (core#43). Layers run in order until the projected input is at or below
+server-side transcript cannot be assumed. Layers 2–4 always run with the local estimate; layer 1
+runs per model profile (core#43). Layers run in order until the projected input is at or below
 `target = threshold − ⌊0.10 · limit⌋`:
 
-| Layer                       | When                                                                                                                          | What                                                                                                                                                                                                                                  | Cost           |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 1. Provider-native          | **deferred**: only when the profile sets `nativeCompaction` or `contextEditing` (L04; absent for every shipped profile in v1) | Koda passes the threshold; the provider compacts; the returned compaction item is stored in `native_item_blob` and sent on later calls as the provider requires                                                                       | provider-side  |
-| 2. Prune                    | always available                                                                                                              | replace tool results and attachment contents older than the last 3 runs and larger than 1,000 tokens with a stub `[pruned: {tool} {target}, {n} tokens — read_tool_output ref={step}]`; drop reasoning blocks older than the last run | none           |
-| 3. Summarise and continue   | still above target                                                                                                            | structured summary (§5.6) of history from the previous boundary to the tail start, plus re-injection (§5.7); boundary moves forward                                                                                                   | one model call |
-| 4. Truncate (fallback only) | layer 3 failed twice                                                                                                          | drop the oldest messages after the boundary until under target; notice `context.truncated`                                                                                                                                            | none           |
+| Layer                       | When                                                                                                                                  | What                                                                                                                                                                                                                                  | Cost           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 1. Provider-native          | **per profile**: only when the profile sets `nativeCompaction` or `contextEditing` (L04; on per profile as soon as L04 sets the flag) | Koda passes the threshold; the provider compacts; the returned compaction item is stored in `native_item_blob` and sent on later calls as the provider requires                                                                       | provider-side  |
+| 2. Prune                    | always available                                                                                                                      | replace tool results and attachment contents older than the last 3 runs and larger than 1,000 tokens with a stub `[pruned: {tool} {target}, {n} tokens — read_tool_output ref={step}]`; drop reasoning blocks older than the last run | none           |
+| 3. Summarise and continue   | still above target                                                                                                                    | structured summary (§5.6) of history from the previous boundary to the tail start, plus re-injection (§5.7); boundary moves forward                                                                                                   | one model call |
+| 4. Truncate (fallback only) | layer 3 failed twice                                                                                                                  | drop the oldest messages after the boundary until under target; notice `context.truncated`                                                                                                                                            | none           |
 
 When layer 1 is enabled for a profile, layers 2–3 run only on overflow or when the provider is
 switched; a native item is never sent to another provider, so a switch triggers layer 3 over the
@@ -445,7 +445,7 @@ catch-up block to the turn input (`TurnInput.preamble`, L05 §3.1):
    text from other agents and from any tainted run is additionally wrapped in `untrusted_content`
    envelopes (L08 §5.5), and the same taint rule as native assembly applies (posts by a tainted
    session taint the receiving run, L09 §5.15).
-4. Bound: 8,000 tokens (range 1,000–32,000, local estimate); when over, the oldest messages are
+4. Bound: 8,000 tokens (fixed, local estimate); when over, the oldest messages are
    dropped first and replaced by `[N earlier messages omitted]`.
 5. After the turn starts, `last_seen_seq` becomes the last seq included (or skipped).
 
@@ -489,6 +489,17 @@ that parent's seq space (a compaction after the rewind point is ignored because 
 messages that are now rewound); otherwise none. With no boundary, the raw inherited history is used;
 if it exceeds the threshold, a compaction with trigger `inherited` runs before the first model call
 (§4.1), summarising inherited messages from the start up to the tail.
+
+### 5.14 Runs on remote hosts
+
+On an agentless host nothing changes: assembly and compaction run on the desktop. On a remote-core
+host the host Core assembles and compacts with this document's rules from the run bundle
+(L24b §5.15): sections 5–10 come from the bundle, memory recall and knowledge sections call home
+(L24b §5.19) and are left out with a `dropped` note while the desktop is unreachable. Compaction,
+title and tool-model calls on a host use the same role-model resolution as on the desktop,
+including the agent's fallback chain and the credentials of each hop the bundle carries under the
+user's `allowCrossing` consent (L04 §5.9, R70 1; L24b §5.15 owns how they travel). A CLI agent on a
+host gets the catch-up block of §5.11 from the host Core.
 
 ## 6. Failure and recovery
 
@@ -626,11 +637,6 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
 
 ## 11. Open contract additions
 
-The requests to L19 (channel section, `[Name]:` attribution: L19 §5.9) and L18 (the synthetic
-instruction message of a routine or automation run) are satisfied and were removed in the final
-consistency pass. Open (round 4):
-
-1. **L11 §5.5:** state that pinned and recalled memory are not injected for runs with
-   `instruction_source = 'external'` and link §5.1 here (core3#4).
-2. **L18:** the synthetic instruction message marks previous-run text (`{{last_run}}`, summary) so
-   §5.1.1 item 4 can wrap it when that run was tainted (R56).
+Satisfied and removed: L19 (channel section), L18 (synthetic instruction message; previous-run text
+marked untrusted, R56), L11 §5.5 (no pinned or recalled memory for external-instruction runs), L26
+(the catch-up bound is now fixed). Open: none.

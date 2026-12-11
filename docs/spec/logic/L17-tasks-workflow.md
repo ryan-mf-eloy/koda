@@ -9,12 +9,15 @@ Covers tasks (create, read, update, board order, `KODA-n` keys, status, priority
 assignee, subtasks, links, comments, history), the team's workflow (states, labels, rules), what
 fires every `WorkflowTrigger`, the run started when a task is assigned to an agent, who may start
 such a run and with which provenance, parallel task execution, the `TaskDevelopment` projection
-kept in sync with L20, external task sources, list views and filters, and the `task` chat block.
+kept in sync with L20, external task sources (GitHub and GitLab issues; Linear and Jira issues with
+import, links, state, assignee and comment mapping, and opt-in two-way sync per linked team or
+project, §5.10), list views and filters, and the `task` chat block.
 
 Not covered: the run lifecycle and queue (L06), tool registry, tool schemas and risk classes (L08),
 approvals, the fan-out guardrail and what an instruction source allows (L09), git and forge
 mechanics (L20), indexing, inbox rendering and the needs-you projection (L25), automations that act
-on tasks (L18). Tasks are never deleted in M7 (§5.9).
+on tasks and the integration event intake that delivers upstream changes (L18 §5.7), account
+connection and API credentials (L16). Tasks are never deleted in M7 (§5.9).
 
 Screens: `/tasks` board and list, `/tasks/:taskId` drawer, new-task dialog, `/tasks/workflow`
 (Statuses, Labels, Automations tabs), home Tasks column (15-home), quick search task rows (08),
@@ -27,53 +30,89 @@ denormalised from the state's `category` and written in the same statement.
 
 ### 2.1 `tasks`
 
-| Column                      | Type    | Null | Default   | Notes                                                                |
-| --------------------------- | ------- | ---- | --------- | -------------------------------------------------------------------- |
-| `id`                        | TEXT    | no   |           | PK, `tsk_`                                                           |
-| `key_n`                     | INTEGER | no   |           | UNIQUE; shown as `KODA-<key_n>`                                      |
-| `title`                     | TEXT    | no   |           | 1–200 chars after trim                                               |
-| `description`               | TEXT    | no   | `''`      | markdown, ≤ 50,000 chars                                             |
-| `state_id`                  | TEXT    | no   |           | FK `workflow_states.id` ON DELETE RESTRICT                           |
-| `status`                    | TEXT    | no   |           | category of `state_id`; CHECK in the seven kinds                     |
-| `pre_wait_state_id`         | TEXT    | yes  |           | state to return to when a needs-you wait ends (§5.4)                 |
-| `rank`                      | TEXT    | no   |           | fractional index; board order inside a state                         |
-| `priority`                  | TEXT    | no   | `'none'`  | `urgent·high·medium·low·none`                                        |
-| `assignee_agent_id`         | TEXT    | yes  |           | FK `agents.id` ON DELETE SET NULL                                    |
-| `waiting_reason`            | TEXT    | yes  |           | ≤ 500 chars; model text; cleared when leaving needs-you              |
-| `repo_id`                   | TEXT    | yes  |           | FK `repos.id` ON DELETE SET NULL (L20)                               |
-| `host_id`                   | TEXT    | yes  |           | execution target, inherited from the repo (L00 §4.8)                 |
-| `source`                    | TEXT    | no   | `'koda'`  | `koda·github·gitlab` (§5.10)                                         |
-| `external_ref`              | TEXT    | yes  |           | `<repo_id>#<number>` for imported issues                             |
-| `external_updated_at`       | INTEGER | yes  |           | upstream `updated_at` watermark                                      |
-| `due_at`                    | INTEGER | yes  |           | display only (§5.2)                                                  |
-| `origin_principal`          | TEXT    | no   |           | principal of the last provenance write (§5.13), L00 §4.2             |
-| `origin_source`             | TEXT    | no   | `'owner'` | `owner·agent`: instruction source given to runs of this task (§5.13) |
-| `origin_run_id`             | TEXT    | yes  |           | run whose agent made the last provenance write                       |
-| `origin_root_run_id`        | TEXT    | yes  |           | root of that run's tree (L19); counts toward the L09 fan-out cap     |
-| `origin_tainted`            | INTEGER | no   | 0         | 1 when that run was tainted, or for imported issues                  |
-| `origin_mode_cap`           | TEXT    | yes  |           | effective permission mode of that run; caps runs of this task        |
-| `chain_depth`               | INTEGER | no   | 0         | §5.13: 0 for user-created; agent-written = writing run's depth + 1   |
-| `routing_principal`         | TEXT    | yes  |           | principal that requested `'lead'` routing; cleared when routing ends |
-| `version`                   | INTEGER | no   | `1`       | bumped on every write; optimistic concurrency                        |
-| `created_at` / `updated_at` | INTEGER | no   |           |                                                                      |
-| `closed_at`                 | INTEGER | yes  |           | set when status enters `done`/`cancelled`, cleared on leave          |
+| Column                      | Type    | Null | Default   | Notes                                                                                                                         |
+| --------------------------- | ------- | ---- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `id`                        | TEXT    | no   |           | PK, `tsk_`                                                                                                                    |
+| `key_n`                     | INTEGER | no   |           | UNIQUE; shown as `KODA-<key_n>`                                                                                               |
+| `title`                     | TEXT    | no   |           | 1–200 chars after trim                                                                                                        |
+| `description`               | TEXT    | no   | `''`      | markdown, ≤ 50,000 chars                                                                                                      |
+| `state_id`                  | TEXT    | no   |           | FK `workflow_states.id` ON DELETE RESTRICT                                                                                    |
+| `status`                    | TEXT    | no   |           | category of `state_id`; CHECK in the seven kinds                                                                              |
+| `pre_wait_state_id`         | TEXT    | yes  |           | state to return to when a needs-you wait ends (§5.4)                                                                          |
+| `rank`                      | TEXT    | no   |           | fractional index; board order inside a state                                                                                  |
+| `priority`                  | TEXT    | no   | `'none'`  | `urgent·high·medium·low·none`                                                                                                 |
+| `assignee_agent_id`         | TEXT    | yes  |           | FK `agents.id` ON DELETE SET NULL                                                                                             |
+| `waiting_reason`            | TEXT    | yes  |           | ≤ 500 chars; model text; cleared when leaving needs-you                                                                       |
+| `repo_id`                   | TEXT    | yes  |           | FK `repos.id` ON DELETE SET NULL (L20)                                                                                        |
+| `host_id`                   | TEXT    | yes  |           | execution target, inherited from the repo (L00 §4.8)                                                                          |
+| `source`                    | TEXT    | no   | `'koda'`  | `koda·github·gitlab·linear·jira` (§5.10)                                                                                      |
+| `external_ref`              | TEXT    | yes  |           | immutable upstream id: `<repo_id>#<number>`, `linear:<organizationId>:<issueId>`, `jira:<siteId>:<issueId>`                   |
+| `external_key`              | TEXT    | yes  |           | the key people see (`#412`, `ENG-123`, `PROJ-7`); updated when the issue moves                                                |
+| `external_url`              | TEXT    | yes  |           | https URL of the issue (validated as `task_links.href`)                                                                       |
+| `external_link_id`          | TEXT    | yes  |           | FK `task_source_links.id` ON DELETE SET NULL; null for a one-off import                                                       |
+| `external_account_id`       | TEXT    | yes  |           | FK `integration_accounts.id` ON DELETE SET NULL                                                                               |
+| `external_updated_at`       | INTEGER | yes  |           | upstream `updated_at` watermark                                                                                               |
+| `external_state_id`         | TEXT    | yes  |           | upstream state or status id last seen                                                                                         |
+| `external_assignee`         | TEXT    | yes  |           | JSON `{ id, name }` of the upstream assignee last seen; display only                                                          |
+| `external_hashes`           | TEXT    | yes  |           | JSON: SHA-256 per synced field (title, description, state, priority, due, labels, assignee) at the last agreed sync (§5.10.6) |
+| `due_at`                    | INTEGER | yes  |           | display only (§5.2)                                                                                                           |
+| `origin_principal`          | TEXT    | no   |           | principal of the last provenance write (§5.13), L00 §4.2                                                                      |
+| `origin_source`             | TEXT    | no   | `'owner'` | `owner·agent`: instruction source given to runs of this task (§5.13)                                                          |
+| `origin_run_id`             | TEXT    | yes  |           | run whose agent made the last provenance write                                                                                |
+| `origin_root_run_id`        | TEXT    | yes  |           | root of that run's tree (L19); counts toward the L09 fan-out cap                                                              |
+| `origin_tainted`            | INTEGER | no   | 0         | 1 when that run was tainted, or for imported issues                                                                           |
+| `origin_mode_cap`           | TEXT    | yes  |           | effective permission mode of that run; caps runs of this task                                                                 |
+| `chain_depth`               | INTEGER | no   | 0         | §5.13: 0 for user-created; agent-written = writing run's depth + 1                                                            |
+| `routing_principal`         | TEXT    | yes  |           | principal that requested `'lead'` routing; cleared when routing ends                                                          |
+| `version`                   | INTEGER | no   | `1`       | bumped on every write; optimistic concurrency                                                                                 |
+| `created_at` / `updated_at` | INTEGER | no   |           |                                                                                                                               |
+| `closed_at`                 | INTEGER | yes  |           | set when status enters `done`/`cancelled`, cleared on leave                                                                   |
 
 Indexes: `(state_id, rank)`, `(status, updated_at DESC)`, `(assignee_agent_id, status)`,
-`(source, external_ref)` UNIQUE where `external_ref` not null, `(due_at)` where not null,
-`(origin_root_run_id)` where not null.
+`(source, external_ref)` UNIQUE where `external_ref` not null (the dedup key of an imported issue:
+importing it again returns the existing task), `(external_link_id)` where not null, `(due_at)` where
+not null, `(origin_root_run_id)` where not null.
 
 ### 2.2 Satellite tables
 
-| Table                   | Columns (type, null)                                                                                                                                                                                                                                                                                                                                                                                                                              | Keys and indexes                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `task_labels`           | `task_id` TEXT FK CASCADE, `name` TEXT (normalised, §5.6), `position` INTEGER, `origin` TEXT `koda·upstream`                                                                                                                                                                                                                                                                                                                                      | PK `(task_id, name)`; index `(name)`                                                                       |
-| `task_subtasks`         | `id` TEXT `sub_`, `task_id` FK CASCADE, `title` TEXT 1–200, `done` INTEGER 0/1, `position` INTEGER, `created_at` INTEGER                                                                                                                                                                                                                                                                                                                          | index `(task_id, position)`; max 100 per task                                                              |
-| `task_links`            | `id` TEXT, `task_id` FK CASCADE, `kind` TEXT `conversation·pull-request·issue·url`, `label` TEXT ≤ 120, `href` TEXT ≤ 2,048, `position` INTEGER                                                                                                                                                                                                                                                                                                   | UNIQUE `(task_id, href)`; max 50 per task                                                                  |
-| `task_events`           | `id` TEXT `tev_`, `task_id` FK CASCADE, `at` INTEGER, `actor_kind` TEXT `user·agent·system`, `actor_agent_id` TEXT null, `code` TEXT (§5.7), `text` TEXT null (comment markdown ≤ 10,000), `mentions` TEXT JSON array of agent ids, `via` TEXT null (a `WorkflowTrigger`), `dedup_key` TEXT null (§4.1), `cause_event_seq` INTEGER null (L18 `events.seq`, audit only), `from_state_id` TEXT null (state before a move), `undone_at` INTEGER null | index `(task_id, at)`; UNIQUE `(task_id, via, dedup_key)` where `via` not null                             |
-| `task_runs`             | `run_id` TEXT PK FK `runs.id`, `task_id` FK CASCADE, `agent_id` TEXT, `conversation_id` TEXT, `started_by` TEXT (principal, §5.13), `started_at` INTEGER, `ended_at` INTEGER null, `outcome` TEXT null (`finished·failed·stopped`)                                                                                                                                                                                                                | index `(task_id, started_at DESC)`; index `(agent_id, ended_at)`                                           |
-| `task_conversations`    | `task_id` FK CASCADE, `agent_id` FK CASCADE, `conversation_id` FK CASCADE                                                                                                                                                                                                                                                                                                                                                                         | PK `(task_id, agent_id)`                                                                                   |
-| `task_link_suggestions` | `id` TEXT, `task_id` FK CASCADE, `repo_id` TEXT, `kind` TEXT `branch·pull-request`, `ref` TEXT (branch name or PR number), `found_in` TEXT `branch·title·body`, `state` TEXT `pending·accepted·dismissed`, `created_at` INTEGER                                                                                                                                                                                                                   | UNIQUE `(task_id, repo_id, kind, ref)`; index `(task_id, state)`; max 20 pending per task (oldest dropped) |
-| `task_key_counter`      | `id` INTEGER PK CHECK (id = 1), `last_n` INTEGER                                                                                                                                                                                                                                                                                                                                                                                                  | single row; keys are never reused                                                                          |
+| Table                   | Columns (type, null)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Keys and indexes                                                                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task_labels`           | `task_id` TEXT FK CASCADE, `name` TEXT (normalised, §5.6), `position` INTEGER, `origin` TEXT `koda·upstream`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | PK `(task_id, name)`; index `(name)`                                                                                                              |
+| `task_subtasks`         | `id` TEXT `sub_`, `task_id` FK CASCADE, `title` TEXT 1–200, `done` INTEGER 0/1, `position` INTEGER, `created_at` INTEGER                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | index `(task_id, position)`; max 100 per task                                                                                                     |
+| `task_links`            | `id` TEXT, `task_id` FK CASCADE, `kind` TEXT `conversation·pull-request·issue·url`, `label` TEXT ≤ 120, `href` TEXT ≤ 2,048, `position` INTEGER                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | UNIQUE `(task_id, href)`; max 50 per task                                                                                                         |
+| `task_events`           | `id` TEXT `tev_`, `task_id` FK CASCADE, `at` INTEGER, `actor_kind` TEXT `user·agent·system·external`, `actor_agent_id` TEXT null, `external_author` TEXT null (upstream display name ≤ 80, for `external`), `external_id` TEXT null (upstream comment id), `code` TEXT (§5.7), `text` TEXT null (comment markdown ≤ 10,000), `mentions` TEXT JSON array of agent ids, `via` TEXT null (a `WorkflowTrigger` or `external`), `dedup_key` TEXT null (§4.1), `cause_event_seq` INTEGER null (L18 `events.seq`, audit only), `from_state_id` TEXT null (state before a move), `undone_at` INTEGER null, `push_state` TEXT null (`koda-only·pending·awaiting-user·sent·conflict`, two-way links, §5.10.5) | index `(task_id, at)`; UNIQUE `(task_id, via, dedup_key)` where `via` not null; UNIQUE `(task_id, external_id)` where not null                    |
+| `task_runs`             | `run_id` TEXT PK FK `runs.id`, `task_id` FK CASCADE, `agent_id` TEXT, `conversation_id` TEXT, `started_by` TEXT (principal, §5.13), `started_at` INTEGER, `ended_at` INTEGER null, `outcome` TEXT null (`finished·failed·stopped`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | index `(task_id, started_at DESC)`; index `(agent_id, ended_at)`                                                                                  |
+| `task_conversations`    | `task_id` FK CASCADE, `agent_id` FK CASCADE, `conversation_id` FK CASCADE                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | PK `(task_id, agent_id)`                                                                                                                          |
+| `task_link_suggestions` | `id` TEXT, `task_id` FK CASCADE, `repo_id` TEXT, `kind` TEXT `branch·pull-request`, `ref` TEXT (branch name or PR number), `found_in` TEXT `branch·title·body`, `state` TEXT `pending·accepted·dismissed`, `created_at` INTEGER                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | UNIQUE `(task_id, repo_id, kind, ref)`; index `(task_id, state)`; max 20 pending per task (oldest dropped)                                        |
+| `task_key_counter`      | `id` INTEGER PK CHECK (id = 1), `last_n` INTEGER                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | single row; keys are never reused                                                                                                                 |
+| `task_sync_outbox`      | `id` TEXT `tso_`, `task_id` FK CASCADE, `link_id` FK CASCADE, `field` TEXT `state·title·description·priority·due·labels·assignee·comment`, `value` TEXT JSON (the Koda value, or the `task_events.id` of a comment), `base_hash` TEXT (the field's `external_hashes` value when the write was made), `author` TEXT (`user`, `agent:<id>`, `system`), `tainted` INTEGER, `state` TEXT (§4.6), `attempts` INTEGER, `last_error` TEXT null, `created_at`, `sent_at` INTEGER null                                                                                                                                                                                                                       | index `(link_id, state, created_at)`; one `pending` row per `(task_id, field)` (a newer write replaces it; comments excepted); max 1,000 per link |
+
+### 2.2.1 `task_source_links` (Linear teams and Jira projects linked to the board)
+
+| Column                      | Type    | Null | Default    | Notes                                                                                                                                                  |
+| --------------------------- | ------- | ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                        | TEXT    | no   |            | PK, `tsl_`                                                                                                                                             |
+| `source`                    | TEXT    | no   |            | `linear·jira`                                                                                                                                          |
+| `account_id`                | TEXT    | no   |            | FK `integration_accounts.id` ON DELETE CASCADE (L16); its tasks keep their data (§5.10.7)                                                              |
+| `scope_kind`, `scope_id`    | TEXT    | no   |            | `linear-team` + team id, or `jira-project` + project id                                                                                                |
+| `scope_name`                | TEXT    | no   |            | display (team or project name and key), refreshed at each sync                                                                                         |
+| `transport`                 | TEXT    | no   |            | `api·mcp` (§5.10.1); `mcp` = import and one-way refresh only                                                                                           |
+| `import_mode`               | TEXT    | no   | `'manual'` | `manual` (only issues the user imports) · `auto` (every new issue matching `filter`)                                                                   |
+| `filter`                    | TEXT    | no   | `''`       | `auto` only: Linear `{ labels?, assignee: me·anyone, stateTypes? }` JSON; Jira a JQL clause ≤ 500 chars appended with `AND` (no `ORDER BY`)            |
+| `two_way`                   | INTEGER | no   | 0          | 1 = Koda writes back (§5.10.5); set only by `local-desktop`, with `two_way_ack_at`                                                                     |
+| `two_way_ack_at`            | INTEGER | yes  |            | when the user accepted the statement of §5.10.5                                                                                                        |
+| `push_agent_comments`       | INTEGER | no   | 0          | 1 = comments written by agents are posted upstream (§5.10.5)                                                                                           |
+| `assign_upstream`           | INTEGER | no   | 1          | with `two_way`: assigning an agent sets the upstream assignee to the account's user                                                                    |
+| `state_map`                 | TEXT    | no   |            | JSON `{ in: { <upstream state id>: <workflow_states.id> }, out: { <workflow_states.id>: <upstream state id> \| null } }`, filled from §5.10.3 defaults |
+| `assignee_map`              | TEXT    | no   | `'{}'`     | JSON `{ <upstream user id>: <agent id> }` (§5.10.3)                                                                                                    |
+| `default_assignee_agent_id` | TEXT    | yes  |            | FK `agents.id` ON DELETE SET NULL; assigned (no run) to auto-imported issues                                                                           |
+| `state`                     | TEXT    | no   | `'active'` | §4.5                                                                                                                                                   |
+| `paused_reason`             | TEXT    | yes  |            | `user·account·scope_missing·schema`                                                                                                                    |
+| `last_synced_at`            | INTEGER | yes  |            |                                                                                                                                                        |
+| `created_at`, `updated_at`  | INTEGER | no   |            |                                                                                                                                                        |
+
+UNIQUE `(source, account_id, scope_id)`. Max 50 links. GitHub and GitLab issues keep the L20 forge
+connector and `tasks.importIssue` (§5.10.2); they get no row here.
 
 ### 2.3 `task_development` (projection)
 
@@ -120,14 +159,17 @@ on tasks only through the tools in §3.4, never through these commands. "User" b
 
 ### 3.1 Queries
 
-| Name           | Input                                                                                              | Output                                                                       | Rule |
-| -------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---- |
-| `tasks.list`   | `{ filters?, query?, showClosed?, sort?: 'rank'·'updated', cursor?, limit? (1–500, default 200) }` | page of `Task` with `events: []`                                             | R    |
-| `tasks.get`    | `{ id }`                                                                                           | `Task` with the latest 50 events and pending link suggestions                | R    |
-| `tasks.events` | `{ taskId, cursor?, limit? (1–200, default 50) }`                                                  | page of `TaskEvent`, newest first                                            | R    |
-| `tasks.counts` | `{}`                                                                                               | `{ byState: Record<id, n>, byLabel: Record<name, n>, needsYou: n, open: n }` | R    |
-| `tasks.byKey`  | `{ keys: string[] (≤ 50) }`                                                                        | `Record<key, { id, title, status, stateId }>`                                | R    |
-| `workflow.get` | `{}`                                                                                               | `TaskWorkflow`                                                               | R    |
+| Name                   | Input                                                                                              | Output                                                                                                                                       | Rule |
+| ---------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| `tasks.list`           | `{ filters?, query?, showClosed?, sort?: 'rank'·'updated', cursor?, limit? (1–500, default 200) }` | page of `Task` with `events: []`                                                                                                             | R    |
+| `tasks.get`            | `{ id }`                                                                                           | `Task` with the latest 50 events and pending link suggestions                                                                                | R    |
+| `tasks.events`         | `{ taskId, cursor?, limit? (1–200, default 50) }`                                                  | page of `TaskEvent`, newest first                                                                                                            | R    |
+| `tasks.counts`         | `{}`                                                                                               | `{ byState: Record<id, n>, byLabel: Record<name, n>, needsYou: n, open: n }`                                                                 | R    |
+| `tasks.byKey`          | `{ keys: string[] (≤ 50) }`                                                                        | `Record<key, { id, title, status, stateId }>`                                                                                                | R    |
+| `workflow.get`         | `{}`                                                                                               | `TaskWorkflow`                                                                                                                               | R    |
+| `taskSources.list`     | `{}`                                                                                               | `TaskSourceLink[]` with `pendingPushes`, `conflicts`, `lastSyncedAt`, `state`                                                                | R    |
+| `taskSources.preview`  | `{ source, accountId, scopeId }`                                                                   | `{ scopeName, upstreamStates: { id, name, type }[], users: { id, name }[], defaultStateMap, transport, needs? }` (`needs`: `api-credential`) | R    |
+| `tasks.searchExternal` | `{ source, accountId, query (key, URL or words, ≤ 200), scopeId? }`                                | `{ ref, key, title, url, state, imported: taskId \| null }[]` (≤ 25)                                                                         | R    |
 
 `filters` = the UI's `TaskFilters` (`states`, `assignees` with `'unassigned'`, `priorities`,
 `labels`, `sources`); semantics in §5.8. Errors: `tasks.not_found`, `contract.invalid_input`.
@@ -139,25 +181,35 @@ projection of pending approvals and inputs, which drives the inbox badge and the
 
 ### 3.2 Task commands
 
-| Name                                                                                        | Input                                                                                                                                                                                 | Output               | Rule | Errors                                                                                 |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ---- | -------------------------------------------------------------------------------------- |
-| `tasks.create`                                                                              | `{ title, description?, stateId? , status?, priority?, labels?, assigneeAgentId? or 'lead', dueAt?, repoId?, start?: boolean, idempotencyKey? }`                                      | `Task`               | R    | `tasks.invalid_state`, `tasks.agent_not_found`, `tasks.limit_reached`, `agent.no_lead` |
-| `tasks.update`                                                                              | `{ id, expectedVersion?, patch: { title?, description?, stateId?, status?, priority?, labels?, assigneeAgentId?: id·null·'lead', dueAt?: iso·null, waitingReason?: null, repoId? } }` | `Task`               | R    | `db.conflict`, `tasks.invalid_state`, `tasks.agent_not_found`, `agent.no_lead`         |
-| `tasks.move`                                                                                | `{ id, stateId, beforeId: id·null }`                                                                                                                                                  | `Task`               | R    | `tasks.invalid_state`                                                                  |
-| `tasks.comment`                                                                             | `{ id, text, reopenAndStart?: boolean, idempotencyKey? }`                                                                                                                             | `TaskEvent`          | R    | `tasks.comment_too_long`, `tasks.no_assignee` (with `reopenAndStart`)                  |
-| `tasks.addSubtask` / `renameSubtask` / `toggleSubtask` / `removeSubtask` / `reorderSubtask` | `{ id, subtaskId?, title?, beforeId? }`                                                                                                                                               | `Task`               | R    | `tasks.subtask_limit`                                                                  |
-| `tasks.addLink` / `removeLink`                                                              | `{ id, kind, label, href }` / `{ id, linkId }`                                                                                                                                        | `Task`               | R    | `tasks.link_limit`, `tasks.bad_link`                                                   |
-| `tasks.acceptLinkSuggestion` / `dismissLinkSuggestion`                                      | `{ id, suggestionId }`                                                                                                                                                                | `Task`               | R    | `tasks.suggestion_not_found`                                                           |
-| `tasks.start`                                                                               | `{ id }`                                                                                                                                                                              | `{ runId }`          | R    | `tasks.no_assignee`, `tasks.already_running`                                           |
-| `tasks.stop`                                                                                | `{ id }`                                                                                                                                                                              | `{ ok }`             | R    | `tasks.not_running`                                                                    |
-| `tasks.undoTransition`                                                                      | `{ eventId }`                                                                                                                                                                         | `Task`               | R    | `tasks.undo_expired`, `tasks.undo_stale`                                               |
-| `tasks.createBranch`                                                                        | `{ id, repoId?, base? }`                                                                                                                                                              | `{ branch: string }` | A    | `tasks.repo_required`, L20 git errors                                                  |
-| `tasks.importIssue`                                                                         | `{ repoId, number, assigneeAgentId? }`                                                                                                                                                | `Task`               | R    | `tasks.already_imported`, `tasks.agent_not_found`, L20 forge errors                    |
-| `tasks.unlinkExternal`                                                                      | `{ id }`                                                                                                                                                                              | `Task`               | R    | `tasks.not_external`                                                                   |
-| `tasks.rebuildDevelopment`                                                                  | `{}`                                                                                                                                                                                  | `{ ok }`             | L    |                                                                                        |
+| Name                                                                                        | Input                                                                                                                                                                                 | Output               | Rule | Errors                                                                                                                            |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `tasks.create`                                                                              | `{ title, description?, stateId? , status?, priority?, labels?, assigneeAgentId? or 'lead', dueAt?, repoId?, start?: boolean, idempotencyKey? }`                                      | `Task`               | R    | `tasks.invalid_state`, `tasks.agent_not_found`, `tasks.limit_reached`, `agent.no_lead`                                            |
+| `tasks.update`                                                                              | `{ id, expectedVersion?, patch: { title?, description?, stateId?, status?, priority?, labels?, assigneeAgentId?: id·null·'lead', dueAt?: iso·null, waitingReason?: null, repoId? } }` | `Task`               | R    | `db.conflict`, `tasks.invalid_state`, `tasks.agent_not_found`, `agent.no_lead`                                                    |
+| `tasks.move`                                                                                | `{ id, stateId, beforeId: id·null }`                                                                                                                                                  | `Task`               | R    | `tasks.invalid_state`                                                                                                             |
+| `tasks.comment`                                                                             | `{ id, text, reopenAndStart?: boolean, idempotencyKey? }`                                                                                                                             | `TaskEvent`          | R    | `tasks.comment_too_long`, `tasks.no_assignee` (with `reopenAndStart`)                                                             |
+| `tasks.addSubtask` / `renameSubtask` / `toggleSubtask` / `removeSubtask` / `reorderSubtask` | `{ id, subtaskId?, title?, beforeId? }`                                                                                                                                               | `Task`               | R    | `tasks.subtask_limit`                                                                                                             |
+| `tasks.addLink` / `removeLink`                                                              | `{ id, kind, label, href }` / `{ id, linkId }`                                                                                                                                        | `Task`               | R    | `tasks.link_limit`, `tasks.bad_link`                                                                                              |
+| `tasks.acceptLinkSuggestion` / `dismissLinkSuggestion`                                      | `{ id, suggestionId }`                                                                                                                                                                | `Task`               | R    | `tasks.suggestion_not_found`                                                                                                      |
+| `tasks.start`                                                                               | `{ id }`                                                                                                                                                                              | `{ runId }`          | R    | `tasks.no_assignee`, `tasks.already_running`                                                                                      |
+| `tasks.stop`                                                                                | `{ id }`                                                                                                                                                                              | `{ ok }`             | R    | `tasks.not_running`                                                                                                               |
+| `tasks.undoTransition`                                                                      | `{ eventId }`                                                                                                                                                                         | `Task`               | R    | `tasks.undo_expired`, `tasks.undo_stale`                                                                                          |
+| `tasks.createBranch`                                                                        | `{ id, repoId?, base? }`                                                                                                                                                              | `{ branch: string }` | A    | `tasks.repo_required`, L20 git errors                                                                                             |
+| `tasks.importIssue`                                                                         | `{ repoId, number, assigneeAgentId? }`                                                                                                                                                | `Task`               | R    | `tasks.already_imported`, `tasks.agent_not_found`, L20 forge errors                                                               |
+| `tasks.unlinkExternal`                                                                      | `{ id }`                                                                                                                                                                              | `Task`               | R    | `tasks.not_external`                                                                                                              |
+| `tasks.importExternal`                                                                      | `{ source: 'linear'·'jira', accountId, ref (key, URL or id), assigneeAgentId?, linkId? }`                                                                                             | `Task`               | R    | `tasks.already_imported` (params `taskId`), `tasks.external_not_found`, `tasks.external_unparseable`, `integration.not_connected` |
+| `tasks.resolvePush`                                                                         | `{ id, outboxId, action: 'push'·'discard' }` (a push held for the user, §5.10.5)                                                                                                      | `Task`               | A    | `tasks.push_not_found`                                                                                                            |
+| `tasks.resolveConflict`                                                                     | `{ id, field, keep: 'upstream'·'koda' }`                                                                                                                                              | `Task`               | R    | `tasks.no_conflict`                                                                                                               |
+| `taskSources.create`                                                                        | `{ source, accountId, scopeId, importMode, filter?, stateMap?, assigneeMap?, defaultAssigneeAgentId? }`                                                                               | `TaskSourceLink`     | R    | `tasks.source_exists`, `tasks.source_limit`, `tasks.invalid_filter`, `integration.api_credential_required` (for `auto`)           |
+| `taskSources.update`                                                                        | `{ id, patch: { importMode?, filter?, stateMap?, assigneeMap?, defaultAssigneeAgentId?, assignUpstream?, paused? } }`                                                                 | `TaskSourceLink`     | R    | as above                                                                                                                          |
+| `taskSources.setTwoWay`                                                                     | `{ id, enabled, pushAgentComments? }` (turning on requires `acknowledge: true` after the statement of §5.10.5)                                                                        | `TaskSourceLink`     | L    | `integration.scope_missing` (no write permission), `tasks.transport_read_only`                                                    |
+| `taskSources.remove`                                                                        | `{ id }`; its tasks stay, unlinked (§5.10.7)                                                                                                                                          | `{ ok }`             | A    |                                                                                                                                   |
+| `taskSources.syncNow`                                                                       | `{ id }`                                                                                                                                                                              | `{ ok }`             | R    |                                                                                                                                   |
+| `tasks.rebuildDevelopment`                                                                  | `{}`                                                                                                                                                                                  | `{ ok }`             | L    |                                                                                                                                   |
 
 `tasks.createBranch` writes to a repository, hence `remote-with-approval` (L24).
-`tasks.importIssue` never starts a run; the user starts it (§4.3).
+`tasks.importIssue` and `tasks.importExternal` never start a run; the user starts it (§4.3).
+`taskSources.setTwoWay` is local-only because it lets Koda write to a third-party system as the user
+(the same reason as the other widenings, L01 §3.2).
 
 Internal port for L20 (not RPC): `work.importIssue({ repoId, number, assigneeAgentId?,
 conversationId? })` does what `tasks.importIssue` does and, with `conversationId`, records that
@@ -196,24 +248,39 @@ How many tasks one run tree may get started (the fan-out cap) and what an `agent
 source allows are L09's rules (L09 §5.6, §5.12); this document supplies the counts
 (`origin_root_run_id`) and the provenance (§5.13). The lead's routing run only assigns the task it
 routes (R55): its `task_create` calls start nothing, and its `task_update(assignee)` on any other
-task is refused `guardrail.denied`, so text inside a routed task cannot start work elsewhere. In remote-core mode (R29, L24b) these tools call
-back to the desktop over the link and fail with the retryable `host.home_unreachable` while it is
-down; the run continues.
+task is refused `guardrail.denied`, so text inside a routed task cannot start work elsewhere.
+
+On a task with a two-way link (§5.10.5), an agent's write is applied in Koda at once and reaches
+upstream only through the outbox; a write from a tainted run, and an agent comment when
+`push_agent_comments` is off, are not pushed without the user (§5.10.5).
+
+**Host runs** (R29, R70 4). These tools reach the desktop through home services (L24b §5.19, inputs
+`{ rootRunId, runId, callId }`); the desktop applies this section with the root run's agent. While
+the Core link is down, `task_get` and `task_list` fail with the retryable `host.home_unreachable`,
+and `task_create`, `task_update` and `task_comment` are deferred (L18 §5.13.5): the model receives
+`{ status: 'deferred' }`, and at the next link the write is replayed with its `callId` and decided
+by this section then, against the task as it is then (a `task_update` whose task moved in between
+is applied field by field; `expectedVersion` is not used for replays).
 
 ### 3.5 Domain events
 
 Emitted (catalogue and payloads in L18 §2.6): `task.created`, `task.updated`,
 `task.status_changed` (`{ taskId, fromStateId, toStateId, via?, actor }`), `task.assigned`
 (`{ taskId, agentId?, actor, startsRun }`), `task.commented` (`{ taskId, eventId, actor,
-mentions[] }`), `task.run_linked`, `task.routing_failed` (`{ taskId, runId?, reason }`).
+mentions[] }`), `task.run_linked`, `task.routing_failed` (`{ taskId, runId?, reason }`),
+`task.external_linked` (`{ taskId, source, externalRef, linkId? }`), `task.sync_conflict`
+(`{ taskId, linkId, field, kept }`), `task.push_pending` (`{ taskId, linkId, outboxId, reason }`),
+`task_source.changed` (`{ linkId, source, accountId, from, to, reason? }`).
 
 Consumed: `run.started`, `run.waiting`, `run.resumed`, `run.completed`, `run.failed`,
 `run.cancelled` (L06); `git.branch_created`, `pr.opened`, `pr.ready_for_review`,
 `pr.review_requested`, `pr.review_submitted`, `pr.updated`, `checks.completed`, `pr.merged`,
 `pr.closed`, `issue.updated` (L20, stored); `checks.updated` (L20, bus-only: it only sets the live
 `pr_checks = 'running'`; the stored `checks.completed` sets the final value, so a missed bus event
-never leaves a wrong state after a restart) (L20). Change-feed topics: `tasks`, `task:<id>`,
-`workflow`.
+never leaves a wrong state after a restart) (L20); `integration.event_received` for Linear and
+Jira through the durable consumer `task-sync` (L18 §5.7), `integration.account_expired`,
+`integration.account_error`, `integration.account_removed`, `integration.account_reconnected`
+(L16). Change-feed topics: `tasks`, `task:<id>`, `workflow`, `taskSources`.
 
 **Port offered.** `SearchSource.document('task', id)` (L25 §2.1) returns the fields of the L25
 `task` row (title; description and comments; key, labels, assignee name) from this module's tables,
@@ -303,6 +370,37 @@ that does not start a run shows a Start button in the drawer and an inbox `notic
 | `cancelled`                               | `stopped` (new value, §9) | key `tasks.run_stopped`                                                 |
 
 `at` is the last state change; `href` is `/chat/<conversation_id>`.
+
+### 4.5 Task source link (`task_source_links.state`)
+
+| State          | Event                                                                   | Next                                                                     | Who    |
+| -------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------ |
+| —              | `taskSources.create`                                                    | `active`; the first sync stores the cursor and imports nothing (§5.10.2) | user   |
+| `active`       | `taskSources.update { paused: true }`                                   | `paused` (`user`); no polls, no pushes; the outbox keeps its rows        | user   |
+| `active`       | account expired, errored or removed (L16 events)                        | `disconnected` (`account`); §5.10.7                                      | system |
+| `active`       | the vendor refuses the scope (team or project gone, permission removed) | `paused` (`scope_missing`)                                               | system |
+| `active`       | 20 upstream items in an hour fail their schema (vendor change)          | `paused` (`schema`); L16's catalogue job flags the source                | system |
+| `paused`       | `taskSources.update { paused: false }`, cause resolved                  | `active`; sync resumes from the cursor; the outbox drains (§5.10.5)      | user   |
+| `disconnected` | `integration.account_reconnected`                                       | `active`; first sync reconciles every task of the link (§5.10.7)         | system |
+| any            | `taskSources.remove`                                                    | removed; tasks unlinked, outbox rows `dropped` (§5.10.7)                 | user   |
+
+Every change emits `task_source.changed`.
+
+### 4.6 Outbox row (`task_sync_outbox.state`, two-way links)
+
+| State                     | Event                                                                           | Next                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| —                         | a Koda write to a synced field of a task whose link has `two_way = 1` (§5.10.5) | `pending`, or `awaiting-user` when the gate of §5.10.5 holds                                |
+| `awaiting-user`           | `tasks.resolvePush { push }`                                                    | `pending`                                                                                   |
+| `awaiting-user`           | `tasks.resolvePush { discard }`, or 30 days pass                                | `dropped` (the Koda value stays in Koda)                                                    |
+| `pending`                 | link `active`; the upstream field's hash equals `base_hash`                     | `sent` after the vendor accepts it; `external_hashes` updated                               |
+| `pending`                 | the upstream field changed since `base_hash`                                    | `conflict` (§5.10.6)                                                                        |
+| `pending`                 | transient vendor error (429, 5xx, network)                                      | `pending`, retried with ×2 backoff up to 1 h; 10 attempts then `conflict` with `last_error` |
+| `pending`                 | permanent vendor error (403, 404, validation)                                   | `conflict` with `last_error`                                                                |
+| `conflict`                | `tasks.resolveConflict` keep `koda`                                             | `pending` with a fresh `base_hash`                                                          |
+| `conflict`                | `tasks.resolveConflict` keep `upstream`                                         | `dropped`; the upstream value is applied in Koda                                            |
+| `pending`·`awaiting-user` | a newer Koda write to the same field (not comments)                             | replaced by the newer row                                                                   |
+| any non-final             | link removed or `two_way` turned off                                            | `dropped`                                                                                   |
 
 ## 5. Rules and limits
 
@@ -402,6 +500,10 @@ carry names that are not in the catalogue (imports).
 | `::branch:<name>` / `::pr:<number>`               | development linked                              |
 | `::resumed`                                       | returned from needs-you                         |
 | `::external:<updated·closed·reopened>`            | upstream change applied                         |
+| `::external:deleted`                              | issue deleted or archived upstream              |
+| `::external:conflict:<field>`                     | both sides changed a field (§5.10.6)            |
+| `::external:pushed:<field>` / `::external:held`   | outbox row sent / waiting for the user          |
+| `::external:linked` / `::external:unlinked`       | joined or left a source link                    |
 | `::routing-failed`                                | the lead did not assign the task                |
 
 Edits of description, subtasks and links are not logged. Every move stores `from_state_id`. Undo
@@ -426,18 +528,143 @@ history point at tasks, and the UI offers no delete). Workspace erase (L02) remo
 
 ### 5.10 External sources
 
-| `source`           | Mechanism                                                                                                                    | M7                                                                       |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `koda`             | native                                                                                                                       | yes                                                                      |
-| `github`, `gitlab` | `tasks.importIssue` through L20's native forge connector; one-way sync on every forge poll: title, body, labels, open/closed | yes                                                                      |
-| `linear`, `jira`   | none: no deterministic API through MCP (finding 30)                                                                          | removed from the Source filter and glyph until a native connector exists |
+#### 5.10.1 Sources and transports
 
-Upstream wins: a newer `external_updated_at` overwrites the title, the description and the labels
-whose `origin = 'upstream'` (`::external:updated`); labels the team added in Koda
-(`origin = 'koda'`) stay. Closing upstream moves the task to the first `done` state, reopening to
-the first `planned` state, unless the task is in a `cancelled` state; these are `system` moves and
-start no run, whoever reopened the issue. Koda never writes to the issue; agents may, through forge
-tools under L09. Imported issues carry agent provenance with `origin_tainted = 1` (§5.13).
+| `source`           | Transport                                                                                                                                                                                                                         | Sync                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `koda`             | native                                                                                                                                                                                                                            | —                                              |
+| `github`, `gitlab` | `tasks.importIssue` through L20's native forge connector; upstream changes arrive as L20's `issue.updated` on every forge poll or webhook (L18 §5.7)                                                                              | one way: title, body, labels, open/closed      |
+| `linear`, `jira`   | `api`: the vendor's API with the L16 account's API-capable credential (L18 §5.7.1 "Credential for event access"); changes arrive through the L18 intake (poll with cursor, or the vendor webhook when a reachable address exists) | one way by default; two way per link (§5.10.5) |
+| `linear`, `jira`   | `mcp`: when the account has no API-capable credential, import and refresh use the vendor MCP server's issue fetch tool (§5.10.8)                                                                                                  | one way, refresh every 15 min                  |
+
+The `api` transport is the default and the only one that can write: MCP tool output has no stable
+schema and no change feed (finding 30), so it serves import and one-way refresh only, and the link
+editor offers "Add an API key to sync both ways" (L16 API credential) instead of hiding two-way
+sync.
+
+#### 5.10.2 Import and links
+
+- **One issue.** `tasks.importExternal` (or `tasks.importIssue` for forges) accepts a key
+  (`ENG-123`), a URL or an id, fetches the issue, and creates a task with `source`, `external_ref`,
+  `external_key`, `external_url`, its mapped fields (§5.10.3) and the latest 20 upstream comments as
+  `external` events. Importing an issue already imported returns `tasks.already_imported` with the
+  existing `taskId` (dedup on `(source, external_ref)`). When the issue's team or project has a link,
+  the task joins it (`external_link_id`); otherwise it is a one-off import that still refreshes one
+  way through its account.
+- **Linked team or project.** `taskSources.create` links one Linear team or Jira project. With
+  `import_mode = 'auto'` every issue created upstream after the link that matches `filter` becomes a
+  task (≤ 200 per sync, the rest on the next one); issues that existed before the link are imported
+  only by the user ("Import existing", up to 500 through `tasks.searchExternal`). With `manual` only
+  issues the user imports join it.
+- **Assignment on import.** An imported issue is unassigned in Koda unless the user picks an agent,
+  `assignee_map` maps its upstream assignee, or the link has `default_assignee_agent_id`; the last two
+  are `system` assignments: they start no run (§4.3) and put a Start button in the drawer and an
+  inbox notice (L25 `task_handoff`).
+- **Provenance.** Every import is a `system` provenance write with `origin_tainted = 1` (§5.13): the
+  issue text comes from a third party, so runs of an imported task start tainted and its text is
+  delimited as data (L09).
+
+#### 5.10.3 Field mapping
+
+| Field                        | Upstream → Koda                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Koda → upstream (two-way only)                                                                                                                                                                                                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| state                        | `state_map.in[upstream state]`; defaults: Linear `triage`, `backlog` → first `backlog`; `unstarted` → first `planned`; `started` → first `in-progress` (a started state named like "review" → first `in-review`); `completed` → first `done`; `canceled` → first `cancelled`. Jira status category `To Do` → `planned` (status named "Backlog" → `backlog`), `In Progress` → `in-progress` (named like "review" → `in-review`), `Done` → `done` (resolution "Won't Do", "Duplicate", "Cancelled" → `cancelled`) | `state_map.out[Koda state]`: the first upstream state of the matching type; `needs-you` maps to `null` (Koda-only; nothing pushed). Jira moves use the issue's available transitions; a state with no transition from the current one is a `conflict` with `last_error = 'no_transition'` |
+| title                        | replaces                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | replaces                                                                                                                                                                                                                                                                                  |
+| description                  | Linear Markdown as is; Jira ADF converted to Markdown (tables, panels and mentions kept as text)                                                                                                                                                                                                                                                                                                                                                                                                                | pushed only after a Koda edit of the description; Markdown → ADF; the drawer says the conversion is lossy for Jira                                                                                                                                                                        |
+| labels                       | Linear labels / Jira labels → `task_labels` with `origin = 'upstream'` (normalised, §5.6); Koda-only labels (`origin = 'koda'`) stay                                                                                                                                                                                                                                                                                                                                                                            | upstream labels only (`origin = 'upstream'` added or removed in Koda); `koda` labels are never pushed                                                                                                                                                                                     |
+| priority                     | Linear 1 urgent, 2 high, 3 medium, 4 low, 0 none; Jira Highest → urgent, High → high, Medium → medium, Low and Lowest → low                                                                                                                                                                                                                                                                                                                                                                                     | the inverse; Jira `low` → Low                                                                                                                                                                                                                                                             |
+| due date                     | Linear `dueDate`, Jira `duedate` → `due_at` (00:00 in the workspace time zone)                                                                                                                                                                                                                                                                                                                                                                                                                                  | the date part                                                                                                                                                                                                                                                                             |
+| assignee                     | `external_assignee` always; `assignee_map[upstream user]` → a `system` assignment of that agent (no run); otherwise the Koda assignee is unchanged                                                                                                                                                                                                                                                                                                                                                              | with `assign_upstream`: assigning any agent in Koda sets the upstream assignee to the account's own user (the agent works for the user); unassigning in Koda changes nothing upstream                                                                                                     |
+| comments                     | each upstream comment → `task_events` `::comment` with `actor_kind = 'external'`, `external_author`, `external_id`; never queued as input to a running agent (they are third-party text); included, delimited, in the input of the next run (§5.3)                                                                                                                                                                                                                                                              | user comments always; agent comments only with `push_agent_comments`, prefixed `[<agent name>]`; `external_id` of the created comment recorded so the next sync does not import it back                                                                                                   |
+| subtasks, links, development | not synced (Koda-only)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | —                                                                                                                                                                                                                                                                                         |
+
+`taskSources.preview` returns the upstream states and the default map; the user may change any entry
+before or after creating the link. A `state_map.in` entry for an upstream state created later
+defaults by its type at first sight and is shown as "new" in the link editor.
+
+#### 5.10.4 Inbound sync
+
+The `task-sync` consumer reads `integration.event_received` events of Linear and Jira resources that
+have a link or a one-off import (the L18 intake watches them with the internal event `issue.changed`,
+dedup key `issue:<id>:changed:<updatedAt>`; triggers use the finer Linear and Jira events of L18 §5.7.3) and `issue.updated` for forges.
+For each, in one transaction:
+
+1. Skip unless upstream `updatedAt` > `external_updated_at` (an older or repeated change is ignored,
+   so a poll and a webhook carrying the same change apply once).
+2. For each synced field whose upstream value differs from Koda's: if Koda's value still hashes to
+   `external_hashes[field]` (no Koda change since the last agreed sync) or the link is one-way,
+   **upstream wins**: the field is replaced and `external_hashes[field]` updated. Otherwise it is a
+   conflict (§5.10.6).
+3. State changes are `system` moves with `via = 'external'` (`::external:updated`, or `closed`,
+   `reopened`); they never start a run (§4.3) and never fire workflow rules (§4.2 applies only to
+   the triggers of §4.1).
+4. New upstream comments become `external` events; a comment whose `external_id` exists is ignored.
+5. An issue deleted or archived upstream moves the task to the first `cancelled` state
+   (`::external:deleted`) unless it is `done`; the task keeps its data.
+6. Applying upstream values never creates an outbox row: inbound changes are not echoed back.
+
+Latency follows the intake (L18 §5.7.1): webhook ≤ 10 s, poll about one interval. The `sync_jobs`
+row of the account is L18's (`integration-events:<accountId>`).
+
+#### 5.10.5 Two-way sync (opt-in per link)
+
+`taskSources.setTwoWay` is local-only and shows the statement (key `tasks.two_way_risk`): Koda will
+change issues in <team or project> as <account user>, including changes agents make, and those
+changes are visible to everyone with access there. It needs the API transport and the vendor write
+permission listed by L16's guide (`integration.scope_missing` otherwise).
+
+With `two_way = 1`, every Koda write to a synced field of a linked task (by a user, an agent through
+§3.4, a workflow rule or an undo) is applied in Koda at once and queued in `task_sync_outbox` with
+`base_hash` = the field's `external_hashes` value; the outbox drains in creation order per task while
+the link is `active` (§4.6). Before each push the current upstream value is read: unchanged since
+`base_hash` → pushed; changed → conflict (§5.10.6). The vendor's returned `updatedAt` becomes the
+new `external_updated_at`, so the next poll does not see Koda's own write as an upstream change.
+
+**Pushes held for the user** (`awaiting-user`, event `task.push_pending`, inbox and needs-you row
+`push:<tso>`, L25): a write by an agent run that was tainted when it wrote (an injected issue must not
+be able to rewrite other people's issues through an agent), and every agent comment when
+`push_agent_comments` is off (the comment stays in Koda, marked "Not sent to <source>", with "Send"
+in its menu). Everything else is pushed without asking, as the user chose when turning two-way on.
+
+#### 5.10.6 Conflicts
+
+A conflict is a field that both sides changed since the last agreed sync. Rules:
+
+| Field                               | Rule                                                                                                                                                                                               |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| comments                            | never conflict: both sides' comments are kept                                                                                                                                                      |
+| labels                              | merged: added on either side are added, removed on either side are removed                                                                                                                         |
+| state, priority, due date, assignee | the later change wins by timestamp (upstream `updatedAt` of the field's change vs the Koda event's `at`); ties → upstream; the losing value is recorded in history (`::external:conflict:<field>`) |
+| title, description                  | upstream wins in the task; Koda's text is kept as a history entry with "Push mine" and "Keep theirs" (`tasks.resolveConflict`), `task.sync_conflict` (inbox notice)                                |
+
+A resolved conflict updates `external_hashes[field]` to the agreed value. Conflicts never block other
+fields or other tasks.
+
+#### 5.10.7 Disconnection, removal and unlinking
+
+- **Account expired, errored or removed** (L16 events): the link becomes `disconnected`, polls and
+  pushes stop, tasks keep their last values and show "<Source> disconnected — not syncing" in the
+  drawer, outbox rows stay `pending` (kept 30 days, then `dropped` with an inbox notice). Runs of
+  those tasks are unaffected.
+- **Reconnected:** the first sync re-reads every task of the link (not only changes after the
+  cursor) and applies §5.10.4 and §5.10.6, then drains the outbox; nothing is pushed blindly.
+- **`taskSources.remove`:** the link is deleted, its tasks keep `source`, `external_key` and
+  `external_url` (so the history and the link to the issue remain) but lose `external_link_id` and
+  sync; outbox rows are dropped. **`tasks.unlinkExternal`** does the same for one task and sets
+  `source = 'koda'`.
+- The account removal never deletes tasks (§5.9).
+
+#### 5.10.8 The MCP transport
+
+With `transport = 'mcp'`, import and refresh call the vendor MCP server's issue fetch and search
+tools through L15 as `system`, read-only, with the tool names recorded by L16's m5-verify spike. The
+tool result is parsed with the Zod schema of that recorded shape; a result that does not parse fails
+the import with `tasks.external_unparseable` (nothing partial is stored). Refresh fetches each linked
+task's issue every 15 min (≤ 100 per link per pass) and applies §5.10.4 steps 1–6. Auto-import on
+this transport calls the recorded search tool each pass with the link's filter and a "created after
+the last pass" condition (the recorded tool's date filter; when the server's tool has none, the
+pass lists the newest 50 issues and imports those not yet known). The link editor shows the longer
+latency and offers adding an API credential for webhook speed and two-way sync.
 
 ### 5.11 Mentions and comments
 
@@ -463,12 +690,12 @@ these column names.
 A **provenance write** is the creation of a task, or a write to its title, description or assignee.
 Each one sets the `origin_*` columns from its principal:
 
-| Writer                                                    | `origin_source`               | `origin_tainted`        | `origin_mode_cap`          | `chain_depth`           |
-| --------------------------------------------------------- | ----------------------------- | ----------------------- | -------------------------- | ----------------------- |
-| user (`local-desktop`, `device:*`)                        | unchanged (`owner` on create) | unchanged (0 on create) | unchanged (null on create) | unchanged (0 on create) |
-| agent run R (`task_create`, `task_update`)                | `agent`                       | R's taint               | R's effective mode         | depth(R) + 1            |
-| lead routing run assigning the task it routes             | unchanged                     | unchanged               | unchanged                  | unchanged               |
-| `system` import (`tasks.importIssue`, `work.importIssue`) | `agent`                       | 1                       | null                       | 0                       |
+| Writer                                                                                                                           | `origin_source`               | `origin_tainted`        | `origin_mode_cap`          | `chain_depth`           |
+| -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------- | -------------------------- | ----------------------- |
+| user (`local-desktop`, `device:*`)                                                                                               | unchanged (`owner` on create) | unchanged (0 on create) | unchanged (null on create) | unchanged (0 on create) |
+| agent run R (`task_create`, `task_update`)                                                                                       | `agent`                       | R's taint               | R's effective mode         | depth(R) + 1            |
+| lead routing run assigning the task it routes                                                                                    | unchanged                     | unchanged               | unchanged                  | unchanged               |
+| `system` import (`tasks.importIssue`, `work.importIssue`, `tasks.importExternal`, auto-import and inbound sync of a link, §5.10) | `agent`                       | 1                       | null                       | 0                       |
 
 **depth(R)** is R's own `chain_depth` (L06 `runs.chain_depth`), fixed when R starts: a task run
 takes its task's `chain_depth`; an automation or routine run takes L18 §5.12's value (so a routine an
@@ -500,19 +727,25 @@ needs-you with `waiting_reason = 'chain_limit'`, a reserved value the UI renders
 
 ## 6. Failure and recovery
 
-| Failure                                     | Behaviour                                                                                       | User sees                                        |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `expectedVersion` mismatch                  | `db.conflict`, not applied                                                                      | drawer refetches, toast "Task changed elsewhere" |
-| Assignee deleted mid-run                    | run cancelled by L10 cascade; task unassigned                                                   | `::assigned:` by system                          |
-| Run start fails (no provider, budget, cap)  | task stays assigned-idle; `agent-failed` does not fire; inbox `failed`                          | drawer run row `failed` with the error key       |
-| Lead routing fails, or no lead              | unassigned; `task.routing_failed`; inbox `failed`                                               | `::routing-failed` in the history                |
-| L20 event for unknown task key              | ignored                                                                                         | nothing                                          |
-| Key match on a PR by someone else           | suggestion row, no link, no trigger                                                             | "Suggested link" in the drawer                   |
-| Forge unreachable                           | `TaskDevelopment` keeps last values; L20 marks sync state                                       | stale checks until next poll                     |
-| Crash between run event and rule            | the rule consumer resumes from its `events` cursor (L18 §5.11); dedup keys prevent double moves | nothing                                          |
-| Task tool called from a host run, link down | retryable `host.home_unreachable` (R29); nothing written                                        | tool error in the run                            |
-| Projection drift                            | `tasks.rebuildDevelopment`                                                                      |                                                  |
-| Counter row missing (corruption)            | recreated from `MAX(key_n)` at boot                                                             |                                                  |
+| Failure                                             | Behaviour                                                                                       | User sees                                            |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `expectedVersion` mismatch                          | `db.conflict`, not applied                                                                      | drawer refetches, toast "Task changed elsewhere"     |
+| Assignee deleted mid-run                            | run cancelled by L10 cascade; task unassigned                                                   | `::assigned:` by system                              |
+| Run start fails (no provider, budget, cap)          | task stays assigned-idle; `agent-failed` does not fire; inbox `failed`                          | drawer run row `failed` with the error key           |
+| Lead routing fails, or no lead                      | unassigned; `task.routing_failed`; inbox `failed`                                               | `::routing-failed` in the history                    |
+| L20 event for unknown task key                      | ignored                                                                                         | nothing                                              |
+| Key match on a PR by someone else                   | suggestion row, no link, no trigger                                                             | "Suggested link" in the drawer                       |
+| Forge unreachable                                   | `TaskDevelopment` keeps last values; L20 marks sync state                                       | stale checks until next poll                         |
+| Crash between run event and rule                    | the rule consumer resumes from its `events` cursor (L18 §5.11); dedup keys prevent double moves | nothing                                              |
+| Task tool called from a host run, link down         | reads: retryable `host.home_unreachable`; writes deferred and replayed at the next link (§3.4)  | "Will apply when <host> reconnects" in the run       |
+| Vendor API unreachable or 5xx (two-way push)        | outbox row stays `pending`, retried ×2 backoff up to 1 h, 10 attempts (§4.6)                    | drawer chip "Not synced yet"                         |
+| Vendor rejects a push (403, 404, validation)        | row `conflict` with `last_error`; resolved by the user ("Push mine", "Keep theirs")             | inbox notice, drawer chip                            |
+| Credential expired or removed                       | link `disconnected` (§5.10.7); outbox kept 30 days                                              | Settings → Tasks sources and drawer banner           |
+| Jira workflow has no transition to the mapped state | conflict `no_transition`; Koda keeps its state                                                  | drawer chip "Can't move in Jira" with the map editor |
+| MCP tool result does not parse                      | `tasks.external_unparseable`; nothing stored                                                    | import dialog error                                  |
+| Upstream state or user unknown to the map           | state: mapped by type and marked new; user: `external_assignee` only                            | "New state" in the link editor                       |
+| Projection drift                                    | `tasks.rebuildDevelopment`                                                                      |                                                      |
+| Counter row missing (corruption)                    | recreated from `MAX(key_n)` at boot                                                             |                                                      |
 
 ## 7. Security
 
@@ -529,6 +762,15 @@ needs-you with `waiting_reason = 'chain_limit'`, a reserved value the UI renders
 - Branch and PR links by key match are limited to the user's own PRs and Koda branches; strangers
   get a suggestion, never a link, so a PR titled "koda-41" by an outside contributor cannot move a
   task (§5.5).
+- Imported issue text, upstream comments and upstream assignee names are third-party data: tasks
+  from Linear and Jira are `origin_tainted = 1` (§5.13), comments are never queued into a running
+  agent's input, and they enter later runs delimited as data (L09).
+- Two-way sync is local-only to turn on and states its risk (§5.10.5); a push made by a tainted run
+  waits for the user, so an injected issue cannot use an agent to rewrite other issues. Pushes act
+  as the account's user and only on the linked team or project; a write to any other upstream
+  resource is refused at the outbox (`linkId` scope check before every call).
+- The vendor credential stays in the vault and is used only by the Core (L16); webhook bodies are
+  verified by L18 §5.5 before the intake reads them.
 - `href` of links: only `https:`, `http:` and in-app routes; others are rejected (`tasks.bad_link`).
 - Remote devices need approval for `createBranch`, `removeState`, `removeLabel` (L24).
 - Branch names are validated with `git check-ref-format` rules before any git call (L20).
@@ -556,13 +798,18 @@ change feed instead of polling.
 | `DevRunRow`                                  | `development.run`                                            | handle `state: 'stopped'` (idle mood)                                                                                                                                                                                         |
 | `TaskActivity`, `lib/meta.ts parseEvent`     | `tasks.events`                                               | render the new codes of §5.7 and `actor: { kind: 'system' }`                                                                                                                                                                  |
 | Comment box on a closed task                 | `tasks.comment`                                              | "Reopen and start" option                                                                                                                                                                                                     |
-| `TasksToolbar` Source filter, `SourceGlyph`  | `meta.sources`                                               | list only `koda`, `github`, `gitlab`                                                                                                                                                                                          |
+| `TasksToolbar` Source filter, `SourceGlyph`  | `meta.sources`                                               | all five sources: `koda`, `github`, `gitlab`, `linear`, `jira`                                                                                                                                                                |
+| `TaskDrawer` header                          | `Task.external*`, outbox state                               | upstream key as a link, sync chip (`synced`, `pending`, `held`, `conflict`, `disconnected`), "Unlink"; conflict entries with "Push mine" / "Keep theirs"; held pushes with "Send" / "Discard"                                 |
+| `NewTaskDialog` "Import"                     | `tasks.importExternal`, `tasks.searchExternal`               | a source picker (GitHub, GitLab, Linear, Jira) and a search or key field                                                                                                                                                      |
+| Settings → Tasks → Sources (new)             | `taskSources.*`, topic `taskSources`                         | list of links with state; editor for filter, import mode, state map, assignee map, default agent, two-way toggle with the risk statement, push agent comments, assign upstream                                                |
 | `NewTaskDialog`                              | `tasks.create`                                               | "Let Nova decide" sends `'lead'`; hidden when no workspace lead exists (L10 §5.11)                                                                                                                                            |
 | Home Tasks column, search, sidebar Tasks dot | `tasks.list`, `tasks.counts`                                 | the dot uses `tasks.counts.needsYou` (task count, §3.1)                                                                                                                                                                       |
 
 Domain change: `TaskDevelopment.run.state` gains `'stopped'`; `Task` gains optional `repoId`,
 `version` and `linkSuggestions?`; `TaskEvent` gains optional `undoable: boolean`, and
-`TaskEvent.actor` gains `{ kind: 'system' }`.
+`TaskEvent.actor` gains `{ kind: 'system' }` and `{ kind: 'external', name }`; `Task` gains optional
+`external?: { key, url, linkId?, sync: 'synced'·'pending'·'held'·'conflict'·'disconnected' }`; new
+type `TaskSourceLink`.
 
 ## 10. Acceptance criteria
 
@@ -632,13 +879,62 @@ Domain change: `TaskDevelopment.run.state` gains `'stopped'`; `Task` gains optio
 34. Depth: a run of an agent-written routine with `chain_depth = 1` calls `task_create`; the task
     has `chain_depth = 2`; a run of that task (depth 2) calling `task_create` is refused
     `tasks.chain_limit` at the default limit of 2.
+35. Linear import: `tasks.importExternal` with `ENG-12` against a fake Linear API creates a task with
+    `source = 'linear'`, `external_key = 'ENG-12'`, mapped state, priority and labels
+    (`origin = 'upstream'`), `origin_tainted = 1`, and its 20 latest comments as `external` events;
+    importing it again returns `tasks.already_imported` with the same `taskId`.
+36. Jira import maps status categories and ADF to Markdown; an issue in a "Won't Do" resolution
+    lands in the first `cancelled` state.
+37. Auto import: a link with `import_mode = 'auto'` imports an issue created upstream after the link
+    once, whether it arrives by poll, by webhook or by both; an issue created before the link is not
+    imported.
+38. Default assignee: an auto-imported issue gets the link's default agent as a `system` assignment
+    and no run starts.
+39. One-way: an upstream title change replaces the Koda title even after a Koda edit; nothing is
+    pushed.
+40. Two-way: with `two_way = 1`, a user move to `in-review` pushes the mapped upstream state once;
+    the next poll does not re-apply it (updatedAt check) and writes no event.
+41. Conflict: Koda and upstream change the title between syncs; upstream wins in the task, a
+    `::external:conflict:title` entry holds Koda's text, `task.sync_conflict` fires, and "Push mine"
+    pushes it.
+42. Later-wins: Koda changes priority at t1 and upstream at t2 > t1; upstream's value is kept and
+    Koda's recorded; with t1 > t2 Koda's is pushed.
+43. Tainted push: a tainted run's `task_update` on a two-way task applies in Koda and creates an
+    `awaiting-user` outbox row and a `push:<tso>` needs-you item; nothing is pushed until "Send".
+44. Agent comments: with `push_agent_comments` off an agent comment is not pushed and shows "Not
+    sent"; with it on it is pushed as `[<agent name>] …` and not imported back.
+45. Disconnection: expiring the account sets the link `disconnected`, keeps tasks and pending rows;
+    reconnecting re-reads every task, applies upstream changes first and then drains the outbox
+    with the conflict check.
+46. Deleted upstream: a deleted issue moves its open task to `cancelled` with
+    `::external:deleted`; a `done` task stays.
+47. MCP transport: with no API credential, import uses the recorded MCP tool shape; a result that
+    fails the schema stores nothing and returns `tasks.external_unparseable`; two-way is offered
+    with "Add an API key" and refused `tasks.transport_read_only` until one exists.
+48. Host deferral: a host run's `task_comment` while the link is down returns
+    `{ status: 'deferred' }`; at reconnect the comment is written once even if the replay is sent
+    twice (same `callId`).
 
 ## 11. Open contract additions
 
 - `domain/work.ts` (coordinator, R18): `TaskDevelopment.run.state` adds `'stopped'`;
   `Task.repoId?`, `Task.version`, `Task.linkSuggestions?`; `TaskEvent.undoable?`,
-  `TaskEvent.actor` adds `{ kind: 'system' }`; `Task.source` narrowed in the UI filter to
-  `koda·github·gitlab`.
+  `TaskEvent.actor` adds `{ kind: 'system' }` and `{ kind: 'external', name }`; `Task.source` is
+  `koda·github·gitlab·linear·jira`; `Task.external?` (§9); new `TaskSourceLink`; RPC procedures of
+  §3.1–§3.2 (`taskSources.*`, `tasks.importExternal`, `tasks.searchExternal`, `tasks.resolvePush`,
+  `tasks.resolveConflict`, `tasks.unlinkExternal`); error codes `tasks.external_not_found`,
+  `tasks.external_unparseable`, `tasks.not_external`, `tasks.push_not_found`, `tasks.no_conflict`,
+  `tasks.source_exists`, `tasks.source_limit`, `tasks.invalid_filter`,
+  `tasks.transport_read_only`; message key `tasks.two_way_risk`. Owner: coordinator.
+- **L16** (R64, R69): an account may hold an API-capable credential beside its MCP sign-in
+  (`api_secret_ref`, set by `integrations.setApiCredential`; same request as L18 §11); the Linear
+  and Jira guides list the read scopes needed for import and the write scopes needed for two-way
+  sync, and `integration.scope_missing` names the missing one. Owner: L16.
+- **L25** (R69): needs-you key `push:<outboxId>` for held pushes; inbox notices for
+  `task.sync_conflict`, `task_source.changed` to `disconnected` and dropped outbox rows. Handled in
+  L25 §5.2 and §5.13 (same editor).
+- **L24b** (R70 4): §5.19 marks `task_create`, `task_update` and `task_comment` as deferrable home
+  writes (replayed by `callId`), as L18 §11 asks. Owner: L24b.
 - **L09** (Round 4, work3#1, R55): §5.6.3 keeps only the policy and points to L17 §5.13 for
   provenance and depth, using the column names `origin_tainted` and `origin_mode_cap`; rule 1 reads
   "never starts a run by itself; the lead's routing run starts only the task it routes, by

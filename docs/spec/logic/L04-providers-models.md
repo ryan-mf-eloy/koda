@@ -596,10 +596,26 @@ model chooses another model is limited to reachable models: `delegate { model }`
 refused with `worker.model_not_allowed`) is the only such path in M7; a new one must cite this
 rule.
 
-**Host runs** (R50). On a run executing on a remote-core host, which models the run may call —
-primary, fallback, role models — and with which prices and credentials is fixed by the run bundle
-(L24b §5.15, edge3#9); a model the bundle does not list is never called there, whatever this section
-would choose on the desktop.
+**Host runs** (R50, R70 (1)). A run executing on a remote-core host uses this whole section: the
+same triggers, chain, hop limit, crossing rule and end-of-chain holds. The desktop builds the chain
+when it dispatches the run (L24b §5.15 "Models"): the primary, the agent fallback, the workspace
+fallback and the role models, in this section's order, each hop included only when it is reachable
+by the rule above (a crossing hop only with its `allowCrossing`), each with its credential ref and
+price rules. The host Core's L04 then applies fallback, retries and `model.*` events exactly as here;
+those events reach the desktop through the mirror (L24b §5.16). A model the bundle does not list is
+never called on the host. Differences, each a consequence of where the run is, not a limit on it:
+
+- A `cli` hop is included when the host's own CLI runtime is signed in (L24b §5.31, R59); it uses
+  the host's login, never a token from the desktop (ADR 0003). A hop the host cannot reach at
+  dispatch is left out and named in a `model.fallback_blocked` notice at the run's start.
+- A `local` connection on the desktop's loopback is reached through the run's SSH forward (L24b
+  §5.15 "Providers"); while the link is down its calls fail retryably and the chain moves on.
+- Cool-downs (below) are learned on whichever side saw the limit: the host's `model.fallback` with
+  reason `usage_limit` or a known `retry-after` updates the desktop's `usage_windows` when mirrored,
+  and the next bundle skips the cooled-down primary the same way a local run would.
+- A run that keeps running while the desktop is off (L18 §5.13, L24b §5.26) keeps the chain it was
+  dispatched with; credentials expire per L24b §5.10, and a hop whose credential expired is skipped
+  like a missing fallback.
 
 **End of chain** (no fallback left, or only skipped ones): `provider.usage_limit` and
 `provider.billing` → run `held` with reason `usage-limit` and `hold_until = limitResetAt(...)`
@@ -681,28 +697,28 @@ Rules:
 
 ## 6. Failure and recovery
 
-| Code                                               | Cause                                                        | Retryable  | User sees                             | Recovery                                   |
-| -------------------------------------------------- | ------------------------------------------------------------ | ---------- | ------------------------------------- | ------------------------------------------ |
-| `provider.auth_failed`                             | 401/403, revoked key                                         | no         | row "Invalid API key", action "Fix"   | replace key; credential `error`            |
-| `provider.billing`                                 | 402, `insufficient_quota`, credit exhausted                  | no         | "Out of credit at {provider}"         | fallback; inbox item                       |
-| `provider.usage_limit`                             | subscription window exhausted                                | no         | chat notice with reset time           | fallback or `held:usage-limit` until reset |
-| `provider.rate_limited`                            | 429                                                          | yes        | nothing until retries exhausted       | §5.10, then §5.9                           |
-| `provider.overloaded`                              | 529/503                                                      | yes        | same                                  | same                                       |
-| `provider.timeout`                                 | §5.10 timeouts                                               | yes        | same                                  | same                                       |
-| `provider.unreachable`                             | DNS, refused, TLS                                            | yes        | "Can't reach {host}"                  | retries; local → status `error`            |
-| `provider.invalid_url`                             | base URL fails `isValidUrl` or resolves to a non-HTTP scheme | no         | field error                           | —                                          |
-| `provider.model_unavailable`                       | 404 model, deprecated                                        | no         | "Model no longer available"           | fallback; sync marks `available = 0`       |
-| `provider.context_overflow`                        | prompt too long                                              | no         | —                                     | L07 compaction                             |
-| `provider.content_filtered`                        | safety block                                                 | no         | the model's refusal block             | none                                       |
-| `provider.bad_response`                            | unparsable body, schema mismatch                             | yes (once) | "Unexpected answer from {provider}"   | logged with redacted detail                |
-| `provider.no_model`                                | nothing connected                                            | no         | onboarding/connect prompt             | —                                          |
-| `provider.catalogue_invalid`                       | refresh failed validation                                    | —          | nothing (Settings shows last refresh) | previous snapshot kept                     |
-| `provider.local_unreachable`                       | local server down                                            | yes        | row status line "Not running"         | rediscovery                                |
-| `provider.pull_failed`                             | pull error                                                   | no         | inline error                          | retry button                               |
-| `provider.insecure_url`                            | public `http://` base URL with a key (§7)                    | no         | field error                           | use `https`                                |
-| `provider.subscription_unsupported`                | `cli` credential for a brand without one (§5.1)              | no         | option not offered                    | —                                          |
-| `provider.plan_invalid`                            | plan price outside §5.12 or not a number                     | no         | field error                           | —                                          |
-| `runtime.not_installed`, `provider.cli_signed_out` | see L05 §6                                                   | no         | L05                                   | L05                                        |
+| Code                                               | Cause                                                        | Retryable  | User sees                                                                                                                  | Recovery                                   |
+| -------------------------------------------------- | ------------------------------------------------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `provider.auth_failed`                             | 401/403, revoked key                                         | no         | row "Invalid API key", action "Fix"                                                                                        | replace key; credential `error`            |
+| `provider.billing`                                 | 402, `insufficient_quota`, credit exhausted                  | no         | "Out of credit at {provider}"                                                                                              | fallback; inbox item                       |
+| `provider.usage_limit`                             | subscription window exhausted                                | no         | chat notice with reset time                                                                                                | fallback or `held:usage-limit` until reset |
+| `provider.rate_limited`                            | 429                                                          | yes        | nothing until retries exhausted                                                                                            | §5.10, then §5.9                           |
+| `provider.overloaded`                              | 529/503                                                      | yes        | same                                                                                                                       | same                                       |
+| `provider.timeout`                                 | §5.10 timeouts                                               | yes        | same                                                                                                                       | same                                       |
+| `provider.unreachable`                             | DNS, refused, TLS                                            | yes        | "Can't reach {host}"                                                                                                       | retries; local → status `error`            |
+| `provider.invalid_url`                             | base URL fails `isValidUrl` or resolves to a non-HTTP scheme | no         | field error                                                                                                                | —                                          |
+| `provider.model_unavailable`                       | 404 model, deprecated                                        | no         | "Model no longer available"                                                                                                | fallback; sync marks `available = 0`       |
+| `provider.context_overflow`                        | prompt too long                                              | no         | —                                                                                                                          | L07 compaction                             |
+| `provider.content_filtered`                        | safety block                                                 | no         | the model's refusal block                                                                                                  | none                                       |
+| `provider.bad_response`                            | unparsable body, schema mismatch                             | yes (once) | "Unexpected answer from {provider}"                                                                                        | logged with redacted detail                |
+| `provider.no_model`                                | nothing connected                                            | no         | onboarding/connect prompt                                                                                                  | —                                          |
+| `provider.catalogue_invalid`                       | refresh failed validation                                    | —          | nothing (Settings shows last refresh)                                                                                      | previous snapshot kept                     |
+| `provider.local_unreachable`                       | local server down                                            | yes        | row status line "Not running"                                                                                              | rediscovery                                |
+| `provider.pull_failed`                             | pull error                                                   | no         | inline error                                                                                                               | retry button                               |
+| `provider.insecure_url`                            | public `http://` base URL with a key (§7)                    | no         | field error                                                                                                                | use `https`                                |
+| `provider.subscription_unsupported`                | `cli` credential for a brand without one (§5.1)              | no         | subscription option shown with the vendor-terms note `providers.subscription_not_allowed` and the API key path (§5.1, R68) | —                                          |
+| `provider.plan_invalid`                            | plan price outside §5.12 or not a number                     | no         | field error                                                                                                                | —                                          |
+| `runtime.not_installed`, `provider.cli_signed_out` | see L05 §6                                                   | no         | L05                                                                                                                        | L05                                        |
 
 Command validation errors (not retryable, shown as field or dialog errors): `provider.name_taken`,
 `provider.label_taken`, `provider.not_found`, `provider.not_removable`, `provider.in_use`,
@@ -904,6 +920,13 @@ ISODate` and `stale: boolean`.
 34. Reachable models (R57): for a run on a local Ollama model, a model of the same connection is
     reachable, an `api-key` cloud model is not, and the agent's cloud fallback is reachable only
     while its `allowCrossing` is on; `delegate { model }` follows the same answer (L19 AC 24).
+35. Host fallback (R70 (1)): a bundle built for an agent with a cloud primary and a fallback on
+    another connection includes the fallback only while `allowCrossing` is on; on the host, a
+    `usage_limit` on the primary moves the run to the fallback with that hop's credential, the
+    mirrored `model.fallback` sets the desktop's cool-down, and the next dispatched run's bundle
+    starts on the fallback until the reset.
+36. A host whose CLI runtime is not signed in gets a bundle without the `cli` hop and the run's first
+    mirrored event is `model.fallback_blocked` naming it.
 
 ## 11. Open contract additions
 
@@ -915,4 +938,5 @@ fields), L26 (subscription options query), L28 (`fake` brand). Resolved in the R
 fields onboarding reads, L05 §3), L06 (`model.effort_adjusted`, `model.fallback_blocked`,
 `effective_effort`, `hold_until` from `limitResetAt`, L06 §2 and §3.4), L26 (catalogue and retry
 settings), L03 (Secure Form outside a run, L03 §5.4), L18 (catalogue rows, L18 §2.6) and L25 (inbox
-kind for `provider.defaults_changed`, L25 §5.2). Nothing else is open.
+kind for `provider.defaults_changed`, L25 §5.2). Round 5: L24b's request (R70 (1)) is applied in §5.9
+"Host runs"; the bundle mechanics stay in L24b §5.15. Nothing else is open.

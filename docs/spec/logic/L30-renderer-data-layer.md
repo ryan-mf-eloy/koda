@@ -68,7 +68,7 @@ same entity are ignored (L01 §5.8). Cleared on resync. Global `lastSeq` = large
 | `koda.sidebar`                      | 2             | this doc §5.10 | `{ sections: { id, name, kind, collapsed, sort, items }[], expanded, unreadOnly, repoFlags: { pinned, archived } }` | on change, debounced 250 ms        |
 | `koda.layout`                       | 0 (unchanged) | `layout-store` | `{ sidebarCollapsed, sidebarWidth, rightPanelOpen, rightPanelWidth }`                                               | zustand `persist`                  |
 | `koda.search`                       | 0 (unchanged) | `search/store` | `{ recents }` (L25 §5.3)                                                                                            | zustand `persist`                  |
-| `koda.preferences`, `koda.settings` | —             | removed        | deleted without import (§5.10, R32)                                                                                 | —                                  |
+| `koda.preferences`, `koda.settings` | —             | removed        | imported once by `settings.importLegacy`, then deleted (§5.10.1, R65)                                               | —                                  |
 
 Every key is cleared by `storage.wipe` (L02 §5.11 step 7) and by "Sign out" on a PWA device (L24).
 
@@ -421,13 +421,53 @@ A store's Core-backed part migrates in one change together with its feature's te
 ### 5.10 `localStorage` migration
 
 Runs once per window load after boot (§5.8 step 4), local principal only (desktop and web-mock;
-the PWA has no legacy keys). It makes no Core call for settings:
+the PWA has no legacy keys). Settings go through the one Core call of §5.10.1:
 
 | Key                                 | Action                                                                                                                                                                                                                                                                                                                  | On success                                               | On failure                                                                  |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `koda.preferences`, `koda.settings` | removed without import (R32): no release shipped them, and the values are defaults or presentation choices the user can set again                                                                                                                                                                                       | —                                                        | —                                                                           |
+| `koda.preferences`, `koda.settings` | imported once through `settings.importLegacy` (R65, §5.10.1), then deleted                                                                                                                                                                                                                                              | keys deleted                                             | keys kept; retried at the next window load (the import is idempotent)       |
 | `koda.sidebar` v1                   | for each conversation key: `pinned` → `conversations.update({ pinned: true })`, `muted` → `({ muted: true })`, `archived` → `conversations.archive`, `readOverride` → `markRead`/`markUnread`; ignore ids the Core does not know; repo `pinned`/`archived` flags → `repoFlags`; sections, `expanded`, `unreadOnly` kept | write v2 (zustand `persist` `version: 2` with `migrate`) | commands that fail are dropped (the flag is cosmetic); v2 is written anyway |
 | `koda.layout`, `koda.search`        | none                                                                                                                                                                                                                                                                                                                    | —                                                        | —                                                                           |
+
+#### 5.10.1 `settings.importLegacy` (R65)
+
+Before the logic phase the UI kept the user's choices in two zustand `persist` keys. They are
+carried over once so nobody who used a UI-phase build loses them.
+
+- **Call.** `settings.importLegacy({ preferences?: unknown, settings?: unknown })` →
+  `{ applied: { key, value }[], skipped: { key, reason: 'default' | 'invalid' | 'review' | 'unknown' }[],
+alreadyImported: boolean }`; command, local-only (L26 §3 owns the procedure; this section owns
+  the mapping). The renderer sends the parsed JSON of each key's `state` as it finds it; the Core
+  validates field by field with each target key's Zod schema (L26 §2), never the blob as a whole,
+  so one bad field skips only itself (`invalid`).
+- **Only real choices.** A `persist` blob holds every field, including untouched defaults, so a
+  field is applied only when it differs from the UI-phase default (`settingsDefaults` and the
+  preferences `defaults`, frozen in `src/contracts/legacy-settings.ts`) and from the target key's
+  current value; otherwise `default`.
+- **Idempotent.** The first successful call writes `kernel_meta` `settings.legacyImportedAt`; any
+  later call (another window, a retry) applies nothing and returns `alreadyImported: true`, and the
+  renderer then deletes the keys. Device-scope keys (D) are written for the calling principal.
+- **Nothing that widens power is applied silently.** `permissionMode` other than `ask`/`plan` and a
+  `workspaceFolder` other than the default are `review`: Settings shows a one-time card "Settings
+  from an earlier version" with each such value and **Apply** (an ordinary `settings.set`, with its
+  usual validation) or **Dismiss**. `telemetry` is not imported (R65's crash upload is a separate,
+  explicit opt-in); `storeLocally` has no target (`unknown`).
+
+| Legacy field (`koda.preferences`)                                                                                                      | Target key (L26)       |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `theme`, `density`, `locale`, `reduceMotion`, `animateMascots`, `usageDisplay`, `statusBarDetail`, `sendWith`, `fontSize`, `chatWidth` | same name              |
+| `notifications.{needsYou, finished, failed, mentions, sounds}`                                                                         | `notifications.<same>` |
+| `telemetry`                                                                                                                            | — (never imported)     |
+
+| Legacy field (`koda.settings`)                                                         | Target key (L26)                                                                                  |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `launchAtLogin`, `landingPage`, `confirmClose`, `dateFormat`, `timeFormat`, `timezone` | same name (`launchAtLogin` applied through L26 §5.7 like a `settings.set`)                        |
+| `permissionMode`, `workspaceFolder`                                                    | same name; `review` when wider than the default (above)                                           |
+| `doNotDisturb`, `dndFrom`, `dndTo`                                                     | `notifications.doNotDisturb { enabled, from, to }` (one value; `from`/`to` floored to the hour)   |
+| `badge`                                                                                | `notifications.badge`                                                                             |
+| `branchPrefix`, `autoFetch`, `worktreePath`, `draftPrs`, `coAuthor`                    | `git.<same>`                                                                                      |
+| `shortcutOverrides`                                                                    | `shortcuts.overrides`, each entry through `settings.setShortcut`'s checks (conflicts → `invalid`) |
+| `storeLocally`                                                                         | — (`unknown`)                                                                                     |
 
 Sections in v2: built-in sections (`agents`, `channels`, `projects`) list items by default; a
 conversation, agent or repo not placed in any section appears in its kind's built-in section; items
@@ -625,8 +665,9 @@ otherwise (core#42).
     for one that takes 1.5 s (`?fail=core` in the web e2e).
 15. On the desktop target and on the mock, a query whose procedure is absent from `capabilities`
     renders the "Coming soon" state and issues no request.
-16. With `koda.preferences` and `koda.settings` present, the first load after boot deletes both
-    keys and makes no `settings.*` command call (R32).
+16. With `koda.preferences` and `koda.settings` present, the first load after boot makes exactly
+    one `settings.importLegacy` call carrying both and no other `settings.*` command, then deletes
+    both keys (R65); with neither present it makes no call.
 17. `koda.sidebar` v1 with a pinned, a muted, an archived and a read-overridden conversation
     produces the matching four commands once and a v2 value without those flags.
 18. With `?live=off`, the mock Core emits no `agents.live` change for 10 s of fake time; with
@@ -659,6 +700,13 @@ otherwise (core#42).
     service worker and reloads before issuing any call (shared with L24 criterion 26).
 30. A call failing `remote.verification_required` moves the connection to `locked`; a successful
     `remote.verify` returns it to `ready` without a reload.
+31. `settings.importLegacy` with `koda.preferences` holding `theme: 'light'` and `koda.settings`
+    holding `branchPrefix: 'feat/'`, `badge: true` (the old default) and
+    `permissionMode: 'full-access'` applies `theme` and `git.branchPrefix`, skips `badge` as
+    `default`, returns `permissionMode` as `review` without changing it, and writes
+    `settings.legacyImportedAt`; a second call applies nothing and returns `alreadyImported`; the
+    renderer deletes both keys after either answer; a field of the wrong type is `invalid` and
+    the rest still apply; `telemetry: true` is never applied.
 
 ## 11. Open contract additions
 
@@ -673,3 +721,6 @@ otherwise (core#42).
 - Root `AGENTS.md` (coordinator): `pnpm test:contract` and `pnpm dev:core` are new commands.
 - Every owner document whose procedure has a `topics` function: list it in `meta.ts` so cache
   invalidation works; a query without topics is refreshed only on resync.
+- L26 §3: `settings.importLegacy` (command, local-only; shape in §5.10.1 here) and the `kernel_meta`
+  key `settings.legacyImportedAt`; the frozen UI-phase defaults in `src/contracts/legacy-settings.ts`
+  (coordinator). Owner: L26, coordinator.

@@ -20,7 +20,11 @@ Covers:
   issuer and audience checks, refresh, no token passthrough.
 - How server tools, resources and prompts reach agents: namespacing, hash pinning with re-consent,
   deferred loading (feeding L08's single `tool_search`, R6), elicitation as a `form` block, MCP
-  Apps in opaque-origin frames (M5, behind the `labs.mcpApps` flag, default off; R32).
+  Apps in opaque-origin frames on the desktop and on paired devices (M5, behind the
+  `labs.mcpApps` opt-in, default off; R32).
+- The **managed runtime** (R66): a pinned, checksum-verified Node and `uv` that Koda downloads
+  after consent when the system has none new enough (§5.17); and every launch kind on remote hosts
+  (R70 (2), §5.15).
 - The Core-internal call path other modules use to reach an account's MCP tools outside a run
   (L13 knowledge sync).
 - Discovery through the official registry, scoping (workspace / agent / project), import of
@@ -176,44 +180,49 @@ reveal a credential is `local-only`. Starting an already-consented server is `re
 | `mcp.listPrompts`    | `{ serverId }`                                | `{ name, title, arguments[] }[]`                                                              | remote-allowed | same                                            |
 | `mcp.searchRegistry` | `{ query, cursor? }`                          | page of `RegistryEntry` (§5.10)                                                               | remote-allowed | `mcp.registry_unreachable`                      |
 | `mcp.scanImports`    | `{}`                                          | `ImportCandidate[]` (§5.12)                                                                   | local-only     | `mcp.import_parse_failed` (per file, non-fatal) |
+| `mcp.listRuntimes`   | `{}`                                          | `{ kind, source: 'system' \| 'managed' \| 'none', version?, path?, pinned }[]` (§5.17)        | remote-allowed | —                                               |
 
 ### 3.2 Commands
 
-| Name                                     | Input                                                                                                           | Output                                                                                                                         | Principal                                               | Errors                                                                                                                       |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `mcp.createServer`                       | `McpServerDraft` (name, transport, scope, launch, args, env `{key,value}[]`, url, headers, sandbox)             | `McpServer` (disabled, needs consent)                                                                                          | local-only                                              | `mcp.name_taken`, `mcp.invalid_config`, `mcp.shell_refused`, `mcp.shim_refused`, `mcp.unpinned`, `mcp.host_kind_unsupported` |
-| `mcp.updateServer`                       | `{ id, patch }` (env values write-only; omitted value keeps the secret)                                         | `McpServer`                                                                                                                    | local-only                                              | as above                                                                                                                     |
-| `mcp.removeServer`                       | `{ id }`                                                                                                        | `{ ok }` — stops, revokes grants (§5.8), deletes secrets                                                                       | local-only                                              | `mcp.not_found`                                                                                                              |
-| `mcp.consent`                            | `{ id, configHash }` (for stdio npm/pypi the review install of §5.1 has run and its `lock_hash` is in the hash) | `McpServer`                                                                                                                    | local-only                                              | `mcp.hash_stale`, `mcp.install_failed`                                                                                       |
-| `mcp.previewTools`                       | `{ id }` (consented server)                                                                                     | `{ tools: McpToolView[], toolsHash }` — one start + `tools/list` (§4.1)                                                        | local-only                                              | `mcp.consent_required`, `mcp.auth_required`, start errors as `mcp.start`                                                     |
-| `mcp.setEnabled`                         | `{ id, enabled, toolsHash? }` (`toolsHash` required when enabling)                                              | `McpServer`; enabling approves exactly the previewed tools                                                                     | enabling: local-only; disabling: remote-allowed         | `mcp.consent_required`, `mcp.hash_stale` (tool list changed since the preview)                                               |
-| `mcp.start` / `mcp.stop` / `mcp.restart` | `{ id }`                                                                                                        | `McpServer`                                                                                                                    | remote-allowed                                          | `mcp.consent_required`, `mcp.runtime_missing`, `mcp.spawn_failed`, `mcp.initialize_timeout`                                  |
-| `mcp.testDraft`                          | `McpServerDraft`                                                                                                | `{ ok: true, tools: {name, description}[], latencyMs, protocolVersion } \| { ok: false, error: KodaError, logTail: string[] }` | local-only                                              | — (failure is the result)                                                                                                    |
-| `mcp.reviewTools`                        | `{ serverId, approve: string[], reject: string[] }`                                                             | `McpToolView[]`                                                                                                                | local-only                                              | `mcp.hash_stale`                                                                                                             |
-| `mcp.setToolEnabled`                     | `{ serverId, name, enabled }`                                                                                   | `McpToolView`                                                                                                                  | remote-allowed when disabling; local-only when enabling |                                                                                                                              |
-| `mcp.startAuth`                          | `{ serverId }` or `{ accountDraft }` (L16)                                                                      | `{ flowId }`                                                                                                                   | local-only                                              | `mcp.oauth_*` (§6)                                                                                                           |
-| `mcp.confirmAuthIssuer`                  | `{ flowId }` (answers the `confirming-issuer` step, §4.4)                                                       | `{ ok }`                                                                                                                       | local-only                                              | `mcp.oauth_flow_not_found`                                                                                                   |
-| `mcp.cancelAuth`                         | `{ flowId }`                                                                                                    | `{ ok }`                                                                                                                       | local-only                                              |                                                                                                                              |
-| `mcp.readResource`                       | `{ serverId, uri, sessionId? }`                                                                                 | `{ blobId?, text?, mimeType }` (attaches to a session when given)                                                              | remote-allowed                                          | `mcp.resource_too_large`                                                                                                     |
-| `mcp.getPrompt`                          | `{ serverId, name, args }`                                                                                      | `{ messages }` inserted into the composer                                                                                      | remote-allowed                                          |                                                                                                                              |
-| `mcp.applyImport`                        | `{ candidates: { id, include: boolean, importSecrets: boolean, pinVersion?: string }[] }`                       | `McpServer[]` (all disabled)                                                                                                   | local-only                                              | `mcp.unpinned`                                                                                                               |
-| `mcp.respondElicitation`                 | `{ id, action: 'accept'\|'decline'\|'cancel', values? }`                                                        | `{ ok }`                                                                                                                       | remote-allowed                                          | `mcp.elicitation_expired`                                                                                                    |
-| `mcp.appToolCall`                        | `{ frameToken, tool, args, gestureToken }` (from an MCP App frame, §5.13)                                       | tool result                                                                                                                    | local-only (frames are never rendered for `device:`)    | `mcp.app_disabled`, `mcp.app_tool_foreign`, `mcp.app_gesture_required`, `guardrail.*`                                        |
+| Name                                     | Input                                                                                                           | Output                                                                                                                         | Principal                                               | Errors                                                                                      |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `mcp.createServer`                       | `McpServerDraft` (name, transport, scope, launch, args, env `{key,value}[]`, url, headers, sandbox)             | `McpServer` (disabled, needs consent)                                                                                          | local-only                                              | `mcp.name_taken`, `mcp.invalid_config`, `mcp.unpinned`                                      |
+| `mcp.updateServer`                       | `{ id, patch }` (env values write-only; omitted value keeps the secret)                                         | `McpServer`                                                                                                                    | local-only                                              | as above                                                                                    |
+| `mcp.removeServer`                       | `{ id }`                                                                                                        | `{ ok }` — stops, revokes grants (§5.8), deletes secrets                                                                       | local-only                                              | `mcp.not_found`                                                                             |
+| `mcp.consent`                            | `{ id, configHash }` (for stdio npm/pypi the review install of §5.1 has run and its `lock_hash` is in the hash) | `McpServer`                                                                                                                    | local-only                                              | `mcp.hash_stale`, `mcp.install_failed`                                                      |
+| `mcp.previewTools`                       | `{ id }` (consented server)                                                                                     | `{ tools: McpToolView[], toolsHash }` — one start + `tools/list` (§4.1)                                                        | local-only                                              | `mcp.consent_required`, `mcp.auth_required`, start errors as `mcp.start`                    |
+| `mcp.setEnabled`                         | `{ id, enabled, toolsHash? }` (`toolsHash` required when enabling)                                              | `McpServer`; enabling approves exactly the previewed tools                                                                     | enabling: local-only; disabling: remote-allowed         | `mcp.consent_required`, `mcp.hash_stale` (tool list changed since the preview)              |
+| `mcp.start` / `mcp.stop` / `mcp.restart` | `{ id }`                                                                                                        | `McpServer`                                                                                                                    | remote-allowed                                          | `mcp.consent_required`, `mcp.runtime_missing`, `mcp.spawn_failed`, `mcp.initialize_timeout` |
+| `mcp.testDraft`                          | `McpServerDraft`                                                                                                | `{ ok: true, tools: {name, description}[], latencyMs, protocolVersion } \| { ok: false, error: KodaError, logTail: string[] }` | local-only                                              | — (failure is the result)                                                                   |
+| `mcp.reviewTools`                        | `{ serverId, approve: string[], reject: string[] }`                                                             | `McpToolView[]`                                                                                                                | local-only                                              | `mcp.hash_stale`                                                                            |
+| `mcp.setToolEnabled`                     | `{ serverId, name, enabled }`                                                                                   | `McpToolView`                                                                                                                  | remote-allowed when disabling; local-only when enabling |                                                                                             |
+| `mcp.startAuth`                          | `{ serverId }` or `{ accountDraft }` (L16)                                                                      | `{ flowId }`                                                                                                                   | local-only                                              | `mcp.oauth_*` (§6)                                                                          |
+| `mcp.confirmAuthIssuer`                  | `{ flowId }` (answers the `confirming-issuer` step, §4.4)                                                       | `{ ok }`                                                                                                                       | local-only                                              | `mcp.oauth_flow_not_found`                                                                  |
+| `mcp.cancelAuth`                         | `{ flowId }`                                                                                                    | `{ ok }`                                                                                                                       | local-only                                              |                                                                                             |
+| `mcp.readResource`                       | `{ serverId, uri, sessionId? }`                                                                                 | `{ blobId?, text?, mimeType }` (attaches to a session when given)                                                              | remote-allowed                                          | `mcp.resource_too_large`                                                                    |
+| `mcp.getPrompt`                          | `{ serverId, name, args }`                                                                                      | `{ messages }` inserted into the composer                                                                                      | remote-allowed                                          |                                                                                             |
+| `mcp.applyImport`                        | `{ candidates: { id, include: boolean, importSecrets: boolean, pinVersion?: string }[] }`                       | `McpServer[]` (all disabled)                                                                                                   | local-only                                              | `mcp.unpinned`                                                                              |
+| `mcp.respondElicitation`                 | `{ id, action: 'accept'\|'decline'\|'cancel', values? }`                                                        | `{ ok }`                                                                                                                       | remote-allowed                                          | `mcp.elicitation_expired`                                                                   |
+| `mcp.appToolCall`                        | `{ frameToken, tool, args, gestureToken }` (from an MCP App frame, §5.13)                                       | tool result                                                                                                                    | local-desktop; a `device:` with scope `chat` (§5.13)    | `mcp.app_disabled`, `mcp.app_tool_foreign`, `mcp.app_gesture_required`, `guardrail.*`       |
+| `mcp.installRuntime`                     | `{ kind: 'node' \| 'uv' }` (after the consent dialog, §5.17)                                                    | `{ jobId }`; progress on `mcp.runtimeJob`                                                                                      | local-only                                              | `mcp.runtime_download_failed`, `mcp.runtime_verify_failed`                                  |
+| `mcp.removeRuntime`                      | `{ kind }`                                                                                                      | `{ ok, stoppedServers: string[] }`                                                                                             | local-only                                              | —                                                                                           |
 
 ### 3.3 Streams
 
-| Name           | Input                  | Items                                                                                                | Principal      |
-| -------------- | ---------------------- | ---------------------------------------------------------------------------------------------------- | -------------- |
-| `mcp.logs`     | `{ serverId, after? }` | `{ seq, at, level: 'info'\|'warn'\|'error', source: 'koda'\|'stderr'\|'protocol', text }` (redacted) | remote-allowed |
-| `mcp.authFlow` | `{ flowId }`           | `{ state }` per §4.4                                                                                 | local-only     |
+| Name             | Input                  | Items                                                                                                | Principal      |
+| ---------------- | ---------------------- | ---------------------------------------------------------------------------------------------------- | -------------- |
+| `mcp.logs`       | `{ serverId, after? }` | `{ seq, at, level: 'info'\|'warn'\|'error', source: 'koda'\|'stderr'\|'protocol', text }` (redacted) | remote-allowed |
+| `mcp.authFlow`   | `{ flowId }`           | `{ state }` per §4.4                                                                                 | local-only     |
+| `mcp.runtimeJob` | `{ jobId }`            | `{ step: 'download' \| 'verify' \| 'unpack' \| 'check', pct, done, error? }` (§5.17)                 | local-only     |
 
 ### 3.4 Events
 
 Every command bumps the change feed on topic `mcp`. Persisted events (catalogued in L18 §2.6):
 `mcp.server_failed` (crash loop, `{ serverId, code }`, inbox), `mcp.tools_changed`
 (`{ serverId, added, changed, removed }`, inbox), `mcp.auth_required` (`{ serverId?,
-integrationAccountId? }`, inbox and L16). Bus-only (not persisted): `mcp.server_added`,
+integrationAccountId? }`, inbox and L16), `mcp.runtime_failed` (`{ kind, code }`, inbox; §5.17). Bus-only (not persisted): `mcp.server_added`,
 `mcp.server_started`, `mcp.server_stopped`, `mcp.consent_required`, `mcp.auth_completed`,
+`mcp.runtime_installed`,
 `mcp.elicitation_requested` (the run's `run.waiting` carries the inbox item, L06).
 
 Consumed: `agent.deleted` (delete agent-scoped servers), `repo.removed` (L20; delete
@@ -315,20 +324,29 @@ answers the server with `cancel` and the tool call returns `mcp.elicitation_expi
 
 1. `spawn(file, argv, { shell: false })`. The draft's command line is split by the UI into command
    and args; the Core never joins them into a string.
-2. Refused commands (`mcp.shell_refused`): basename in `sh bash zsh fish dash ksh csh tcsh cmd
-cmd.exe powershell powershell.exe pwsh pwsh.exe` or args containing `-c`/`/c` after such a
-   command. Imports that contain them are listed with a red "runs a shell" mark and cannot be
-   enabled until the user rewrites them. This check is a usability aid, not a security control: it
-   misses `node -e`, `python -c`, `env`, `npx` and any interpreter. The controls are consent on the
-   exact config (§5.2), the pinned code below and the optional sandbox (§5.4).
-3. Windows `.cmd`/`.bat` shims are refused (`mcp.shim_refused`): current Node cannot spawn them
-   with `shell: false`. `npx`, `uvx`, `npm` and `docker` are handled by the launch kinds below, so
-   no shim is needed.
+2. **Shell launches** (basename in `sh bash zsh fish dash ksh csh tcsh cmd cmd.exe powershell
+powershell.exe pwsh pwsh.exe` with `-c`/`/c`/`-Command` after it) are marked "runs a shell". They
+   can be enabled, but the consent step adds the statement `mcp.consent.runs_shell`: Koda pins the
+   command text, not what the shell runs, so the code that runs can change without a new consent.
+   The `binary` kind's argv-file hashing (§5.1 item 5) still pins any script file the command
+   names. This mark is a usability aid, not a security control: it misses `node -e`, `python -c`,
+   `env`, `npx` and any interpreter. The controls are consent on the exact config (§5.2), the
+   pinned code below and the optional sandbox (§5.4). `mcp.shell_refused` is retired.
+3. **Windows `.cmd`/`.bat` commands.** Node cannot spawn them with `shell: false`, so Koda resolves
+   them instead of refusing them: an npm-generated shim (the `cmd-shim` format npm writes for
+   `npx.cmd` and package bins) is parsed and replaced by the `node <script>` it wraps, recorded as
+   the server's real command and hashed like any `binary`; any other batch file runs as
+   `cmd.exe /d /v:on /s /c "<file>"` with each argument passed in an environment variable and
+   referenced by delayed expansion (`"!KODA_ARG_1!"`), so no argument is parsed as cmd syntax (the
+   rule of L24b §5.30); the batch file is hashed into `file_hashes_json`. `mcp.shim_refused` is
+   retired.
 4. **Interpreter.** Koda never runs server code with Electron's own binary: the packaged build turns
-   the `RunAsNode` fuse off (L29), so `ELECTRON_RUN_AS_NODE` does not exist. npm servers need the
-   user's `node` ≥ 20; without it, `mcp.runtime_missing` with param `node` (no fallback). npm itself
-   is invoked as `node <npm-cli.js>`, where `npm-cli.js` is resolved next to that `node` binary
-   (`<prefix>/lib/node_modules/npm/bin/npm-cli.js`; Windows `<node dir>\node_modules\npm\bin\npm-cli.js`).
+   the `RunAsNode` fuse off (L29), so `ELECTRON_RUN_AS_NODE` does not exist. npm servers run on a
+   `node` ≥ 20 with npm ≥ 9: the user's own when one is on `PATH` and new enough, else the managed
+   runtime (§5.17) after consent. npm itself is invoked as `node <npm-cli.js>`, where `npm-cli.js`
+   is resolved next to that `node` binary (`<prefix>/lib/node_modules/npm/bin/npm-cli.js`; Windows
+   `<node dir>\node_modules\npm\bin\npm-cli.js`). PyPI servers use the user's `uv` ≥ 0.4 or the
+   managed `uv` the same way.
 5. Launch kinds. Install happens at **review time**, before consent, and never executes package
    code (no lifecycle scripts, wheels only); its lock becomes part of `config_hash`. A later
    reinstall (missing or corrupted package dir) reproduces exactly that lock.
@@ -340,8 +358,13 @@ cmd.exe powershell powershell.exe pwsh pwsh.exe` or args containing `-c`/`/c` af
 | `oci`    | `docker pull <repo>@sha256:<digest>`                                                                                                                                                                                                                                                | same                                                                 | `docker run --rm -i --network <none\|bridge> <repo>@sha256:<digest> <args>` |
 | `binary` | none; at review, sha256 of the command (`package_integrity`) and of every argv entry that is an existing file (`file_hashes_json`), so an interpreter binary pins its script too                                                                                                    | —                                                                    | absolute path; any hash differing at start → `needs-consent`                |
 
-6. Missing `npm`/`node`/`uv`/`docker` → `mcp.runtime_missing` with the tool name as param. A failed
-   review install → `mcp.install_failed` (log kept); an integrity or lock mismatch is never retried.
+6. No usable `node`/`uv` and no consented managed runtime → `mcp.runtime_missing` with the tool
+   name as param and the action "Install Node.js for Koda" (§5.17), never a silent download.
+   The `oci` kind uses `docker`, or `podman` when `docker` is absent (same arguments); with neither
+   → `mcp.runtime_missing` (`docker`) with install links. Koda does not install a container engine
+   itself: it needs a system service and administrator rights, and Docker Desktop's licence terms
+   bind the installing organisation (vendor terms, R58). A failed review install → `mcp.install_failed` (log kept); an integrity or
+   lock mismatch is never retried.
 7. Unpinned input (`npx -y pkg`, `pkg@latest`, `uvx pkg`, an image tag without digest) is resolved
    once at review time to the current exact version and digest, shown to the user, and stored.
    Koda never resolves a version at launch.
@@ -378,11 +401,14 @@ root; reads allowed to its package dir and the toolchain paths, denied for the L
 pre-installed). Roots (§5.9) are advisory to the server and are not a control; only the sandbox
 limits what a server can read.
 
-The switch is disabled with `mcp.sandbox_unavailable` and a reason param: `unsupported_os` on
-Windows; `userns_restricted` on Linux when bubblewrap cannot create an unprivileged user namespace
-(the default on Ubuntu 24.04 with AppArmor restrictions; the probe runs once per boot and the
-message links to L29's instructions). OCI servers get `--network none` unless hosts are listed. The
-default is off because most servers need network; the consent dialog states "not sandboxed".
+The switch follows L09 §5.10's process sandbox for the OS. Where L09 has no mechanism it is
+disabled with `mcp.sandbox_unavailable` and a reason param — `no_os_sandbox` on Windows (L09
+§5.10's Windows row), `userns_restricted` on Linux when bubblewrap cannot create an unprivileged
+user namespace (the default on Ubuntu 24.04 with AppArmor restrictions; the probe runs once per boot
+and the message links to L29's instructions, which the user can apply) — and the row offers the
+container alternative: the same server as an `oci` launch (`--network none` unless hosts are
+listed, read-only root, only its data dir mounted), when an image exists. The default is off
+because most servers need network; the consent dialog states "not sandboxed".
 
 ### 5.5 Namespacing
 
@@ -556,12 +582,13 @@ user ticks "import values" per server. Limits: 200 candidates per scan; files > 
 
 ### 5.13 MCP Apps
 
-MCP Apps ship in M5 behind the setting `labs.mcpApps` (default off, local-only; R32).
+MCP Apps ship in M5 behind the setting `labs.mcpApps` (default off, local-only; R32). It is an
+opt-in the user can turn on; the Labs row states that server-supplied code runs in an isolated
+frame.
 
-- **Flag off**, or a client that is a `device:` principal: a tool with `_meta.ui.resourceUri`
-  renders its text result plus the notice key `mcp.app_not_supported` ("this server offers a UI,
-  not supported here"). No `ui://` resource is fetched. `mcp-app` blocks are never sent to
-  devices: `koda-frame://` does not exist in a phone browser (L24).
+- **Flag off**: a tool with `_meta.ui.resourceUri` renders its text result plus the notice key
+  `mcp.app_available_off` ("this server offers a UI · turn on MCP Apps in Labs"). No `ui://`
+  resource is fetched.
 - **Flag on**, desktop renderer: the tool or resource renders as an `mcp-app` block. The HTML is
   fetched through `resources/read` (≤ 2 MiB), stored as a blob, and served on the custom protocol
   `koda-frame://<random-16-bytes>/` (one random origin per render, so frames never share storage).
@@ -586,6 +613,20 @@ MCP Apps ship in M5 behind the setting `labs.mcpApps` (default off, local-only; 
   L09 as an agent-initiated call of the run that produced the block, **tainted**, with the server's
   tool classes — never as the viewer.
 - Frames get no tokens, no secrets, no session data beyond the tool result that created them.
+- **Paired devices** (flag on, device with scope `chat`, L24 §5.12). A phone browser has no
+  `koda-frame:` protocol, so the device renders the block in an iframe with `srcdoc` = the stored
+  HTML prefixed by a `<meta http-equiv="Content-Security-Policy">` equal to L03's frame CSP (a meta
+  policy cannot be loosened by later markup) and the same WebRTC-removal bootstrap, and
+  `sandbox="allow-scripts"` without `allow-same-origin`, `allow-top-navigation`, `allow-popups` or
+  `allow-forms`, so the frame has an opaque origin, no storage shared with the PWA and cannot
+  navigate the app. The HTML is data fetched with `blobs.read` (L14) over the encrypted channel; the
+  relay serves no Core-supplied script (R51). The PWA bridges the same `postMessage` schema; a
+  `tools/call` goes through `mcp.appToolCall`, which for a `device:` principal is `remote-allowed`
+  with scope `chat` and keeps every rule above (same server, user gesture within 5 s, tainted
+  agent-initiated evaluation by L09, so `ask` decisions become approvals answerable per L09). Residual,
+  stated on the Labs row: a browser cannot cancel a frame's navigation of itself the way main does
+  on the desktop, so a frame could send what it holds — the tool result its own server produced
+  and anything the user types into it — to another site; it holds no Koda data beyond that.
 
 ### 5.14 Limits
 
@@ -606,57 +647,92 @@ MCP Apps ship in M5 behind the setting `labs.mcpApps` (default off, local-only; 
 L24b owns the transport, the run bundle and the credential channel; this section owns which servers
 may run on a host and how they are pinned there.
 
-- **Launch kinds on a host (edge3#12).** A stdio server with `host_id` set may use only the `binary`
-  and `oci` kinds in v1. `npm` and `pypi` servers are refused for a host target
-  (`mcp.host_kind_unsupported`): their review install, lock verification and interpreter lookup
-  (§5.1) are defined for the desktop only. Way back: a later version adds host install through the
-  host `Workspace` into `~/.koda/n/<ns>/mcp/pkgs` with the same lock check. HTTP servers always run
-  from the desktop.
+- **Launch kinds on a host (edge3#12, R70 (2)).** A stdio server with `host_id` set may use every
+  launch kind. Review install, consent, lock verification and reinstall are the rules of §5.1 and
+  §5.2, executed on the host through its `Workspace` (L24b §5.34): the package directory is
+  `~/.koda/n/<ns>/mcp/pkgs/<kind>/<name>@<version>/`, the interpreter is the host's own `node`/`uv`
+  when new enough, else the managed runtime installed on that host after its own consent (L24b
+  §5.34, the same pins as §5.17), and the lock produced there is the one hashed into
+  `config_hash`. The consent summary names the host.
   - `binary`: the absolute path is a path on the host; at review the Core computes
-    `package_integrity` and `file_hashes_json` on the host through its `Workspace` (`sha256sum` /
-    `shasum -a 256` over SFTP-read bytes), and recomputes them before every start; a difference →
+    `package_integrity` and `file_hashes_json` on the host through its `Workspace` (SFTP-read
+    bytes hashed on the desktop), and recomputes them before every start; a difference →
     `needs-consent`, as locally.
-  - `oci`: the host's `docker` (the L24b probe reports it), always by digest; `--network none`
-    unless hosts are listed, as locally.
+  - `oci`: the host's `docker` or `podman` (the L24b probe reports it), always by digest;
+    `--network none` unless hosts are listed, as locally.
+  - `npm`, `pypi`: as locally, with `--ignore-scripts` / wheels only unless `run_install_scripts`
+    was consented first.
+  - The sandbox switch on a host follows the host's mechanism (L24b §5.7 for agentless hosts, the
+    host Core's L09 row for remote-core).
+- **HTTP servers** are reached from wherever the run executes: desktop runs connect from the
+  desktop; host runs either call them through `home.mcp.call` (L24b §5.20) or, for an integration
+  whose token may travel (L16 §5.11), connect from the host with that token.
 - **Agentless host** (L24b §5.7): the server is spawned through that host's `Workspace` in
   streaming mode (L24b §5.6: channel pipes, no files, killed on link loss); env values are resolved
   on the desktop per spawn and sent only in the spawn's stdin script, never stored on the host.
-- **Remote-core run** (M10 phase 2): only servers "marked to run on that host" are available, i.e.
-  stdio servers whose `host_id` equals the run's host and that the agent may use. The run bundle
-  (L24b §5.15) carries each such server's consented launch config and its env **names**; the value
-  of every `secret://` env entry is a credential ref delivered only by `hostlink.runs.credentials`
-  and held in the host Core's memory for the run (L24b §5.10, R50 e). No env secret value is ever in
-  the bundle, which the host persists. Tool definitions are taken from the desktop's `mcp_tools`
-  (approved state only); a definition hash that differs on the host makes the tool unavailable for
-  that run (`mcp.tool_changed`) until reviewed on the desktop. All other servers (desktop-local
-  stdio, HTTP, integration servers) are absent from the run's tool list; their credentials never
-  leave the desktop.
+- **Remote-core run** (M10 phase 2): servers "marked to run on that host" (stdio servers whose
+  `host_id` equals the run's host and that the agent may use) run in the host Core. The run bundle
+  (L24b §5.15) carries each such server's consented launch config, its lock and its env **names**;
+  the value of every `secret://` env entry is a credential ref delivered only by
+  `hostlink.runs.credentials` and held in the host Core's memory for the run (L24b §5.10, R50 e),
+  or, for an automation installed on an autonomous host, by the host vault (L24b §5.33.3). No env
+  secret value is ever in the bundle, which the host persists. Tool definitions are taken from the
+  desktop's `mcp_tools` (approved state only); a definition hash that differs on the host makes the
+  tool unavailable for that run (`mcp.tool_changed`) until reviewed on the desktop. Every other
+  server the agent may use (desktop-local stdio, HTTP, integration servers) is in the bundle with
+  `via: 'home'` and runs on the desktop through `home.mcp.call` while the link is up (L24b §5.20);
+  its credentials never leave the desktop.
 
 ### 5.16 Process interpreter summary
 
-Koda itself starts no Node process for MCP: stdio servers run on the user's interpreter (`node`,
-`uv`-created venv, `docker`) or their own binary (§5.1). Nothing depends on Electron's
-`RunAsNode` fuse.
+Koda never runs server code with Electron's binary: stdio servers run on the user's interpreter
+(`node`, `uv`-created venv, `docker`/`podman`), on the managed runtime of §5.17, or as their own
+binary (§5.1). Nothing depends on Electron's `RunAsNode` fuse.
+
+### 5.17 Managed runtime (R66)
+
+When an npm or PyPI server needs an interpreter the system lacks, Koda offers to download one into
+its own directory. Nothing is downloaded without consent and nothing is installed system-wide.
+
+| Item         | Rule                                                                                                                                                                                                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What         | Node.js (current LTS line, with its bundled npm) and `uv`; Python for `uv` venvs is fetched by the managed `uv` itself (its own pinned, hash-checked python-build-standalone builds) into the runtime directory                                                              |
+| Pins         | exact versions and, per `<os>-<arch>`, URL, size and SHA-256, from the build manifest's `managedRuntimes` (L29 §5.10); the pin lives inside the signed or SHA-pinned app, so it holds on the unsigned track (R31)                                                            |
+| Source       | the vendor's release URL (nodejs.org, the `uv` GitHub release); the same archives are attached to Koda's GitHub Release as a mirror tried second                                                                                                                             |
+| Preference   | a system runtime is used when present and new enough (`node` ≥ 20 with npm ≥ 9; `uv` ≥ 0.4) unless setting `mcp.runtime.preferManaged` is on                                                                                                                                 |
+| Consent      | `mcp.installRuntime({ kind })` (local-only) after a dialog naming what, from where, the size, the directory, and that Koda updates it with app releases; recorded in `mcp_runtimes`. Consent covers updates within the same major version; a new major asks again            |
+| Location     | `<MCP root>/runtime/<kind>-<version>/` (0700), Python under `<MCP root>/runtime/python/` (`UV_PYTHON_INSTALL_DIR`), `uv` cache under `<MCP root>/cache/uv/` (`UV_CACHE_DIR`); outside the data directory, so a sandboxed server can execute it (§5.4)                        |
+| Verification | download to `<dir>.tmp-<ulid>`, size and SHA-256 checked before unpacking, unpack, `node --version` / `uv --version` must print the pinned version, then atomic rename; a mismatch deletes the download and is never retried with the same pin (`mcp.runtime_verify_failed`) |
+| Updates      | a Koda release that pins a new version installs it on next need (within the consented major); servers restart on it at their next start; the previous version is deleted once no running server uses it                                                                      |
+| Removal      | `mcp.removeRuntime({ kind })` stops servers using it and deletes the directory (they then need a system runtime or a new consent); "Delete all data" removes the MCP root (L02)                                                                                              |
+| Environment  | servers on the managed runtime get its `bin` first on `PATH` in the L03 §5.5 MCP-consumer environment; no other process sees it                                                                                                                                              |
+
+`mcp_runtimes(kind TEXT PK 'node'|'uv', version TEXT, path TEXT, sha256 TEXT, consented_major
+INTEGER, consented_at INTEGER, installed_at INTEGER, last_used_at INTEGER)`.
+
+Runtime events: `mcp.runtime_installed` (`{ kind, version }`, bus) and `mcp.runtime_failed`
+(`{ kind, code }`, persisted, inbox). Remote hosts use the same pins through L24b §5.34.
 
 ## 6. Failure and recovery
 
-| Failure                                             | What the user sees                                                                                                    | Retry                                                  |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Package install fails (network, integrity mismatch) | row `error` "Install failed" + View log                                                                               | manual; integrity or lock mismatch never retried       |
-| Runtime missing (incl. no `node` ≥ 20)              | row `error` with the missing tool name and a docs link                                                                | after the user installs and presses Start              |
-| Sandbox unavailable                                 | switch disabled with the reason (`unsupported_os`, `userns_restricted`)                                               | none; the server can run unsandboxed after consent     |
-| Spawn fails / exits before initialize               | `error` + log tail                                                                                                    | backoff §4.2                                           |
-| Crash loop                                          | `failed`, inbox item                                                                                                  | manual                                                 |
-| Tool call timeout                                   | tool result `mcp.tool_timeout` in the run; MCP `notifications/cancelled` sent                                         | model decides; never auto-retried for non-`read` tools |
-| 401 during use                                      | grant refresh; if refresh fails → `needs-auth`, the run is `waiting_input` with a sign-in request and inbox item (R5) | after reconnect                                        |
-| Vault locked (passphrase mode)                      | the server cannot start; runs needing it are held `credentials` (L00 §5.1)                                            | on `vault.unlocked`                                    |
-| Tool changed mid-run                                | the changed tool disappears from the next step; a running call completes                                              | after review                                           |
-| Host offline (remote stdio)                         | server `stopped` with reason `host-offline`; runs needing it hold (`offline`)                                         | on `host.connected`                                    |
-| Core crash                                          | children reaped at boot (L01); servers return to `stopped` and restart on demand                                      | automatic on first use                                 |
-| Registry down                                       | cached list with age                                                                                                  | next search                                            |
-| Elicitation unanswered                              | after 10 min the server receives `cancel`                                                                             | none                                                   |
-| Sensitive elicitation                               | the server receives `decline`; the run sees `mcp.elicitation_sensitive`                                               | none                                                   |
-| OAuth ports busy                                    | `mcp.oauth_ports_unavailable` naming the three ports                                                                  | user frees a port and retries                          |
+| Failure                                             | What the user sees                                                                                                    | Retry                                                                         |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Package install fails (network, integrity mismatch) | row `error` "Install failed" + View log                                                                               | manual; integrity or lock mismatch never retried                              |
+| Runtime missing (no `node` ≥ 20 / `uv` ≥ 0.4)       | row `attention: runtime-missing` with "Install Node.js for Koda" (managed runtime, §5.17) or the system install link  | after consent and install, or a system install, then Start                    |
+| Managed runtime download or checksum fails          | runtime job error; inbox `mcp.runtime_failed`                                                                         | download retried from the mirror; a checksum mismatch never with the same pin |
+| Sandbox unavailable                                 | switch disabled with the reason (`no_os_sandbox`, `userns_restricted`) and the `oci` alternative                      | the user applies L29's fix, uses `oci`, or runs it unsandboxed after consent  |
+| Spawn fails / exits before initialize               | `error` + log tail                                                                                                    | backoff §4.2                                                                  |
+| Crash loop                                          | `failed`, inbox item                                                                                                  | manual                                                                        |
+| Tool call timeout                                   | tool result `mcp.tool_timeout` in the run; MCP `notifications/cancelled` sent                                         | model decides; never auto-retried for non-`read` tools                        |
+| 401 during use                                      | grant refresh; if refresh fails → `needs-auth`, the run is `waiting_input` with a sign-in request and inbox item (R5) | after reconnect                                                               |
+| Vault locked (passphrase mode)                      | the server cannot start; runs needing it are held `credentials` (L00 §5.1)                                            | on `vault.unlocked`                                                           |
+| Tool changed mid-run                                | the changed tool disappears from the next step; a running call completes                                              | after review                                                                  |
+| Host offline (remote stdio)                         | server `stopped` with reason `host-offline`; runs needing it hold (`offline`)                                         | on `host.connected`                                                           |
+| Core crash                                          | children reaped at boot (L01); servers return to `stopped` and restart on demand                                      | automatic on first use                                                        |
+| Registry down                                       | cached list with age                                                                                                  | next search                                                                   |
+| Elicitation unanswered                              | after 10 min the server receives `cancel`                                                                             | none                                                                          |
+| Sensitive elicitation                               | the server receives `decline`; the run sees `mcp.elicitation_sensitive`                                               | none                                                                          |
+| OAuth ports busy                                    | `mcp.oauth_ports_unavailable` naming the three ports                                                                  | user frees a port and retries                                                 |
 
 An MCP tool call is an L08 tool call: its lifecycle, the outcome-unknown classes and the
 resolution options are defined once in L08 §4.1 and L06 §6.2. This module only reports whether the
@@ -668,7 +744,9 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Launch-time code substitution (`npx` latest)                         | exact versions with integrity; lock of the whole dependency tree in the consent hash; binary and argv-file hashes; re-consent on change (§5.1, §5.2)                                                                   |
 | Install-time code execution                                          | no lifecycle scripts, wheels only, unless `run_install_scripts` is consented first (§5.1)                                                                                                                              |
-| Imported configs running arbitrary commands                          | import disabled by default, review screen, shell/shim refusal as a usability aid (§5.1, §5.12)                                                                                                                         |
+| Imported configs running arbitrary commands                          | import disabled by default, review screen, "runs a shell" consent statement as a usability aid, batch files run without cmd parsing of arguments (§5.1, §5.12)                                                         |
+| Tampered managed runtime                                             | pinned size and SHA-256 from the app's build manifest, version check after unpack, directory 0700, consent per kind (§5.17)                                                                                            |
+| MCP App frame on a paired device                                     | opaque-origin `srcdoc` frame with meta CSP, no same-origin, no top navigation; same tool rules as the desktop; residual (self-navigation) stated on the Labs row (§5.13)                                               |
 | Rug-pull: tool text changes after consent                            | definition hashing and re-consent; auto-accept never widens risk classes (§5.6)                                                                                                                                        |
 | Prompt injection via tool descriptions/results/resources             | untrusted delimiters, taint, sensitive actions confirm (L07, L09)                                                                                                                                                      |
 | Secret theft by a server or the model                                | minimal env (§5.3), secrets only as refs, redaction, no token passthrough (§5.8)                                                                                                                                       |
@@ -680,7 +758,7 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 | Server reading user files                                            | optional sandbox with the L09 §5.9 denylist (roots are advisory only)                                                                                                                                                  |
 | Remote device adding a server                                        | create/update/consent/import are `local-only` (`rpc.forbidden`, reason `local_only`)                                                                                                                                   |
 | CLI runtimes bypassing guardrails                                    | `koda` bridge only (R7, §5.9)                                                                                                                                                                                          |
-| Remote-core host receiving unrelated secrets                         | only servers marked for that host travel in the run bundle (§5.15)                                                                                                                                                     |
+| Remote-core host receiving unrelated secrets                         | only servers marked for that host travel in the run bundle; desktop-side servers run on the desktop through `home.mcp.call` (§5.15)                                                                                    |
 
 ## 8. Performance
 
@@ -720,8 +798,12 @@ UI changes required:
    unavailable), "Browse registry" tab, and the consent summary before Test on stdio.
 6. New "Import MCP servers" review screen (entry point in the Add dialog and onboarding).
 7. Tool review list (approve / reject, description and schema diff).
-8. New chat block `mcp-app` (sandboxed frame, desktop only, behind `labs.mcpApps`), the
-   `mcp.app_not_supported` notice, and use of `decision` for URL elicitation.
+8. New chat block `mcp-app` (sandboxed frame on the desktop and, as a `srcdoc` frame, on paired
+   devices, behind `labs.mcpApps`), the `mcp.app_available_off` notice, and use of `decision` for
+   URL elicitation.
+9. "Install Node.js for Koda" / "Install uv for Koda" consent dialog (what, source, size, directory,
+   updates with releases) and its progress (`mcp.runtimeJob`); Settings › MCP › Runtimes lists
+   `mcp.listRuntimes` with Remove; the "runs a shell" statement in the consent summary.
 
 ## 10. Acceptance criteria
 
@@ -731,10 +813,12 @@ Criteria not verifiable on Linux CI are marked so.
 1. A stdio server created with `npx -y pkg` is stored as `launch_kind='npm'` with an exact version,
    integrity and `lock_hash`; the review install runs with `--ignore-scripts`; no server process
    starts until `mcp.consent` with the current hash. `linux-ci`
-2. Spawning never uses a shell: a draft whose command is `bash` with `-c` is rejected with
-   `mcp.shell_refused`. `linux-ci`. On Windows a `.cmd` command is rejected with `mcp.shim_refused`
-   and an npm server starts through `node <npm-cli.js>` without a shim. `windows-ci` (not
-   verifiable on Linux CI)
+2. Spawning never goes through an implicit shell: a draft whose command is `bash -c '…'` is
+   accepted only with the `mcp.consent.runs_shell` statement in its consent summary, its argv is
+   passed unchanged, and editing the script string re-enters `needs-consent`. `linux-ci`. On
+   Windows an npm `.cmd` shim is resolved to `node <script>` from the shim, and another `.cmd`
+   receives its arguments only through `KODA_ARG_n` variables so an argument containing `&` or `%`
+   runs nothing. `windows-ci` (not verifiable on Linux CI)
 3. The child environment of a test server equals the L03 §5.5 MCP-consumer list plus its declared
    keys; a parent variable `AWS_SECRET_ACCESS_KEY` is absent. `linux-ci`
 4. Changing args after consent sets the server to `needs-consent` and `mcp.start` fails with
@@ -775,12 +859,16 @@ Criteria not verifiable on Linux CI are marked so.
     `new RTCPeerConnection()` inside it all fail; a `tools/call` for another server's tool fails
     with `mcp.app_tool_foreign` and one without a recent gesture with `mcp.app_gesture_required`.
     `linux-ci` (Electron e2e)
-18. With `labs.mcpApps` off, or for a `device:` client, a tool with `_meta.ui.resourceUri` yields its
-    text result and the `mcp.app_not_supported` notice and no `resources/read` is sent. `linux-ci`
+18. With `labs.mcpApps` off, a tool with `_meta.ui.resourceUri` yields its text result and the
+    `mcp.app_available_off` notice and no `resources/read` is sent. With it on, a paired device with
+    scope `chat` renders the block in a `srcdoc` iframe whose `sandbox` lacks `allow-same-origin`
+    and whose first element is the CSP meta; a `fetch` to an undeclared domain fails, and
+    `mcp.appToolCall` from that device follows the same-server and gesture rules; a device with
+    scope `read` gets `rpc.forbidden`. `linux-ci` (Playwright on the PWA)
 19. Import scan of fixture Claude, Codex and Cursor files yields candidates with correct flags;
     applying creates disabled servers and leaves the source files byte-identical. `linux-ci`
 20. Registry search with the network off returns the cached page and its age. `linux-ci`
-21. `mcp.createServer`, `mcp.consent`, `mcp.applyImport` and `mcp.appToolCall` called with a
+21. `mcp.createServer`, `mcp.consent`, `mcp.applyImport` and `mcp.installRuntime` called with a
     `device:` principal fail with `rpc.forbidden` (`reason: 'local_only'`). `linux-ci`
 22. Enabling a consented server calls `previewTools` (one start, one `tools/list`); enabling with that
     `toolsHash` approves exactly those tools; a tool added by the server afterwards is `pending`.
@@ -791,8 +879,10 @@ Criteria not verifiable on Linux CI are marked so.
     content changes. `linux-ci`
 25. A pypi server installs from hashed requirements; tampering with the stored requirements makes
     reinstall fail with no retry. `linux-ci`
-26. With no `node` on `PATH`, starting an npm server fails with `mcp.runtime_missing` (`node`) and no
-    process is spawned with `ELECTRON_RUN_AS_NODE`. `linux-ci`
+26. With no `node` on `PATH`, starting an npm server fails with `mcp.runtime_missing` (`node`,
+    `offerManaged: true`) and no process is spawned with `ELECTRON_RUN_AS_NODE`; after
+    `mcp.installRuntime({ kind: 'node' })` against a fixture download server the server starts on
+    `<MCP root>/runtime/node-<v>/`. `linux-ci`
 27. For a user-added server whose AS issuer is on another registrable domain, no browser opens until
     `mcp.confirmAuthIssuer`. `linux-ci`
 28. A request to the loopback listener without the flow's `state` does not close it. `linux-ci`
@@ -809,10 +899,18 @@ Criteria not verifiable on Linux CI are marked so.
     server's token is absent from it, and a host server's `secret://` env value is absent from the
     bundle and from the host's disk, reaching the host only through `hostlink.runs.credentials`
     (L24b §10 #34). `linux-ci` (M10)
-33. Creating a stdio server of kind `npm` or `pypi` with `host_id` set fails with
-    `mcp.host_kind_unsupported`; a `binary` server on a host whose file changed on the host since
-    review moves to `needs-consent` at its next start; a server on an agentless host runs in L24b
-    streaming mode (no `.in`/`.out` files). `linux-ci` (M10)
+33. A stdio server of kind `npm`, `pypi` or `oci` with `host_id` set installs on the fake host with
+    the same pins and integrity checks as locally (L24b §5.34) and starts there; a `binary` server
+    on a host whose file changed on the host since review moves to `needs-consent` at its next
+    start; a server on an agentless host runs in L24b streaming mode (no `.in`/`.out` files); an
+    HTTP server used by a remote-core run is called through `home.mcp.call` and its token never
+    reaches the host. `linux-ci` (M10)
+34. Managed runtime: a fixture archive whose SHA-256 differs from the pin fails with
+    `mcp.runtime_verify_failed`, leaves no directory and is not retried with that pin; a new pin in
+    the same major installs without a dialog and the old directory is deleted once unused; a new
+    major asks for consent again; `mcp.removeRuntime` stops the servers using it. `linux-ci`
+35. With `mcp.runtime.preferManaged` off and a system `node` 22 present, no download happens; with
+    it on, the managed runtime is used. `linux-ci`
 
 ## 11. Open contract additions
 
@@ -824,5 +922,17 @@ toolCallId? }`; constant `KODA_OAUTH_REDIRECTS` in `src/contracts`. Owner: coord
   bootstrap script of §5.13 is prepended by the frame handler. Owner: L03.
 - L03 §5.5: the MCP stdio consumer row sets `TMPDIR`/`TEMP`/`TMP` to `<MCP root>/tmp/<server_id>/`.
   Owner: L03.
-- Contracts (coordinator): error code `mcp.host_kind_unsupported` (§5.15, edge3#12). Owner:
-  coordinator.
+- Contracts (coordinator): retire `mcp.shell_refused`, `mcp.shim_refused`,
+  `mcp.host_kind_unsupported` and the `mcp.app_not_supported` key (R58); add error codes
+  `mcp.runtime_download_failed`, `mcp.runtime_verify_failed`; param `offerManaged` on
+  `mcp.runtime_missing`; procedures `mcp.installRuntime`, `mcp.removeRuntime`, `mcp.listRuntimes`,
+  `mcp.runtimeJob`; `mcp.appToolCall` becomes remote-allowed with scope `chat`; message keys
+  `mcp.consent.runs_shell`, `mcp.app_available_off`. Owner: coordinator.
+- L18 §2.6: rows `mcp.runtime_installed` (`{ kind, version }`, bus, not persisted) and
+  `mcp.runtime_failed` (`{ kind, code }`, persisted, inbox). Owner: L18.
+- L26: key `mcp.runtime.preferManaged` (boolean, default false, workspace scope, local-only). Owner:
+  mine (L26, done in this round).
+- L03 §5.10: the paired-device frame uses the same CSP text as a `<meta>` element (§5.13); L03
+  publishes it as one exported constant so both renderers share it. Owner: L03.
+- L02: "Delete all data" removes `<MCP root>/runtime/`; the backup excludes it (re-downloadable).
+  Owner: L02.
