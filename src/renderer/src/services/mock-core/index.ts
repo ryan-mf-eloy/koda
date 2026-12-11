@@ -11,6 +11,7 @@ import { MockFeed } from './feed';
 import { agentHandlers } from './handlers/agents';
 import { conversationHandlers } from './handlers/conversations';
 import { settingsHandlers } from './handlers/settings';
+import { shortcutHandlers } from './handlers/shortcuts';
 import { newIdentity, systemHandlers, type MockIdentity } from './handlers/system';
 import type { MockHandlers } from './handlers/types';
 import { MockKernel } from './kernel';
@@ -71,6 +72,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   const handlers: MockHandlers = {
     ...systemHandlers(identity),
     ...settingsHandlers,
+    ...shortcutHandlers,
     ...agentHandlers,
     ...conversationHandlers,
   };

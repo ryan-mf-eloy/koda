@@ -25,6 +25,8 @@ export const MOCK_IMPLEMENTED = {
   'settings.importLegacy': '0.2',
   'settings.legacyReview': '0.2',
   'settings.dismissLegacyReview': '0.2',
+  'settings.shortcuts': '0.2',
+  'settings.setShortcut': '0.2',
   'profile.get': '0.2',
   'profile.update': '0.2',
   'onboarding.status': '0.2',

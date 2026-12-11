@@ -198,5 +198,79 @@
     "nextMonth": "Próximo mês",
     "today": "Hoje",
     "clear": "Limpar"
+  },
+  "offline_action_failed": "Não foi possível falar com o Koda. Sua alteração não foi salva.",
+  "changed_elsewhere": "Isto mudou em outro lugar. Mostrando a versão mais recente.",
+  "local_only": "Salvo apenas neste dispositivo.",
+  "core_reconnecting": "Reconectando ao Koda…",
+  "coming_soon": "Em breve",
+  "core_last_seen": "Última conexão {{time}}",
+  "shell": {
+    "quit": {
+      "title": "Os agentes ainda estão trabalhando",
+      "detail": "Sair vai interrompê-los. Você pode manter o Koda rodando em segundo plano.",
+      "stop": "Parar agentes e sair",
+      "keepRunning": "Manter em segundo plano",
+      "cancel": "Cancelar"
+    },
+    "updating": "Atualizando seus dados…",
+    "coreFailed": {
+      "title": "O Koda não conseguiu iniciar",
+      "detail": "O motor do Koda parou de funcionar ({{code}}). Você pode tentar de novo.",
+      "restart": "Reiniciar",
+      "quit": "Sair"
+    },
+    "blocked": {
+      "title": "Esta pasta de dados está em uso",
+      "detail": "Esta pasta de dados está em uso pelo koda-core (pid {{pid}}).",
+      "retry": "Tentar de novo",
+      "stop": "Parar koda-core",
+      "quit": "Sair",
+      "stopConfirm": "Parar o koda-core (pid {{pid}})? Os clientes dele serão desconectados."
+    }
+  },
+  "storage": {
+    "confirm": {
+      "restore": {
+        "title": "Restaurar este backup?",
+        "detail": "O Koda reinicia e substitui seus dados atuais pelo backup. O que mudou desde que o backup foi feito será perdido."
+      },
+      "delete_backup": {
+        "title": "Excluir este backup?",
+        "detail": "O arquivo de backup é removido deste computador. Não é possível desfazer."
+      },
+      "export": {
+        "title": "Exportar todos os seus dados?",
+        "detail": "O arquivo contém suas conversas, que podem incluir segredos que você colou. Guarde-o em um lugar seguro."
+      },
+      "import": {
+        "title": "Importar este arquivo?",
+        "detail": "O Koda reinicia e substitui seus dados atuais pelo conteúdo do arquivo."
+      },
+      "wipe": {
+        "title": "Excluir todos os dados do Koda?",
+        "detail": "Todos os agentes, conversas, configurações e segredos são excluídos deste computador e o Koda recomeça do zero. Não é possível desfazer."
+      }
+    },
+    "import": {
+      "will_migrate": "Este arquivo vem de uma versão mais antiga do Koda. Ele será atualizado ao ser importado."
+    },
+    "integrity_failed": "O Koda encontrou um problema no banco de dados. Restaure um backup para corrigir."
+  },
+  "vault": {
+    "reset": {
+      "confirm_title": "Redefinir o cofre?",
+      "confirm_detail": "Todos os segredos salvos ficam inutilizáveis e precisam ser informados de novo. Não é possível desfazer."
+    }
+  },
+  "secrets": {
+    "reveal": {
+      "confirm_title": "Mostrar este segredo?",
+      "confirm_detail": "O valor aparece na tela. Confira se ninguém está olhando."
+    },
+    "copy": {
+      "confirm_title": "Copiar este segredo?",
+      "confirm_detail": "O valor é copiado para a área de transferência e apagado dela pouco depois."
+    }
   }
 }

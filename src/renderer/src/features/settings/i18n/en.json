@@ -520,5 +520,19 @@
       "expired": "needs a new sign-in",
       "error": "rejected"
     }
+  },
+  "chooseFolder": {
+    "workspace": "Choose the workspace folder",
+    "worktrees": "Choose the folder for worktrees",
+    "projects": "Choose the projects folder"
+  },
+  "reasons": {
+    "system": "Koda can't use a system folder.",
+    "data_dir": "Koda can't use its own data folder.",
+    "agent_folder": "This folder belongs to an agent.",
+    "not_writable": "Koda can't write to this folder.",
+    "root": "Koda can't use the top folder of a drive.",
+    "runs_active": "Wait until agents finish their work, then try again.",
+    "login_item": "Your computer didn't let Koda change this. Check the login items in your system settings."
   }
 }

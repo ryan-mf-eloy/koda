@@ -3,7 +3,6 @@ import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
 import { Page, PageBody, PageHeader } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
 import { useHotkey } from '@/shared/hooks/use-hotkey';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { SettingsSearchContext } from '../lib/search-context';
@@ -14,8 +13,8 @@ import {
   settingsSections,
   type SettingsSectionId,
 } from '../lib/settings-index';
-import { useSettingsStore } from '../lib/settings-store';
-import { applyOverrides, filterShortcuts } from '../lib/shortcuts';
+import { filterShortcuts } from '../lib/shortcuts';
+import { useShortcuts } from '../lib/use-shortcuts';
 import { useNarrow } from '../lib/use-narrow';
 import { SettingsNav } from './SettingsNav';
 import { SettingsRightPanel } from './SettingsRightPanel';
@@ -41,8 +40,7 @@ export function SettingsPage() {
     requestAnimationFrame(() => searchRef.current?.focus());
   });
 
-  const shortcuts = useResource(() => services.session.shortcuts(), []);
-  const overrides = useSettingsStore((s) => s.shortcutOverrides);
+  const { shortcuts } = useShortcuts();
 
   const counts = useMemo(() => {
     if (!query.trim()) return null;
@@ -51,13 +49,12 @@ export function SettingsPage() {
     for (const entry of settingsIndex) {
       if (matches.has(entry.id)) result[entry.section] = (result[entry.section] ?? 0) + 1;
     }
-    const keys = applyOverrides(shortcuts.data ?? [], overrides);
-    const hits = filterShortcuts(keys, query, (s) =>
+    const hits = filterShortcuts(shortcuts, query, (s) =>
       t(`shortcutLabels.${s.id}`, { defaultValue: s.label }),
     );
     if (hits.length) result.shortcuts = hits.length;
     return { matches, perSection: result };
-  }, [query, t, shortcuts.data, overrides]);
+  }, [query, t, shortcuts]);
 
   const select = (section: SettingsSectionId) => {
     setQuery('');

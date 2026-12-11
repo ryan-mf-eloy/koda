@@ -198,5 +198,79 @@
     "nextMonth": "Next month",
     "today": "Today",
     "clear": "Clear"
+  },
+  "offline_action_failed": "Couldn't reach Koda. Your change wasn't saved.",
+  "changed_elsewhere": "This changed elsewhere. Showing the latest version.",
+  "local_only": "Saved on this device only.",
+  "core_reconnecting": "Reconnecting to Koda…",
+  "coming_soon": "Coming soon",
+  "core_last_seen": "Last connected {{time}}",
+  "shell": {
+    "quit": {
+      "title": "Agents are still working",
+      "detail": "Quitting stops them. You can keep Koda running in the background instead.",
+      "stop": "Stop agents and quit",
+      "keepRunning": "Keep running in background",
+      "cancel": "Cancel"
+    },
+    "updating": "Updating your data…",
+    "coreFailed": {
+      "title": "Koda could not start",
+      "detail": "Koda’s engine stopped working ({{code}}). You can try again.",
+      "restart": "Restart",
+      "quit": "Quit"
+    },
+    "blocked": {
+      "title": "This data folder is in use",
+      "detail": "This data folder is in use by koda-core (pid {{pid}}).",
+      "retry": "Retry",
+      "stop": "Stop koda-core",
+      "quit": "Quit",
+      "stopConfirm": "Stop koda-core (pid {{pid}})? Its clients will be disconnected."
+    }
+  },
+  "storage": {
+    "confirm": {
+      "restore": {
+        "title": "Restore this backup?",
+        "detail": "Koda restarts and replaces your current data with the backup. Anything that changed since the backup was made is lost."
+      },
+      "delete_backup": {
+        "title": "Delete this backup?",
+        "detail": "The backup file is removed from this computer. This can't be undone."
+      },
+      "export": {
+        "title": "Export all your data?",
+        "detail": "The archive holds your conversations, which may contain secrets you pasted. Keep it somewhere safe."
+      },
+      "import": {
+        "title": "Import this archive?",
+        "detail": "Koda restarts and replaces your current data with the archive's contents."
+      },
+      "wipe": {
+        "title": "Delete all Koda data?",
+        "detail": "Every agent, conversation, setting and secret is deleted from this computer and Koda starts over. This can't be undone."
+      }
+    },
+    "import": {
+      "will_migrate": "This archive comes from an older version of Koda. It will be updated when it is imported."
+    },
+    "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it."
+  },
+  "vault": {
+    "reset": {
+      "confirm_title": "Reset the vault?",
+      "confirm_detail": "Every saved secret becomes unusable and must be entered again. This can't be undone."
+    }
+  },
+  "secrets": {
+    "reveal": {
+      "confirm_title": "Show this secret?",
+      "confirm_detail": "The value appears on screen. Make sure nobody is looking."
+    },
+    "copy": {
+      "confirm_title": "Copy this secret?",
+      "confirm_detail": "The value is copied to the clipboard and cleared from it shortly after."
+    }
   }
 }
