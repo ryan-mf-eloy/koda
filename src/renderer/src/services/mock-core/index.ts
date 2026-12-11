@@ -51,6 +51,8 @@ export interface MockCoreOptions {
 }
 
 export interface MockCore {
+  /** The sentinel, carried at runtime so no bundle that has the mock can drop it (L30 AC 1). */
+  sentinel: typeof KODA_MOCK_CORE_SENTINEL;
   client: KodaClient;
   kernel: MockKernel;
   state: MockState;
@@ -91,7 +93,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     failPaths: params.failPaths,
     ...(options.onCall ? { onCall: options.onCall } : {}),
   });
-  return { client, kernel, state, feed, params, identity };
+  return { sentinel: KODA_MOCK_CORE_SENTINEL, client, kernel, state, feed, params, identity };
 }
 
 /**
