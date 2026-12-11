@@ -195,7 +195,7 @@ test('BYOK works on its own: key, test, sync, chat default, one ledger row', asy
   try {
     const rows = db
       .prepare(
-        `select purpose, source, provider_id, credential_id, model_id, calls from usage_events`,
+        `select purpose, source, provider_id, credential_id, model_id, calls, cost_micro from usage_events`,
       )
       .all();
     expect(rows).toEqual([
@@ -206,6 +206,8 @@ test('BYOK works on its own: key, test, sync, chat default, one ledger row', asy
         credential_id: credential.id,
         model_id: first.id,
         calls: 1,
+        // fake-model has no catalogue price: unknown, never 0 (L21 §5.2).
+        cost_micro: null,
       },
     ]);
   } finally {
