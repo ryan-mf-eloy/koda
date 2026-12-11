@@ -111,6 +111,9 @@ finding (the earlier cap of three rounds is withdrawn).
 
 | R69 | External task sources and integration event triggers | Restored under R58. Tasks can be imported from and linked to Linear and Jira issues (through the integration's MCP tools or API, with the mapping of states, assignee and comments stated and two-way sync opt-in per project). Automations get event triggers for every connected integration that can supply events: by vendor webhook when the user has a reachable endpoint (tunnel/relay) and by polling with cursors otherwise — Linear, Slack, Sentry, Gmail, Stripe, GitHub, GitLab at least. Each trigger states its delivery path, latency and dedup key. | L17, L18, L16 |
 
+| R70 | Host runs without the restrictions the last pass introduced | Under R58: (1) model fallback works on hosts — the run bundle carries the agent's fallback chain and the credentials for each hop the user's `allowCrossing` consent covers; (2) stdio MCP servers of every kind can run on a host — `binary`/`oci` directly, npm and Python servers through the managed runtime of R66 installed on the host after consent; (3) agentless hosts are sandboxed when the host has the mechanism (bubblewrap on Linux, Seatbelt on macOS, detected per host) and show "No sandbox" with tainted `execute` asking only when it is absent; (4) skill, routine and memory tools work on host runs through home services. | L24b, L15, L09, L04, L08 |
+| R71 | Section links for host runs | L24b's section numbers listed in its §1 "Single owner" table are the link targets every other document uses. A document that still describes its own mirror, outbox, kill-switch or host-approval model replaces that text with a link. | L06, L09, L08, L04, L07, L11, L13, L17, L22, L01 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -91,16 +91,17 @@ to the user. `off` is chosen at launch for dev builds and never left.
 
 ### 4.2 Release
 
-| State                      | Entered by                                                                                | Next                                                                                        |
-| -------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `draft`                    | `release.yml` finished: artifacts built, signed per track, smoke-tested per arch          | `verified`                                                                                  |
-| `verified`                 | the maintainer publishing the release recorded the `blocking` checklist evidence (L28 §9) | `published`                                                                                 |
-| `published`                | the maintainer made the GitHub Release public; feeds live with `stagingPercentage` 10     | `rolled-out` (staging raised to 100 after ≥ 48 h with no `release-blocker` issue), `halted` |
-| `halted`                   | the maintainer set `stagingPercentage: 0` in the version's feed files                     | `superseded` by a fixed release                                                             |
-| `rolled-out`, `superseded` | —                                                                                         | terminal                                                                                    |
+| State                      | Entered by                                                                                | Next                                                                                                    |
+| -------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `draft`                    | `release.yml` finished: artifacts built, signed per track, smoke-tested per arch          | `verified`                                                                                              |
+| `verified`                 | the maintainer publishing the release recorded the `blocking` checklist evidence (L28 §9) | `published`                                                                                             |
+| `published`                | the maintainer made the GitHub Release public; feeds live with `stagingPercentage` 10     | `rolled-out` (`rollout.yml` with percentage 100 after ≥ 48 h with no `release-blocker` issue), `halted` |
+| `halted`                   | the maintainer ran `rollout.yml` with percentage 0 (§5.7)                                 | `superseded` by a fixed release                                                                         |
+| `rolled-out`, `superseded` | —                                                                                         | terminal                                                                                                |
 
 Publishing, raising the staging percentage and halting are manual actions by the maintainer who
-publishes (the project owner or someone the owner names in the release checklist). Halting stops
+publishes; the percentage is changed only through `rollout.yml` (§5.7), never by editing a feed by
+hand, because feeds are signed (edge3#24). The maintainer is the project owner or someone the owner names in the release checklist. Halting stops
 new installs only; users already on the bad version get a fixed version (roll forward) or use the
 guided restore (§5.5).
 
@@ -221,7 +222,8 @@ for every public release on both tracks.
   `$GITHUB_OUTPUT`; later steps and the build manifest read it. Builds on forks and pull requests
   never see the secrets and are always unsigned.
 - Checksums and signatures on both tracks: `SHA256SUMS` lists every artifact of the release
-  (installers, zips, AppImages, `deb`s, core bundles, feed files); `SHA256SUMS.minisig`, one
+  (installers, zips, AppImages, `deb`s, core bundles) **except the feed files**, which change during
+  a rollout and are covered by their own `.minisig` (edge3#24); `SHA256SUMS.minisig`, one
   `<file>.minisig` per AppImage and per `latest*.yml`, and `SHA256SUMS-core.minisig` are made with
   `RELEASE_SIGNING_KEY`. The public key is embedded in the build manifest (`releasePublicKey`) and
   published in the README. A release without the key is refused (§6).
@@ -242,6 +244,12 @@ for every public release on both tracks.
   they are in install mode. On macOS the code signature changes, so a keychain item bound to the
   old signature may prompt or refuse; L03 defines the vault's recovery path. Nothing else (data
   directory, settings, login item, L26 §5.7) depends on the signature.
+- Consequences of the unsigned macOS track, listed on the release page next to the first-launch
+  steps: (1) the first launch needs the Gatekeeper override above; (2) updates arrive in notify
+  mode and are installed by hand; (3) the ad-hoc code identity changes with every build, so macOS
+  privacy grants bound to it — Screen Recording and Accessibility for desktop use — go stale after
+  each update: Koda detects this and shows the reset steps (L23 §5.4, state `stale`); (4) keychain
+  items may prompt again (L03).
 
 ### 5.5 Updates
 
@@ -263,9 +271,14 @@ for every public release on both tracks.
   `vX.Y.Z-beta.N` are offered only with `updates.channel = 'beta'`.
 - Verification in install mode: electron-updater checks the SHA-512 from the feed; on macOS and
   Windows it also checks that the code signature matches the running app's publisher (Squirrel.Mac;
-  `publisherName` on Windows). For AppImage, main additionally verifies the downloaded file's
-  minisign signature against `releasePublicKey` before install; a mismatch discards it
-  (`update.verify_failed`).
+  `publisherName` on Windows). For AppImage (edge3#23), main first fetches `latest-linux*.yml` and
+  its `.minisig` and verifies the signature against `releasePublicKey` before the updater may use
+  the feed (an unsigned or wrongly signed feed ends in `error`, `update.verify_failed`); after the
+  download it requires the file's SHA-512 to equal the one in that verified feed **and** the
+  AppImage's own minisign signature to verify, and its trusted comment (`koda <version> <arch>`,
+  written by `release.yml`) to name the feed's version. Any mismatch discards the file
+  (`update.verify_failed`). This binds the version: an older genuine AppImage offered under a newer
+  version number is refused.
 - Install: `quitAndInstall` only through the L01 quit gate: with active runs the user sees "N
   agents are working — Restart anyway / Restart when idle". "When idle" installs as soon as no run
   is active.
@@ -376,6 +389,18 @@ environment (required reviewer):
    checksums, signatures, the first-launch steps for each unsigned platform, and release notes
    generated from Conventional Commits by `git-cliff` (edited by hand before publishing).
 9. If `HOMEBREW_TAP_TOKEN` exists, open the cask PR (§5.4).
+10. Build the `koda-relay` Docker image and npm package with the release's static `pwa` bundle
+    inside (L24 §5.8, R51), same version as the release; published when the release is published.
+
+Minisign trusted comments: every `.minisig` carries `koda <version> <arch|all> <file name>`, so a
+signature cannot be reused for another version.
+
+**`.github/workflows/rollout.yml`** (edge3#24) — `workflow_dispatch` in the `release` environment
+(required reviewer), inputs `version` and `percentage` (0–100). It downloads the version's feed
+files from the published release, refuses if the version is not the latest published one on its
+channel, sets `stagingPercentage`, re-signs each feed with `RELEASE_SIGNING_KEY` (new `.minisig`)
+and re-uploads feed and signature together, replacing the old assets. Percentage 0 halts (§4.2);
+100 completes the rollout. Installers, checksums and their signatures are not touched.
 
 **`.github/workflows/pages.yml`** — publishes `site/` (including `site/oauth/client.json`, L16) to
 the project's Pages site on pushes to `main` that touch `site/**`; a test in `check` fails if
@@ -412,21 +437,21 @@ the project's Pages site on pushes to `main` that touch `site/**`; a test in `ch
 
 ## 6. Failure and recovery
 
-| Failure                                         | User sees                                                               | Recovery                                                              |
-| ----------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Update feed unreachable                         | About shows "Couldn't check for updates"                                | next scheduled check                                                  |
-| Feed answers 404                                | nothing (logged)                                                        | next scheduled check                                                  |
-| Feed or download signature mismatch             | "Update failed verification"                                            | download discarded; retried at next check                             |
-| Quit during download                            | nothing                                                                 | partial file discarded; next launch checks again                      |
-| Install fails (permissions, AV lock on Windows) | error toast on next launch with the installer log path                  | manual download link                                                  |
-| Crash loop or newer database after an update    | safe mode / "database is newer" screen (L01) with the guided recovery   | §5.5 guided recovery                                                  |
-| Bad release published                           | —                                                                       | maintainer halts it (`stagingPercentage: 0`) and rolls forward (§4.2) |
-| AppImage blocked by AppArmor (Ubuntu 24.04+)    | error with the profile snippet and the `deb` alternative                | install the profile or the `deb`                                      |
-| Native module fails to load in a packaged build | caught by `package-smoke` before release                                | —                                                                     |
-| Architecture without a native smoke runner      | that architecture is absent from the release                            | —                                                                     |
-| Notarisation rejected (signed track)            | release job fails with the notary log                                   | fix and re-tag                                                        |
-| Signing secrets missing for a platform          | that platform's artifacts are built on the unsigned track and published | — (default, R31)                                                      |
-| `RELEASE_SIGNING_KEY` missing                   | release job refuses to start                                            | add the key                                                           |
+| Failure                                         | User sees                                                               | Recovery                                                            |
+| ----------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Update feed unreachable                         | About shows "Couldn't check for updates"                                | next scheduled check                                                |
+| Feed answers 404                                | nothing (logged)                                                        | next scheduled check                                                |
+| Feed or download signature mismatch             | "Update failed verification"                                            | download discarded; retried at next check                           |
+| Quit during download                            | nothing                                                                 | partial file discarded; next launch checks again                    |
+| Install fails (permissions, AV lock on Windows) | error toast on next launch with the installer log path                  | manual download link                                                |
+| Crash loop or newer database after an update    | safe mode / "database is newer" screen (L01) with the guided recovery   | §5.5 guided recovery                                                |
+| Bad release published                           | —                                                                       | maintainer halts it (`rollout.yml` with 0) and rolls forward (§4.2) |
+| AppImage blocked by AppArmor (Ubuntu 24.04+)    | error with the profile snippet and the `deb` alternative                | install the profile or the `deb`                                    |
+| Native module fails to load in a packaged build | caught by `package-smoke` before release                                | —                                                                   |
+| Architecture without a native smoke runner      | that architecture is absent from the release                            | —                                                                   |
+| Notarisation rejected (signed track)            | release job fails with the notary log                                   | fix and re-tag                                                      |
+| Signing secrets missing for a platform          | that platform's artifacts are built on the unsigned track and published | — (default, R31)                                                    |
+| `RELEASE_SIGNING_KEY` missing                   | release job refuses to start                                            | add the key                                                         |
 
 ## 7. Security
 
@@ -435,7 +460,7 @@ the project's Pages site on pushes to `main` that touch `site/**`; a test in `ch
 | Tampered installer or update (signed track) | code signing on macOS/Windows; SHA-512 in feeds; publisher check                                                                                                      |
 | Tampered installer (unsigned track)         | HTTPS from GitHub Releases; `SHA256SUMS` signed with minisign and documented verification commands; the user's first-launch override is a deliberate, documented step |
 | Spoofed "new version" notice                | notify-mode feeds are accepted only with a valid minisign signature; the download page URL is built from the repository constant, not taken from the feed             |
-| Tampered Linux update                       | AppImage minisign signature verified by main before install, in addition to the feed's SHA-512                                                                        |
+| Tampered Linux update                       | feed signature verified before use; downloaded SHA-512 must equal the signed feed's; AppImage signature and its trusted comment's version checked (§5.5)              |
 | Tampered app files after install            | ASAR integrity fuse; `OnlyLoadAppFromAsar`; on the unsigned macOS track the ad-hoc signature detects modification but not replacement                                 |
 | Local code injection via env/CLI            | fuses `RunAsNode`, `NODE_OPTIONS`, `--inspect` off; DevTools off in packaged builds                                                                                   |
 | Supply chain                                | frozen lockfile; `onlyBuiltDependencies` allow-list for install scripts; Dependabot for security updates; `pnpm audit --prod` in `check` (high and critical fail)     |
@@ -487,7 +512,10 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
    is downloaded.
 7. A feed answering 404 leaves the state `up-to-date`; a feed with `stagingPercentage: 10` is
    offered to rollout buckets 0–9 only.
-8. An AppImage update whose minisign signature does not verify is discarded before install.
+8. An AppImage update whose minisign signature does not verify is discarded before install; a
+   Linux feed whose `.minisig` does not verify ends in `error` without download; an older validly
+   signed AppImage offered by a validly signed feed under a newer version number (SHA-512 or
+   trusted-comment version mismatch) is discarded (edge3#23).
 9. `updates.install` with an active run returns `app.runs_active` unless the gate was confirmed.
 10. An older version in the feed is never offered (`allowDowngrade=false`); a beta is offered only
     with `updates.channel='beta'`.
@@ -507,7 +535,11 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
     planted in a log line does not appear in the zip; no network request is made (network spy).
 16. Installer artifacts above 200 MB fail the job.
 17. `pnpm audit --prod` with a high-severity advisory fails `check`.
-18. Real first launch of unsigned artifacts per OS and real updates per mode are covered by L28
+18. `rollout.yml` (dry-run with fixture feeds and a test key): 10 → 100 produces feeds with
+    `stagingPercentage: 100` whose new `.minisig` verifies, and a notify-mode client with bucket 50
+    is offered the version; → 0 produces a verifying feed that no bucket is offered; `SHA256SUMS`
+    lists no feed file and still verifies after both runs (edge3#24).
+19. Real first launch of unsigned artifacts per OS and real updates per mode are covered by L28
     manual items M3 and M4 `[manual]`.
 
 ## 11. Open contract additions

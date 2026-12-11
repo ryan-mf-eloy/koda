@@ -632,3 +632,9 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
   the M0 spike records them (§5.2). Owner: L13.
 - Domain types (R18): `IntegrationActivity.agentId?`, `IntegrationActivity.action` as
   `{ key, params }`, `Integration.auth` values of §9. Owner: coordinator at M5.
+- Coordinator: `integrations.setAllowOnHosts` procedure, `IntegrationAccount.allowOnHosts`, warning
+  key `integrations.host_token_risk` (§5.11). Owner: coordinator.
+- Partly declined (edge3#17): the review asks for host access tokens living ≤ 1 h; §5.11 uses
+  ≤ 2 h because GitLab's OAuth access tokens, the only expiring native tokens Koda holds, live 2 h
+  and cannot be requested shorter. The token is never written on the host and is refreshed on the
+  desktop, so the extra hour only matters while a run is live.
