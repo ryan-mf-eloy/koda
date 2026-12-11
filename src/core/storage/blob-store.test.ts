@@ -165,6 +165,19 @@ describe('blob races (L02 AC 20, fault injection)', () => {
     expect(rows()).toBe(1);
   });
 
+  it('L02 AC 20: a ref added between GC unlinking the file and deleting the row keeps the row (review M1 #16)', async () => {
+    const { blobs, maint } = setup();
+    const b = await blobs.put(bytes('late ref'), owner('upl_1'));
+    t.db.write((tx) => blobs.removeRef(tx, b.id, owner('upl_1')));
+    t.clock.advance(GC_GRACE_MS);
+    fault = (p) => {
+      if (p === 'gc.afterUnlink') t.db.write((tx) => blobs.addRef(tx, b.id, owner('upl_2')));
+    };
+    await expect(maint.gc()).resolves.toBe(0);
+    // The file went first; the row stays, referenced, and says what is true of it.
+    expect(blobs.info(b.id)).toMatchObject({ refs: 1, status: 'missing' });
+  });
+
   it('L02 AC 20: reconcile between a writer rename and its transaction keeps the file', async () => {
     const { blobs, maint } = setup();
     let release!: () => void;

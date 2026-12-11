@@ -377,7 +377,10 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 ### 4.1 Blob
 
 All transitions that touch the file or the row of one hash run under that hash's in-process mutex
-(§5.6).
+(§5.6). A ref is inserted without that mutex (a plain row write in its owner's transaction), so
+GC's row delete checks the refs again in its own statement: a ref inserted after the file was
+unlinked keeps the row, set `missing` (repaired by the next write of the same bytes), and GC
+never yields between the unlink and that delete outside crash injection.
 
 | State                    | Event                                                                                                    | Next                                                                                                           | Trigger          |
 | ------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------- |
