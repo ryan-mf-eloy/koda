@@ -1637,22 +1637,27 @@ namespaces for `bwrap`.
    isolates it and asserts its outcome, reason code and `always_offered` value; for step 10a, a
    pre-authorised send by an unattended, tainted run in `ask` mode is allowed on first use, the
    same call with `canSendMessages = false` is denied `flag_send`, and with a matching `ask` rule it
-   asks `rule_ask` (core3#2).
+   asks `rule_ask` (core3#2). For step 18, "Always allow" on a `sensitive_file` ask creates a path
+   rule and the identical read is then allowed; in an unattended run every ask of every kind has
+   `always_offered = false` (guardrails #5, #7).
 4. `[linux-ci]` A flag set to false denies its class in `full-access` and removes tools declaring
    it; `forget_memory` (class `delete`, persistence `memory`) is not denied by `canDeleteFiles`.
 5. `[linux-ci]` With `canSendMessages` on in `full-access`, the first `send` by a tool asks with
-   `first_use`; after Allow once the second call to the same recipient is allowed; a new recipient
-   asks `new_recipient`.
+   `new_recipient`; after Allow once the second call to the same recipient is allowed (the answer
+   wrote both the recipient and the `guardrail_first_use` row); a second send tool of the same
+   agent to that known recipient asks `first_use` (guardrails #6).
 6. `[linux-ci]` `spend` asks in every mode, and `approvals.answer(always-allow)` on it fails
    `approval.always_not_offered`.
 7. `[linux-ci]` Grant `read` exposes only `{read, network}` tools; `ask_first` asks for a write even
    when an allow rule matches.
 8. `[linux-ci]` Rule `npm test` (rest any) allows `npm test -- --watch=false` and does not allow
-   `npm test; rm -rf x`, `npm test && curl x | sh`, `$(echo npm) test`, or `PATH=/tmp npm test`.
+   `npm test; rm -rf x`, `npm test && curl x | sh`, `$(echo npm) test`, `PATH=/tmp npm test` or
+   `npm_config_script_shell=/tmp/x npm test` (any leading assignment, guardrails #11).
 9. `[linux-ci]` An ask rule wins over a matching allow rule.
 10. `[linux-ci]` `rule.too_broad` rejects host `*`, path `~/**` and `bash` with `rest: 'any'`.
 11. `[linux-ci]` A symlink inside `outputDir` pointing to `~/.ssh` is denied for read and write; so
-    are `~/.vault-token`, `~/.cargo/credentials.toml` and `~/.zsh_history`.
+    are `~/.vault-token`, `~/.cargo/credentials.toml`, `~/.zsh_history` and
+    `~/.config/git/credentials` (also unreadable from inside the sandbox, guardrails #12).
 12. `[linux-ci]` `[macos-ci]` Replacing a parent directory with a symlink between check and open
     aborts with `guardrail.scope_race` (fault injection).
 13. `[linux-ci]` Writing to a file with a second hard link outside scope leaves the outside link's
@@ -1667,13 +1672,17 @@ namespaces for `bwrap`.
 18. `[linux-ci]` A device answering `always-allow` gets the single action allowed and a rule with
     `status = 'pending_confirmation'` that does not match a second identical call until
     `local-desktop` confirms it; a device answering a `local-desktop` approval gets
-    `approval.forbidden_principal`.
+    `approval.forbidden_principal`. On an `egress` approval a device's `always-allow` lets that run
+    connect to the host (the proxy's allowed set) and writes an agent-scoped host rule pending
+    confirmation; a second run of the agent is blocked from the host until `local-desktop` confirms;
+    no `egress_hosts` row is written by any approval (guardrails #4).
 19. `[linux-ci]` A device cannot answer a `remote_call` approval, including its own call, unless it
     has the biometric opt-in and sends a valid user-verification assertion (fake verifier).
 20. `[linux-ci]` A webhook-triggered run of an agent in `full-access` has effective mode
     `auto-edit`, is tainted at start, and asks for `execute` unless an `applies_unattended` rule
     matches; a device-started run is capped at `auto-edit` and its approvals expire after the
-    attended value.
+    attended value. A device steer into a desktop-started `full-access` run does not enter it: the
+    message is queued as a new run capped at `auto-edit` (L06 row 16b, guardrails #3).
 21. `[linux-ci]` After a `web_fetch`, `remember` creates a pending memory and a non-blocking
     `memory.write` approval (`tainted_persistent`); the run continues; on approval the memory
     carries provenance with the approval id. After a knowledge hit on a local folder (no taint),
@@ -1697,7 +1706,9 @@ namespaces for `bwrap`.
     reply in the same thread on the delivering account is allowed without an approval (step 10a);
     a reply attaching a file this run wrote under `outputDir` is allowed, one attaching any other
     file or posting to another channel asks; the 11th reply in a run asks. With
-    `reply_in_place = 0` the same reply asks `grant_ask_first`.
+    `reply_in_place = 0` the same reply asks `grant_ask_first`. With `reply_in_place = 1`, a
+    read tool of the delivering account (`slack__search_messages`) asks `external_read` on every
+    call, "Always allow" is not offered, and the reply in place is still allowed (guardrails #1).
 26. `[linux-ci]` `[macos-ci]` With the sandbox active, `cat ~/.ssh/id_ed25519` and
     `cat ~/other-repo/README.md` are denied by the sandbox; a command reaching a non-listed host has
     the host in `blocked_hosts` and raises an `egress` approval.
@@ -1715,7 +1726,8 @@ namespaces for `bwrap`.
 30. `[linux-ci]` A run whose projected cost exceeds its $5 limit is `waiting_approval` with a
     `budget` approval before the model call; answering `extend` resumes it with $5 more. An
     agent-day crossing holds the run `budget` without an approval; raising the limit re-queues it.
-31. `[linux-ci]` A run on a model with no price rule is stopped by the 2,000,000-token run cap;
+31. `[linux-ci]` A run on a model with no price rule, or on a non-local model whose price rule is
+    0, is stopped by the 2,000,000-token run cap;
     `budget.warned` and `budget.exceeded` are emitted once per period and not again after a restart.
 32. `[linux-ci]` Engaging the kill switch pauses all runs — running, waiting, queued (an automation
     run queued just before) and held — kills a running shell's process group and refuses new runs
@@ -1743,7 +1755,8 @@ namespaces for `bwrap`.
     `date -s x`, `file -C`, `rg --hostname-bin x foo`, `sort --files0-from=f` and
     `sort --random-source=f a` as `execute`; `cat "$PWD/.env"`, `cat ${HOME}/p/.env`,
     `cat ~/p/.env` and `cat .{env,}` are `execute` (non-literal arguments, core3#14); `grep -r foo
-.` in a root containing `.env` asks `sensitive_file`.
+.` in a root containing `.env` asks `sensitive_file`, also when `.env` is git-ignored; `cat < .env`
+    asks `sensitive_file` and `wc < /etc/passwd` is a read outside the roots (guardrails #8, #9).
 37. `[linux-ci]` An `allow` rule row inserted directly into the database without a valid `mac`, or
     with `mac = 'unsigned'`, is deleted at the next load or unlock, never signed, and listed by
     `guardrails.state.integrity.resets` with its found values (core4#1); an `ask` rule inserted the
@@ -1912,7 +1925,9 @@ namespaces for `bwrap`.
 72. `[linux-ci]` Wrappers (core5#4): `timeout 5 git push --force` matches an `ask` rule for `git
 push` and asks `dangerous_command`; `sudo rm -rf /`, `nice rm -rf ~/x` and `env git push -f`
     ask the same way in `full-access`; `timeout --unknown-opt 5 rm x` is opaque; an allow rule for
-    `npm test` does not allow `timeout 60 npm test`. On a `win32` target `powershell -c "ri -r -fo
+    `npm test` does not allow `timeout 60 npm test`. `command git push -f`, `setsid rm -rf ~/x`,
+    `find . -exec rm -rf {} +`, `find . -delete`, `git -C x push -f` and `rm -rf "$D"` ask
+    `dangerous_command` (guardrails #10; `$D` is a non-literal operand, §5.7.4). On a `win32` target `powershell -c "ri -r -fo
 C:\x"` and `cmd /c "del /s C:\x"` are opaque and ask `dangerous_command`; "Always allow" on `cmd
 /c dir` proposes the full argv with `rest: 'none'`, and a `cmd` rule with `rest: 'any'` fails
     `rule.too_broad`.
@@ -1928,6 +1943,35 @@ C:\x"` and `cmd /c "del /s C:\x"` are opaque and ask `dangerous_command`; "Alway
     approval of a parked `home.mcp.call` answerable after the link drops, executes the call once on
     Allow, and answers the host's repeat with the same `callId` from the stored result without a
     second approval.
+76. `[linux-ci]` External instructions on a CLI runtime (sessions #3, guardrails #2, crt #2; fake
+    `codex` runtime whose `scope` row is `A`): an `anyone` agent on it without an
+    `external_runtime_acks` entry for that runtime and target has an inbound event dropped with
+    reason `audience` and an inbox item, and no run starts; `guardrails.enforcement.external`
+    returns `ackRequired: true` and the unenforced rows; after the acknowledgement (local-desktop)
+    the event runs with `cwd` and the only root `<outputDir>/external/<cnv_id>/`, and the `koda`
+    bridge lists no memory, knowledge or global-skill tool; a full-access acknowledgement does not
+    count; the native runtime needs none; `import.sanitize` clears the column.
+77. `[linux-ci]` External-run skills (agents-data #5): an external-instruction run lists only the
+    agent's own skills; `read_skill_file` on a global skill fails as outside its roots.
+78. `[linux-ci]` Approval lifecycle (guardrails #13, sessions #5): two `approvals.retry` on the same
+    expired native approval return the same pending approval; Retry runs decide again, so a call
+    that an allow rule created meanwhile runs without asking and one denied meanwhile is denied;
+    Retry or Continue without it while the kill switch is engaged fails `guardrail.killed`;
+    `approvals.continueWithout` on a `limit` or `budget` approval fails `approval.not_continuable`;
+    a run with eight pending approvals gets its ninth call denied `too_many_approvals`.
+79. `[linux-ci]` Locked vault and caps (guardrails #14): while locked a user `ask` rule still asks
+    `rule_ask` and an `allow` rule allows nothing; integrity review pending and anchor unconfirmed
+    each cap a `full-access` run at `ask`; while locked, deleting an allow rule succeeds through
+    the overlay (`col = '*'`), the rule stops matching at once, and the delete is signed at unlock
+    (storage #13).
+80. `[linux-ci]` Computer and desktop observations (guardrails #15, agents-data #2): the first
+    `computer` screenshot of a desktop session taints the run; a computer-session action on its own
+    observation is not asked by step 14; a file written by `browser_download` or by a mediated CLI
+    write of a tainted run gets a `tainted_files` row through `Taint.markFile`; at the cap the
+    oldest rows are kept and the new file taints its reader by directory rule (§2.4).
+81. `[linux-ci]` Koda's own state on an SSH host: `read_file` of a path under `~/.koda/` on the host
+    other than the three bound paths fails `guardrail.denylisted_path`; an agentless host's sandbox
+    has its own network namespace.
 
 ## 11. Open contract additions
 

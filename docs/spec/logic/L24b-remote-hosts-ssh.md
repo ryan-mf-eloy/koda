@@ -2794,7 +2794,9 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     appears.
 12. A reused pid with a different start time is not treated as the original command.
 13. After `auth rejected`, neither scheduled need nor a Core restart attempts authentication again
-    until `hosts.connect` or a host edit.
+    until `hosts.connect` or a host edit, nor after `hosts.disconnect` (from the desktop or a device)
+    followed by a send to a session on that host; the same holds for `blocked` (a changed key) and
+    `needs_user`, each across a Core restart (`link_block` persisted).
 14. Idle hosts are never connected to by the Core; `last_seen_at` is shown instead.
 15. Probes, metrics and port listings write no `host.exec` rows; tool commands each write one,
     without secret values.
@@ -2809,7 +2811,12 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     fails while one inside succeeds; an `execute` without the `network` grant cannot open a TCP
     connection, and one with it reaches an allow-listed domain through the forwarded desktop proxy
     and is refused for another; the same container with `bwrap` removed reports `{ mechanism: null, relay: true, reason: 'no_bwrap' }`,
-    is labelled "No sandbox", and a tainted `execute` on it asks (L09 §5.10).
+    is labelled "No sandbox", and a tainted `execute` on it asks (L09 §5.10). Inside the sandbox
+    `~/.koda/n/<ns>/cli/`, `run/rts/` and another process's `egress-*.sock` do not exist, the rest
+    of the home directory outside the read roots is unreadable, and an `execute` with the `network`
+    grant has no route except the relay (a direct TCP connect to an allow-listed IP fails);
+    `read_file` on a path under `~/.koda/` is refused `guardrail.denylisted_path` even with the home
+    directory as a read root.
 22. CLIs on an agentless host (R59, R73): with a fixture CLI (L28 fake CLI) installed in the
     container and signed in, a run on that host spawns it under the supervisor, its MCP config is a
     `koda-hook mcp --socket` entry for `rts/<prc_id>/bridge.sock`, a tool call travels through the
@@ -2881,7 +2888,10 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     `update_pending`; different major with an active run → new runs fail with
     `host.core_incompatible`, `system.v1.stopRuns` still stops the run, and the mirror stays
     `behind`; after the host Core is updated the pull resumes from `last_seq` and the mirror equals
-    the host log; host schema newer than the desktop → `host.core_newer`, no downgrade attempted.
+    the host log; host schema newer than the desktop → `host.core_newer`, no downgrade attempted. A
+    `frozen` link held for longer than `hosts.maxOfflineHours` (fake clock on the host) pauses
+    nothing (the verified `proofD` and its pongs count as a desktop, §5.14), and with a run paused
+    by `offline_limit` before the freeze the automatic update still proceeds.
 39. Rebooting the container mid-run: on reconnect the host Core is started, the run is held
     `credentials`, credentials are resent and the run resumes or asks about unknown outcomes.
 40. An automation targeting a remote-core host without "Run on its own" does not fire while the
@@ -2919,7 +2929,8 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
 
 47. A fixture MCP stdio server spawned on the host in streaming mode answers `initialize` and a
     tool call over the channel pipes, no `.in`/`.out` file is created, and after a link drop its
-    process group is killed on reconnect (start time checked).
+    process group is gone within 15 s without a reconnect (R73); with the supervisor killed first
+    (fixture), the group is killed at reconnect (start time checked).
 48. `hosts.forwards.open` from a device with `manage` for `127.0.0.1` and a detected port opens at
     once; for `169.254.169.254:80` or an undetected port it creates a `remote_call` approval and
     opens nothing until it is answered at the desktop.
@@ -2991,7 +3002,9 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     them fire again with no replay of the gap; an `uninstall_owed` row the host answers `unknown`
     moves to `desktop` with an empty intake, and an `installed` row answered `unknown` gets its
     template re-sent under the same `install_id` (edge5#6); an exhausted envelope holds autonomous
-    runs `budget`.
+    runs `budget`. Runs the lease expiry paused stay `paused` after the renewing reconcile, are
+    listed in `hello`'s `offlinePausedRunIds`, and run again only when the user resumes them on the
+    desktop.
 60. Boot service: on the Linux container with lingering enabled, `boot_service = 'installed'`, and
     after the container restarts the host Core is running before any desktop connects; turning
     autonomy off removes the unit, the vault rows and `vault.key`. macOS launch agent and Windows
@@ -3000,7 +3013,11 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     fails with `host.ssh_config_unsupported` on the built-in transport; after the opt-in the same
     alias connects through a fixture OpenSSH client with a user certificate, the Workspace contract
     suite passes over the master connection, and a changed host key ends the master with the link
-    in `blocked`; the user's `known_hosts` is byte-identical afterwards.
+    in `blocked`; the user's `known_hosts` is byte-identical afterwards. With `ForwardAgent yes` and
+    `RemoteCommand` in the fixture config (under `Host *`), a tool command on the host sees no
+    `SSH_AUTH_SOCK` and runs (the fixed exec string was used), criterion 8 passes on the system
+    transport, and an alias with `SendEnv` or `SetEnv` is refused `host.ssh_config_unsupported`
+    naming the directive; a key passphrase is answered through the askpass helper from the vault.
 62. Mirror creation stays desktop-decided: a host page carrying a session of a run whose automation
     is not installed on that host, or whose ids collide with local rows, is rejected and detaches
     nothing local (§5.27).
@@ -3019,7 +3036,10 @@ task boot services, real vendor CLI sign-in in a host terminal.
 64. Host vault: `hostlink.autonomy.set { rotateKey: true }` re-encrypts every entry (old key file
     gone, entries decrypt with the new one, AAD `koda-host-vault-v1|<ns>|<ref>|<kind>`); a key file
     changed to mode 0644 makes `hostlink.hello` report `vault.key_file_insecure` and the next run of
-    an installed automation is held `credentials`. `linux-ci` (M10)
+    an installed automation is held `credentials`; no `hostlink.vault.put` reaches the host before
+    the user re-enables autonomy (spy), the link stays up through every reconnect, a run dispatched
+    from the desktop to that host still starts, and after the re-enable the owed puts are sent and
+    installed runs leave `credentials`. `linux-ci` (M10)
 65. On reconnect of an autonomous host, `hostlink.autonomy.set` with the current policy snapshot is
     sent before `runs.start` and before any install; an automation due at reconnect fires under the
     new rules. `linux-ci` (M10)
@@ -3071,8 +3091,13 @@ task boot services, real vendor CLI sign-in in a host terminal.
 75. Intake hand-back (R82, edge4#8, work4#15): an event the host consumed before an uninstall is not
     fired again by the desktop after the intake comes back in the reconcile; a second trigger on the
     same resource that stayed on the desktop keeps receiving webhooks during the install (no hook was
-    re-pointed); after "Take over now" with the host unreachable the host's `event_keys` are merged at
-    reconnect and a host run for an event the desktop also ran is stored as a duplicate.
+    re-pointed); after "Take over now" with the host unreachable the host's `handled` entries are
+    stored in `automation_handled_keys` at reconnect (nothing is written into the desktop's
+    `event_keys`) and a host run for an event the desktop also ran is stored as a duplicate. With a
+    second trigger B and a task link on the same resource and the desktop's poll lagging behind the
+    hand-back, B fires once per event and the task link imports every comment (automations #1).
+    A webhook delivery the host accepted and the sender retries to the desktop URL after the
+    uninstall is answered 200 duplicate and starts no run (`delivery` form, automations #3).
 76. Quiesced (edge4#9): a desktop on contract major N+1 links to an autonomous host on N → the host
     fires no new occurrence and answers its webhook `503`; when its runs end the desktop updates it,
     and the owed removal and policy reach it in step 2–3 before it fires again. A desktop rolled back
@@ -3089,13 +3114,20 @@ task boot services, real vendor CLI sign-in in a host terminal.
     server run on an agentless host ends both process groups within 15 s, before any reconnect
     (container `ps`), once with `koda-hook supervise` (tier 1) and once on a container whose home is
     mounted `noexec` (tier 2, `posix.supervisor: 'sh'`, shown on the host card); with tmux, the
-    terminal session survives and re-attaches.
+    terminal session survives and re-attaches. PTY spawns (hosts-a #5): a terminal without tmux and
+    a sign-in terminal are gone within 15 s of a silent link loss (packets dropped, no `SIGHUP`) on
+    both tiers, the login shell (`fish`, `csh`) never interprets the bootstrap, nothing of the
+    script is echoed to the terminal, and a resize (`code.resizeTerminal`) reaches the child as
+    `SIGWINCH` with the new size.
 80. Bridge abuse (core4#6): 50 malformed requests per second from another container user to the TCP
     fallback port are refused `401`, write at most one `runtime.bridge_rejected` row per minute, and
     the session's next legitimate tool call succeeds.
 81. Windows tiers (R75, core4#17): with the helper blocked by a fixture policy the probe selects
     `powershell`, the host card lists the `WindowsCaps` differences, and the L08 `Workspace` contract
-    suite passes against tier 2 with those capabilities. `windows-ci`
+    suite passes against tier 2 with those capabilities. While a tier-2 detached command that
+    received a canary secret runs, the canary is in no scheduled-task definition (task XML), no
+    process command line and no file under `%USERPROFILE%\.koda\` (the AC 9 check), and the
+    one-shot pipe accepts one connection only. `windows-ci`
 82. Vault repair (core4#15): a host database restored from an older copy whose entries fail
     authentication under both key files reports `host_key_mismatch`; at the next link the desktop
     re-pushes its refs without user action, OAuth grants made for the host show `needs_reauthorize`,
@@ -3127,7 +3159,10 @@ task boot services, real vendor CLI sign-in in a host terminal.
     the same `callId` and receives the stored result; the fixture tool executed once and no second
     approval was raised. A live `task_comment` whose reply is lost is replayed from the backlog with
     its `callId` and comments once. A fill approved while the link was down is answered `denied`
-    (`computer.secret_not_on_host`) on the repeat, and no fill value is sent twice. `linux-ci` (M10)
+    (`computer.secret_not_on_host`) on the repeat, and no fill value is sent twice. Fill values
+    delivered whose acknowledgement is lost: the desktop answers `denied`, the field is not filled
+    and the host zeroes the values 30 s after receipt (fake clock on the host, a desktop clock 10 min
+    off changes nothing). `linux-ci` (M10)
 88. Unauthenticated listeners (edge5#9): a local client that opens the host Core's socket or port,
     sends a challenge first message with another contract major and stops, neither quiesces the
     host nor makes the real desktop get `host.link_busy`, and is closed after 5 s. `linux-ci` (M10)
@@ -3145,7 +3180,10 @@ at }` entries with `firedThrough` for a source whose change version is null (Sen
 92. Calling run's agent (work5#13): on a host, a worker of agent B under a root of agent A calls
     `task_update` to reassign a task assigned to B, then one assigned to A; the desktop decides both
     as B (L17 §3.4 hand-off rule) — the first applies, the second is refused — and `task_comment`
-    records B as the author. `linux-ci` (M10)
+    records B as the author. The same worker is refused `home.mcp.call` to a desktop MCP server only
+    A holds and `home.vault.requestFill` for an entry only A may fill (`rpc.forbidden`,
+    `host.home_denied`), and its `remember` writes B's memory scope; a sub-agent of the worker is
+    checked against B's grants too (`grants_run_id`). `linux-ci` (M10)
 
 ## 11. Open contract additions
 
