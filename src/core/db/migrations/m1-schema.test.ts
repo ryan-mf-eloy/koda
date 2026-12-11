@@ -30,6 +30,8 @@ const M1_TABLES: Record<string, readonly string[]> = {
   '20261214000500_engine_conversations': ['conversations'],
   '20261214000600_search_init': ['search_docs', 'search_fts', 'search_titles_tri'],
   '20261214000700_inbox_init': ['inbox_items'],
+  // Recreates `search_titles_tri` (of search_init) with an accent-folding tokenizer.
+  '20261214000800_search_trigram_fold': [],
 };
 
 let t: MigratedTestDb;
@@ -60,10 +62,10 @@ function indexes(table: string): string[] {
 }
 
 describe('M1 schema', () => {
-  it('registers the eight M1 migrations and applies them in id order', () => {
+  it('registers the nine M1 migrations and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(SCHEMA_HEAD).toBe('20261214000700_inbox_init');
+    expect(SCHEMA_HEAD).toBe('20261214000800_search_trigram_fold');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );

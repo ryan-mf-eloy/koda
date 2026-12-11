@@ -43,8 +43,9 @@ Inbox badge (02), Settings → Notifications (13), OS notification centre, dock/
 
 UNIQUE `(kind, entity_id)`; index `(kind, updated_at DESC)`, `(parent_id)`. FTS5 options:
 `tokenize = 'unicode61 remove_diacritics 2'`, `prefix = '2 3'`, columns `title, body, keywords`.
-A second FTS5 table `search_titles_tri` (`tokenize = 'trigram'`) over `title` only serves infix
-matches of 3+ characters. Both are derived and can be rebuilt (`search.rebuild`).
+A second FTS5 table `search_titles_tri` (`tokenize = 'trigram remove_diacritics 1'`, so infixes fold
+accents like words do; migration `20261214000800_search_trigram_fold`) over `title` only serves
+infix matches of 3+ characters. Both are derived and can be rebuilt (`search.rebuild`).
 
 What feeds each kind: the `search` consumer reads the stored L18 events below and fetches the
 text through the owner's read port `SearchSource.document(kind, entityId) → { title, body,

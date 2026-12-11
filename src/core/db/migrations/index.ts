@@ -6,6 +6,7 @@ import { settingsProfile } from './20261214000300_settings_profile';
 import { agentsInit } from './20261214000400_agents_init';
 import { engineConversations } from './20261214000500_engine_conversations';
 import { searchInit } from './20261214000600_search_init';
+import { searchTrigramFold } from './20261214000800_search_trigram_fold';
 import { inboxInit } from './20261214000700_inbox_init';
 import type { Migration } from './types';
 
@@ -22,6 +23,7 @@ export const MIGRATIONS: readonly Migration[] = [
   engineConversations,
   searchInit,
   inboxInit,
+  searchTrigramFold,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */
