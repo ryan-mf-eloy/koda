@@ -175,12 +175,12 @@ describe('output and extra folders (L10 §5.5)', () => {
 
     const outside = join(h.home, 'Projects', 'out');
     expect(await dirError(outside, id, 1)).toBe('folder.untrusted');
-    h.trusted.add(realpathSync(h.home) + '/Projects/out');
+    h.trusted.add(join(realpathSync.native(h.home), 'Projects', 'out'));
     const { value } = await h.service.update(
       { id, rev: 1, patch: { storage: { outputDir: outside } } },
       LOCAL,
     );
-    expect(value.storage.outputDir).toBe(join(realpathSync(h.home), 'Projects', 'out'));
+    expect(value.storage.outputDir).toBe(join(realpathSync.native(h.home), 'Projects', 'out'));
   });
 
   it('L10 AC 17: refuses the workspace folder, its agents folder and their ancestors, even for a sole agent', async () => {
@@ -201,7 +201,9 @@ describe('output and extra folders (L10 §5.5)', () => {
       { id, rev: 1, patch: { storage: { outputDir: '~/Koda/rune-notes' } } },
       LOCAL,
     );
-    expect(own.value.storage.outputDir).toBe(join(realpathSync(h.home), 'Koda', 'rune-notes'));
+    expect(own.value.storage.outputDir).toBe(
+      join(realpathSync.native(h.home), 'Koda', 'rune-notes'),
+    );
   });
 
   it('L10 §5.5: a default folder is never inside or an ancestor of another agent folder', async () => {
@@ -254,7 +256,7 @@ describe('output and extra folders (L10 §5.5)', () => {
       LOCAL,
     );
     expect(value.storage.extraDirs).toEqual([
-      { path: join(realpathSync(h.home), 'Koda', 'shared'), access: 'read' },
+      { path: join(realpathSync.native(h.home), 'Koda', 'shared'), access: 'read' },
     ]);
     const error = await failure(
       h.service.update(

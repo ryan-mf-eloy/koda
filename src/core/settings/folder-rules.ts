@@ -21,18 +21,20 @@ const POSIX_SYSTEM = [
   '/sys',
   '/boot',
 ];
-const WINDOWS_SYSTEM = [
-  'C:\\Windows',
-  'C:\\Program Files',
-  'C:\\Program Files (x86)',
-  'C:\\ProgramData',
-];
+/** Under the root of whichever drive the path is on: Windows need not live on `C:`. */
+const WINDOWS_SYSTEM = ['Windows', 'Program Files', 'Program Files (x86)', 'ProgramData'];
 
 export interface FolderRuleContext {
   platform: string;
   dataDir: string;
   /** Output folders of every agent (L10). */
   outputFolders: readonly string[];
+  /**
+   * The platform of the machine the Core runs on (default `process.platform`). The filesystem
+   * checks (links, writability) run only when it is `platform`; tests set another value to check
+   * the path rules of any platform.
+   */
+  host?: string;
 }
 
 export type FolderProblem =
@@ -42,10 +44,14 @@ function pathApi(platform: string) {
   return platform === 'win32' ? win32 : posix;
 }
 
-/** `child` is `parent` or below it (case-insensitive on Windows). */
+/**
+ * `child` is `parent` or below it; case-insensitive on Windows and macOS, whose default file
+ * systems are (every use here refuses a path, so folding can only refuse more).
+ */
 function within(platform: string, child: string, parent: string): boolean {
   const api = pathApi(platform);
-  const fold = (p: string) => (platform === 'win32' ? p.toLowerCase() : p);
+  const folds = platform === 'win32' || platform === 'darwin';
+  const fold = (p: string) => (folds ? p.toLowerCase() : p);
   const rel = api.relative(fold(api.resolve(parent)), fold(api.resolve(child)));
   return rel === '' || (!rel.startsWith('..') && !api.isAbsolute(rel));
 }
@@ -94,12 +100,17 @@ export function folderProblem(path: string, ctx: FolderRuleContext): FolderProbl
   if (!api.isAbsolute(path)) return 'not_absolute';
   const resolved = api.resolve(path);
   if (resolved === api.parse(resolved).root) return 'root';
-  const local = ctx.platform === process.platform;
+  const local = ctx.platform === (ctx.host ?? process.platform);
   const real = (p: string) => (local ? realish(api.resolve(p)) : api.resolve(p));
   const candidates = local ? [resolved, real(resolved)] : [resolved];
   const inside = (dir: string) => candidates.some((c) => within(ctx.platform, c, dir));
-  const system = ctx.platform === 'win32' ? WINDOWS_SYSTEM : POSIX_SYSTEM;
-  if (system.some(inside)) return 'system';
+  const system = (candidate: string): readonly string[] =>
+    ctx.platform === 'win32'
+      ? WINDOWS_SYSTEM.map((name) => win32.join(win32.parse(candidate).root, name))
+      : POSIX_SYSTEM;
+  if (candidates.some((c) => system(c).some((dir) => within(ctx.platform, c, dir)))) {
+    return 'system';
+  }
   if (inside(ctx.dataDir) || inside(real(ctx.dataDir))) return 'data_dir';
   if (ctx.outputFolders.some((dir) => inside(dir) || inside(real(dir)))) return 'agent_folder';
   if (local && !writable(resolved)) return 'not_writable';

@@ -52,12 +52,17 @@ export function tablesOf(conn: Database.Database): string[] {
     .all() as string[];
 }
 
-/** Fails `storage.invalid_destination` for a path inside the data dir or in a missing folder. */
+/**
+ * Fails `storage.invalid_destination` for a path inside the data dir or in a missing folder. Both
+ * sides are the OS's own real path (`realpathSync.native`): the JavaScript `realpathSync` follows
+ * links but keeps a Windows 8.3 short name (`RUNNER~1`) and the case as typed, so a destination
+ * written that way would not compare equal to the data dir.
+ */
 export function checkDestination(dataDir: string, dest: string): void {
   const parent = dirname(resolve(dest));
   if (!existsSync(parent)) throw new KodaError('storage.invalid_destination');
-  const real = realpathSync(parent);
-  const root = realpathSync(dataDir);
+  const real = realpathSync.native(parent);
+  const root = realpathSync.native(dataDir);
   if (real === root || real.startsWith(root + sep)) {
     throw new KodaError('storage.invalid_destination');
   }

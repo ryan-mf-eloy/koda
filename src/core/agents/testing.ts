@@ -160,7 +160,8 @@ export function agentsHarness(options: HarnessOptions = {}) {
     ids: kernel.ids,
     logger: kernel.logger,
     dataDir,
-    fs: nodeAgentFs(() => Promise.resolve(home), options.platform ?? 'linux'),
+    // This machine's platform by default: the folder rules read this file system (L10 §5.5).
+    fs: nodeAgentFs(() => Promise.resolve(home), options.platform ?? process.platform),
     settings: settingsOverDb({
       db,
       feed,

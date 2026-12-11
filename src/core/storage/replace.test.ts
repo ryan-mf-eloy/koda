@@ -20,28 +20,52 @@ import { tempDir, testKernel } from '../kernel/testing';
 import { blobPath, storageLayout } from './layout';
 import type { FaultPoint } from './ports';
 
+/**
+ * Each case boots one or more Cores on a real temp data dir and runs export/import jobs: tens of
+ * milliseconds on Linux, seconds on a Windows runner (file I/O and the scanner), so these suites
+ * get an explicit timeout instead of the 5 s default.
+ */
+const SLOW = { timeout: 30_000 };
+
+/** Cores a case opened, closed before the temp dirs go: Windows cannot delete an open database. */
+const opened: { close(): void }[] = [];
+
+/** `t` with an idempotent `close`, closed in `afterEach` if the case did not get there. */
+function tracked<T extends { close(): void }>(t: T): T {
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    t.close();
+  };
+  opened.push({ close });
+  return { ...t, close };
+}
+
 /** A Core on `dir`, with native confirms answered Yes, path grants from `grants`, restarts logged. */
 function boot(dir: string, fault?: FaultPoint) {
   const restarts: string[] = [];
-  const t = openTestCore({}, dir, {
-    ports: {
-      clock: kernel.clock,
-      ids: kernel.ids,
-      hostBridge: fakeHostBridge({ 'os.confirm': () => ({ confirmed: true }) }),
-    },
-    storage: {
-      restart: { request: (reason) => restarts.push(reason) },
-      paths: {
-        redeem(token) {
-          const path = grants.get(token);
-          if (!path) throw new KodaError('path.grant_invalid');
-          return { path, kind: 'file' };
-        },
+  const t = tracked(
+    openTestCore({}, dir, {
+      ports: {
+        clock: kernel.clock,
+        ids: kernel.ids,
+        hostBridge: fakeHostBridge({ 'os.confirm': () => ({ confirmed: true }) }),
       },
-      osTmpDir: tmp.path,
-      ...(fault ? { fault } : {}),
-    },
-  });
+      storage: {
+        restart: { request: (reason) => restarts.push(reason) },
+        paths: {
+          redeem(token) {
+            const path = grants.get(token);
+            if (!path) throw new KodaError('path.grant_invalid');
+            return { path, kind: 'file' };
+          },
+        },
+        osTmpDir: tmp.path,
+        ...(fault ? { fault } : {}),
+      },
+    }),
+  );
   return { t, client: createInProcessClient(t.core), restarts };
 }
 
@@ -85,6 +109,7 @@ beforeEach(() => {
   grants.clear();
 });
 afterEach(() => {
+  for (const t of opened.splice(0)) t.close();
   data.cleanup();
   tmp.cleanup();
   out.cleanup();
@@ -96,7 +121,7 @@ const crash =
     if (point === at) throw new KodaError('core.internal', { detail: point, retryable: false });
   };
 
-describe('restore (L02 §4.4, §5.8)', () => {
+describe('restore (L02 §4.4, §5.8)', SLOW, () => {
   async function backupThenChange(fault?: FaultPoint) {
     const a = boot(data.path, fault);
     a.t.core.settings.set('theme', 'dark', 'system');
@@ -184,7 +209,7 @@ describe('restore (L02 §4.4, §5.8)', () => {
   }
 });
 
-describe('export → import (L02 §5.10)', () => {
+describe('export → import (L02 §5.10)', SLOW, () => {
   const BLOB = 'attachment bytes';
   const hex = createHash('sha256').update(BLOB).digest('hex');
 
@@ -277,7 +302,8 @@ describe('export → import (L02 §5.10)', () => {
     const outside = join(out.path, 'outside');
     mkdirSync(join(ws, 'agents'), { recursive: true });
     mkdirSync(outside);
-    symlinkSync(outside, join(ws, 'agents', 'scout'));
+    // A junction on Windows: a directory link that needs no symlink privilege.
+    symlinkSync(outside, join(ws, 'agents', 'scout'), 'junction');
     a.t.core.settings.set('workspaceFolder', ws, 'system');
     const { value: inspected } = await a.client.storage.inspectImport({ archive: grant(zip) });
     const { value } = await a.client.storage.import({
@@ -308,7 +334,7 @@ describe('export → import (L02 §5.10)', () => {
   });
 });
 
-describe('one replacement at a time (L02 §4.4; review M1 #7)', () => {
+describe('one replacement at a time (L02 §4.4; review M1 #7)', SLOW, () => {
   /** A fault point that holds the import at `replace.afterStaging` until released. */
   function gate() {
     let release!: () => void;

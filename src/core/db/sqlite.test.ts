@@ -1,6 +1,6 @@
+import { spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { Worker } from 'node:worker_threads';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb } from './testing';
 
@@ -91,29 +91,40 @@ describe('writer connection', () => {
   });
 });
 
-/** Holds `BEGIN IMMEDIATE` on `file` from another thread (a foreign connection) for `ms`. */
-function holdWriteLock(file: string, ms: number): Promise<{ worker: Worker; done: Promise<void> }> {
+/**
+ * Holds `BEGIN IMMEDIATE` on `file` from another process for `ms`, as L02 AC 24 describes (a
+ * foreign process). A worker thread is not enough: it shares this process's file locks, so the
+ * test then depends on SQLite's in-process lock bookkeeping instead of the OS lock a second app
+ * or a second Core would hold, and on macOS the command was seen not to wait at all.
+ */
+function holdWriteLock(file: string, ms: number): Promise<{ done: Promise<void> }> {
   const source = `
-    const { workerData, parentPort } = require('node:worker_threads');
-    const Database = require(workerData.driver);
-    const conn = new Database(workerData.file);
+    const Database = require(process.argv[1]);
+    const conn = new Database(process.argv[2]);
     conn.exec('BEGIN IMMEDIATE');
-    parentPort.postMessage('locked');
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workerData.ms);
+    process.stdout.write('locked\\n');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.argv[3]));
     conn.exec('COMMIT');
     conn.close();
-    parentPort.postMessage('released');
+    process.stdout.write('released\\n');
   `;
-  const worker = new Worker(source, {
-    eval: true,
-    workerData: { file, ms, driver: createRequire(import.meta.url).resolve('better-sqlite3') },
+  const driver = createRequire(import.meta.url).resolve('better-sqlite3');
+  const child = spawn(process.execPath, ['-e', source, driver, file, String(ms)], {
+    stdio: ['ignore', 'pipe', 'inherit'],
   });
-  const done = new Promise<void>((resolve) =>
-    worker.on('message', (m) => m === 'released' && resolve()),
-  );
-  return new Promise((resolve) =>
-    worker.on('message', (m) => m === 'locked' && resolve({ worker, done })),
-  );
+  const seen = (word: string) =>
+    new Promise<void>((resolve, reject) => {
+      let out = '';
+      child.stdout.on('data', (chunk: Buffer) => {
+        out += chunk.toString();
+        if (out.includes(word)) resolve();
+      });
+      child.once('close', (code) => reject(new Error(`lock holder ended (${String(code)})`)));
+    });
+  const done = seen('released');
+  // `done` is awaited by the caller; a failed holder also rejects `locked` first.
+  done.catch(() => undefined);
+  return seen('locked').then(() => ({ done }));
 }
 
 describe('durability and contention (L02 §5.2, §5.3)', () => {

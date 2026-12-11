@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { mkdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { join, parse } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
+import { realTempDir, removeDir } from '../kernel/testing';
 import { testKeyWrapper } from '../api/testing';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import type { Secrets } from './create-secrets';
@@ -19,7 +19,7 @@ let project: string;
 
 beforeEach(() => {
   t = migratedTestDb();
-  scratch = mkdtempSync(join(tmpdir(), 'koda-trust-'));
+  scratch = realTempDir('koda-trust-');
   home = join(scratch, 'home');
   project = join(home, 'code', 'app');
   mkdirSync(join(project, '.claude', 'skills'), { recursive: true });
@@ -30,7 +30,7 @@ afterEach(() => {
   s?.close();
   s = undefined;
   t.close();
-  rmSync(scratch, { recursive: true, force: true });
+  removeDir(scratch);
 });
 
 function start(options: HarnessOptions = {}): Secrets {
@@ -52,8 +52,10 @@ describe('folder trust (L03 §4.3, §5.13)', () => {
   it('L03 AC 20: trusting /, ~ or the data dir fails folder.forbidden; a missing path fs.not_found', async () => {
     const m = start({ keyWrapper: testKeyWrapper() });
     await m.vault.ready();
-    for (const path of ['/', home, `${home}/`, t.dir, join(t.dir, 'blobs')]) {
-      mkdirSync(path, { recursive: true });
+    // The filesystem root of this machine (`/`, or the drive of the temp dir on Windows).
+    const root = parse(scratch).root;
+    for (const path of [root, home, `${home}/`, t.dir, join(t.dir, 'blobs')]) {
+      if (path !== root) mkdirSync(path, { recursive: true });
       expect((await failure(m.api.trustFolder({ path }, P))).code).toBe('folder.forbidden');
     }
     expect((await failure(m.api.trustFolder({ path: join(home, 'nope') }, P))).code).toBe(
@@ -83,7 +85,8 @@ describe('folder trust (L03 §4.3, §5.13)', () => {
     await m.api.trustFolder({ path: project }, P);
     const outside = join(scratch, 'outside');
     mkdirSync(join(outside, 'deep'), { recursive: true });
-    symlinkSync(outside, join(project, 'link'));
+    // A junction on Windows: a directory link that needs no symlink privilege.
+    symlinkSync(outside, join(project, 'link'), 'junction');
     expect(m.folders.isTrusted(join(project, 'src', 'new-file.ts'))).toBe(true);
     expect(m.folders.isTrusted(`${project}/../../.ssh`)).toBe(false);
     expect(m.folders.isTrusted(`${project}/src/../../app-other/x`)).toBe(false);

@@ -12,6 +12,8 @@ const list = JSON.parse(
 ) as { commands: string[] };
 
 const KEY = '01JM0CK0000000000000000099';
+/** A well-formed connection id: no connection is needed to create an agent (L10 §5.2). */
+const PROVIDER = 'prv_01JM0CK0000000000000000099';
 
 async function head(client: KodaClient): Promise<number> {
   const hello = await client.system.hello({
@@ -130,6 +132,91 @@ const SCENARIOS: Record<string, (client: KodaClient) => Promise<void>> = {
     await expect(client.profile.update({ name: '  ' })).rejects.toMatchObject({
       code: 'profile.invalid_name',
     });
+  },
+  'settings.reset': async (client) => {
+    const initial = (await client.settings.all({})).device['density'];
+    await client.settings.set({ key: 'density', value: 'compact' });
+    const before = await head(client);
+    const { value } = await client.settings.reset({ keys: ['density'] });
+    expect(value.reset).toEqual(['density']);
+    expect((await client.settings.all({})).device['density']).toEqual(initial);
+    expect(await feedSince(client, before)).toEqual([['settings', 'density']]);
+  },
+  'vault.setup': async (client) => {
+    await expect(
+      client.vault.setup({ method: 'passphrase', passphrase: 'too short' }),
+    ).rejects.toMatchObject({ code: 'vault.weak_passphrase' });
+    expect(
+      await client.vault.setup({
+        method: 'passphrase',
+        passphrase: 'correct horse battery staple',
+      }),
+    ).toMatchObject({ value: { ok: true } });
+    expect(await client.vault.status({})).toMatchObject({
+      state: 'unlocked',
+      method: 'passphrase',
+    });
+  },
+  'agents.create': async (client) => {
+    const form = {
+      ...identityForm,
+      name: 'Behaviour bot',
+      providerId: PROVIDER,
+      modelId: 'm-1',
+      instructions: 'Review every change for behaviour drift.',
+    };
+    const { value } = await client.agents.create({ form });
+    expect([value.name, value.state]).toEqual(['Behaviour bot', 'active']);
+    expect((await client.agents.list({})).items.map((row) => row.id)).toContain(value.id);
+    await expect(
+      client.agents.create({ form: { ...form, name: 'BEHAVIOUR BOT' } }),
+    ).rejects.toMatchObject({ code: 'agent.name_taken' });
+  },
+  'agents.delete': async (client) => {
+    const agent = await drivenAgent(client);
+    await expect(
+      client.agents.delete({ id: agent.id, confirmName: `${agent.name}?` }),
+    ).rejects.toMatchObject({ code: 'agent.confirm_mismatch' });
+    await client.agents.delete({ id: agent.id, confirmName: ` ${agent.name} ` });
+    await expect(client.agents.get({ id: agent.id })).rejects.toMatchObject({
+      code: 'agent.not_found',
+    });
+  },
+  'agents.duplicate': async (client) => {
+    const agent = await drivenAgent(client);
+    const { value } = await client.agents.duplicate({ id: agent.id });
+    expect(value.id).not.toBe(agent.id);
+    expect(value.name).not.toBe(agent.name);
+    expect(value.role).toBe(agent.role);
+    const named = await client.agents.duplicate({ id: agent.id, name: 'Behaviour copy' });
+    expect(named.value.name).toBe('Behaviour copy');
+  },
+  'agents.renameTemplate': async (client) => {
+    const agent = await drivenAgent(client);
+    const first = await client.agents.saveTemplate({ source: { agentId: agent.id }, name: 'One' });
+    const second = await client.agents.saveTemplate({ source: { agentId: agent.id }, name: 'Two' });
+    const renamed = await client.agents.renameTemplate({ id: first.value.id, name: 'Uno' });
+    expect(renamed.value.name).toBe('Uno');
+    await expect(
+      client.agents.renameTemplate({ id: second.value.id, name: 'Uno' }),
+    ).rejects.toMatchObject({ code: 'template.name_taken' });
+    const names = (await client.agents.templates({})).map((template) => template.name);
+    expect(names).toEqual(expect.arrayContaining(['Uno', 'Two']));
+  },
+  'agents.deleteTemplate': async (client) => {
+    const agent = await drivenAgent(client);
+    const { value } = await client.agents.saveTemplate({
+      source: { agentId: agent.id },
+      name: 'Bin',
+    });
+    await client.agents.deleteTemplate({ id: value.id });
+    const ids = async () => (await client.agents.templates({})).map((template) => template.id);
+    expect(await ids()).not.toContain(value.id);
+    await expect(client.agents.deleteTemplate({ id: value.id })).rejects.toMatchObject({
+      code: 'template.not_found',
+    });
+    await client.agents.restoreTemplate({ id: value.id });
+    expect(await ids()).toContain(value.id);
   },
   'onboarding.complete': async (client) => {
     const first = await client.onboarding.complete({ skipped: true, idempotencyKey: KEY });
