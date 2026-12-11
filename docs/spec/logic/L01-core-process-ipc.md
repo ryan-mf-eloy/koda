@@ -33,15 +33,15 @@ Screens served: none directly. Indirectly every screen; visible surfaces are the
 
 ## 2. Data model
 
-L01 owns three kernel tables. Full columns are in L02 §2.2 (the canonical catalogue); summary here.
+L01 owns two kernel tables. Full columns are in L02 §2.2 (the canonical catalogue); summary here.
 
 | Table | Purpose | Key columns |
 | --- | --- | --- |
 | `change_feed` | global monotonic change log for client cache invalidation | `change_seq` PK, `topic`, `entity_id`, `op`, `at` |
 | `idempotency_keys` | results of commands already applied, by key | `key`, `principal`, `procedure`, `result_json` |
-| `child_processes` | every child process the Core spawned, for reaping after a crash | `pid`, `pgid`, `kind`, `owner_id`, `started_at` |
 
-`kernel_meta` (L02) holds `boot.lastShutdown` (`clean | running`), `boot.count`, `boot.lastCrashAt`,
+Child processes are recorded in L06's `processes` table (L06 §2.6) through the spawn wrapper of
+§5.11. `kernel_meta` (L02) holds `boot.lastShutdown` (`clean | running`), `boot.count`, `boot.lastCrashAt`,
 `instance.id` (ULID created on first boot of a data directory).
 
 Files in the data directory owned by L01 (paths in L02 §5.1):
@@ -66,7 +66,7 @@ the supervisor state in main.
 | Desktop client | renderer window ↔ Core | `MessageChannelMain` port pair | Koda RPC contract | `local-desktop` (assigned by Core) |
 | Remote client | PWA / browser ↔ Core | WebSocket (TLS, L24) | Koda RPC contract | `device:<dev_id>` from token |
 | Host link | Core ↔ Core | WebSocket over SSH channel (L24b) | Koda RPC contract | `host:<hst_id>` |
-| Dev attach | `dev:web` browser ↔ headless Core on loopback | WebSocket | Koda RPC contract | `local-desktop`, only with `--dev-attach` (§5.10) |
+| Dev attach | `dev:web` browser ↔ headless Core on loopback | WebSocket | Koda RPC contract | `local-desktop`, only with `--dev-attach` (§5.13) |
 
 Port handover (desktop):
 
@@ -90,7 +90,7 @@ Every procedure in `src/contracts/rpc` is declared with Zod input/output schemas
 | Field | Values | Default | Meaning |
 | --- | --- | --- | --- |
 | `kind` | `query \| command \| stream` | — (required) | L00 §4.3 |
-| `access` | `local-only \| remote-allowed \| remote-with-approval` | — (required) | principal rule (§5.8) |
+| `access` | `local-only \| remote-allowed \| remote-with-approval` | — (required) | principal rule (§5.9) |
 | `topics` | `(input) => string[]` | `[]` | change-feed topics a query depends on (L30 uses it) |
 | `idempotent` | boolean | `true` for queries, `false` for commands | command may be retried without a key |
 | `sensitive` | boolean | `false` | input/output never logged, never in `detail`, never in traces |
@@ -112,6 +112,7 @@ type CommandResult<T> = { value: T; changeSeq: number };   // changeSeq = feed h
 | Name | Kind | Input | Output | Access | Errors |
 | --- | --- | --- | --- | --- | --- |
 | `system.hello` | query | `{ contractVersion, client: { kind: 'desktop'\|'pwa'\|'host'\|'dev', version } }` | `{ contractVersion, coreVersion, instanceId, coreEpoch, changeSeqHead, capabilities: string[], safeMode: boolean, principal }` | remote-allowed | `contract.incompatible` |
+| `system.boot` | query | `{}` | `{ hello, settings, onboarding, status }`: `hello` as above, `settings` = L26 `settings.all`, `onboarding` = L26 `onboarding.status`, `status` = L22 snapshot; one round trip for first paint (L27) | remote-allowed | — |
 | `system.health` | query | `{}` | `{ state: CoreState, uptimeMs, eventLoopLagMs, dbWriterQueue, activeStreams }` | remote-allowed | — |
 | `system.info` | query | `{}` | `{ coreVersion, contractVersion, dataDir, schemaHead, platform, node, electron?, safeMode }` | local-only | — |
 | `system.activity` | query | `{}` | `Activity` (§5.6) | remote-allowed | — |
@@ -161,16 +162,23 @@ correlation ids, 10 s timeout unless stated.
 | main → Core | `ping` → `pong { state, eventLoopLagMs }` | liveness, every 5 s |
 | main → Core | `prepareShutdown { reason: 'quit' \| 'update' \| 'restart' \| 'os-shutdown', deadlineMs }` | §5.5 |
 | main → Core | `suspend` / `resume` | OS sleep (§5.6) |
-| main → Core | `settingsChanged { keys }` | main-owned settings (login item) changed |
 | Core → main | `ready { coreEpoch, bootMs, safeMode }` / `fatal { code }` | boot result |
 | Core → main | `activity Activity` | on every change, debounced 250 ms |
 | Core → main | `vault.unwrap { wrapped }` → `{ key }` · `vault.wrap { key }` → `{ wrapped }` · `vault.backend` → `{ backend, asyncAvailable }` | async `safeStorage` (L03 §5.1) |
-| Core → main | `os.notify`, `os.setBadge`, `os.pickFolder`, `os.pickFiles`, `os.pickSave`, `os.openExternal`, `os.showItemInFolder`, `os.openPath` | OS services; dialogs have no timeout |
+| Core → main | `os.setBadge { count }`, `os.pickFolder`, `os.pickFiles`, `os.pickSave`, `os.openExternal`, `os.showItemInFolder`, `os.openPath` | OS services; dialogs have no timeout |
 | Core → main | `os.confirm { titleKey, detailKey, params }` → `{ confirmed }` | native confirmation for reveal, reset, export, import, delete (L03 §3); no timeout |
 | Core → main | `os.clipboardWriteSecret { value, clearAfterMs }` | L03 §5.3 |
 | main → Core | `blobs.resolve`, `media.fetchImage`, `frames.resolve` | serve `koda-blob:`, `koda-img:`, `koda-frame:` protocol requests (L02 §5.6, L03 §5.9) |
 | Core → main | `os.appMetrics` → `ProcessMetric[]` | status bar memory/CPU (L22) |
 | Core → main | `update.state` | updater integration (§5.5) |
+| Core → main | `os.setLoginItem { openAtLogin }`, `os.setThemeSource { source }`, `os.globalShortcut.register/unregister { accelerator, id }` → main → Core `shortcut.fired { id }` | settings effects (L26) |
+| Core → main | `notify.show { id, titleKey, bodyKey, params, route }`, `notify.withdraw { id }`; main → Core `notify.clicked { id }`, `presence { windowId, focused, visibleRoute, lastInputAt }` | OS notifications and presence (L25) |
+| Core → main | `computer.capture { displayId, size }`, `computer.startDriver` (returns a port to the driver utility process), `computer.indicator.show/update/hide`, `computer.registerStopHotkey { accelerator }` | computer use (L23) |
+| main → Core | `feed.changes` / `settings.all` over a bridge-internal client (principal `system`, not reachable by others) | main applies settings whose effect is "main" (L26) |
+
+Other documents call this channel the **main bridge**. Client-facing procedures such as L26's
+`app.chooseFolder` or `app.revealPath` are Core procedures that use these bridge calls; they are
+not bridge calls themselves. In headless mode every bridge call fails with `core.no_host`.
 
 ## 4. State machines
 
@@ -258,13 +266,14 @@ race. `koda.lock.json` is informational only.
 | 4 | open writer connection, read `schema_migrations`, refuse newer DB (L02 §5.4) | 30 ms | exit 4 |
 | 5 | if migrations pending: backup + migrate (L02 §5.4); main shows "Updating your data…" after 1 s | not budgeted | exit 5 |
 | 6 | set `boot.lastShutdown = running`, increment `boot.count` | 2 ms | exit 70 |
-| 7 | open vault (L03 §4.1); a locked vault does not stop boot | 150 ms | vault stays `locked`/`unreadable` |
-| 8 | recovery: reap `child_processes` (§5.11), L06 run recovery, expire job leases (L02 §2.2) | 100 ms | logged, boot continues |
-| 9 | compose modules (`core/api/compose.ts`), start readers pool | 300 ms | exit 70 |
+| 7 | start opening the vault (L03 §4.1) **in parallel**; `ready` does not wait for it; secret reads await it (≤ 2 s) | — | vault stays `locked`/`unreadable` |
+| 8 | recovery: L06 boot recovery (reap `processes`, runs → `interrupted`), expire job leases (L02 §2.2) | 100 ms | logged, boot continues |
+| 9 | compose modules (`core/api/compose.ts`); reader pool starts lazily after `ready` | 150 ms | exit 70 |
 | 10 | start scheduler, MCP autostart, remote server (skipped in safe mode) | async after ready | per module |
 | 11 | send `ready`; accept client ports | — | — |
 
-Total budget from spawn to `ready` without migrations: **1 000 ms p95**. Step 10 never blocks `ready`.
+Total budget from spawn to `ready` without migrations: **≤ 400 ms p95** on the L27 reference
+machine and database (L27 budget B3). Step 10 never blocks `ready`.
 If step 4 sees `boot.lastShutdown = running`, the Core emits `core.recovered_from_crash` and queues
 `PRAGMA quick_check` on a worker after `ready` (L02 §5.9).
 
@@ -290,7 +299,7 @@ On each Core start main hands every open window a new port with `coreEpoch + 1`.
 Commands that carried an `idempotencyKey` are retried once automatically after hello; the Core
 returns the stored result if the first attempt had committed (§5.8). Commands without a key surface
 the error and the optimistic change rolls back (L30 §5.4). Target: Core crash → windows resubscribed
-in **≤ 3 s** p95 (500 ms backoff + 1 s boot + hello).
+in **≤ 3 s** p95 (500 ms backoff + 400 ms boot + hello + refetch).
 
 ### 5.5 Quit and update gate
 
@@ -369,7 +378,7 @@ Cancellation: aborting the client iterator (or `streams.cancel`) releases server
 | `worktree:<id>` | `worktrees` (new collection, see §11) |
 
   Collections without entity topics: `automations`, `inbox`, `providers`, `integrations`, `mcp`,
-  `skills`, `hosts`, `settings`, `usage`, `status`, `sidebar` (new, see §11).
+  `skills`, `hosts`, `settings`, `usage`, `status`, `profile` (L26).
 - Retention: rows older than 24 h are deleted by the `feed.prune` job every 10 min, but the newest
   50 000 rows are always kept. `after` older than the oldest kept row → `resync { head }`.
 - High-frequency state (token deltas, terminal bytes, status samples, agent live mood) never goes
@@ -431,12 +440,12 @@ Cancellation: aborting the client iterator (or `streams.cancel`) releases server
 
 ### 5.11 Child processes
 
-Every spawn goes through `kernel/process.spawn`, which: puts the child in its own process group
-(POSIX `detached: true` + `setsid`) or a Job Object with `KILL_ON_JOB_CLOSE` (Windows); records
-`(pid, pgid, kind, owner_id, started_at, command_hash)` in `child_processes` before returning; removes
-the row on exit. At boot, rows left over are reaped: for each, if the pid is alive and its start time
-matches (`/proc/<pid>/stat`, `ps -o lstart`, or `GetProcessTimes`), the group is killed (SIGTERM,
-2 s, SIGKILL); rows are then deleted. Children's environment comes from the allow-list (L03 §5.5).
+Every spawn in the Core goes through `kernel/process.spawn`, which: builds the environment from the
+allow-list (L03 §5.5); never uses a shell (`shell: false`, argv only); puts the child in its own
+process group (POSIX `detached: true`) or a Job Object with `KILL_ON_JOB_CLOSE` (Windows); and
+inserts the row into L06's `processes` table before returning. Reaping of rows left by a crashed
+Core is L06's boot recovery (L06 §2.6, run at step 8 of §5.2). Drain (§5.5) terminates every live
+group.
 
 ### 5.12 Multi-window
 
@@ -506,7 +515,7 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 
 | Budget | Target | Technique |
 | --- | --- | --- |
-| Spawn → `ready` (no migration) | ≤ 1 000 ms p95 | lazy module init, readers pool after ready |
+| Spawn → `ready` (no migration) | ≤ 400 ms p95 (L27 B3) | lazy module init, vault in parallel, readers pool after ready |
 | Trivial query round trip over MessagePort | ≤ 2 ms p95 | no output validation in production, structured clone |
 | Command commit → feed item at subscriber | ≤ 20 ms p95 | in-transaction feed rows, 50 ms coalescing window upper bound 70 ms |
 | Core crash → resubscribed | ≤ 3 s p95 | §5.4 |
@@ -556,15 +565,16 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 16. A session-stream subscriber that does not read for 2 000 items receives `lagged` and, after
     re-subscribing, the full sequence without gaps or duplicates.
 17. `system.hello` with a different contract minor (pre-1.0) fails with `contract.incompatible`.
-18. After a crash with live child processes, the next boot kills their process groups and clears
-    `child_processes` (fixture spawning `sleep`).
-19. Spawn → `ready` ≤ 1 000 ms p95 on the reference 500 MB DB in CI (Linux).
+18. Every child spawned through `kernel/process.spawn` has a `processes` row before the call
+    returns and runs in its own process group (fixture spawning `sleep`, checked with `ps -o pgid`).
+19. Spawn → `ready` ≤ 400 ms p95 on the L27 reference database in CI (Linux), with the vault
+    unwrap delayed 2 s by the fake main bridge.
 20. `koda-core serve --dev-attach --listen 0.0.0.0:7317` exits with code 2.
 21. The renderer ignores a `koda:core-port` message whose `source` is not its own window.
 
 ## 11. Open contract additions
 
-- L00 §4.6: add collection `worktrees` (for `worktree:<id>`) and collection `sidebar` to the topic
+- L00 §4.6: add collection `worktrees` (for `worktree:<id>`) and collection `profile` to the topic
   list; define topic grammar "collection or `<entity>:<id>`" as in §5.8.
 - L00 §4.3: commands return `CommandResult<T> = { value, changeSeq }`.
 - L00 §4.3: procedure metadata fields `topics`, `idempotent`, `sensitive`, `heavy`,

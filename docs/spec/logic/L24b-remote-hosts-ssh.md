@@ -134,17 +134,17 @@ Emitted: `host.created`, `host.updated`, `host.archived`, `host.connected`,
 
 ### 4.1 Link (per host, in memory; maps to `Host.status`)
 
-| State \ Event | need (work or user) | TCP/SSH ok | host key unknown | key mismatch | auth ok | auth fail | link lost | backoff timer | user trusts key | idle 10 min | disconnect |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `idle` | `connecting` | — | — | — | — | — | — | — | — | — | — |
-| `connecting` | — | `verifying` | — | — | — | — | `backoff` | — | — | — | `idle` |
-| `verifying` | — | — | `awaiting_trust` | `blocked` | `authenticating` (known key) | — | `backoff` | — | — | — | `idle` |
-| `awaiting_trust` | — | — | — | — | — | — | — | — | `authenticating` | — | `idle` |
-| `authenticating` | — | — | — | — | `online` | `failed` | `backoff` | — | — | — | `idle` |
-| `online` | — | — | — | — | — | — | `backoff` | — | — | `idle` (unless `keep_connected` or work active) | `idle` |
-| `backoff` | — | — | — | — | — | — | — | `connecting` | — | — | `idle` |
-| `blocked` | — | — | — | — | — | — | — | — | `authenticating` (after explicit re-trust of the new key) | — | `idle` |
-| `failed` | `connecting` (user retry) | — | — | — | — | — | — | — | — | — | `idle` |
+| State \ Event | need (work or user) | TCP/SSH ok | key matches | key unknown | key mismatch | user trusts key | auth ok | auth fail | link lost | backoff timer | idle 10 min | disconnect |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | `connecting` | — | — | — | — | — | — | — | — | — | — | — |
+| `connecting` | — | `verifying` | — | — | — | — | — | — | `backoff` | — | — | `idle` |
+| `verifying` | — | — | `authenticating` | `awaiting_trust` | `blocked` | — | — | — | `backoff` | — | — | `idle` |
+| `awaiting_trust` (connection closed) | — | — | — | — | — | `connecting` | — | — | — | — | — | `idle` |
+| `authenticating` | — | — | — | — | — | — | `online` | `failed` | `backoff` | — | — | `idle` |
+| `online` | — | — | — | — | — | — | — | — | `backoff` | — | `idle` (unless `keep_connected` or work active) | `idle` |
+| `backoff` | — | — | — | — | — | — | — | — | — | `connecting` | — | `idle` |
+| `blocked` | — | — | — | — | — | `connecting` (only after re-trusting the new key, §5.3) | — | — | — | — | — | `idle` |
+| `failed` | `connecting` (user retry) | — | — | — | — | — | — | — | — | — | — | `idle` |
 
 `Host.status` mapping: `online` → `online`; `connecting`, `verifying`, `authenticating`,
 `backoff` (first 5 attempts) → `connecting`; `awaiting_trust`, `blocked`, `failed`, `backoff`
