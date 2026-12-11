@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent } from '@/domain';
 import { Field, Input } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { loadConversationViews, services, useResource } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import type { AutomationDraft } from '../lib/draft';
 import { AdvancedFields } from './AdvancedFields';
@@ -33,7 +33,7 @@ export function AutomationForm({
   const { t } = useTranslation('automations');
   const id = useId();
   const extras = useResource(
-    () => Promise.all([services.chat.conversations(), services.providers.list()]),
+    () => Promise.all([loadConversationViews(), services.providers.list()]),
     [],
   );
   const [conversations, providers] = extras.data ?? [[], []];

@@ -1,4 +1,4 @@
-import { services, useResource } from '@/services';
+import { loadAgentViews, services, useResource } from '@/services';
 import { useTasksStore } from './tasks-store';
 import { useWorkflowStore } from './workflow-store';
 
@@ -7,7 +7,7 @@ export function useTaskData() {
   return useResource(async () => {
     const [tasks, agents, workflow] = await Promise.all([
       services.tasks.list(),
-      services.agents.list(),
+      loadAgentViews(),
       services.tasks.workflow(),
     ]);
     useWorkflowStore.getState().seed(workflow);

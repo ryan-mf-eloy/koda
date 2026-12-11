@@ -1,7 +1,7 @@
 import type { Artifact } from '@/domain';
 import { Button } from '@/design-system/primitives';
 import { ArtifactThumbnail, openArtifact } from '@/features/agents';
-import { services, useResource } from '@/services';
+import { loadAgentView, useResource } from '@/services';
 import { formatBytes, formatRelative } from '@/shared/lib/format';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
@@ -17,7 +17,7 @@ export interface ArtifactCardProps {
 export function ArtifactCard({ artifactId, agentId }: ArtifactCardProps) {
   const { t, i18n } = useBlocksT();
   const resource = useResource(async () => {
-    const agent = await services.agents.get(agentId);
+    const agent = await loadAgentView(agentId);
     const artifact = agent?.artifacts.find((item) => item.id === artifactId);
     return agent && artifact ? { agent, artifact } : undefined;
   }, [agentId, artifactId]);

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Agent, ID, Integration, IntegrationAccount, McpServer } from '@/domain';
-import { services } from '@/services';
+import { loadAgentViews, services } from '@/services';
 import {
   addAccount,
   grantAgent,
@@ -167,7 +167,7 @@ export const useIntegrations = create<IntegrationsState>((set, get) => {
       const [integrations, mcpServers, agents] = await Promise.all([
         services.integrations.list(),
         services.integrations.mcpServers(),
-        services.agents.list(),
+        loadAgentViews(),
       ]);
       get().hydrate({ integrations, mcpServers, agents });
     },

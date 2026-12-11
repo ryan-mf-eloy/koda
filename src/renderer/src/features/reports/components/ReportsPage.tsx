@@ -2,7 +2,7 @@ import { ChartColumn } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Page, PageBody, PageHeader, TabPanel, TabPanels, Tabs } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useAgentViews, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { applyFilters, isEmptyReport } from '../lib/report-utils';
 import { useReportsStore } from '../lib/reports-store';

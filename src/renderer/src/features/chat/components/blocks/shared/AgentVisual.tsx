@@ -1,5 +1,5 @@
 import { AgentAvatar } from '@/design-system/mascots';
-import { services, useResource } from '@/services';
+import { useAgentView } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { visualTile } from './visual-tile';
 

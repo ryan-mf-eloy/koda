@@ -1,11 +1,11 @@
-import { services, useResource } from '@/services';
+import { loadConversationView, services, useResource } from '@/services';
 
 /** Route of the changes view for the conversation's worktree, when it has one. */
 export function useChangesHref(conversationId: string | undefined): string | undefined {
   const resource = useResource(async () => {
     if (!conversationId) return undefined;
     const [conversation, repos] = await Promise.all([
-      services.chat.conversation(conversationId),
+      loadConversationView(conversationId),
       services.code.repos(),
     ]);
     const worktreeId = conversation?.worktreeId;

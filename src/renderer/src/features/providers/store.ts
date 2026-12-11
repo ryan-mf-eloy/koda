@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Agent, ID, Model, ModelDefaults, Provider, ReasoningEffort } from '@/domain';
-import { services } from '@/services';
+import { loadAgentViews, services } from '@/services';
 import { maskKey } from './lib/mask';
 
 export type ProvidersTab = 'providers' | 'models' | 'defaults';
@@ -98,7 +98,7 @@ export const useProviders = create<ProvidersState>((set, get) => {
       const [providers, defaults, agents] = await Promise.all([
         services.providers.list(),
         services.providers.defaults(),
-        services.agents.list(),
+        loadAgentViews(),
       ]);
       get().hydrate({ providers, defaults, agents });
     },

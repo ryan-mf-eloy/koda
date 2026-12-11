@@ -2,7 +2,7 @@ import { CircleUserRound, KeyRound, LogIn, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
-import { services, useResource } from '@/services';
+import { useProfile } from '@/services';
 import {
   Button,
   Card,

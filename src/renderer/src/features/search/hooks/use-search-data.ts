@@ -1,4 +1,4 @@
-import { services, useResource } from '@/services';
+import { loadAgentViews, loadConversationViews, services, useResource } from '@/services';
 import type { SearchData } from '../lib/build-index';
 
 /**
@@ -11,8 +11,8 @@ function orEmpty<T>(load: Promise<T[]>): Promise<T[]> {
 
 async function loadSearchData(): Promise<SearchData> {
   const [agents, conversations, tasks, automations, repos, providers, inbox] = await Promise.all([
-    orEmpty(services.agents.list()),
-    orEmpty(services.chat.conversations()),
+    orEmpty(loadAgentViews()),
+    orEmpty(loadConversationViews()),
     orEmpty(services.tasks.list()),
     orEmpty(services.automations.list()),
     orEmpty(services.code.repos()),

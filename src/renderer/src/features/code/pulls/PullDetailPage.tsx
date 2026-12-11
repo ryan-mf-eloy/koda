@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'react-router';
 import type { PullRequest } from '@/domain';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, Tabs } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useProfile, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useEffectivePull } from '../hooks/use-effective-pull';
 import { pullWorktree } from '../lib/worktree-pull';

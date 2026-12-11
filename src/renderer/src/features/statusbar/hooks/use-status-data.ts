@@ -9,7 +9,7 @@ import type {
   Task,
   TerminalSession,
 } from '@/domain';
-import { services, useResource } from '@/services';
+import { services, useAgentViews, useConversationViews, useResource } from '@/services';
 
 export interface StatusData {
   status?: StatusSnapshot;

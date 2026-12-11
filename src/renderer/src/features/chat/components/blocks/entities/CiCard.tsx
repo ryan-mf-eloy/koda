@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Button, toast } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useAgentView, useResource } from '@/services';
 import { useTimeouts } from '@/shared/hooks/use-timeouts';
 import { formatDuration } from '@/shared/lib/format';
 import { BlockCard } from '../BlockCard';

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Agent } from '@/domain';
-import { services, useResource } from '@/services';
+import { loadAgentViews, services, useResource } from '@/services';
 import { useAutomationsStore } from '../store/automations-store';
 
 /** Seeds the feature store once and loads the agents the screens show. */
@@ -12,7 +12,7 @@ export function useAutomationsData(): {
   const load = useResource(async () => {
     const [automations, agents] = await Promise.all([
       services.automations.list(),
-      services.agents.list(),
+      loadAgentViews(),
     ]);
     useAutomationsStore.getState().seed(automations);
     return agents;

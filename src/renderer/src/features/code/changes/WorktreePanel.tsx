@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import type { PullRequest, Repo, Worktree } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { KeyValue, StatusGlyph } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useConversationViews, useResource } from '@/services';
 import { useAgents } from '../hooks/use-agents';
 import { overallChecks } from '../lib/merge-state';
 import { worktreePull } from '../lib/worktree-pull';

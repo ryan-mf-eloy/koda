@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Agent } from '@/domain';
-import { services, useResource } from '@/services';
+import { useAgentViews } from '@/services';
 
 /** All agents, indexed by id and by lower-case name (reviewers are listed by name). */
 export function useAgents(): {

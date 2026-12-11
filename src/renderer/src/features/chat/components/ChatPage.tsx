@@ -4,7 +4,7 @@ import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState } from '@/design-system/primitives';
 import type { ComposerSettings, Conversation, Agent } from '@/domain';
-import { services, useResource } from '@/services';
+import { loadAgentViews, loadConversationView, loadConversationViews, services, useResource } from '@/services';
 import { usePageTab } from '@/shared/layout';
 import { useChatStore } from '../store/chat-store';
 import { ChatSkeleton } from './ChatSkeleton';
@@ -24,14 +24,14 @@ function defaultComposer(conversation: Conversation, agents: Agent[]): ComposerS
 async function loadChat(conversationId: string) {
   const [conversation, agents, messages, commands, providers, repos, contextUsage, conversations] =
     await Promise.all([
-      services.chat.conversation(conversationId),
-      services.agents.list(),
+      loadConversationView(conversationId),
+      loadAgentViews(),
       services.chat.messages(conversationId),
       services.chat.slashCommands(),
       services.providers.list(),
       services.code.repos(),
       services.chat.contextUsage(conversationId),
-      services.chat.conversations(),
+      loadConversationViews(),
     ]);
   const sourceControl = conversation?.worktreeId
     ? await services.code.sourceControl(conversation.worktreeId)
