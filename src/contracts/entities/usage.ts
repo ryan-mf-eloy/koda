@@ -73,7 +73,8 @@ export const UsageEventIdSchema = idSchema('use');
 
 /** A reported count: validated as a finite number; the recorder clamps negatives and fractions to 0 (L21 §5.2). */
 const Reported = z.number().finite().optional();
-const Ref = z.string().min(1).max(128);
+/** Attribution refs match the `usage.recorded` payload (L21 §3): at most 64 characters. */
+const Ref = z.string().min(1).max(64);
 
 /**
  * Token counts as reported, already split by the caller's runtime mapping (L21 §5.2 field table).
@@ -111,7 +112,7 @@ export const UsageEventInputSchema = z.strictObject({
   modelLabel: z.string().max(200),
   attribution: z
     .strictObject({
-      agentId: Ref.optional(),
+      agentId: idSchema('agt').optional(),
       conversationId: Ref.optional(),
       sessionId: Ref.optional(),
       runId: Ref.optional(),

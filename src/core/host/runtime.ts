@@ -15,7 +15,7 @@ import {
   type Logger,
 } from '../kernel';
 import { createSecretRedactor, secretLogRedactor } from '../api';
-import type { CorePorts, EventLoopMonitor, OsUser } from '../api';
+import type { CoreNetwork, CorePorts, EventLoopMonitor, OsUser } from '../api';
 
 /**
  * The OS account from `os.userInfo()`. The platform full-name lookup of L26 §5.3 is P5's; until
@@ -55,6 +55,26 @@ export function dailyFileSink(
 ): LogSink {
   return (record) => {
     append(join(dir, `core-${record.at.slice(0, 10)}.jsonl`), `${JSON.stringify(record)}\n`);
+  };
+}
+
+/**
+ * Network settings from the Core's environment: `HTTPS_PROXY`/`NO_PROXY` (either case), and in
+ * test builds only `KODA_TEST_PROVIDER_BASE` (L28 §5.3), which points every brand at the fake
+ * provider server.
+ */
+export function networkFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  testHooks: boolean = __KODA_TEST_HOOKS__,
+): CoreNetwork {
+  const nonEmpty = (v: string | undefined) => (v === undefined || v === '' ? undefined : v);
+  const testBase = testHooks ? nonEmpty(env['KODA_TEST_PROVIDER_BASE']) : undefined;
+  return {
+    proxy: {
+      httpsProxy: nonEmpty(env['HTTPS_PROXY']) ?? nonEmpty(env['https_proxy']),
+      noProxy: nonEmpty(env['NO_PROXY']) ?? nonEmpty(env['no_proxy']),
+    },
+    ...(testBase === undefined ? {} : { testProviderBase: testBase }),
   };
 }
 
@@ -100,6 +120,7 @@ export function productionPorts(
     osUser,
     eventLoop: eventLoopMonitor(),
     redactor,
+    network: networkFromEnv(process.env),
   };
   return { config, ports, logger };
 }

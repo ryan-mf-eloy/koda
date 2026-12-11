@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createLogger, FakeClock } from '../kernel';
 import { tempDir } from '../kernel/testing';
-import { dailyFileSink } from './runtime';
+import { dailyFileSink, networkFromEnv } from './runtime';
 
 describe('daily log file (L01 §2)', () => {
   it('writes each line to the file of its own day, so a Core running past midnight rolls over', () => {
@@ -22,5 +22,25 @@ describe('daily log file (L01 §2)', () => {
     } finally {
       dir.cleanup();
     }
+  });
+});
+
+describe('network settings from the environment', () => {
+  it('reads the proxy in either case and the test base only in test builds', () => {
+    const env = {
+      https_proxy: 'http://proxy.local:3128',
+      NO_PROXY: 'internal.example',
+      KODA_TEST_PROVIDER_BASE: 'http://127.0.0.1:4010',
+    };
+    expect(networkFromEnv(env, true)).toEqual({
+      proxy: { httpsProxy: 'http://proxy.local:3128', noProxy: 'internal.example' },
+      testProviderBase: 'http://127.0.0.1:4010',
+    });
+    expect(networkFromEnv(env, false)).toEqual({
+      proxy: { httpsProxy: 'http://proxy.local:3128', noProxy: 'internal.example' },
+    });
+    expect(networkFromEnv({ HTTPS_PROXY: '' }, true)).toEqual({
+      proxy: { httpsProxy: undefined, noProxy: undefined },
+    });
   });
 });

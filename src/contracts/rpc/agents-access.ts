@@ -20,8 +20,8 @@ type ToolGrant = z.infer<typeof AgentToolGrantSchema>;
 /**
  * What the agents module's `loadForAccess(input)` supplies for `agents.update`: the stored
  * covered values and grants, and whether going from the stored model/credential to the patched
- * ones is a crossing hop by L04 §5.9 (computed by the owner with L04's port; `false` when the
- * patch changes neither, and always `false` in M1, before L04 exists).
+ * ones is a crossing hop by L04 §5.9 (computed by the owner with model-policy's crossing check;
+ * `false` when the patch changes neither).
  */
 export interface AgentAccessRow {
   permissions: AgentPermissions;

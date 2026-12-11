@@ -51,6 +51,7 @@ export {
   type Core,
   type CoreOverrides,
   type CorePorts,
+  type CoreNetwork,
   type CoreStopReason,
 } from './compose/types';
 

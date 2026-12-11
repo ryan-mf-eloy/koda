@@ -1,4 +1,3 @@
-import { isId } from '@koda/contracts/ids';
 import { UsageEventInputSchema, type UsageEventInput } from '@koda/contracts/entities/usage';
 import { KodaError, type Clock, type DomainBus, type IdGenerator, type Logger } from '../kernel';
 import type { ChangeFeed, Db, WriteTx } from '../db';
@@ -33,8 +32,6 @@ export interface UsageDeps {
   localModels?: LocalModels;
 }
 
-const RUN_REF_MAX = 64;
-
 function invalidInput(issues: readonly { path: readonly PropertyKey[] }[]): KodaError {
   const paths = issues.map((i) => i.path.map(String).join('.') || '(root)').join(', ');
   return new KodaError('core.internal', { detail: `invalid usage event at ${paths}` });
@@ -49,11 +46,8 @@ export function createUsageLedger(deps: UsageDeps): UsageLedger {
   function emitRecorded(row: LedgerRow): void {
     const a = row.event.attribution ?? {};
     const split = splitOf(row.cost, row.event.source);
-    // The bus payload takes only well-formed run and agent ids; the row keeps the snapshot.
-    const runId = a.runId !== undefined && a.runId.length <= RUN_REF_MAX ? a.runId : undefined;
-    const rootRunId =
-      a.rootRunId !== undefined && a.rootRunId.length <= RUN_REF_MAX ? a.rootRunId : undefined;
-    const agentId = isId('agt', a.agentId) ? a.agentId : undefined;
+    // The input schema already bounds these to the `usage.recorded` payload shape.
+    const { runId, rootRunId, agentId } = a;
     try {
       domainBus.emit('usage.recorded', {
         usageEventId: row.id,

@@ -115,7 +115,7 @@ function generated(i: number): UsageEventInput {
         'agt_01JT0000000000000000000AB1',
         'agt_01JT0000000000000000000AB2',
         'agt_01JT0000000000000000000AB3',
-      ])
+      ] as const)
     : undefined;
   const projectId = chance(0.4)
     ? pick(['rep_01JT0000000000000000000RB1', 'rep_01JT0000000000000000000RB2'])

@@ -87,6 +87,20 @@ describe('record: idempotency, events and the topic', () => {
     ]);
   });
 
+  it('rejects attribution the usage.recorded payload could not carry, before any row', () => {
+    h = usageHarness();
+    const bad = [
+      { agentId: 'not-an-agent-id' },
+      { runId: 'r'.repeat(65) },
+      { conversationId: 'c'.repeat(65) },
+    ];
+    for (const attribution of bad) {
+      expect(() => record({ attribution } as Partial<UsageEventInput>)).toThrow();
+    }
+    expect(count('usage_events')).toBe(0);
+    expect(h.recorded).toHaveLength(0);
+  });
+
   it('writes inside the caller transaction: a rollback leaves no row and no event', () => {
     h = usageHarness();
     expect(() =>
