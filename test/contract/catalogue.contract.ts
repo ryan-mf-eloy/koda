@@ -12,7 +12,8 @@ import { LEGS, type ContractBackend } from './transport';
  */
 
 const UNKNOWN_MODEL = 'prv_01JM0CK0000000000000000099:no-such-model';
-const KEY = 'anthropic/claude-haiku-4-5';
+// In the bundled catalogue and in the mock's fixture catalogue alike.
+const KEY = 'anthropic/claude-haiku-5-5';
 
 const codeOf = (error: unknown) => (error as { code?: string }).code ?? 'unknown';
 
@@ -70,12 +71,35 @@ for (const leg of LEGS) {
       await client.providers.setModelOverride({ catalogueKey: KEY, patch: {} });
     });
 
-    it('providers.setPriceOverride appends a new version', async (ctx) => {
+    it('providers.setModelOverride and setPriceOverride refuse a key the catalogue does not know', async (ctx) => {
+      if (!ready().inScope('providers.setModelOverride')) return ctx.skip();
       if (!ready().inScope('providers.setPriceOverride')) return ctx.skip();
+      const { client } = ready();
+      const unknown = 'anthropic/no-such-model';
+      expect(
+        await client.providers
+          .setModelOverride({ catalogueKey: unknown, patch: { contextWindow: 1_000 } })
+          .then(() => 'ok', codeOf),
+      ).toBe('provider.override_invalid');
+      const rule = { base: { input: 1, output: 1 }, currency: 'USD' as const };
+      expect(
+        await client.providers
+          .setPriceOverride({ catalogueKey: unknown, rule })
+          .then(() => 'ok', codeOf),
+      ).toBe('provider.override_invalid');
+    });
+
+    it('providers.setPriceOverride appends a new version; the same rule again is not one (L04 §2.5)', async (ctx) => {
+      if (!ready().inScope('providers.setPriceOverride')) return ctx.skip();
+      const { client } = ready();
       const rule = { base: { input: 1_000_000, output: 5_000_000 }, currency: 'USD' as const };
-      const first = await ready().client.providers.setPriceOverride({ catalogueKey: KEY, rule });
-      const second = await ready().client.providers.setPriceOverride({ catalogueKey: KEY, rule });
+      const first = await client.providers.setPriceOverride({ catalogueKey: KEY, rule });
+      const again = await client.providers.setPriceOverride({ catalogueKey: KEY, rule });
+      expect(again.value).toEqual(first.value);
+      const other = { base: { input: 2_000_000, output: 6_000_000 }, currency: 'USD' as const };
+      const second = await client.providers.setPriceOverride({ catalogueKey: KEY, rule: other });
       expect(second.value.version).toBe(first.value.version + 1);
+      expect(second.value.id).not.toBe(first.value.id);
     });
 
     it('providers.refreshCatalogue answers counts or a provider.* code', async (ctx) => {

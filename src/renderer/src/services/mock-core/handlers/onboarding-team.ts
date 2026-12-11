@@ -1,5 +1,6 @@
 import type { Agent, StarterAgent } from '@koda/contracts/entities/agent';
 import { fail, record, result, str } from '../kernel';
+import { defaultChat } from '../providers-ops';
 import { newAgent } from '../seed';
 import { openDm } from './conversations';
 import { uniqueName } from './names';
@@ -110,6 +111,11 @@ function createTeam(input: Record<string, unknown>, ctx: MockContext) {
     setArchived(ctx, agent, !selected.has(starter));
   }
   const hadLead = currentLead(ctx) !== null;
+  // L10 §5.10, AC 21: the chosen model, else the default chat model of a connected provider.
+  const model =
+    typeof input.providerId === 'string' && typeof input.modelId === 'string'
+      ? { providerId: input.providerId, modelId: input.modelId }
+      : defaultChat(ctx.state.providers);
   for (const pick of chosen) {
     if (created.has(pick.id)) continue;
     const starter = STARTERS.find((row) => row.id === pick.id);
@@ -122,7 +128,12 @@ function createTeam(input: Record<string, unknown>, ctx: MockContext) {
         role: pick.role,
         description: starter.description,
         mascot: starter.mascot,
-        modelStatus: 'missing',
+        ...(model
+          ? {
+              providerId: model.providerId as Agent['providerId'],
+              modelId: model.modelId as Agent['modelId'],
+            }
+          : {}),
       }),
     );
     created.set(pick.id, id);

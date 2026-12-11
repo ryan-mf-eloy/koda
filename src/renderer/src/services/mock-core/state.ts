@@ -7,6 +7,7 @@ import type {
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { User } from '@koda/contracts/entities/profile';
 import { fail, type MockKernel } from './kernel';
+import { modelStatusOf } from './providers-ops';
 import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
@@ -61,6 +62,12 @@ export class MockState {
   agent(id: string): Agent {
     const agent = this.agents.find((candidate) => candidate.id === id);
     if (!agent) fail('agent.not_found', id);
+    return this.withModelStatus(agent);
+  }
+
+  /** Derives `modelStatus` from the providers tables on read, as the Core does (L10 §6). */
+  withModelStatus(agent: Agent): Agent {
+    agent.modelStatus = modelStatusOf(this.providers, agent.providerId, agent.modelId);
     return agent;
   }
 

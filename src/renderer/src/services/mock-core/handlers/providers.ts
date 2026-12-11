@@ -4,17 +4,21 @@ import { BRANDS } from '@koda/contracts/providers/brands';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import {
   LIMITS,
+  afterTest,
   applyTest,
-  fillDefaults,
   limitReached,
   pinnedAgents,
   reresolveDefaults,
-  syncConnection,
   unpin,
 } from '../providers-ops';
 import { assertKeyAllowed, checkBaseUrl } from '../provider-urls';
 import { catalogueEntries } from '../providers-seed';
-import type { CredentialId, MockConnection, MockCredential } from '../providers-state';
+import type {
+  CredentialId,
+  MockConnection,
+  MockCredential,
+  MockProviders,
+} from '../providers-state';
 import type { MockContext, MockHandler, MockHandlers } from './types';
 
 /**
@@ -74,13 +78,44 @@ function updateConnection(input: Record<string, unknown>, ctx: MockContext) {
       fail('provider.name_taken');
     connection.name = name;
   }
-  if (input.baseUrl === null) connection.baseUrl = null;
-  else if (input.baseUrl !== undefined) connection.baseUrl = checkBaseUrl(input.baseUrl);
+  if (input.baseUrl !== undefined) moveBaseUrl(providers, connection, input.baseUrl);
   if (typeof input.enabled === 'boolean') connection.enabled = input.enabled;
   if (typeof input.maxInFlight === 'number') connection.maxInFlight = input.maxInFlight;
   if (input.maxConcurrentRuns === null || typeof input.maxConcurrentRuns === 'number')
     connection.maxConcurrentRuns = input.maxConcurrentRuns;
   return result(providers.providerView(connection), providers.touch(connection.id));
+}
+
+/**
+ * L04 §3, §7: a stored API key is bound to its connection's origin. Moving the effective base URL
+ * to another origin while an `api-key` credential exists fails `provider.key_origin_changed`;
+ * any move of the effective URL makes the tested credentials `untested` (§4.1).
+ */
+function moveBaseUrl(providers: MockProviders, connection: MockConnection, raw: unknown): void {
+  if (raw === null && connection.brand === 'custom') fail('provider.invalid_url', 'missing');
+  const next = raw === null ? null : checkBaseUrl(raw);
+  const effective = (url: string | null) => url ?? BRANDS[connection.brand].defaultBaseUrl;
+  const keyed = providers.credentialsOf(connection.id).some((row) => row.kind === 'api-key');
+  const to = effective(next);
+  if (keyed && to !== null) {
+    assertKeyAllowed(to);
+    if (originOf(to) !== originOf(effective(connection.baseUrl)))
+      fail('provider.key_origin_changed');
+  }
+  if (to !== effective(connection.baseUrl)) {
+    for (const row of providers.credentialsOf(connection.id))
+      if (row.status === 'ok' || row.status === 'error') row.status = 'untested';
+  }
+  connection.baseUrl = next;
+}
+
+function originOf(url: string | null): string | null {
+  if (url === null) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
 }
 
 function removeConnection(input: Record<string, unknown>, ctx: MockContext) {
@@ -150,14 +185,7 @@ function addCredential(input: Record<string, unknown>, ctx: MockContext) {
   // starts its first sync (§5.4 "on connect") and fills null chat/coding defaults (§5.8).
   const view = providers.credentialView(credential, connection);
   applyTest(credential, credential.outcome, ctx.kernel.iso());
-  if (
-    credential.outcome === 'ok' &&
-    connection.modelsSyncedAt === null &&
-    connection.defaultCredentialId === credential.id
-  ) {
-    syncConnection(providers, connection, ctx.kernel.now());
-    fillDefaults(providers, connection.id);
-  }
+  afterTest(providers, credential, credential.outcome, ctx.kernel.now());
   return result(view, providers.touch(connection.id));
 }
 

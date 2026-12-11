@@ -326,13 +326,13 @@ describe('mock providers.* (L04 §3)', () => {
   it('setModelOverride accepts a catalogue key no connection lists yet (as the real Core)', async () => {
     const { client } = core();
     const set = await client.providers.setModelOverride({
-      catalogueKey: 'anthropic/claude-haiku-4-5',
+      catalogueKey: 'anthropic/claude-haiku-5-5',
       patch: { contextWindow: 150_000 },
     });
     expect(set.value.contextWindow).toBe(150_000);
     await expect(
       client.providers.setModelOverride({
-        catalogueKey: 'anthropic/claude-haiku-4-5',
+        catalogueKey: 'anthropic/claude-haiku-5-5',
         patch: { efforts: ['high'], defaultEffort: 'low' },
       }),
     ).rejects.toMatchObject({ code: 'provider.override_invalid' });

@@ -40,6 +40,18 @@ function family(slug: string): string {
   return head.split(/[-:.]/)[0] || 'model';
 }
 
+/**
+ * Prompt caching as the Core's catalogue maps it (L04 §2.6, §5.3): Claude families are
+ * `explicit` with the `5m` TTL only (no verified 1h write price); a model with a cache-read price
+ * caches by itself (`automatic`, the OpenAI shape); others `none`.
+ */
+function cachingOf(model: LegacyModel): Pick<ModelProfile, 'promptCaching' | 'cacheTtls'> {
+  if (model.tier === 'local') return { promptCaching: 'none', cacheTtls: [] };
+  if (/^claude-/.test(model.slug)) return { promptCaching: 'explicit', cacheTtls: ['5m'] };
+  if (/^(gpt-|o\d)/.test(model.slug)) return { promptCaching: 'automatic', cacheTtls: [] };
+  return { promptCaching: 'none', cacheTtls: [] };
+}
+
 /** A full L04 §2.6 profile for a fixture model; capability fields default to "absent". */
 export function profileOf(model: LegacyModel, runtime: ModelProfile['runtime']): ModelProfile {
   const has = (capability: LegacyModel['capabilities'][number]) =>
@@ -62,8 +74,7 @@ export function profileOf(model: LegacyModel, runtime: ModelProfile['runtime']):
     code: has('code'),
     contextWindow: model.contextWindow,
     maxOutput: Math.min(128_000, Math.floor(model.contextWindow / 4)),
-    promptCaching: 'none',
-    cacheTtls: [],
+    ...cachingOf(model),
     nativeCompaction: null,
     contextEditing: false,
     nativeToolSearch: false,
@@ -104,6 +115,13 @@ export function catalogueEntries(brand: ProviderBrand): LegacyModel[] {
 export function catalogueKeyOf(brand: ProviderBrand, slug: string): string | null {
   const provider = BRANDS[brand].catalogueProvider;
   return provider ? `${provider}/${slug}` : null;
+}
+
+/** Whether the fixture catalogue has an entry for `catalogueKey`. */
+export function isCatalogueKey(catalogueKey: string): boolean {
+  return SEEDED_BRANDS.some((brand) =>
+    catalogueEntries(brand).some((model) => catalogueKeyOf(brand, model.slug) === catalogueKey),
+  );
 }
 
 /**

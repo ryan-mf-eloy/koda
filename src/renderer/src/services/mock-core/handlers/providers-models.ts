@@ -3,8 +3,8 @@ import type { ModelProfile, Role } from '@koda/contracts/entities/model';
 import type { ProviderBrand } from '@koda/contracts/entities/provider';
 import { roundEffort, EFFORT_LADDER } from '../../effort';
 import { fail, optionalKey, record, result, str } from '../kernel';
-import { LIMITS, limitReached } from '../providers-ops';
-import { catalogueEntries, catalogueProfile, modelRow } from '../providers-seed';
+import { LIMITS, fillDefaults, limitReached } from '../providers-ops';
+import { catalogueEntries, catalogueProfile, isCatalogueKey, modelRow } from '../providers-seed';
 import { defaultEffortOf, type ConnectionId, type MockModel } from '../providers-state';
 import type { MockContext, MockHandlers } from './types';
 
@@ -13,6 +13,13 @@ import type { MockContext, MockHandlers } from './types';
  */
 
 const ROLES: readonly Role[] = ['chat', 'coding', 'fast', 'title'];
+
+/** §5.8: a `fast`/`title` default naming a model the user disabled becomes null. */
+function withdraw(providers: MockContext['state']['providers'], modelId: string): void {
+  const next = { ...providers.defaults };
+  for (const role of ['fast', 'title'] as const) if (next[role] === modelId) next[role] = null;
+  providers.defaults = next;
+}
 
 const command =
   (path: string, run: (input: Record<string, unknown>, ctx: MockContext) => unknown) =>
@@ -25,11 +32,15 @@ function effort(value: unknown): EffortLevel {
   return value as EffortLevel;
 }
 
-/** `model.unavailable` (L04 §6): not available, or its connection is not connected. */
+/**
+ * `model.unavailable` (L04 §6): not available, disabled by the user (L10 §5.1), not a chat model,
+ * or its connection is not connected.
+ */
 function usable(ctx: MockContext, modelId: unknown): MockModel {
   const providers = ctx.state.providers;
   const row = providers.models.find((candidate) => candidate.id === modelId);
-  if (!row || !row.available) fail('model.unavailable', String(modelId));
+  if (!row || !row.available || !row.enabled || row.profile.kind !== 'chat')
+    fail('model.unavailable', String(modelId));
   const connection = providers.connections.find((candidate) => candidate.id === row.connectionId);
   if (!connection || providers.status(connection) !== 'connected')
     fail('model.unavailable', String(modelId));
@@ -62,9 +73,17 @@ function profileOf(ctx: MockContext, row: MockModel) {
   return { ...profile, price: row.price, sources };
 }
 
+/** An override names a key the catalogue has, or one a model row carries (L04 §3). */
+function assertKnownKey(ctx: MockContext, key: string): void {
+  const known =
+    isCatalogueKey(key) || ctx.state.providers.models.some((row) => row.catalogueKey === key);
+  if (!known) fail('provider.override_invalid', 'unknown catalogue key');
+}
+
 function setModelOverride(input: Record<string, unknown>, ctx: MockContext) {
   const providers = ctx.state.providers;
   const key = str(input, 'catalogueKey');
+  assertKnownKey(ctx, key);
   const rows = providers.models.filter((row) => row.catalogueKey === key);
   const patch = record(input.patch) as Partial<ModelProfile>;
   const empty = Object.keys(patch).length === 0;
@@ -83,14 +102,33 @@ function setModelOverride(input: Record<string, unknown>, ctx: MockContext) {
   return result(merged, providers.touch());
 }
 
+/** A rule's JSON with sorted keys: equal rules compare equal whatever their key order. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value !== null && typeof value === 'object')
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`)
+      .join(',')}}`;
+  return JSON.stringify(value);
+}
+
 function setPriceOverride(input: Record<string, unknown>, ctx: MockContext) {
   const providers = ctx.state.providers;
   const key = str(input, 'catalogueKey');
   const rule = record(input.rule) as unknown as NonNullable<MockModel['price']>;
-  const version = (providers.priceVersions.get(key) ?? 1) + 1;
-  providers.priceVersions.set(key, version);
+  const tiers = rule.tiers ?? [];
+  if (!tiers.every((tier, i) => i === 0 || (tiers[i - 1]?.aboveTokens ?? 0) < tier.aboveTokens))
+    fail('provider.override_invalid', 'tiers must ascend by aboveTokens');
+  assertKnownKey(ctx, key);
+  // A retry of the same rule is not a new version (L04 §2.5): answer the stored one.
+  const last = providers.priceVersions.get(key);
+  if (last && canonical(last.rule) === canonical(rule))
+    return result({ id: last.id, version: last.version }, ctx.kernel.head);
+  const ref = { id: ctx.kernel.newId('prr'), version: (last?.version ?? 1) + 1 };
+  providers.priceVersions.set(key, { ...ref, rule });
   for (const row of providers.models) if (row.catalogueKey === key) row.price = rule;
-  return result({ id: ctx.kernel.newId('prr'), version }, providers.touch());
+  return result(ref, providers.touch());
 }
 
 export const providerModelHandlers: MockHandlers = {
@@ -147,6 +185,11 @@ export const providerModelHandlers: MockHandlers = {
     }
     if (row.enabled === enabled) return result(providers.modelView(row), ctx.kernel.head);
     row.enabled = enabled;
+    // R99: an unset `chat`/`coding` takes a model enabled on a connected connection; §5.8: a
+    // `fast`/`title` default naming a model now disabled becomes null.
+    if (enabled && providers.status(providers.connection(row.connectionId)) === 'connected')
+      fillDefaults(providers, row.connectionId);
+    if (!enabled) withdraw(providers, row.id);
     return result(providers.modelView(row), providers.touch(row.connectionId));
   }),
   'providers.setDefault': command('providers.setDefault', (input, ctx) => {
@@ -163,10 +206,15 @@ export const providerModelHandlers: MockHandlers = {
   'providers.setFallback': command('providers.setFallback', (input, ctx) => {
     const providers = ctx.state.providers;
     const modelId = input.modelId === null ? null : usable(ctx, input.modelId).id;
+    // §5.9: the consent names one provider. Kept for another model of the same connection when
+    // absent; a fallback on another connection (or none) starts without it.
+    const connectionOf = (id: string | null) => (id === null ? null : id.split(':')[0]);
+    const sameProvider =
+      connectionOf(providers.defaults.fallback.modelId) === connectionOf(modelId);
     const allowCrossing =
       typeof input.allowCrossing === 'boolean'
         ? input.allowCrossing
-        : providers.defaults.fallback.allowCrossing;
+        : sameProvider && providers.defaults.fallback.allowCrossing;
     providers.defaults = {
       ...providers.defaults,
       fallback: { modelId, enabled: input.enabled === true, allowCrossing },

@@ -48,7 +48,7 @@ export function agentPage(
     .filter((agent) =>
       wanted === 'archived' ? agent.state === 'archived' : agent.state !== 'archived',
     )
-    .map(toSummary);
+    .map((agent) => toSummary(ctx.state.withModelStatus(agent)));
   return paginate(rows, input, 200, 200);
 }
 

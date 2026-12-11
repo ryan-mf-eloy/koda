@@ -100,8 +100,8 @@ export class MockProviders {
   readonly forms = new Map<string, MockSecureForm>();
   /** User overrides per catalogue key (`setModelOverride`). */
   readonly overrides = new Map<string, Partial<ModelProfile>>();
-  /** Price rule versions written by `setPriceOverride`, per catalogue key. */
-  readonly priceVersions = new Map<string, number>();
+  /** The newest user price rule written by `setPriceOverride`, per catalogue key. */
+  readonly priceVersions = new Map<string, { id: string; version: number; rule: PriceRule }>();
   localServers: MockLocalServer[] = [];
 
   constructor(

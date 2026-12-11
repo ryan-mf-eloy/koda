@@ -2,7 +2,7 @@ import { KodaError } from '@koda/contracts/errors';
 import type { ProviderBrand } from '@koda/contracts/entities/provider';
 import { BRANDS } from '@koda/contracts/providers/brands';
 import { fail, optionalKey, record, result, str } from '../kernel';
-import { MOCK_TEST_LATENCY_MS, applyTest, syncConnection } from '../providers-ops';
+import { MOCK_TEST_LATENCY_MS, afterTest, applyTest, syncConnection } from '../providers-ops';
 import type { ScriptedOutcome } from '../providers-state';
 import { listedCount } from './providers';
 import type { MockContext, MockHandlers } from './types';
@@ -41,6 +41,7 @@ function test(input: Record<string, unknown>, ctx: MockContext) {
     const credential = providers.credential(input.credentialId);
     const connection = providers.connection(credential.connectionId);
     applyTest(credential, credential.outcome, ctx.kernel.iso());
+    afterTest(providers, credential, credential.outcome, ctx.kernel.now());
     const value = outcomeResult(ctx, connection.brand, credential.outcome);
     return result(value, providers.touch(connection.id));
   }
