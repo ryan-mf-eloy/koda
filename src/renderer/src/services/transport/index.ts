@@ -47,10 +47,9 @@ export async function createTransport(
     });
   }
   if (kind === 'ws') return createWsTransport(browserWsOptions());
-  if (
-    __KODA_TARGET__ === 'web' ||
-    (typeof __KODA_TARGET__ === 'undefined' && typeof window !== 'undefined' && !window.koda)
-  ) {
+  // `typeof` first: without the define, reading `__KODA_TARGET__` throws a ReferenceError.
+  const built = typeof __KODA_TARGET__ === 'undefined' ? undefined : __KODA_TARGET__;
+  if (built === 'web' || (built === undefined && typeof window !== 'undefined' && !window.koda)) {
     const { createMockTransport } = await import('../mock-core');
     return createMockTransport({ params });
   }
