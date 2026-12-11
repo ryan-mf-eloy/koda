@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { BrowserWindow, shell } from 'electron';
+import { openWindowLink } from './external-links';
 import { APP_ORIGIN } from './protocol';
 
 const isMac = process.platform === 'darwin';
@@ -27,10 +28,9 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
 
   window.once('ready-to-show', () => window.show());
 
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) void shell.openExternal(url);
-    return { action: 'deny' };
-  });
+  window.webContents.setWindowOpenHandler(({ url }) =>
+    openWindowLink(url, (allowed) => void shell.openExternal(allowed)),
+  );
 
   const allowedOrigin = devServerUrl ? new URL(devServerUrl).origin : APP_ORIGIN;
   window.webContents.on('will-navigate', (event, url) => {
