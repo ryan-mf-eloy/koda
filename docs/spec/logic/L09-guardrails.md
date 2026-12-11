@@ -1289,7 +1289,7 @@ CLAUDE.md GEMINI.md .cursorrules .cursor/rules/** .claude/** .agents/** .codex/*
    is (a) a native file tool or `browser_download` (L23 §5.1: the Core moves the download into the
    run's file root and records it), (b) a mediated CLI write or edit call (path from the request,
    sha256 read after the call; L05), or (c) a file L14's CLI-runtime scan attributes to that run
-   (`run_id` at registration, L14 §5.6 step 5); L14 and L05 call the marking port
+   (`run_id` at registration, L14 §5.6 step 4, "Taint mark"); L14 and L05 call the marking port
    (`Taint.markFile(realpath, sha256, runId, hostId?)`, §3.2) for each such file. Reading such a
    file while its sha256 still matches wraps it as untrusted and taints the reading session, in any
    later session too. The mark is removed when the file changes by an untainted write or outside
@@ -1476,7 +1476,7 @@ guardrail policy they implement.
   call with the same `callId` first after reconnect and gets the stored result or re-attaches to
   the parked approval, so the effect happens once. `host.home_unreachable` applies only to calls
   first made while not linked. If the run's own limits end the wait, L08 §4.1 settles the call as
-  outcome unknown for classes outside `read` ("Did this happen?"), never as an automatic retry
+  outcome unknown when it is in L08's home-effect set ("Did this happen?"), never as an automatic retry
   under a new `callId`.
 - **Deferred home writes** (R77; L24b §5.19). A write deferred while the link was down is decided
   at replay with the stricter of the state recorded at call time on the host (`taint`,
@@ -1976,7 +1976,8 @@ C:\x"` and `cmd /c "del /s C:\x"` are opaque and ask `dangerous_command`; "Alway
     bridge lists no memory, knowledge or global-skill tool; a full-access acknowledgement does not
     count; the native runtime needs none; `import.sanitize` clears the column.
 77. `[linux-ci]` External-run skills (agents-data #5): an external-instruction run lists only the
-    agent's own skills; `read_skill_file` on a global skill fails as outside its roots.
+    agent's own skills; `load_skill` and `read_skill_file` on a global skill fail
+    `skill.not_available` (L12 §3.3).
 78. `[linux-ci]` Approval lifecycle (guardrails #13, sessions #5): two `approvals.retry` on the same
     expired native approval return the same pending approval; Retry runs decide again, so a call
     that an allow rule created meanwhile runs without asking and one denied meanwhile is denied;

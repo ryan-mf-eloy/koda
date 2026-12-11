@@ -388,7 +388,8 @@ call, in trusted and untrusted repos alike, uses L08 §5.12's hardened invocatio
 single git program-key list (§5.1). This document does not keep a list of its own: the trust
 dialog shows, and `git_config_hash` covers, exactly the repository-local keys of that list. Hooks
 and repository merge drivers run only through an explicit `execute`-class call inside the L09
-§5.10 sandbox (the panel's commit, or an agent's `git_commit` approved as `execute`, L09). In an
+§5.10 sandbox (the panel's commit, pull or stash pop, or an agent's `git_commit`, `git_pull` or `git_stash`
+approved as `execute`, L09). In an
 untrusted repository, or in a trusted one whose hash no longer matches, repository-local transport
 keys (`http.*`, `remote.*.proxy`, `url.*`, `credential.*`, `core.gitProxy`) make Koda's helper give
 no credential (L08 §5.12).
@@ -481,7 +482,7 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
   leading `-` in host or path); `ext::`, `file://`, `fd::`, other transports and local paths →
   `git.url_refused`. The same validation applies to remote URLs read from `.git/config` before
   Koda fetches or pushes, and to `code.cloneOnHost` (L24b calls this module).
-- Base env: the L03 §5.5 git consumer env plus `LC_ALL=C`, `GIT_PAGER=cat`, `GIT_EDITOR=true`,
+- Base env: the L03 §5.5 git consumer env plus `LC_ALL=C`, `GIT_PAGER=cat`, `GIT_EDITOR=:`,
   `GIT_TERMINAL_PROMPT=0`, and `GIT_OPTIONAL_LOCKS=0` for read-only status/diff polling.
 - **SSH remotes** (edge#15): fetch, push and clone to an `ssh://` or scp-form remote always get
   `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, so a key needing a passphrase fails at once instead of
@@ -1090,11 +1091,12 @@ Criteria not verifiable on Linux CI are marked so.
 3. In an untrusted **and** in a trusted repo with `core.fsmonitor` set to a script that writes a
    marker file, `code.sourceControl`, `code.diff`, `code.log`, fetch and push do not create the
    marker (core#5); the same holds, table-driven, for every program key of L08 §5.12's git
-   program-key list (the fixture of L08 criterion 23) through the panel commands: `core.askPass`
+   program-key list (the fixtures of L08 criterion 23, one case per key) through the panel commands: `core.askPass`
    with `code.fetch` and the background `git.autoFetch` against a fake forge answering 401 with no
    account; `gpg.ssh.program` and `gpg.program` with `code.commit` under an SSH and a GPG signing
    profile and with no signing profile (the commit is then unsigned); a `merge.x.driver` with a
-   `.gitattributes` entry on a conflicting `code.stashPop`; `core.gitProxy` and a local
+   `.gitattributes` entry on a conflicting `code.stashPop` and `code.pull` (untrusted repo only; in a
+   trusted repo the driver runs only inside the L09 §5.10 sandbox, as L08 criterion 42 says); `core.gitProxy` and a local
    `url.<base>.insteadOf` on `code.fetch` (`git.url_refused`). A repository-local `http.proxy`
    pointing at a fake proxy makes `code.push` in an untrusted repo reach the fake forge with no
    token, and the fake proxy never receives the token. After `trustProject`, the panel's commit runs
