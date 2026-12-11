@@ -8,7 +8,14 @@ import type { RpcContext } from './context';
 import { assertAccepting, type Lifecycle } from './lifecycle';
 import type { RpcGuards, StreamHandle } from './ports';
 import { idempotencyKeyOf, isAsyncIterator, releasing, streamIdOf } from './call-helpers';
-import { inputBytes, invalidInput, toKoda, toWireError, withoutDetail } from './wire-errors';
+import {
+  inputBytes,
+  invalidInput,
+  invalidInputCount,
+  toKoda,
+  toWireError,
+  withoutDetail,
+} from './wire-errors';
 
 export { toWireError } from './wire-errors';
 
@@ -211,7 +218,9 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         else deps.guards.idempotency.release(claim);
       }
       let koda = toKoda(error);
-      if (meta?.sensitive && koda.code !== 'rpc.invalid_input') {
+      if (meta?.sensitive && koda.code === 'rpc.invalid_input') {
+        koda = invalidInputCount(koda);
+      } else if (meta?.sensitive) {
         koda = withoutDetail(koda);
         if (koda.code === 'core.internal') deps.logger.error('rpc call failed', { procedure });
       } else if (koda.code === 'core.internal') {

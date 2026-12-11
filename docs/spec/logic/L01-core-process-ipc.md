@@ -691,7 +691,9 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
   (the stream credit of §5.7). Only `services/transport/*`
   and `core/api/message-port.ts` change.
 - Validation: every input is parsed with its Zod schema in the Core before the handler runs
-  (`rpc.invalid_input` with the Zod issue paths in `detail`, values omitted). Outputs are validated
+  (`rpc.invalid_input` with the Zod issue paths in `detail`, values omitted; key names are client
+  data, so each path segment is cut at 64 characters and at most 20 paths are listed, and a
+  `sensitive` procedure reports only the number of issues). Outputs are validated
   in every build, so a handler cannot return data outside its contract: a field of the wrong type
   fails `core.internal`, a field the schema does not declare is dropped before the reply.
 - Size: 16 MiB per message on MessagePort, 4 MiB per WebSocket message (L24); larger payloads go

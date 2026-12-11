@@ -347,4 +347,31 @@ describe('input validation (L01 §5.10)', () => {
     expect(JSON.stringify(t.sink.records)).not.toContain(value);
     expect(JSON.stringify(error.toJSON())).not.toContain(value);
   });
+
+  it('caps client-chosen key names: each path segment at 64 characters, at most 20 paths', async () => {
+    const client = createInProcessClient(t.core);
+    const long = `k${'x'.repeat(200)}`;
+    const extra = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`${long}${i}`, 1]));
+    const error = await failure(
+      client.system.hello({
+        contractVersion: '0.2.0',
+        client: { kind: 'desktop', version: '1' },
+        ...extra,
+      } as never),
+    );
+    expect(error.code).toBe('rpc.invalid_input');
+    expect(error.detail).not.toContain('x'.repeat(64));
+    expect(error.detail).toContain('(+10 more)');
+    const logged = t.sink.records.filter((r) => r.msg === 'rpc call').at(-1);
+    expect(String(logged?.['issues']).length).toBeLessThan(20 * 70 + 40);
+  });
+
+  it('a sensitive procedure reports only the number of issues, never a key name', async () => {
+    const client = createInProcessClient(t.core);
+    const pasted = 'sk-pasted-into-a-key-name-0123456789';
+    const error = await failure(client.vault.unlock({ passphrase: 'p', [pasted]: true } as never));
+    expect(error).toMatchObject({ code: 'rpc.invalid_input', detail: 'invalid: 1 issue(s)' });
+    expect(JSON.stringify(error.toJSON())).not.toContain('pasted');
+    expect(JSON.stringify(t.sink.records)).not.toContain('pasted');
+  });
 });
