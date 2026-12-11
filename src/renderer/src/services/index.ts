@@ -35,7 +35,11 @@ export type { FrameHandler, StreamFrame } from './data/streams';
 export type { CommandPath, InputOf, OutputOf, QueryPath, StreamPath } from './procedures';
 export { KODA_TARGET, type KodaTarget } from './target';
 export { isLegacyUnavailable, legacyServices } from './legacy/adapters';
-export { importLegacySettings, LEGACY_KEYS } from './legacy/local-storage';
+export {
+  importLegacySettings,
+  LEGACY_KEYS,
+  type LegacyImportOutcome,
+} from './legacy/local-storage';
 export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
 
 /**
