@@ -569,3 +569,39 @@ device:<id> | host:<id> | webhook`) desde o M0. Servidor HTTP/WS: bind em loopba
   na ordem M1 → M11 do §5.
 - Achados que só dependem de fato externo a verificar no marco dono (`m5-verify`, spike do M6,
   medidas do M4) não bloqueiam o início: ficam listados no marco, com o critério de verificação.
+
+## 11. Encerramento da revisão da spec e início da implementação (2026-12-11)
+
+**Resultado das seis revisões adversariais da spec**
+
+| Revisão | Achados | Bloqueantes | Observação                                                  |
+| ------- | ------- | ----------- | ----------------------------------------------------------- |
+| 02      | 133     | 10          |                                                             |
+| 03      | 52      | 8           |                                                             |
+| 04      | 60      | 12          | funcionalidades restauradas (R58) reabriram superfície      |
+| 05      | 39      | 3           | cobertura parcial                                           |
+| 06      | 232     | 5           | doze fatias lidas por inteiro; primeira com cobertura total |
+
+A revisão 06 foi a última (diretriz do dono, §10). Todos os 232 achados foram corrigidos na rodada 8
+(sete editores, três passadas de consistência), conferidos ponto a ponto por doze verificadores
+(`docs/plan/verification-06-*.md`: 211 fechados, 21 parciais, nenhum aberto), os parciais corrigidos
+e reconferidos (`verification-06-recheck.md`: restaram dois, fechados pelo coordenador com a menor
+mudança indicada pelo verificador). Decisões: R91–R98 em `docs/spec/logic/RECONCILIATION.md`.
+
+**O que fica para verificar em cada marco** (marcadores definidos em L28; registro em
+`docs/testing/verify-log.md`): fatos de fornecedor do M5 (`m5-verify`: OAuth/DCR/CIMD por
+integração), do M6 (`m6-verify`: completude da lista de chaves do git, matriz de garantias dos CLIs),
+do M8 (`m8-verify`: fontes de janelas de uso, preferências de WebRTC do navegador), do M10
+(`m10-verify`: opções do OpenSSH do sistema, PTY sob o supervisor, `sandbox-exec`) e as medidas de
+desempenho do M4.
+
+**Decisões do dono ainda abertas** (não travam o M1): domínio que hospeda o documento de metadados
+OAuth (bloqueia o M5); contas de assinatura de código e chave minisign (M11).
+
+**Implementação.** A partir daqui a spec só muda pela revisão de cada marco, com código e documento
+no mesmo commit. O M1 segue `docs/plan/m1-work-breakdown.md`: congelamento de contratos pelo
+coordenador (contratos compartilhados → contratos por módulo → roteador com stubs, migrações e
+composição), depois oito pacotes de trabalho em worktrees próprios, fila de merge serial com
+`pnpm check` verde a cada merge, revisão e adversarial sobre o diff, e o portão de saída (teste de
+contrato mock × real, tabela das stores do M1, e2e, CI nas três plataformas). Verificado no fecho do
+M0 em 2026-12-11: `pnpm check` (975 testes), `pnpm e2e` (140), `pnpm e2e:electron` (1), `pnpm build`.
