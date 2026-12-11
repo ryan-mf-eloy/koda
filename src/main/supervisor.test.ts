@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { START_TIMEOUT_MS } from '@koda/contracts/host-bridge';
 import { KodaError } from '@koda/contracts/errors';
-import { CORE_EXIT, Supervisor, UNREADY_STOP_MS } from './supervisor';
+import { CORE_EXIT, Supervisor, UNREADY_STOP_MS, failedChoices } from './supervisor';
 import {
   FakeMainClock,
   READY,
@@ -372,5 +372,15 @@ describe('supervisor (L01 §4.1)', () => {
     t.clock.advance(500);
     old.send(READY);
     expect(t.supervisor.state).toBe('starting');
+  });
+});
+
+describe('failed dialog (L01 §6)', () => {
+  it('offers Restart, Open logs and Quit; no Restart for a fatal that cannot succeed on retry', () => {
+    expect(failedChoices(undefined)).toEqual(['restart', 'open-logs', 'quit']);
+    expect(failedChoices('core.internal')).toEqual(['restart', 'open-logs', 'quit']);
+    for (const code of ['db.migration_failed', 'db.newer_than_app', 'core.invalid_config']) {
+      expect(failedChoices(code)).toEqual(['open-logs', 'quit']);
+    }
   });
 });

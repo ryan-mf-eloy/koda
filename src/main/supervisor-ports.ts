@@ -29,6 +29,20 @@ export const FAILED_CODES = new Set([
   'db.sqlite_too_old',
 ]);
 
+/** A choice of the native "Koda could not start" dialog (L01 §6). */
+export type FailedChoice = 'restart' | 'open-logs' | 'quit';
+
+/**
+ * The buttons of the `failed` dialog, in order (L01 §6): Restart, Open logs, Quit. Restart is
+ * left out for a `fatal` code in `FAILED_CODES`: it cannot succeed on a retry. "Restore backup"
+ * joins when L02's restore lands (L01 §11). `undefined` = the Core exited with no `fatal`.
+ */
+export function failedChoices(code: string | undefined): FailedChoice[] {
+  return code !== undefined && FAILED_CODES.has(code)
+    ? ['open-logs', 'quit']
+    : ['restart', 'open-logs', 'quit'];
+}
+
 export interface CoreChild<P> {
   readonly pid: number | undefined;
   post(message: MainToCoreMessage, transfer?: P[]): void;

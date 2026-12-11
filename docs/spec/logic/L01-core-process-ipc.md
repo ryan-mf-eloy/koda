@@ -1052,6 +1052,10 @@ skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do t
   `attachClient`, `detachClient`, `prepareShutdown`, `ready` and `fatal`.
 - `boot.progress` and the supervisor's progress-aware 30 s timer (§3.6, §4.1); `streams.ack` and
   the credit-based buffer (§5.7); the queued `requestPort()` before `ready` (§3.1).
+- "Restore backup" in main's `failed` dialog (§4.1, §6) waits for L02's restore: the dialog offers
+  Restart, Open logs and Quit, and leaves Restart out for a `fatal` code that cannot succeed on a
+  retry (`db.newer_than_app`, `db.migration_failed`, `db.corrupt`, `core.invalid_config`,
+  `db.sqlite_too_old`).
 - Boot step 5 off the Core thread (§5.2, §3.6). The pre-migrate backup's `VACUUM INTO` and every
   migration still run synchronously on the Core thread inside L02's `runMigrations`, so
   `boot.progress` goes out at step boundaries only: `{ phase: 'backup' }` before the backup and

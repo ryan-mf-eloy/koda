@@ -1,10 +1,17 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BrowserWindow, dialog } from 'electron';
+import { BrowserWindow, dialog, shell } from 'electron';
 import type { KodaErrorData } from '@koda/contracts/errors';
 import { isHeadlessCoreHolder, psProbe, type LockHolder } from './process-identity';
 import { QUIT_BUTTONS, type QuitAnswer } from './quit-gate';
-import type { MainStrings } from './strings';
+import type { MainStringKey, MainStrings } from './strings';
+import { failedChoices, type FailedChoice } from './supervisor-ports';
+
+const FAILED_LABELS: Record<FailedChoice, MainStringKey> = {
+  restart: 'shell.coreFailed.restart',
+  'open-logs': 'shell.coreFailed.openLogs',
+  quit: 'shell.coreFailed.quit',
+};
 
 /**
  * The native dialogs and the "Updating your data…" window of the supervisor (L01 §4.1, §5.1,
@@ -57,11 +64,19 @@ export function supervisorUi(
     },
     failed(error: KodaErrorData | undefined): void {
       const code = error?.code ?? 'core.internal';
-      void ask(
-        strings.t('shell.coreFailed.title'),
-        strings.t('shell.coreFailed.detail', { code }),
-        [strings.t('shell.coreFailed.restart'), strings.t('shell.coreFailed.quit')],
-      ).then((answer) => (answer === 0 ? actions.restart() : actions.quit()));
+      const choices = failedChoices(error?.code);
+      const detail = choices.includes('restart')
+        ? strings.t('shell.coreFailed.detail', { code })
+        : strings.t('shell.coreFailed.detailNoRetry', { code });
+      const labels = choices.map((choice) => strings.t(FAILED_LABELS[choice]));
+      const loop = async (): Promise<void> => {
+        const choice = choices[await ask(strings.t('shell.coreFailed.title'), detail, labels)];
+        if (choice === 'restart') return actions.restart();
+        if (choice !== 'open-logs') return actions.quit();
+        await shell.openPath(join(actions.dataDir, 'logs'));
+        return loop();
+      };
+      void loop();
     },
     blocked(holder: { pid: number; kind: string }): void {
       // Stopping the holder is offered on POSIX only (Windows needs the named shutdown event).
