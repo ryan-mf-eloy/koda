@@ -30,8 +30,9 @@ import {
   type Migration,
   type SettingsRepository,
 } from '../db';
+import { bridgeKeyWrapper, createRedactor, createSecrets, redactingLogger } from '../secrets';
 import { createBoot } from './boot';
-import { withDefaultGuards } from './port-defaults';
+import { noHostBridge, withDefaultGuards } from './port-defaults';
 import type { GitConfig, HostBridge, KeyWrapper, OsUser, RpcGuards } from './ports';
 import { createRouter, type KodaRouter, type ModuleFacades } from './router';
 import { capabilitiesOf, servedProcedures } from './routes/shared';
@@ -186,9 +187,32 @@ function compose(
     principal,
   });
 
+  // ── P2 secrets (L03 M1) ────────────────────────────────────────────────────────────────
+  // The redactor is shared by the module and its logger: every value the vault learns is
+  // masked in the lines `core/secrets` writes (L03 §5.6). Wiring it into the host logger for
+  // every module is a kernel change (P1); see the P2 report.
+  const redactor = createRedactor();
+  const secrets = createSecrets({
+    db,
+    feed,
+    events,
+    meta,
+    clock,
+    ids,
+    logger: redactingLogger(logger.child({ module: 'secrets' }), redactor),
+    bridge: ports.hostBridge ?? noHostBridge,
+    keyWrapper:
+      ports.keyWrapper ?? (ports.hostBridge ? bridgeKeyWrapper(ports.hostBridge) : undefined),
+    dataDir: layout.root,
+    homeDir: async () => (await ports.osUser.info()).homeDir,
+    platform: ports.runtime.platform,
+    redactor,
+  });
+  // ── end P2 secrets ─────────────────────────────────────────────────────────────────────
+
   // Module blocks (M1 breakdown §2.5) replace these `undefined`s as each package lands.
   const facades: ModuleFacades = {
-    secrets: overrides.facades?.secrets,
+    secrets: overrides.facades?.secrets ?? secrets.api,
     storage: overrides.facades?.storage,
     agents: overrides.facades?.agents,
     settings: overrides.facades?.settings,
@@ -220,6 +244,7 @@ function compose(
       if (closed) return;
       closed = true;
       bus.emit('core.stopping', { reason: 'close' });
+      secrets.close(); // P2: drops the data key from memory, stops the form sweep
       try {
         db.write((tx) => meta.set(tx, 'boot.lastShutdown', 'clean'));
         db.conn.pragma('wal_checkpoint(TRUNCATE)');

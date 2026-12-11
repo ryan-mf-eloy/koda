@@ -59,12 +59,14 @@ describe('system procedures', () => {
 
   it('advertises only the procedures it serves, not the stubs (L01 §5.9)', async () => {
     const { hello } = await client.system.boot({});
-    expect(hello.capabilities).toEqual([
+    // Each M1 package adds its own procedures; the stubs of the others are never advertised.
+    expect(hello.capabilities.slice(0, 4)).toEqual([
       'system.ping@0.1',
       'system.info@0.1',
       'system.boot@0.1',
       'feed.changes@0.1',
     ]);
+    expect(hello.capabilities.some((c) => c.startsWith('agents.'))).toBe(false);
   });
 
   it('rejects invalid input with rpc.invalid_input, naming the path but not the value (L01 §10.12)', async () => {

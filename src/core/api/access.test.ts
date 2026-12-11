@@ -37,7 +37,6 @@ describe('stub routes', () => {
   it('answer rpc.not_found for every procedure whose module has not landed', async () => {
     const local = client('local-desktop');
     expect(await code(local.agents.list({}))).toBe('rpc.not_found');
-    expect(await code(local.vault.status({}))).toBe('rpc.not_found');
     expect(await code(local.settings.all({}))).toBe('rpc.not_found');
     expect(await code(local.storage.stats({}))).toBe('rpc.not_found');
     expect(await code(local.inbox.counts({}))).toBe('rpc.not_found');
