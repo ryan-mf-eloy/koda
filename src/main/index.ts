@@ -11,6 +11,12 @@ import { claimSingleInstance } from './single-instance';
 import { mainStrings, type MainStrings } from './strings';
 import { createMainWindow } from './window';
 
+/**
+ * "Quit Koda" from the renderer (the preload's `quit()`). The same literal is in
+ * `preload/index.ts`; it belongs in `@koda/contracts/desktop-ipc` (requested from the coordinator).
+ */
+const QUIT_REQUEST_CHANNEL = 'koda:quit-request';
+
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;
 
@@ -93,6 +99,10 @@ if (!claimSingleInstance()) {
   }
 
   ipcMain.on(CORE_PORT_REQUEST_CHANNEL, (event) => supervisor.requestPort(event.sender));
+  // Only one of our windows may ask; the request goes through the same gate as Cmd+Q.
+  ipcMain.on(QUIT_REQUEST_CHANNEL, (event) => {
+    if (BrowserWindow.fromWebContents(event.sender)) void gate('quit');
+  });
 
   void app.whenReady().then(() => {
     strings = mainStrings(app.getLocale());

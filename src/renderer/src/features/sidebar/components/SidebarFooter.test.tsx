@@ -62,4 +62,22 @@ describe('user menu reads profile.get (L26 §5.3, §11)', () => {
     expect(close).toHaveBeenCalledTimes(1);
     close.mockRestore();
   });
+
+  it('L01 §5.5: on the desktop Quit Koda asks main through the bridge (macOS too)', async () => {
+    const close = vi.spyOn(window, 'close').mockImplementation(() => {});
+    const quit = vi.fn();
+    window.koda = { platform: 'darwin', requestPort: () => {}, quit };
+    try {
+      renderFooter();
+      await flush();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(screen.getByRole('button'));
+      await user.click(await screen.findByRole('menuitem', { name: /footer\.quit/ }));
+      expect(quit).toHaveBeenCalledTimes(1);
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      delete window.koda;
+      close.mockRestore();
+    }
+  });
 });

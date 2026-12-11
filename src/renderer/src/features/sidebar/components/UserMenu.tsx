@@ -28,11 +28,12 @@ const locales: Locale[] = ['en', 'pt-BR'];
 const icon = { strokeWidth: 1.75 } as const;
 
 /**
- * Closes the window, which on Windows and Linux quits through main's quit gate (L01 §5.5). The
- * preload bridge has no quit call yet, so on macOS this only closes the window.
+ * Quits through main's quit gate (L01 §5.5) on every platform, macOS included. Without the
+ * desktop bridge (the web build) it closes the window.
  */
 function quitKoda() {
-  window.close();
+  if (window.koda) window.koda.quit();
+  else window.close();
 }
 
 /** Account menu: profile, workspace utilities (integrations, models, settings, help), theme and language submenus, shortcuts, Quit Koda. */
