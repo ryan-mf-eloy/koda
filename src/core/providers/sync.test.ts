@@ -131,6 +131,22 @@ describe('model sync (L04 §5.4)', () => {
     expect(rows(id).find((r) => r.slug === 'gpt-c')).toMatchObject({ enabled: 0 });
   });
 
+  it("keeps the catalogue's deprecated flag in the stored profile and never first-enables it (L04 §5.4 step 4)", async () => {
+    catalogue.entries['openai/gpt-old'] = { ...known('gpt-old'), deprecated: true };
+    const id = await connected(['gpt-a', 'gpt-old']);
+    const old = rows(id).find((r) => r.slug === 'gpt-old');
+    expect(old).toMatchObject({ profile_source: 'catalogue', enabled: 0 });
+    expect((JSON.parse(old?.profile_json ?? '{}') as ModelProfile).deprecated).toBe(true);
+    expect(h.providers.directory.model(`${id}:gpt-old`)?.profile.deprecated).toBe(true);
+    // A refresh that marks a listed model deprecated updates its row, and leaves it enabled.
+    catalogue.entries['openai/gpt-a'] = { ...known('gpt-a'), deprecated: true };
+    const out = await f().syncModels({ connectionId: id }, LOCAL);
+    expect(out.value.updated).toBe(1);
+    const a = rows(id).find((r) => r.slug === 'gpt-a');
+    expect(a).toMatchObject({ enabled: 1 });
+    expect((JSON.parse(a?.profile_json ?? '{}') as ModelProfile).deprecated).toBe(true);
+  });
+
   it('setModelEnabled caps enabled models at 200 and fails on an unknown model', async () => {
     const id = await connected(['gpt-a']);
     const out = f().setModelEnabled({ modelId: `${id}:gpt-a`, enabled: false }, LOCAL);
