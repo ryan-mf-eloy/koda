@@ -939,7 +939,8 @@ with `active = 0` and flipped in one transaction after validation.
   `provider.unreachable`.
 - Catalogue and price data are untrusted input: Zod-validated, size-capped, numbers bounded
   (prices ≤ $10,000/MTok, context ≤ 100M); profile text (`description`) is rendered as plain text.
-- Provider error bodies pass the secret redactor before storage (L03).
+- Provider error bodies pass the secret redactor before storage (L03). Only the first 64 KiB of a
+  non-2xx body is read, classified and redacted; the rest is dropped unread, and `detail` keeps 2 KiB.
 - Model sync never enables a model automatically after the first connect, so a remote catalogue
   change cannot route agents to a new model.
 - Billing and privacy boundary: no automatic path moves a conversation to a billed credential or to

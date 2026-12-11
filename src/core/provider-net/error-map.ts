@@ -11,6 +11,12 @@ import { parseRetryHint } from './retry-hints';
 
 export const DETAIL_MAX = 2_048;
 
+/**
+ * An error body is classified and redacted from its first 64 KiB only: the funnel stops reading
+ * there, and a body handed over whole (the AI SDK's `APICallError`) is cut here first.
+ */
+export const ERROR_BODY_MAX = 64 * 1024;
+
 /** A mapped failure and the server's retry hint, if it gave one (L04 §5.10). */
 export interface ProviderFailure {
   error: KodaError;
@@ -91,8 +97,10 @@ export function mapHttpFailure(
   redactor: Pick<SecretRedactor, 'redact'>,
   now: number,
 ): ProviderFailure {
-  const code = codeFor(failure.status, failure.body);
-  const detail = safeDetail(`HTTP ${failure.status}: ${failure.body}`, redactor);
+  const body =
+    failure.body.length > ERROR_BODY_MAX ? failure.body.slice(0, ERROR_BODY_MAX) : failure.body;
+  const code = codeFor(failure.status, body);
+  const detail = safeDetail(`HTTP ${failure.status}: ${body}`, redactor);
   // A 4xx we could not classify is a request the vendor rejected: retrying will not help.
   const options =
     code === 'provider.bad_response' && failure.status >= 400 && failure.status < 500

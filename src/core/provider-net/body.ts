@@ -16,6 +16,8 @@ export interface BodyLimits {
   deadline: number | undefined;
   /** The caller's abort: it fails the body read with an `AbortError` and closes the socket. */
   signal?: AbortSignal | undefined;
+  /** Over `maxBytes`, end the body at the cap instead of failing it (error bodies, L04 §6). */
+  truncate?: boolean;
 }
 
 function abortError(): Error {
@@ -109,6 +111,14 @@ export function toResponse(
       stream.on('data', (chunk: Buffer) => {
         if (finished) return;
         bytes += chunk.byteLength;
+        if (bytes > limits.maxBytes && limits.truncate === true) {
+          const keep = chunk.byteLength - (bytes - limits.maxBytes);
+          if (keep > 0) controller.enqueue(new Uint8Array(chunk.buffer, chunk.byteOffset, keep));
+          res.destroy();
+          stream.destroy();
+          finish();
+          return;
+        }
         if (bytes > limits.maxBytes) {
           finish(new KodaError('provider.bad_response', { detail: 'body over the size cap' }));
           return;

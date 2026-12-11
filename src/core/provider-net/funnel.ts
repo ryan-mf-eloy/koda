@@ -4,6 +4,7 @@ import type { SecretRef } from '@koda/contracts/entities/vault';
 import { KodaError, isKodaError, type Clock, type CancelTimer } from '../kernel';
 import type { SecretStore } from '../secrets';
 import { toResponse } from './body';
+import { ERROR_BODY_MAX } from './error-map';
 import type { Egress } from './egress';
 import type { RawRequest, Transport } from './transport';
 import { cleartextKeyAllowed } from './url-policy';
@@ -224,10 +225,13 @@ export function createFunnel(deps: FunnelDeps): Funnel {
         continue;
       }
       const latencyMs = Math.max(1, clock.now() - started);
+      // An error body is read only to classify it and show a cut detail: 64 KiB is plenty.
+      const failed = status >= 400;
       const response = toResponse(
         res,
         {
-          maxBytes: policy.maxBodyBytes,
+          maxBytes: failed ? Math.min(policy.maxBodyBytes, ERROR_BODY_MAX) : policy.maxBodyBytes,
+          truncate: failed,
           idleMs: policy.idleMs,
           deadline,
           signal: request.signal,
