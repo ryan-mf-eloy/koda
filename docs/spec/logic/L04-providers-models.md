@@ -922,7 +922,9 @@ with `active = 0` and flipped in one transaction after validation.
   IPv4-compatible) uses the embedded address only to refuse: it never counts as loopback or
   private, so a key never goes over `http` to it and discovery never probes it (only IPv4-mapped
   `::ffff:a.b.c.d`, the machine's own IPv4 stack, is classified as its IPv4 address). IPv6 ULA
-  (`fc00::/7`) counts as private like RFC 1918.
+  (`fc00::/7`) counts as private like RFC 1918. There is one implementation of this policy,
+  provider-net's: the connection commands check a URL with it before storing it, so a stored URL
+  is always one provider-net will call, and the same rules run again at send time.
 - Egress allow-list: provider calls reach only the compiled hosts of `providers/brands.ts` (each
   brand's API host and `models.dev`), the hosts of user-configured base URLs, and the loopback
   discovery targets; any other host is refused before DNS. A compiled host must resolve to global

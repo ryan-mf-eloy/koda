@@ -49,7 +49,7 @@ export function addCredential(
       throw new KodaError('rpc.invalid_input', { detail: 'secretFormId required' });
     }
     const baseUrl = effectiveBaseUrl(conn);
-    if (baseUrl !== null) assertKeyAllowed(baseUrl);
+    if (baseUrl !== null) assertKeyAllowed(ctx, baseUrl);
   }
   const formId = input.kind === 'api-key' ? input.secretFormId : undefined;
   // L03 §5.4, L04 §7: the key is bound in the vault to the one origin it may be sent to.

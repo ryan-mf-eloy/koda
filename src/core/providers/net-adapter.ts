@@ -18,7 +18,7 @@ import type { ListedModel, NetTarget, ProviderNet } from './ports';
 
 export type NetPeer = Pick<
   NetModule,
-  'probe' | 'listModels' | 'discoverLocal' | 'pull' | 'openRouterKey' | 'keyOrigin'
+  'probe' | 'listModels' | 'discoverLocal' | 'pull' | 'openRouterKey' | 'keyOrigin' | 'checkBaseUrl'
 >;
 
 /** `catalog` | `custom` | `local` of L04 §5.1, as provider-net picks its probe and listing. */
@@ -125,6 +125,10 @@ export function providerNetOf(net: NetPeer): ProviderNet {
       });
     },
     keyOrigin: (target) => net.keyOrigin(connectionOf(target)),
+    checkBaseUrl(raw, options) {
+      const { url, origin, loopback } = net.checkBaseUrl(raw, options);
+      return { url, origin, loopback };
+    },
     async openRouterKey(target) {
       const key = await net.openRouterKey(connectionOf(target), credentialOf(target));
       return { limit: key.limitUsd, usage: key.usageUsd, limitReset: resetOf(key.limitReset) };

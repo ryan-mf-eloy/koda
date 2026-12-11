@@ -5,6 +5,7 @@ import { createEventStore, type ChangeFeed, type Db, type JsonValue } from '../d
 import { KodaError, createDomainBus, type Clock, type IdGenerator, type Logger } from '../kernel';
 import { createProviders, type Providers } from './create-providers';
 import { modelRefsOverDb } from '../agents';
+import { checkBaseUrl } from '../provider-net';
 import type {
   CatalogueLookup,
   CatalogueMatch,
@@ -161,6 +162,8 @@ export function fakeNet() {
       return Promise.resolve(state.openRouter);
     },
     keyOrigin: (target) => new URL(target.baseUrl).origin,
+    // The real policy: the module stores what provider-net will call (L04 §7).
+    checkBaseUrl: (raw, options) => checkBaseUrl(raw, options),
   };
   return { net, state, calls };
 }

@@ -3,7 +3,7 @@ import type { CommandResult } from '../db';
 import { effectiveBaseUrl } from './connections';
 import { providersChange, type ProvidersContext } from './context';
 import { watchStatus } from './status';
-import { classifyHost } from './urls';
+import { isLoopbackUrl } from './urls';
 
 /**
  * `providers.discoverLocal` (L04 §5.7; breakdown §4.1 rule 6): provider-net probes the loopback
@@ -19,10 +19,10 @@ export interface Found {
 }
 
 /** `loopback:<port>` for a loopback URL, so `127.0.0.1`, `[::1]` and `localhost` compare equal. */
-function loopbackKey(raw: string): string | null {
+function loopbackKey(ctx: ProvidersContext, raw: string): string | null {
+  if (!isLoopbackUrl(ctx, raw)) return null;
   try {
     const url = new URL(raw);
-    if (classifyHost(url.hostname) !== 'loopback') return null;
     const port = url.port || (url.protocol === 'https:' ? '443' : '80');
     return `loopback:${port}`;
   } catch {
@@ -37,7 +37,7 @@ export async function discoverLocal(
   const found: Found[] = [];
   const seen = new Set<string>();
   for (const s of servers) {
-    const key = loopbackKey(s.baseUrl);
+    const key = loopbackKey(ctx, s.baseUrl);
     if (key === null || seen.has(key)) continue;
     seen.add(key);
     found.push({
@@ -52,7 +52,7 @@ export async function discoverLocal(
     const def = ctx.store.credentials(row.id).find((c) => c.id === row.default_credential_id);
     if (def?.kind !== 'local') continue;
     const url = effectiveBaseUrl(row);
-    const key = url === null ? null : loopbackKey(url);
+    const key = url === null ? null : loopbackKey(ctx, url);
     if (key === null) continue; // a LAN server is probed by its own test, not by discovery
     const answered = seen.has(key);
     if (ctx.boot.localAnswered.get(row.id) === answered) continue;

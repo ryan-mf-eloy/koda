@@ -108,7 +108,7 @@ export function addConnection(
   if (needsUrl && input.baseUrl === undefined) {
     throw new KodaError('provider.invalid_url', { detail: 'missing' });
   }
-  const baseUrl = input.baseUrl === undefined ? null : checkBaseUrl(input.baseUrl).url;
+  const baseUrl = input.baseUrl === undefined ? null : checkBaseUrl(ctx, input.baseUrl).url;
   const now = ctx.clock.now();
   try {
     return ctx.db.write((tx) => {
@@ -159,11 +159,11 @@ export function updateConnection(
     if (input.baseUrl === null && row.brand === 'custom') {
       throw new KodaError('provider.invalid_url', { detail: 'missing' });
     }
-    baseUrl = input.baseUrl === null ? null : checkBaseUrl(input.baseUrl).url;
+    baseUrl = input.baseUrl === null ? null : checkBaseUrl(ctx, input.baseUrl).url;
     const effective = baseUrl ?? brandInfo(row.brand).defaultBaseUrl;
     const keyed = ctx.store.credentials(row.id).some((c) => c.kind === 'api-key');
     if (keyed && effective !== null) {
-      assertKeyAllowed(effective);
+      assertKeyAllowed(ctx, effective);
       if (keyOriginOf(ctx, row, effective) !== keyOriginOf(ctx, row)) {
         throw new KodaError('provider.key_origin_changed');
       }

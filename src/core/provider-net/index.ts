@@ -119,6 +119,7 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
     languageModel,
     oneShot: createOneShot(oneShotDeps),
     keyOrigin: (connection) => endpointOf(connection, null, testBase).origin,
+    checkBaseUrl,
     close: () => transport.close(),
   };
 }

@@ -107,6 +107,20 @@ export interface ProviderNet {
   openRouterKey(target: NetTarget): Promise<OpenRouterKeyInfo>;
   /** The origin provider-net sends `target`'s key to; the vault secret is bound to it (L04 §7). */
   keyOrigin(target: NetTarget): string;
+  /**
+   * provider-net's base-URL policy (L04 §7), the one every stored URL passes: throws
+   * `provider.invalid_url`, or `provider.insecure_url` for `http` with a key to a non-local host.
+   */
+  checkBaseUrl(raw: string, options: { hasKey: boolean }): CheckedUrl;
+}
+
+/** A base URL that passed the policy. */
+export interface CheckedUrl {
+  /** As stored: normalised, no trailing slash. */
+  url: string;
+  origin: string;
+  /** A loopback literal or `localhost` name (discovery matches local connections on it). */
+  loopback: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------

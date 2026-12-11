@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { KodaError } from '../kernel';
 import { providersHarness } from './test-harness';
-import { assertKeyAllowed, checkBaseUrl, classifyHost } from './urls';
+import { checkBaseUrl as policy } from '../provider-net';
+
+/** The one policy the module stores URLs with (provider-net's, through the net port). */
+const checkBaseUrl = (raw: string) => policy(raw, { hasKey: false });
+const assertKeyAllowed = (raw: string) => policy(raw, { hasKey: true });
 
 const LOCAL = { principal: 'local-desktop' as const };
 
@@ -52,7 +56,7 @@ describe('base URL checks (L04 §7, breakdown §4.1 rule 4)', () => {
         url,
       ).toBe('provider.invalid_url');
     }
-    expect(classifyHost('[::ffff:7f00:1]')).toBe('loopback');
+    expect(checkBaseUrl('http://[::ffff:7f00:1]').loopback).toBe(true);
   });
 
   it('refuses userinfo, other schemes, queries and fragments; strips a trailing slash', () => {
@@ -117,5 +121,59 @@ describe('custom connections (L04 §3, §5.1)', () => {
     expect(codeOf(() => f.addConnection({ kind: 'acp', name: 'Acp' }, LOCAL))).toBe(
       'provider.subscription_unsupported',
     );
+  });
+
+  it('stores exactly what provider-net will call: one URL policy (L04 §7)', () => {
+    const f = h.providers.facade;
+    const refused = [
+      'http://[::a9fe:a9fe]/',
+      'http://[64:ff9b:1::a9fe:a9fe]/',
+      'http://[2002:a9fe:a9fe::]/',
+      'http://192.0.0.192/',
+      'http://metadata.goog/',
+      'http://instance-data.ec2.internal/',
+    ];
+    refused.forEach((baseUrl, i) => {
+      expect(
+        codeOf(() => f.addConnection({ kind: 'custom', name: `R${i}`, baseUrl }, LOCAL)),
+        baseUrl,
+      ).toBe('provider.invalid_url');
+    });
+    // An IPv6 ULA is private (like RFC 1918): a key over http is accepted there.
+    const ula = f.addConnection(
+      { kind: 'custom', name: 'Ula', baseUrl: 'http://[fd12::1]:8080/v1' },
+      LOCAL,
+    ).value;
+    expect(
+      codeOf(() =>
+        f.addCredential(
+          {
+            connectionId: ula.id,
+            kind: 'api-key',
+            label: 'K',
+            secretFormId: h.vault.form('sk-ula-0123456789'),
+          },
+          LOCAL,
+        ),
+      ),
+    ).toBeUndefined();
+    // A NAT64 form of loopback is not local: no key over http.
+    const nat = f.addConnection(
+      { kind: 'custom', name: 'Nat', baseUrl: 'http://[64:ff9b::7f00:1]:8080' },
+      LOCAL,
+    ).value;
+    expect(
+      codeOf(() =>
+        f.addCredential(
+          {
+            connectionId: nat.id,
+            kind: 'api-key',
+            label: 'K',
+            secretFormId: h.vault.form('sk-nat-0123456789'),
+          },
+          LOCAL,
+        ),
+      ),
+    ).toBe('provider.insecure_url');
   });
 });

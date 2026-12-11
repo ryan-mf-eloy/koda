@@ -1,3 +1,4 @@
+import type { CheckedBaseUrl } from './url-policy';
 import type { LanguageModel } from 'ai';
 import type { EffortLevel, ModelProfile } from '@koda/contracts/entities/model';
 import type { CredentialKind, TestProviderBrand } from '@koda/contracts/entities/provider';
@@ -177,6 +178,12 @@ export interface ProviderNet extends CatalogueFetch {
    * (L03 §5.4, L04 §7). Throws `provider.invalid_url` like any call would.
    */
   keyOrigin(connection: NetConnection): string;
+  /**
+   * The base-URL policy of L04 §7 (the only one: providers checks a URL with it before storing
+   * it). Throws `provider.invalid_url`, or `provider.insecure_url` for `http` with a key to a host
+   * that is not local.
+   */
+  checkBaseUrl(raw: string, options: { hasKey: boolean }): CheckedBaseUrl;
   /** Drops pooled sockets (Core shutdown). */
   close(): void;
 }
