@@ -104,7 +104,8 @@ export const agentHandlers: MockHandlers = {
   'agents.delete': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'agents.delete', () => {
       const agent = ctx.state.agent(str(input, 'id'));
-      if (input.confirmName !== agent.name) fail('agent.confirm_mismatch');
+      // L10 §5.4: compared after trim, case-sensitive, like the Core.
+      if (str(input, 'confirmName').trim() !== agent.name) fail('agent.confirm_mismatch');
       releaseLead(ctx, agent);
       ctx.state.agents = ctx.state.agents.filter((candidate) => candidate.id !== agent.id);
       return result({ ok: true }, ctx.kernel.change('agents', agent.id, 'delete'));
