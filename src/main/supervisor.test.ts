@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BRIDGE_TIMEOUT_MS, START_TIMEOUT_MS } from '@koda/contracts/host-bridge';
+import { START_TIMEOUT_MS } from '@koda/contracts/host-bridge';
 import { KodaError } from '@koda/contracts/errors';
 import { CORE_EXIT, Supervisor, UNREADY_STOP_MS } from './supervisor';
 import {
@@ -304,7 +304,7 @@ describe('supervisor (L01 §4.1)', () => {
     expect(child.killed).toBe(true);
   });
 
-  it('answers Core → main calls with the result or main’s error; a call left unanswered by main times out in the Core', async () => {
+  it('answers Core → main calls with the result or main’s error', async () => {
     const t = setup((method) =>
       method === 'os.environment'
         ? Promise.resolve({ systemLanguages: ['en-US'], reducedMotion: false })
@@ -335,8 +335,8 @@ describe('supervisor (L01 §4.1)', () => {
         error: expect.objectContaining({ code: 'net.blocked_scheme' }),
       }),
     );
-    // The Core side of the 10 s timeout is tested in core/api/host-bridge.test.ts.
-    expect(BRIDGE_TIMEOUT_MS).toBe(10_000);
+    // A call main never answers fails core.host_timeout in the Core after 10 s (L01 AC 31):
+    // core/host/bridge-channel.test.ts drives the real bridge client for that.
   });
 
   it('ignores malformed Core messages and messages from an old Core', () => {
