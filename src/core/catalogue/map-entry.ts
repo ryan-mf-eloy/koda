@@ -101,11 +101,11 @@ export function fieldsOf(provider: string, model: ModelsDevModel): Partial<Model
   if (model.knowledge) fields.knowledgeCutoff = model.knowledge;
   if (model.release_date) fields.releasedAt = model.release_date;
   if (model.cost?.cache_read !== undefined) {
-    // A cache-write price means the caller marks breakpoints (explicit); a read price alone
-    // means the provider caches by itself (automatic). TTLs beyond 5 m come from the overrides.
-    const explicit = model.cost.cache_write !== undefined;
-    fields.promptCaching = explicit ? 'explicit' : 'automatic';
-    fields.cacheTtls = explicit ? ['5m'] : [];
+    // A read price says the model caches; it does not say who marks the cache. OpenAI also lists
+    // a write price and caches by itself, so breakpoint (explicit) caching and its TTLs come only
+    // from the overrides file, per provider or family (L04 §5.3).
+    fields.promptCaching = 'automatic';
+    fields.cacheTtls = [];
   }
   if (model.reasoning !== undefined || model.reasoning_options !== undefined) {
     const options = model.reasoning === false ? [] : model.reasoning_options;

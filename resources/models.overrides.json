@@ -3,9 +3,15 @@
   "providers": {
     "anthropic": {
       "promptCaching": "explicit",
-      "cacheTtls": ["5m", "1h"],
+      "cacheTtls": ["5m"],
       "tokenCountEndpoint": true
     }
+  },
+  "families": {
+    "claude-fable": { "promptCaching": "explicit", "cacheTtls": ["5m"] },
+    "claude-haiku": { "promptCaching": "explicit", "cacheTtls": ["5m"] },
+    "claude-opus": { "promptCaching": "explicit", "cacheTtls": ["5m"] },
+    "claude-sonnet": { "promptCaching": "explicit", "cacheTtls": ["5m"] }
   },
   "models": {
     "openai/gpt-5.3-codex": { "code": true },

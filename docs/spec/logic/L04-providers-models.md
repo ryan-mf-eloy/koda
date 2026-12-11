@@ -502,7 +502,15 @@ appears only when the runtime's feature flag is on (L05 §5.10).
   connections (§5.4) is not a sync job (it is user-visible on the Providers page instead).
 - **Merge order** (later wins, field by field): bundled snapshot < remote snapshot < Koda overrides
   file < runtime/local-server reported data < user overrides. Each field keeps its winning source
-  for display in the drawer ("From the CLI", "Edited by you").
+  for display in the drawer ("From the CLI", "Edited by you"). Inside the overrides file the layers
+  are per provider, then per models.dev `family` (on any provider that serves it), then per
+  catalogue key.
+- **Prompt caching.** A models.dev cache-read price maps to `promptCaching: 'automatic'` with no
+  TTLs: a cache-write price does not mean the caller marks breakpoints (OpenAI lists one and caches
+  by itself). `explicit` and its `cacheTtls` come only from the overrides file (the Anthropic
+  provider and the Claude families). A TTL is listed only when its write price is known: `1h` is
+  not listed while no price rule carries `cacheWrite1h` (L21 §5.3 would otherwise price it at the
+  5 m rate and label the row `computed`).
 - New price values from the refresh create a new `price_rules` version effective at fetch time.
 
 ### 5.4 Model sync

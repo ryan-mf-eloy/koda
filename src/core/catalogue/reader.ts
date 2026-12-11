@@ -26,6 +26,16 @@ export interface CatalogueState {
 }
 
 /** The remote entry of `key` when there is one, else the bundled (the §5.3 snapshot order). */
+/** The Koda override layers for a key, in order: provider, family (L04 §5.3), model. */
+function kodaLayers(state: CatalogueState, key: string): (ModelProfilePatch | undefined)[] {
+  const family = effectiveEntry(state, key)?.fields.family;
+  return [
+    state.koda.providers[providerOf(key)],
+    family === undefined ? undefined : state.koda.families[family],
+    state.koda.models[key],
+  ];
+}
+
 export function effectiveEntry(state: CatalogueState, key: string): CatalogueEntry | undefined {
   return state.remote?.get(key) ?? state.bundled.get(key);
 }
@@ -69,7 +79,7 @@ export function createCatalogueReader(deps: {
       local,
       bundled: key === null ? undefined : state.bundled.get(key),
       remote: key === null ? undefined : state.remote?.get(key),
-      koda: key === null ? [] : [state.koda.providers[providerOf(key)], state.koda.models[key]],
+      koda: key === null ? [] : kodaLayers(state, key),
       reported: request.reported,
       listing: request.listing,
       user:
