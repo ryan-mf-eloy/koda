@@ -717,22 +717,26 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
 - `storage.import` then runs the replacement of §4.4 with the archive's database as the source;
   in the `sanitizing` step it runs **`import.sanitize`** in `koda.db.next` before the imported data
   ever boots (core#18), because an archive is untrusted input that could otherwise start code:
-  - delete every `trusted_folders` row (repos show "trust this folder" again; L03 §5.13);
-  - delete every `guardrail_rules` row and every `egress_hosts` row with `source != 'default'` (L09);
+  - **guardrail rows, from L03 §5.14's `COVERED_ROWS` registry** (core4#3; the registry, not this
+    list, is what the code iterates): `grant` tables deleted — `trusted_folders` (repos show
+    "trust this folder" again), `guardrail_rules`, user and approval rows of `egress_hosts`,
+    `unsandboxed_targets` (L09 §2.4), `runtime_full_access_acks` (L05 §2.5); `default` tables set,
+    column by column, to the narrower of the archive's value and the compiled default and marked
+    `unsigned` (so the first unlock signs nothing wider than a default, L03 §5.14 "Import" row):
+    `guardrail_state` (kill switch as found if engaged; `epoch` and `row_versions` rebuilt), the
+    agent columns covered by `perm_mac` (L10 §2 "Covered columns and their defaults": `perm_mode`
+    at most `ask`, `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` = 0,
+    `perm_audience = 'only-me'`, `external_memory = 'off'`, `external_knowledge = 0`,
+    `fallback_allow_crossing = 0`), every `integration_grants` row (`access = 'off'`,
+    `ask_first = 1`, `reply_in_place = 0`, L16 §2.2), every `guardrails.*` row of `settings` (its
+    L26 registry default), the seeded `budgets` rows (per-agent rows deleted, L09 §5.13);
+  - delete every `runtime_disclosures` row (L05 §2.4: each CLI flag needs its disclosure accepted
+    again) and empty the user rows of the media allow-list (L03 §5.10);
   - set `acp_agents.trusted_at = NULL` (L05);
   - set `mcp_servers.enabled = 0` and clear `consented_hash` and every `mcp_tools.approved_hash`
     (L15);
   - set `skills.scripts_trusted = 0` (L12);
   - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18);
-  - reset to their seeded defaults and mark them `unsigned` (core3#8; L03 §5.14 "Import" row, so
-    the first unlock signs the defaults, never the archive's values): `guardrail_state` (kill
-    switch off, `allow_unsandboxed = 0`, `unsandboxed_ack_at = NULL`); the agent columns covered
-    by `perm_mac` (L10 §2 "Covered columns and their defaults": `perm_mode` capped at `ask`,
-    `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` = 0, `perm_audience = 'only-me'`,
-    `external_memory = 'off'`, `external_knowledge = 0`, `fallback_allow_crossing = 0`,
-    `perm_mac = 'unsigned'`); every `integration_grants` row to `access = 'off'`,
-    `ask_first = 1` (L16 §2.2); the media allow-list emptied (L03 §5.10); and `budgets` replaced
-    by the seeded rows (L09 §5.13);
   - delete `agent_extra_dirs` rows outside the workspace folder (L10);
   - set `integration_accounts.allow_on_hosts = 0` and delete every `integration_host_grants` row
     (L16 §5.11);
@@ -743,7 +747,8 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   - record each changed row as `{ kind, id, labelKey }` for `storage.lastImportReport`.
 
   Each owner keeps the list of its columns in this step current (static test: every column named
-  here exists).
+  here exists; and every table carrying a `mac` or `perm_mac` column is in L03's registry, so a new
+  covered table cannot be missed).
 
 - After the swap: blobs from the archive are added (union is safe because content-addressed),
   workspace files are copied into the workspace folder only where the target path does not exist,

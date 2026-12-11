@@ -1190,12 +1190,21 @@ this document does not restate it. L18 sets on each run:
 | Run cause                                     | Initiating principal | `unattended` | `instruction_source`                                  | `chain_depth` (§5.12)         |
 | --------------------------------------------- | -------------------- | ------------ | ----------------------------------------------------- | ----------------------------- |
 | schedule, catch-up                            | `system`             | 1            | `owner`; `agent` for an agent-written routine (§5.15) | the automation's              |
-| event                                         | `system`             | 1            | `owner`, or `external` when `payload_is_request = 1`  | the event's                   |
-| webhook                                       | `webhook:<id>`       | 1            | `owner`, or `external` when `payload_is_request = 1`  | the automation's              |
+| event                                         | `system`             | 1            | `owner`; `agent` for an agent-written routine; `external` when `payload_is_request = 1` ¹ | the event's |
+| webhook                                       | `webhook:<id>`       | 1            | `owner`; `agent` for an agent-written routine; `external` when `payload_is_request = 1` ¹ | the automation's |
 | Run now, test (a user)                        | the calling user     | 1            | `owner`; `agent` for an agent-written routine         | the automation's              |
 | `routine_run_now` (an agent)                  | `agent:<id>`         | 1            | `agent`                                               | the calling run's + 1 (§5.15) |
 | event mirrored from a host                    | `system`             | 1            | `owner` (`payload_is_request` ignored)                | the event's (§5.13)           |
 | any cause, fired by a host on its own (§5.13) | the cause row's      | 1            | the cause row's                                       | the cause row's               |
+
+¹ `external` wins over `agent`: with `payload_is_request = 1` the payload is the instruction, and an
+agent-written prompt in such a run is inserted inside untrusted-data delimiters like the payload
+(work4#1). `agent` holds for every cause of an agent-written routine until `confirmAuthor`.
+
+The audience check of L09 §5.6.1 accepts every row of this table for the routine's own agent: a run
+of a routine the agent wrote, and a `routine_run_now` run, are accepted at every audience, because
+the protected-write approval or the user's confirmation that let the routine exist is the consent
+(L09 §5.6.1 owns the row, work4#20).
 
 Taint at start is decided by L09 §5.14 (row "Tainted at start") and L09 §4.3 (text seeded from a
 tainted run, R56) from three facts L18 supplies on the run: whether the run carries a trigger
