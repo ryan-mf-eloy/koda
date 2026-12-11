@@ -46,6 +46,8 @@ export function testFunnel(
     proxy?: ProxyConfig;
     clock?: FakeClock;
     compiledHosts?: string[];
+    /** Extra trusted CA (the loopback TLS fixture). */
+    ca?: string;
   } = {},
 ): TestFunnel {
   const clock = options.clock ?? new FakeClock();
@@ -60,7 +62,7 @@ export function testFunnel(
     userHosts: { hosts: () => options.userHosts ?? [] },
     ...(options.compiledHosts ? { compiledHosts: options.compiledHosts } : {}),
   });
-  const transport = createTransport(options.proxy ?? {});
+  const transport = createTransport(options.proxy ?? {}, options.ca ? { ca: options.ca } : {});
   return {
     funnel: createFunnel({ egress, transport, secrets, clock }),
     clock,

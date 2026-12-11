@@ -906,7 +906,10 @@ with `active = 0` and flipped in one transaction after validation.
   `provider.invalid_url` (the catalogue has no separate egress code; M2).
 - Corporate proxies (R100): `HTTPS_PROXY` and `NO_PROXY` are honoured with L03 §5.11's method (the
   target is resolved and checked first, then reached by a `CONNECT` tunnel to the checked IP
-  literal).
+  literal). TLS runs inside that tunnel, end to end with the vendor, and its certificate is checked
+  against the vendor's host name; the request is written only to that TLS socket (never to a
+  second, direct connection), and a tunnel or handshake failure fails the call
+  `provider.unreachable`.
 - Catalogue and price data are untrusted input: Zod-validated, size-capped, numbers bounded
   (prices ≤ $10,000/MTok, context ≤ 100M); profile text (`description`) is rendered as plain text.
 - Provider error bodies pass the secret redactor before storage (L03).

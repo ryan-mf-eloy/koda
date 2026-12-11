@@ -82,6 +82,8 @@ export function connectTunnel(proxy: URL, address: string, port: number): Promis
       agent: false,
     });
     req.once('connect', (res: IncomingMessage, socket: Socket) => {
+      // The tunnel outlives this request: a later error on it must not be unhandled.
+      socket.on('error', () => socket.destroy());
       if (res.statusCode === 200) resolve(socket);
       else {
         socket.destroy();
@@ -97,9 +99,46 @@ export function connectTunnel(proxy: URL, address: string, port: number): Promis
   });
 }
 
-export function createTransport(proxy: ProxyConfig): Transport {
+/**
+ * TLS over the tunnel, checked against the **vendor host name** (`host`; SNI only for names):
+ * resolves once the handshake succeeded, so a certificate failure never reaches `http.request`.
+ * Errors after that are kept on the socket (the request takes them over) and close the tunnel.
+ */
+function secureTunnel(
+  tunnel: Socket,
+  host: string,
+  servername: string | undefined,
+  ca: string | undefined,
+): Promise<tls.TLSSocket> {
+  return new Promise((resolve, reject) => {
+    const secure = tls.connect({
+      socket: tunnel,
+      host,
+      ...(servername ? { servername } : {}),
+      ...(ca ? { ca } : {}),
+    });
+    secure.on('error', () => tunnel.destroy());
+    secure.once('close', () => tunnel.destroy());
+    secure.once('secureConnect', () => resolve(secure));
+    secure.once('error', (error: Error & { code?: unknown }) => {
+      secure.destroy();
+      const code = typeof error.code === 'string' ? error.code : 'tls handshake failed';
+      reject(new KodaError('provider.unreachable', { detail: code }));
+    });
+  });
+}
+
+export interface TransportOptions {
+  /** Extra trusted CA certificates; tests only (the loopback TLS fixture). */
+  ca?: string | undefined;
+}
+
+export function createTransport(proxy: ProxyConfig, options: TransportOptions = {}): Transport {
   const httpAgent = new http.Agent({ keepAlive: true });
-  const httpsAgent = new https.Agent({ keepAlive: true });
+  const httpsAgent = new https.Agent({
+    keepAlive: true,
+    ...(options.ca ? { ca: options.ca } : {}),
+  });
 
   async function send(
     raw: RawRequest,
@@ -121,8 +160,10 @@ export function createTransport(proxy: ProxyConfig): Transport {
     let req: ClientRequest;
     if (via) {
       const tunnel = await connectTunnel(via, raw.pinned.address, port);
-      const secure = tls.connect({ socket: tunnel, ...(servername ? { servername } : {}) });
-      req = http.request({ ...base, agent: false, createConnection: () => secure });
+      const secure = await secureTunnel(tunnel, raw.pinned.host, servername, options.ca);
+      // No `agent`: Node uses `createConnection` only without one (`agent: false` would build a
+      // fresh agent that ignores it and opens a second, cleartext connection).
+      req = http.request({ ...base, createConnection: () => secure });
     } else if (isHttps) {
       req = https.request({ ...base, agent: httpsAgent, ...(servername ? { servername } : {}) });
     } else {
