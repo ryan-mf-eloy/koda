@@ -56,7 +56,7 @@ describe('app.about and onboarding.status for devices', () => {
       contractVersion: CONTRACT_VERSION,
       dataDir: t?.dataDir,
       logsDir: join(t?.dataDir ?? '', 'logs'),
-      commit: 'unknown',
+      commit: null,
     });
   });
 });
