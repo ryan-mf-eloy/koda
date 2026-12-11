@@ -1089,7 +1089,9 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
    to L20 (`EventSource.ingest`), which applies its own key and emits the forge events of §2.6.
 5. The `triggers` consumer matches each event to enabled triggers the desktop may fire (§4.4) by
    `(source, account, name, scope)` and the filter (§5.6); `trigger_ref = 'ie:<source>:<dedup key>'`,
-   unique per automation, so no occurrence runs an automation twice.
+   unique per automation, so no occurrence runs an automation twice. An event whose dedup key is in
+   `automation_handled_keys` for that automation is skipped for it: a host already handled it
+   (§5.13.3).
 
 #### 5.7.4 Payload shape and taint
 
@@ -1155,7 +1157,10 @@ new run starts tainted under L09 §4.3 (taint follows text; L09 owns the rule). 
 is written from the session's taint state when the run ends. Because a run that starts tainted also
 ends tainted, the chain stays tainted until the user breaks it: "Start fresh" in the run history
 (`automations.update` / `routines.update` with `resetHandoff: true`, any user principal) sets
-`handoff_after = now`, so the next run gets no handoff note. On `success`:
+`handoff_after = now`, so the next run gets no handoff note; `confirmAuthor` does the same (§5.15).
+For an automation installed on a host, `handoff_after` is a copied field (§5.13.2): it bumps `rev`,
+the host applies it between runs, and until the host has it the run history shows "Start fresh
+applies on <host> at the next link" (key `automations.start_fresh_owed`). On `success`:
 
 | Destination    | Delivery                                                                                                                                                 |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1166,6 +1171,14 @@ ends tainted, the chain stays tainted until the user breaks it: "Start fresh" in
 
 `summary` = first line of the final text, ≤ 280 chars. A failed run always yields an inbox `failed`
 item (coalesced per automation), whatever the destination.
+
+**Taint of a delivered result** (work4#2). A result posted into a conversation (destination
+`conversation`, the routine's DM, and a host-fired run's result at sync, §5.13.4) carries the
+delivering run's `automation_runs.tainted`. L18 passes it to L06's message append; when it is 1 the
+message is stored marked untrusted, it enters later contexts wrapped as untrusted content, and the
+receiving conversation's session takes the tainted state at least, under L09 §4.3's row for a
+message delivered into a conversation from another run. A user who answers "ok, do that" under a
+result that read injected mail is therefore in a tainted session, and every sensitive call asks.
 
 ### 5.9 What an automation run declares to the guardrails
 

@@ -55,6 +55,9 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 only on "delete everything". `data.epoch`
 (ULID) identifies the timeline of the data: it is minted on create and again whenever the database
 is replaced by a restore or an import (§5.8, §5.10). `system.hello` returns both (L01 §3.3).
+`guardrail.anchor` (Windows, Linux and headless Cores only) is L03 §5.14's sealed anchor of the
+guardrail epoch; on macOS the anchor lives in the Keychain instead. It is excluded from exports,
+and a restore or an import replaces it by the anchor L03 §5.14's lifecycle computes.
 
 **`schema_migrations`**
 
@@ -655,8 +658,12 @@ memory) stays in that backup until it rotates out. Settings → Privacy & data s
   deleted. A crash at any point before the rename boots the old database; after it, the new one
   (core#20). The sealing step of §4.4 runs on the backup too: a backup taken at 03:00 holds the
   runs of 03:00, and they must not run again. Migrations then run at boot if the backup is older.
-  If the restored rows' MACs are under a vault key this machine cannot unwrap, L03 §5.14's
-  "Restore of a backup…" row resets them at the first unlock. Because `data.epoch` changes,
+  Covered guardrail rows follow L03 §5.14's lifecycle: when the restored rows' MACs are under a
+  vault key this machine cannot unwrap, the registry reset actions of `import.sanitize` (§5.10)
+  run in the sealing step ("Restore of a backup…" row); when they verify under the current key,
+  the native confirm of the restore first lists the covered rows of the backup that allow more
+  than the current ones, and on Yes the sealing step re-signs them with new versions and advances
+  the anchor ("Restore on the same machine" row). Because `data.epoch` changes,
   every client drops its cache, cursors and pending commands (L01 §5.4, L30 §5.5).
 
 ### 5.9 Integrity checks

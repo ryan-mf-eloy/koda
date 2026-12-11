@@ -692,45 +692,73 @@ Triggers: the user's stop and `removeQueued` — the run's principal; everything
 The host row is authoritative; first answer wins on the host (L09). A copy whose checks fail is
 never created; the watch page carrying it is rejected like an invalid event page (§5.27).
 
-### 4.8 Automation installed on a host (`host_installs.state`, phase 2, R62)
+### 4.8 Automation installed on a host (`host_installs.state`, phase 2, R62, R78)
 
-One row per automation marked `runs_on_host` (L18 §5.13). The column "Desktop fires" is the
-conflict rule: at every moment exactly one side may fire an occurrence, except after a "Take over
-now" the user chose knowingly.
+An install is desired state, not a message (R78). The desktop changes `desired`, `desired_reason`,
+`rev_wanted` or the lease and bumps `generation` in the same transaction; the host reports what it
+applied in `hostlink.automations.reconcile` (§5.33.4). No acknowledgement can be lost in a way that
+splits state: a reconcile that loses its reply is repeated with the same generations, and the host
+ignores generations it already applied. The column "Desktop fires" is the conflict rule: at every
+moment exactly one side may fire an occurrence, except after a "Take over now" the user chose
+knowingly.
 
-| State \ Event    | link `linked` → install sent | install acked                         | install refused (`host.install_stale`) | automation edited (new `rev`) | mark or autonomy turned off, automation deleted, host archived | uninstall acked                                                | `hosts.takeOverAutomation`                        | Desktop fires |
-| ---------------- | ---------------------------- | ------------------------------------- | -------------------------------------- | ----------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------- | ------------- |
-| `installing`     | stays (sent)                 | `installed` (`rev_installed` = `rev`) | `installing` with the newer `rev`      | `installing` (new `rev`)      | `uninstall_owed`                                               | —                                                              | `desktop` (`forced_at` set)                       | no ¹          |
-| `installed`      | —                            | —                                     | —                                      | `update_owed`                 | `uninstall_owed`                                               | —                                                              | —                                                 | no            |
-| `update_owed`    | stays (sent)                 | `installed`                           | `update_owed` with the newer `rev`     | stays, newer `rev`            | `uninstall_owed`                                               | —                                                              | —                                                 | no            |
-| `uninstall_owed` | stays (sent)                 | —                                     | —                                      | stays                         | stays                                                          | `desktop`; `last_scheduled_at` = max(desktop, host's answer) ² | `desktop` (`forced_at` set, uninstall still owed) | no            |
-| `desktop`        | —                            | —                                     | —                                      | —                             | —                                                              | row deleted                                                    | —                                                 | yes           |
+| State \ Event    | reconcile: host applied the current generation | reconcile: host reports `removed` or `tombstoned` (with intake) | `generation` bumped (edit → new `rev`, pause, resume, lease change)             | removal decided (`desired = removed`: unmark, automation or agent deleted, autonomy off, host archived) | host reports an auto-pause (`observed.pausedReason`)              | `hosts.takeOverAutomation`                                               | Desktop fires |
+| ---------------- | ---------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------- |
+| `installing`     | `installed` (`rev_installed`, `generation_acked`) | `tombstoned`: the row is replaced by a new `install_id` and stays `installing` | `installing`                                                                    | `install_sent_at` NULL: row deleted (nothing ever left the desktop); else `uninstall_owed` (`uninstall_owed = 1`) | —                                                                 | `desktop`, `forced_at` set; `uninstall_owed = 1` if `install_sent_at` set | no ¹          |
+| `installed`      | stays                                          | the host lost it (data dir replaced): `installing` again        | `update_owed`                                                                   | `uninstall_owed`                                                                                        | `desired = paused` (`auto_pause`), generation bumped: `update_owed` | `desktop`, `forced_at` set, `uninstall_owed = 1`                          | no            |
+| `update_owed`    | `installed`                                    | as `installed`                                                  | stays (newer generation)                                                        | `uninstall_owed`                                                                                        | as `installed`                                                    | as `installed`                                                           | no            |
+| `uninstall_owed` | —                                              | `desktop`; `uninstall_owed = 0`; L18 adopts the intake and `last_scheduled_at` = max(desktop, host) ² | — (a re-install creates a new row, §2.8)                                       | stays                                                                                                   | —                                                                 | `desktop`, `forced_at` set (uninstall still owed)                        | no            |
+| `desktop`        | —                                              | `uninstall_owed = 0`; host runs for occurrences the desktop also fired sync as duplicates ³; row deleted once L18 merged the intake | —                                                                               | —                                                                                                       | —                                                                 | —                                                                        | yes           |
 
-`desktop` is terminal: the row is deleted once no uninstall is owed, and the desktop schedules
-under L18 again.
+Rules:
+
+1. **Pauses of every kind travel as desired state** (R78; work4#4): the user's pause, the agent paused
+   or archived (L10 §4.1), `needs-confirmation` after an agent edit (L18 §5.15), a desktop-decided
+   `failures` auto-pause, an exhausted envelope. A paused install stays installed on the host and
+   fires nothing; the UI says "Pause will reach <host> at the next link" while
+   `generation_acked < generation`, with "Take over now" available. A pause wins from either side:
+   the host's own auto-pause (L18 §4.1) is reported in `observed` and adopted by the desktop as
+   `desired = paused` (`auto_pause`). Re-enabling is only the desktop's: it sets `desired = installed`
+   with a new generation, which also clears the host's auto-pause. Unarchiving an agent re-installs
+   what its archive paused (`desired_reason = agent_archived` → `installed`).
+2. **Lease** (R78). Every reconcile gives each install `leaseUntil = now + autonomy_max_offline_days`
+   (or `null` for "until I change it"). A host stops firing an install whose lease ran out and reports
+   `pausedReason: 'lease_expired'`; that is an observed state, not a desired-state change, and the next
+   reconcile renews the lease; the stopped period is never replayed (L18 §5.13.5).
+3. **`runNow` and `test`** of an installed automation are dispatched to the host with
+   `hostlink.automations.runNow` while linked and refused `host.offline` otherwise; they never run on
+   the desktop while the host may fire (work4#4).
+4. **Tombstones** (R78). The host keeps a tombstone of every removed `install_id` (§2.7); a desired
+   `installed` for a tombstoned id is answered `tombstoned`, so an install that crossed its own removal
+   can never be revived. The desktop mints a new `install_id` for any later install.
 
 ¹ While `installing`, occurrences that fall due are **held** by the desktop scheduler, not fired;
-the host fires them after acknowledging the install if L18's missed-run policy says so
-(`resume_after` = the desktop's last fired occurrence, so the host never repeats one the desktop
-ran). An install that cannot reach the host for 24 h raises an inbox item offering "Run on this
-computer instead" (which moves the row to `desktop`; nothing was ever installed).
-² L18's unique occurrence keys make a run both sides recorded count once; with the handover above,
-both sides never fire the same occurrence, except after "Take over now": the host may fire until it
-reconnects and applies the owed uninstall first (§5.28); its runs then sync back and are shown
-with `origin = 'host'`. The dialog says so before the user confirms.
+the host fires them after applying the install if L18's missed-run policy says so (`resume_after` =
+the desktop's last fired occurrence, so the host never repeats one the desktop ran). An install not
+applied within 24 h raises an inbox item offering "Run on this computer instead", which is
+`hosts.takeOverAutomation`: when `install_sent_at` is NULL nothing can fire on the host and no
+uninstall is owed; otherwise the take-over statement below applies and the uninstall is owed (edge4#3).
+² L18's unique occurrence keys make a run both sides recorded count once.
+³ "Take over now" while the host may fire: the dialog (`automations.force_takeover_risk`) states that
+both may fire until the host reconnects. Every host-fired run carries its `occurrence_key` (L18
+§5.13.3 owns the format: the scheduled time, event key or delivery id); at sync-back a host run whose
+key the desktop also fired is stored as a duplicate ("Also ran on <host>", L18 §5.13.3), never hidden.
+The owed removal is the first thing the host applies at reconnect (§5.28 step 3).
 
-Triggers: install, update and uninstall follow the desktop's own records (`system`); marks, the
-opt-in and "Take over now" are `local-desktop`.
+Triggers: reconcile and the host's reports — `system`; marks, pauses, the opt-in and "Take over now"
+— `local-desktop` (pauses also from a device with `manage`, L18).
 
 ### 4.9 Desktop-side worker for a host caller (`host_delegations.state`, phase 2, R61)
 
-| State \ Event | worker run terminal           | link `linked`                          | `hostlink.workers.result` acked | caller run tombstoned or terminal on the host |
-| ------------- | ----------------------------- | -------------------------------------- | ------------------------------- | --------------------------------------------- |
-| `running`     | `result_owed` (result stored) | —                                      | —                               | worker `runs.stop` (L19 stop over the tree)   |
-| `result_owed` | —                             | `hostlink.workers.result` sent (§5.28) | `delivered`                     | `delivered` (nothing to deliver to)           |
-| `delivered`   | terminal                      |                                        |                                 |                                               |
+| State \ Event | worker run terminal           | link `linked`                          | `hostlink.workers.result` acked | caller run tombstoned or terminal on the host                                                    |
+| ------------- | ----------------------------- | -------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `running`     | `result_owed` (result stored) | —                                      | —                               | `detached = 0`: worker `runs.stop` (L19 stop over the tree); `detached = 1`: no effect (work4#16) |
+| `result_owed` | —                             | `hostlink.workers.result` sent (§5.28) | `delivered`                     | `detached = 0`: `delivered` (nothing to deliver to); `detached = 1`: result delivered per L19 §5.4 (worker card and inbox notice), `delivered` |
+| `delivered`   | terminal                      |                                        |                                 |                                                                                                  |
 
-Triggers: `system`.
+A **detached** worker is one a deferred `delegate` started at replay after its caller had already
+ended (L19 §5.4 owns when that is allowed and how it is charged); its caller being terminal is the
+reason it exists, so it is never stopped for it. Triggers: `system`.
 
 ## 5. Rules and limits
 
