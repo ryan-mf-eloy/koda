@@ -95,6 +95,9 @@ export interface DirectoryAgent {
   name: string;
   /** The agent's own permission mode (L09 §5.1), inherited by a conversation without override. */
   permissionMode: PermissionMode;
+  /** The agent's model choice (L10 §2), inherited by a conversation without override. */
+  providerId?: string | null;
+  modelId?: string | null;
 }
 
 /** L10's agent directory; reads only (the engine never touches `agents`). */
@@ -126,6 +129,8 @@ export interface Jobs {
  */
 export interface ModelCheck {
   isAvailable(modelId: string, connectionId: string | null): boolean;
+  /** Whether a provider connection with that id exists (a connection-only change, no model). */
+  hasConnection(connectionId: string): boolean;
 }
 
 /** Bus-only domain events the engine emits after commit (L06 §3.4, L18 §2.6). */

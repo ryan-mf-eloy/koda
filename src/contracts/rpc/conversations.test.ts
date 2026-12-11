@@ -26,6 +26,9 @@ function procedurePaths(router: object, prefix = ''): string[] {
   });
 }
 
+const PRV_A = 'prv_01JF000000000000000000000A';
+const PRV_B = 'prv_01JF000000000000000000000B';
+
 describe('conversations contract metadata (L01 §3.2, L06 §3)', () => {
   it('declares exactly the 10 M1 procedures, each with metadata', () => {
     const paths = procedurePaths(conversationsContract).sort();
@@ -83,7 +86,12 @@ describe('conversations contract metadata (L01 §3.2, L06 §3)', () => {
 });
 
 describe('conversations.update accessFor (L06 §3.2, L09 §3.2, AC 56)', () => {
-  const stored: UpdateAccessRow = { effectiveMode: 'ask', inheritedMode: 'ask' };
+  const stored: UpdateAccessRow = {
+    effectiveMode: 'ask',
+    inheritedMode: 'ask',
+    modelConnectionId: PRV_A,
+    inheritedModelConnectionId: PRV_A,
+  };
   const call = (input: Record<string, unknown>, ...rest: [UpdateAccessRow | undefined] | []) =>
     updateAccessFor(
       UpdateInputSchema.parse({ id: CNV, ...input }),
@@ -104,14 +112,41 @@ describe('conversations.update accessFor (L06 §3.2, L09 §3.2, AC 56)', () => {
   });
 
   it('compares a reset (null) against the inherited mode', () => {
-    const row: UpdateAccessRow = { effectiveMode: 'plan', inheritedMode: 'full-access' };
+    const row: UpdateAccessRow = { ...stored, effectiveMode: 'plan', inheritedMode: 'full-access' };
     expect(call({ permissionMode: null }, row)).toBe('local-only');
-    const narrowing: UpdateAccessRow = { effectiveMode: 'full-access', inheritedMode: 'ask' };
+    const narrowing: UpdateAccessRow = {
+      ...stored,
+      effectiveMode: 'full-access',
+      inheritedMode: 'ask',
+    };
     expect(call({ permissionMode: null }, narrowing)).toBe('remote-allowed');
   });
 
   it('fails closed without a stored row', () => {
     expect(call({ permissionMode: 'plan' }, undefined)).toBe('local-only');
+    expect(call({ modelId: `${PRV_A}:m` }, undefined)).toBe('remote-with-approval');
+  });
+
+  it('L04 §7: a model change to another connection needs approval; within the connection it applies', () => {
+    expect(call({ modelId: `${PRV_B}:m` })).toBe('remote-with-approval');
+    expect(call({ modelId: `${PRV_A}:m`, providerConnectionId: PRV_B })).toBe(
+      'remote-with-approval',
+    );
+    expect(call({ providerConnectionId: PRV_B })).toBe('remote-with-approval');
+    expect(call({ modelId: `${PRV_A}:other` })).toBe('remote-allowed');
+    expect(call({ modelId: `${PRV_A}:other`, providerConnectionId: PRV_A })).toBe('remote-allowed');
+    expect(call({ effort: 'high' })).toBe('remote-allowed');
+    // A reset puts the lead agent's model in force: compared with the lead's connection.
+    const override: UpdateAccessRow = { ...stored, modelConnectionId: PRV_B };
+    expect(call({ modelId: null, providerConnectionId: null }, override)).toBe(
+      'remote-with-approval',
+    );
+    expect(call({ modelId: null }, stored)).toBe('remote-allowed');
+    // No known model in force (§5.9 cannot classify): counts as crossing.
+    const unknown: UpdateAccessRow = { ...stored, modelConnectionId: null };
+    expect(call({ modelId: `${PRV_A}:m` }, unknown)).toBe('remote-with-approval');
+    // Raising the mode stays local-only whatever the model does.
+    expect(call({ modelId: `${PRV_B}:m`, permissionMode: 'full-access' })).toBe('local-only');
   });
 });
 

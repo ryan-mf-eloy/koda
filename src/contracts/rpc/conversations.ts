@@ -17,6 +17,7 @@ import {
   permissionModeRank,
   type PermissionMode,
 } from '../entities/conversation';
+import { splitModelId } from '../entities/model';
 import { defineAccessFor, defineTopics, type ProcedureMeta } from '../procedure-meta';
 import { idSchema } from '../schemas/ids';
 import { entityTopic } from '../topics';
@@ -105,26 +106,60 @@ export const update = oc.input(UpdateInputSchema).output(commandResult(Conversat
 /**
  * What the owner's `loadForAccess` returns for `conversations.update` (undefined when the
  * conversation does not exist): the mode in force now (the conversation's, else the lead agent's)
- * and the lead agent's mode, which a `permissionMode: null` reset would put in force.
+ * and the lead agent's mode, which a `permissionMode: null` reset would put in force; and the
+ * provider connection of the model in force now and of the lead agent's model (what a `modelId:
+ * null` reset puts in force), `null` when there is none or it is unknown.
  */
 export interface UpdateAccessRow {
   effectiveMode: PermissionMode;
   inheritedMode: PermissionMode;
+  modelConnectionId: string | null;
+  inheritedModelConnectionId: string | null;
+}
+
+/** The connection the patched model would run on; `undefined` when the patch changes no model. */
+function targetConnection(input: UpdateInput, stored: UpdateAccessRow): string | null | undefined {
+  if (input.modelId === undefined && input.providerConnectionId === undefined) return undefined;
+  if (typeof input.providerConnectionId === 'string') return input.providerConnectionId;
+  if (typeof input.modelId === 'string') return splitModelId(input.modelId)?.connectionId ?? null;
+  // A reset (null) of either field puts the lead agent's model in force.
+  if (input.modelId === null || input.providerConnectionId === null) {
+    return stored.inheritedModelConnectionId;
+  }
+  return stored.modelConnectionId;
+}
+
+/**
+ * L04 §5.9 crossing of a conversation's model change. The run's credential is the lead agent's
+ * (pinned or its connection's default) on either side, so the hop crosses exactly when the
+ * connection changes; a side the row cannot name counts as crossing (fails closed).
+ */
+function modelChangeCrosses(input: UpdateInput, stored: UpdateAccessRow | undefined): boolean {
+  if (input.modelId === undefined && input.providerConnectionId === undefined) return false;
+  if (!stored) return true;
+  const target = targetConnection(input, stored);
+  if (target === undefined) return false;
+  return (
+    target === null || stored.modelConnectionId === null || target !== stored.modelConnectionId
+  );
 }
 
 /**
  * L06 §3.2 / L09 §3.2: raising `permissionMode` above the mode in force is local-only; narrowing,
  * keeping it, or not touching it stays remote-allowed. Without a stored row a mode change fails
- * closed (local-only).
+ * closed (local-only). L04 §7: a change of `modelId` or `providerConnectionId` that is a crossing
+ * hop from the model in force waits for a `remote_call` approval.
  */
 export const updateAccessFor = defineAccessFor<UpdateInput, UpdateAccessRow | undefined>(
   (input, stored) => {
-    if (input.permissionMode === undefined) return 'remote-allowed';
-    if (!stored) return 'local-only';
-    const target = input.permissionMode ?? stored.inheritedMode;
-    return permissionModeRank(target) > permissionModeRank(stored.effectiveMode)
-      ? 'local-only'
-      : 'remote-allowed';
+    if (input.permissionMode !== undefined) {
+      if (!stored) return 'local-only';
+      const target = input.permissionMode ?? stored.inheritedMode;
+      if (permissionModeRank(target) > permissionModeRank(stored.effectiveMode)) {
+        return 'local-only';
+      }
+    }
+    return modelChangeCrosses(input, stored) ? 'remote-with-approval' : 'remote-allowed';
   },
 );
 

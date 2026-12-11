@@ -47,7 +47,10 @@ export function createCatalog(deps: ResolveDeps & { dir: PolicyDirectory }): Pol
 }
 
 export function createModelCheck(dir: PolicyDirectory): PolicyModelCheck {
-  return { isAvailable: (modelId, connectionId) => isAvailable(dir, modelId, connectionId) };
+  return {
+    isAvailable: (modelId, connectionId) => isAvailable(dir, modelId, connectionId),
+    hasConnection: (connectionId) => dir.connection(connectionId) !== undefined,
+  };
 }
 
 /**

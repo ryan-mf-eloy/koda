@@ -186,11 +186,15 @@ describe('conversations.update (L06 §3.2, §3.4)', () => {
     expect(engine.updateAccessRow(c.id)).toEqual({
       effectiveMode: 'auto-edit',
       inheritedMode: 'auto-edit',
+      modelConnectionId: null,
+      inheritedModelConnectionId: null,
     });
     engine.update({ id: c.id, permissionMode: 'plan' }, 'local-desktop');
     expect(engine.updateAccessRow(c.id)).toEqual({
       effectiveMode: 'plan',
       inheritedMode: 'auto-edit',
+      modelConnectionId: null,
+      inheritedModelConnectionId: null,
     });
     expect(engine.updateAccessRow('cnv_01JZZZZZZZZZZZZZZZZZZZZZZZ')).toBeUndefined();
   });

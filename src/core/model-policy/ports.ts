@@ -185,4 +185,5 @@ export interface PolicyModelCatalog {
 /** The engine's `ModelCheck` (L06 §3 `model.unavailable`). */
 export interface PolicyModelCheck {
   isAvailable(modelId: string, connectionId: string | null): boolean;
+  hasConnection(connectionId: string): boolean;
 }
