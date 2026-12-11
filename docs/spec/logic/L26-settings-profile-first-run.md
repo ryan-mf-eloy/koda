@@ -302,6 +302,13 @@ Validation: unknown key → `settings.unknown_key`; schema failure → `settings
 the Zod issue path; policy `S` keys through `settings.set` → `settings.forbidden`; a value equal to
 the default deletes the row. Every write is a short transaction and emits `settings.changed`.
 
+Derived defaults are resolved per read from `DefaultEnv`: `systemLanguages` and `osReducedMotion`
+come from main's `os.environment` (headless: `[]` → `en`, `false`). The desktop's first-run
+`locale` is pinned once, at the first boot, in `kernel_meta` `settings.firstRunLocale`, so the
+`agentLocale` default does not follow later changes of `locale` or of the OS languages. A stored
+row its schema no longer accepts reads as the default. `system` (main's bridge client, the Core
+itself) reads and writes the device keys of `local-desktop`.
+
 ### 5.2 Settings sections (final list)
 
 `profile` (new) · `general` (+ group "Computer use", L23) · `appearance` · `language` ·
@@ -411,7 +418,11 @@ space up down left right [ ] , . / \ ; ' \` - = @`. `mod` = Cmd on macOS, Ctrl e
 | Windows               | `app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] })`                                                                                                              | hidden to the tray              |
 | Linux                 | write/remove `~/.config/autostart/dev.koda.app.desktop` with `Exec=<AppImage or binary> --hidden`                                                                            | hidden to the tray              |
 
-The track comes from the build manifest (L29 §2). When a macOS install moves from the unsigned to
+The Core asks main to change the login item (`os.setLoginItem { openAtLogin }`) before it stores
+the value; an answer `ok: false` fails the write with `settings.precondition`
+(`params.reason = 'login_item'`) and the value stays as it was (§6); a headless Core fails with
+`core.no_host`. A local-desktop `theme` change is sent to main as `os.setThemeSource` after commit
+(a failure is only logged). The track comes from the build manifest (L29 §2). When a macOS install moves from the unsigned to
 the signed track, main removes the LaunchAgent and registers the app service if the setting is
 `true`. Main re-reads the OS state at boot; if the user removed the login item in the OS, the
 setting is updated to `false`. When the user enables the first schedule-triggered automation or
@@ -422,6 +433,14 @@ run" (L18); the default stays off.
 
 The new path must be absolute, exist or be creatable, be writable, not be inside `userData`, the
 data dir, a system directory (`/`, `/System`, `C:\Windows`, …) or another agent's output folder.
+System directories are the filesystem root and, at or below them, `/System`, `/Library`,
+`/Applications`, `/usr`, `/bin`, `/sbin`, `/etc`, `/dev`, `/proc`, `/sys`, `/boot` (Windows:
+`C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`, `C:\ProgramData`); a refused path
+is `settings.invalid_value` with `params.reason` (`not_absolute`, `root`, `system`, `data_dir`,
+`agent_folder`, `not_writable`: the path or its nearest existing parent is not a writable
+directory). In M1 any change of `workspaceFolder` while a run is active is
+`settings.precondition` (`params.reason = 'runs_active'`); the move itself needs L10's folder
+relocation and lands with it.
 Changing it applies to new output folders; the dialog offers "Move existing agent folders"
 (default on), which runs only when no run is active (`settings.precondition` otherwise), moves
 with progress, and updates L10/L14 paths in one transaction per agent. `git.worktreePath` and
@@ -439,11 +458,24 @@ with progress, and updates L10/L14 paths in one transaction per agent. `git.work
 | Skip (any step)   | `onboarding.complete({ skipped: true })`; whatever was already saved stays; landing per `landingPage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 The renderer replaces the constant `FIRST_CHAT = '/chat/launch'` with the returned landing.
+`landingPage` maps to `/inbox`, `/chat`, `/tasks`, `/agents`; `last` uses the local desktop's
+`nav.lastRoute`, else `/inbox`. A repeated `onboarding.complete` writes nothing and returns the
+landing of the stored outcome (the DM is reused, so it is the same conversation).
+
+`settings.importLegacy` keeps the values it left as `review` in `kernel_meta`
+`settings.legacyReview` (list of `{ key, value }`, a `~/…` path made absolute under the home
+directory); `settings.legacyReview` reads it, `dismissLegacyReview` removes entries, and a
+`settings.set` of a listed key (the card's **Apply**) removes that entry. In the `skipped` list a
+field is named by its legacy name (`badge`, `shortcutOverrides.<id>`); `applied` names target
+keys. With a host attached the Core runs main's path (`legacy.readUiSettings`, L30 §5.10.1) once
+at start-up.
 
 ### 5.10 About and updates
 
 - Version, commit, build date, signing track and update mode come from `app.about` (build
-  manifest, L29). "Copy details" copies the full `app.about` block as text for bug reports.
+  manifest, L29). Until the L29 manifest exists (M11) the Core reports what it knows: `commit`
+  `unknown`, `buildDate` the modification time of the Core's own file, channel `dev`, track
+  `unsigned`, update mode `off`. "Copy details" copies the full `app.about` block as text for bug reports.
 - "Check for updates" drives `updates.check` (L29 §5.5) and shows its states. Install mode:
   checking → up to date / update available (version, notes link) → downloading (percent) → ready
   ("Restart to update", subject to the quit gate) / error. Notify mode (unsigned track, `deb`,
