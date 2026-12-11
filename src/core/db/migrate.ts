@@ -20,7 +20,16 @@ export interface MigrateOptions {
   dbFile: string;
   /** Free bytes on the volume holding `dir`; `undefined` = unknown (check skipped). */
   freeDiskBytes?: (dir: string) => number | undefined;
+  /**
+   * Called as each step starts (L01 §5.2 step 5, `boot.progress`): the pre-migrate backup, then
+   * each pending migration. Not called when nothing is pending.
+   */
+  onStep?: (step: MigrationStep) => void;
 }
+
+/** A step of `runMigrations`: the backup, or migration `index` (0-based) of `of` pending. */
+export type MigrationStep =
+  { phase: 'backup' } | { phase: 'migrate'; index: number; of: number; id: string };
 
 export interface MigrateResult {
   applied: string[];
@@ -118,8 +127,11 @@ export function runMigrations(db: Db, options: MigrateOptions): MigrateResult {
   const currentHead = applied.at(-1)?.id ?? null;
   if (pending.length === 0) return { applied: [], head: currentHead, backupPath: null };
 
-  const backupPath =
-    currentHead !== null && options.dbFile !== ':memory:' ? backup(db, options, currentHead) : null;
+  let backupPath: string | null = null;
+  if (currentHead !== null && options.dbFile !== ':memory:') {
+    options.onStep?.({ phase: 'backup' });
+    backupPath = backup(db, options, currentHead);
+  }
 
   db.conn.exec(`create table if not exists schema_migrations (
     id          TEXT    NOT NULL PRIMARY KEY,
@@ -133,7 +145,8 @@ export function runMigrations(db: Db, options: MigrateOptions): MigrateResult {
     'insert into schema_migrations (id, checksum, applied_at, app_version, duration_ms) values (?, ?, ?, ?, ?)',
   );
   const names: string[] = [];
-  for (const migration of pending) {
+  for (const [index, migration] of pending.entries()) {
+    options.onStep?.({ phase: 'migrate', index, of: pending.length, id: migration.id });
     const started = options.clock.now();
     try {
       db.write(({ conn }) => {

@@ -656,7 +656,11 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
      on a worker connection (a reader worker with its own read-only connection, like the daily
      backup, §5.8), never on the Core thread, so the Core thread keeps sending `boot.progress`
      while it runs; the migrations themselves run on the Core thread, each bounded by the 1 s rule
-     below, and progress is sent between them.
+     below, and progress is sent between them. The runner reports each step as it starts through
+     `MigrateOptions.onStep` (`{ phase: 'backup' }`, then `{ phase: 'migrate', index, of, id }`),
+     and the boot maps it to `boot.progress`. M1: there is no reader pool yet (AC 2), so the
+     pre-migrate `VACUUM INTO` still runs on the Core thread inside `runMigrations` (boot is
+     synchronous); `boot.progress` goes out at each step boundary only (L01 §11).
 - A data change that plain SQL cannot express, or that is expected to take more than 1 s on a
   1 GB DB, is split: a fast schema migration plus a `jobs` backfill (`dedup_key = migration id`,
   idempotent); readers handle the not-yet-backfilled state.

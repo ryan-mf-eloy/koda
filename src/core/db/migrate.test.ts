@@ -129,6 +129,30 @@ describe('runMigrations', () => {
     expect(readdirSync(join(dir.path, 'backups'))).toHaveLength(3);
   });
 
+  it('reports each step as it starts: the backup on its own, then every pending migration', () => {
+    const db = open();
+    const fresh: unknown[] = [];
+    runMigrations(db, options(MIGRATIONS, { onStep: (step) => fresh.push(step) }));
+    // A new database: no backup.
+    expect(fresh).toEqual([{ phase: 'migrate', index: 0, of: 1, id: kernelInit.id }]);
+    const seen: string[] = [];
+    const more = { id: '20270101000001_test_more', sql: 'CREATE TABLE more1 (x INTEGER) STRICT;' };
+    runMigrations(
+      db,
+      options([...MIGRATIONS, extra, more], {
+        onStep: (step) => {
+          // The backup file appears only after its step was reported.
+          const files = readdirSync(join(dir.path, 'backups')).length;
+          seen.push(step.phase === 'backup' ? `backup:${files}` : `${step.index}/${step.of}`);
+        },
+      }),
+    );
+    expect(seen).toEqual(['backup:0', '0/2', '1/2']);
+    const none: unknown[] = [];
+    runMigrations(db, options([...MIGRATIONS, extra, more], { onStep: (s) => none.push(s) }));
+    expect(none).toEqual([]);
+  });
+
   it('names the backup after the app version, made safe for a file name (L02 §5.4)', () => {
     const db = open();
     runMigrations(db, options());

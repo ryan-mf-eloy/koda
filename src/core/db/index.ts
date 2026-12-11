@@ -7,6 +7,7 @@ export {
   runMigrations,
   type MigrateOptions,
   type MigrateResult,
+  type MigrationStep,
 } from './migrate';
 export { MIGRATIONS, type Migration } from './migrations';
 export { createChangeFeed, type ChangeFeedOptions } from './change-feed';

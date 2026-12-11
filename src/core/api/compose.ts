@@ -24,7 +24,7 @@ import {
 import { createLifecycle } from './lifecycle';
 import { accessLoaders, idOf } from './compose/access';
 import { late } from './compose/late';
-import { migrateWithProgress, pendingWork } from './compose/migrate-progress';
+import { bootProgressOf } from './compose/migrate-progress';
 import { buildAgents } from './compose/agents';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
@@ -97,19 +97,18 @@ export function openCore(
     const wiped = applyPendingReplacement(storageLayout(layout.root));
     db = openDb(layout.db, { clock, logger });
     const migrations = ports.migrations ?? MIGRATIONS;
-    const work = pendingWork(db, migrations, layout.db);
-    // Step 5 (L01 §5.2), with `boot.progress` for the backup and each migration step.
-    const migrated = migrateWithProgress(db, work, ports.bootProgress, (observed) =>
-      runMigrations(observed, {
-        migrations,
-        appVersion,
-        clock,
-        logger,
-        backupDir: layout.preMigrateBackups,
-        dbFile: layout.db,
-        ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
-      }),
-    );
+    // Step 5 (L01 §5.2), with `boot.progress` for the backup and each migration as it starts.
+    const onStep = bootProgressOf(ports.bootProgress);
+    const migrated = runMigrations(db, {
+      migrations,
+      appVersion,
+      clock,
+      logger,
+      backupDir: layout.preMigrateBackups,
+      dbFile: layout.db,
+      ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
+      ...(onStep ? { onStep } : {}),
+    });
     const opened = { appVersion, layout, lock, db, schemaHead: migrated.head, startedAt, wiped };
     return compose(config, ports, overrides, opened);
   } catch (error) {
