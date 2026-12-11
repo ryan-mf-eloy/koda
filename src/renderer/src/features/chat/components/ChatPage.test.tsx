@@ -1,0 +1,78 @@
+import { act, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DataLayerProvider } from '@/services';
+import { setDataLayerForTests } from '@/services/data/runtime';
+import {
+  createHarness,
+  createMockCore,
+  mockUlid,
+  type Harness,
+} from '@/services/data/test-harness';
+import { ChatPage } from './ChatPage';
+
+// The page's job here is finding the conversation; the transcript has its own tests.
+vi.mock('./ChatView', () => ({
+  ChatView: ({ conversation }: { conversation: { title: string } }) => (
+    <p data-testid="chat-view">{conversation.title}</p>
+  ),
+}));
+
+let harness: Harness;
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  setDataLayerForTests(undefined);
+  vi.useRealTimers();
+});
+
+const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
+
+describe('ChatPage reads conversations.get (L30 §5.3)', () => {
+  it('opens the landing DM onboarding created (a new cnv_ id), not "not found"', async () => {
+    const core = createMockCore({ params: new URLSearchParams('live=off&seed=empty') });
+    const run = mockUlid(5);
+    await core.client.onboarding.createTeam({
+      starters: [{ id: 'lead', name: 'Lia', role: 'Lead' }],
+      idempotencyKey: run,
+    });
+    const done = await core.client.onboarding.complete({ skipped: false, idempotencyKey: run });
+    const landing = done.value.landing;
+    if (landing.kind !== 'conversation') throw new Error('expected a landing DM');
+    harness = createHarness({ target: 'web', core });
+    setDataLayerForTests(harness.layer);
+    render(
+      <DataLayerProvider layer={harness.layer}>
+        <MemoryRouter initialEntries={[`/chat/${landing.id}`]}>
+          <Routes>
+            <Route path="/chat/:conversationId" element={<ChatPage />} />
+          </Routes>
+        </MemoryRouter>
+      </DataLayerProvider>,
+    );
+    await flush();
+    await flush();
+    expect(screen.queryByText('notFound.title')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-view')).toHaveTextContent('Lia');
+  });
+
+  it('shows "not found" for an id the Core does not know', async () => {
+    harness = createHarness({ target: 'web' });
+    setDataLayerForTests(harness.layer);
+    render(
+      <DataLayerProvider layer={harness.layer}>
+        <MemoryRouter initialEntries={['/chat/nope']}>
+          <Routes>
+            <Route path="/chat/:conversationId" element={<ChatPage />} />
+          </Routes>
+        </MemoryRouter>
+      </DataLayerProvider>,
+    );
+    await flush();
+    await flush();
+    expect(await screen.findByText('notFound.title')).toBeInTheDocument();
+  });
+});
