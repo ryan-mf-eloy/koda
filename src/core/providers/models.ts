@@ -4,6 +4,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { CommandResult } from '../db';
 import { KodaError } from '../kernel';
 import { providersChange, type ProvidersContext } from './context';
+import { statusOf } from './status';
 import { modelView, profileOf } from './views';
 
 /** `providers.models` and `providers.setModelEnabled` (L04 §3, §2.3). */
@@ -57,6 +58,11 @@ export function setModelEnabled(
     tx.conn.prepare('update models set enabled = ? where id = ?').run(value, row.id);
     // §5.8: a `fast`/`title` default naming a model now disabled becomes null.
     if (!input.enabled) ctx.defaults.onModelsWithdrawn(tx, [row.id], principal);
+    // R99: an unset `chat`/`coding` takes the first model enabled on a connected connection
+    // (a first sync may have enabled nothing: OpenRouter, custom endpoints).
+    else if (statusOf(ctx, row.connection_id) === 'connected') {
+      ctx.defaults.onFirstConnected(tx, row.connection_id, principal);
+    }
     const changeSeq = ctx.feed.append(tx, [providersChange(row.connection_id)]);
     return { value: modelView(ctx, { ...row, enabled: value }), changeSeq };
   });

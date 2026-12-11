@@ -40,9 +40,18 @@ const KNOWN_OPENAI: FakeRoute = (r) =>
       }
     : undefined;
 
+/** A custom endpoint under `/later/v1` whose `/models` answers 503 while `laterDown` is set. */
+let laterDown = false;
+const LATER: FakeRoute = (r) =>
+  r.method === 'GET' && r.path.split('?')[0] === '/later/v1/models'
+    ? laterDown
+      ? { status: 503, json: { error: 'down' } }
+      : { status: 200, json: OPENAI_LIST }
+    : undefined;
+
 let server: FakeProviderServer;
 beforeAll(async () => {
-  server = await startFakeProviderServer([KNOWN_OPENAI, ...defaultRoutes]);
+  server = await startFakeProviderServer([KNOWN_OPENAI, LATER, ...defaultRoutes]);
 });
 afterAll(() => server.close());
 
@@ -50,6 +59,7 @@ let t: ReturnType<typeof openTestCore> | undefined;
 afterEach(() => {
   t?.close();
   t = undefined;
+  laterDown = false;
 });
 
 function open() {
@@ -108,4 +118,72 @@ describe('model-policy over the composed Core (L04 §5.8)', () => {
     expect(after.chat).toBe(`${openai}:gpt-5.5`);
     expect(after.coding).toBe(`${openai}:gpt-5.5`);
   }, 60_000);
+
+  it('R99: a connection whose first sync enabled nothing fills the unset chat and coding defaults when the user enables a model', async () => {
+    const client = open();
+    const conn = (
+      await client.providers.addConnection({
+        kind: 'custom',
+        name: 'Custom',
+        baseUrl: `${server.url}/later/v1`,
+      })
+    ).value;
+    const cred = (
+      await client.providers.addCredential({ connectionId: conn.id, kind: 'none', label: 'Open' })
+    ).value;
+    expect((await client.providers.test({ credentialId: cred.id })).value).toMatchObject({
+      ok: true,
+    });
+    // Not in the catalogue: the first sync enables nothing, so nothing sets the defaults.
+    await client.providers.syncModels({ connectionId: conn.id });
+    expect(await client.providers.models({ connectionId: conn.id, enabledOnly: true })).toEqual([]);
+    expect((await client.providers.defaults({})).chat).toBeNull();
+
+    const [first] = await client.providers.models({ connectionId: conn.id });
+    if (!first) throw new Error('nothing listed');
+    await client.providers.setModelEnabled({ modelId: first.id, enabled: true });
+
+    const after = await client.providers.defaults({});
+    expect(after.chat).toBe(first.id);
+    expect(after.coding).toBe(first.id);
+  });
+
+  it('R99: a connection first synced before its test passed fills the unset defaults when a test passes', async () => {
+    const client = open();
+    laterDown = true;
+    const conn = (
+      await client.providers.addConnection({
+        kind: 'custom',
+        name: 'Custom',
+        baseUrl: `${server.url}/later/v1`,
+      })
+    ).value;
+    const cred = (
+      await client.providers.addCredential({ connectionId: conn.id, kind: 'none', label: 'Open' })
+    ).value;
+    // The system test after the save fails while the endpoint is down.
+    await expect
+      .poll(async () => {
+        const listed = (await client.providers.list({})).find((p) => p.id === conn.id);
+        return listed?.credentials.find((c) => c.id === cred.id)?.lastTestedAt;
+      })
+      .toBeDefined();
+    laterDown = false;
+    await client.providers.syncModels({ connectionId: conn.id });
+    const [first] = await client.providers.models({ connectionId: conn.id });
+    if (!first) throw new Error('nothing listed');
+    await client.providers.setModelEnabled({ modelId: first.id, enabled: true });
+    expect((await client.providers.list({})).find((p) => p.id === conn.id)?.status).not.toBe(
+      'connected',
+    );
+    expect((await client.providers.defaults({})).chat).toBeNull();
+
+    expect((await client.providers.test({ credentialId: cred.id })).value).toMatchObject({
+      ok: true,
+    });
+
+    const after = await client.providers.defaults({});
+    expect(after.chat).toBe(first.id);
+    expect(after.coding).toBe(first.id);
+  });
 });
