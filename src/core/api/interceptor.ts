@@ -1,84 +1,16 @@
-import { Buffer } from 'node:buffer';
-import { ORPCError, ValidationError } from '@orpc/contract';
 import type { ProcedureClientInterceptorOptions } from '@orpc/server';
 import { resolveMeta, type ResolvedProcedureMeta } from '@koda/contracts/procedure-meta';
 import { principalKind } from '@koda/contracts/principal';
 import { procedureMeta, type ProcedurePath } from '@koda/contracts/rpc';
-import { KodaError, asKodaError, type Clock, type Logger } from '../kernel';
+import { KodaError, type Clock, type Logger } from '../kernel';
 import { authorizeCall, authorizeInput } from './access';
 import type { RpcContext } from './context';
 import { assertAccepting, type Lifecycle } from './lifecycle';
 import type { RpcGuards, StreamHandle } from './ports';
+import { idempotencyKeyOf, isAsyncIterator, releasing, streamIdOf } from './call-helpers';
+import { inputBytes, invalidInput, toKoda, toWireError, withoutDetail } from './wire-errors';
 
-const STATUS: Partial<Record<string, number>> = {
-  'rpc.invalid_input': 400,
-  'rpc.forbidden': 403,
-  'rpc.not_found': 404,
-  'rpc.timeout': 504,
-  'rpc.payload_too_large': 413,
-  'rpc.rate_limited': 429,
-  'core.unavailable': 503,
-  'core.shutting_down': 503,
-};
-
-/** Turns a `KodaError` into the oRPC error that carries it to the client in `data`. */
-export function toWireError(error: KodaError): ORPCError<string, ReturnType<KodaError['toJSON']>> {
-  return new ORPCError(error.code, {
-    status: STATUS[error.code] ?? 500,
-    message: error.code,
-    data: error.toJSON(),
-  });
-}
-
-/**
- * Zod issue paths, without values (L01 §5.10, §10.12). An unknown key is reported by its name
- * under its parent's path (`unrecognized_keys` issues carry the names in `keys`).
- */
-function invalidInput(
-  issues: readonly { path?: readonly unknown[] | undefined; keys?: unknown }[],
-): KodaError {
-  const paths = issues.flatMap((issue) => {
-    const base = (issue.path ?? []).map((part) =>
-      typeof part === 'object' && part !== null && 'key' in part ? String(part.key) : String(part),
-    );
-    const keys = Array.isArray(issue.keys) ? issue.keys.map(String) : [];
-    if (keys.length === 0) return [base.join('.') || '(root)'];
-    return keys.map((key) => [...base, key].join('.'));
-  });
-  return new KodaError('rpc.invalid_input', { detail: `invalid: ${paths.join(', ')}` });
-}
-
-/** oRPC input-validation failures become `rpc.invalid_input`. */
-function fromOrpcError(error: ORPCError<string, unknown>): KodaError {
-  if (error.cause instanceof ValidationError) return invalidInput(error.cause.issues);
-  return new KodaError('core.internal', { detail: `${error.code}: ${error.message}` });
-}
-
-function toKoda(error: unknown): KodaError {
-  if (error instanceof KodaError) return error;
-  if (error instanceof ORPCError) return fromOrpcError(error);
-  return asKodaError(error);
-}
-
-/** The error without its developer text, for `sensitive` procedures (L01 §3.2). */
-function withoutDetail(error: KodaError): KodaError {
-  const params = error.messageRef.params;
-  return new KodaError(error.code, {
-    retryable: error.retryable,
-    ...(params ? { params } : {}),
-    ...(error.cause ? { cause: error.cause } : {}),
-  });
-}
-
-/** Size of the input as sent; non-JSON input is left to the schema to refuse. */
-function inputBytes(input: unknown): number {
-  if (input === undefined) return 0;
-  try {
-    return Buffer.byteLength(JSON.stringify(input));
-  } catch {
-    return 0;
-  }
-}
+export { toWireError } from './wire-errors';
 
 type Options = ProcedureClientInterceptorOptions<
   RpcContext,
@@ -130,71 +62,6 @@ function withDeadline(
         outer?.removeEventListener('abort', forward);
       });
   });
-}
-
-function idempotencyKeyOf(input: unknown): string | undefined {
-  if (input === null || typeof input !== 'object') return undefined;
-  const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
-  return typeof key === 'string' ? key : undefined;
-}
-
-function streamIdOf(input: unknown): string | undefined {
-  if (input === null || typeof input !== 'object') return undefined;
-  const id = (input as { streamId?: unknown }).streamId;
-  return typeof id === 'string' ? id : undefined;
-}
-
-function isAsyncIterator(value: unknown): value is AsyncIterator<unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { next?: unknown }).next === 'function' &&
-    Symbol.asyncIterator in value
-  );
-}
-
-/**
- * The stream's iterator, releasing its registry slot when it finishes. `return()` aborts the
- * stream's signal first, so a generator suspended on an event wakes up and ends (an async
- * generator queues `return()` behind a pending `next()`).
- */
-function releasing(
-  inner: AsyncIterator<unknown>,
-  handle: StreamHandle,
-): AsyncIterator<unknown> & AsyncIterable<unknown> {
-  const finish = (): void => handle.release();
-  return {
-    async next() {
-      try {
-        const result = await inner.next();
-        if (result.done) finish();
-        return result;
-      } catch (error) {
-        finish();
-        throw error;
-      }
-    },
-    async return(value?: unknown) {
-      handle.abort();
-      try {
-        return (await inner.return?.(value)) ?? { done: true, value };
-      } finally {
-        finish();
-      }
-    },
-    async throw(error?: unknown) {
-      handle.abort();
-      try {
-        if (inner.throw) return await inner.throw(error);
-        throw error;
-      } finally {
-        finish();
-      }
-    },
-    [Symbol.asyncIterator]() {
-      return this;
-    },
-  };
 }
 
 /**

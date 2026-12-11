@@ -1,0 +1,105 @@
+import type { Activity } from '@koda/contracts/host-bridge';
+import type { Principal } from '@koda/contracts/principal';
+import type { Hello, SystemInfo } from '@koda/contracts/rpc';
+import { KodaError } from '../../kernel';
+import type { Lifecycle } from '../lifecycle';
+import type { RpcGuards } from '../ports';
+import type { KodaRouter } from '../router';
+import { BOOT_STABLE_AFTER_MS, type Core, type Kernel } from './types';
+
+export interface CoreParts {
+  router: KodaRouter;
+  guards: RpcGuards;
+  lifecycle: Lifecycle;
+  info(): SystemInfo;
+  hello(principal: Principal): Hello;
+  activity(): Activity;
+  /** Module shutdown that is not on the bus (the vault's key, for one). */
+  closeModules(): void;
+}
+
+/**
+ * The `Core` object (L01 §4.2, §5.5): readiness and the step-12 stability timer, the drain, the
+ * clean close and, for crash tests, `abandon` (no clean-shutdown mark).
+ */
+export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; abandon(): void } {
+  const { db, bus, meta, events, clock, logger } = k;
+  const { guards, lifecycle } = parts;
+  const lock = k.opened.lock;
+  let closed = false;
+  let cancelStable: (() => void) | undefined;
+  const close = (): void => {
+    if (closed) return;
+    closed = true;
+    cancelStable?.();
+    lifecycle.close();
+    guards.streams.closeAll(new KodaError('core.shutting_down'));
+    bus.emit('core.stopping', { reason: 'close' });
+    parts.closeModules();
+    try {
+      db.write((tx) => meta.set(tx, 'boot.lastShutdown', 'clean'));
+      db.conn.pragma('wal_checkpoint(TRUNCATE)');
+    } finally {
+      db.close();
+      lock.release();
+    }
+  };
+  const core: Core = {
+    config: k.config,
+    db,
+    router: parts.router,
+    bus,
+    feed: k.feed,
+    settings: k.settings,
+    ports: k.ports,
+    guards,
+    lifecycle,
+    streams: guards.streams,
+    boot: k.facts,
+    info: parts.info,
+    hello: parts.hello,
+    activity: parts.activity,
+    markReady() {
+      if (closed || cancelStable) return;
+      lifecycle.ready();
+      cancelStable = clock.setTimer(BOOT_STABLE_AFTER_MS, () => {
+        if (closed) return;
+        try {
+          db.write((tx) => meta.set(tx, 'boot.stable', true));
+        } catch (error) {
+          logger.error('boot.stable not recorded', { error });
+        }
+      });
+    },
+    async drain(reason, deadlineMs) {
+      if (closed) return;
+      if (lifecycle.drain()) {
+        logger.info('core draining', { reason, deadlineMs });
+        try {
+          db.write((tx) =>
+            events.append(tx, { name: 'core.stopping', principal: 'system', payload: { reason } }),
+          );
+        } catch (error) {
+          logger.error('core.stopping not recorded', { error });
+        }
+        guards.streams.closeAll(new KodaError('core.shutting_down'));
+        // Runs and child processes arrive in M3 (L06): nothing to checkpoint or reap yet.
+        await Promise.resolve();
+      }
+      close();
+    },
+    close,
+  };
+  const abandon = (): void => {
+    if (closed) return;
+    closed = true;
+    cancelStable?.();
+    guards.streams.closeAll();
+    // A dead process has no timers left: module timers stop, but nothing is written.
+    bus.emit('core.stopping', { reason: 'abandoned' });
+    parts.closeModules();
+    db.close();
+    lock.release();
+  };
+  return { core, abandon };
+}
