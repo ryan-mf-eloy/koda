@@ -135,8 +135,8 @@ interface UsageChip {
 ```
 
 `guardrails.sandbox` is the local target's row of L09 `guardrails.state` (`target`, `status` as L09
-defines them); `remote.state` takes L24's server state values. L22 copies both and defines no values
-of its own.
+defines them); `remote.state` takes L24's server state values and `remote.devicesConnected` is `connections` of
+L24 `remote.status`. L22 copies them and defines no values of its own.
 
 ### 3.2 Procedures
 
@@ -455,5 +455,5 @@ counts knowledge jobs), L20 (ports, branch, CI and terminals come from L20; forg
 (`needsYou.count`, `needsYou.list`, `needs_you.changed`, R45), L01 (`network.changed`, L01 §3),
 L20 (`worktree.head_changed`, `checks.updated` with `pending`/`running`, `ports.changed` with `pid`,
 `worktreeId` and `unavailable`, L20 §3.6), L13, L18, L20 and L24b (`sync_jobs` rows and
-`sync_job.changed`), L24 (`status.*` under scope `read`, L24 §5; server state and connection count
+`sync_job.changed`), L24 (`status.*` under scope `read`, L24 §5.6; server state and connection count
 from `remote.status`). Nothing else is open.

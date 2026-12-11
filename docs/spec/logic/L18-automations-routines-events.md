@@ -468,7 +468,7 @@ author's login, the reviewer and the review id.
 | `provider.usage_reset`                                 | `usage_window.reset`                                                           |
 | `integration.account_errored`                          | `integration.account_error`                                                    |
 | `integration.grants_changed`                           | `integration.grant_changed`                                                    |
-| `host.offline`, `host.online`                          | `host.status_changed` with `to = 'offline'` / `'online'`                       |
+| `host.offline`, `host.online` (as events; `host.offline` stays an error code) | `host.status_changed` with `to = 'offline'` / `'online'` |
 | `mcp.server_changed`                                   | `mcp.tools_changed`                                                            |
 | `settings.kill_switch`                                 | `guardrails.kill_engaged`                                                      |
 | `job.started`, `job.exited`                            | `shell_job.started`, `shell_job.exited` (R4)                                   |
