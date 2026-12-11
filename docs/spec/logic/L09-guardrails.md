@@ -752,7 +752,9 @@ never create rules.
 4. The run is `waiting_approval` (L06) once every call of the step is decided or waiting; other
    allowed calls of the step still run. Max 8 pending approvals per run.
 5. Answer → `approval.resolved`; `allow-once` runs the call (L08 §5.3 step 5); `always-allow` also
-   inserts the rule and a `guardrail_first_use` row; `deny` returns `guardrail.denied`
+   inserts the rule and a `guardrail_first_use` row — while the vault is not `unlocked` the rule (a
+   grant row) cannot be written, so `always-allow` is applied as `allow-once`, the result carries
+   `ruleCreated: false` and the card says "rule not saved: vault locked" (core5#9); `deny` returns `guardrail.denied`
    (`user_denied`) to the model; `continue`/`extend` resume the run; `stop` stops it (L06). The
    inbox item resolves and the decision block shows `resolvedOptionId`.
 6. **Expiry = deny and hold** (blocking kinds): the call is denied with `approval_expired`, the run
@@ -1212,41 +1214,61 @@ mechanism (registry `COVERED_ROWS`, MAC with a per-row version, guardrail epoch,
 the anchor outside `koda.db`, the write protocol and the reset rules); this section states what
 L09 registers and how decisions treat the result (core4#1–3, R74).
 
-- **L09's covered rows** (registered from `core/guardrails`): `guardrail_rules` (grant),
-  `egress_hosts` (grant; `default` rows reset to the compiled list), `unsandboxed_targets` (grant),
-  `budgets` (default), `guardrail_state` (default: kill switch engaged is narrower) and the
-  `guardrails.*` settings rows (default, through L26's registry entry). L05, L10, L16 and L03
-  register `runtime_full_access_acks`, the `agents` permission columns, `integration_grants`
-  (with `reply_in_place`) and `trusted_folders`.
+- **L09's covered rows** (registered from `core/guardrails`): `guardrail_rules` (grant; reset keeps
+  `ask` rows, deletes `allow` rows), `egress_hosts` (grant; `default` rows reset to the compiled
+  list), `unsandboxed_targets` (default: per-target compiled default, no seeded row, §2.4; core5#7),
+  `budgets` (default; per-agent rows keep a limit lower than the seeded row, core5#11),
+  `guardrail_state` (default: kill switch engaged is narrower) and the `guardrails.*` settings rows
+  (default, through L26's registry entry). L05, L08, L10, L16 and L03 register
+  `runtime_full_access_acks`, `tool_definitions` (`classes_override`, `enabled`), the `agents`
+  permission columns, `integration_grants` (with `reply_in_place`) and `trusted_folders`.
 - **Writes.** Every L09 command that writes a covered row does so through the L03 write protocol
-  and fails `vault.locked` while the vault is not `unlocked`, except narrowings of default rows
-  (L03 §5.14 item 1): engaging the kill switch and lowering a budget limit are accepted while
-  locked (stored unsigned, kept in memory, signed at unlock). Rules, egress entries and unsandboxed
-  targets are grant rows: while locked none of them is applied (below), and changing them waits for
-  unlock. Nothing that widens is accepted while locked.
-- **Reset, never ignore.** A covered row found unsigned (and not a remembered narrowing), with a bad
-  MAC, replayed, inserted or deleted is **reset** by L03 §5.14 item 2: a grant row (rule,
-  acknowledgement, egress entry, unsandboxed target) is deleted; a default row takes, column by
-  column, the narrower of the found value and its default (`guardrail_state`: kill switch engaged
-  if either says so, `review_pending = 1`; a `budgets` row: the lower limit; a `guardrails.*`
-  setting: the narrower of found and registry default, so a found longer `denylistExtra` is kept).
-  Each reset emits `guardrails.integrity_failed` with the L03 `found` values.
-- **Cap until review.** Every reset except that of a never-signed row whose found values are not
-  wider than the default (a seed or an import, L03 §5.14 item 3), and every deleted row, sets `guardrail_state.review_pending = 1`: every effective mode is capped at `ask` (§5.1)
+  and fails `vault.locked` while the vault is not `unlocked`, except narrowings (L03 §5.14 item
+  1): engaging the kill switch, lowering a budget limit or a limit setting, lengthening
+  `denylistExtra`, turning `allowUnsandboxed` off. A narrowing never touches the covered row while
+  locked (or while main does not answer the anchor call): it is written to the overlay
+  `guardrail_narrowings`, applies at once through the owner's `narrower`, survives restarts, and is
+  merged and signed at the first cache build while unlocked (core5#1). Rules (an `ask` rule
+  included), egress entries and an `allowUnsandboxed` that turns on or is acknowledged wait for
+  unlock (`vault.locked`); `approvals.answer` with `always-allow` while locked is §5.8.2 item 5.
+  Nothing that widens is accepted while locked.
+- **Reset, never ignore.** A covered row found unsigned, with a bad MAC, replayed, inserted or
+  deleted, and every covered row when `guardrail_state` itself fails (L03 §5.14 "Full failure"), is
+  **reset** by L03 §5.14 item 2: a grant row (an `allow` rule, acknowledgement, user egress entry)
+  is deleted and an `ask` rule is kept; a default row takes, column by column, the narrower of the
+  found value and its default (`guardrail_state`: kill switch engaged if either says so,
+  `review_pending = 1`; a `budgets` row: the lower limit; an `unsandboxed_targets` row: the
+  narrower value with the acknowledgement cleared; a `guardrails.*` setting: the narrower of found
+  and registry default, so a found longer `denylistExtra` is kept). `row_versions` is never rebuilt
+  from rows as found; an `unsigned` `guardrail_state` is accepted only as L03's reset case (the
+  anchor's `reset` marker for the current `data.epoch`). Each reset emits
+  `guardrails.integrity_failed` with the L03 `found` values.
+- **Cap until review.** Every reset except that of an inserted row whose found values are not
+  wider than the default (a row inserted at its defaults while locked, or the rows of L03's reset
+  case after a seed, an import, a foreign restore or a vault reset; L03 §5.14 item 3), and every
+  deleted row, sets `guardrail_state.review_pending = 1`: every effective mode is capped at `ask` (§5.1)
   until `guardrails.reviewIntegrity { reviewed: true }` at `local-desktop`, because the lost signed
   value may have been narrower (a deleted `ask` rule cannot be restored). Review shows each reset
   row with its found values and **Set again**, which opens the owner's editor prefilled; saving is
   a normal signed write. There is no "accept" and nothing is re-signed as found.
 - **Anchor unconfirmed** (macOS Keychain item unreadable, L03 §5.14 lifecycle): modes capped at
   `ask`; `guardrails.state.integrity.anchorUnconfirmed` lists the covered rows that allow more than
-  their defaults; `guardrails.reviewIntegrity { confirmAnchor: true }` (local-desktop, native
-  confirm showing that list) writes a new anchor.
+  their defaults (`null` when the anchor is confirmed); `guardrails.reviewIntegrity { confirmAnchor:
+  true }` (local-desktop, native confirm showing that list) writes a new anchor. The one shape of
+  the integrity surface is `integrity: { reviewPending, resets, anchorUnconfirmed: RowRef[] | null }`
+  (§3.1), where `resets` lists the reset rows with their `found` values (core5#10).
+- **Uncovered decision inputs** (core5#8). `session_taint`, `tainted_files`, `guardrail_first_use`,
+  `guardrail_recipients`, `run_budget_extensions` and L16's `integration_account_agents` are not
+  MAC-covered (L03 §7 T15 names them as residual). The decision cache treats the first and the
+  fifth as monotone within a process: a session's taint state is never lowered and a run's
+  extension total is never raised by a re-read from the database; only `/clear`,
+  `guardrails.clearFileTaint` and an answered `budget` approval change them.
 - **Conversation mode.** `conversations.permission_mode` is not MAC-covered; it is capped at the
   agent's verified `permission_mode` (§5.1), so editing it in the database cannot widen anything.
 - **Locked vault.** While the vault is not `unlocked`, the decision cache reads every default row as
-  the narrower of its stored value and its default, applies no grant row (no allow rules, no
-  acknowledgements, no user egress entries, no unsandboxed target), and caps every effective mode
-  at `ask` until `vault.unlocked`.
+  the narrower of its stored value, its default and its overlay rows, applies no grant row (no
+  allow rules, no acknowledgements, no user egress entries; an unsandboxed target only at its
+  narrower value), and caps every effective mode at `ask` until `vault.unlocked`.
 - **Lifecycle** (seed, import, foreign and same-machine restore, vault reset, re-key) is L03
   §5.14's table.
 - Residual: this is tamper evidence, meaningful on macOS (Keychain ACL on the wrapped key and the
@@ -1324,7 +1346,8 @@ guardrail policy they implement.
 | Rule matcher fails to parse after an upgrade                                                   | rule `status = invalid`, `rule.updated` with `invalidMatcher`                                                                                                                                        | Settings shows the rule as invalid                                                              |
 | Integrity check fails for a row (unsigned, bad MAC, replayed, inserted, deleted)               | row reset per §5.19 (grant rows deleted, default rows narrower-of); `guardrails.integrity_failed` with the found values; modes capped at `ask` when the found values were wider or a row was deleted | Settings lists the row with **Set again**; inbox notice (L25)                                   |
 | Guardrail anchor unreadable (macOS)                                                            | rows verified by MAC only; modes capped at `ask`                                                                                                                                                     | "Koda can't confirm your permissions weren't rolled back" with the list and **Confirm** (§5.19) |
-| Vault locked                                                                                   | grant rows not applied, default rows read as narrower-of; mode capped at `ask`; widening writes fail `vault.locked` (§5.19)                                                                          | "Unlock to use your saved permissions"                                                          |
+| Vault locked                                                                                   | grant rows not applied, default rows read as narrower-of (overlay included); mode capped at `ask`; widening writes fail `vault.locked`; narrowings go to the overlay (§5.19)                        | "Unlock to use your saved permissions"                                                          |
+| `always-allow` answered while the vault is not `unlocked`                                      | applied as `allow-once`; no rule written; `ruleCreated: false` (§5.8.2 item 5)                                                                                                                      | "rule not saved: vault locked" on the card                                                      |
 | Sandbox fails to start (macOS/Linux)                                                           | `execute` denied `sandbox_unavailable` with reason key                                                                                                                                               | card "Sandbox unavailable" with the reason and a Settings link                                  |
 | Ubuntu restricts user namespaces                                                               | `sandbox_unavailable` (`userns_restricted`)                                                                                                                                                          | `guardrails.sandbox.ubuntu_userns` message once                                                 |
 | Egress proxy crashes                                                                           | restarted with backoff 1 s → 30 s; sandboxed processes have no network meanwhile                                                                                                                     | blocked hosts in results                                                                        |
@@ -1335,7 +1358,7 @@ guardrail policy they implement.
 | Bridge decision not available within 10 s                                                      | the CLI request is denied `decision_timeout`                                                                                                                                                         | row "Denied: Koda was busy"                                                                     |
 | Core restarts between Retry and the CLI's repeat                                               | the in-memory retry grant is lost (§5.8.2 item 7)                                                                                                                                                    | the run is held `approval-expired` again with Retry                                             |
 | Kill switch engaged while an `outcome_unknown` approval is pending or raised by the engagement | the approval is kept and stays answerable (§5.16)                                                                                                                                                    | the card stays; the run stays `paused` after the answer                                         |
-| Host link down while a `home.*` call waits for a desktop approval                              | the approval stays on the desktop; the call parks up to expiry + `call_timeout_ms`, then fails on the host (L24b §5.19)                                                                              | desktop card; host run sees the failure                                                         |
+| Host link down while a `home.*` call waits for a desktop approval                              | the approval stays answerable on the desktop and the result is stored for the repeat; the host keeps the call open and repeats it with the same `callId` after reconnect; if the run's limits end the wait, L08 §4.1 settles it as outcome unknown (§5.20) | desktop card; one execution                                                                     |
 
 ### 6.1 Error codes defined here (R17)
 
@@ -1374,7 +1397,7 @@ Message keys are `error.<code>` (L00 §4.5). Documents that return these codes l
 | Stolen or compromised paired device                                        | `remote_call` and `outcome_unknown` answerable only at the desktop (or the calling device with biometric verification); device "Always allow" only proposes a rule; devices cannot release the kill switch                                                                                                                                                                                                                                 |
 | Confused deputy through delegation                                         | targets limited to conversation members; child mode ≤ parent and ≤ target; taint inherited; borrowed integration access asks                                                                                                                                                                                                                                                                                                               |
 | Runaway agent-created task chains                                          | agent-created tasks never auto-start; chain depth and per-root-run start caps; taint and mode inherited                                                                                                                                                                                                                                                                                                                                    |
-| Agent rewriting its own guardrails without a sandbox                       | acknowledgement before full-access or unattended rules; MAC on guardrail-critical rows with per-row versions and an anchor outside `koda.db` (L03 §5.14; §5.19 here); unsigned or failing rows reset to the narrower of found and default, never re-signed as found. Residual: such a command can still read transcripts and the database, and on Windows and Linux can obtain the MAC key and re-sign rows; stated in the acknowledgement |
+| Agent rewriting its own guardrails without a sandbox                       | acknowledgement before full-access or unattended rules; MAC on guardrail-critical rows with per-row versions and an anchor outside `koda.db` (L03 §5.14; §5.19 here); unsigned or failing rows reset to the narrower of found and default, never re-signed as found; tool class overrides read through L08's effective-class function. Residual: such a command can still read transcripts and the database, and on Windows and Linux can obtain the MAC key and re-sign rows; stated in the acknowledgement. Uncovered inputs it can rewrite (core5#8): `session_taint`, `tainted_files`, `guardrail_first_use`, `guardrail_recipients`, `run_budget_extensions`, `integration_account_agents` and unmerged `guardrail_narrowings` rows; taint and extension totals are monotone within a process (§5.19) |
 | Sandboxed command planting code for later unsandboxed use                  | shared package caches read-only with per-worktree overlays; instruction files and CI config not writable without an approved `persistent_instructions` call (§5.10). Residual: the worktree's own build scripts (`package.json` scripts, `Makefile`) stay writable, and the user's next unsandboxed build runs them; tainted `execute` asks, and files written by file tools of tainted runs are marked (§5.15)                            |
 | Compromised remote host                                                    | approval copies checked and `answerable_by` recomputed; host "Always allow" is run-scoped; namespace checks on mirrored ids (L24b §5.27); bundle carries no secrets (R50 e); every `home.*` call and desktop worker for a host caller decided by the desktop's L09, tainted whatever the host reports (§5.20)                                                                                                                              |
 | CLI agent in `full-access` where Koda cannot mediate or sandbox            | per-runtime acknowledgement naming every unenforced row (L05 §5.15), persistent "Not enforced by Koda" marker, unattended and device caps unchanged, acknowledgement rows MAC-covered                                                                                                                                                                                                                                                      |
