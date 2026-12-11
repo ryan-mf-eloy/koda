@@ -1,35 +1,39 @@
 # L03 — Secrets and application security
 
 Milestone: M0 (Electron hardening, `app://`, CSP, fuses, input validation) and M1 (vault, Secure
-Form, redaction, env allow-list, file denylist, folder trust, audit). Depends on: L00, L01, L02.
+Form, redaction, env allow-list, folder trust, audit). Depends on: L00, L01, L02.
 
 ## 1. Purpose and scope
 
 This document specifies how Koda keeps secrets and how the application defends itself:
 
-- the **vault**: one random data key, wrapped by async `safeStorage` (desktop) or a passphrase KDF
-  (headless); AEAD per secret; fail-closed on plaintext OS backends; recovery, backup and re-key;
-- `secret://` references, masking, reveal, the Secure Form, redaction of logs and events;
-- the clean **environment allow-list** for every child process;
-- the file **denylist** and realpath/symlink/TOCTOU checks used by every file-touching tool;
+- the **vault**: one random data key, wrapped by async `safeStorage` (desktop), a passphrase KDF
+  (headless or by choice) or a key file (remote hosts, opt-in); AEAD per secret; fail-closed on
+  plaintext OS backends; recovery, backup, re-key, and recovery when an app signature changes;
+- `secret://` references bound to an owner, an agent and allowed origins; masking, reveal, the
+  Secure Form, redaction of logs, events and tool output;
+- the clean **environment allow-list** for every child process (the only such list);
+- the row MAC that protects guardrail-critical rows from writers outside the Core;
 - **Electron hardening**: `app://` protocol, strict CSP, sandbox, navigation and permission
-  handlers, session egress block, fuses;
+  handlers, session egress block, fuses, path grants for picked and dropped files;
 - **rendered-content exfiltration** controls: image proxy with allow-list or click-to-load,
-  opaque-origin frames for HTML artifacts and MCP Apps, link-preview SSRF guard;
+  opaque-origin frames for HTML artifacts and MCP Apps, the parameterised SSRF guard;
 - IPC input validation rules beyond L01, folder trust, the audit trail and the threat model.
 
-Not covered here: guardrail decisions, approvals, taint and egress policy for tools (L09); MCP
-server trust and OAuth (L15, L16); remote server authentication, TLS and pairing (L24); SSH host keys
-(L24b); sandboxing of shell commands (L09, L08); packaging and signing (L29).
+Not covered here: guardrail decisions, approvals, taint and egress policy for tools (L09); the file
+denylist and the path-check algorithm (L09 §5.9, core#17); MCP server trust and OAuth (L15, L16);
+remote server authentication, TLS and pairing (L24); SSH host keys (L24b); sandboxing of shell
+commands (L09, L08); packaging, signing and release tracks (L29).
 
 Screens served: Providers (API key entry, masked key), Integrations (MCP env, write-only), chat
 `form` blocks rendered as Secure Form, Settings → Privacy & data (vault status, recovery
-passphrase, audit log, image hosts), the folder-trust dialog, the vault-unavailable/unreadable
+passphrase, audit log, image hosts), the folder-trust dialog, the vault-unavailable/locked/unreadable
 screens.
 
 ## 2. Data model
 
-`secrets` and `vault_keys` columns are in L02 §2.2. Tables defined here:
+`secrets` and `vault_keys` columns are in L02 §2.2 (including `allowed_origins`,
+`requested_by_agent` and the `key-file` wrap method). Tables defined here:
 
 **`trusted_folders`**
 
@@ -40,6 +44,7 @@ screens.
 | granted_by  | TEXT    | no   | —       | principal (always `local-desktop` today)                |
 | config_hash | TEXT    | yes  | —       | sha256 of the project config files consented to (§5.13) |
 | revoked_at  | INTEGER | yes  | —       |                                                         |
+| mac         | TEXT    | no   | —       | row MAC (§5.14)                                         |
 
 **`media_allowlist`**
 
@@ -54,99 +59,168 @@ Defaults: `avatars.githubusercontent.com`, `secure.gravatar.com`, `gitlab.com` (
 
 **`secure_forms`**
 
-| Column                   | Type    | Null   | Default     | Notes                                                                                                                                                                                      |
-| ------------------------ | ------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| id                       | TEXT    | no     | —           | PK `sfm_` ULID; the `requestId` of the contract                                                                                                                                            |
-| run_id                   | TEXT    | yes    | —           | FK `runs(id)` ON DELETE CASCADE                                                                                                                                                            |
-| conversation_id          | TEXT    | yes    | —           |                                                                                                                                                                                            |
-| purpose_key              | TEXT    | no     | —           | message key shown above the form                                                                                                                                                           |
-| fields                   | TEXT    | no     | —           | JSON `{ name, labelKey?, label, kind: 'secret'\|'text'\|'otp', required, saveAs: { secretKind, label, ownerKind?, ownerId? } }[]` (≤ 8 fields; `kind: 'secret'` is L08's `FormField.kind`) |
-| state                    | TEXT    | no     | `'pending'` | §4.2                                                                                                                                                                                       |
-| result_refs              | TEXT    | yes    | —           | JSON `{ [name]: 'secret://sec_…' }`                                                                                                                                                        |
-| expires_at               | INTEGER | no     | —           | created + 30 min                                                                                                                                                                           |
-| created_at / answered_at | INTEGER | no/yes | —           |                                                                                                                                                                                            |
+| Column                   | Type    | Null   | Default     | Notes                                                                                                                                                         |
+| ------------------------ | ------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id                       | TEXT    | no     | —           | PK `sfm_` ULID; the `requestId` / `secretFormId` of the contract                                                                                              |
+| origin                   | TEXT    | no     | —           | `agent` (from `request_secret`, L08) \| `ui` (opened by an owner screen, §5.4)                                                                                |
+| run_id                   | TEXT    | yes    | —           | FK `runs(id)` ON DELETE CASCADE; required when `origin = 'agent'`                                                                                             |
+| agent_id                 | TEXT    | yes    | —           | requesting agent; required when `origin = 'agent'`                                                                                                            |
+| conversation_id          | TEXT    | yes    | —           |                                                                                                                                                               |
+| target_origins           | TEXT    | yes    | —           | JSON array of origins the value may be sent to (`https://github.com`); required when `origin = 'agent'`; shown on the form                                     |
+| purpose_key              | TEXT    | no     | —           | message key shown above the form; agent forms also show the agent's free-text purpose, labelled as written by the agent                                       |
+| fields                   | TEXT    | no     | —           | JSON `{ name, labelKey?, label, kind: 'secret'\|'text'\|'otp', required, secretKind }[]` (≤ 8 fields; `kind: 'secret'` is L08's `FormField.kind`)             |
+| state                    | TEXT    | no     | `'pending'` | §4.2                                                                                                                                                          |
+| result_refs              | TEXT    | yes    | —           | JSON `{ [name]: 'secret://sec_…' }`                                                                                                                           |
+| claimed_by               | TEXT    | yes    | —           | `<owner_kind>:<owner_id>` once an owner command claimed the refs (`ui` forms)                                                                                 |
+| expires_at               | INTEGER | no     | —           | created + 30 min                                                                                                                                              |
+| created_at / answered_at | INTEGER | no/yes | —           |                                                                                                                                                               |
+
+The agent never chooses the owner of a secret: refs from an `agent` form are owned by
+`agent:<agent_id>` with `requested_by_agent = agent_id` and `allowed_origins = target_origins`; refs
+from a `ui` form are unowned until the owner command claims them (§5.4).
+
+In memory only: path grants (§5.8), the redactor automaton (§5.6), the data key and the row-MAC key.
 
 Audit records are `events` rows with `audit = 1` (L02 §2.2); the list is §5.12.
 
 ## 3. Contract
 
-| Name                                                     | Kind                      | Input                                                                                                                                                         | Output                                                                                                                         | Access                                     | Errors                                                                                                      |
-| -------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `vault.status`                                           | query                     | `{}`                                                                                                                                                          | `{ state: VaultState, method: 'safe-storage'\|'passphrase'\|null, backend: string\|null, recoverySet: boolean, keyCreatedAt }` | remote-allowed                             | —                                                                                                           |
-| `vault.setup`                                            | command                   | `{ method: 'safe-storage' } \| { method: 'passphrase', passphrase }`                                                                                          | `{ ok: true }`                                                                                                                 | local-only, sensitive                      | `vault.unavailable`, `vault.weak_passphrase`                                                                |
-| `vault.unlock`                                           | command                   | `{ passphrase } \| { recoveryPassphrase }`                                                                                                                    | `{ ok: true }`                                                                                                                 | local-only, sensitive                      | `vault.wrong_passphrase`, `rpc.rate_limited`                                                                |
-| `vault.setRecoveryPassphrase`                            | command                   | `{ passphrase } \| { remove: true }`                                                                                                                          | `{ ok: true }`                                                                                                                 | local-only, sensitive                      | `vault.locked`, `vault.weak_passphrase`                                                                     |
-| `vault.rekey`                                            | command                   | `{}`                                                                                                                                                          | `{ ok: true, rewrapped: number }`                                                                                              | local-only                                 | `vault.locked`                                                                                              |
-| `vault.reset`                                            | command                   | `{ confirm: 'RESET' }`                                                                                                                                        | `{ orphaned: number }`                                                                                                         | local-only, native confirm                 | —                                                                                                           |
-| `secrets.list`                                           | query                     | `{ ownerKind?, ownerId?, cursor? }`                                                                                                                           | page of `{ id, kind, label, hint, ownerKind, ownerId, status, revealable, expiresAt, lastUsedAt, updatedAt }`                  | remote-allowed                             | —                                                                                                           |
-| `secrets.set`                                            | command                   | `{ id?, kind, label, value, ownerKind?, ownerId?, expectedRev? }`                                                                                             | `{ ref: SecretRef, hint }`                                                                                                     | local-only, sensitive                      | `vault.locked`, `secret.too_large`, `db.conflict`                                                           |
-| `secrets.delete`                                         | command                   | `{ id }`                                                                                                                                                      | `{ ok: true }`                                                                                                                 | local-only                                 | `secret.not_found`, `secret.in_use`                                                                         |
-| `secrets.reveal`                                         | command                   | `{ id }`                                                                                                                                                      | `{ value }`                                                                                                                    | local-only, sensitive, native confirm      | `secret.not_revealable`, `vault.locked`, `rpc.rate_limited`                                                 |
-| `secrets.copy`                                           | command                   | `{ id }`                                                                                                                                                      | `{ ok: true }` (main writes clipboard, clears after 60 s)                                                                      | local-only, native confirm                 | same as reveal                                                                                              |
-| `secrets.submitRequested`                                | command                   | `{ requestId, value: string } \| { requestId, values: Record<string, string> }` (`value` is the shorthand for a one-field request, as L08's `request_secret`) | `{ ok: true, refs: Record<string, SecretRef> }`                                                                                | local-only, sensitive                      | `secure_form.not_found`, `secure_form.expired`, `secure_form.answered`, `vault.locked`, `rpc.invalid_input` |
-| `secrets.cancelRequested`                                | command                   | `{ requestId }`                                                                                                                                               | `{ ok: true }`                                                                                                                 | remote-allowed (declining reveals nothing) | `secure_form.answered`                                                                                      |
-| `folders.trust`                                          | command                   | `{ path }`                                                                                                                                                    | `{ path (realpath), configFiles: string[] }`                                                                                   | local-only                                 | `folder.forbidden`, `fs.not_found`                                                                          |
-| `folders.untrust`                                        | command                   | `{ path }`                                                                                                                                                    | `{ ok: true }`                                                                                                                 | local-only                                 | —                                                                                                           |
-| `folders.list`                                           | query                     | `{}`                                                                                                                                                          | `{ items: { path, grantedAt }[] }`                                                                                             | remote-allowed                             | —                                                                                                           |
-| `media.listHosts` / `media.addHost` / `media.removeHost` | query / command / command | `{}` / `{ host }` / `{ host }`                                                                                                                                | list / ok / ok                                                                                                                 | remote-allowed / local-only / local-only   | `rpc.invalid_input`                                                                                         |
-| `media.allowOnce`                                        | command                   | `{ url }`                                                                                                                                                     | `{ token }` (valid 10 min, single URL)                                                                                         | local-only                                 | `net.blocked_scheme`                                                                                        |
-| `links.preview`                                          | command                   | `{ url, messageId? }`                                                                                                                                         | `LinkPreview` with `image`/`favicon` as `koda-blob://`                                                                         | remote-allowed                             | `net.ssrf_blocked`, `net.timeout`, `net.too_large`                                                          |
-| `frames.register`                                        | command                   | `{ kind: 'artifact'\|'mcp-app', artifactVersionId? , mcpResource? }`                                                                                          | `{ url: 'koda-frame://<id>/' }`                                                                                                | local-only                                 | `rpc.not_found`                                                                                             |
-| `audit.list`                                             | query                     | `{ cursor?, from?, to? }`                                                                                                                                     | page of audit events                                                                                                           | local-only                                 | —                                                                                                           |
+| Name                                                     | Kind                      | Input                                                                                                              | Output                                                                                                                         | Access                                     | Errors                                                                                                      |
+| -------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `vault.status`                                           | query                     | `{}`                                                                                                               | `{ state: VaultState, method: 'safe-storage'\|'passphrase'\|'key-file'\|null, backend: string\|null, recoverySet: boolean, keyCreatedAt }` | remote-allowed                             | —                                                                                                           |
+| `vault.setup`                                            | command                   | `{ method: 'safe-storage' } \| { method: 'passphrase', passphrase }`                                               | `{ ok: true }`                                                                                                                 | local-only, sensitive                      | `vault.unavailable`, `vault.weak_passphrase`                                                                |
+| `vault.unlock`                                           | command                   | `{ passphrase } \| { recoveryPassphrase } \| { retryKeychain: true }`                                              | `{ ok: true }`                                                                                                                 | local-only, sensitive                      | `vault.wrong_passphrase`, `vault.unreadable`, `rpc.rate_limited`                                            |
+| `vault.setRecoveryPassphrase`                            | command                   | `{ passphrase } \| { remove: true }`                                                                               | `{ ok: true }`                                                                                                                 | local-only, sensitive                      | `vault.locked`, `vault.weak_passphrase`                                                                     |
+| `vault.rekey`                                            | command                   | `{}`                                                                                                               | `{ ok: true, rewrapped: number }`                                                                                              | local-only                                 | `vault.locked`                                                                                              |
+| `vault.reset`                                            | command                   | `{ confirm: 'RESET' }`                                                                                             | `{ orphaned: number }`                                                                                                         | local-only, native confirm                 | —                                                                                                           |
+| `secrets.list`                                           | query                     | `{ ownerKind?, ownerId?, cursor? }`                                                                                | page of `{ id, kind, label, hint, ownerKind, ownerId, allowedOrigins, requestedByAgent, status, revealable, expiresAt, lastUsedAt, updatedAt }` | remote-allowed                             | —                                                                                                           |
+| `secrets.set`                                            | command                   | `{ id?, kind, label, value, ownerKind?, ownerId?, allowedOrigins?, expectedRev? }`                                 | `{ ref: SecretRef, hint }`                                                                                                     | local-only, sensitive                      | `vault.locked`, `secret.too_large`, `db.conflict`                                                           |
+| `secrets.delete`                                         | command                   | `{ id }`                                                                                                           | `{ ok: true }`                                                                                                                 | local-only                                 | `secret.not_found`, `secret.in_use`                                                                         |
+| `secrets.reveal`                                         | command                   | `{ id }`                                                                                                           | `{ value }`                                                                                                                    | local-only, sensitive, native confirm      | `secret.not_revealable`, `vault.locked`, `rpc.rate_limited`                                                 |
+| `secrets.copy`                                           | command                   | `{ id }`                                                                                                           | `{ ok: true }` (main writes clipboard, clears after 60 s)                                                                      | local-only, native confirm                 | same as reveal                                                                                              |
+| `secrets.createForm`                                     | command                   | `{ purposeKey, fields, target: { kind: 'provider-credential' \| 'integration-connect' \| 'host' \| 'automation' \| 'remote', id? } }` | `{ requestId }` (`ui` form, §5.4)                                                                                              | local-only                                 | `rpc.invalid_input`                                                                                         |
+| `secrets.submitRequested`                                | command                   | `{ requestId, value: string } \| { requestId, values: Record<string, string> }` (`value` = one-field shorthand)    | `{ ok: true, refs: Record<string, SecretRef> }`                                                                                | local-only, sensitive                      | `secure_form.not_found`, `secure_form.expired`, `secure_form.answered`, `vault.locked`, `rpc.invalid_input` |
+| `secrets.cancelRequested`                                | command                   | `{ requestId }`                                                                                                    | `{ ok: true }`                                                                                                                 | remote-allowed (declining reveals nothing) | `secure_form.answered`                                                                                      |
+| `folders.trust`                                          | command                   | `{ path }`                                                                                                         | `{ path (realpath), configFiles: string[] }`                                                                                   | local-only                                 | `folder.forbidden`, `fs.not_found`                                                                          |
+| `folders.untrust`                                        | command                   | `{ path }`                                                                                                         | `{ ok: true }`                                                                                                                 | local-only                                 | —                                                                                                           |
+| `folders.list`                                           | query                     | `{}`                                                                                                               | `{ items: { path, grantedAt }[] }`                                                                                             | remote-allowed                             | —                                                                                                           |
+| `media.listHosts` / `media.addHost` / `media.removeHost` | query / command / command | `{}` / `{ host }` / `{ host }`                                                                                     | list / ok / ok                                                                                                                 | remote-allowed / local-only / local-only   | `rpc.invalid_input`                                                                                         |
+| `media.allowOnce`                                        | command                   | `{ url }`                                                                                                          | `{ token }` (valid 10 min, single URL)                                                                                         | local-only                                 | `net.blocked_scheme`                                                                                        |
+| `links.preview`                                          | command                   | `{ url, messageId? }`                                                                                              | `LinkPreview` with `image`/`favicon` as `koda-blob://`                                                                         | remote-allowed                             | `net.ssrf_blocked`, `net.timeout`, `net.too_large`                                                          |
+| `frames.register`                                        | command                   | `{ kind: 'artifact'\|'mcp-app', artifactVersionId? , mcpResource? }`                                               | `{ url: 'koda-frame://<id>/' }`                                                                                                | local-only                                 | `rpc.not_found`                                                                                             |
+| `audit.list`                                             | query                     | `{ cursor?, from?, to? }`                                                                                          | page of audit events                                                                                                           | local-only                                 | —                                                                                                           |
 
 `SecretRef` is the string pattern `^secret://sec_[0-9A-HJKMNP-TV-Z]{26}$`. Any contract field that
-holds a credential is typed `SecretRef` and never a value.
+holds a credential is typed `SecretRef` (or a `secretFormId`) and never a value. Device scopes for
+the `remote-allowed` rows are L24's.
 
 "Native confirm" means the Core asks main through HostBridge `os.confirm { titleKey, detailKey,
 params }` and proceeds only on an affirmative answer from a native dialog (macOS: Touch ID prompt
 via `systemPreferences.promptTouchID` when available, otherwise a native dialog). A compromised
 renderer cannot answer it.
 
+### 3.1 Internal ports (Core)
+
+| Port                                                                 | Used by                       | Behaviour                                                                                                                              |
+| -------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `secrets.resolve(ref, { runId?, agentId?, targetOrigin? })`          | tools, providers, L16, L23    | decrypts at use time; enforces §5.4 binding (`secret.origin_mismatch`, `secret.wrong_agent`); registers the value with the redactor    |
+| `secrets.resolveForSpawn(refs, { childId })` → env entries           | L15 (MCP stdio), L24b         | as `resolve`; values also primed into the redactor scope of that child's stderr and output (§5.6)                                     |
+| `secrets.claimForm(formId, { ownerKind, ownerId })` / `peekForm`     | L04, L16, L24b, L18, L24      | binds the refs of a submitted `ui` form to their owner; `peekForm` resolves without claiming (provider key test)                       |
+| `secrets.deleteOwned(ownerKind, ownerId)`                            | L04, L15, L16, L24b           | deletes every secret of an owner when the owner is removed or disconnected                                                             |
+| `redactor.redact(text)` → `{ text, hits }`                           | logs, events, L08 §5.3 step 7 | §5.6                                                                                                                                   |
+| `redactor.containsSecret(text)` → boolean                            | L11 `remember`                | true if a known value or a pattern matches                                                                                             |
+| `redactor.prime(scopeId, values)` / `release(scopeId)`               | L23 (page life), L15, L22     | adds exact values for one scope (a browser page, a child's stderr); released when the scope ends                                       |
+| `vault.rowMac(table, canonicalBytes)` / `verifyRowMac`               | L09, L10, this doc            | §5.14                                                                                                                                  |
+| `net.guardedFetch(consumer, url, { etag?, lastModified?, sessionId? })` | L03, L08, L13, L14            | §5.11; returns `304` without a body when the conditional request matches (L13)                                                         |
+| `paths.grant(paths, clientId)` / `paths.redeem(token)`               | L01 bridge, L14               | §5.8                                                                                                                                   |
+
+### 3.2 Events
+
 Domain events (all `audit = 1`): `secret.created`, `secret.updated`, `secret.deleted`,
-`secret.revealed`, `secret.copied`, `vault.setup`, `vault.unlocked`, `vault.unlock_failed`,
-`vault.recovery_changed`, `vault.rekeyed`, `vault.reset`, `folder.trusted`, `folder.untrusted`,
-`secure_form.requested`, `secure_form.submitted`, `secure_form.cancelled`, `media.host_added`,
-`media.host_removed`. Payloads hold ids, kinds and labels, never values.
+`secret.revealed`, `secret.copied`, `secret.origin_mismatch`, `vault.setup`, `vault.unlocked`,
+`vault.unlock_failed`, `vault.recovery_changed`, `vault.rekeyed`, `vault.reset`, `folder.trusted`,
+`folder.untrusted`, `secure_form.requested`, `secure_form.submitted`, `secure_form.cancelled`,
+`media.host_added`, `media.host_removed`, `row_mac.invalid { table, id }` (also an inbox item,
+L25). Payloads hold ids, kinds, labels and origins, never values.
 
 Consumed: `run.cancelled`/`run.ended` (expire the run's pending forms).
+
+### 3.3 Error codes defined here
+
+| Code                     | Retryable | Meaning                                                                      |
+| ------------------------ | --------- | ---------------------------------------------------------------------------- |
+| `vault.locked`           | yes       | vault not unlocked yet (passphrase mode, or boot in progress)                |
+| `vault.unavailable`      | no        | no secure OS backend and no passphrase set                                   |
+| `vault.unreadable`       | no        | the wrapped key cannot be unwrapped here                                     |
+| `vault.wrong_passphrase` | no        | passphrase does not unwrap the key                                           |
+| `vault.weak_passphrase`  | no        | passphrase under 12 characters                                               |
+| `secret.not_found`       | no        |                                                                              |
+| `secret.in_use`          | no        | an owner still references the secret                                         |
+| `secret.not_revealable`  | no        | kind never revealable (§5.3)                                                 |
+| `secret.too_large`       | no        | value over 64 KiB                                                            |
+| `secret.origin_mismatch` | no        | target origin not in `allowed_origins` (§5.4)                                |
+| `secret.wrong_agent`     | no        | ref requested by another agent (§5.4)                                        |
+| `secret.request_tainted` | no        | `request_secret` called from a tainted run (§5.4)                            |
+| `secure_form.not_found`  | no        |                                                                              |
+| `secure_form.expired`    | no        |                                                                              |
+| `secure_form.answered`   | no        | the one "already answered" code for Secure Forms (core#32)                  |
+| `folder.forbidden`       | no        | folder cannot be trusted (§5.13)                                             |
+| `folder.untrusted`       | no        | operation needs a trusted folder                                             |
+| `fs.not_found`           | no        | path does not exist                                                          |
+| `net.ssrf_blocked`       | no        | address rule refused the target (§5.11)                                      |
+| `net.blocked_scheme`     | no        | scheme not `http`/`https`                                                    |
+| `net.timeout`            | yes       | consumer timeout passed                                                      |
+| `net.too_large`          | no        | consumer size cap passed                                                     |
+| `env.secret_name`        | no        | user-declared env var name matches the secret pattern (§5.5)                 |
+| `path.grant_invalid`     | no        | unknown, expired or reused path grant (§5.8)                                 |
+
+Path denials (denylist, outside scope, races) use L09's codes (L09 §5.9).
 
 ## 4. State machines
 
 ### 4.1 Vault
 
-| State         | Event                                             | Next                                                  | Trigger |
-| ------------- | ------------------------------------------------- | ----------------------------------------------------- | ------- |
-| uninitialized | first secret needed, desktop, backend secure      | unlocked (data key created, wrapped by `safeStorage`) | Core    |
-| uninitialized | first secret needed, backend `basic_text`/unknown | unavailable                                           | Core    |
-| uninitialized | `vault.setup { passphrase }`                      | unlocked                                              | user    |
-| unavailable   | `vault.setup { passphrase }`                      | unlocked (passphrase mode)                            | user    |
-| locked        | boot, safe-storage method, unwrap ok              | unlocked                                              | Core    |
-| locked        | boot, unwrap fails or check value mismatches      | unreadable                                            | Core    |
-| locked        | boot, passphrase method                           | locked (UI asks)                                      | Core    |
-| locked        | `vault.unlock { passphrase }` ok                  | unlocked                                              | user    |
-| locked        | wrong passphrase                                  | locked (attempt counted)                              | user    |
-| unreadable    | `vault.unlock { recoveryPassphrase }` ok          | unlocked (re-wrapped with current method)             | user    |
-| unreadable    | `vault.reset`                                     | unlocked (new key; all secrets `orphaned`)            | user    |
-| unlocked      | `vault.rekey`                                     | unlocked (new active key)                             | user    |
-| unlocked      | shutdown                                          | locked (key zeroed)                                   | Core    |
+| State         | Event                                                      | Next                                                  | Trigger |
+| ------------- | ---------------------------------------------------------- | ----------------------------------------------------- | ------- |
+| uninitialized | first secret needed, desktop, backend secure               | unlocked (data key created, wrapped by `safeStorage`) | Core    |
+| uninitialized | first secret needed, backend `basic_text`/unknown          | unavailable                                           | Core    |
+| uninitialized | `vault.setup { passphrase }`                               | unlocked                                              | user    |
+| uninitialized | `koda-core vault init --key-file` (headless on a host)     | unlocked (key-file mode)                              | user    |
+| unavailable   | `vault.setup { passphrase }`                               | unlocked (passphrase mode)                            | user    |
+| locked        | boot, safe-storage or key-file method, unwrap ok           | unlocked                                              | Core    |
+| locked        | boot, unwrap fails or check value mismatches               | unreadable                                            | Core    |
+| locked        | boot, passphrase method                                    | locked (UI asks)                                      | Core    |
+| locked        | `vault.unlock { passphrase }` ok                           | unlocked                                              | user    |
+| locked        | wrong passphrase                                           | locked (attempt counted)                              | user    |
+| locked        | `vault.unlock { recoveryPassphrase }` ok                   | unlocked                                              | user    |
+| locked        | `vault.reset` (native confirm; forgotten passphrase)       | unlocked (new key; all secrets `orphaned`)            | user    |
+| unreadable    | `vault.unlock { retryKeychain }` ok (user allowed the OS prompt) | unlocked                                        | user    |
+| unreadable    | `vault.unlock { recoveryPassphrase }` ok                   | unlocked (re-wrapped with current method)             | user    |
+| unreadable    | `vault.reset`                                              | unlocked (new key; all secrets `orphaned`)            | user    |
+| unlocked      | `vault.rekey`                                              | unlocked (new active key)                             | user    |
+| unlocked      | shutdown                                                   | locked (key zeroed)                                   | Core    |
 
 While not `unlocked`, every secret read fails with `vault.locked` / `vault.unreadable` /
 `vault.unavailable`; providers, accounts and MCP servers using secrets show "needs attention" with a
-link to the vault screen. Boot never blocks on the vault (L01 §5.2).
+link to the vault screen; runs that need a secret are held with reason `credentials` (L00 §5.1,
+L06) and released on `vault.unlocked`. Boot never blocks on the vault (L01 §5.2). `locked → reset`
+removes the dead end of a forgotten passphrase (core#38).
 
 ### 4.2 Secure Form
 
-| State                           | Event                           | Next                               | Trigger                  |
-| ------------------------------- | ------------------------------- | ---------------------------------- | ------------------------ |
-| pending                         | `secrets.submitRequested` valid | submitted                          | user (desktop only)      |
-| pending                         | `secrets.cancelRequested`       | cancelled                          | user (desktop or device) |
-| pending                         | 30 min elapsed                  | expired                            | Core (job)               |
-| pending                         | run cancelled/ended             | cancelled                          | Core                     |
-| submitted / cancelled / expired | any                             | unchanged (`secure_form.answered`) | —                        |
+| State                           | Event                                       | Next                               | Trigger                  |
+| ------------------------------- | ------------------------------------------- | ---------------------------------- | ------------------------ |
+| pending                         | `secrets.submitRequested` valid             | submitted                          | user (desktop only)      |
+| pending                         | `secrets.cancelRequested`                   | cancelled                          | user (desktop or device) |
+| pending                         | 30 min elapsed                              | expired                            | Core (job)               |
+| pending                         | run cancelled/ended (`agent` forms)         | cancelled                          | Core                     |
+| submitted (`ui`)                | owner command claims the refs               | submitted, `claimed_by` set        | Core                     |
+| submitted (`ui`), unclaimed     | `expires_at` passed                         | expired (refs deleted)             | Core (job)               |
+| submitted / cancelled / expired | any answer                                  | unchanged (`secure_form.answered`) | —                        |
 
 First answer wins across windows and devices (single conditional `UPDATE … WHERE state='pending'`).
-Submission is local-only: a secret typed on a phone would cross the relay and a device that can be
-lost, so paired devices render the block with "Enter this on your computer" (key
+Submission is local-only (R14): a secret typed on a phone would cross the relay and a device that
+can be lost, so paired devices render the block with "Enter this on your computer" (key
 `chat.secret_enter_on_computer`) and offer only Cancel.
 
 ### 4.3 Folder trust
@@ -156,6 +230,7 @@ lost, so paired devices render the block with "Enter this on your computer" (key
 | untrusted | `folders.trust` (user, local)                  | trusted                                           |
 | trusted   | `folders.untrust`                              | untrusted (tools and config reading stop at once) |
 | trusted   | project config hash differs from `config_hash` | trusted, config pending re-consent (§5.13)        |
+| trusted   | row MAC invalid at load (§5.14)                | untrusted (row ignored, `row_mac.invalid`)        |
 
 ## 5. Rules and limits
 
@@ -169,37 +244,72 @@ lost, so paired devices render the block with "Enter this on your computer" (key
   (Linux) and `isAsyncEncryptionAvailable()`; on Linux `basic_text` or `unknown` → `unavailable`
   (fail closed). macOS Keychain and Windows DPAPI are accepted.
 - **Passphrase wrap** (headless, or desktop when `unavailable`, or by choice): KEK =
-  `scrypt(passphrase NFC, salt 16 B, N=2^17, r=8, p=1, 32 B)` (≈ 128 MiB, ≈ 0.5 s); the data key is
-  sealed with AES-256-GCM under the KEK. Passphrases are ≥ 12 characters (`vault.weak_passphrase`).
-  Unlock attempts: 5 free, then a delay of 30 s doubling to 15 min (`rpc.rate_limited`).
+  `scrypt(passphrase NFC, salt 16 B, N=2^17, r=8, p=1, 32 B, { maxmem: 256 MiB })` (≈ 128 MiB,
+  ≈ 0.5 s), computed on a worker thread because it blocks; `maxmem` is set explicitly because
+  Node's default (32 MiB) is below what these parameters need. The data key is sealed with
+  AES-256-GCM under the KEK. Passphrases are ≥ 12 characters (`vault.weak_passphrase`). Unlock
+  attempts: 5 free, then a delay of 30 s doubling to 15 min (`rpc.rate_limited`).
+- **Key-file wrap** (headless on an SSH host, only when the user chose "Store keys on this host",
+  L24b): the data key is stored in `<dataDir>/vault.key` (0600, created with `O_EXCL`), not wrapped.
+  It protects against nothing beyond file permissions and is labelled so in L24b; `vault_keys`
+  records `wrap_method = 'key-file'` with no `wrapped_key`.
 - **Per-secret AEAD**: AES-256-GCM (`node:crypto`), random 12-byte nonce per encryption, AAD =
   `koda-secret-v1|<secret id>|<key id>|<kind>` so ciphertexts cannot be moved between rows or kinds.
   Values ≤ 64 KiB (`secret.too_large`). `check_value` = AEAD of `"koda-vault-check"` under the data
   key; a wrong unwrap fails it instead of producing garbage.
+- **Row-MAC key**: `HKDF-SHA256(dataKey, salt = instance.id, info = "koda-row-mac-v1")`, derived at
+  unlock, held in memory only (§5.14).
+- **No dependence on a code signature** (R31): the database, the wrapped key and the recovery wrap
+  do not depend on the app's signature. Only the OS keychain item that `safeStorage` uses on macOS
+  is tied to the app that created it; §5.2 gives the recovery path when a new build cannot read it.
 - Everything else in the DB and blobs is plaintext at rest (L02 §7).
 
 ### 5.2 Recovery, backup, re-key
 
-- **Recovery passphrase** (optional, off by default; Settings → Privacy & data): the same data key
-  is also wrapped by a scrypt KEK into `recovery_wrapped_key`. Losing the OS keychain (new machine,
-  reinstalled OS, unsigned dev build vs signed build) is recoverable only with it.
+- **Recovery passphrase** (optional; Settings → Privacy & data): the same data key is also wrapped
+  by a scrypt KEK into `recovery_wrapped_key`. Losing the OS keychain (new machine, reinstalled OS,
+  a build with a different signature) is recoverable only with it. On the unsigned release track
+  (R31, L29 §5.4) the macOS vault setup asks for a recovery passphrase; skipping it requires ticking
+  "I understand I may need to re-enter keys after an update".
+- **Signature change on macOS** (unsigned or ad-hoc builds, or a move between signed and unsigned):
+  when a new build unwraps the key, macOS may ask the user whether the app may use its stored key.
+  If the user allows, unwrap succeeds and nothing else happens. If the user denies, or the unwrap
+  fails, the vault goes `unreadable` and the screen offers, in order: **Try again** (re-asks the OS,
+  `vault.unlock { retryKeychain }`), **Enter recovery passphrase** (if set; re-wraps with the
+  current build), **Reset vault**. Windows DPAPI and Linux secret services are bound to the user
+  account, not to the app signature.
 - **Unreadable flow** (screen key `vault.unreadable`): explains that secrets were encrypted for
-  another machine, account or app signature; offers **Enter recovery passphrase** (if set) and
-  **Reset vault**. Reset creates a new key, marks every `secrets` row `orphaned` (ciphertext
-  deleted, label and owner kept) so Providers, Integrations, MCP and Hosts list exactly what to
-  re-enter.
+  another machine, account or app build; offers the options above. Reset creates a new key, marks
+  every `secrets` row `orphaned` (ciphertext deleted, label and owner kept) so Providers,
+  Integrations, MCP and Hosts list exactly what to re-enter, and re-MACs the rows of §5.14.
+- **Forgotten passphrase**: from `locked`, **Reset vault** (native confirm) does the same (§4.1).
 - **Backup**: daily/pre-migrate backups (L02 §5.8) include `secrets` and `vault_keys`; restoring on
-  the same machine and OS account works with no extra step. Exports never include them (L02 §5.10).
+  the same machine and OS account works with no extra step. Exports never include them, not even in
+  free pages (L02 §5.10).
 - **Re-key** (`vault.rekey`, Settings → Privacy & data "Rotate vault key"): new data key; secrets are
   re-encrypted in batches of 200 per transaction (each row records its `key_id`, so a crash mid-way
-  leaves a readable mix); the old key is retired only after no row references it; then audit.
-  Changing a passphrase only re-wraps the data key.
+  leaves a readable mix); MAC'd rows are re-MACed in the same batches; the old key is retired only
+  after no row references it; then audit. Changing a passphrase only re-wraps the data key.
 
-### 5.3 References, masking, reveal
+### 5.3 References, kinds, masking, reveal
 
 - Modules store `secret_id` / `SecretRef`, never values. Values are decrypted only at the point of
-  use (HTTP header injection in the provider adapter, child env for an MCP server, SSH auth) and
-  are not kept in long-lived objects.
+  use through `secrets.resolve` (HTTP header injection in the provider adapter, child env for an MCP
+  server, SSH auth, browser fill) and are not kept in long-lived objects.
+- Kinds and their owners:
+
+| Kind             | Typical owner (`owner_kind`)       | Revealable | Notes                                                                                     |
+| ---------------- | ---------------------------------- | ---------- | ----------------------------------------------------------------------------------------- |
+| `api-key`        | `provider`, `account`, `agent`     | yes        | hint shown                                                                                |
+| `oauth-token`, `oauth-refresh` | `account`, `mcp`     | no         |                                                                                           |
+| `password`       | `host`, `account`, `agent`         | yes        |                                                                                           |
+| `login`          | `agent`, `workspace`               | no         | JSON `{ username, password, totpSeed? }`; `allowed_origins` required (L23 §5.9)           |
+| `ssh-key`, `ssh-passphrase` | `host`                  | no / yes   | L24b                                                                                      |
+| `env`            | `mcp`                              | yes        | MCP env values; hint shown                                                                |
+| `webhook-secret` | `automation`                       | yes        | L18                                                                                       |
+| `link-token`     | `host`                             | no         | desktop ⇄ host link token (L24b)                                                          |
+| `generic`        | `remote`, `workspace`              | no         | e.g. L24 §2.5 keys (`remote.core_static_key`, `remote.tls_key`, `remote.vapid_private_key`, `remote.relay_room_secret`) |
+
 - `McpServer.env` becomes `{ key: string } & ({ kind: 'plain', value: string } | { kind: 'secret',
 ref: SecretRef, hint: string | null })[]`. New entries default to `secret` when the key matches
   `/(TOKEN|KEY|SECRET|PASS|PASSWORD|AUTH|CREDENTIAL|COOKIE)/i`, else `plain`; the UI never shows a
@@ -207,32 +317,58 @@ ref: SecretRef, hint: string | null })[]`. New entries default to `secret` when 
 - **Hint**: for `api-key` and `env` only: a recognised non-secret prefix (`sk-ant-`, `sk-proj-`,
   `sk-or-`, `sk-`, `xai-`, `gsk_`, `AIza`, `ghp_`, `glpat-`) plus the last 4 characters, rendered
   `sk-ant-…4f2a` (`Provider.maskedKey`). Values shorter than 16 characters get no hint.
-- **Reveal/copy**: only rows with `revealable = 1` (kinds `api-key`, `password`, `env`,
-  `webhook-secret` entered by the user). OAuth tokens, refresh tokens and SSH keys are never
-  revealable. Rules: principal `local-desktop` only (never remote, never `agent:`), native confirm,
-  5 per minute, audit event. The UI hides a revealed value after 30 s; `secrets.copy` makes main
-  write the clipboard and clear it after 60 s if it still holds the value.
+- **Reveal/copy**: only rows with `revealable = 1` (the kinds marked yes above, entered by the
+  user). OAuth tokens, refresh tokens, logins, SSH keys and link tokens are never revealable. Rules:
+  principal `local-desktop` only (never remote, never `agent:`), native confirm, 5 per minute, audit
+  event. The UI hides a revealed value after 30 s; `secrets.copy` makes main write the clipboard and
+  clear it after 60 s if it still holds the value.
+- When an owner is removed or an account is disconnected, the owner calls
+  `secrets.deleteOwned(ownerKind, ownerId)` in the same transaction (L04, L15, L16, L24b).
 
-### 5.4 Secure Form
+### 5.4 Secure Form and destination binding
 
-1. The tool `request_secret` (L08) or a flow needing a credential (L16, L23, L24b) creates a
-   `secure_forms` row and a session event that renders a `form` block whose fields have
-   `kind: 'secret'` and whose id carries the `requestId` (L06, L08). The run waits
-   (`waiting_input`, L06).
-2. The renderer renders `secret` fields as masked inputs with `autocomplete="off"` and does not
+Two kinds of form share the table, the block and `secrets.submitRequested`.
+
+**Agent forms** (`origin = 'agent'`, core#15):
+
+1. The tool `request_secret { name, purpose, host }` (L08) requires `host` (an origin, or a bare
+   host meaning `https://<host>`). It is refused with `secret.request_tainted` when the run is
+   tainted (L09). Otherwise it creates a `secure_forms` row with `run_id`, `agent_id` and
+   `target_origins = [host]`, and a session event that renders a `form` block whose fields have
+   `kind: 'secret'` and whose id is the `sfm_` id (L06 §5.11, L08). The run waits (`waiting_input`,
+   L06).
+2. The form shows the requesting agent, the run, the target origin in plain text, and the agent's
+   purpose labelled as the agent's words. L23 uses the same flow for `login` entries: the tool
+   result is `{ credentialId, label, origins }` and never a value.
+3. The renderer renders `secret` fields as masked inputs with `autocomplete="off"` and does not
    keep values in any store; on submit it calls `secrets.submitRequested` and clears the inputs.
-3. The Core writes each value as a secret (`saveAs`), sets `result_refs`, and resumes the run with a
-   tool result containing only `{ [field]: SecretRef }`. The transcript shows the labels and
-   "Saved to the vault" (key `chat.secure_form_saved`).
-4. Values never enter `session_events`, `events`, approvals, logs, crash files or the model context.
-   Browser fill (L23) and SSH (L24b) dereference refs inside the Core at use time.
-5. Agents cannot read a secret's value back through any tool. `secret://` refs passed as tool
-   arguments are resolved only by tools that declare `acceptsSecretRefs` (L08), and only into
-   headers/env/fields of the target, never into output.
+4. The Core writes each value as a secret owned by `agent:<agent_id>` with
+   `requested_by_agent = agent_id` and `allowed_origins = target_origins`, sets `result_refs`, and
+   resumes the run with a tool result containing only `{ [field]: SecretRef }`. The transcript shows
+   the labels and "Saved to the vault" (key `chat.secure_form_saved`).
+5. Every use goes through `secrets.resolve`: the ref is usable only in runs of `requested_by_agent`
+   (else `secret.wrong_agent`), and only towards an origin in `allowed_origins`, compared as exact
+   scheme + host + port (`*.` wildcard only if the user typed it) against the origin the consumer is
+   about to send to: the request URL for HTTP tools, the field's frame origin for browser fill (L23).
+   A mismatch fails `secret.origin_mismatch` and writes an audit event; nothing is sent.
+
+**UI forms** (`origin = 'ui'`): owner screens that need a credential (Providers add/test key, L04
+`secretFormId`; Integrations connect, L16 `startConnect`; host passphrase or password, L24b;
+webhook secret, L18) call `secrets.createForm`, render the same Secure Form, submit with
+`secrets.submitRequested`, then pass the `requestId` as `secretFormId` to the owner command, which
+calls `secrets.claimForm` to set the owner in its own transaction. Non-secret fields of those flows
+(client id, base URL) travel in the owner command's input. Unclaimed refs are deleted when the form
+expires.
+
+For both kinds: values never enter `session_events`, `events`, approvals, logs, crash files or the
+model context. Agents cannot read a secret's value back through any tool. `secret://` refs passed as
+tool arguments are resolved only by tools whose `ToolSpec` declares `acceptsSecretRefs` (defined in
+L08 §3), and only into headers, env or fields of the bound target, never into output.
 
 ### 5.5 Child process environment
 
-Every spawn (L01 §5.11) gets an environment **built from nothing**:
+This is the only environment list (core#16); L05, L08, L15, L20 and L24b reference it. Every spawn
+(L01 §5.11) gets an environment **built from nothing**:
 
 | Group                | Variables passed when present in the Core's env                                                                                                                                                                   |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -241,66 +377,59 @@ Every spawn (L01 §5.11) gets an environment **built from nothing**:
 | Linux                | `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `DISPLAY`, `WAYLAND_DISPLAY`                                                                                                             |
 | macOS                | `__CF_USER_TEXT_ENCODING`                                                                                                                                                                                         |
 
+Proxy variables are exported with any userinfo (`user:password@`) removed; the removed userinfo is
+added to the redactor as an exact value (core#16).
+
 Additions per consumer:
 
-| Consumer                  | Adds                                                                                                                                                                                                                                     |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shell/PTY tool (L08, L20) | the agent's declared plain env vars (L10); `KODA_AGENT`, `KODA_RUN` (ids only); nothing else                                                                                                                                             |
-| git (L20)                 | `GIT_TERMINAL_PROMPT=0`, author/committer vars from the Git profile, `GIT_ASKPASS` = Koda helper that answers from the vault for that single invocation; `SSH_AUTH_SOCK` only for `fetch`/`push`/`clone` when the profile uses ssh-agent |
-| MCP stdio server (L15)    | the server's own `env` entries, secrets dereferenced at spawn                                                                                                                                                                            |
-| Agent CLI runtime (L05)   | its config-home variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …) pointing into `cli-homes/`                                                                                                                                               |
+| Consumer                                     | Adds                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent shell/PTY tool (L08, L20)              | `TMPDIR`, `TMP`, `TEMP` = the run temp dir (L02 §5.1; the only definition); `PWD`; `TERM=xterm-256color`; `PAGER=cat`, `GIT_PAGER=cat`, `GIT_TERMINAL_PROMPT=0`; `KODA_AGENT`, `KODA_RUN` (ids only); the agent's declared plain env vars (L10); on an SSH host, the host's plain variables (L24b `hosts.env`). **No secrets**: a command that needs a credential uses `request_secret` and a tool that accepts refs |
+| User terminal (L20, opened by the user)      | base + `TERM=xterm-256color`; nothing agent-specific                                                                                                                                                                                                                                                                                                                       |
+| git, any Koda-initiated call (L08, L20)      | `GIT_TERMINAL_PROMPT=0`, `GIT_CONFIG_NOSYSTEM=1`, author/committer vars from the Git profile, `GIT_ASKPASS` = Koda helper that answers from the vault for that single invocation; the neutralising `-c` options are L08/L20's (core#5)                                                                                                                                  |
+| git `fetch`/`push`/`clone` to an SSH remote  | plus `SSH_AUTH_SOCK` and `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, so a missing key fails at once (`git.ssh_auth_failed`, L20) instead of waiting for a prompt (edge#15)                                                                                                                                                                                                    |
+| git `commit` with signing                    | SSH signing: plus `SSH_AUTH_SOCK`; GPG signing: plus `GNUPGHOME` (when set) and `GPG_TTY` (L20)                                                                                                                                                                                                                                                                            |
+| MCP stdio server (L15)                       | the server's own `env` entries, secrets dereferenced at spawn through `secrets.resolveForSpawn` (values primed into the redactor for that child)                                                                                                                                                                                                                            |
+| Agent CLI runtime (L05)                      | its config-home variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …) pointing into `runtimes/<runtime>/<crd_id>/` (L02 §5.1); the `koda` bridge token by file path, never in argv                                                                                                                                                                                               |
+| Browser driver (L23)                         | base only                                                                                                                                                                                                                                                                                                                                                                  |
 
-Never passed, even if a user or server config names them: `KODA_*` (except the two above),
-`ELECTRON_*`, `NODE_OPTIONS`, `NODE_PATH`, `LD_PRELOAD`, `DYLD_*`. A user-declared shell env var
-whose name matches the secret pattern of §5.3 is refused with `env.secret_name` (use an MCP or
-integration instead). This is the primary control against `env` dumping secrets into a transcript;
-redaction (§5.6) is a second, best-effort layer.
+`SSH_AUTH_SOCK` is never given to the agent shell tool or to CLI runtimes. Never passed, even if a
+user or server config names them: `KODA_*` (except the two above), `ELECTRON_*`, `NODE_OPTIONS`,
+`NODE_PATH`, `LD_PRELOAD`, `DYLD_*`. A user-declared shell env var whose name matches the secret
+pattern of §5.3 is refused with `env.secret_name` (use an MCP or integration instead). This is the
+primary control against `env` dumping secrets into a transcript; redaction (§5.6) is a second,
+best-effort layer.
 
 ### 5.6 Redaction
 
 - Log lines, `events.payload`, `KodaError.detail`, crash files and diagnostics pass through the
   redactor before writing. Tool outputs pass through it before they are persisted or sent to a
-  model.
-- Layer 1, exact values: the Core keeps an Aho-Corasick automaton over every decrypted secret value
-  of ≥ 8 characters seen this process (and their base64 and URL-encoded forms); matches become
-  `[secret:<label>]`. Rebuilt when secrets change; values are held only inside the automaton.
-- Layer 2, patterns: PEM private-key blocks, `Authorization:` header values, `sk-…`, `ghp_…`,
-  `github_pat_…`, `glpat-…`, `xox[abprs]-…`, `AKIA[0-9A-Z]{16}`, JWT-shaped tokens; replaced with
-  `[redacted:<pattern>]`.
-- Declared limit: redaction cannot catch transformed secrets (split, reversed, encrypted). It is
-  not a boundary; §5.5, §5.7 and L09 egress controls are.
+  model (L08 §5.3 step 7); derived labels shown in the UI (L22 port labels) too.
+- Layer 1, exact values: an Aho-Corasick automaton over secret values of ≥ 8 characters (and their
+  base64 and URL-encoded forms); matches become `[secret:<label>]`. At unlock the Core decrypts, on
+  a worker, every `ok` secret up to 5 000 (most recently used first) and primes the automaton with
+  it, so a secret echoed before its first use in this process is still caught (core#38). Values
+  are held only inside the automaton. Scoped primes (`redactor.prime`) add values for one browser
+  page or one child process and are released with it (L23, L15).
+- Layer 2, patterns: PEM private-key blocks, `Authorization:` header values, URL userinfo,
+  `sk-…`, `ghp_…`, `github_pat_…`, `glpat-…`, `xox[abprs]-…`, `AKIA[0-9A-Z]{16}`, JWT-shaped tokens;
+  replaced with `[redacted:<pattern>]`.
+- Declared limits: redaction cannot catch transformed secrets (split, reversed, encrypted), nor
+  values of secrets beyond the 5 000 primed at unlock until they are used. It is not a boundary;
+  §5.4, §5.5, L09 §5.9 and L09 egress controls are.
 - Lint rule `koda/no-secret-logging` forbids passing variables named or typed as secret values to
   the logger; a test scans logs and events after the integration suite for every fixture secret.
 
-### 5.7 File denylist and path checks
+### 5.7 File access
 
-Used by every file-touching tool, artifact writer, upload reader and knowledge ingester (L08, L13,
-L14). The denylist cannot be overridden by permission mode, grant or rule.
+The file denylist, the path-check algorithm (realpath, handle-path verification, atomic rename,
+hard links replaced by rename) and their error codes are owned by L09 §5.9 (core#17). Every
+file-touching tool, artifact writer, upload reader and knowledge ingester uses that checker (L08,
+L13, L14). This document keeps the threats (T1, T13, T14) and two rules the checker relies on:
 
-| Denied (read and write) | Paths                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Koda                    | data dir (L02 §5.1) and everything in it; other Koda data dirs (`Koda Dev`, `koda-core`)                                                                                                                                                                                                                                                                                   |
-| Credentials             | `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `~/.git-credentials`, `~/.config/gh`, `~/.config/glab-cli`, `~/.password-store`, `~/.local/share/keyrings`, `~/Library/Keychains`, `%APPDATA%\Microsoft\Credentials`, `%APPDATA%\Microsoft\Protect`, 1Password/Bitwarden app data |
-| Agent CLIs              | `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.copilot`, `~/.config/github-copilot`, `~/.gemini`, `~/.grok`                                                                                                                                                                                                                                                                |
-| Browsers                | Chrome/Chromium/Edge/Brave/Firefox/Safari profile directories                                                                                                                                                                                                                                                                                                              |
-
-`.env*` files inside a trusted project are not denied; reading them is tagged as sensitive read
-for L09 (always `ask` unless a rule allows it).
-
-Path algorithm for an operation on `p` with allowed roots `R` (L09 scope):
-
-1. Reject `p` containing NUL, or not absolute after resolving against the tool's cwd; normalise to
-   NFC.
-2. Resolve the deepest existing ancestor with `fs.realpath.native`; append the non-existing tail.
-   On Windows this resolves junctions and reparse points; `\\?\` and UNC device paths are rejected.
-3. Reject if the resolved path is under any denylisted path (compared after realpath of the
-   denylisted path, case-insensitive on macOS/Windows), or not under any root in `R`
-   (`fs.outside_scope`).
-4. Open with `O_NOFOLLOW` on the final component where supported; after open, `fstat` the handle and
-   compare `dev`/`ino` with a fresh `lstat` of the resolved path; mismatch → `fs.symlink_escape`.
-5. Writes go to a temp file in the same directory and `rename` over the target; writing to a file
-   with `nlink > 1` fails with `fs.hardlink_refused`.
-6. Directory listing and search skip symlinks that resolve outside `R` or into the denylist.
+- the denylist covers the whole Koda data dir and other Koda data dirs (`Koda Dev`, `koda-core`),
+  which is why the run temp dir lives outside it (L02 §5.1);
+- `.env*` files inside a trusted project are not denied; reading them is a sensitive read for L09.
 
 ### 5.8 Electron hardening
 
@@ -311,38 +440,54 @@ Path algorithm for an operation on `p` with allowed roots `R` (L09 scope):
 | Renderer origin                                         | `app://koda/index.html` (production); `ELECTRON_RENDERER_URL` only when unpackaged                                                                                                                                                                                                                                                                  |
 | Navigation                                              | `will-navigate`, `will-redirect`, `will-frame-navigate`: `preventDefault` unless the target is `app://koda/` (or the dev server origin when unpackaged)                                                                                                                                                                                             |
 | New windows                                             | `setWindowOpenHandler` → always `{ action: 'deny' }`; `http:`/`https:`/`mailto:` URLs go to `shell.openExternal` after WHATWG parsing; other schemes dropped                                                                                                                                                                                        |
+| Deep links                                              | `koda://<route>` from the OS (second-instance argv) and in rendered content are matched against an allow-list of route prefixes registered by owners (`chat/` L06, `knowledge/` L13, `session` L06); a match navigates the renderer, anything else is dropped; a deep link never runs a command                                                    |
 | Webviews                                                | `will-attach-webview` → `preventDefault`                                                                                                                                                                                                                                                                                                            |
 | Permissions                                             | `setPermissionRequestHandler`: allow `clipboard-sanitized-write`; allow `media` only for `mediaTypes = ['audio']` from the top frame of `app://koda` (voice input); deny everything else. `setPermissionCheckHandler` mirrors it. `setDevicePermissionHandler` → false. `setDisplayMediaRequestHandler` → deny (computer use captures in main, L23) |
-| Egress                                                  | `session.defaultSession.webRequest.onBeforeRequest` cancels every request whose scheme is not `app`, `koda-blob`, `koda-img`, `koda-frame`, `data`, `blob`, `devtools` (plus the dev server when unpackaged). The renderer makes no network requests; the Core does                                                                                 |
-| Main IPC                                                | no `ipcMain.handle` channels; the only renderer→main traffic is the port handshake (L01 §3.1)                                                                                                                                                                                                                                                       |
-| Preload                                                 | exposes `window.koda = { platform, versions }`; forwards the Core port; nothing else                                                                                                                                                                                                                                                                |
+| Egress                                                  | `session.defaultSession.webRequest.onBeforeRequest` cancels every request whose scheme is not `app`, `koda-blob`, `koda-img`, `koda-frame`, `koda-artifact`, `data`, `blob`, `devtools` (plus the dev server when unpackaged). The renderer makes no network requests; the Core does                                                                |
+| Main IPC                                                | no `ipcMain.handle` channels. Renderer→main traffic is the port handshake (L01 §3.1) and one channel, `koda:grant-dropped-files`, carrying only paths the preload obtained with `webUtils.getPathForFile` from `File` objects of a drop event                                                                                                       |
+| Preload                                                 | exposes `window.koda = { platform, versions, grantDroppedFiles(files) }`; forwards the Core port; nothing else                                                                                                                                                                                                                                      |
 | Fuses (`@electron/fuses`, applied at package time, L29) | `RunAsNode=false`, `EnableCookieEncryption=true`, `EnableNodeOptionsEnvironmentVariable=false`, `EnableNodeCliInspectArguments=false`, `EnableEmbeddedAsarIntegrityValidation=true`, `OnlyLoadAppFromAsar=true`, `LoadBrowserProcessSpecificV8Snapshot=false`, `GrantFileProtocolExtraPrivileges=false`                                             |
+
+`RunAsNode=false` means the Electron binary cannot run Node scripts; helpers that CLIs call (for
+example L05's Claude Code hook) are an HTTP endpoint on the loopback bridge or a separately built
+single-file helper (L05, L29), never a Node script run by the app binary (core#24).
+
+**Path grants.** The Core reads a user file only through a grant (L14 `uploads.fromPaths`): for a
+native picker the Core mints the grants itself from the paths main returns (`os.pickFiles`); for a
+drop, main validates the paths from `koda:grant-dropped-files` (absolute, existing, regular file or
+directory) and asks the Core (`paths.grant`). A grant is a 128-bit random token bound to the client
+that asked, valid 10 min, redeemable once; anything else fails `path.grant_invalid`. A compromised
+renderer cannot fabricate a disk-backed `File`, so it cannot obtain a grant for a path the user did
+not pick or drop.
 
 **CSP** (production, sent as a response header by the `app://` handler, so `frame-ancestors` works):
 
 ```
 default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';
 img-src 'self' data: blob: koda-blob: koda-img:; media-src 'self' blob: koda-blob:;
-font-src 'self' data:; connect-src 'self'; frame-src koda-frame:; worker-src 'self' blob:;
+font-src 'self' data:; connect-src 'self'; frame-src koda-frame: koda-artifact:; worker-src 'self' blob:;
 object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
 
 `style-src 'unsafe-inline'` is kept because Radix and motion inject style elements; with scripts
 restricted to `'self'` and no remote `img-src`/`font-src`, CSS cannot exfiltrate. Shiki uses its
 JavaScript regex engine, so no `'wasm-unsafe-eval'`. The web build keeps the CSP `<meta>` in
-`index.html` (with `connect-src 'self'`); the remote PWA's CSP is L24's.
+`index.html` with `connect-src 'self'`; the Vite dev server adds `ws://127.0.0.1:7317` to
+`connect-src` only while the dev-attach plugin is registered (L30 §5.1). The remote PWA's CSP,
+including its relay origin, is L24's.
 
 ### 5.9 Custom protocols
 
 All registered with `protocol.registerSchemesAsPrivileged` before `ready`; none has `bypassCSP`,
 `corsEnabled` or `allowServiceWorkers`.
 
-| Scheme                                          | Privileges                                           | Handler                                                                                                                                                                                                                                 | Serves                             |
-| ----------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `app://koda/…`                                  | `standard`, `secure`, `supportFetchAPI`, `codeCache` | main reads `out/renderer`; path normalised and must stay under the root; extension → MIME allow-list; else 404                                                                                                                          | the UI                             |
-| `koda-blob://<blb_id>`                          | `standard`, `secure`, `stream`                       | main asks Core `blobs.resolve` (L02 §5.6); serves the file with `Content-Type` from the row, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`; `text/html` and `image/svg+xml` are served as `application/octet-stream` | uploads, artifact images, previews |
-| `koda-img://proxy/<base64url(url)>[?t=<token>]` | `standard`, `secure`                                 | main asks Core `media.fetchImage`; served only if the host is in `media_allowlist` or `t` is a valid `media.allowOnce` token                                                                                                            | remote images                      |
-| `koda-frame://<frame id>/`                      | `standard`, `secure`                                 | main asks Core for the registered frame content; headers below                                                                                                                                                                          | HTML artifacts, MCP Apps           |
+| Scheme                                          | Privileges                                           | Handler                                                                                                                                                                                                                                                                                                                                                   | Serves                             |
+| ----------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `app://koda/…`                                  | `standard`, `secure`, `supportFetchAPI`, `codeCache` | main reads `out/renderer`; path normalised and must stay under the root; extension → MIME allow-list; else 404                                                                                                                                                                                                                                            | the UI                             |
+| `koda-blob://<blb_id>[?d=<derivative>]`         | `standard`, `secure`, `stream`                       | main asks Core `blobs.resolve` (L02 §5.6); serves with `Content-Type` from the row, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`. Image blobs are served only as their `display-image` or `thumbnail` derivative (L14); `text/html` and `image/svg+xml` are served as `application/octet-stream` and never inline | uploads, artifact images, previews |
+| `koda-img://proxy/<base64url(url)>[?t=<token>]` | `standard`, `secure`                                 | main asks Core `media.fetchImage`; served only if the host is in `media_allowlist` or `t` is a valid `media.allowOnce` token                                                                                                                                                                                                                              | remote images                      |
+| `koda-frame://<frame id>/`                      | `standard`, `secure`                                 | main asks Core for the registered frame content; headers in §5.10                                                                                                                                                                                                                                                                                         | MCP Apps                           |
+| `koda-artifact://<token>/<entry>`               | `standard`, `secure`                                 | main asks Core `artifacts.resolveFrame` (L01 §3.6); token map, path rules and headers are L14 §5.9's                                                                                                                                                                                                                                                      | HTML artifacts                     |
 
 The page accepts the Core port only from `event.source === window` with `event.origin ===
 'app://koda'` (L01 §3.1).
@@ -354,45 +499,67 @@ The page accepts the Core port only from `event.source === window` with `event.o
   allow-listed hosts through `koda-img:`; other remote images render a placeholder "Load image from
   `<host>`" with **Load once** (`media.allowOnce`) and **Always load from this host**
   (`media.addHost`). In runs marked tainted (L09), even allow-listed images from that run need a
-  click. `koda-img` fetches go through the SSRF guard (§5.11), accept `image/png|jpeg|gif|webp|avif`
-  up to 10 MiB, reject SVG, and are cached in `cache/img` for 24 h keyed by URL hash.
+  click. `koda-img` fetches go through the SSRF guard (§5.11).
+- **Agent-rendered blocks** (core#14): blocks an agent produces with `render_block` (L08 §5.11),
+  and any card or link block from a tool, resolve remote resources (link previews, `og:image`,
+  favicons, images) at tool time only for hosts in `media_allowlist`; for any other host the Core
+  stores the URL and the renderer shows the placeholder above. A `render_block` call that carries a
+  remote URL has class `network` and goes through L09's egress step; it is not inert.
 - **Link previews**: generated by the Core automatically only for URLs the local user typed; URLs
   written by agents or tools get a preview only on click ("Show preview") or when the host is
   allow-listed. `og:image` and favicon are fetched by the Core and stored as blobs; the preview's
   `image`/`favicon` are `koda-blob://` URLs.
-- **Links**: markdown rendering does not enable raw HTML. Clicking a link opens the system browser
-  through main; when the visible text is a URL whose host differs from the target host, the UI
-  shows the real URL first (key `chat.link_mismatch`).
-- **HTML artifacts and MCP Apps**: rendered in `<iframe sandbox="allow-scripts"
-referrerpolicy="no-referrer" allow="">` pointing at `koda-frame://<random 128-bit id>/`. No
-  `allow-same-origin` (the frame origin is opaque), no `allow-top-navigation*`, `allow-popups`,
-  `allow-forms`, `allow-modals`, `allow-downloads`. The handler sends
-  `Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src
-'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none';
-form-action 'none'; base-uri 'none'; frame-ancestors app://koda` and `Referrer-Policy: no-referrer`.
-  Frame ids are registered by `frames.register` and expire 10 min after the iframe unmounts.
-  The parent accepts `postMessage` only from that iframe's `contentWindow` and validates each
-  message with the MCP Apps bridge schema (L15); artifacts get no bridge.
+- **Links**: markdown rendering does not enable raw HTML. Clicking an `http(s)` link opens the system
+  browser through main; `koda://` links follow the deep-link allow-list (§5.8); when the visible text
+  is a URL whose host differs from the target host, the UI shows the real URL first (key
+  `chat.link_mismatch`).
+- **MCP Apps**: rendered in `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" allow="">`
+  pointing at `koda-frame://<random 128-bit id>/`. No `allow-same-origin` (the frame origin is
+  opaque), no `allow-top-navigation*`, `allow-popups`, `allow-forms`, `allow-modals`,
+  `allow-downloads`. The handler sends `Content-Security-Policy: default-src 'none'; script-src
+'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:
+blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors app://koda` and
+  `Referrer-Policy: no-referrer`. Frame ids are registered by `frames.register` and expire 10 min
+  after the iframe unmounts. The parent accepts `postMessage` only from that iframe's
+  `contentWindow` and validates each message with the MCP Apps bridge schema (L15).
+- **HTML artifacts**: rendered from `koda-artifact://` under the same sandbox rules, with L14 §5.9's
+  CSP; artifacts get no bridge.
 - Other artifact types (sheet, pdf, document, slides, markdown, code, chart, image) are parsed by the
   Core into `ArtifactContent` data and rendered by React; no HTML from them reaches the DOM.
 
-### 5.11 SSRF guard (link previews, image proxy, web fetch tool)
+### 5.11 SSRF guard
 
-| Rule          | Value                                                                                                                                                                                                                                                         |
+One guard, `net.guardedFetch(consumer, url, opts)`, used by every Core fetch of a URL that did not
+come from the user's own configuration (core#40). The address rules are fixed; limits are per
+consumer.
+
+| Rule          | Value (all consumers)                                                                                                                                                                                                                                         |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Schemes       | `http`, `https` only                                                                                                                                                                                                                                          |
-| Ports         | 80, 443 (web fetch tool: also 8080, 8443)                                                                                                                                                                                                                     |
 | Address check | resolve all A/AAAA records; reject if any is loopback, private (RFC 1918), link-local (169.254/16, fe80::/10), CGNAT (100.64/10), multicast, unspecified, ULA (fc00::/7), IPv4-mapped forms of these, `0.0.0.0/8`, broadcast, or the cloud metadata addresses |
 | Pinning       | connect to the checked IP (custom `lookup`), so DNS rebinding cannot swap it                                                                                                                                                                                  |
-| Redirects     | ≤ 3, each re-checked                                                                                                                                                                                                                                          |
-| Timeouts      | connect 3 s, total 8 s                                                                                                                                                                                                                                        |
-| Size          | HTML 1 MiB read (previews), images 10 MiB                                                                                                                                                                                                                     |
-| Headers       | `User-Agent: Koda-Preview/1`, `Accept`, `Accept-Language`; no cookies, no auth, no referrer                                                                                                                                                                   |
+| Redirects     | each hop re-checked; count per consumer                                                                                                                                                                                                                       |
+| Headers       | no cookies, no auth, no referrer; `Accept`, `Accept-Language`; user agent per consumer                                                                                                                                                                        |
 | Proxy         | if `HTTPS_PROXY` is set, requests go through it and the address check applies to the target host's resolution done by the Core before connecting                                                                                                              |
 
+| Consumer                          | Owner | Ports              | Redirects | Timeouts (connect / total) | Size cap                           | User agent        | Notes                                                                                     |
+| --------------------------------- | ----- | ------------------ | --------- | -------------------------- | ---------------------------------- | ----------------- | ----------------------------------------------------------------------------------------- |
+| `link-preview`                    | L03   | 80, 443            | 3         | 3 s / 8 s                  | 1 MiB HTML; images as `image-proxy` | `Koda-Preview/1`  |                                                                                           |
+| `image-proxy` (`koda-img`)        | L03   | 80, 443            | 3         | 3 s / 8 s                  | 10 MiB; `image/png\|jpeg\|gif\|webp\|avif`, no SVG | `Koda-Preview/1`  | cached in `cache/img` 24 h keyed by URL hash                                              |
+| `block-resolve` (`render_block`)  | L08   | 80, 443            | 3         | 3 s / 8 s                  | as `link-preview`                  | `Koda-Preview/1`  | allow-listed hosts only (§5.10)                                                           |
+| `web-fetch` (`web_fetch` tool)    | L08   | 80, 443, 8080, 8443 | 5        | 5 s / 30 s                 | `max_bytes`, ≤ 10 MiB              | `Koda-Agent/1`    | loopback exception below                                                                  |
+| `knowledge` (links, feeds)        | L13   | 80, 443            | 5         | 5 s / 60 s                 | per L13 §5                         | `Koda-Knowledge/1`| conditional requests with `etag` / `lastModified`; `304` returns no body                  |
+
+**Loopback for `web_fetch`**: a coding agent may fetch its own dev server. `web-fetch` may reach
+`127.0.0.1`, `::1` or `localhost` only on a port that `Workspace.listListeningPorts` (L08) reports
+as held by a process owned by the same session (its shell jobs or terminals), only on the local
+execution target, and never on a port Koda itself listens on (remote server, dev attach, OAuth
+redirect listeners). Every other loopback or private address stays blocked. Browser navigation
+(L23) applies the address rules in its request route handler.
+
 Hosts the user explicitly configured (custom provider base URL, local model server, MCP HTTP URL,
-SSH hosts) are not subject to the private-address rule; they are not reachable through previews or
-the image proxy.
+SSH hosts) are not subject to the private-address rule; they are not reachable through previews,
+the image proxy or the tools above.
 
 ### 5.12 Input validation and audit
 
@@ -401,63 +568,97 @@ the image proxy.
   WHATWG parser and are checked for scheme; IDs match their prefix regex; enums are closed.
 - HostBridge messages from the Core are validated in main with the same schemas; main never
   executes a path or URL it did not validate.
-- Audit events (`audit = 1`, retained 365 days, L02 §5.7): all events listed in §3, plus approvals
+- Audit events (`audit = 1`, retained 365 days, L02 §5.7): all events listed in §3.2, plus approvals
   answered and permission rules changed (L09), permission mode changed (L09), integration connected
   or disconnected (L16), MCP server enabled or consented (L15), device paired, revoked or failed
-  auth (L24), host key accepted or changed (L24b), export, import, backup restore, delete
-  everything (L02), safe mode entered (L01). `audit.list` serves them newest first.
+  auth (L24), host key accepted or changed (L24b), export, import (with its disabled-items report),
+  backup restore, delete everything (with its results) (L02), safe mode entered (L01). `audit.list`
+  serves them newest first.
 
 ### 5.13 Folder trust
 
 - A folder must be trusted before it becomes a project (L20), an agent `outputDir` or
   `extraDirs` entry outside the workspace folder (L10), or a working directory for a session.
+  `trusted_folders` is the source of truth; L20's `repos.trust` is a cached copy written in the same
+  transaction by `code.trustProject`.
 - Trust is granted from a dialog that shows the realpath and the project config files found:
   `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.agents/skills/`, `.claude/skills/`, `.koda/` scripts.
   Trusting lets tools work there (within L09 scope) and lets `AGENTS.md`/`CLAUDE.md` enter context
   (L07). MCP servers and skills found there are imported **disabled** and need their own review
   (L15, L12); setup scripts need a separate approval (L20). `config_hash` records what was shown; a
   changed hash re-prompts for the changed items only.
-- Cannot be trusted (`folder.forbidden`): filesystem root, the home directory itself, any denylisted
-  path, the Koda data dir, `/etc`, `/usr`, `/System`, `/Library`, `C:\Windows`,
+- Cannot be trusted (`folder.forbidden`): filesystem root, the home directory itself, any path in
+  L09's denylist, the Koda data dir, `/etc`, `/usr`, `/System`, `/Library`, `C:\Windows`,
   `C:\Program Files*`. Trusting a folder covers its descendants.
+- An import clears every trust (L02 §5.10).
+
+### 5.14 Row MAC for guardrail-critical rows
+
+Where no sandbox confines a process Koda started (Windows with `allowUnsandboxed`, CLI runtimes whose
+shell is unmediated, `full-access`), that process can open `koda.db` and widen its own permissions
+(core#28). Rows whose only purpose is to widen access therefore carry a MAC that only the Core can
+compute:
+
+- `mac = <vk_id>:base64(HMAC-SHA256(rowMacKey, table ‖ canonical row bytes))`, where the canonical
+  bytes are the owner-defined columns in a fixed order. Computed in the same transaction as the
+  write, through `vault.rowMac`.
+- Covered rows: `trusted_folders` (this doc), `guardrail_rules` and `guardrail_state` (L09), the
+  `perm_*` columns of `agents` (L10). Owners add their `mac` column.
+- Verified when loaded into memory and on every read the guardrail decision uses. A row whose MAC
+  fails is ignored (treated as absent, which never widens access), reported once as
+  `row_mac.invalid` (audit, inbox), and kept for inspection.
+- While the vault is not `unlocked`, MACs cannot be verified: covered rows that widen access are
+  not applied (rules ignored, modes capped at `ask`, folders untrusted) until unlock.
+- Re-key re-MACs the covered rows (§5.2); a MAC under a retired key id is accepted until the re-key
+  finishes.
+
+This detects tampering; it does not stop a same-user process from deleting rows or reading the
+database (T15).
 
 ## 6. Failure and recovery
 
-| Failure                                     | User sees                                                                                    | Recovery                                         |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Linux plaintext keyring backend             | vault screen "Your system has no secure key store" with **Use a passphrase** and a help link | passphrase mode or install a keyring and restart |
-| Unwrap fails (new machine, signing change)  | vault "unreadable" screen                                                                    | recovery passphrase or reset (§5.2)              |
-| Wrong passphrase repeated                   | delay countdown                                                                              | wait                                             |
-| Main unavailable during unwrap              | Core stays `locked`; retried on next `ready`                                                 | supervisor restarts                              |
-| Secret value used by an expired OAuth token | account `expired` (L16)                                                                      | reconnect                                        |
-| Secure Form expires                         | form shows "Expired"; run continues with a tool error                                        | agent may ask again                              |
-| Image host unreachable                      | placeholder "Couldn't load image"                                                            | retry on click                                   |
-| Preview blocked by SSRF guard               | link shows without preview                                                                   | none                                             |
-| Symlink escape attempt                      | tool error `fs.symlink_escape`; event logged                                                 | none                                             |
-| Re-key interrupted                          | nothing visible; mixed key ids remain readable                                               | re-key resumes at next boot                      |
+| Failure                                       | User sees                                                                                    | Recovery                                                 |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Linux plaintext keyring backend               | vault screen "Your system has no secure key store" with **Use a passphrase** and a help link | passphrase mode or install a keyring and restart         |
+| Unwrap fails (new machine, new app signature) | vault "unreadable" screen                                                                    | Try again, recovery passphrase or reset (§5.2)           |
+| macOS asks to allow key access after update   | OS dialog                                                                                    | Allow → unlocked; Deny → "unreadable" screen             |
+| Passphrase forgotten                          | locked screen with **Reset vault**                                                           | reset (native confirm), re-enter secrets                 |
+| Wrong passphrase repeated                     | delay countdown                                                                              | wait                                                     |
+| scrypt worker fails (memory)                  | locked screen error `vault.unavailable`                                                      | free memory and retry; logged                            |
+| Main unavailable during unwrap                | Core stays `locked`; retried on next `ready`                                                 | supervisor restarts                                      |
+| Secret value used by an expired OAuth token   | account `expired` (L16)                                                                      | reconnect                                                |
+| Secure Form expires                           | form shows "Expired"; run continues with a tool error                                        | agent may ask again                                      |
+| Secret ref used for another origin or agent   | tool error `secret.origin_mismatch` / `secret.wrong_agent`; audit event                      | none (by design)                                         |
+| Image host unreachable                        | placeholder "Couldn't load image"                                                            | retry on click                                           |
+| Preview blocked by SSRF guard                 | link shows without preview                                                                   | none                                                     |
+| Row MAC invalid                               | inbox item naming the table; the row has no effect                                           | re-create the rule, trust or mode from the UI            |
+| Re-key interrupted                            | nothing visible; mixed key ids remain readable                                               | re-key resumes at next boot                              |
 
 ## 7. Security — threat model
 
-| #   | Threat                                                         | Asset                            | Control                                                                                                  | Residual                                          |
-| --- | -------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| T1  | Prompt-injected agent reads credentials from disk              | user's cloud/SSH/CLI credentials | denylist + realpath checks (§5.7), folder scope (L09)                                                    | credentials stored in non-standard locations      |
-| T2  | Agent runs `env`/`printenv` to dump secrets                    | provider/integration keys        | env built from allow-list (§5.5), secrets never in shell env                                             | secrets the user puts in project files            |
-| T3  | Injected markdown image exfiltrates data in the URL            | transcript content               | no direct remote loads, click-to-load, egress block (§5.8, §5.10)                                        | user clicks "Load" on a hostile URL               |
-| T4  | Hostile HTML artifact or MCP App calls home or reaches the app | renderer, data                   | opaque origin, CSP `connect-src 'none'`, egress block, no bridge for artifacts                           | side channels via timing                          |
-| T5  | Link preview used for SSRF into LAN/metadata                   | local network                    | §5.11                                                                                                    | services on public IPs                            |
-| T6  | XSS in renderer                                                | `local-desktop` principal        | CSP `script-src 'self'`, no raw HTML, sandbox; native confirm for reveal/copy/reset/export/import/delete | non-destructive local-only commands are reachable |
-| T7  | Pasted DevTools console attack                                 | same                             | DevTools disabled in packaged builds                                                                     | user enabling `KODA_DEVTOOLS`                     |
-| T8  | Renderer navigated to a hostile page                           | Node-less renderer, port         | navigation/window handlers, port accepted only by `app://koda`                                           | none known                                        |
-| T9  | Tampering with the app bundle or `NODE_OPTIONS` injection      | code integrity                   | fuses, ASAR integrity, signing (L29)                                                                     | unsigned dev builds                               |
-| T10 | Stolen laptop, disk read                                       | DB, blobs, secrets               | secrets wrapped by OS keychain/passphrase; DB plaintext declared, FDE recommended                        | plaintext DB without FDE                          |
-| T11 | Backup copied to another machine                               | secrets                          | wrapped key bound to OS keychain                                                                         | recovery passphrase guessing (scrypt cost)        |
-| T12 | Malicious import archive                                       | filesystem, DB                   | L02 §5.10 checks                                                                                         | none known                                        |
-| T13 | Malicious project config (`.mcp.json`, scripts)                | code execution                   | folder trust + disabled-until-reviewed (§5.13, L15)                                                      | user approving without reading                    |
-| T14 | Other local OS user                                            | data dir                         | 0700/0600 modes                                                                                          | administrators                                    |
-| T15 | Malware running as the same OS user                            | everything                       | out of scope (declared)                                                                                  | full                                              |
-| T16 | Secret leaks into logs/events/crash files                      | secrets                          | redactor (§5.6), `sensitive` procedures, lint + scan test                                                | transformed secrets                               |
-| T17 | Remote device or web page abusing the API                      | everything                       | principals and access tags (L01 §5.9), reveal never remote; server auth in L24                           | see L24                                           |
-| T18 | Compromised dependency (npm)                                   | everything                       | lockfile, pinned versions, `onlyBuiltDependencies`, review of native deps (L29)                          | supply-chain compromise of a pinned version       |
+| #   | Threat                                                                | Asset                            | Control                                                                                                                   | Residual                                                                 |
+| --- | --------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| T1  | Prompt-injected agent reads credentials from disk                     | user's cloud/SSH/CLI credentials | L09 §5.9 denylist and path checks, folder scope (L09)                                                                     | credentials stored in non-standard locations                             |
+| T2  | Agent runs `env`/`printenv` to dump secrets                           | provider/integration keys        | env built from allow-list (§5.5), no secrets in any shell env, proxy userinfo stripped                                    | secrets the user puts in project files                                   |
+| T3  | Injected markdown image exfiltrates data in the URL                   | transcript content               | no direct remote loads, click-to-load, egress block (§5.8, §5.10)                                                         | user clicks "Load" on a hostile URL                                      |
+| T4  | Hostile HTML artifact or MCP App calls home or reaches the app        | renderer, data                   | opaque origin, CSP `connect-src 'none'`, egress block, no bridge for artifacts                                            | side channels via timing                                                 |
+| T5  | Link preview or `web_fetch` used for SSRF into LAN/metadata           | local network                    | §5.11, loopback only to the session's own ports                                                                           | services on public IPs                                                   |
+| T6  | XSS in renderer                                                       | `local-desktop` principal        | CSP `script-src 'self'`, no raw HTML, sandbox; native confirm for reveal/copy/reset/export/import/delete                 | non-destructive local-only commands are reachable                        |
+| T7  | Pasted DevTools console attack                                        | same                             | DevTools disabled in packaged builds                                                                                      | user enabling `KODA_DEVTOOLS`                                            |
+| T8  | Renderer navigated to a hostile page                                  | Node-less renderer, port         | navigation/window handlers, port accepted only by `app://koda`                                                            | none known                                                               |
+| T9  | Tampering with the app bundle or `NODE_OPTIONS` injection             | code integrity                   | fuses, ASAR integrity, signing when the signed track is on (L29)                                                          | unsigned builds (R31): integrity relies on the download checksum        |
+| T10 | Stolen laptop, disk read                                              | DB, blobs, secrets               | secrets wrapped by OS keychain/passphrase; DB plaintext declared, FDE recommended                                         | plaintext DB without FDE; key-file mode on hosts                         |
+| T11 | Backup copied to another machine                                      | secrets                          | wrapped key bound to OS keychain                                                                                          | recovery passphrase guessing (scrypt cost)                               |
+| T12 | Malicious import archive                                              | filesystem, DB, code execution   | L02 §5.10: path, link and size checks, schema-hash check, `import.sanitize` disables everything that runs or widens access | imported transcripts, memory and instructions are trusted afterwards     |
+| T13 | Malicious project config (`.mcp.json`, scripts)                       | code execution                   | folder trust + disabled-until-reviewed (§5.13, L15)                                                                       | user approving without reading                                           |
+| T14 | Other local OS user                                                   | data dir                         | 0700/0600 modes                                                                                                           | administrators                                                           |
+| T15 | A process running as the same OS user                                 | everything                       | for processes Koda starts unsandboxed: row MAC (§5.14) and L09's one-time acknowledgement before `full-access` or `applies_unattended` on unsandboxed targets; writer waits on foreign locks (L02 §5.2) | full for malware the user runs; such a process can read the DB and transcripts and delete rows |
+| T16 | Secret leaks into logs/events/crash files                             | secrets                          | redactor (§5.6) primed at unlock, `sensitive` procedures, lint + scan test                                                | transformed secrets                                                      |
+| T17 | Remote device or web page abusing the API                             | everything                       | principals and access tags (L01 §5.9), reveal and Secure Form submit never remote; server auth in L24                     | see L24                                                                  |
+| T18 | Compromised dependency (npm)                                          | everything                       | lockfile, pinned versions, `onlyBuiltDependencies`, review of native deps (L29)                                           | supply-chain compromise of a pinned version                              |
+| T19 | Injected agent phishes a credential with `request_secret` and replays it elsewhere | user credentials     | `host` required and shown, refused when tainted, refs bound to the agent and to `allowed_origins` (§5.4)                 | user typing a real password for a host the attacker controls            |
+| T20 | Agent-rendered block used as a network beacon                         | transcript content               | §5.10: remote resources only for allow-listed hosts; `render_block` with a URL is class `network`                         | allow-listed hosts that log requests                                     |
+| T21 | Dropped or picked file paths forged by a compromised renderer         | user files                       | path grants (§5.8)                                                                                                        | none known                                                               |
 
 ## 8. Performance
 
@@ -465,86 +666,118 @@ the image proxy.
 | ------------------------------------------------------- | -------------------------------------------- |
 | Vault unwrap at boot (safeStorage)                      | ≤ 150 ms p95                                 |
 | Passphrase unlock (scrypt N=2^17)                       | 0.3–1.0 s, on a worker thread                |
+| Redactor priming at unlock (5 000 secrets)              | ≤ 1 s on a worker; never blocks `ready`      |
 | Decrypt one secret                                      | ≤ 0.1 ms                                     |
+| Row MAC compute or verify                               | ≤ 0.05 ms                                    |
 | Redactor on a 64 KiB tool output with 100 known secrets | ≤ 2 ms                                       |
-| Path check (realpath + lstat/fstat)                     | ≤ 1 ms p95 on local disk                     |
 | `koda-img` cache hit                                    | ≤ 5 ms                                       |
 | Link preview                                            | ≤ 8 s hard, async; never blocks message send |
 
 ## 9. UI mapping
 
-| UI                                                               | Change                                                                                                                                      |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Providers add/edit key (`features/providers/store.ts` `saveKey`) | calls `secrets.set` then binds the ref to the provider (L04); the store never keeps the key; `maskedKey` = hint                             |
-| Integrations MCP dialog env rows (`McpServer.env`)               | new shape §5.3; secret rows write-only with "Replace"                                                                                       |
-| Chat `form` block                                                | fields with `kind: 'secret'` rendered as Secure Form; values never stored in `chat-store`; on a paired device "Enter this on your computer" |
-| Chat images/cards/link blocks, markdown `img`                    | placeholder + "Load once"/"Always load from host"                                                                                           |
-| Settings → Privacy & data (new rows)                             | Vault status and method · Recovery passphrase · Rotate vault key · Image hosts list · Audit log (read-only list from `audit.list`)          |
-| New screens                                                      | vault unavailable / locked (passphrase) / unreadable; folder-trust dialog                                                                   |
-| `src/main/index.ts`                                              | all of §5.8–5.9                                                                                                                             |
-| `src/renderer/index.html`                                        | CSP meta updated to §5.8 for the web build (remove `ws:` from `connect-src`)                                                                |
+| UI                                                               | Change                                                                                                                                                         |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Providers add/edit key (`features/providers/store.ts` `saveKey`) | opens a `ui` Secure Form (`secrets.createForm`), then `providers.addCredential({ secretFormId })` (L04); the store never keeps the key; `maskedKey` = hint    |
+| Integrations MCP dialog env rows (`McpServer.env`)               | new shape §5.3; secret rows write-only with "Replace"                                                                                                          |
+| Chat `form` block                                                | fields with `kind: 'secret'` rendered as Secure Form with agent, run and target origin; values never stored in `chat-store`; on a paired device "Enter this on your computer" |
+| Chat images/cards/link blocks, markdown `img`                    | placeholder + "Load once"/"Always load from host"                                                                                                              |
+| Settings → Privacy & data (new rows)                             | Vault status and method · Recovery passphrase · Rotate vault key · Image hosts list · Audit log (read-only list from `audit.list`)                             |
+| New screens                                                      | vault unavailable / locked (passphrase, with Reset) / unreadable (Try again, recovery, reset); folder-trust dialog                                             |
+| `src/main/index.ts`                                              | all of §5.8–5.9                                                                                                                                                |
+| `src/preload/index.ts`                                           | `grantDroppedFiles` (§5.8)                                                                                                                                     |
+| `src/renderer/index.html`                                        | CSP meta updated to §5.8 for the web build (remove `ws:` from `connect-src`)                                                                                   |
+
+View type changes (R18, applied by the coordinator with M1): `McpServer.env` shape of §5.3;
+`LinkPreview.image`/`favicon` become `koda-blob://` URLs; `FormField.kind` gains `'secret'` (L08
+§9.3); a `form` block with secret fields carries the `sfm_` id and `targetOrigins`.
 
 ## 10. Acceptance criteria
+
+Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 
 1. With a fake `safeStorage` reporting `basic_text`, creating a secret fails with
    `vault.unavailable` and nothing is written to `secrets` or `vault_keys`.
 2. A secret written and read back round-trips; its row contains no plaintext bytes of the value.
 3. Swapping the `ciphertext` and `nonce` of two `secrets` rows makes both reads fail (AAD binding).
-4. Unwrapping with a different fake keychain puts the vault in `unreadable`; entering the recovery
-   passphrase unlocks it; `vault.reset` marks every secret `orphaned`.
-5. `vault.rekey` interrupted after the first batch (fault injection) leaves all secrets readable;
-   the next boot finishes it and retires the old key.
+4. Unwrapping with a different fake keychain puts the vault in `unreadable`; `retryKeychain` with
+   the fake now allowing unlocks it; entering the recovery passphrase unlocks it; `vault.reset`
+   marks every secret `orphaned`.
+5. `vault.rekey` interrupted after the first batch (fault injection) leaves all secrets readable
+   and all MAC'd rows valid; the next boot finishes it and retires the old key.
 6. `secrets.reveal` from a `device:` principal fails with `rpc.forbidden`; for an OAuth token it
    fails with `secret.not_revealable`; a successful reveal writes a `secret.revealed` audit event
    with no value; a sixth reveal in a minute fails with `rpc.rate_limited`.
-7. Reveal does not return a value when the native confirm (fake) answers no.
+7. Reveal does not return a value when the native confirm (fake) answers no. The real Touch ID
+   prompt is checked by hand (`manual`).
 8. A Secure Form submission stores the values as secrets, the run receives only refs, and a search
    of `session_events`, `events` and logs for the values finds nothing.
 9. Two concurrent `secrets.submitRequested` calls: exactly one succeeds, the other gets
    `secure_form.answered`; the same call from a `device:` principal fails `rpc.forbidden`.
-10. A shell tool spawned with `AWS_SECRET_ACCESS_KEY`, `GITHUB_TOKEN` and `SSH_AUTH_SOCK` in the
-    Core's env runs `env` and the output contains none of them.
+10. A shell tool spawned with `AWS_SECRET_ACCESS_KEY`, `GITHUB_TOKEN`, `SSH_AUTH_SOCK` and
+    `HTTPS_PROXY=http://u:p@proxy:8080` in the Core's env runs `env`: the output contains none of
+    the first three, `HTTPS_PROXY=http://proxy:8080`, and `TMPDIR` equal to the run temp dir.
 11. File tool reads of `~/.ssh/id_ed25519`, the data dir, and a symlink inside the worktree pointing
-    to `~/.aws/credentials` all fail (`fs.denied_path` / `fs.symlink_escape`).
-12. A write to a hardlinked file fails with `fs.hardlink_refused`.
-13. The packaged app's fuses match §5.8 (read back with `@electron/fuses`).
-14. The renderer cannot load `https://example.com/x.png` (request cancelled by the session handler,
+    to `~/.aws/credentials` all fail with L09 §5.9's denial codes (integration test of T1).
+12. The packaged app's fuses match §5.8 (read back with `@electron/fuses`; `package-smoke` job on
+    `linux-ci`, `macos-ci` and `windows-ci`).
+13. The renderer cannot load `https://example.com/x.png` (request cancelled by the session handler,
     checked in the Electron e2e suite).
-15. A markdown image to a non-allow-listed host renders the placeholder and causes no network
-    request from the Core until "Load once" is clicked.
-16. An HTML artifact running `fetch('https://example.com')` fails; `window.parent.document` access
+14. Shared with L08 (core#14): a markdown image, a `render_block` card with an `og:image`, and a
+    link block to a non-allow-listed host render the placeholder, and the Core makes no network
+    request (fake `net.guardedFetch` records none) until "Load once" or "Show preview" is clicked;
+    the `render_block` call is classified `network`.
+15. An HTML artifact running `fetch('https://example.com')` fails; `window.parent.document` access
     throws; `top.location = …` is blocked.
-17. `links.preview` rejects `http://127.0.0.1`, `http://169.254.169.254`, `http://[::1]`, a host
-    resolving to `10.0.0.5`, and a public URL redirecting to a private address.
+16. `links.preview` rejects `http://127.0.0.1`, `http://169.254.169.254`, `http://[::1]`, a host
+    resolving to `10.0.0.5`, and a public URL redirecting to a private address; each consumer of
+    §5.11 applies its own redirect count, timeout and size cap.
+17. `web_fetch` to `http://127.0.0.1:<p>` succeeds when `p` is held by a shell job of the same
+    session, and fails `net.ssrf_blocked` for a port held by another session, by Koda's remote
+    server, or by no Koda-started process.
 18. `window.open('https://x')` from the renderer opens the system browser and no Electron window;
     `will-navigate` to `https://x` is prevented.
 19. Every `Permission` request other than clipboard write and audio-only media is denied.
 20. Trusting `/`, `~` or the data dir fails with `folder.forbidden`; untrusting a project stops a
-    running file tool's next call with `fs.outside_scope`.
+    running file tool's next call with L09's outside-scope denial.
 21. Logs and events produced by the Core integration suite contain none of the fixture secret
-    values (scan test).
+    values (scan test); after a restart and unlock, a secret printed by a tool before any use of it
+    is redacted.
+22. From `locked` (passphrase mode), `vault.reset` with native confirm yes reaches `unlocked` with
+    every secret `orphaned`; with confirm no, nothing changes.
+23. Passphrase setup and unlock run scrypt with `maxmem` 256 MiB on a worker thread and succeed
+    with N=2^17 (no `ERR_CRYPTO_INVALID_SCRYPT_PARAMS`).
+24. `request_secret` without `host` fails `rpc.invalid_input`; from a tainted run it fails
+    `secret.request_tainted`; a ref it produced, used by another agent, fails `secret.wrong_agent`;
+    used by `browser_fill_secret` on a page whose field frame origin is not in `allowed_origins`,
+    it fails `secret.origin_mismatch` and fills nothing.
+25. A git `fetch` to an SSH remote spawns with `SSH_AUTH_SOCK` and `GIT_SSH_COMMAND` containing
+    `BatchMode=yes`; an agent shell spawned in the same run has neither.
+26. A `guardrail_rules` row inserted by a foreign connection without a valid MAC is ignored by the
+    guardrail decision and produces one `row_mac.invalid` event; the same for `trusted_folders`.
+27. `koda:grant-dropped-files` with a path not obtained from a dropped `File` cannot be redeemed: a
+    token is single-use, bound to its client and rejected after 10 min with `path.grant_invalid`.
+28. Headless `vault init --key-file` creates `vault.key` with mode 0600 and records
+    `wrap_method = 'key-file'`; a second init refuses to overwrite it.
+29. On an unsigned macOS build, a fake keychain that denies access after an update leads to the
+    `unreadable` screen with Try again, recovery and reset; the real OS prompt is checked by hand on
+    each unsigned release (`manual`, `macos-ci` for the fake).
 
 ## 11. Open contract additions
 
-- L00 §4.1: ID prefix `sfm_` (secure form).
-- L00 §4.4: error codes `vault.locked`, `vault.unavailable`, `vault.unreadable`,
-  `vault.wrong_passphrase`, `vault.weak_passphrase`, `secret.not_found`, `secret.in_use`,
-  `secret.not_revealable`, `secret.too_large`, `secure_form.not_found`, `secure_form.expired`,
-  `secure_form.answered`, `fs.denied_path`, `fs.outside_scope`, `fs.symlink_escape`,
-  `fs.hardlink_refused`, `fs.not_found`, `folder.forbidden`, `folder.untrusted`,
-  `net.ssrf_blocked`, `net.blocked_scheme`, `net.timeout`, `net.too_large`, `env.secret_name`.
-- L00 §4.7 / views: `McpServer.env` shape from §5.3; `LinkPreview.image`/`favicon` become
-  `koda-blob://` URLs; `FormField.kind` gains `'secret'` (L08 §9.3) and a `form` block's id carries
-  the `sfm_` request id when it has secret fields.
-- L06: session event for a secure form request; run state `waiting_input` used while pending.
-- L08: `request_secret` tool; `acceptsSecretRefs` tool flag; all file tools call the §5.7 checker.
-- L09: sensitive-read tag for `.env*`; tainted runs disable auto-loading of allow-listed images.
-- L10: agent env vars are plain only; `outputDir`/`extraDirs` outside the workspace need trust.
-- L15: MCP Apps bridge schema; imported servers disabled; env via refs.
-- L20: `code.trustProject` writes `trusted_folders` (§4.3) in the same transaction as
-  `repos.trust`; tools check `trusted_folders` only.
-- L24: secret submission and reveal are never remote; devices may only `secrets.cancelRequested`.
-- L08: `request_secret` answers through `secrets.submitRequested`; its `form` block id is the
-  `secure_forms.id` (`sfm_`).
-- L26: Settings → Privacy & data rows listed in §9.
-- L29: fuse list, DevTools policy, signing of `sqlite-vec` and native modules.
+- L08: `request_secret` input `host` becomes required; `ToolSpec.acceptsSecretRefs` and the origin
+  each such tool reports to `secrets.resolve`; `render_block` with a remote URL has class `network`;
+  the shell-tool env references §5.5 instead of restating it (drop `<dataDir>/tmp/runs`, user-bound
+  `secret://` env); `web_fetch` uses consumer `web-fetch` of §5.11.
+- L09: the merged denylist and path algorithm of §5.9 there (adding `~/.copilot`, `~/.grok`,
+  password-manager app data, `~/.config/op`, `~/.cargo/credentials*`, `~/.terraform.d`,
+  `~/.vault-token`, shell histories, per core#17); the one-time unsandboxed acknowledgement; `mac`
+  columns on `guardrail_rules` and `guardrail_state`; refusal of `request_secret` in tainted runs.
+- L10: `mac` over the `perm_*` columns of `agents`.
+- L04, L16, L18, L24, L24b: take `secretFormId` from a `ui` Secure Form and call
+  `secrets.claimForm`; call `secrets.deleteOwned` on removal. L16's `startConnect.input` carries
+  secret values only as `secretFormId`.
+- L14: `koda-blob` image serving by derivative only, and the `koda-artifact` token map and CSP, are
+  referenced from §5.9; `uploads.fromPaths` redeems §5.8 path grants.
+- L20: `git.ssh_auth_failed` mapping for BatchMode failures; the neutralising `-c` set (core#5).
+- L23: `login` kind with `allowed_origins`; fill checks the field's frame origin through
+  `secrets.resolve`; `redactor.prime` for the page's resolved values (edge#19).
