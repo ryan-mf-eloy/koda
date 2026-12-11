@@ -3,7 +3,7 @@ import { migratedTestDb, type MigratedTestDb } from '../testing';
 import { runMigrations } from '../migrate';
 import { MIGRATIONS, SCHEMA_HEAD } from '.';
 
-/** Every table the M1 schema holds, by migration (breakdown §2.4). */
+/** Every table the schema holds, by migration (M1 and M2 breakdowns §2.4). */
 const M1_TABLES: Record<string, readonly string[]> = {
   '20261211000000_kernel_init': ['kernel_meta', 'settings', 'change_feed', 'events'],
   '20261214000000_kernel_m1': ['idempotency_keys', 'device_settings', 'jobs'],
@@ -32,6 +32,20 @@ const M1_TABLES: Record<string, readonly string[]> = {
   '20261214000700_inbox_init': ['inbox_items'],
   // Recreates `search_titles_tri` (of search_init) with an accent-folding tokenizer.
   '20261214000800_search_trigram_fold': [],
+  // M2 (m2-work-breakdown §2.4); their own tests are in m2-schema.test.ts.
+  '20261218000000_providers_init': [
+    'provider_connections',
+    'provider_credentials',
+    'models',
+    'catalogue_snapshots',
+    'model_overrides',
+    'price_rules',
+    'plan_periods',
+    'usage_windows',
+    'usage_window_history',
+  ],
+  '20261218000100_model_defaults': ['model_defaults'],
+  '20261218000200_usage_init': ['usage_events', 'usage_hourly', 'usage_cumulative'],
 };
 
 let t: MigratedTestDb;
@@ -62,16 +76,17 @@ function indexes(table: string): string[] {
 }
 
 describe('M1 schema', () => {
-  it('registers the nine M1 migrations and applies them in id order', () => {
+  it('registers the ten M1 and three M2 migrations and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(SCHEMA_HEAD).toBe('20261214000800_search_trigram_fold');
+    expect(ids).toHaveLength(13);
+    expect(SCHEMA_HEAD).toBe('20261218000200_usage_init');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );
   });
 
-  it('creates exactly the M1 tables, every ordinary table STRICT', () => {
+  it('creates exactly the M1 and M2 tables, every ordinary table STRICT', () => {
     const expected = ['schema_migrations', ...Object.values(M1_TABLES).flat()].sort();
     const shadow = /^search_(fts|titles_tri)_(data|idx|docsize|config|content)$/;
     const actual = (

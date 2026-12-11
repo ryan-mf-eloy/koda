@@ -8,6 +8,9 @@ import { engineConversations } from './20261214000500_engine_conversations';
 import { searchInit } from './20261214000600_search_init';
 import { searchTrigramFold } from './20261214000800_search_trigram_fold';
 import { inboxInit } from './20261214000700_inbox_init';
+import { providersInit } from './20261218000000_providers_init';
+import { modelDefaults } from './20261218000100_model_defaults';
+import { usageInit } from './20261218000200_usage_init';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -24,6 +27,9 @@ export const MIGRATIONS: readonly Migration[] = [
   searchInit,
   inboxInit,
   searchTrigramFold,
+  providersInit,
+  modelDefaults,
+  usageInit,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

@@ -33,7 +33,7 @@ describe(FOLD, () => {
     expect(infix('latorio')).toEqual(['Relatorio anual']);
 
     const result = runMigrations(t.db, {
-      migrations: MIGRATIONS,
+      migrations: MIGRATIONS.filter((m) => m.id <= FOLD),
       appVersion: 'test',
       clock: t.clock,
       logger: t.logger,

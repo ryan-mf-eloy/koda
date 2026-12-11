@@ -36,12 +36,26 @@ const ROWS: Record<string, string> = {
   search_fts: `select 1 from search_fts where search_fts match 'ada'`,
   search_titles_tri: `select 1 from search_titles_tri where search_titles_tri match 'ada'`,
   inbox_items: `insert into inbox_items (id, kind, title_key, href, event_seq, at, created_at, agent_id, conversation_id) values ('inb_1', 'notice', 'k', '/', 1, 0, 0, 'agt_1', 'cnv_1')`,
+  // M2 (L04 §2, L21 §2.1–§2.3).
+  provider_connections: `insert into provider_connections (id, brand, name, created_at, updated_at) values ('prv_1', 'anthropic', 'Anthropic', 0, 0)`,
+  provider_credentials: `insert into provider_credentials (id, connection_id, kind, label, created_at, updated_at) values ('crd_1', 'prv_1', 'api-key', 'Key', 0, 0)`,
+  models: `insert into models (id, connection_id, slug, profile_json, profile_source, synced_at) values ('prv_1:m', 'prv_1', 'm', '{}', 'inferred', 0)`,
+  catalogue_snapshots: `insert into catalogue_snapshots (source, fetched_at, sha256, body) values ('bundled', 0, 'h', x'00')`,
+  model_overrides: `insert into model_overrides values ('anthropic/m', '{}', 0)`,
+  price_rules: `insert into price_rules values ('prr_1', 'anthropic/m', 1, 0, 'models.dev', '{}', 0)`,
+  plan_periods: `insert into plan_periods (credential_id, connection_id, valid_from) values ('crd_1', 'prv_1', 0)`,
+  usage_windows: `insert into usage_windows (credential_id, window_key, label, source) values ('crd_1', 'credits', 'Credits', 'provider-api')`,
+  usage_window_history: `insert into usage_window_history values ('crd_1', 'credits', 1, 0.5)`,
+  model_defaults: `update model_defaults set chat_model_id = 'prv_1:m'`,
+  usage_events: `insert into usage_events (id, at, started_at, idempotency_key, purpose, runtime, source, provider_brand, provider_label, model_id, model_slug, model_label, cost_source, status, local_bucket, local_weekday) values ('use_1', 0, 0, 'k', 'connection-test', 'native', 'api', 'anthropic', 'Anthropic', 'prv_1:m', 'm', 'M', 'none', 'ok', '2026-01-01T00', 3)`,
+  usage_hourly: `insert into usage_hourly (local_bucket, source, purpose, local_weekday) values ('2026-01-01T00', 'api', 'connection-test', 3)`,
+  usage_cumulative: `insert into usage_cumulative values ('codex', 't', 'm', '{}', 0)`,
 };
 
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('M1 schema with foreign_keys = ON (R98)', () => {
+describe('M1 and M2 schema with foreign_keys = ON (R98)', () => {
   it('takes a minimal row in every table', () => {
     t = migratedTestDb();
     const conn = t.db.conn;
