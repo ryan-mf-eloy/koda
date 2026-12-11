@@ -400,7 +400,9 @@
     "version": "Versão {{version}}",
     "openSource": "Feito em código aberto, com carinho.",
     "upToDate": "Tudo em dia — o Koda {{version}} é a versão mais recente.",
-    "checking": "Procurando atualizações…"
+    "checking": "Procurando atualizações…",
+    "coreVersion": "Versão {{version}} · contrato {{contract}}",
+    "coreUnavailable": "O Koda Core não está respondendo."
   },
   "search": {
     "placeholder": "Buscar ajustes",
