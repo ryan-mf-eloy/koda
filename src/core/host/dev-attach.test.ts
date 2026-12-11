@@ -121,6 +121,26 @@ describe('dev attach server', () => {
     expect(existsSync(layout.devAttachToken)).toBe(false);
   });
 
+  it('writes the token only once it listens: a busy port leaves no token file', async () => {
+    const { server } = await start();
+    const opened = openTestCore();
+    const layout = dataDirLayout(opened.dataDir);
+    try {
+      await expect(
+        startDevAttach({
+          attach: () => undefined,
+          layout,
+          serve: serveOptions({ listen: { host: '127.0.0.1', port: server.port } }),
+          clock: opened.clock,
+          logger: opened.logger,
+        }),
+      ).rejects.toThrow();
+      expect(existsSync(layout.devAttachToken)).toBe(false);
+    } finally {
+      opened.close();
+    }
+  });
+
   it('serves the contract as local-desktop after the token', async () => {
     const { layout, url } = await start();
     const socket = await connect(url);

@@ -4,7 +4,8 @@
  *
  * - refused (exit 2) unless the bind address is loopback, and unless the data dir is a
  *   development directory (`Koda Dev`, or one holding `.koda-dev`) or `--i-know` is given;
- * - a random 256-bit token is written to `dev-attach.token` (0600); `devAttach: true` and the
+ * - a random 256-bit token is written to `dev-attach.token` (0600) once the listener accepts
+ *   connections (a client may wait for the file); `devAttach: true` and the
  *   listen address go into `koda.lock.json`; the token file is deleted at shutdown;
  * - an upgrade is accepted only from the configured `Origin`, while no other dev-attach socket is
  *   open, and only when its first message is the token (compared in constant time); anything
@@ -14,7 +15,7 @@
  * The first message is the token as a text frame; every later message is oRPC.
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { basename, join } from 'node:path';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
@@ -77,8 +78,15 @@ export interface DevAttachServer {
   close(): Promise<void>;
 }
 
+/**
+ * Writes the token file in one step (temp file, then rename), so a reader never sees a partial
+ * token. The file is the readiness signal of `--dev-attach`: it appears only once the listener
+ * accepts connections.
+ */
 function writeToken(layout: DataDirLayout, token: string): void {
-  writeFileSync(layout.devAttachToken, token, { mode: 0o600 });
+  const temp = `${layout.devAttachToken}.tmp`;
+  writeFileSync(temp, token, { mode: 0o600 });
+  renameSync(temp, layout.devAttachToken);
 }
 
 /** Adds `listen` and `devAttach` to the informational lock file (L01 §2). */
@@ -97,7 +105,6 @@ export async function startDevAttach(deps: DevAttachDeps): Promise<DevAttachServ
   const { layout, serve, logger, clock } = deps;
   const mint = deps.randomToken ?? (() => randomBytes(32).toString('hex'));
   let token = mint();
-  writeToken(layout, token);
   let active: WebSocket | undefined;
   let shutDown = false;
   let next = 1;
@@ -142,6 +149,7 @@ export async function startDevAttach(deps: DevAttachDeps): Promise<DevAttachServ
     });
   });
 
+  writeToken(layout, token);
   markLockInfo(layout, serve.listen);
   const address = wss.address();
   const port = address !== null && typeof address === 'object' ? address.port : serve.listen.port;
