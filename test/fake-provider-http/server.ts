@@ -44,6 +44,8 @@ export interface FakeProviderServer {
   requests: RecordedRequest[];
   /** Answers the next requests to `path` (no query) with `replies`, in order, before the routes. */
   script(method: string, path: string, ...replies: FakeReply[]): void;
+  /** Responses whose connection is still open (a hung or stalled reply the client never closed). */
+  inFlight(): number;
   close(): Promise<void>;
 }
 
@@ -116,6 +118,7 @@ export async function startFakeProviderServer(
     url: `http://127.0.0.1:${port}`,
     port,
     requests,
+    inFlight: () => open.size,
     script(method, path, ...replies) {
       const key = `${method} ${path}`;
       scripted.set(key, [...(scripted.get(key) ?? []), ...replies]);

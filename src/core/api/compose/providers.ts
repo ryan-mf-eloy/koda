@@ -26,6 +26,7 @@ function pullJobsOf(storage: Storage): PullJobs {
     onChange: (listener) => storage.jobs.onChange(listener),
     register: (kind, handler) => storage.runner.register(kind, handler),
     poke: () => storage.runner.poke(),
+    cancel: (id) => storage.jobs.cancel(id),
   };
 }
 

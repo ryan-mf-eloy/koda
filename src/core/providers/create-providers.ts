@@ -54,6 +54,11 @@ export interface Providers {
   /** Boot work and timers (seed, discovery, polls); `safeMode` keeps only the vault hook. */
   start(options: { safeMode: boolean }): void;
   stop(): void;
+  /**
+   * Cancels a queued or running model pull (L04 §5.7 "cancellable"); `false` when `jobId` is not
+   * a live pull. The RPC that exposes it is an open contract addition (L04 §11).
+   */
+  cancelPull(jobId: string): boolean;
   /** Resolves when the background work started so far has finished (tests, drain). */
   settled(): Promise<void>;
   /** The OpenRouter poll body, run now (tests). */
@@ -77,7 +82,7 @@ export function createProviders(deps: ProvidersDeps): Providers {
       void p.finally(() => running.delete(p));
     },
   };
-  registerPullJob(ctx);
+  const pulls = registerPullJob(ctx);
   const selection = createSelection(ctx);
   let background: ReturnType<typeof startBackground> | undefined;
   return {
@@ -93,7 +98,9 @@ export function createProviders(deps: ProvidersDeps): Providers {
     },
     stop() {
       background?.stop();
+      pulls.abortAll();
     },
+    cancelPull: (jobId) => pulls.cancel(jobId),
     async settled() {
       while (running.size > 0) await Promise.all([...running]);
     },

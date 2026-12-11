@@ -105,6 +105,24 @@ describe('Ollama pull (L04 §5.7)', () => {
     ).rejects.toMatchObject({ code: 'provider.pull_failed' });
   });
 
+  it('an abort mid-stream cancels the pull at once (rpc.cancelled)', async () => {
+    const { net } = testNet(server.url);
+    server.script('POST', '/api/pull', {
+      status: 200,
+      chunks: ['{"status":"downloading","total":100,"completed":1}\n'],
+      stall: true,
+    });
+    const controller = new AbortController();
+    const progress: PullProgress[] = [];
+    const pending = net.pull(connection('ollama'), 'big', {
+      onProgress: (p) => progress.push(p),
+      signal: controller.signal,
+    });
+    await until(() => progress.length === 1);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'rpc.cancelled' });
+  });
+
   it('refuses a connection that is not local Ollama (provider.not_local)', async () => {
     const { net } = testNet(server.url);
     await expect(

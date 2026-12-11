@@ -218,7 +218,12 @@ export function createFunnel(deps: FunnelDeps): Funnel {
       const latencyMs = Math.max(1, clock.now() - started);
       const response = toResponse(
         res,
-        { maxBytes: policy.maxBodyBytes, idleMs: policy.idleMs, deadline },
+        {
+          maxBytes: policy.maxBodyBytes,
+          idleMs: policy.idleMs,
+          deadline,
+          signal: request.signal,
+        },
         clock,
         () => undefined,
       );

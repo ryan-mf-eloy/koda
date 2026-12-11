@@ -120,6 +120,9 @@ export function fakeNet() {
     discovered: [] as Awaited<ReturnType<ProviderNet['discoverLocal']>>,
     pullReports: [] as PullReport[],
     pullError: undefined as KodaError | undefined,
+    /** The pull never ends by itself: it waits for its signal (cancel, Core stopping). */
+    pullHang: false,
+    pullSignals: [] as AbortSignal[],
     openRouter: { limit: 10, usage: 2.5, limitReset: 'monthly' } as OpenRouterKeyInfo,
   };
   const net: ProviderNet = {
@@ -136,8 +139,16 @@ export function fakeNet() {
       calls.push({ method: 'discoverLocal' });
       return Promise.resolve(state.discovered);
     },
-    async pull(target, slug, onProgress) {
+    async pull(target, slug, onProgress, signal) {
       calls.push({ method: 'pull', target, slug });
+      state.pullSignals.push(signal);
+      if (state.pullHang) {
+        await new Promise<void>((resolve) => {
+          if (signal.aborted) resolve();
+          else signal.addEventListener('abort', () => resolve(), { once: true });
+        });
+        throw new KodaError('rpc.cancelled');
+      }
       for (const report of state.pullReports) {
         onProgress(report);
         // A real stream yields between reports: let a progress reader see each one.
@@ -217,6 +228,12 @@ export function fakeJobs() {
       handlers.set(kind, handler);
     },
     poke() {},
+    cancel(id) {
+      const job = jobs.get(id);
+      if (!job) return;
+      job.snap = { ...job.snap, status: 'cancelled' };
+      changed(id);
+    },
   };
   return {
     port,
@@ -237,10 +254,12 @@ export function fakeJobs() {
               },
             },
           );
-          job.snap = { ...job.snap, status: 'done' };
+          // As storage's runner: a job cancelled while its handler ran stays cancelled.
+          if (job.snap.status === 'leased') job.snap = { ...job.snap, status: 'done' };
         } catch (error) {
           const koda = error instanceof KodaError ? error : new KodaError('core.internal');
-          job.snap = { ...job.snap, status: 'failed', error: koda.toJSON() };
+          if (job.snap.status === 'leased')
+            job.snap = { ...job.snap, status: 'failed', error: koda.toJSON() };
         }
         changed(id);
       }

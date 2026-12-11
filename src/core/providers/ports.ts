@@ -217,6 +217,8 @@ export interface PullJobs {
   ): void;
   /** Wakes the runner after an enqueue. */
   poke(): void;
+  /** Marks a job `cancelled` (its handler sees the change and stops). */
+  cancel(id: string): void;
 }
 
 export interface ProviderSettings {

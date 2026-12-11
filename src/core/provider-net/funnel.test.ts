@@ -237,6 +237,29 @@ describe('HTTP funnel: timeouts and caps (L04 §5.10)', () => {
   });
 });
 
+describe('HTTP funnel: abort reaches the body (L04 §5.7, §5.10)', () => {
+  it('an abort after the headers fails the body read with an AbortError and closes it', async () => {
+    const t = testFunnel();
+    a.script('GET', '/stream', { status: 200, chunks: ['data: 1\n\n'], stall: true });
+    const controller = new AbortController();
+    const { response } = await t.funnel.send(
+      { url: `${a.url}/stream`, signal: controller.signal },
+      policy(),
+    );
+    const reader = response.body?.getReader();
+    expect((await reader?.read())?.done).toBe(false);
+    const next = reader?.read();
+    controller.abort();
+    await expect(next).rejects.toMatchObject({ name: 'AbortError' });
+    // An abort after the body ended changes nothing.
+    const done = new AbortController();
+    const whole = await t.funnel.send({ url: `${a.url}/v1/models`, signal: done.signal }, policy());
+    const text = await whole.response.text();
+    done.abort();
+    expect(text.length).toBeGreaterThan(0);
+  });
+});
+
 describe('HTTP funnel: corporate proxy (L03 §5.11 "Proxy", R100)', () => {
   let proxy: Server;
   let connects: string[];
