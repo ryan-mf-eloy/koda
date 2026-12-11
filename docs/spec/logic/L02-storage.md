@@ -270,6 +270,20 @@ renames or drops a table updates this index in the same change (static test, §1
 | search_docs, search_fts, inbox_items, notification_log, search_titles_tri, needs_you                                                                                                                                                                               | L25                                                       | unified search; inbox; notifications sent                                                                | `rowid` INTEGER PK / `id` `inb_`, `kind` / `inbox_item_id`+`target`                                                    |
 | profile                                                                                                                                                                                                                                                            | L26                                                       | the local user                                                                                           | `id` = `usr_local`                                                                                                     |
 
+Round 8 (review 06) schema additions, authoritative in their owner's §2 (listed here so the
+static test of §10 and the M-milestone migrations find them): table `vendor_writes` (L18 §2.3, PK
+`(source, account_id, vendor_id)`, 30 days); columns `agents.external_runtime_acks` (L10 §2, a
+covered column, L03 §5.14), `file_preimages.after_sha256` (L06 §2.6), `egress_hosts.source` (L09
+§2.4), `media_allowlist.path_prefix` (L03 §2), `mcp_servers.oauth_allowed_origins_json`,
+`mcp_servers.url_ref` and the `{ ref }` entries of `mcp_servers.args_json` (L15 §2.1),
+`mcp_tools.rejected_hash` (L15 §2.2), `integration_host_grants.integration_id`,
+`integration_host_grants.account_label` and `integration_host_grants.account_id` made nullable with
+`ON DELETE SET NULL` (L16 §2.2), `event_subscriptions.last_throttled_at` and
+`automations.last_fingerprint` (L18 §2), `channel_requests.followup_run_id` and
+`channel_requests.followup_round` (L19 §2), `repos.git_config_hash` and `worktrees.origin_pull_head`
+(L20 §2), `host_sync.remote_data_dir_id`, `host_runs.grants_run_id` and `host_runs.bundle_sha256` (L24b
+§2), and `kernel_meta` keys `import.lastReport` and `vault.unlockAttempts` (§2.2).
+
 Retired names that must not appear in any schema or document: `locks` (core#43), `budget_limits` (R3: the table is `budgets`),
 `runtime_threads` (core#22), `conversation_reads` (core#41; the read marker is L06's
 `conversations.last_read_ord`), `knowledge_jobs` (jobs live in `jobs`), `vec_<space_id>` (R9).
@@ -437,13 +451,15 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    current database that cannot be read or is newer than the binary, a backup row that fails its
    MAC, a backup whose `vault_keys` this machine cannot unwrap — takes the foreign branch above (L03 §5.14 lifecycle, storage-secrets #4).
    If the anchor write fails, the replacement is aborted (the `any` row of the table);
-7. paired devices (restore only; storage-secrets #10): every `remote_devices` row of the backup
-   that is absent from the current database or revoked there is revoked in `koda.db.next`
+7. paired devices (restore only; storage-secrets #10): the sealing transaction calls L24's
+   `RemoteDevices.sealRestore` on `koda.db.next` (L24 §5.13 owns the rule): every `remote_devices`
+   row of the backup that is absent from the current database or revoked there is revoked
    (`state = 'revoked'`, `revoked_at` = sealing time, L24 §2.1; its key is refused at the next
-   handshake), with its `remote_push_subscriptions` deleted; when the current database cannot be read,
-   every device of the backup is revoked; `remote_pairings` is emptied. The restore's native
-   confirm states the count ("N devices will have to be paired again", key
-   `storage.restore.devices_reset`), and `storage.lastImportReport.devicesRevoked` carries it;
+   handshake, and `remote.device_revoked` with reason `restore` is emitted after the swap), with its
+   `remote_push_subscriptions` deleted; when the current database cannot be read, every device of
+   the backup is revoked; `remote_pairings` is emptied. The restore's native confirm states the
+   count ("N devices will have to be paired again", key `remote.restore_revokes`, param `count`),
+   and `storage.lastImportReport.devicesRevoked` carries it;
 8. machine-local `kernel_meta` keys (storage-secrets #14): `instance.id` is set to the replaced
    database's value (when the current database cannot be read, the backup's value is kept, which
    for a same-machine backup is the same); `boot.*`, `backup.lastAt` and `recount.lastAt` are
@@ -798,7 +814,7 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     agent columns covered by `perm_mac` (L10 §2 "Covered columns and their defaults": `perm_mode`
     at most `ask`, `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` = 0,
     `perm_audience = 'only-me'`, `external_memory = 'off'`, `external_knowledge = 0`,
-    `fallback_allow_crossing = 0`), every `integration_grants` row (`access = 'off'`,
+    `external_runtime_acks = '[]'`, `fallback_allow_crossing = 0`), every `integration_grants` row (`access = 'off'`,
     `ask_first = 1`, `reply_in_place = 0`, L16 §2.2), every `guardrails.*` row of `settings` (the
     narrower of the archive's value and its L26 registry default), the `budgets` rows (seeded rows
     and per-agent rows each the narrower of found and the seeded row of their scope, so a lower
@@ -861,12 +877,14 @@ the wipe. The command returns after step 8 and the Core restarts.
 
 1. Cancel all runs; stop the scheduler, MCP servers, remote server, host links and terminals; kill
    child groups.
-2. Revoke every OAuth grant and device-flow token at its vendor: L15 `McpPort.revokeAll()` and L16
+2. First, L18 `EventsPort.removeVendorHooks()` deletes every vendor webhook Koda registered for an
+   event trigger (`event_subscriptions.registration = 'koda'` with a `vendor_hook_id`, R69), 5 s per
+   hook, before the grants the hook APIs need are revoked; it returns one result per subscription
+   into `results`, and hooks it cannot delete (`manual` hooks, the WhatsApp webhook in the user's
+   own Meta app) are reported "remove by hand at <vendor>" (L18 §5.16; storage-secrets #21). Then
+   revoke every OAuth grant and device-flow token at its vendor: L15 `McpPort.revokeAll()` and L16
    `IntegrationsPort.revokeAll()`, 5 s per grant; this includes the grants authorised for hosts,
-   which L16 revokes from the desktop with the stored revoke secret (L16 §5.11, edge4#11). Beside
-   them, L18 `EventsPort.unregisterAll()` deletes every vendor webhook Koda registered for an event
-   trigger (`event_subscriptions.registration = 'koda'` with a `vendor_hook_id`, R69) and every
-   chat-bridge webhook it set, 5 s each, each outcome in `results` (storage-secrets #21).
+   which L16 revokes from the desktop with the stored revoke secret (L16 §5.11, edge4#11).
 3. Revoke every paired device (L24 `RemoteDevices.revokeAll()`).
 4. On every reachable SSH host, delete the host-side Koda data (`~/.koda/`) through L24b
    `HostsPort.wipeRemoteData()`, 10 s per host. **Unreachable hosts are owed, not forgotten**
@@ -1066,7 +1084,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 22. An imported archive with an enabled consented stdio MCP server, a `trusted_folders` row, an
     `applies_unattended` allow rule, an ACP agent with `trusted_at`, a `full-access` agent, a due
     automation and a skill with `scripts_trusted = 1` boots with all of them disabled, untrusted or
-    capped at `ask`, and `storage.lastImportReport` lists each. The same archive with a
+    capped at `ask`, an agent with `audience = 'anyone'` and an `external_runtime_acks` entry boots
+    with `only-me` and `[]`, and `storage.lastImportReport` lists each. The same archive with a
     `runtime_installs` row whose user path points at a fixture script, an owner `bridge_pairings`
     row and a `bridge_codes` row boots with none of those rows, the script's marker file is never
     written, and copied workspace files have no executable bit (storage-secrets #6).
@@ -1106,7 +1125,9 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `hosts.connect` (hosts-a #8).
 32. `storage.wipe` calls the fake bridge's `loginItem.remove` and `power.cancelAllWakes` and deletes
     `crash/outbox/` and `<MCP root>/runtime/`; no backup file and no export archive contains a path
-    under either.
+    under either. With a fake L18 port, `EventsPort.removeVendorHooks()` is called before
+    `McpPort.revokeAll()` and `IntegrationsPort.revokeAll()` (call-order spy), and its "remove by
+    hand" entries appear in `results` (storage-secrets #21).
 33. `import.sanitize` is driven by L03's `COVERED_ROWS`: a fixture archive with a
     `runtime_full_access_acks` row, an accepted `runtime_disclosures` row, an `unsandboxed_targets`
     row, a grant with `reply_in_place = 1` and `guardrails.denylistExtra = []` boots with no
@@ -1209,4 +1230,4 @@ Open:
   `storage.inspectImport` (now a command returning `archiveId`), `archiveId` of `storage.import`
   and `storage.importAgents`; `source`, `endpoints`, `devicesRevoked` in
   `storage.lastImportReport`; `kernel_meta` keys `vault.unlockAttempts`, `import.lastReport`;
-  strings `storage.restore.permissions_reset`, `storage.restore.devices_reset`.
+  strings `storage.restore.permissions_reset` (`remote.restore_revokes` is L24's).

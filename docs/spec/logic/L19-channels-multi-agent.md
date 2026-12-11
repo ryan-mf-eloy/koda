@@ -283,7 +283,8 @@ Consent (work#6; L09 §5.6 owns the audience table and applies this rule):
 - `delegate { model }` (R57, work3#7) is accepted only for a model the caller's run could reach
   without crossing a billing or provider boundary: the hop from the calling run's current model to
   `model` is not a crossing hop under L04 §5.9, or `model` is the caller agent's fallback model and
-  that fallback has `allowCrossing` on (L04 §5.9 "Reachable models"). Any other value is refused
+  that fallback has `allowCrossing` on (L04 §5.9 "Reachable models", asked through L04's port
+  `isReachable(currentModelId, model, callerAgentId)`). Any other value is refused
   with tool error `worker.model_not_allowed` and nothing starts. `model` is ignored for an agent
   worker (it runs on the target agent's model).
 

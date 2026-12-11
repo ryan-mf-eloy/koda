@@ -153,8 +153,13 @@ lets a call that satisfies L09 §5.6.4 (a reply in the delivering thread) skip t
 (L09 §5.2 step 12) and changes nothing else (core4#4); it is set only from `local-desktop`, in the
 dialog that sets `audience = anyone` and in the automation editor for event triggers, after the
 statement `guardrails.reply_in_place_risk`. `mac` is the row MAC of L03 §5.14 over the key
-`(integration_id, agent_id)` and the covered columns, with the row's version (`vault.rowMac`),
-written in the same transaction as every change (R74).
+`(integration_id, agent_id)` and the covered columns, with the row's version, written in the same
+transaction as every change (R74) by L03 §5.14's write protocol: the owner awaits
+`vault.prepareCovered(changes)` before its `db.write` and signs inside it with
+`vault.rowMac(…, tx, ticket)`. A system delete or revocation of a row (an agent deleted, the last
+account of the integration removed) that cannot be signed because the vault is not `unlocked`
+writes L03's revocation overlay (`guardrail_narrowings` with `col = '*'`, `value = 'revoked'`, L03
+§5.14 item 1) and never fails `vault.locked`.
 **Covered columns and their defaults** (L03 §5.14 registry entry `integration_grants`, kind
 `default`): `access` (`off`), `ask_first` (1), `reply_in_place` (0). A write that widens any of them
 while the vault is not `unlocked` fails `vault.locked`; a narrowing (lower access, `ask_first` on,
@@ -247,6 +252,11 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 | -------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
 | `integrations.connectFlow` | `{ flowId }` | `{ state: 'opening-browser' }`, `{ state: 'awaiting-user', deviceCode?: { userCode, verificationUri, expiresAt } }`, `{ state: 'exchanging' }`, `{ state: 'probing-identity' }`, `{ state: 'needs-name' }`, `{ state: 'completed', accountId }`, `{ state: 'failed', error: KodaError }`, `{ state: 'cancelled' }` | local-only |
 
+`deviceCode.verificationUri` (the vendor's `verification_uri_complete` when present, else
+`verification_uri`) is sent only after it passed `isOpenableExternalUrl(url, 'server')` (L03 §5.12,
+§5.1 "URLs handed to the OS browser"); a URI that fails ends the stream `failed` with
+`net.blocked_scheme`.
+
 A `device:` principal calling a `local-only` procedure, or a widening command, gets `rpc.forbidden`
 with `params.reason = 'local_only'` (L01 §5.9, R33).
 
@@ -334,9 +344,10 @@ is always available and shows the guide. The dialog preselects the first availab
 
 **URLs handed to the OS browser.** A device-flow `verification_uri` (and `verification_uri_complete`),
 an `oauth-pkce`/`byo-oauth`/`authorize-token` authorization URL, and every action link the drawer
-opens from vendor data (SSO URL of §5.6, revoke links) must pass the external-URL scheme allow-list
-owned by L03 §5.12 (`https:`; `http:` only on a loopback host) before the Core puts it in a view or
-passes it to `os.openExternal`; one that fails ends the flow `failed` with `net.blocked_scheme`
+opens from vendor data (SSO URL of §5.6, revoke links) must pass the external-URL allow-list owned
+by L03 §5.12, `isOpenableExternalUrl(url, 'server')` (`https:`; `http:` only on a loopback host; no
+userinfo), before the Core puts it in a view or passes it to `os.openExternal { url, source:
+'server' }`; one that fails ends the flow `failed` with `net.blocked_scheme`
 (device flow) or is shown as plain text without a link. Main applies the same list again (L01 §3.6).
 
 ### 5.2 Catalogue: auth path per integration

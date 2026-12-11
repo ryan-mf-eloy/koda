@@ -158,8 +158,8 @@ calls it on a restore, §5.13).
 
 Emitted: `remote.server_started`, `remote.server_stopped`, `remote.pairing_started`,
 `remote.pairing_claimed`, `remote.device_paired`, `remote.device_renewed`,
-`remote.device_expired`, `remote.device_revoked`, `remote.handshake_failed` (source,
-reason), `remote.connection_opened`, `remote.connection_closed`, `remote.push_sent`. Consumed:
+`remote.device_expired`, `remote.device_revoked` (`{ deviceId, reason: 'user' | 'self' |
+'restore' }`, §4.3, §5.13), `remote.handshake_failed` (source, reason), `remote.connection_opened`, `remote.connection_closed`, `remote.push_sent`. Consumed:
 `approval.requested`, `approval.resolved` (to refresh device views), `settings.changed`
 (`remote.*`), `network.changed` (from main via L01; rebind in `lan` mode).
 
@@ -258,14 +258,16 @@ authenticates it as the new device.
 
 ### 4.3 Device
 
-| State \ Event | handshake with its key            | `expires_at` passes | renew (desktop) | revoke (desktop or self) |
-| ------------- | --------------------------------- | ------------------- | --------------- | ------------------------ |
-| `active`      | `active` (`last_seen_at` set)     | `expired`           | `active`        | `revoked`                |
-| `expired`     | rejected (4401, reason `expired`) | —                   | `active`        | `revoked`                |
-| `revoked`     | rejected (4401, terminal)         | —                   | —               | —                        |
+| State \ Event | handshake with its key            | `expires_at` passes | renew (desktop) | revoke (desktop or self) | restore sealing (L02 §4.4 step 7, §5.13) |
+| ------------- | --------------------------------- | ------------------- | --------------- | ------------------------ | ---------------------------------------- |
+| `active`      | `active` (`last_seen_at` set)     | `expired`           | `active`        | `revoked`                | `revoked` when §5.13 selects it          |
+| `expired`     | rejected (4401, reason `expired`) | —                   | `active`        | `revoked`                | `revoked` when §5.13 selects it          |
+| `revoked`     | rejected (4401, terminal)         | —                   | —               | —                        | —                                        |
 
 Expiry and revoke close the device's open connections within 1 s and end its remote-input grants
-(§3.4); revoke also deletes its push subscription. An expired device keeps its key, scopes and subscription (no push is sent to it) so
+(§3.4); revoke also deletes its push subscription. A restore's sealing step revokes a device with no
+command (written into `koda.db.next` before the swap; the Core restarts on the restored database,
+so no connection of the old database survives); its key is refused at the next handshake. An expired device keeps its key, scopes and subscription (no push is sent to it) so
 renewal needs no re-pairing.
 
 ### 4.4 Connection
@@ -594,8 +596,9 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 - 404/410 from the push service deletes the subscription.
 - **Endpoint checks (round 8).** The endpoint comes from a device, not from the user's
   configuration. `remote.push.subscribe` refuses with `remote.push_invalid` unless `endpoint` parses
-  as an `https:` URL, `p256dh` is 65 bytes and `auth` is 16 bytes. Every send goes through
-  `net.guardedFetch('push', …)` (L03 §5.11 consumer row: no redirects, 10 s, 4 KiB response), so an
+  as an `https:` URL on port 443, `p256dh` is 65 bytes and `auth` is 16 bytes. Every send goes
+  through `net.guardedFetch('push', …)` (L03 §5.11 consumer row: `https` on port 443 only, no
+  redirects, 5 s connect / 10 s total, 4 KiB response), so an
   endpoint resolving to a loopback, private, link-local or metadata address is refused; at subscribe
   the Core resolves the host once and refuses such an endpoint with `remote.push_invalid`, and a send
   the guard refuses later deletes the subscription as a 404 would.
@@ -623,9 +626,9 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   `mcp.appToolCall` with scope `chat` and L15 §5.13's rules (same server, gesture, tainted). The
   residual (a browser cannot cancel a frame's self-navigation) is stated on the Labs row and in
   §7. "Open on your computer" stays available.
-- **Network side channels.** The frame content is prefixed with L03 §5.10's single exported
-  bootstrap (beside `frameCsp` and `ARTIFACT_CSP`) that removes the WebRTC constructors, as on the
-  desktop; the PWA's own DNS resolution is the residual of §7 and L03 T4.
+- **Network side channels.** The device renderer's `srcdoc` frames (artifacts and MCP Apps) start
+  with L03 §5.10's single exported `FRAME_BOOTSTRAP` (beside `frameCsp` and `ARTIFACT_CSP`), which
+  removes the WebRTC constructors and DNS hints, as on the desktop; the PWA's own DNS resolution is the residual of §7 and L03 T4.
 
 ### 5.13 Backup restore and devices (round 8)
 
@@ -635,7 +638,8 @@ absent from the current database, or `revoked` there, is set `revoked` in `koda.
 (`revoked_at = now`, event `remote.device_revoked` with reason `restore` after the swap) and its
 push subscription is deleted; when the current database cannot be read, every device of the backup
 is revoked. `remote_pairings` is emptied. The restore confirmation states the count ("N devices will
-have to be paired again", key `remote.restore_revokes`, param `count`).
+have to be paired again", key `remote.restore_revokes`, param `count`), and `sealRestore` returns
+that count for L02's `storage.lastImportReport.devicesRevoked` and `storage.restored`.
 
 ## 6. Failure and recovery
 
@@ -830,8 +834,8 @@ have to be paired again", key `remote.restore_revokes`, param `count`).
 38. Relay ingress while detached: with the Core detached, `POST /w/A/hooks/<t>` for any
     grammar-valid token answers `503` with `Retry-After: 60` (not `404`); a 31st such request in
     one second gets no answer; an unlisted room still gets `404`. `linux-ci`
-39. Push endpoint: `remote.push.subscribe` with `http://…`, a `p256dh` of 64 bytes or an `auth` of
-    15 bytes returns `remote.push_invalid`; an endpoint on `127.0.0.1`, `10.0.0.5` or `169.254.169.254`
+39. Push endpoint: `remote.push.subscribe` with `http://…`, `https://push.example:8443/…`, a
+    `p256dh` of 64 bytes or an `auth` of 15 bytes returns `remote.push_invalid`; an endpoint on `127.0.0.1`, `10.0.0.5` or `169.254.169.254`
     returns `remote.push_invalid` and nothing is stored; a stored endpoint answering 302 is not
     followed.
 40. Restore (round 8): a backup taken before a device was revoked, restored, leaves that device

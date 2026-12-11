@@ -232,7 +232,7 @@ this table is the complete list (R25). A call not listed here does not exist.
 | Core → main | `vault.unwrap { wrapped }` → `{ key }` · `vault.wrap { key }` → `{ wrapped }` · `vault.backend` → `{ backend, asyncAvailable }`                                                               | async `safeStorage` (L03 §5.1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Core → main | `vault.anchorRead` → `{ anchor: string \| null }` · `vault.anchorWrite { anchor }` → `{ ok }` (2 s timeout) · `vault.anchorDelete { instanceId }` → `{ ok }`                                  | the guardrail freshness anchor in a macOS Keychain generic-password item `dev.koda.guardrail-anchor.<instance.id>`, created, written and deleted only by main (`koda-keychain` addon, L29); other platforms answer `unsupported` and the Core keeps the anchor in `kernel_meta` (L03 §5.14; R74). `anchorWrite` is never awaited inside a `db.write` transaction: L03's `vault.prepareCovered` calls it before the transaction opens (L03 §3.1, L02 §5.3; storage6#3). `anchorDelete` removes the item of the old `instance.id` at "delete everything" (L02 §5.11 step 7; storage6#21)       |
 | Core → main | `legacy.readUiSettings` → `{ preferences?: string, settings?: string, origin } \| null`                                                                                                       | once at the first boot of a logic build: the UI-phase `koda.preferences` / `koda.settings` values read (read-only) from the previous origins' `Local Storage` leveldb under `userData` (L30 §5.10.1; core4#14)                                                                                                                                                                                                                                                                                                                                                                               |
-| Core → main | `os.pickFolder`, `os.pickFiles`, `os.pickSave` → chosen paths; `os.openExternal { url }`, `os.showItemInFolder`, `os.openPath`                                                                | OS services; dialogs have no timeout; the Core mints grant tokens for picked files (L14). `os.openExternal`: main parses the URL (WHATWG) and opens it only when it passes L03 §5.12's external-URL allow-list (`https:`; `http:` only on a loopback host), else answers `net.blocked_scheme` and opens nothing; the Core checks the same list first (integrations6#6). `os.openPath`: the Core calls it only for a file that passed the caller's executable test (L14 §5.10 owns the test; L20 §3.2 applies it); any other file is revealed with `os.showItemInFolder` (agents6#3, edge6#3) |
+| Core → main | `os.pickFolder`, `os.pickFiles`, `os.pickSave` → chosen paths; `os.openExternal { url, source: 'server' \| 'link' }`, `os.showItemInFolder`, `os.openPath`                                                                | OS services; dialogs have no timeout; the Core mints grant tokens for picked files (L14). `os.openExternal`: main parses the URL (WHATWG) and opens it only when `isOpenableExternalUrl(url, source)` passes (L03 §5.12 owns the allow-list: for `server` `https:`, `http:` only on a loopback host; `link` adds `http:` to any host and `mailto:`), else answers `net.blocked_scheme` and opens nothing; the Core checks the same function first (integrations6#6). `os.openPath`: the Core calls it only for a file that passed the caller's executable test (L14 §5.10 owns the test; L20 §3.2 applies it); any other file is revealed with `os.showItemInFolder` (agents6#3, edge6#3) |
 | Core → main | `os.confirm { titleKey, detailKey, params }` → `{ confirmed }`                                                                                                                                | native confirmation for reveal, reset, export, import, delete (L03 §3); no timeout                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Core → main | `os.clipboardWriteSecret { value, clearAfterMs }`                                                                                                                                             | L03 §5.3                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Core → main | `os.appMetrics` → `{ processes: ProcessMetric[], online: boolean }`; `os.idleTime` → `{ seconds }`                                                                                            | status bar memory/CPU and online state (L22); user idle time (L25)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -245,6 +245,7 @@ this table is the complete list (R25). A call not listed here does not exist.
 | Core → main | `computer.capture { displayId, size }`, `computer.startDriver` (returns a port to the driver utility process), `computer.indicator.show/update/hide`, `computer.browserProcess { pid, pgid }` | computer use (L23)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Core → main | `computer.approvalPanel.show { sessionId, displayId, approvalIds }` / `.update { approvalIds }` / `.hide { sessionId }`                                                                       | R54, L23 §5.7: main shows the pending approvals of a live desktop session in a non-activating, always-on-top panel window; empty list hides it                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Core → main | `computer.selfTest { kind: 'capture' \| 'input' }` → `{ ok, reason? }` (`reason`: `blank_frame` \| `input_dropped` \| `driver_unavailable`)                                                   | L23 §5.4: main captures one frame and checks it is not uniformly blank, or posts a zero-distance pointer move through the driver and reads the cursor back; the Core maps a failure with the OS flag granted to `stale`                                                                                                                                                                                                                                                                                                                                                                      |
+| Core → main | `computer.wasInjected { at }` → `{ injected }` | L23 §5.7 injected-input check: asked before the Core applies an `approvals.answer` that a `local-desktop` client sends for a click during a live desktop session, with the click time `at` the client reports; main asks the driver whether it injected a pointer-button event within 100 ms of `at`; `injected: true` → `approval.injected_input` (L09) |
 
 Client-facing procedures such as L26's `app.chooseFolder` / `app.revealPath`, L22's
 `status.openPort` (opens `http://127.0.0.1:<port>` through `os.openExternal`) and L29's `updates.*`
@@ -260,6 +261,24 @@ Besides the Core, main forks and supervises two other utility processes with the
 the Core by the port of `ptyHost.port`, and the computer-use input driver (`computer.startDriver`,
 L23). Helper executables are thin shims that connect back to the Core; none needs a Node
 interpreter (R46, L29 §5.2). In headless mode every Core → main call fails with `core.no_host`.
+
+Main-only duties that need no Core (edge6, round 8):
+
+- **Core exit during desktop computer use.** When the Core exits (crash, kill, missed pongs) while a
+  desktop computer session is live (main has shown `computer.indicator.show` and not hidden it),
+  main runs steps 1–2 of L23 §5.7's stop path at once — kill the driver, `releaseAll()` from a fresh
+  one — before any restart, so no key or button stays held; the session itself is ended by L06
+  recovery on the next boot (L23 §6).
+- **`--prepare-removal [--wipe-data]`** (L29 §5.11): a main flag used by the Windows uninstaller and
+  the `deb` `prerm`. Main opens no window and no tray, starts the Core as usual (utility process with
+  this bridge, so the steps' bridge calls — `power.cancelAllWakes`, `loginItem.remove`,
+  `vault.anchorDelete` — work), attaches one windowless `local-desktop` client (§3.1), calls
+  `app.prepareRemoval { wipeData, forgetHosts: false }` (L29), prints each step's result and exits
+  within 60 s (non-zero on failure or timeout). It never runs alongside a running Koda: the
+  single-instance lock (§5.1) makes it exit with a message instead.
+- **`userData/update-state.json`** is main's file, outside the database (so restore and import keep
+  it): the highest accepted feed `feedSeq` and the `rolledBackFrom` version of L29 §5.5's guided
+  recovery, which L29 §4.1 treats as "none found". Written atomically (temp file + rename).
 
 ### 3.7 Error codes defined here
 
@@ -657,12 +676,9 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
   (rows of an earlier boot never match and are pruned; L02 §2.2), so no stored hash is a guessing
   oracle for any input.
 - **Sensitive procedures are never stored** (storage6#1, core6#16). A procedure tagged `sensitive`
-  (`secrets.reveal`, `secrets.copy`, `secrets.set`, `secrets.submitRequested`, `vault.setup`,
-  `vault.unlock`, `vault.setRecoveryPassphrase`, `vault.rekey` and every other procedure whose
-  input or output holds a secret value, L03 §3) never writes an `idempotency_keys` row — no result,
-  no input hash — and a key sent with it is ignored. Safe repetition comes from the procedure
-  itself (`idempotent: true` for `vault.unlock`, `secrets.reveal`, `secrets.copy`; single answer
-  for `secrets.submitRequested`; `expectedRev` for `secrets.set`; L03 §3). A contract test fails
+  (§3.2; the canonical list and the rule for marking one are L03 §3) never writes an
+  `idempotency_keys` row — no result, no input hash — and a key sent with it is ignored. Safe
+  repetition comes from the procedure itself (L03 §3's retry-safety table). A contract test fails
   the build if a `sensitive` procedure's handler path reaches the idempotency store.
 - Rate limits per client: 200 calls/s burst 400 for `local-desktop`; remote limits in L24.
   Exceeded → `rpc.rate_limited` (retryable, `retryAfterMs` in params).
@@ -875,8 +891,11 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `remote_call` approval for `sessions.rewind { files: 'restore' }`) and the handler never runs;
     narrowing runs. The list is extended automatically by every procedure whose metadata declares
     `accessFor` (L18's `automations.create`/`update` with `precheck` and `setEnabled` on an
-    import-paused row included; automations6#8). A procedure whose `accessFor` returns a tag less
-    strict than `access` fails the contract test.
+    import-paused row (local-only; automations6#8), L17's `tasks.resolveConflict { keep: 'koda' }`
+    on a field with a hold (remote-with-approval; tasks6#3), L04's `providers.setDefault` for the
+    `fast` and `title` roles (local-only) and L10's `agents.update` crossing a model or credential
+    boundary (remote-with-approval; agents6#4, #8) included). A procedure whose `accessFor` returns a
+    tag less strict than `access` fails the contract test.
 27. Approval panel (R54): with a fake desktop computer session live, a new approval for its run
     sends `computer.approvalPanel.show` with that approval id; answering it through the panel's
     client (principal `local-desktop`) sends `.update` with an empty list and `.hide`; no
@@ -905,9 +924,11 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     backup taken afterwards, finds neither the fixture values nor the SHA-256 of their canonical
     inputs; a repeated `vault.unlock` with the same key runs again (idempotent by itself) and the
     renderer's `runCommand` sent no key for any of them (L30).
-33. Bridge guards (integrations6#6, agents6#3): `os.openExternal` with `file:///tmp/x`, `smb://h/s`,
-    `javascript:x` or `http://example.com` is refused by main with `net.blocked_scheme` and nothing
-    is opened (spy on `shell.openExternal`); `https://example.com` and `http://127.0.0.1:5173` open.
+33. Bridge guards (integrations6#6, agents6#3): `os.openExternal` with `file:///tmp/x`, `smb://h/s`
+    or `javascript:x` (either `source`), or `http://example.com` with `source: 'server'`, is refused
+    by main with `net.blocked_scheme` and nothing is opened (spy on `shell.openExternal`);
+    `https://example.com` and `http://127.0.0.1:5173` open for both sources, and
+    `http://example.com` and `mailto:a@b.c` open for `source: 'link'`.
     The Core never sends `os.openPath` for a file that fails L14 §5.10's executable test (spy).
 34. Guarantees with no criterion so far (core6#18): a drain that aborts a started fake `send` call
     leaves it `unknown` (§5.5); closing `parentPort` makes the Core drain with a 5 s deadline and exit
@@ -919,6 +940,13 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     as one `delete` (§5.7); a stream with no items receives a `heartbeat` every 15 s and a client that
     hears nothing for 45 s treats it as dead and re-subscribes (§5.7); "Stop koda-core" sends no
     signal when the lock's pid now belongs to a process with another start time (§5.1).
+35. Main-only duties (§3.6; fake driver, fake Core): a Core killed while a fake desktop session's
+    indicator is shown makes main kill the driver and start a fresh one that runs `releaseAll()`
+    before the Core restarts; `computer.wasInjected { at }` answers `injected: true` for a click
+    within 100 ms of a driver-injected button event and `false` 150 ms later; `Koda
+    --prepare-removal` against a temp data dir opens no window, runs `app.prepareRemoval` and exits
+    0 within 60 s; `userData/update-state.json` with `rolledBackFrom` is unchanged after an L02
+    restore of the database.
 
 ## 11. Open contract additions
 
@@ -943,7 +971,9 @@ native crash envelopes; L03 anchor and L30 legacy import bridge calls) are appli
   (core6#13); error code `core.host_timeout` (core6#14); `sensitive` procedures excluded from the
   idempotency store and the HMAC `input_hash` (storage6#1, core6#16; L02 §2.2 notes both). M3:
   `vault.anchorDelete` (storage6#21). The `os.openExternal` allow-list check in main
-  (integrations6#6; L03 §5.12 owns the list), M1.
+  (integrations6#6; L03 §5.12 owns the list) with the `source` argument, M1. HostBridge
+  `computer.wasInjected` (L23 §5.7, M9); main flag `--prepare-removal [--wipe-data]` and
+  `userData/update-state.json` `rolledBackFrom` (L29 §5.5, §5.11, M11).
 
 **Not yet implemented in the Core walking skeleton, due M1** (the spec above is the target; the
 skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do these):

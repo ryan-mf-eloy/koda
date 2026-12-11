@@ -220,7 +220,9 @@ acceptDownloads: true, downloadsPath: userData/browser-downloads/<context id>/ }
   `browser.download_too_large`), moves it from the context's temp directory into the **calling run's**
   file root (`<agent output dir>/downloads/`, or for an external-instruction run the R90 root
   `<outputDir>/external/<cnv_id>/downloads/`), creates the artifact, and records `path + sha256` in
-  L09's `tainted_files` (L09 §5.15 effect 5), because the bytes come from a page. A download no tool
+  L09's `tainted_files` through `Taint.markFile(realpath, sha256, runId, hostId?)` (L09 §3.2, §5.15
+  effect 5), because the bytes come from a page (the browser session's own observation has already
+  tainted the run, §5.5). A download no tool
   call asked for (started by a page script or a navigation) is cancelled and leaves no file. Runs
   sharing a context therefore each receive their own downloads.
 - Engine: Playwright's Chromium is **not** in the installer (L29 §5.1); it is downloaded on first

@@ -310,14 +310,15 @@ waits for a `remote_call` approval.
 
 **Internal ports** (not RPC; injected in `core/api/compose.ts`):
 
-| Port                                    | Used by       | Returns                                                                                                                                                                                |
-| --------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `selectCredential(connectionId, agent)` | L05, L06      | the credential for the next call by §5.2, or `null`                                                                                                                                    |
-| `resolveRole(role, { forModelId? })`    | L06, L11, L14 | `{ modelId, runtime }` callable one-shot by §5.8, limited to models reachable from `forModelId` (§5.8 "Boundary for one-shot calls"), or `null` (the caller applies its degraded rule) |
-| `limitResetAt(credentialId)`            | L06           | the earliest known `resets_at` of an exhausted window, or `null`; L06 stores it as `hold_until`                                                                                        |
-| `concurrency(connectionId)`             | L06           | `{ maxInFlight, maxConcurrentRuns }` (defaults §2.1)                                                                                                                                   |
-| `priceRuleAt(modelId, at)`              | L21, L09      | `{ id, version, rule } \| null` (§2.5)                                                                                                                                                 |
-| `profile(modelId)`                      | all           | `ModelProfile`                                                                                                                                                                         |
+| Port                                           | Used by  | Returns                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `selectCredential(connectionId, agent)`        | L05, L06 | the credential for the next call by §5.2, or `null`                                                                                                                                                                                                                                   |
+| `resolveRole(role, { forModelId? })`           | L06, L11 | `{ modelId, runtime }` callable one-shot by §5.8, limited to models reachable from `forModelId` (§5.8 "Boundary for one-shot calls"), or `null` (the caller applies its degraded rule)                                                                                                |
+| `isReachable(fromModelId, toModelId, agentId)` | L14, L19 | `true` when `toModelId` is reachable from `fromModelId` for a run of that agent by §5.9 "Reachable models" (not crossing, or the agent's or workspace fallback carrying `allowCrossing`); L14 §5.4 asks it for an attachment's transcription model, L19 §5.4 for `delegate { model }` |
+| `limitResetAt(credentialId)`                   | L06      | the earliest known `resets_at` of an exhausted window, or `null`; L06 stores it as `hold_until`                                                                                                                                                                                       |
+| `concurrency(connectionId)`                    | L06      | `{ maxInFlight, maxConcurrentRuns }` (defaults §2.1)                                                                                                                                                                                                                                  |
+| `priceRuleAt(modelId, at)`                     | L21, L09 | `{ id, version, rule } \| null` (§2.5)                                                                                                                                                                                                                                                |
+| `profile(modelId)`                             | all      | `ModelProfile`                                                                                                                                                                                                                                                                        |
 
 **Domain events.** Persisted (listed in the catalogue, L18 §2.6): `provider.credential_failed
 { providerId, credentialId, code }` (a credential moved to `error` or `signed-out`),
@@ -544,7 +545,11 @@ interface ModelDefaults {
 | `title`  | conversation and session titles, handoff summaries (L06)                      | one-shot   |
 
 No role serves automation prechecks: prechecks make no model call (L18, R22). Compaction uses the
-**session's own model** (it already fits the context and reuses the prompt cache; L07).
+**session's own model** (it already fits the context and reuses the prompt cache; L07), or, for a
+model switch, the previous or the new model of that switch (L07 §5.5 `window_change`). Both are
+models the user chose for that session, so compaction never sends a session to a model outside
+§5.9's reachability and uses no role model. Titles and handoff summaries use the `title` role
+within "Boundary for one-shot calls" below (L06 §5.8, §5.10).
 
 **One-shot role calls.** `fast` and `title` are single completions without tools, run outside any
 agent turn. A model qualifies for a one-shot role only if its runtime can make such a call: `native`
@@ -651,8 +656,8 @@ never called on the host. Differences, each a consequence of where the run is, n
 `provider.billing` → run `held` with reason `usage-limit` and `hold_until = limitResetAt(...)`
 (null when unknown: an API key out of credit, a CLI that reports no window). Besides `hold_until`
 passing and a model switch, the hold is released by `runs.resume` from the user (the notice's
-"Retry") and by a `providers.test` that moves the run's credential to `ok` (L06 §4.2, `usage-limit`
-row), so a null `hold_until` never leaves the run held for good; auth failure → `held` with reason `credentials`; any other trigger → the run
+"Retry") and by a `providers.test` that moves the run's credential to `ok` (L06 §4.1 row 30a, §4.2
+`usage-limit` row), so a null `hold_until` never leaves the run held for good; auth failure → `held` with reason `credentials`; any other trigger → the run
 fails with the original code (L06).
 
 **Returning:** the next run starts on the primary again, except when the primary failed with a
@@ -1003,6 +1008,10 @@ ISODate` and `stale: boolean`.
 provider-api`, polled every 15 min while connected; a key without a limit or without a reset
     period yields no window and
     `usageState = 'not-applicable'`.
+44. Reachability port (§3, §5.9): for an agent on a local Ollama model with no fallback,
+    `isReachable(ollamaModel, openAiModel, agentId)` is `false`; with the agent's fallback set to
+    that OpenAI model and `allowCrossing` on it is `true`; a model of the same connection is always
+    `true`. The compaction of a session on that Ollama model calls only that model (§5.8).
 
 ## 11. Open contract additions
 
@@ -1017,7 +1026,7 @@ Every request made of this document is applied: R1, R22, L05 (`oneShot`, the `ru
 - The contract and view type changes of §9.1 (R18, M2) and the error codes of §6 (R17).
 - Review 06 (agents-data #4, #7, #8, #9): `providers.removeCredential` input `force?` and output
   `unpinnedAgents`, error `provider.in_use`; `accessFor` on `providers.setDefault` (§3); internal
-  port `resolveRole(role, { forModelId? })`; message keys `providers.role_consent.title` ("Titles
+  port `resolveRole(role, { forModelId? })`; internal port `isReachable(fromModelId, toModelId, agentId)` (§3, the §5.9 rule as one call for L14 and L19); message keys `providers.role_consent.title` ("Titles
   and summaries of every conversation are sent to {provider}") and `providers.role_consent.fast`
   ("Every agent's memory is consolidated by {provider}") and "Choose a default credential"
   (`providers.choose_default_credential`) in both languages.

@@ -408,9 +408,13 @@ additions (§9): `mode`, `linkState`, `lastSeenAt`, `error?: { key }`, `metrics?
 `activeRuns`, `sandbox`, `cleanupPending`.
 
 `HostOwedView = { hostId, name, reachable: boolean, lastSeenAt, uninstalls: { automationId, name }[],
-vaultRefs: { ref, kind, vendor?, rotateUrl? }[], oauthGrants: { grantId, vendor, revocable:
-'endpoint' | 'manual', manualUrl? }[], cleanupPending: boolean, stopsOwed: number, pausesOwed: number,
-controlsOwed: number }`. `pausesOwed` counts `host_installs` rows with `desired = 'paused'` and
+vaultRefs: { ref, kind, vendor?, rotateUrl? }[], oauthGrants: { grantId, vendor, accountLabel,
+status: 'push_owed' | 'active' | 'needs_reauthorize' | 'revoke_owed', revocable: 'endpoint' |
+'manual', manualUrl? }[], cleanupPending: boolean, stopsOwed: number, pausesOwed: number,
+controlsOwed: number }`. `oauthGrants` lists every L16 `integration_host_grants` row of the host
+whose `status` is not `revoked`, including a `revoke_owed` row whose account was disconnected
+(`account_id` null): `accountLabel` is that row's `account_label`, `vendor` its `integration_id`'s
+name, so the row stays identifiable until `integrations.confirmHostGrantRevoked` (L16 §5.7, §5.11). `pausesOwed` counts `host_installs` rows with `desired = 'paused'` and
 `generation_acked < generation`; `controlsOwed` counts rows with `desired = 'installed'` and
 `generation_acked < generation` (an edit, a resume or "Start fresh" the host has not applied, §4.8);
 L22 §5.8 reads both for `owedOnHosts`. Archive,
@@ -2500,8 +2504,8 @@ AutomationIntakeV1 }`. The host reports `unknown` exactly when, after applying t
   `handled` list (shared dedup keys in `key` form; field changes of sources whose keys are
   receiver-scoped in `value` form `{ itemId, field, toValue, at }`; webhook deliveries the host
   accepted or filtered within the scheme's retention in `delivery` form `{ deliveryId, outcome, at
-}`) and `firedThrough`. The hand-back writes the `key` and `value` entries into
-  `automation_handled_keys` only — never into the desktop's `event_keys`, which other triggers and
+}`) and `firedThrough`. At the hand-back the `key` and `value` entries are stored in
+  `automation_handled_keys` only — never merged into the desktop's `event_keys`, which other triggers and
   task links on the same resource share (automations #1) — and inserts the `delivery` entries into
   the desktop's `webhook_deliveries` before its token for that automation is served again
   (automations #3); when a `value` entry matches is L18 §5.13.3's rule. A receiver-scoped key (one
@@ -2521,7 +2525,9 @@ AutomationIntakeV1 }`. The host reports `unknown` exactly when, after applying t
 - **Event intake (R82, work4#15).** A vendor hook is never re-pointed. An install gets **its own**
   intake on the host: its own subscription (L18 `event_subscriptions` with receiver `host:<hst_id>`,
   its own token and secret, the secret in the host vault; a manual hook shows a second URL to add)
-  and its own poll cursor, seeded at install from a copy of the desktop's cursor and `event_keys`.
+  and its own poll cursor, seeded at install from a copy of the desktop's cursor and, as `handled`
+  `key` entries the host stores in `automation_handled_keys` (never in its `event_keys`), the
+  desktop's shared `event_keys` of the last 30 days (L18 §5.13.2 intake seed).
   The desktop's triggers and task links on the same resource keep their own. The install seed
   carries the desktop's `webhook_deliveries` rows of that automation the same way. On removal or
   take-over the host's intake comes back in `observed.intake`, and L18 stores its `handled` entries
@@ -2943,7 +2949,7 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
 
 **Round 5 (R59–R62, R66, R70)**
 
-50. Windows host, agentless (`windows-ssh` CI leg, L28 §5.3): `hosts.test` reports `platform` =
+50. Windows host, agentless (`ssh-windows` CI leg, L28 §5.3): `hosts.test` reports `platform` =
     `windows`; `SshWorkspace.exec(['cmd-arg-echo.exe', "a\" & calc & \"", '%PATH%'])` prints both
     arguments verbatim; a batch file receives `a & b` and `!x!` as literal arguments; the exec
     request is byte-identical across commands (spy); the L08 `Workspace` contract suite passes
@@ -3290,6 +3296,11 @@ at }` entries with `firedThrough` for a source whose change version is null (Sen
       `wait: false` replayed while its caller still runs starts a worker with
       `host_delegations.detached = 1`, and the caller ending a minute later does not stop it; a
       replayed `delegate` waiting for "Run it now?" is listed by `DeferredWriteSource`.
+112.  Owed host grants (integrations #8, #23): disconnect an account whose `manual` host grant for
+      an unreachable host cannot be revoked at the vendor; `hosts.owed` still lists the grant with
+      `status: 'revoke_owed'` and the stored `accountLabel` after the account row is gone, and
+      `integrations.confirmHostGrantRevoked` removes it from the next `HostOwedView`. Fake vendor
+      (L28 §5.3).
 
 ## 11. Open contract additions
 

@@ -115,7 +115,8 @@ not null, `(origin_root_run_id)` where not null.
 | `created_at`, `updated_at`  | INTEGER | no   |            |                                                                                                                                                          |
 
 UNIQUE `(source, account_id, scope_id)`. Max 50 links. GitHub and GitLab issues keep the L20 forge
-connector and `tasks.importIssue` (§5.10.2); they get no row here.
+connector and `tasks.importIssue` (§5.10.2); they get no row here, and their events are deduplicated
+by L20 §3.6's dedup table (the only definition; §4.1).
 
 ### 2.3 `task_development` (projection)
 
@@ -281,7 +282,8 @@ mentions[] }`), `task.run_linked`, `task.routing_failed` (`{ taskId, runId?, rea
 `task.external_linked` (`{ taskId, source, externalRef, linkId? }`), `task.sync_conflict`
 (`{ taskId, linkId, field, kept }`), `task.push_pending` (`{ taskId, linkId, outboxId, field,
 reason }`, reason `held_text·other_issue·agent_comment·send_failed`), `task.push_resolved` (`{ taskId, linkId,
-outboxId, outcome: pushed·discarded·replaced, expired }`),
+outboxId, outcome: pushed·discarded·replaced, expired: boolean }`, `expired` true only for the 30-day
+expiry),
 `task_source.changed` (`{ linkId, source, accountId, from, to, reason? }`).
 
 Consumed: `run.started`, `run.waiting`, `run.resumed`, `run.completed`, `run.failed`,
@@ -331,7 +333,10 @@ are not `task_runs` and fire nothing (§5.11).
 | `pr-closed`         | the linked PR is closed without merge and no other linked PR is still open | `pr.closed`                                            | `pr:<repoId>#<n>:closed`                  |
 
 The key is built from the event payload, not from `events.seq`, so a forge event that L20 re-polls
-and emits again with a new `seq` maps to the same key and is ignored.
+and emits again with a new `seq` maps to the same key and is ignored. Forge events themselves are deduplicated
+before they are emitted by L20's dedup key, whose per-event suffixes are defined only in L20 §3.6
+(L18 §5.7.3 links the same table); the `dedup_key` here is this module's per-task trigger key and
+adds no second definition of a forge event's identity.
 
 ### 4.2 Rule application
 

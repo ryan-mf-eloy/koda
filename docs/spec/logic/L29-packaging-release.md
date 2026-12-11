@@ -763,9 +763,10 @@ envelopes, L01 §3.6), L02 (wipe and backup exclusions of `crash/outbox/` and `<
 and L28 (M22 GlitchTip item, `ssh-windows`/`ssh-musl` legs) are satisfied there. Round 6: L03 §11
 item 1 (`koda-keychain`) and L30 §11 (the read-only leveldb reader) are in §5.2.
 
-Open (round 8): L01 §3.6 / main: the `--prepare-removal [--wipe-data]` flag (§5.11) and the
-`rolledBackFrom` field of `userData/update-state.json` (§5.5); the strings
-`privacy.export_dumps_risk` and the rolled-back About notice in `en.json`/`pt-BR.json`.
+Round 8: L01 §3.6 now defines the main flag `--prepare-removal [--wipe-data]` (§5.11) and the
+`rolledBackFrom` field of `userData/update-state.json` (§5.5), with L01 criterion coverage; open
+(coordinator): the strings `privacy.export_dumps_risk` and the rolled-back About notice in
+`en.json`/`pt-BR.json`.
 
 ### Contracts (coordinator, at the owning milestone)
 

@@ -127,6 +127,11 @@ disclosure_version))` — a flag can be turned on only after the current version
 | `revoked_at`  | INTEGER | yes  | null    | set by `runtimes.revokeFullAccess`; a revoked row covers nothing                                                    |
 | `mac`         | TEXT    | no   | —       | row MAC (L03 §5.14, kind `grant`); a row that fails or is found `unsigned` is deleted                               |
 
+Rows are written and revoked through L03's covered-write protocol: `vault.prepareCovered` before
+the `db.write`, then `vault.rowMac(…, tx, ticket)` inside it (L03 §3.1, §5.14); a revocation that
+cannot be signed (vault locked, anchor call unanswered) takes the overlay `col = '*'`,
+`value = 'revoked'` (L03 §5.14 item 1) and never fails `vault.locked`.
+
 Index `(runtime, target_key, revoked_at)`. **Coverage order** (core4#9), defined once here and cited
 by §5.14.3 and L09 §5.18: letters are ordered by lack of guarantee, `M = O < A < N`. An
 acknowledgement **covers** a session when it is not revoked, its `runtime` and `target_key` equal the
@@ -583,7 +588,8 @@ never forwarded to tools that an external runtime executes itself.
 write or edit request of a tainted run is allowed (`claude-cli` `Write`/`Edit`/`MultiEdit`/
 `NotebookEdit`, `codex` file change, Copilot `write`, ACP `fs/writeTextFile` and `edit` kinds), the
 adapter, after the runtime reports the call finished, reads the file's sha256 through the session's
-`Workspace` and calls L09's marking port with the path from the request and that hash. Files the
+`Workspace` and calls L09's marking port `Taint.markFile(realpath, sha256, runId, hostId?)` (L09
+§3.2) with the realpath of the request's path, that hash, the run and, on a host, the host id. Files the
 CLI writes with no mediated call are marked by L14's CLI-runtime scan (L14 §5.6), which calls the
 same port; files written elsewhere with no mediated call are L09 §5.15's stated residual.
 

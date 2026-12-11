@@ -92,12 +92,18 @@ core4#1, #2; L03 §5.14 owns the mechanism):
   a row whose version is lower than the one recorded in `guardrail_state.row_versions` fails, so
   copying back an older valid row (a wider mode the user later lowered) does not verify.
 - **Writes while locked.** Every write of a covered column goes through this module's commands,
-  which advance the guardrail epoch and recompute the MAC in the same transaction. While the vault
+  which advance the guardrail epoch and recompute the MAC in the same transaction: the command first
+  awaits `vault.prepareCovered(changes)` and then signs inside its `db.write` with
+  `vault.rowMac(…, tx, ticket)` (L03 §3.1, §5.14 write protocol; a stale ticket fails `db.conflict`
+  and the command's retry succeeds). While the vault
   is not unlocked a widening write fails `vault.locked` and changes nothing; a narrowing (lowering
   the mode, turning a flag off) never touches the row: it is written to L03's overlay
   `guardrail_narrowings`, applies at once and is merged and signed at the first cache build while
   unlocked; an agent created at the defaults is inserted `unsigned` and signed at unlock with a
-  `debug` report only (L03 §5.14 item 1). A create (`agents.create`, `onboarding.createTeam`,
+  `debug` report only (L03 §5.14 item 1). Deleting an agent while a signed delete is not possible (vault
+  not unlocked, or main does not answer the anchor call) writes L03's revocation overlay (`col =
+'*'`, `value = "revoked"`, L03 §5.14 item 1) and never fails `vault.locked`; removing an
+  `external_runtime_acks` entry is a narrowing and takes the overlay path above. A create (`agents.create`, `onboarding.createTeam`,
   `agents.importCommit`) or an `agents.duplicate` whose covered columns would be above the defaults
   (a duplicate of a `full-access` agent, a desktop form with widened permissions) fails
   `vault.locked` while the vault is not unlocked and writes nothing; at the defaults it proceeds as
@@ -446,8 +452,10 @@ target }` with a checkbox. "Allow anyone" is enabled only when every listed targ
 for the run's session the entry holds the same key with a letter at least as weak, by L05 §2.5's
 order (`M = O < A < N`). L09 §5.6.1 accepts an external event on a runtime whose rows are not all
 `M`/`O` only when an entry covers it; otherwise the event is not run, is recorded as for `only-me`
-(L18 drop reason `audience`), and one inbox item names the agent, the runtime and the target, with
-"Review" opening this dialog. The letters are recomputed at every external event (L05 §5.16).
+(L18 drop reason `audience`: `skip_reason` of an automation run, §4.2 there, or a `bridge_drops`
+count, §5.14 rule 2 there), and one inbox item (L25 §5.2, variant `external-runtime`, coalesced per
+agent, runtime and target) names the agent, the runtime and the target, with "Review" opening this
+dialog. The letters are recomputed at every external event (L05 §5.16).
 These entries and L05 §5.15's `full-access` acknowledgements are separate: neither ever counts for
 the other.
 So a model switch, a new host or a runtime update that weakens a row never runs a stranger's
@@ -822,7 +830,7 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 27. After a Core restart the `activity` consumer resumes from its cursor: events persisted while it was stopped appear once in `agent_activity`.
 28. `agents.importStage({ fromArchive })` for an archive agent with two conversations and `include.conversations` stages a package that passes the folder-import checks, and `importCommit` yields an agent clamped as in criterion 19 and two archived `origin = 'import'` conversations with new `cnv_`/`ses_`/`msg_` IDs, closed sessions and no run, approval or input, on which `sessions.send` fails `conversation.read_only`; a package path with `..` written into the archive's data is rejected with `import.unsafe_path`.
 29. Agents with host installs (R78, work4#4): pausing an agent whose automation is installed on an unreachable fake host sets the install's desired state `paused`; after the host links and reconciles it fires no run; resuming sets it back to `installed`. Archiving does the same with reason `agent-archived` and unarchive restores it; deleting sets `removed`.
-30. While the vault is locked, `agents.duplicate` of a `full-access` agent and an `agents.create` at `local-desktop` whose form sets `canSend` each return `vault.locked` and insert nothing; an `agents.create` at the defaults succeeds and is inserted `unsigned`.
+30. While the vault is locked, `agents.duplicate` of a `full-access` agent and an `agents.create` at `local-desktop` whose form sets `canSend` each return `vault.locked` and insert nothing; an `agents.create` at the defaults succeeds and is inserted `unsigned`. While locked, `agents.delete` succeeds and writes a `revoked` overlay row for the agent (no `vault.locked`), and the decision cache treats the agent's covered row as absent; at the next unlock the overlay is merged. While unlocked, an `agents.update` raising the mode signs through `vault.prepareCovered` and `vault.rowMac`, and a ticket made stale by a concurrent covered write fails the first attempt with `db.conflict`.
 31. From a `device:` principal, `agents.update` changing `credentialId` from a `cli` credential to an `api-key` credential, or `modelId` to a model of another connection, waits for a `remote_call` approval and writes nothing when it is denied; a model change within the same connection and source applies at once.
 32. `agents.importStage({ path })` over RPC returns `import.invalid` (a plain path is not accepted), `{ grant }` with a grant minted for another client returns `path.grant_invalid`, and `{ fromArchive }` over RPC returns `import.invalid`; a grant minted from `os.pickFolder` stages the folder.
 33. `audience = anyone` dialog (§5.5.1): for an agent on a fake `codex` adapter whose `local` column has `scope` and `denylist` `N`, `guardrails.enforcement` returns those rows and the dialog lists them without the line "It never sees your memory, knowledge or files"; `agents.update({ audience: 'anyone' })` without an `externalRuntimeAcks` entry for (`codex`, `local`) leaves external events not run (recorded, one inbox item); with the entry written at `local-desktop` an external event runs; the same patch from a device returns `rpc.forbidden`; switching the agent to a native model needs no entry; a `.koda-agent` import stores `[]`.

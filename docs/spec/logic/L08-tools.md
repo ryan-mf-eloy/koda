@@ -40,6 +40,8 @@ Native rows are upserted at boot from code; MCP rows are written by L15 (one per
 an enabled server, from `mcp_tools`) and integration rows by L16. The upsert never touches the
 covered columns `classes_override` and `enabled`; a new row is inserted at their defaults (NULL, 1)
 and, while the vault is locked, is `unsigned` until the next unlock signs it (L03 §5.14 item 1).
+Every write of a covered column goes through L03's covered-write protocol (`vault.prepareCovered`
+awaited before the `db.write`, `vault.rowMac(…, tx, ticket)` inside it; L03 §3.1, §5.14).
 A row that a sync removes (an MCP server drops a tool, an integration is removed) while a signed
 delete is not possible (vault not `unlocked`, or the anchor call does not answer) takes L03
 §5.14's revocation overlay (`col = '*'`, `value = 'revoked'`): the tool is no longer exposed at
@@ -207,8 +209,9 @@ Live output of a foreground shell call travels on `sessions.events` (L06) as eph
 `tool.output` deltas, coalesced every 50 ms; only the final preview and blob are persisted.
 
 **Streaming redaction** (core6#11). Every `tool.output` delta, every write to a shell job's ring
-file (§2.3 `output_path`) and every `shellJobs.output` chunk passes through L03 §5.6's redactor
-before it leaves the executor, in streaming mode: the redactor carries over the last
+file (§2.3 `output_path`) and every `shellJobs.output` chunk passes through
+`redactor.stream(scopeId)` (L03 §3.1, §5.6; one stream per call or job) before it leaves the
+executor: the redactor carries over the last
 `maxSecretLength − 1` bytes of each chunk so a value split across two chunks is still replaced by
 `[secret:<label>]`; the carried bytes are emitted with the next chunk or at exit. Nothing reaches a
 client, a paired device or the disk unredacted; step 7 of §5.3 redacts the final result again.
@@ -308,7 +311,7 @@ runtime tools. On resume the adapter sends a fixed notice describing the interru
 | --------- | ----------------------------------------------------- | ----------- | ---------------------- |
 | `pending` | answered                                              | `answered`  | user (local or device) |
 | `pending` | now ≥ `expires_at` (L09 §5.8.1)                       | `expired`   | system                 |
-| `pending` | run stopped / new user message supersedes (L06 steer) | `cancelled` | user                   |
+| `pending` | run stopped / new user message supersedes (L06 steer row 16; not while an `outcome_unknown` approval of the run is pending, L06 row 16a) | `cancelled` | user                   |
 
 The first answer wins: the update is `WHERE state = 'pending'`; a later answer gets
 `tool.input_already_answered`. Expiry and supersede return a result to the model (§5.9); the run
@@ -768,7 +771,7 @@ usable only by this agent and only toward `host` (L03 §5.4; secret references i
 | `git_branch { name, from? }`, `git_switch { name }`, `git_stash { action }`                                      | write                                                                                                 |
 | `git_commit { message, paths?, all?, run_hooks?=true }`                                                          | write; _execute_ when hooks will run (§5.12)                                                          |
 | `git_fetch { remote? }`, `git_pull { remote?, branch? }`                                                         | write, network                                                                                        |
-| `git_push { remote?, branch?, force?=false, set_upstream? }`                                                     | write, network; _delete_ when `force`; _publish_ when the target is the default or a protected branch |
+| `git_push { remote?, branch?, force?=false, set_upstream? }`                                                     | write, network; _delete_ when `force`; _publish_ when the target is the default or a protected branch; from a fork PR worktree (`origin_pull_head = 'fork'`) without both `remote` and `branch` it is refused `git.pr_from_fork` before git runs (L20 §5.4) |
 | `pr_list { state? }`, `pr_get { number }`, `pr_diff { number }`                                                  | read, network; taint                                                                                  |
 | `pr_create { title, body, base, head, draft?=true }`                                                             | network, send → `pull-request` block                                                                  |
 | `pr_comment { number, body, path?, line? }`, `pr_review { number, event, body }`, `pr_reply { thread_id, body }` | network, send                                                                                         |
@@ -1030,6 +1033,7 @@ untrusted repository `run_hooks = true` fails `code.untrusted` (L20).
 | Secret ref toward another origin                              | `secret.origin_mismatch`                                                                                  | row failed                                                           | no                                                             |
 | Core crash mid-call                                           | L06 marks `unknown` or `failed`                                                                           | "Did this happen?" for calls in the remote-effect or process set     | never automatic                                                |
 | Repository config sets a transport-redirecting key            | `git.url_refused`, or the fetch runs without Koda's credential (untrusted repo, §5.12)                    | row failed with reason / panel error                                 | after the user fixes the config or trusts the repo             |
+| `git_push` from a fork PR worktree without an explicit target | `git.pr_from_fork`                                                                                        | nothing pushed; guidance that the contributor's branch is not writable from here | explicit `git_push { remote, branch }` |
 | LFS repository, `git lfs` missing                             | `git.lfs_missing`                                                                                         | push refused with install guidance                                   | after `git lfs` is installed                                   |
 | Result > 64 MB                                                | truncated result with `lost_bytes`                                                                        | row shows "output truncated"                                         | —                                                              |
 
@@ -1289,7 +1293,10 @@ classes = '["read"]'` on `gmail__send` still decides with `send` (declared class
     built-in text merge and writes no marker; in a trusted one the agent call asks for `execute`
     and runs inside the sandbox. With a fake LFS endpoint and the user's global `filter.lfs.*`, a
     tracked file is committed as a pointer and `git_push` sends the object to the endpoint before
-    the push; without `git lfs` installed the push fails `git.lfs_missing` and no ref changes.
+    the push; without `git lfs` installed the push fails `git.lfs_missing` and no ref changes
+    (the LFS repository and fake LFS endpoint are L28 §5.3's temp-git fixtures). `git_push {}` in a
+    worktree with `origin_pull_head = 'fork'` fails `git.pr_from_fork` and the fake remote's refs
+    are unchanged.
 43. Process set by executor (core6#10): a stdio MCP tool (`execute`) that times out ends `failed`
     with `tool.timeout` and the "may still be running remotely" notice, never `tool.terminated`; a
     `ci_dispatch` that times out ends `unknown` with one `outcome_unknown` approval.

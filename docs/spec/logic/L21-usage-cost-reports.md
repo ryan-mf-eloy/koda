@@ -790,8 +790,8 @@ L20, L25 and L26.
 
 Round 8 (review 06): tasks-usage #12 (§2.3, §5.6, §5.7, §5.10 invariant 6, §6, AC 31), #13 (§5.12
 rules 1, 3, 4, AC 32), #14 (§3, §5.1, §5.5, §5.9, §5.9.2, AC 33; L19 §5.8 records `mention` workers
-as `chat`). L24b §5.17 should say that the desktop stores a mirrored row's key prefixed
-`host:<hst_id>:` (it inserts "with the same `id` and `idempotency_key`" today).
+as `chat`). L24b §5.17 now stores a mirrored row's key prefixed `host:<hst_id>:` and ignores a
+conflict on either unique column (request satisfied there).
 
 Round 6 requests answered by L24b: §5.17 there clamps committed spend at zero (§5.12) and its
 mirrored ledger rows carry the fields `MirroredUsageRow` gains below.

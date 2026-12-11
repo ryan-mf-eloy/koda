@@ -481,9 +481,10 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
   which is not followed anyway).
 - **Server-supplied URLs opened by the OS.** The authorization endpoint (below), a URL elicitation
   (§5.11) and an L16 device-flow verification URI are not fetched by the Core but handed to main's
-  `os.openExternal`. Each must pass the external-URL scheme allow-list owned by L03 §5.12 (`https:`;
-  `http:` only on a loopback host) before Koda offers to open it; main applies the same list again
-  and refuses anything else with `net.blocked_scheme`. An `authorization_endpoint` that fails it
+  `os.openExternal { url, source: 'server' }`. Each must pass the external-URL allow-list owned by
+  L03 §5.12, `isOpenableExternalUrl(url, 'server')` (`https:`; `http:` only on a loopback host; no
+  userinfo), before Koda offers to open it; main applies the same function again and refuses
+  anything else with `net.blocked_scheme`. An `authorization_endpoint` that fails it
   fails discovery with `mcp.oauth_metadata_invalid`; a failing elicitation URL is declined.
 - **Every OAuth request goes through the SSRF guard (edge5#8).** Each request to a URL taken from
   server or AS metadata — `resource_metadata`, the PRM `authorization_servers`, AS and OpenID
@@ -497,25 +498,26 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
   confirmation below comes after discovery, so the guard, not the confirmation, is what protects
   discovery.
 - **Private authorization server.** When a discovery or endpoint URL of a user-added server fails
-  only the guard's address rule (a private or loopback address) or its port rule (not 443), Koda
-  checks it before any request to that origin and the flow stops in `confirming-issuer` with
-  `reason = 'private_origin'`. The dialog shows the origin and the statement
+  only the guard's address rule (a private or loopback address) or only its port rule (not 443),
+  as L03 §5.11 "Confirmed authorization-server origins" words it, the guard sends nothing to that
+  origin and the flow stops in `confirming-issuer` with `reason = 'private_origin'`. A URL failing
+  both rules, or any other rule, is refused `net.ssrf_blocked` and never offered. The dialog shows the origin and the statement
   `mcp.oauth.private_issuer_risk` ("this sign-in server is on your private network or a non-standard
   port; continue only if it is your identity provider"). `mcp.confirmAuthIssuer` (local-only)
   records the origin in the server's `oauth_allowed_origins_json` (part of `config_hash`, never
   exposed to devices), and discovery resumes. A recorded origin is user configuration in L03 §5.11's
-  sense and is exempt like the server origin. Link-local and cloud-metadata addresses
-  (`169.254.0.0/16`, `fe80::/10`, the metadata hosts of L03 §5.11) are never offered: they fail with
-  `net.ssrf_blocked`. Catalogue integrations (L16) never take this path; their issuers are fixed.
+  sense and is exempt like the server origin, for that server only. Never offered and never exempt:
+  a non-`https` scheme, link-local addresses (`169.254.0.0/16`, `fe80::/10`) and the cloud-metadata
+  addresses of L03 §5.11; they fail with `net.ssrf_blocked`. Catalogue integrations (L16) never take this path; their issuers are fixed.
 - OAuth discovery: on 401, read `resource_metadata` from `WWW-Authenticate`; else try
   `/.well-known/oauth-protected-resource<path>` then `/.well-known/oauth-protected-resource`
   (RFC 9728). The PRM `resource` must equal the server URL or be a path prefix of it on the same
   origin (`mcp.oauth_resource_mismatch` otherwise). AS metadata: RFC 8414 well-known, then OpenID
   discovery. The metadata `issuer` must equal the issuer identifier the discovery URL was built
   from (RFC 8414 §3.3; `mcp.oauth_issuer_mismatch`). `code_challenge_methods_supported` must
-  include `S256` (`mcp.oauth_pkce_unsupported`). `authorization_endpoint` must pass the external-URL
-  scheme allow-list of L03 §5.12 (`https:`, or `http:` on a loopback host such as the exempt
-  user-configured loopback origin); otherwise `mcp.oauth_metadata_invalid` and nothing is opened.
+  include `S256` (`mcp.oauth_pkce_unsupported`). `authorization_endpoint` must pass
+  `isOpenableExternalUrl(url, 'server')` (L03 §5.12: `https:`, or `http:` on a loopback host such as
+  the exempt user-configured loopback origin); otherwise `mcp.oauth_metadata_invalid` and nothing is opened.
 - **Issuer on another domain.** For a user-added server (not a catalogue entry), when the
   registrable domain (public-suffix list) of the AS issuer differs from the server's, the flow
   stops in `confirming-issuer` and the dialog shows both origins ("<server> wants you to sign in
@@ -541,7 +543,7 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
      same issuer register their own).
   4. **BYO**: the flow enters `needs-client`; the user pastes a client id (and secret for a
      confidential client, stored in the vault), registered by them with `KODA_OAUTH_REDIRECTS`.
-- Authorization request: system browser via main `shell.openExternal`; PKCE S256 with a 64-byte
+- Authorization request: system browser via main's `os.openExternal { url, source: 'server' }` (L01 §3.6); PKCE S256 with a 64-byte
   verifier; `state` 32 random bytes; `resource` = canonical server URI (RFC 8707, no fragment,
   lowercase scheme and host); `scope` = the `scope` from `WWW-Authenticate` if present, else the
   intersection of PRM `scopes_supported` and what L16 requests, else omitted. The loopback listener
@@ -627,7 +629,7 @@ cache is shown with its age.
   refusal.
 - `url` mode → a `decision` block showing the full origin, "Open in browser" / "Decline"; Koda
   never opens it automatically, only on the user's "Open in browser". A URL that fails the
-  external-URL scheme allow-list of L03 §5.12 (`https:`; `http:` only on a loopback host) is
+  `isOpenableExternalUrl(url, 'server')` (L03 §5.12: `https:`; `http:` only on a loopback host) is
   declined at once (the server receives `decline`, the run gets a tool result with `net.blocked_scheme`) and
   no block is shown.
 - Limits: 1 pending elicitation per server per run; 10 min expiry; schema ≤ 20 fields.
@@ -672,8 +674,8 @@ frame.
   must grant, §11); main cancels every navigation of the frame after its first load
   (`will-frame-navigate`, so `location = …` cannot carry data out) and denies `window.open`.
   WebRTC and DNS hints are not covered by CSP; they are closed for every frame (MCP Apps and HTML
-  artifacts alike) by L03 §5.10's single bootstrap, exported beside `frameCsp` and `ARTIFACT_CSP`
-  and prepended by the `koda-frame:` handler, and by L03 §5.8's renderer-session network rows. This
+  artifacts alike) by L03 §5.10's single bootstrap `FRAME_BOOTSTRAP`, exported beside `frameCsp`
+  and `ARTIFACT_CSP` in `frame-csp.ts` and prepended by the `koda-frame:` handler, and by L03 §5.8's renderer-session network rows. This
   document adds no bootstrap of its own. Main's permission handler denies media access to
   `koda-frame:` origins.
 - Bridge schema (L03 asked for it): the frame talks to the host only through `postMessage`
@@ -1005,14 +1007,17 @@ Criteria not verifiable on Linux CI are marked so.
     it on, the managed runtime is used. `linux-ci`
 36. OAuth requests under the SSRF guard (edge5#8): a fixture server whose 401 names
     `resource_metadata="https://169.254.169.254/x"`, or whose PRM names an authorization server on
-    `https://10.0.0.5/`, fails with `net.ssrf_blocked` and the network spy records no request to
-    that address; a DCR `registration_endpoint` on a private address is refused the same way; a
+    `http://10.0.0.5:8080/` (scheme, address and port rules all fail), fails with
+    `net.ssrf_blocked`, no confirmation is offered and the network spy records no request to that
+    address; a DCR `registration_endpoint` on a link-local address is refused the same way; a
     loopback server at `http://127.0.0.1:<port>` whose AS metadata lives on that same origin
     completes the flow (the same-origin exemption). A user-added server whose AS is
     `https://10.0.0.5/` (or a public host on `:8443`) stops in `confirming-issuer` with
     `reason = 'private_origin'` and the network spy records no request to that origin; after
     `mcp.confirmAuthIssuer` the origin is in `oauth_allowed_origins_json`, `config_hash` changed, and
-    the flow completes; an AS on `169.254.169.254` is never offered for confirmation. `linux-ci`
+    the flow completes; the origin is exempt for that server only (a second server with the same
+    issuer stops at `confirming-issuer` again); an AS on `169.254.169.254` is never offered for
+    confirmation. `linux-ci`
 37. Secrets in args and URLs: importing a fixture Claude config whose args hold a canary connection
     string `postgres://u:CANARY@db/x` and whose HTTP server URL carries `?key=CANARY2`, with "import
     values" ticked, leaves neither canary in `koda.db`, in `mcp.getServer` called by a `device:`
