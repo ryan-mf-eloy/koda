@@ -1,11 +1,19 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { createInProcessClient, fakeHostBridge, openTestCore } from '../api/testing';
 import { toKodaError } from '@koda/contracts/errors';
+import { MIGRATIONS, migratedTestDb } from '../db/testing';
 import { KodaError } from '../kernel';
 import { tempDir, testKernel } from '../kernel/testing';
 import { blobPath, storageLayout } from './layout';
@@ -141,6 +149,30 @@ describe('restore (L02 §4.4, §5.8)', () => {
     expect(b.t.core.settings.get('theme')).toBe('dark');
     expect(existsSync(storageLayout(data.path).replaceMarker)).toBe(false);
     b.t.close();
+  });
+
+  it('L02 AC 21: a backup older than kernel_m1 (no jobs table) restores and migrates at boot', async () => {
+    // Review M1 #6: sealing touched `jobs` unconditionally and failed on the oldest heads.
+    const old = migratedTestDb({ migrations: MIGRATIONS.slice(0, 1) });
+    old.db.conn.prepare("insert into settings values ('theme', '\"dark\"', 1, 'system')").run();
+    old.db.close();
+    const a = boot(data.path);
+    a.t.core.settings.set('theme', 'light', 'system');
+    const manual = storageLayout(data.path).manual;
+    mkdirSync(manual, { recursive: true });
+    copyFileSync(old.file, join(manual, 'manual-20250101T000000000Z.db'));
+    old.close();
+    const { items } = await a.client.storage.listBackups({});
+    const backup = items.find((b) => b.schemaHead === MIGRATIONS[0]?.id);
+    if (!backup) throw new Error('no old backup');
+    await a.client.storage.restore({ backupId: backup.id, confirm: 'restore' });
+    expect(a.restarts).toEqual(['restore']);
+    a.t.close();
+    const b = boot(data.path);
+    expect(b.t.core.settings.get('theme')).toBe('dark');
+    b.t.close();
+    const kinds = await listKinds();
+    expect(kinds.filter((k) => k === 'pre-restore')).toHaveLength(1);
   });
 
   async function listKinds() {

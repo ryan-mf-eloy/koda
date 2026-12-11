@@ -490,7 +490,9 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    item named by the `instance.id` this step sets.
 
 Step 3's non-portable kinds are those whose `jobs.portable = 0`; L18 and L22 write no `jobs` rows
-of their own. A static test checks that every table and column named in steps 3–4 and 7–8 exists.
+of their own. `koda.db.next` may be at any head this binary knows (a backup taken before the
+migration that adds `jobs`): each sealing and sanitizing statement runs only when its table
+exists there, and the migrations run at the next boot (M1, P3). A static test checks that every table and column named in steps 3–4 and 7–8 exists.
 
 ## 5. Rules and limits
 

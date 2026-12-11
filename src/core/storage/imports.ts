@@ -12,7 +12,8 @@ import type {
   ImportSanitizer,
   JobContext,
 } from './ports';
-import { sealNext, stageNext, writeMarker } from './replace';
+import { stageNext, writeMarker } from './replace';
+import { sealNext } from './seal';
 import { openZipEntry } from './zip-read';
 
 /** L02 §3: an `archiveId` is bound to the client that inspected and valid 30 min. */
