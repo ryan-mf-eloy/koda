@@ -1609,18 +1609,21 @@ shared read-only. Two desktops at different versions therefore never update each
 | different contract major                                             | some                | `incompatible` / Core link `frozen`: the desktop can list and stop runs through `system.v1.*` only; new runs refused (`host.core_incompatible`); mirrors stay `behind` and catch up after the update (§4.5) |
 | host database newer than the desktop's version (desktop rolled back) | any                 | the host Core stays on its version (`newer_on_host`); `system.v1.*` lists and stops runs; new runs refused with `host.core_newer`; "Update Koda on this computer"                                           |
 
-- **Autonomous hosts across a contract-major change (edge4#9).** A host Core whose namespace's
-  desktop presents a different contract major in the §5.14 challenge enters **`quiesced`** on its
-  own (`autonomy_state.quiesced`, reported in `hostlink.hello` and `hosts.autonomyStatus`): installed
+- **Autonomous hosts across a version change (edge4#9, edge5#5).** A host Core whose namespace's
+  desktop, once authenticated (`proofD` verified, §5.14), presents in the challenge a different
+  contract major **or** a `schemaVersion` older than the host's own (a rolled-back desktop on the
+  same major, `newer_on_host`) enters **`quiesced`** on its own (`autonomy_state.quiesced`, reported
+  in `hostlink.hello` and `hosts.autonomyStatus`): installed
   automations stop firing (their occurrences are held under L18's missed-run policy, not lost),
   webhook deliveries to its listener are answered `503` with `Retry-After: 300`, owed approvals and
   running runs continue. The desktop then updates the host Core automatically as soon as its runs end
   (`system.v1.listRuns` shows none), or at once when the user chooses "Stop runs and update now"
-  (`hosts.updateCore { stopRuns: true }`: `system.v1.stopRuns`, then the update). After the update the
-  link is `linked` and the reconnect sequence runs normally, so the owed removals, the policy and the
-  kill-switch state reach the host first (§5.28 steps 2–3); the host leaves `quiesced` when it
-  receives the reconcile. A quiesced host still honours the kill switch through `system.v1.stopRuns`
-  and its offline lease.
+  (`hosts.updateCore { stopRuns: true }`: `system.v1.stopRuns`, then the update); for
+  `newer_on_host` the host stays quiesced until the desktop itself is updated ("Update Koda on this
+  computer"). Once both sides match, the link is `linked` and the reconnect sequence runs normally,
+  so the owed removals, the policy and the kill-switch state reach the host first (§5.28); the host
+  leaves `quiesced` when it receives the reconcile. A quiesced host still honours the kill switch
+  through `system.v1.stopRuns` and its install lease.
 - A restored backup of the desktop on a second machine shares the namespace; the second link gets
   `host.link_busy` while the first is live. `hosts.update({ resetNamespace: true })` gives the
   copy a new namespace (its mirrors become `detached`).
@@ -1634,7 +1637,7 @@ shared read-only. Two desktops at different versions therefore never update each
   host session id to `host_sync.pending_closes`; `hostlink.sessions.close` is sent at once or on
   reconnect (§5.28). The host deletes a closed session's rows setting `hosts.sessionRetentionDays`
   after the desktop acknowledged its last `seq`. Open sessions are never pruned on the host.
-- **Tombstones** (`link_tombstones`) and `host_runs` rows are kept 30 days after they end.
+- **Tombstones** (`link_tombstones`) are kept 30 days; `host_runs` rows follow §2.4's retention.
 - **Blobs** on the host are garbage-collected with the sessions that reference them (L02 GC on the
   host Core).
 - **`hosts.forget`** (phase 1 and 2): stops the host Core of this namespace (`hostlink.shutdown`,
@@ -1768,38 +1771,47 @@ until the user re-seeds (`hosts.reattachMirror`).
 
 ### 5.28 Reconnect sequence (phase 2)
 
-This is the one reconnect sequence (R77); L18, L06, L08, L21 and L25 link here and do not restate
-it. After the Core link reaches `linked`, the desktop runs steps 1–6 in order, then the follow-ups
-7–11. A step's failure drops the link and the sequence restarts from step 1 on the next connect,
-except a timed-out page of a paged step (steps 4–6), which is retried up to 3 times first. Every
-step is idempotent, so a restart repeats nothing that took effect.
+This is the one statement of the reconnect order (R77); L18, L06, L08, L21, L25 and the other
+sections of this document link here and do not restate it. From the Core link's handshake on, the
+desktop runs steps 1–6 in order, then the follow-ups 7–11. A step's failure drops the link and the
+sequence restarts from step 1 on the next connect, except a timed-out page of a paged step (steps
+4–6), which is retried up to 3 times first. Every step is idempotent, so a restart repeats nothing
+that took effect.
 
-1. **Handshake and version check.** The §5.14 mutual challenge (both contract majors exchanged),
-   `system.v1.version`, then `hostlink.hello` (sends `maxOfflineMs`, `idleExitMs`,
-   `closedSessionRetentionMs`; reads `dataDirId` — a change detaches every mirror of the host, §4.5 —,
-   `vault`, `quiesced`, `offlinePausedRunIds`). A different major stops here: §5.22 (`frozen`,
-   `quiesced`, update).
+1. **Handshake and version check.** The §5.14 mutual challenge (the desktop's contract major and
+   `schemaVersion` reach the host only through it), `system.v1.version`, then `hostlink.hello`
+   (sends `maxOfflineMs`, `idleExitMs`, `closedSessionRetentionMs`; reads `dataDirId` — a change
+   detaches every mirror of the host, §4.5 —, `vault`, `quiesced`, `offlinePausedRunIds`). A
+   different major, or a host schema newer than the desktop's, stops here: §5.22 (`frozen` or
+   `newer_on_host`, `quiesced`, update).
 2. **Policy, kill switch and tombstones.** `hostlink.killSwitch` when `host_sync.kill_switch_sent`
    differs from the desktop's state; for an autonomous host `hostlink.autonomy.set` with the current
    L09 policy snapshot (`policy`, L09 §5.20) and `orphanAfterMs` — before anything that could start
    a run, so installed automations never fire again under an older rule set; owed stops:
    `runs.control(stop)` for every `tombstoned` row with `start_sent_at` set and every `accepted` row
    with `pending_control = 'stop'`.
-3. **Reconcile installs (R78).** Owed `hostlink.vault.delete`, then owed `hostlink.vault.put`, then
-   `hostlink.automations.reconcile` with every `host_installs` row of the host (removals included, so
-   the host applies a taken-over or uninstalled install first), then `hostlink.automations.putTemplate`
-   for each `needsTemplate` id and one more reconcile. The answer's `observed` drives §4.8 and returns
-   the intake state of every removed or tombstoned install (R82). `host_sync.reconciled_at` renews
-   every lease. A host that reported `vault: 'host_key_mismatch'` or `key_file_insecure` is handled
-   here (§5.33.3).
-4. **Sync run rows.** `hostlink.runs.after` from `runs_cursor` until exhausted (§4.6 rule 5): every
-   run the host has — root, sub, worker, autonomous — gets its `host_runs` and local `runs` rows and
-   its mirror, in any terminal state; `dispatching` rows the host lists become `accepted`; then
-   `hostlink.automations.runsAfter` from `automation_cursor`, inserted by L18 (§5.33.9).
-5. **Pull events and ledger rows.** `hostlink.sessions.watch` from `remote_change_seq`, whose pulls
-   bring mirrors back to `live` (§5.16), then `hostlink.usage.after` from `usage_cursor`; every
-   event and ledger row now finds its run (§5.17, L21 §5.12 rule 2).
-6. **Replay deferred home writes.** `hostlink.deferred.flush` pages until `remaining` is 0 (§5.19).
+3. **Reconcile installs (R78).** Owed `hostlink.vault.delete`, then owed `hostlink.vault.put`
+   (every ref when `hello` reported a vault problem, §5.33.3), then `hostlink.automations.reconcile`
+   with every `host_installs` row of the host (removals included, so the host applies a taken-over
+   or uninstalled install first), then `hostlink.automations.putTemplate` for each `needsTemplate` id
+   and one more reconcile. The answer's `observed` drives §4.8 and returns the intake state of every
+   removed or tombstoned install (R82); the reconcile after the vault puts clears `lease_expired` and
+   `orphan_stopped` on the host (§4.8 rule 2). `host_sync.reconciled_at` renews every lease.
+4. **Sync run rows.** The first execution of the run-header rule (§5.16): `hostlink.runs.after` from
+   `runs_cursor` until `more` is false (§4.6 rule 5) — every run the host has, root, sub, worker or
+   autonomous, gets its `host_runs` and local `runs` rows and its mirror, in any terminal state;
+   `dispatching` rows the host lists become `accepted` — then `hostlink.automations.runsAfter` from
+   `automation_cursor`, inserted by L18 (§5.33.9).
+5. **Pull events and ledger rows.** `hostlink.sessions.watch` from `remote_change_seq`; the first
+   item's `runsHead`, `lastSeq` per session and `usageHead` are this step's targets. The step is done
+   when `runs_cursor` has reached that `runsHead`, every mirror has reached that item's `lastSeq`
+   for its session (which brings it back to `live`, §4.5) and `usage_cursor` has reached that
+   `usageHead` (edge5#13); later watch items are processed by the same rules while the sequence
+   continues, but do not extend the step. Every event and ledger row finds its run (§5.17, L21
+   §5.12 rule 2).
+6. **Replay deferred home writes.** `hostlink.deferred.flush` pages until `remaining` is 0, with the
+   run-header rule before each page (§5.19). The host's answer with `remaining: 0` ends its offline
+   treatment of home commands; its in-flight `home.mcp.call` and fill repeats follow (§5.19).
 
 Follow-ups, once 1–6 are done:
 
@@ -1811,10 +1823,14 @@ Follow-ups, once 1–6 are done:
 10. Owed `hostlink.sessions.close` calls.
 11. Outbox rows are dispatched (§5.25).
 
+After step 5 completes, every `host_installs` row whose `removed_at` precedes the start of this
+sequence's step 4 meets §2.8's deletion condition.
+
 While the Core link is `frozen` or the host is `newer_on_host` (§5.22), only `system.v1.*` exists:
 owed stops and an engaged kill switch (stop every run) go through `system.v1.stopRuns`, nothing else
-is sent, and mirrors stay `behind`. An autonomous host in that situation is `quiesced` (§5.22): it
-fires nothing until it has been updated and has received step 3.
+is sent, and mirrors stay `behind`. An autonomous host in that situation is `quiesced` (§5.22,
+triggered by the authenticated challenge in both cases): it fires nothing until both sides match and
+it has received step 3.
 
 ### 5.29 Host platforms and capability detection (R60, replaces R50 g)
 
