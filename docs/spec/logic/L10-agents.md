@@ -52,7 +52,7 @@ counter bumped on every write.
 | `perm_audience` | TEXT | no | `'only-me'` | L09/L24 |
 | `output_dir` | TEXT | no | | absolute path, `~` expanded |
 | `restrict_to_output_dir` | INTEGER | no | 1 | |
-| `storage_limit_bytes` | INTEGER | yes | 5 368 709 120 | NULL = unlimited; else 104 857 600 – 10 995 116 277 760 |
+| `storage_limit_bytes` | INTEGER | yes | 5 368 709 120 | NULL = unlimited; else 104 857 600 – 1 099 511 627 776 (100 MiB – 1 TiB, L02 §5.12). Default 5 GiB, as the UI's `defaultStorage`, so a runaway agent cannot fill the disk unnoticed |
 | `cache_cleared_at` | INTEGER | yes | | |
 | `task_limit` | INTEGER | no | 2 | concurrent active runs, 1–8 (enforced by L06) |
 | `max_steps_per_run` | INTEGER | no | 60 | 5–500 (enforced by L09) |
@@ -81,9 +81,9 @@ starter team). What a grant allows is L09's.
 **`agent_extra_dirs`** — `agent_id` FK CASCADE, `path` TEXT (absolute, realpath at save), `access`
 (`read`\|`write`), `added_at`. PK (`agent_id`,`path`). Max 20 per agent.
 
-**`agent_storage_usage`** (projection) — `agent_id` PK FK CASCADE, `artifacts_bytes`,
-`memory_bytes`, `knowledge_bytes`, `cache_bytes` INTEGER, `untracked_output_bytes` INTEGER,
-`status` TEXT (`ok`\|`near`\|`full`), `counted_at` INTEGER, `recounted_at` INTEGER.
+**Storage counters** live in L02's `storage_usage` (`agent_id`, `category`, `bytes`,
+`recounted_at`); this document defines what each category counts (§5.7). Status (`ok`/`near`/
+`full`) is computed on read from the counters and the limit.
 
 **`agent_activity`** (projection of domain events, §5.6) — `id` TEXT PK (`evt_` of the source
 event), `agent_id` FK CASCADE, `at` INTEGER, `kind` TEXT (`message`\|`task`\|`routine`\|`memory`\|
@@ -145,7 +145,6 @@ Grid, sidebar, mentions and pickers use it.
 | `agents.unarchive` | `{ id }` | `Agent` | remote-allowed | `agent.limit_reached`, `agent.invalid_transition` |
 | `agents.delete` | `{ id, confirmName }` | ok | local-only | `agent.confirm_mismatch`, `agent.not_found` |
 | `agents.reorder` | `{ ids: ID[] }` | ok | remote-allowed | `agent.invalid` |
-| `agents.clearCache` | `{ id }` | `AgentStorage` | remote-allowed | `agent.not_found` |
 | `agents.saveTemplate` | `{ source: { agentId } \| { form }, name }` | `AgentTemplate` | remote-allowed | `template.limit_reached`, `template.name_taken` |
 | `agents.renameTemplate` | `{ id, name }` | `AgentTemplate` | remote-allowed | `template.not_found`, `template.name_taken` |
 | `agents.deleteTemplate` / `agents.restoreTemplate` | `{ id }` | ok | remote-allowed | `template.not_found` |
@@ -222,8 +221,8 @@ Consumed: `run.*`, `approval.*` (L06/L09) for mood, activity and counts; `messag
 
 Computed after every usage change: `ok` (< 80 % of limit or unlimited) → `near` (≥ 80 %) → `full`
 (≥ 100 %), and back down by the same thresholds. Each upward transition emits
-`agent.storage_status_changed` and one inbox item (`storage.near` / `storage.full`, L25); a second
-item for the same status is not raised until the status has dropped below it.
+`agent.storage_status_changed`; the inbox items are L02's `storage.quota_warning` (at most once per
+day) and, on reaching `full`, `storage.quota_exceeded` (once per crossing).
 
 ## 5. Rules and limits
 
@@ -287,7 +286,7 @@ Order (each step idempotent, resumed at boot while `state = 'deleting'`):
 | 9 | Own skills | delete; skill blob refs released (L12) |
 | 10 | Artifacts | rows and versions deleted; files on disk moved to the OS trash (L14 §5.9) |
 | 11 | Output folder | if it is the default `~/Koda/agents/<slug>` and now contains only empty dirs, moved to the OS trash; a custom folder is left in place |
-| 12 | Cache dir `userData/agents/<id>/` | removed |
+| 12 | Cache dir `cache/agents/<id>/` (data dir, L02 §5.1) | removed |
 | 13 | `integration_grants` (L16), account memberships, extra dirs, drafts, activity, usage row | CASCADE / L16 port |
 | 14 | Ledger rows (L21), domain events | kept; they reference the id, resolved through `agent_tombstones` |
 | 15 | Templates saved from the agent | kept (independent copies) |
@@ -318,7 +317,7 @@ readable.
 | `disabledSkills` | L12 `agent_disabled_skills` |
 | `routines` | L18: the agent's routines (≤ 50) |
 | `artifacts` | L14 preview: newest 60 present artifacts; full list via `artifacts.list` |
-| `storage` | `agents` storage columns + `agent_storage_usage` + `agent_extra_dirs` (§5.7) |
+| `storage` | `agents` storage columns + `storage_usage` (L02) + `agent_extra_dirs` (§5.7) |
 | `mood` | §5.6.1 |
 | `activity` | §5.6.2 |
 | `workingCount` | count of the agent's runs in `running`, `waiting_approval` or `waiting_input` (L06), across all sessions; queued, held and paused runs are excluded |
@@ -384,22 +383,24 @@ Served by a read-only worker connection (L02); cached per agent for 60 s and inv
 | `artifacts` | current file sizes of tracked artifacts + their version blobs (L14) + untracked files in the output folder |
 | `knowledge` | blobs of uploaded files referenced by the agent's items (full size per referencing agent) + chunk text + vectors (`dims × 4` bytes per chunk) |
 | `memory` | UTF-8 bytes of the agent's memory rows and revisions + vectors |
-| `cache` | bytes in `userData/agents/<id>/cache/` (tool output spill files, preview renders, web fetch cache, shell logs) |
+| `cache` | bytes in `cache/agents/<id>/` of the data dir (tool output spill files, artifact preview renders, web fetch cache, repo clones for knowledge, shell logs) |
 
-Counters are updated in the transaction that changes the underlying data. A full recount runs in a
-worker daily, at boot when the last recount is older than 24 h, and on `agents.storage { recount:
+Untracked files in the output folder are counted under `artifacts`. Counters are updated in the
+transaction that changes the underlying data (L02 §5.12). A full recount (`storage.recount`, L02)
+runs in a worker daily, at boot when the last recount is older than 24 h, and on `agents.storage { recount:
 true }` (the Storage section passes it when `recounted_at` is older than 10 min). Recount corrects
 drift and writes `recounted_at`.
 
 **Enforcement when `full`:** writes that add bytes to the output folder (`create_artifact`, file
 write tools targeting it, CLI-runtime writes detected after a step) fail with tool error
-`storage.agent_full`, which the model sees; the run continues. Adding knowledge fails with
-`storage.limit_reached`. Memory writes are not blocked (bounded by L11 limits). The cache evicts
+`storage.quota_exceeded` (L02 §5.12), which the model sees; the run continues. Adding knowledge
+fails with the same code. Memory writes are not blocked (bounded by L11 limits). The cache evicts
 least-recently-used files down to 80 % of its share instead of failing. Lowering the limit below
 usage is allowed and sets `full`.
 
-**Clear cache** deletes everything in the cache dir except files held open by an active run (the
-run registry lists them), sets `cache_cleared_at`, recounts, and returns the new storage.
+**Clear cache** is L02's `storage.clearCache { agentId }`; for an agent it deletes everything in
+the agent's cache dir except files held open by an active run (the run registry lists them), sets
+`cache_cleared_at`, recounts, and returns `freedBytes`; the UI then refetches `agents.storage`.
 
 ### 5.8 Templates
 
@@ -507,7 +508,7 @@ returns `agent.no_model`.
 | Instructions version dropdown | `agents.instructionVersions`, `restoreInstructions` | replaces `instruction-versions.ts` mocks; shows author |
 | Model section | fallback, temperature, max tokens, compact toggle (`auto`/`off`) | — |
 | Overview section | `stats`, `recentActivity`, `agents.activity` | `summary` becomes `{ key, params }`; show "cost partial" hint |
-| Storage section | `storage`, `agents.storage { recount }`, `clearCache` | — |
+| Storage section | `storage`, `agents.storage { recount }`, `storage.clearCache` (L02) | — |
 | Danger zone | `memory.clear` (L11), `archive`, `delete` | — |
 | `live-store`, avatars | `agents.live` | `activity` rendered from a message ref |
 | Agents grid | `agents.list` (`AgentSummary`) | add a `modelStatus` warning on cards; new "Archived" filter not required (archived listed in Settings → Agents, L26) |
@@ -530,7 +531,7 @@ returns `agent.no_model`.
 12. `workingCount` counts running and waiting runs and excludes queued and held runs.
 13. `stats` over a seeded ledger equals the SQL sums; a subscription row without price sets `costPartial`.
 14. Storage counters equal a full recount after a scripted sequence of artifact, knowledge and memory writes.
-15. At 100 % of the limit a `create_artifact` call returns `storage.agent_full` to the model and the run completes; one `storage.full` inbox item is raised.
+15. At 100 % of the limit a `create_artifact` call returns `storage.quota_exceeded` to the model and the run completes; one `storage.quota_exceeded` inbox item is raised per crossing.
 16. Clear cache removes cache files except those held by an active run and sets `lastCleanedAt`.
 17. An output folder inside `userData`, `~/.ssh` or another agent's folder is rejected.
 18. Import of a zip with `../evil`, an absolute path, a symlink or a 1 000:1 entry is rejected with the listed codes and leaves no files outside staging.
@@ -552,7 +553,9 @@ returns `agent.no_model`.
   `usedTokens` and `limitTokens` per session for `contextUsage`.
 - L21: index `(agent_id, at)` on the ledger; `total_tokens` definition; `cost_micro_usd` NULL for
   unknown cost.
-- L25: inbox kinds `storage.near`, `storage.full`, `storage.dir_unavailable`.
+- L25: inbox kinds `storage.quota_warning`, `storage.quota_exceeded`, `storage.dir_unavailable`.
+- L02: default per-agent limit is 5 GiB (not `null`), matching the UI's `defaultStorage`; cache
+  dir `cache/agents/<agentId>/`; `storage.quota_exceeded` inbox item once per crossing.
 - L26: Settings → Agents lists archived agents with Unarchive and Delete; locale for starter seeds.
 - L30: `Agent.activity` and `AgentActivity.summary` become message refs; `AgentSummary` type;
   `Agent` gains `fallbackModelId`, `temperature: number | null`, `maxOutputTokens`, `autoCompact`,

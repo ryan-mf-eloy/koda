@@ -276,7 +276,7 @@ cascades through `memory.clear` without the name check (L10 §5.4).
 
 Default: the **local** model `intfloat/multilingual-e5-small`, int8 ONNX (≈ 118 MB, 384 dimensions),
 run with `@huggingface/transformers` in the embedder worker (L02/L27), downloaded on first need
-to `userData/models/` with sha256 verification and progress shown in Settings → Memory and
+to the data dir's `cache/models/` (L02 §5.1) with sha256 verification and progress shown in Settings → Memory and
 knowledge. Reason: it works offline, costs nothing, covers English and Portuguese, and does not
 send memory or knowledge to a provider the agent may not use. The user may instead pick a
 provider embedding model (`setEmbeddingModel`) from a connected provider whose profile lists
@@ -388,8 +388,10 @@ applies meanwhile. Vectors are never compared across spaces.
   reject.
 - L04: model profiles list embedding models (id, dimensions, query/document prefixes).
 - L21: `purpose` values `embedding`, `memory-consolidation`.
-- L02: embedder worker, model cache dir `userData/models/`, `sqlite-vec` loading and per-space table
-  creation.
+- L02: embedder worker; model cache `cache/models/`; catalogue: `embedding_spaces` is owned by L11
+  (not L13), and each space has two vec tables, `vec_memory_<ems>` and `vec_chunks_<ems>`, because
+  memory and chunk rowids overlap; `memories` columns are those of §2 (`title` + `content`, not
+  `text`).
 - L03: secret-value matcher callable by `remember`.
 - L26: settings `memory.consolidation` (default on) and the embedding model choice.
 - L30: `MemoryEntry` gains `scope`, `status`, `tainted`, `provenance`.

@@ -69,9 +69,9 @@ INTEGER, `chunk_hash` TEXT (sha256 of `heading_path + '\n' + text`). Index (`doc
 PK (`space_id`, `text_hash`). Reused when a chunk with the same hash appears again (re-index,
 duplicate agent, same file on two agents). Rows unused for 30 days are pruned weekly.
 
-**`knowledge_jobs`** — durable queue: `id`, `item_id`, `kind` (`ingest`\|`sync`\|`delete`),
-`state` (`ready`\|`leased`\|`done`\|`failed`), `attempts`, `lease_until`, `run_after`, `error_code`.
-One open job per item (`UNIQUE(item_id) WHERE state IN ('ready','leased')`).
+**Jobs** use L02's `jobs` queue: kinds `knowledge.ingest`, `knowledge.sync`, `knowledge.delete`,
+payload `{ itemId }`, `dedup_key = 'knowledge:<itemId>'` (one open job per item), `max_attempts`
+5, progress `{ done, total, phase }` mirrored into the item's `stage`/`progress`.
 
 ## 3. Contract
 
@@ -90,7 +90,7 @@ One open job per item (`UNIQUE(item_id) WHERE state IN ('ready','leased')`).
 
 | Name | Input | Output | Principal | Errors |
 | --- | --- | --- | --- | --- |
-| `knowledge.addFiles` | `{ agentId, uploads: UploadRef[] }` (L14) | `KnowledgeItem[]` | remote-allowed | `knowledge.limit_reached`, `knowledge.unsupported_type`, `knowledge.too_large`, `storage.limit_reached` |
+| `knowledge.addFiles` | `{ agentId, uploads: UploadRef[] }` (L14) | `KnowledgeItem[]` | remote-allowed | `knowledge.limit_reached`, `knowledge.unsupported_type`, `knowledge.too_large`, `storage.quota_exceeded` |
 | `knowledge.addLink` | `{ agentId, url }` | `KnowledgeItem` | remote-allowed | `knowledge.invalid_url`, `knowledge.duplicate` |
 | `knowledge.addFolder` | `{ agentId, path, include?: string[] }` (path from main's folder dialog) | `KnowledgeItem` | local-only | `storage.invalid_dir`, `knowledge.too_large` |
 | `knowledge.addRepo` | `{ agentId, source: { path } \| { url, accountId? }, ref? }` | `KnowledgeItem` | local-only for `path`; remote-with-approval for `url` | `knowledge.repo_invalid` |
@@ -138,8 +138,7 @@ index serves queries; a quiet "Syncing" line in the row, UI change); `failed` �
 Progress = weighted stages: fetching 0–0.20, converting 0.20–0.40, chunking 0.40–0.50, embedding
 0.50–1.00, each proportional to documents (or chunks, for embedding) done.
 
-Retries: transient errors (network, 429, 5xx, lock) retry with backoff 30 s, 2 min, 10 min, 1 h
-(4 attempts); permanent errors (`knowledge.unsupported_type`, `knowledge.empty`, 401/403/404, size
+Retries: transient errors (network, 429, 5xx, lock) retry with L02's job backoff, 5 attempts; permanent errors (`knowledge.unsupported_type`, `knowledge.empty`, 401/403/404, size
 limits) fail immediately.
 
 ## 5. Rules and limits
@@ -185,7 +184,7 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      `.gitignore` and `.kodaignore`, skip hidden dirs, `node_modules`, `.git`; `include` globs
      optional.
    - `git`: local path read at `HEAD` of the chosen ref, or `git clone --depth 1 --filter=blob:limit=1m`
-     into `userData/agents/<id>/cache/repos/<kno>`; sync = `git fetch` + `git diff --name-status`.
+     into `cache/agents/<agentId>/repos/<kno>` (data dir); sync = `git fetch` + `git diff --name-status`.
    - `connector` (via MCP): call the fetch tool for each picked page and each descendant it
      reports; Notion returns Markdown, Confluence returns storage-format HTML (converted below).
      Tool calls are rate-limited to 3 per second per account.
@@ -275,7 +274,7 @@ consulted, not a claim about correctness.
 | Auto-injected context | 6 chunks, 4 000 tokens (L07) |
 
 Limits hit during ingestion stop the item at the limit with warning `knowledge.truncated` (indexed
-docs stay usable). Ingestion also stops with `storage.limit_reached` when the agent's storage is
+docs stay usable). Ingestion also stops with `storage.quota_exceeded` when the agent's storage is
 `full` (L10 §5.7).
 
 ### 5.9 Remove and cascade
@@ -289,11 +288,11 @@ their entries; opening one of a removed item shows "removed".
 
 | Failure | Behaviour | User sees |
 | --- | --- | --- |
-| Network error / 429 / 5xx | retry with backoff (§4.1) | progress pauses; after 4 tries `failed` with Retry |
+| Network error / 429 / 5xx | retry with backoff (§4.1) | progress pauses; after 5 attempts `failed` with Retry |
 | 401/403 on a connector or private repo | item `failed` `integration.account_expired`; sync paused for that account | row failed; inbox item to reconnect (L16) |
 | Converter throws or times out (60 s per doc) | doc `failed`; item continues | item indexed with warning "N files skipped" |
 | Embedding fails | chunks saved without vectors; re-embed queue retries; FTS still serves | item `indexed` |
-| Crash mid-ingest | lease expires after 2 min; job resumes; written batches are kept and deduped by hash | progress continues |
+| Crash mid-ingest | the job lease expires (L02: 60 s, returned to `queued` at boot); job resumes; written batches are kept and deduped by hash | progress continues |
 | Folder moved or deleted | sync fails `knowledge.location_missing`; old index kept | row failed with Retry |
 | Embedding space rebuild | backfill re-embeds all chunks (L11 §5.9) | items stay `indexed` |
 
@@ -370,8 +369,10 @@ their entries; opening one of a removed item shows "removed".
 ## 11. Open contract additions
 
 - L00 §4.6: topic `knowledge:<agentId>`.
-- L02: ingest and embedder workers, `knowledge_jobs` lease semantics (or a shared job table if L02
-  defines one), repo clone cache location.
+- L02: ingest and embedder workers; job kinds `knowledge.ingest|sync|delete`; repo clone cache
+  `cache/agents/<agentId>/repos/`; the catalogue entry for `knowledge_items` lists the columns
+  in §2 (`source_id` is replaced by `source_brand`/`source_account_id`); `embedding_spaces` is owned
+  by L11 (L11 §11).
 - L03: SSRF-guarded fetcher API with conditional-request support; `koda://knowledge/` deep link.
 - L06: `sources` block entries gain `ref: string`; Core-appended blocks at run end.
 - L07: untrusted delimiters for section 13 snippets and the `[kN]` citation instruction.

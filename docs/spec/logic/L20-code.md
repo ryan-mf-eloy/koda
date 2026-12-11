@@ -81,7 +81,7 @@ Indexes: `UNIQUE(repo_id, name)`, `UNIQUE(repo_id) WHERE is_primary = 1`, `(repo
 | `id` | TEXT PK | no | | `gpr_<ulid>` |
 | `label` | TEXT | no | | unique case-insensitively (`UNIQUE(lower(label))`) |
 | `provider` | TEXT | no | | `github` \| `gitlab` \| `local` (`bitbucket` refused, §5.16) |
-| `integration_account_id` | TEXT | yes | | FK `integration_accounts.id` ON DELETE SET NULL is **not** used: the id is kept so the UI can warn (L16 §5.7); no FK |
+| `integration_account_id` | TEXT | yes | | `acc_…`; deliberately no FK, so a removed account's id stays and the UI shows "needs sign-in" (L16 §5.7) |
 | `author_name` / `author_email` | TEXT | no | | |
 | `signing_kind` | TEXT | no | `'none'` | `none` \| `ssh` \| `gpg` |
 | `signing_key` | TEXT | yes | | SSH: public key path or `key::ssh-…` literal; GPG: key id or fingerprint. Never private material |
@@ -322,11 +322,11 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
 
 ### 5.1 Git execution through the `Workspace` port
 
-- Every git call is `workspace.exec(['git', ...args], { cwd, env, stdin?, timeoutMs, signal })` —
-  argv only, no shell, on the project's host. Requires git ≥ 2.39 (checked at `addProject`,
+- Every git call is `workspace.exec('git', args, { cwd, env, stdin?, timeoutMs, signal })` (L08
+  §5.7) — argv only, no shell, on the project's host. Requires git ≥ 2.39 (checked at `addProject`,
   `git.version_too_old`).
-- Base env: the L03 scrubbed child env plus `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`,
-  `GIT_PAGER=cat`, `GIT_OPTIONAL_LOCKS=0` for read-only status/diff polling, `GIT_EDITOR=true`.
+- Base env: the L03 child env for the git consumer plus `LC_ALL=C`, `GIT_PAGER=cat`,
+  `GIT_EDITOR=true`, and `GIT_OPTIONAL_LOCKS=0` for read-only status/diff polling.
 - Timeouts: status/diff/log 15 s; fetch/push/clone 120 s (clone 30 min); worktree add 60 s.
   Output limit 32 MiB per call (diff larger → `truncated`).
 - One write lock per worktree inside the Core serialises index-changing commands; a stale
@@ -344,7 +344,7 @@ Command map:
 | log | `log -n <k> --format=%H%x00%s%x00%an%x00%aI%x1e <rev>` |
 | stage / unstage | `add -- <paths>` / `restore --staged -- <paths>` |
 | discard tracked | `restore --worktree --source=HEAD -- <paths>` |
-| commit | `-c user.name=… -c user.email=… [signing flags] commit -F - [--amend]` |
+| commit | `[signing flags] commit -F - [--amend]` with `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env from the profile |
 | push | `push -u <remote> HEAD:refs/heads/<branch> [--force-with-lease=<branch>:<sha>]` |
 | worktree add | `worktree add [-b <branch>] <path> <start>` |
 | worktree remove / prune | `worktree remove [--force] <path>` / `worktree prune` |
@@ -412,8 +412,8 @@ Command map:
   polling of `status` for agentless hosts) debounced 300 ms, active only while the worktree is shown
   or has a running session; otherwise refreshed on open. `.git` internals other than `HEAD`, `index`
   and refs are ignored. Each refresh emits a `worktree:<id>` change.
-- Discard: tracked files via `restore`; untracked files go to the OS trash (local, through main) or
-  to `<worktree>/../.koda-trash/<timestamp>/` on hosts, kept 7 days.
+- Discard: tracked files via `restore`; untracked files go through `Workspace.moveToTrash` (L08
+  §5.7: data-dir trash locally, `~/.koda-trash/` on a host, kept 7 days).
 
 ### 5.6 Commit, push and the Git profile
 
@@ -423,8 +423,8 @@ Command map:
 - Compatibility: `isCompatible(provider, forge)` (`local` profiles fit every repo; `local` repos
   accept every profile). An incompatible pick is refused by `updateProject`
   (`git.profile_incompatible`).
-- Identity: `-c user.name=<author_name> -c user.email=<author_email>` on every commit, never
-  written to the repo config.
+- Identity: `GIT_AUTHOR_NAME`/`GIT_AUTHOR_EMAIL`/`GIT_COMMITTER_NAME`/`GIT_COMMITTER_EMAIL` from
+  the profile on every commit (the L03 git consumer list), never written to the repo config.
 - Signing: SSH → `-c gpg.format=ssh -c user.signingkey=<key> -c commit.gpgsign=true` (uses the
   user's `ssh-keygen`/agent); GPG → `-c gpg.format=openpgp -c user.signingkey=<id> -c
   commit.gpgsign=true` (user's gpg-agent and pinentry). Failure → `git.signing_failed` with the
@@ -451,7 +451,8 @@ Command map:
 - **Checkpoint** (for L06 rewind): writes the working tree including untracked files to a commit
   using a temporary index (`GIT_INDEX_FILE`), `commit-tree` on HEAD, and `update-ref
   refs/koda/checkpoints/<session>/<n>`; never touches the branch, the user's index or the stash.
-  Refs older than 30 days or beyond 200 per session are deleted.
+  Refs older than 30 days or beyond 200 per session are deleted. The `checkpoints` rows that point
+  at these refs belong to L06.
 
 ### 5.7 Forges and accounts
 
@@ -560,11 +561,12 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 ### 5.13 Terminals
 
 - PTY via `node-pty` locally (ConPTY on Windows) and via an `ssh2` shell channel with a pty on
-  hosts, both behind `workspace.spawnPty(argv, { cwd, env, cols, rows })`. Shell: the user's login
-  shell (`$SHELL -l`; Windows `pwsh.exe`, else `powershell.exe`).
-- User terminals inherit the user's own environment (they are the user's shell, not an agent tool);
-  Koda adds `TERM=xterm-256color`, `KODA_TERMINAL_ID` and never injects secrets. Agents do not read
-  user terminals; agent shell commands use the L08 shell tool.
+  hosts, both behind `Workspace.spawn(argv, { pty: { cols, rows }, cwd, env })` (L08 §5.7). Shell:
+  the user's login shell (`$SHELL -l`; Windows `pwsh.exe`, else `powershell.exe`).
+- User terminals start from the L03 base child env; because the shell is a login shell, the user's
+  own profile scripts rebuild their PATH and tools as in any terminal. Koda adds
+  `TERM=xterm-256color` and never injects secrets. Agents do not read user terminals; agent shell
+  commands use the L08 shell tool.
 - The Core keeps each terminal's screen in an `@xterm/headless` instance (scrollback default 10 000
   lines, range 1 000–100 000) so a renderer reload reattaches with `code.attachTerminal({ after })`:
   the Core sends a serialised snapshot when the client's `seq` is older than its 1 MiB replay
@@ -756,9 +758,9 @@ UI changes required:
 3. L06: hold reason `worktree-busy`; rewind consumes `code.checkpoint`; outcome-unknown check for
    `push` via `ls-remote`; coding-session creation API used by `assignIssue`, `fixChecks`,
    `sendNotes`; ephemeral read-only session for `explainFailure`.
-4. L08 / L24b: `Workspace` port must provide `exec(argv, opts)` with stdin and abort, `spawnPty`,
-   `watch(path, opts)` (or a polling fallback flag), `listListeningPorts(pids)`, `trash(paths)`,
-   `copy`/`symlink` inside a root, `realpath`, and a credential side channel for `koda-askpass`.
+4. L08 / L24b: the `Workspace` port (L08 §5.7) must add `watch(path, opts)` (or report that only
+   polling is available), `listListeningPorts(pids)`, `copy`/`symlink` inside a root, abort and
+   stdin on `exec`, PTY options on `spawn`, and a credential side channel for `koda-askpass`.
 5. L09: risk classes for git/forge commands (§5.6) and `--no-verify` approval.
 6. L16: GitHub/GitLab account token access port `getForgeClient(accountId)` and askpass token
    issuance; account state changes on forge 401/SSO.
@@ -774,3 +776,9 @@ UI changes required:
 12. Domain types: `Repo` adds `reviewerAgentId?`, `ciAgentId?`, `trust`; `DiffFile.binary?`,
     `DiffFile.truncated?`; `TerminalSession` replaced by `TerminalView`; `PullRequest.files` and
     `SourceControlState.diffs` removed (§9).
+13. L02: its table registry rows for L20 (`forge_cache`, `review_notes` with `worktree_id`/`text`,
+    `checkpoints`) become the tables of §2 (`forge_objects`, `forge_sync`, `review_notes` with
+    `scope`, `issue_links`, `pipeline_explanations`); `checkpoints` is owned by L06.
+14. L03: the git consumer also gets `SSH_AUTH_SOCK` for `commit` when the profile signs with SSH, and
+    `GNUPGHOME`/`GPG_TTY` when it signs with GPG; a "user terminal" consumer row (base env + `TERM`)
+    distinct from the agent shell tool.

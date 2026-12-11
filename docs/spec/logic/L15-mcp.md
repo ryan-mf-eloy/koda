@@ -305,12 +305,12 @@ command once, so the test button itself shows the same consent summary first.
 
 ### 5.3 Minimal environment
 
-A stdio child gets exactly: `PATH` (system directories plus the managed runtime dirs; never the
-user's full PATH), `HOME`/`USERPROFILE`, `USER`/`USERNAME`, `LANG`, `LC_ALL`, `TMPDIR`/`TEMP`/`TMP`
-(a per-server temp dir), on Windows `SystemRoot`, `APPDATA`, `LOCALAPPDATA`, `ProgramData`, plus the
-server's own `env_json` entries with refs resolved by the vault at spawn time (L03). Nothing else is
-inherited: no `SSH_AUTH_SOCK`, cloud credentials, `GITHUB_TOKEN`, `NODE_OPTIONS`, proxies unless the
-user adds them as server env. `cwd` defaults to `userData/mcp/data/<server_id>/`. Secret values
+A stdio child gets exactly the L03 base child-env allow-list (owned by L03 §child env), with
+`TMPDIR`/`TEMP`/`TMP` pointed at a per-server temp dir and the managed runtime directories
+prepended to `PATH`, plus the server's own `env_json` entries with refs resolved by the vault at
+spawn time. Nothing else is inherited: no `SSH_AUTH_SOCK`, cloud credentials, `GITHUB_TOKEN`,
+`NODE_OPTIONS` or other variables unless the user adds them as server env (L03's never-passed list
+still wins). `cwd` defaults to `userData/mcp/data/<server_id>/`. Secret values
 never enter argv, logs or the session log; stderr is passed through the L03 redactor, which knows
 the exact secret values of that server.
 
@@ -412,10 +412,11 @@ catalogue scope (L16). The user can raise a tool's classes in the review list. L
   tool loading when the model profile declares it (L04, L07).
 - Processes start on the first call that needs them; the call waits for `ready` up to the
   `starting` timeout.
-- **CLI runtimes** (L05) never get raw server configs or secrets. Each CLI session receives one
-  stdio server, `koda-mcp-bridge`, launched with a per-session token, that exposes the same
-  namespaced, approved tools and routes calls back to the Core, so consent, hashing, guardrails and
-  logging still apply.
+- **CLI runtimes** (L05) never get raw server configs or secrets. MCP tools reach a CLI session
+  only through L05's loopback bridge server `koda` (per-session token): the bridge lists the same
+  namespaced, approved tools and routes calls back to this module, so consent, hashing,
+  guardrails, logging and secret isolation still apply. `StartInput.mcpServers` is therefore empty
+  for CLI runtimes (see §11).
 - **Roots**: stdio servers get `roots` = the session's worktree or output dir (`file://` URIs);
   HTTP servers get none. **Sampling** is not advertised. **Resource subscriptions** are not used.
 
@@ -577,7 +578,8 @@ UI changes required:
 13. Removing a server calls the revocation endpoint and the RFC 7592 delete for its DCR client.
 14. With 50 MCP tools in scope the session gets `mcp_tool_search`/`mcp_load_tools` instead of 50
     inline definitions; with 5 tools they are inline.
-15. A CLI runtime session receives only `koda-mcp-bridge` in its MCP config and no secret values.
+15. A CLI runtime session's MCP config contains only the `koda` bridge; an MCP tool called through
+    it reaches the fixture server, and no server secret value appears in the CLI's environment.
 16. A form elicitation with a `password` field produces a `form` block with a password input, and
     the submitted value is absent from `session_events`.
 17. An MCP App frame is served from a unique `koda-frame://` origin with the §5.13 CSP; a `fetch`
@@ -599,11 +601,17 @@ UI changes required:
    the loopback port bind to the Core.
 4. L03: vault API `resolveForSpawn(refs[]) → env` that also registers exact values with the
    redactor for that child's stderr; denylist shared with §5.4.
-5. L05: runtimes accept a single bridge MCP server config; L05 defines `koda-mcp-bridge` packaging.
+5. L05: the `claude` `--mcp-config` (and the Codex/Copilot/ACP equivalents) must contain only the
+   `koda` bridge, not "the consented MCP servers plus the bridge" as L05 §claude-cli currently
+   says; the bridge exposes MCP tools from this module. Reason: servers spawned by the CLI would get
+   secrets in their env and bypass tool-hash re-consent and per-call logging.
 6. L06: hold reason semantics for pending elicitation and `needs-auth` (`approval` and new
    `auth`), and outcome-unknown handling for MCP calls.
 7. L07: deferred tool search thresholds (§5.9) and the untrusted wrapper for tool descriptions.
 8. L09: risk derivation from MCP annotations (§5.7) and `mcp.appToolCall` principal handling.
 9. L24 / L24b: `mcp.*` principal tags above; stdio servers with `host_id` spawn through the
    `Workspace` port and receive env values per spawn, never stored on the host.
-10. L29: `koda-frame:` protocol registration, `koda-mcp-bridge` shipped unpacked from ASAR.
+10. L29: `koda-frame:` protocol registration.
+11. L02: replace the L15 rows of its table registry (`mcp_servers` with `command` JSON/`trusted`,
+    `mcp_tool_hashes`) with the tables of §2 (`mcp_servers`, `mcp_tools`, `mcp_oauth_clients`,
+    `mcp_oauth_grants`, `mcp_registry_cache`, `mcp_elicitations`).
