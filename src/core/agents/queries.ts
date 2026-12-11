@@ -1,0 +1,90 @@
+import type * as z from 'zod';
+import { KeyTextSchema } from '@koda/contracts/text';
+import type { AgentActivity } from '@koda/contracts/entities/agent';
+import type { ActivityInputSchema, ListInputSchema } from '@koda/contracts/rpc/agents';
+import { KodaError, toIso } from '../kernel';
+import { requireAgent, type AgentsContext } from './context';
+import { summaryOf } from './view';
+
+/** Read procedures: `agents.list`, `agents.activity`, `agents.instructionVersions` (L10 §3.1). */
+
+/** Cursor `<number>:<id>` of a keyset page. */
+function readCursor(cursor: string | undefined): { n: number; id: string } | null {
+  if (cursor === undefined) return null;
+  const cut = cursor.indexOf(':');
+  const n = Number(cursor.slice(0, cut));
+  if (cut < 1 || !Number.isSafeInteger(n)) {
+    throw new KodaError('rpc.invalid_input', { detail: 'invalid: cursor' });
+  }
+  return { n, id: cursor.slice(cut + 1) };
+}
+
+export function list(ctx: AgentsContext, input: z.output<typeof ListInputSchema>) {
+  const after = readCursor(input.cursor) ?? { n: Number.MIN_SAFE_INTEGER, id: '' };
+  const states = input.state === 'active' ? ['active', 'paused'] : ['archived'];
+  const rows = ctx.store.page(states, { sortKey: after.n, id: after.id }, input.limit + 1);
+  const page = rows.slice(0, input.limit);
+  const last = page[page.length - 1];
+  return {
+    items: page.map((row) => summaryOf(row, ctx.views)),
+    nextCursor: rows.length > input.limit && last ? `${last.sort_key}:${last.id}` : null,
+  };
+}
+
+interface ActivityRow {
+  id: string;
+  at: number;
+  kind: AgentActivity['kind'];
+  key: string;
+  params: string;
+  ref_type: string | null;
+  ref_id: string | null;
+}
+
+function activityOf(row: ActivityRow): AgentActivity {
+  return {
+    id: row.id,
+    at: toIso(row.at),
+    kind: row.kind,
+    summary: KeyTextSchema.parse({ key: row.key, params: JSON.parse(row.params) as unknown }),
+    ref: row.ref_type && row.ref_id ? { type: row.ref_type, id: row.ref_id } : null,
+  };
+}
+
+/** Newest first; `limit` rows after `cursor`. */
+export function activityPage(
+  ctx: AgentsContext,
+  agentId: string,
+  limit: number,
+  cursor?: string,
+): { items: AgentActivity[]; nextCursor: string | null } {
+  const after = readCursor(cursor) ?? { n: Number.MAX_SAFE_INTEGER, id: '￿' };
+  const rows = ctx.db.conn
+    .prepare(
+      `select id, at, kind, key, params, ref_type, ref_id from agent_activity
+       where agent_id = ? and (at < ? or (at = ? and id < ?))
+       order by at desc, id desc limit ?`,
+    )
+    .all(agentId, after.n, after.n, after.id, limit + 1) as ActivityRow[];
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  return {
+    items: page.map(activityOf),
+    nextCursor: rows.length > limit && last ? `${last.at}:${last.id}` : null,
+  };
+}
+
+export function activity(ctx: AgentsContext, input: z.output<typeof ActivityInputSchema>) {
+  requireAgent(ctx, input.id);
+  return activityPage(ctx, input.id, input.limit, input.cursor);
+}
+
+export function instructionVersions(ctx: AgentsContext, id: string) {
+  requireAgent(ctx, id);
+  return ctx.store.versions(id).map((v) => ({
+    version: v.version,
+    author: v.author,
+    createdAt: toIso(v.created_at),
+    text: v.text,
+  }));
+}

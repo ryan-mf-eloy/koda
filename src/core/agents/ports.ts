@@ -1,0 +1,226 @@
+import type * as z from 'zod';
+import type {
+  AgentToolGrantSchema,
+  FormSkillSchema,
+  MascotSpec,
+  ModelStatusSchema,
+} from '@koda/contracts/entities/agent';
+import type { PermissionMode } from '@koda/contracts/entities/common';
+import type { Locale } from '@koda/contracts/entities/settings';
+import type { Principal } from '@koda/contracts/principal';
+import type { KodaOutputs } from '@koda/contracts/rpc';
+import type {
+  ActivityInputSchema,
+  CreateInputSchema,
+  CreateTeamInputSchema,
+  ListInputSchema,
+  SaveDraftInputSchema,
+  SaveTemplateInputSchema,
+  UpdateInputSchema,
+  ValidateInputSchema,
+} from '@koda/contracts/rpc/agents';
+import type { WriteTx } from '../db';
+
+/**
+ * Ports of the agents module (L10). Offered: the RPC facade (`AgentsService`), `AgentDirectory`
+ * and the agent `SearchSource` (L25 §2.1). Needed: the ports of other modules, each with a no-op
+ * M1 default in `defaults.ts` until its owner lands.
+ */
+
+export type MaybePromise<T> = T | Promise<T>;
+type Out = KodaOutputs['agents'];
+type OnboardingOut = KodaOutputs['onboarding'];
+
+/** Who is calling: the principal (from the channel) and the client id (window or device). */
+export interface CallContext {
+  principal: Principal;
+  clientId: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Offered
+
+/** The `agents.*` and L10 `onboarding.*` procedures (L10 §3), with parsed input. */
+export interface AgentsService {
+  list(input: z.output<typeof ListInputSchema>, principal: Principal): MaybePromise<Out['list']>;
+  get(input: { id: string }): MaybePromise<Out['get']>;
+  activity(input: z.output<typeof ActivityInputSchema>): MaybePromise<Out['activity']>;
+  instructionVersions(input: { id: string }): MaybePromise<Out['instructionVersions']>;
+  templates(): MaybePromise<Out['templates']>;
+  validate(input: z.output<typeof ValidateInputSchema>): MaybePromise<Out['validate']>;
+  draft(ctx: CallContext): MaybePromise<Out['draft']>;
+  saveDraft(
+    input: z.output<typeof SaveDraftInputSchema>,
+    ctx: CallContext,
+  ): MaybePromise<Out['saveDraft']>;
+  discardDraft(input: { id: string }, ctx: CallContext): MaybePromise<Out['discardDraft']>;
+  create(input: z.output<typeof CreateInputSchema>, ctx: CallContext): Promise<Out['create']>;
+  update(input: z.output<typeof UpdateInputSchema>, ctx: CallContext): Promise<Out['update']>;
+  restoreInstructions(
+    input: { id: string; version: number },
+    ctx: CallContext,
+  ): MaybePromise<Out['restoreInstructions']>;
+  duplicate(
+    input: { id: string; name?: string | undefined },
+    ctx: CallContext,
+  ): Promise<Out['duplicate']>;
+  pause(input: { id: string }, ctx: CallContext): MaybePromise<Out['pause']>;
+  resume(input: { id: string }, ctx: CallContext): MaybePromise<Out['resume']>;
+  archive(
+    input: { id: string; cancelRuns?: boolean | undefined },
+    ctx: CallContext,
+  ): Promise<Out['archive']>;
+  unarchive(input: { id: string }, ctx: CallContext): MaybePromise<Out['unarchive']>;
+  delete(input: { id: string; confirmName: string }, ctx: CallContext): Promise<Out['delete']>;
+  reorder(input: { ids: string[] }, ctx: CallContext): MaybePromise<Out['reorder']>;
+  saveTemplate(
+    input: z.output<typeof SaveTemplateInputSchema>,
+    ctx: CallContext,
+  ): MaybePromise<Out['saveTemplate']>;
+  renameTemplate(
+    input: { id: string; name: string },
+    ctx: CallContext,
+  ): MaybePromise<Out['renameTemplate']>;
+  deleteTemplate(input: { id: string }, ctx: CallContext): MaybePromise<Out['deleteTemplate']>;
+  restoreTemplate(input: { id: string }, ctx: CallContext): MaybePromise<Out['restoreTemplate']>;
+  starterTeam(): MaybePromise<OnboardingOut['starterTeam']>;
+  createTeam(
+    input: z.output<typeof CreateTeamInputSchema>,
+    ctx: CallContext,
+  ): Promise<OnboardingOut['createTeam']>;
+}
+
+/** An agent as other modules see it (no `deleting` rows). */
+export interface AgentRef {
+  id: string;
+  name: string;
+  role: string;
+  mascot: MascotSpec;
+  state: 'active' | 'paused' | 'archived';
+  providerId: string | null;
+  modelId: string | null;
+}
+
+/** A deleted agent's name and mascot (§2 `agent_tombstones`). */
+export interface AgentTombstoneRef {
+  id: string;
+  name: string;
+  mascot: MascotSpec;
+  deletedAt: number;
+}
+
+/** Read port for other modules (conversations, settings, search): get, list, lead, active ids. */
+export interface AgentDirectory {
+  get(id: string): AgentRef | null;
+  /** Non-archived agents (active and paused) in team order. */
+  list(): AgentRef[];
+  /** The workspace lead (§5.11) when it names a non-archived agent, else null. */
+  lead(): string | null;
+  /** Ids of non-archived agents, in team order. */
+  activeIds(): string[];
+  tombstone(id: string): AgentTombstoneRef | null;
+}
+
+/** L25 §2.1 search document of an agent (§3.5). */
+export interface SearchDocument {
+  title: string;
+  body: string;
+  keywords: string;
+  hidden: boolean;
+  /** ms since epoch. */
+  updatedAt: number;
+}
+
+/** `SearchSource.document('agent', id)`: null once the agent is deleted (or deleting). */
+export interface AgentSearchSource {
+  document(kind: 'agent', entityId: string): SearchDocument | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Needed
+
+/** L06 conversations (P6). */
+export interface AgentConversations {
+  /**
+   * Opens the agent's DM, creating it when it has none (idempotent). `null` only from the M1
+   * default, before the conversations module is wired.
+   */
+  openDm(agentId: string, principal: Principal): MaybePromise<{ conversationId: string } | null>;
+  /** Delete cascade step 6 (§5.4): deletes the DMs whose only member is the agent. */
+  deleteDms(agentId: string): MaybePromise<void>;
+}
+
+/** L06 runs (M3). M1: no runs. */
+export interface RunControl {
+  activeRuns(agentId: string): number;
+  cancelRuns(agentId: string): MaybePromise<void>;
+}
+
+export type ModelStatus = z.infer<typeof ModelStatusSchema>;
+
+/** L04 model catalogue (M2). M1: status `unknown`, no availability check, no default model. */
+export interface ModelCatalog {
+  /** Status of a chosen model (the Core reports `missing` itself when none is chosen). */
+  status(providerId: string, modelId: string): ModelStatus;
+  /** Absent = availability cannot be checked yet (the §5.1 check is skipped). */
+  isModelAvailable?: (modelId: string, providerId: string | null) => boolean;
+  /** `ModelDefaults.chat` (L04), or null when no provider is connected. */
+  defaultChat(): { providerId: string; modelId: string } | null;
+}
+
+/** L03 folder trust (P2). */
+export interface FolderTrust {
+  /** True when the real path is a trusted folder or inside one (L03 §5.13). */
+  isTrusted(realPath: string): MaybePromise<boolean>;
+}
+
+export type FormSkill = z.infer<typeof FormSkillSchema>;
+
+/** L12 skills (M4). M1: stores nothing. */
+export interface SkillsPort {
+  createMany(tx: WriteTx, agentId: string, skills: readonly FormSkill[]): void;
+  copy(tx: WriteTx, fromAgentId: string, toAgentId: string): void;
+  disabledSkills(agentId: string): string[];
+  setDisabled(tx: WriteTx, agentId: string, names: readonly string[]): void;
+  count(agentId: string): number;
+  /** Enabled non-built-in library skill names, for a template (§5.8). */
+  enabledLibrarySkills(agentId: string): string[];
+  deleteForAgent(agentId: string): MaybePromise<void>;
+}
+
+export type ToolGrant = z.infer<typeof AgentToolGrantSchema>;
+
+/** L16 `integration_grants` (M5). M1: stores nothing; no catalogue to check against. */
+export interface IntegrationGrants {
+  list(agentId: string): ToolGrant[];
+  /** Sets the listed rows; integrations not listed keep their grant. */
+  set(tx: WriteTx, agentId: string, grants: readonly ToolGrant[]): void;
+  copy(tx: WriteTx, fromAgentId: string, toAgentId: string): void;
+  /** Absent = no catalogue yet (the `toolUnknown` catalogue check is skipped). */
+  isKnownIntegration?: (integrationId: string) => boolean;
+}
+
+/** The L26 settings this module reads, and the lead it writes in its own transactions (§5.11). */
+export interface AgentSettings {
+  permissionMode(): PermissionMode;
+  agentLocale(): Locale;
+  /** `workspaceFolder` when set, else null (= `~/Koda`). */
+  workspaceFolder(): string | null;
+  /** Raw `workspace.leadAgentId` value. */
+  leadAgentId(): string | null;
+  setLeadAgentId(tx: WriteTx, agentId: string | null, principal: Principal): void;
+}
+
+/** File system outside the data dir (output folders, §5.2, §5.5). */
+export interface AgentFs {
+  homeDir(): Promise<string>;
+  /** `realpath` of the nearest existing ancestor, joined with the rest of the path. */
+  resolve(absolutePath: string): string;
+  exists(path: string): boolean;
+  /** True when `path` is a directory with no entries; false when missing or not empty. */
+  isEmptyDir(path: string): boolean;
+  /** Probe: the nearest existing ancestor is writable (create and delete a file) or readable. */
+  accessible(path: string, access: 'read' | 'write'): boolean;
+  /** `mkdir -p`, mode 0700 on POSIX. */
+  mkdirp(path: string): void;
+}

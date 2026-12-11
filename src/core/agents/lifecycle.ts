@@ -1,0 +1,162 @@
+import { KodaError } from '../kernel';
+import {
+  agentChange,
+  assertRoomForAgents,
+  emit,
+  releaseLead,
+  requireAgent,
+  type AgentsContext,
+} from './context';
+import type { CallContext } from './ports';
+import type { AgentRow } from './store';
+import { agentOf, mascotOf } from './view';
+
+/** L10 §4.1 lifecycle: pause, resume, archive, unarchive, delete (§5.4), reorder. */
+
+type Transition = 'pause' | 'resume' | 'unarchive';
+
+const EVENTS = {
+  pause: 'agent.paused',
+  resume: 'agent.resumed',
+  unarchive: 'agent.unarchived',
+} as const;
+
+function nextState(row: AgentRow, transition: Transition): AgentRow['state'] {
+  if (transition === 'pause' && row.state === 'active') return 'paused';
+  if (transition === 'resume' && row.state === 'paused') return 'active';
+  if (transition === 'unarchive' && row.state === 'archived')
+    return row.state_before_archive ?? 'active';
+  throw new KodaError('agent.invalid_transition', { params: { from: row.state, transition } });
+}
+
+/** `pause`, `resume` and `unarchive`: one state change, one persisted event. */
+export function transition(ctx: AgentsContext, id: string, kind: Transition, call: CallContext) {
+  const changeSeq = ctx.db.write((tx) => {
+    const row = requireAgent(ctx, id);
+    const state = nextState(row, kind);
+    if (kind === 'unarchive') assertRoomForAgents(ctx);
+    ctx.store.update(id, {
+      state,
+      state_before_archive: kind === 'unarchive' ? null : row.state_before_archive,
+      rev: row.rev + 1,
+      updated_at: ctx.clock.now(),
+    });
+    emit(ctx, tx, EVENTS[kind], call.principal, { agentId: id });
+    return ctx.feed.append(tx, [agentChange(id)]);
+  });
+  return { value: agentOf(requireAgent(ctx, id), ctx.views), changeSeq };
+}
+
+/**
+ * `agents.archive`: refused with `agent.busy` while runs are active unless `cancelRuns`, and with
+ * `agent.is_lead` for the lead while another non-archived agent exists (§5.11).
+ */
+export async function archive(
+  ctx: AgentsContext,
+  input: { id: string; cancelRuns?: boolean | undefined },
+  call: CallContext,
+) {
+  const row = requireAgent(ctx, input.id);
+  if (row.state === 'archived') {
+    throw new KodaError('agent.invalid_transition', {
+      params: { from: row.state, transition: 'archive' },
+    });
+  }
+  if (ctx.runs.activeRuns(row.id) > 0) {
+    if (!input.cancelRuns) throw new KodaError('agent.busy');
+    await ctx.runs.cancelRuns(row.id);
+  }
+  const changeSeq = ctx.db.write((tx) => {
+    const current = requireAgent(ctx, input.id);
+    if (current.state === 'archived') throw new KodaError('agent.invalid_transition');
+    releaseLead(ctx, tx, current, call.principal);
+    ctx.store.update(current.id, {
+      state: 'archived',
+      state_before_archive: current.state === 'paused' ? 'paused' : 'active',
+      rev: current.rev + 1,
+      updated_at: ctx.clock.now(),
+    });
+    emit(ctx, tx, 'agent.archived', call.principal, { agentId: current.id });
+    return ctx.feed.append(tx, [agentChange(current.id)]);
+  });
+  return { value: agentOf(requireAgent(ctx, input.id), ctx.views), changeSeq };
+}
+
+/**
+ * `agents.delete` (§5.4): the exact name (trimmed, case-sensitive), the lead rule, then
+ * `state = 'deleting'` in its own transaction so a crash resumes the cascade at boot.
+ */
+export async function remove(
+  ctx: AgentsContext,
+  input: { id: string; confirmName: string },
+  call: CallContext,
+) {
+  const row = requireAgent(ctx, input.id);
+  if (input.confirmName.trim() !== row.name) throw new KodaError('agent.confirm_mismatch');
+  ctx.db.write((tx) => {
+    const current = requireAgent(ctx, input.id);
+    if (current.state !== 'archived') releaseLead(ctx, tx, current, call.principal);
+    else if (ctx.settings.leadAgentId() === current.id)
+      ctx.settings.setLeadAgentId(tx, null, call.principal);
+    ctx.store.update(current.id, { state: 'deleting', updated_at: ctx.clock.now() });
+    ctx.feed.append(tx, [agentChange(current.id, 'delete')]);
+  });
+  const changeSeq = await finishDelete(ctx, input.id, call.principal);
+  return { value: { ok: true as const }, changeSeq };
+}
+
+/**
+ * The cascade of §5.4 for a `deleting` row, M1 part: runs (none until M3), DMs (L06 port), own
+ * skills (L12 port, M4), then the row (its versions, extra folders, activity and onboarding rows
+ * cascade), the tombstone and `agent.deleted`. Every step is idempotent. Steps whose owners land
+ * later (routines, automations, tasks, memory, knowledge, artifacts, trash of the output folder)
+ * join at their milestone; the output folder is left in place until main offers a trash call.
+ */
+export async function finishDelete(
+  ctx: AgentsContext,
+  id: string,
+  principal: CallContext['principal'] = 'system',
+): Promise<number> {
+  const row = ctx.store.getAny(id);
+  if (!row || row.state !== 'deleting') return ctx.feed.head();
+  await ctx.runs.cancelRuns(id);
+  await ctx.conversations.deleteDms(id);
+  await ctx.skills.deleteForAgent(id);
+  return ctx.db.write((tx) => {
+    const current = ctx.store.getAny(id);
+    if (!current || current.state !== 'deleting') return ctx.feed.head();
+    ctx.db.conn
+      .prepare(
+        `insert into agent_tombstones (id, name, mascot, deleted_at) values (?, ?, ?, ?)
+         on conflict (id) do update set name = excluded.name, mascot = excluded.mascot,
+         deleted_at = excluded.deleted_at`,
+      )
+      .run(id, current.name, JSON.stringify(mascotOf(current)), ctx.clock.now());
+    ctx.store.remove(id);
+    emit(ctx, tx, 'agent.deleted', principal, { agentId: id });
+    return ctx.feed.append(tx, [agentChange(id, 'delete')]);
+  });
+}
+
+/** Resumes every cascade a crash interrupted (§6). */
+export async function resumeDeletes(ctx: AgentsContext): Promise<void> {
+  for (const id of ctx.store.deletingIds()) await finishDelete(ctx, id);
+}
+
+/** `agents.reorder`: `ids` must be exactly the non-archived agents, in their new order. */
+export function reorder(ctx: AgentsContext, ids: readonly string[]) {
+  const changeSeq = ctx.db.write((tx) => {
+    const live = ctx.store.nonArchived().map((r) => r.id);
+    const given = new Set(ids);
+    if (
+      given.size !== ids.length ||
+      given.size !== live.length ||
+      live.some((id) => !given.has(id))
+    )
+      throw new KodaError('agent.invalid', { params: { ids: 'order' } });
+    const base = ctx.store.nextSortKey();
+    ids.forEach((id, i) => ctx.store.update(id, { sort_key: base + i }));
+    return ctx.feed.append(tx, [{ topic: 'agents', entityId: null, op: 'invalidate' }]);
+  });
+  return { value: { ok: true as const }, changeSeq };
+}

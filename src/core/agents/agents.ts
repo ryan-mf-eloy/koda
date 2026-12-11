@@ -1,0 +1,131 @@
+import type { ChangeFeed, Db, EventStore } from '../db';
+import type { Clock, IdGenerator, Logger } from '../kernel';
+import type { AgentsContext } from './context';
+import { create, validate, type CreateReplay } from './create';
+import { createAccessLoader, createDirectory, createSearchSource } from './directory';
+import { discardDraft, getDraft, saveDraft } from './drafts';
+import { duplicate } from './duplicate';
+import { archive, remove, reorder, resumeDeletes, transition } from './lifecycle';
+import { createTeam } from './onboarding';
+import type {
+  AgentConversations,
+  AgentDirectory,
+  AgentFs,
+  AgentSearchSource,
+  AgentSettings,
+  AgentsService,
+  FolderTrust,
+  IntegrationGrants,
+  ModelCatalog,
+  RunControl,
+  SkillsPort,
+} from './ports';
+import { activity, activityPage, instructionVersions, list } from './queries';
+import { STARTERS } from './seeds/starters';
+import { createAgentStore } from './store';
+import {
+  deleteTemplate,
+  listTemplates,
+  purgeTemplates,
+  renameTemplate,
+  restoreTemplate,
+  saveTemplate,
+  valuesFromAgent,
+  valuesFromForm,
+} from './templates';
+import { restoreInstructions, update } from './update';
+import { agentOf } from './view';
+import { requireAgent } from './context';
+
+export interface AgentsDeps {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  clock: Clock;
+  ids: IdGenerator;
+  logger: Logger;
+  /** The data directory (never an agent folder, §5.5). */
+  dataDir: string;
+  fs: AgentFs;
+  settings: AgentSettings;
+  conversations: AgentConversations;
+  runs: RunControl;
+  catalog: ModelCatalog;
+  trust: FolderTrust;
+  skills: SkillsPort;
+  grants: IntegrationGrants;
+}
+
+export interface Agents {
+  service: AgentsService;
+  directory: AgentDirectory;
+  search: AgentSearchSource;
+  /** The `agents.update` stored row for the interceptor's `AccessLoader` (L01 §3.2). */
+  accessLoader: ReturnType<typeof createAccessLoader>;
+  /** Boot work (§6): finishes interrupted delete cascades, purges expired templates. */
+  recover(): Promise<void>;
+}
+
+/** Builds the agents module (L10, M1 part). */
+export function createAgents(deps: AgentsDeps): Agents {
+  const store = createAgentStore(deps.db);
+  const ctx: AgentsContext = {
+    ...deps,
+    store,
+    views: {
+      store,
+      catalog: deps.catalog,
+      skills: deps.skills,
+      grants: deps.grants,
+      recentActivity: (agentId, limit) => activityPage(ctx, agentId, limit).items,
+    },
+    folders: { fs: deps.fs, settings: deps.settings, trust: deps.trust, dataDir: deps.dataDir },
+  };
+  const replay: CreateReplay = new Map();
+
+  const service: AgentsService = {
+    list: (input) => list(ctx, input),
+    get: ({ id }) => agentOf(requireAgent(ctx, id), ctx.views),
+    activity: (input) => activity(ctx, input),
+    instructionVersions: ({ id }) => instructionVersions(ctx, id),
+    templates: () => listTemplates(ctx),
+    validate: (input) => validate(ctx, input),
+    draft: (call) => getDraft(ctx, call),
+    saveDraft: (input, call) => saveDraft(ctx, input, call),
+    discardDraft: ({ id }, call) => discardDraft(ctx, id, call),
+    create: (input, call) => create(ctx, replay, input, call),
+    update: (input, call) => update(ctx, input, call),
+    restoreInstructions: (input, call) => restoreInstructions(ctx, input, call),
+    duplicate: (input, call) => duplicate(ctx, input, call),
+    pause: ({ id }, call) => transition(ctx, id, 'pause', call),
+    resume: ({ id }, call) => transition(ctx, id, 'resume', call),
+    archive: (input, call) => archive(ctx, input, call),
+    unarchive: ({ id }, call) => transition(ctx, id, 'unarchive', call),
+    delete: (input, call) => remove(ctx, input, call),
+    reorder: ({ ids }) => reorder(ctx, ids),
+    saveTemplate: (input) =>
+      saveTemplate(
+        ctx,
+        input.name,
+        'agentId' in input.source
+          ? valuesFromAgent(ctx, input.source.agentId)
+          : valuesFromForm(input.source.form),
+      ),
+    renameTemplate: ({ id, name }) => renameTemplate(ctx, id, name),
+    deleteTemplate: ({ id }) => deleteTemplate(ctx, id),
+    restoreTemplate: ({ id }) => restoreTemplate(ctx, id),
+    starterTeam: () => [...STARTERS],
+    createTeam: (input, call) => createTeam(ctx, input, call),
+  };
+
+  return {
+    service,
+    directory: createDirectory(ctx),
+    search: createSearchSource(ctx),
+    accessLoader: createAccessLoader(ctx),
+    async recover() {
+      purgeTemplates(ctx);
+      await resumeDeletes(ctx);
+    },
+  };
+}
