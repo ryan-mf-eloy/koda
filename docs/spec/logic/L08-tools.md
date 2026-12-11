@@ -1189,23 +1189,27 @@ classes = '["read"]'` on `gmail__send` still decides with `send` (declared class
     `skipped`; a `runtime`-executed call offers no `run_again`.
 22. A call `awaiting_approval` when the Core restarts stays `awaiting_approval` (never `unknown`);
     after the approval is answered it executes once.
-23. Table-driven over §5.12's git program-key list (core6#1, edge6#1): a fixture repository's
-    `.git/config` sets every key of the list that names a program (`core.fsmonitor`,
+23. Table-driven over §5.12's git program-key list (core6#1, edge6#1), one case per key (a fresh
+    fixture repository whose `.git/config` sets only that key, so one key's refusal never masks
+    another's path): each key of the list that names a program (`core.fsmonitor`,
     `core.sshCommand`, `core.pager`, `pager.status`, `core.editor`, `sequence.editor`,
-    `core.alternateRefsCommand`, `core.askPass`, `core.gitProxy`, `credential.helper`,
+    `core.alternateRefsCommand`, `core.askPass`, `credential.helper`,
     `credential.https://fake.example.helper`, `diff.external`, `diff.x.command`, `diff.x.textconv`,
     `filter.x.clean|smudge|process`, `merge.x.driver`, `gpg.program`, `gpg.ssh.program`,
-    `gpg.x509.program`, `gpg.ssh.defaultKeyCommand`) to a script that writes a marker file, with a
-    `.gitattributes` using `filter=x diff=x merge=x`. `git_status`, `git_diff`, `git_log`,
+    `gpg.x509.program`, `gpg.ssh.defaultKeyCommand`) is set to a script that writes a marker file,
+    with a `.gitattributes` using `filter=x diff=x merge=x`. `git_status`, `git_diff`, `git_log`,
     `git_fetch` (HTTPS remote whose fake forge answers 401, no account), `git_pull`, `git_stash
 { action: 'pop' }` with a conflicting change, and `git_commit { run_hooks: false }` with and
-    without a signing profile, in a trusted and an untrusted repository, never create the marker;
-    the commit without a signing profile is unsigned. `git_commit { run_hooks: true }` with a
+    without a signing profile, in a trusted and an untrusted repository, never create the marker,
+    except the `merge.x.driver` case, whose no-marker assertion holds for the untrusted repository;
+    in a trusted repository that driver runs only inside the sandbox (agent: after an `execute`
+    decision, criterion 42). The commit without a signing profile is unsigned. `git_commit { run_hooks: true }` with a
     `pre-commit` hook asks for `execute` in `auto-edit`. With `GIT_SSH_COMMAND=/tmp/evil` in the Core's own environment,
     `git_fetch` to an SSH remote spawns with `GIT_SSH_COMMAND` exactly `ssh -o BatchMode=yes`, and
     `git_status` spawns with no `GIT_SSH_COMMAND` at all; every git spawn has `GIT_ASKPASS`,
-    `SSH_ASKPASS` and `GIT_PROXY_COMMAND` set to the empty string. Transport keys: a
-    repository-local `url.https://fake.example/.insteadOf` rewriting to a local path, and a
+    `SSH_ASKPASS` and `GIT_PROXY_COMMAND` set to the empty string. Transport keys (each its own case): a
+    repository-local `core.gitProxy` set to the marker script, a
+    `url.https://fake.example/.insteadOf` rewriting to a local path, and a
     `remote.origin.uploadpack`, each make `git_fetch` fail `git.url_refused` with no marker; a
     repository-local `http.proxy` pointing at a fake proxy in an untrusted repository makes the
     fetch reach the forge with no `Authorization` header and the proxy never receives the token; in
