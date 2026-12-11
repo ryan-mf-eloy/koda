@@ -86,13 +86,24 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
     ...json,
     testBase,
     listing,
-    oneToken: (target) =>
-      runOneShot(oneShotDeps, target, {
-        modelId: target.modelId,
-        purpose: 'connection-test',
-        prompt: 'ping',
-        maxOutputTokens: 1,
-      }),
+    oneToken: async (target, timeoutMs) => {
+      // The test timeout covers the whole generation (§5.5); the reason makes it a timeout.
+      const cut = new AbortController();
+      const cancel = deps.clock.setTimer(timeoutMs, () =>
+        cut.abort(new DOMException('connection test timed out', 'TimeoutError')),
+      );
+      try {
+        return await runOneShot(oneShotDeps, target, {
+          modelId: target.modelId,
+          purpose: 'connection-test',
+          prompt: 'ping',
+          maxOutputTokens: 1,
+          signal: cut.signal,
+        });
+      } finally {
+        cancel();
+      }
+    },
   });
   const local = createLocal({ ...json, testBase, listing });
   const remote = createRemote({ ...json, testBase });

@@ -32,7 +32,15 @@ export function sdkFailure(
   now: number,
   signal?: AbortSignal,
 ): ProviderFailure {
-  if (signal?.aborted) return { error: new KodaError('rpc.cancelled'), retryAfterMs: undefined };
+  if (signal?.aborted) {
+    // An abort whose reason is a timeout (the connection test's deadline) is a timeout.
+    const reason: unknown = signal.reason;
+    const timedOut = reason instanceof Error && reason.name === 'TimeoutError';
+    return {
+      error: new KodaError(timedOut ? 'provider.timeout' : 'rpc.cancelled'),
+      retryAfterMs: undefined,
+    };
+  }
   for (const item of causes(error)) {
     if (isKodaError(item)) return { error: item, retryAfterMs: undefined };
     if (APICallError.isInstance(item) && item.statusCode !== undefined) {

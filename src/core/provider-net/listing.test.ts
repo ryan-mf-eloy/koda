@@ -300,4 +300,33 @@ describe('model listings (L04 §5.4 step 1, §5.7)', () => {
     const call = server.requests.find((r) => r.path.endsWith('/chat/completions'));
     expect(JSON.parse(call?.body ?? '{}')).toMatchObject({ model: 'fake-model', max_tokens: 1 });
   });
+
+  it('the 1-token test honours the test timeout (providers.testTimeoutSeconds), not 90 s', async () => {
+    const { net, recorded, clock } = testNet(server.url);
+    server.script('GET', '/v1/models', { status: 404, json: { error: { message: 'no route' } } });
+    server.script('POST', '/v1/chat/completions', { hang: true });
+    const custom = connection('custom', { baseUrl: `${server.url}/v1` });
+    const pending = net.probe({
+      connection: custom,
+      credential: KEYED,
+      timeoutMs: 5_000,
+      oneTokenModel: {
+        modelId: 'prv_01JZ0000000000000000000001:fake-model',
+        slug: 'fake-model',
+        profile: PROFILE,
+        connection: custom,
+        credential: KEYED,
+        source: 'api',
+      },
+    });
+    await until(() => server.requests.some((r) => r.path.endsWith('/chat/completions')));
+    clock.advance(5_000);
+    const result = await pending;
+    expect(result.ok ? 'ok' : result.error.code).toBe('provider.timeout');
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({
+      purpose: 'connection-test',
+      errorCode: 'provider.timeout',
+    });
+  });
 });
