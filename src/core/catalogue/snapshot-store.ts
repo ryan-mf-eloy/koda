@@ -39,7 +39,10 @@ export interface SnapshotStore {
   /** Replaces the bundled row when its content changed (an app update). */
   putBundled(tx: WriteTx, snapshot: { sha256: string; body: Buffer; at: number }): void;
   /** Inserts a validated remote body, inactive; returns its id. */
-  insertRemote(tx: WriteTx, snapshot: { sha256: string; body: Buffer; etag: string | null; at: number }): number;
+  insertRemote(
+    tx: WriteTx,
+    snapshot: { sha256: string; body: Buffer; etag: string | null; at: number },
+  ): number;
   /** Makes `id` the active remote row and deletes every other remote row. */
   activateRemote(tx: WriteTx, id: number): void;
   /** Records that the active remote row is still current (`304` or the same body). */
@@ -79,12 +82,16 @@ export function createSnapshotStore(db: Db): SnapshotStore {
       return Number(info.lastInsertRowid);
     },
     activateRemote(tx, id) {
-      tx.conn.prepare("DELETE FROM catalogue_snapshots WHERE source = 'remote' AND id <> ?").run(id);
+      tx.conn
+        .prepare("DELETE FROM catalogue_snapshots WHERE source = 'remote' AND id <> ?")
+        .run(id);
       tx.conn.prepare('UPDATE catalogue_snapshots SET active = 1 WHERE id = ?').run(id);
     },
     touchRemote(tx, id, etag, at) {
       tx.conn
-        .prepare('UPDATE catalogue_snapshots SET etag = COALESCE(?, etag), fetched_at = ? WHERE id = ?')
+        .prepare(
+          'UPDATE catalogue_snapshots SET etag = COALESCE(?, etag), fetched_at = ? WHERE id = ?',
+        )
         .run(etag, at, id);
     },
     removeRemote(tx, which) {

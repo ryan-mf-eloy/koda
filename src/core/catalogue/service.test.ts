@@ -1,0 +1,322 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ModelProfile } from '@koda/contracts/entities/model';
+import type { Id } from '@koda/contracts/ids';
+import { createDomainBus, isKodaError, KodaError } from '../kernel';
+import { createKernelMeta } from '../db';
+import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { createCatalogue, type CatalogueModule } from './service';
+import type { CatalogueFetchResult, ModelDirectory } from './ports';
+import { META_FAILURES, META_LAST_REFRESH } from './refresh';
+
+/** A models.dev body with the given Anthropic models (`[slug, output $/MTok]`). */
+function body(models: [string, number][]): Uint8Array {
+  const entries = Object.fromEntries(
+    models.map(([id, output]) => [
+      id,
+      {
+        id,
+        name: id,
+        tool_call: true,
+        modalities: { input: ['text'], output: ['text'] },
+        limit: { context: 200_000, output: 64_000 },
+        cost: { input: 1, output },
+      },
+    ]),
+  );
+  return new TextEncoder().encode(
+    JSON.stringify({ anthropic: { id: 'anthropic', models: entries } }),
+  );
+}
+
+const PRV = 'prv_anthropic' as Id<'prv'>;
+
+const directory: ModelDirectory = {
+  brandConnection: (brand) => (brand === 'anthropic' ? PRV : null),
+  model: (id) =>
+    id === `${PRV}:sonnet`
+      ? {
+          id,
+          connectionId: PRV,
+          brand: 'anthropic',
+          slug: 'sonnet',
+          catalogueKey: 'anthropic/sonnet',
+          profile: {} as ModelProfile,
+          profileSource: 'catalogue',
+          local: false,
+        }
+      : undefined,
+};
+
+interface Harness {
+  t: MigratedTestDb;
+  module: CatalogueModule;
+  answers: (CatalogueFetchResult | Error)[];
+  fetches: { etag: string | null }[];
+  events: { name: string; payload: unknown }[];
+  settings: { networkRefresh: boolean };
+}
+
+let open: Harness[] = [];
+afterEach(() => {
+  for (const h of open) {
+    h.module.stop();
+    h.t.close();
+  }
+  open = [];
+});
+
+function harness(t: MigratedTestDb = migratedTestDb()): Harness {
+  const answers: (CatalogueFetchResult | Error)[] = [];
+  const fetches: { etag: string | null }[] = [];
+  const events: { name: string; payload: unknown }[] = [];
+  const settings = { networkRefresh: true };
+  const domainBus = createDomainBus();
+  for (const name of ['catalogue.refreshed', 'price_rule.added'] as const) {
+    domainBus.on(name, (payload) => events.push({ name, payload }));
+  }
+  const files: Record<string, Uint8Array> = {
+    'catalogue.json.gz': gzipSync(body([['sonnet', 15]])),
+    'models.overrides.json': new TextEncoder().encode(
+      '{"version":1,"providers":{},"models":{},"aliases":{}}',
+    ),
+  };
+  const module = createCatalogue({
+    db: t.db,
+    feed: t.feed,
+    meta: createKernelMeta({ db: t.db, clock: t.clock }),
+    clock: t.clock,
+    ids: t.ids,
+    logger: t.logger,
+    domainBus,
+    resources: { read: (name) => files[name] },
+    settings: {
+      refreshHours: () => Promise.resolve(24),
+      networkRefresh: () => Promise.resolve(settings.networkRefresh),
+    },
+    directory,
+    fetch: {
+      fetchCatalogue: ({ etag }) => {
+        fetches.push({ etag });
+        const next = answers.shift();
+        if (next === undefined) return Promise.reject(new KodaError('provider.unreachable'));
+        return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+      },
+    },
+  });
+  const h = { t, module, answers, fetches, events, settings };
+  open.push(h);
+  return h;
+}
+
+const remote = (models: [string, number][], etag = 'e1'): CatalogueFetchResult => ({
+  notModified: false,
+  body: body(models),
+  etag,
+});
+
+const priceRows = (t: MigratedTestDb) =>
+  t.db.conn.prepare('SELECT * FROM price_rules ORDER BY catalogue_key, version').all();
+
+async function codeOf(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    return isKodaError(error) ? error.code : 'not-koda';
+  }
+  return 'resolved';
+}
+
+function syncCode(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (error) {
+    return isKodaError(error) ? error.code : 'not-koda';
+  }
+  return 'returned';
+}
+
+describe('catalogue boot', () => {
+  it('stores the bundled snapshot and the first price-rule versions at effective_from 0', () => {
+    const { module, events } = harness();
+    const first = module.priceRules.current('anthropic/sonnet');
+    expect(first).toMatchObject({ version: 1, source: 'models.dev', effectiveFrom: 0 });
+    expect(first?.rule.base.output).toBe(15_000_000);
+    expect(events.filter((e) => e.name === 'price_rule.added')).toHaveLength(1);
+    expect(module.catalogue.lookup('anthropic', 'sonnet')).toBe('anthropic/sonnet');
+  });
+
+  it('adds no new price version on a second boot with the same snapshot', () => {
+    const first = harness();
+    const before = priceRows(first.t);
+    const again = harness(first.t);
+    expect(priceRows(again.t)).toEqual(before);
+    expect(again.events).toHaveLength(0);
+  });
+});
+
+describe('catalogue refresh (L04 §5.3)', () => {
+  it('L04 AC 15: an invalid body keeps the snapshot and records the failure; a new price is version n+1', async () => {
+    const { t, module, answers, events } = harness();
+    const meta = createKernelMeta({ db: t.db, clock: t.clock });
+    answers.push({
+      notModified: false,
+      body: new TextEncoder().encode('{"anthropic":{"models":7}}'),
+      etag: 'x',
+    });
+    expect(await codeOf(module.refresh())).toBe('provider.catalogue_invalid');
+    expect(meta.get(META_FAILURES)).toEqual({ day: '2026-01-01', count: 1 });
+    expect(module.priceRules.current('anthropic/sonnet')?.rule.base.output).toBe(15_000_000);
+
+    const before = t.clock.now();
+    t.clock.advance(1_000);
+    answers.push(remote([['sonnet', 18]]));
+    const outcome = await module.refresh();
+    expect(outcome).toMatchObject({ changedModels: 1, newPriceVersions: 1 });
+    expect(module.priceRules.priceRuleAt('anthropic/sonnet', before)?.version).toBe(1);
+    expect(module.priceRules.priceRuleAt('anthropic/sonnet', t.clock.now())).toMatchObject({
+      version: 2,
+      rule: { base: { output: 18_000_000 } },
+    });
+    expect(events.at(-1)).toEqual({
+      name: 'catalogue.refreshed',
+      payload: { source: 'remote', changedModels: 1, newPriceVersions: 1 },
+    });
+    expect(meta.get(META_LAST_REFRESH)).toBe(t.clock.now());
+  });
+
+  it('L21 invariant 10: a price-rule version change never rewrites an existing version', async () => {
+    const { t, module, answers } = harness();
+    const before = priceRows(t);
+    answers.push(remote([['sonnet', 18]]));
+    await module.refresh();
+    const after = priceRows(t);
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(after).toHaveLength(before.length + 1);
+  });
+
+  it('L21 invariant 10: no catalogue code updates or deletes price_rules rows', () => {
+    for (const file of sourceFiles()) {
+      expect(file.text, file.name).not.toMatch(/UPDATE\s+price_rules|DELETE\s+FROM\s+price_rules/i);
+    }
+  });
+
+  it('L04 AC 37: a refresh that adds a flagship model never enables it', async () => {
+    const { module, answers } = harness();
+    answers.push(
+      remote([
+        ['sonnet', 15],
+        ['opus-next', 75],
+      ]),
+    );
+    await module.refresh();
+    const views = module.api.catalogue({ brand: 'anthropic' });
+    const added = views.find((v) => v.slug === 'opus-next');
+    expect(added).toMatchObject({ enabled: false, tier: 'flagship' });
+    expect(views.every((v) => !v.enabled)).toBe(true);
+  });
+
+  it('L04 AC 37: the catalogue module never writes the models table', () => {
+    for (const file of sourceFiles()) {
+      expect(file.text, file.name).not.toMatch(
+        /(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+models\b/i,
+      );
+    }
+  });
+
+  it('sends the stored ETag and only touches the snapshot when not modified', async () => {
+    const { t, module, answers, fetches } = harness();
+    answers.push(remote([['sonnet', 15]], 'etag-1'));
+    await module.refresh();
+    answers.push({ notModified: true });
+    t.clock.advance(5_000);
+    expect(await module.refresh()).toMatchObject({ changedModels: 0, newPriceVersions: 0 });
+    expect(fetches.map((f) => f.etag)).toEqual([null, 'etag-1']);
+  });
+
+  it('fetches nothing when network refresh is off, also on request', async () => {
+    const { module, fetches, settings } = harness();
+    settings.networkRefresh = false;
+    expect(await module.api.refreshCatalogue({})).toMatchObject({ value: { changedModels: 0 } });
+    expect(fetches).toHaveLength(0);
+  });
+
+  it('keeps the last good remote snapshot across a restart', async () => {
+    const first = harness();
+    first.answers.push(remote([['sonnet', 18]]));
+    await first.module.refresh();
+    const again = harness(first.t);
+    expect(again.module.priceRules.current('anthropic/sonnet')?.version).toBe(2);
+    expect(again.module.catalogue.lookup('anthropic', 'sonnet')).toBe('anthropic/sonnet');
+  });
+});
+
+describe('catalogue procedures (L04 §3)', () => {
+  it('answers profile (model_not_found for an unknown id) and resolveEffort without errors', () => {
+    const { module } = harness();
+    const profile = module.api.profile({ modelId: `${PRV}:sonnet` });
+    expect(profile).toMatchObject({ slug: 'sonnet', contextWindow: 200_000 });
+    expect(profile.sources.contextWindow).toBe('bundled');
+    expect(profile.price?.base.output).toBe(15_000_000);
+    expect(syncCode(() => module.api.profile({ modelId: 'nope' }))).toBe(
+      'provider.model_not_found',
+    );
+    expect(module.api.resolveEffort({ modelId: 'nope', effort: 'high' })).toEqual({
+      effective: null,
+      adjusted: false,
+    });
+    expect(module.api.resolveEffort({ modelId: `${PRV}:sonnet`, effort: 'high' })).toEqual({
+      effective: null,
+      adjusted: false,
+    });
+  });
+
+  it('stores a valid model override, rejects an invalid one and removes it with an empty patch', () => {
+    const { t, module } = harness();
+    const head = t.feed.head();
+    const set = module.api.setModelOverride({
+      catalogueKey: 'anthropic/sonnet',
+      patch: { contextWindow: 500_000 },
+    });
+    expect(set.value.contextWindow).toBe(500_000);
+    expect(set.changeSeq).toBeGreaterThan(head);
+    expect(module.api.profile({ modelId: `${PRV}:sonnet` }).sources.contextWindow).toBe('user');
+    expect(
+      syncCode(() =>
+        module.api.setModelOverride({ catalogueKey: 'anthropic/sonnet', patch: { maxOutput: -5 } }),
+      ),
+    ).toBe('provider.override_invalid');
+    module.api.setModelOverride({ catalogueKey: 'anthropic/sonnet', patch: {} });
+    expect(module.api.profile({ modelId: `${PRV}:sonnet` }).contextWindow).toBe(200_000);
+  });
+
+  it('appends a user price rule that wins, and rejects tiers out of order', () => {
+    const { module, events } = harness();
+    const rule = { base: { input: 2_000_000, output: 9_000_000 }, currency: 'USD' as const };
+    const added = module.api.setPriceOverride({ catalogueKey: 'anthropic/sonnet', rule });
+    expect(added.value.version).toBe(2);
+    expect(module.priceRules.current('anthropic/sonnet')).toMatchObject({ source: 'user', rule });
+    expect(events.at(-1)).toEqual({
+      name: 'price_rule.added',
+      payload: { priceRuleId: added.value.id, version: 2 },
+    });
+    const tiers = [
+      { aboveTokens: 200_000, price: { input: 1 } },
+      { aboveTokens: 100_000, price: { input: 1 } },
+    ];
+    expect(
+      syncCode(() =>
+        module.api.setPriceOverride({ catalogueKey: 'anthropic/sonnet', rule: { ...rule, tiers } }),
+      ),
+    ).toBe('provider.override_invalid');
+  });
+});
+
+function sourceFiles(): { name: string; text: string }[] {
+  const dir = import.meta.dirname;
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
+    .map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') }));
+}

@@ -65,7 +65,11 @@ export interface RefreshDeps {
 
 export function createRefresher(deps: RefreshDeps): () => Promise<RefreshOutcome> {
   const { db, feed, meta, clock, logger, snapshots } = deps;
-  const none = (): RefreshOutcome => ({ changedModels: 0, newPriceVersions: 0, changeSeq: feed.head() });
+  const none = (): RefreshOutcome => ({
+    changedModels: 0,
+    newPriceVersions: 0,
+    changeSeq: feed.head(),
+  });
 
   const fail = (error: unknown): never => {
     const now = clock.now();
@@ -108,7 +112,12 @@ export function createRefresher(deps: RefreshDeps): () => Promise<RefreshOutcome
     const before = deps.state();
     const next: CatalogueState = { ...before, remote: parsed.entries };
     const id = db.write((tx) =>
-      snapshots.insertRemote(tx, { sha256: parsed.sha256, body: parsed.body, etag: answer.etag, at: now }),
+      snapshots.insertRemote(tx, {
+        sha256: parsed.sha256,
+        body: parsed.body,
+        etag: answer.etag,
+        at: now,
+      }),
     );
     const keys = changedKeys(before, next);
     const { added, changeSeq } = db.write((tx) => {
@@ -123,7 +132,10 @@ export function createRefresher(deps: RefreshDeps): () => Promise<RefreshOutcome
     });
     deps.swap(next);
     for (const version of added) {
-      deps.domainBus.emit('price_rule.added', { priceRuleId: version.id, version: version.version });
+      deps.domainBus.emit('price_rule.added', {
+        priceRuleId: version.id,
+        version: version.version,
+      });
     }
     deps.domainBus.emit('catalogue.refreshed', {
       source: 'remote',
@@ -142,4 +154,3 @@ export function createRefresher(deps: RefreshDeps): () => Promise<RefreshOutcome
     return inFlight;
   };
 }
-

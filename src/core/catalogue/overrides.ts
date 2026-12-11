@@ -24,7 +24,12 @@ export const KodaOverridesSchema = z.strictObject({
 });
 export type KodaOverrides = z.infer<typeof KodaOverridesSchema>;
 
-export const NO_KODA_OVERRIDES: KodaOverrides = { version: 1, providers: {}, models: {}, aliases: {} };
+export const NO_KODA_OVERRIDES: KodaOverrides = {
+  version: 1,
+  providers: {},
+  models: {},
+  aliases: {},
+};
 
 /** Parses the bundled file; an invalid file yields `undefined` (the caller logs and goes without). */
 export function parseKodaOverrides(bytes: Uint8Array | undefined): KodaOverrides | undefined {

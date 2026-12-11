@@ -1,4 +1,9 @@
-import type { EffortLevel, FieldSource, ModelProfile, ProfileSource } from '@koda/contracts/entities/model';
+import type {
+  EffortLevel,
+  FieldSource,
+  ModelProfile,
+  ProfileSource,
+} from '@koda/contracts/entities/model';
 import type { PriceRule, PriceRuleSource } from '@koda/contracts/entities/price';
 import type { ProviderBrand } from '@koda/contracts/entities/provider';
 import type { Id } from '@koda/contracts/ids';

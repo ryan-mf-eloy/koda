@@ -8,7 +8,11 @@ import type { ModelsDevModel, ReasoningOption } from './models-dev';
 import type { ReportedProfile } from './ports';
 
 /** A models.dev entry with the given reasoning options (L04 §5.6 family rows). */
-function model(id: string, options: ReasoningOption[] | undefined, maxOutput = 64_000): ModelsDevModel {
+function model(
+  id: string,
+  options: ReasoningOption[] | undefined,
+  maxOutput = 64_000,
+): ModelsDevModel {
   return {
     id,
     name: id,
@@ -36,14 +40,22 @@ function profile(provider: string, m: ModelsDevModel): ModelProfile {
 
 function reportedProfile(brand: ProviderBrand, efforts: EffortLevel[]): ModelProfile {
   const reported: ReportedProfile = { source: 'local-server', fields: { efforts } };
-  const outcome = mergeProfile({ brand, slug: 'm', local: brand === 'ollama', reported, outputPriceMicro: null });
+  const outcome = mergeProfile({
+    brand,
+    slug: 'm',
+    local: brand === 'ollama',
+    reported,
+    outputPriceMicro: null,
+  });
   if (!outcome.ok) throw new Error(outcome.detail);
   return outcome.profile;
 }
 
 /** Every listed level's exact `providerOptions` (L04 AC 9, the unit half; D sends them). */
 function payloads(p: ModelProfile) {
-  return Object.fromEntries(p.efforts.map((level) => [level, nativeEffort(p, level).providerOptions]));
+  return Object.fromEntries(
+    p.efforts.map((level) => [level, nativeEffort(p, level).providerOptions]),
+  );
 }
 
 const toggle: ReasoningOption = { type: 'toggle' };
@@ -51,7 +63,10 @@ const effort = (...values: string[]): ReasoningOption => ({ type: 'effort', valu
 
 describe('resolveEffort (L04 §5.6)', () => {
   it('L04 AC 6: rounds to the nearest listed level, ties lower, never down to none', () => {
-    expect(resolveEffort('max', ['low', 'medium', 'high'])).toEqual({ effective: 'high', adjusted: true });
+    expect(resolveEffort('max', ['low', 'medium', 'high'])).toEqual({
+      effective: 'high',
+      adjusted: true,
+    });
     expect(resolveEffort('minimal', ['none', 'low'])).toEqual({ effective: 'low', adjusted: true });
     expect(resolveEffort('medium', [])).toEqual({ effective: null, adjusted: false });
     expect(resolveEffort('xhigh', ['high', 'max'])).toEqual({ effective: 'high', adjusted: true });
@@ -66,9 +81,14 @@ describe('resolveEffort (L04 §5.6)', () => {
 
 describe('native effort mapping (L04 §5.6, AC 9 unit half)', () => {
   it('L04 AC 9: Anthropic effort-capable models send effort with adaptive thinking, none disables', () => {
-    const p = profile('anthropic', model('claude-x', [toggle, effort('low', 'medium', 'high', 'xhigh', 'max')]));
+    const p = profile(
+      'anthropic',
+      model('claude-x', [toggle, effort('low', 'medium', 'high', 'xhigh', 'max')]),
+    );
     expect(p.efforts).toEqual(['none', 'low', 'medium', 'high', 'xhigh', 'max']);
-    const adaptive = (level: string) => ({ anthropic: { effort: level, thinking: { type: 'adaptive' } } });
+    const adaptive = (level: string) => ({
+      anthropic: { effort: level, thinking: { type: 'adaptive' } },
+    });
     expect(payloads(p)).toEqual({
       none: { anthropic: { thinking: { type: 'disabled' } } },
       low: adaptive('low'),
@@ -80,9 +100,14 @@ describe('native effort mapping (L04 §5.6, AC 9 unit half)', () => {
   });
 
   it('L04 AC 9: Anthropic budget-only models send budget_tokens by the §5.6 table', () => {
-    const p = profile('anthropic', model('claude-b', [toggle, { type: 'budget_tokens', min: 1_024 }], 32_000));
+    const p = profile(
+      'anthropic',
+      model('claude-b', [toggle, { type: 'budget_tokens', min: 1_024 }], 32_000),
+    );
     expect(p.efforts).toEqual(['none', 'low', 'medium', 'high', 'max']);
-    const budget = (tokens: number) => ({ anthropic: { thinking: { type: 'enabled', budgetTokens: tokens } } });
+    const budget = (tokens: number) => ({
+      anthropic: { thinking: { type: 'enabled', budgetTokens: tokens } },
+    });
     expect(payloads(p)).toEqual({
       none: { anthropic: { thinking: { type: 'disabled' } } },
       low: budget(4_096),
@@ -107,9 +132,17 @@ describe('native effort mapping (L04 §5.6, AC 9 unit half)', () => {
       low: { google: { thinkingConfig: { thinkingLevel: 'low' } } },
       high: { google: { thinkingConfig: { thinkingLevel: 'high' } } },
     });
-    const g25 = profile('google', model('gemini-2.5', [toggle, { type: 'budget_tokens', min: 0, max: 24_576 }]));
+    const g25 = profile(
+      'google',
+      model('gemini-2.5', [toggle, { type: 'budget_tokens', min: 0, max: 24_576 }]),
+    );
     const budget = (n: number) => ({ google: { thinkingConfig: { thinkingBudget: n } } });
-    expect(payloads(g25)).toEqual({ none: budget(0), low: budget(2_048), medium: budget(8_192), high: budget(24_576) });
+    expect(payloads(g25)).toEqual({
+      none: budget(0),
+      low: budget(2_048),
+      medium: budget(8_192),
+      high: budget(24_576),
+    });
   });
 
   it('L04 AC 9: xAI sends reasoningEffort; DeepSeek toggles thinking and sends its effort', () => {
@@ -168,16 +201,28 @@ describe('native effort mapping (L04 §5.6, AC 9 unit half)', () => {
 
   it('drops levels a family cannot express, so every listed level has a mapping', () => {
     // Anthropic's effort parameter has no `minimal`; xAI's has no `max`.
-    expect(profile('anthropic', model('c', [effort('minimal', 'low', 'high')])).efforts).toEqual(['low', 'high']);
+    expect(profile('anthropic', model('c', [effort('minimal', 'low', 'high')])).efforts).toEqual([
+      'low',
+      'high',
+    ]);
     expect(profile('xai', model('g', [effort('high', 'max')])).efforts).toEqual(['high']);
   });
 
   it('passes CLI runtimes the level, and sends nothing for a model without control', () => {
     const copilot = profile('github-copilot', model('gpt-c', [effort('low', 'high')]));
-    expect(nativeEffort(copilot, 'high')).toEqual({ effective: 'high', adjusted: false, providerOptions: {}, cli: 'high' });
+    expect(nativeEffort(copilot, 'high')).toEqual({
+      effective: 'high',
+      adjusted: false,
+      providerOptions: {},
+      cli: 'high',
+    });
     const plain = profile('openai', model('gpt-4o', undefined));
     expect(plain.efforts).toEqual([]);
-    expect(nativeEffort(plain, 'max')).toEqual({ effective: null, adjusted: false, providerOptions: {} });
+    expect(nativeEffort(plain, 'max')).toEqual({
+      effective: null,
+      adjusted: false,
+      providerOptions: {},
+    });
   });
 
   it('rounds before mapping (a saved max on a model topping out at high sends high)', () => {
@@ -190,8 +235,16 @@ describe('native effort mapping (L04 §5.6, AC 9 unit half)', () => {
   });
 
   it('builds nested paths without sharing objects between calls', () => {
-    const a = providerOptionsOf({ kind: 'level', param: 'google.thinkingConfig.thinkingLevel', value: 'low' });
-    const b = providerOptionsOf({ kind: 'level', param: 'google.thinkingConfig.thinkingLevel', value: 'high' });
+    const a = providerOptionsOf({
+      kind: 'level',
+      param: 'google.thinkingConfig.thinkingLevel',
+      value: 'low',
+    });
+    const b = providerOptionsOf({
+      kind: 'level',
+      param: 'google.thinkingConfig.thinkingLevel',
+      value: 'high',
+    });
     expect(a).not.toBe(b);
     expect(a).toEqual({ google: { thinkingConfig: { thinkingLevel: 'low' } } });
   });

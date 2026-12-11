@@ -96,7 +96,10 @@ export function mergeProfile(layers: MergeLayers): MergeOutcome {
   const draft = absent(layers.slug, layers.brand);
   const sources: ProfileSources = {};
   for (const key of Object.keys(draft)) sources[key as keyof ModelProfile] = 'inferred';
-  const apply = (patch: Partial<ModelProfile> | ModelProfilePatch | undefined, source: FieldSource) => {
+  const apply = (
+    patch: Partial<ModelProfile> | ModelProfilePatch | undefined,
+    source: FieldSource,
+  ) => {
     if (!patch) return;
     for (const key of applyPatch(draft, patch)) sources[key] = source;
   };
@@ -130,7 +133,11 @@ export function mergeProfile(layers: MergeLayers): MergeOutcome {
 
   const listed: readonly EffortLevel[] = draft.efforts;
   if (listed.length === 0) draft.defaultEffort = null;
-  else if (draft.defaultEffort === null || draft.defaultEffort === undefined || !listed.includes(draft.defaultEffort)) {
+  else if (
+    draft.defaultEffort === null ||
+    draft.defaultEffort === undefined ||
+    !listed.includes(draft.defaultEffort)
+  ) {
     if (sources.defaultEffort === 'user') {
       return { ok: false, detail: 'defaultEffort is not one of efforts' };
     }

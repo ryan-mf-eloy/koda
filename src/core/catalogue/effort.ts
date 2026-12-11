@@ -1,4 +1,9 @@
-import { EFFORT_LEVELS, type EffortLevel, type ModelProfile, type NativeEffort } from '@koda/contracts/entities/model';
+import {
+  EFFORT_LEVELS,
+  type EffortLevel,
+  type ModelProfile,
+  type NativeEffort,
+} from '@koda/contracts/entities/model';
 import type { JsonValue } from '../db';
 import type { Effort, NativeEffortCall, ProviderOptions } from './ports';
 
@@ -72,7 +77,8 @@ export function providerOptionsOf(native: NativeEffort): ProviderOptions {
     case 'effort':
     case 'level':
       setPath(out, path, native.value);
-      if (native.param === 'anthropic.effort') setPath(out, ['anthropic', 'thinking'], { type: 'adaptive' });
+      if (native.param === 'anthropic.effort')
+        setPath(out, ['anthropic', 'thinking'], { type: 'adaptive' });
       break;
     case 'budget':
       if (native.param === 'anthropic.thinking.budgetTokens') {

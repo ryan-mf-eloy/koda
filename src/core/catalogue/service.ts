@@ -59,7 +59,14 @@ export function createCatalogue(deps: CatalogueDeps): CatalogueModule {
   const snapshots = createSnapshotStore(db);
   const priceRules = createPriceRuleStore({ db, ids: deps.ids, clock });
   const userOverrides = createUserOverrides(db);
-  const booted = bootCatalogue({ db, clock, logger, resources: deps.resources, snapshots, priceRules });
+  const booted = bootCatalogue({
+    db,
+    clock,
+    logger,
+    resources: deps.resources,
+    snapshots,
+    priceRules,
+  });
   for (const version of booted.added) {
     domainBus.emit('price_rule.added', { priceRuleId: version.id, version: version.version });
   }

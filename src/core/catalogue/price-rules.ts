@@ -1,4 +1,8 @@
-import { PriceRuleSchema, type PriceRule, type PriceRuleSource } from '@koda/contracts/entities/price';
+import {
+  PriceRuleSchema,
+  type PriceRule,
+  type PriceRuleSource,
+} from '@koda/contracts/entities/price';
 import type { Id } from '@koda/contracts/ids';
 import type { Clock, IdGenerator } from '../kernel';
 import type { Db, WriteTx } from '../db';
@@ -62,7 +66,11 @@ export interface PriceRuleStore extends PriceRules {
   ): { id: Id<'prr'>; version: number; key: string }[];
 }
 
-export function createPriceRuleStore(deps: { db: Db; ids: IdGenerator; clock: Clock }): PriceRuleStore {
+export function createPriceRuleStore(deps: {
+  db: Db;
+  ids: IdGenerator;
+  clock: Clock;
+}): PriceRuleStore {
   const { db, ids, clock } = deps;
   const at = db.conn.prepare<[string, number], Row>(
     `SELECT id, version, effective_from, source, rule_json FROM price_rules

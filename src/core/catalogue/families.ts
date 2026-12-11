@@ -39,7 +39,11 @@ const ANTHROPIC_BUDGET: BudgetTable = {
   param: 'anthropic.thinking.budgetTokens',
   levels: ['low', 'medium', 'high', 'max'],
   tokens(level, maxOutput) {
-    const table: Partial<Record<EffortLevel, number>> = { low: 4_096, medium: 10_000, high: 24_000 };
+    const table: Partial<Record<EffortLevel, number>> = {
+      low: 4_096,
+      medium: 10_000,
+      high: 24_000,
+    };
     if (level === 'max') return Math.max(1_024, Math.min(64_000, maxOutput - 4_096));
     return table[level];
   },
@@ -63,11 +67,18 @@ const GEMINI_BUDGET: BudgetTable = {
 const FAMILIES: Record<string, Family> = {
   anthropic: {
     name: 'anthropic',
-    effort: { param: 'anthropic.effort', kind: 'effort', accepts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+    effort: {
+      param: 'anthropic.effort',
+      kind: 'effort',
+      accepts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
     toggle: 'anthropic.thinking',
     budget: ANTHROPIC_BUDGET,
   },
-  openai: { name: 'openai', effort: { param: 'openai.reasoningEffort', kind: 'effort', accepts: ALL } },
+  openai: {
+    name: 'openai',
+    effort: { param: 'openai.reasoningEffort', kind: 'effort', accepts: ALL },
+  },
   google: {
     name: 'google',
     effort: {
@@ -79,7 +90,11 @@ const FAMILIES: Record<string, Family> = {
   },
   xai: {
     name: 'xai',
-    effort: { param: 'xai.reasoningEffort', kind: 'effort', accepts: ['none', 'low', 'medium', 'high', 'xhigh'] },
+    effort: {
+      param: 'xai.reasoningEffort',
+      kind: 'effort',
+      accepts: ['none', 'low', 'medium', 'high', 'xhigh'],
+    },
   },
   deepseek: {
     name: 'deepseek',
@@ -88,7 +103,11 @@ const FAMILIES: Record<string, Family> = {
   },
   mistral: {
     name: 'mistral',
-    effort: { param: 'mistral.reasoningEffort', kind: 'effort', accepts: ['none', 'low', 'medium', 'high', 'max'] },
+    effort: {
+      param: 'mistral.reasoningEffort',
+      kind: 'effort',
+      accepts: ['none', 'low', 'medium', 'high', 'max'],
+    },
   },
   openrouter: {
     name: 'openrouter',
@@ -144,9 +163,12 @@ export function mapLevel(
     return { kind: 'toggle', param: family.toggle, on: level !== 'none' };
   }
   if (mode === 'budget' && family.budget) {
-    if (level === 'none' && family.toggle) return { kind: 'toggle', param: family.toggle, on: false };
+    if (level === 'none' && family.toggle)
+      return { kind: 'toggle', param: family.toggle, on: false };
     const tokens = family.budget.tokens(level, maxOutput);
-    return tokens === undefined ? undefined : { kind: 'budget', param: family.budget.param, tokens };
+    return tokens === undefined
+      ? undefined
+      : { kind: 'budget', param: family.budget.param, tokens };
   }
   const effort = family.effort;
   if (!effort) return undefined;

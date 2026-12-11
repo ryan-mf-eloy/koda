@@ -55,7 +55,10 @@ export function createCatalogueReader(deps: {
 }): CatalogueReader {
   const listeners = new Set<(change: CatalogueChange) => void>();
 
-  const layers = (request: ProfileRequest, user: ModelProfilePatch | null | undefined): MergeLayers => {
+  const layers = (
+    request: ProfileRequest,
+    user: ModelProfilePatch | null | undefined,
+  ): MergeLayers => {
     const state = deps.state();
     const key = request.catalogueKey;
     const local = request.local === true;
@@ -66,11 +69,13 @@ export function createCatalogueReader(deps: {
       local,
       bundled: key === null ? undefined : state.bundled.get(key),
       remote: key === null ? undefined : state.remote?.get(key),
-      koda:
-        key === null ? [] : [state.koda.providers[providerOf(key)], state.koda.models[key]],
+      koda: key === null ? [] : [state.koda.providers[providerOf(key)], state.koda.models[key]],
       reported: request.reported,
       listing: request.listing,
-      user: user === null ? undefined : (user ?? (key === null ? undefined : deps.userOverrides.get(key))),
+      user:
+        user === null
+          ? undefined
+          : (user ?? (key === null ? undefined : deps.userOverrides.get(key))),
       outputPriceMicro: price?.rule.base.output ?? null,
     };
   };

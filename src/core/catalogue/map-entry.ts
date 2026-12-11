@@ -1,5 +1,9 @@
 import type { ModelProfile } from '@koda/contracts/entities/model';
-import { PRICE_MAX_MICRO_PER_MTOK, type PriceComponents, type PriceRule } from '@koda/contracts/entities/price';
+import {
+  PRICE_MAX_MICRO_PER_MTOK,
+  type PriceComponents,
+  type PriceRule,
+} from '@koda/contracts/entities/price';
 import type { ProviderBrand } from '@koda/contracts/entities/provider';
 import { BRANDS, PROVIDER_BRANDS } from '@koda/contracts/providers/brands';
 import { effortsFromOptions, familyOf } from './families';
@@ -52,7 +56,8 @@ export function priceOf(cost: ModelsDevCost | undefined): PriceRule | null {
   const base = components(cost) as PriceComponents;
   const tiers: NonNullable<PriceRule['tiers']> = [];
   for (const tier of cost.tiers ?? []) {
-    if (tier.tier.type !== 'context' || tier.tier.size === undefined || tier.tier.size < 1) continue;
+    if (tier.tier.type !== 'context' || tier.tier.size === undefined || tier.tier.size < 1)
+      continue;
     tiers.push({ aboveTokens: tier.tier.size, price: components(tier) });
   }
   if (tiers.length === 0 && cost.context_over_200k) {

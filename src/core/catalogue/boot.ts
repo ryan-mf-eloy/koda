@@ -61,7 +61,8 @@ export function bootCatalogue(deps: {
     koda: koda ?? NO_KODA_OVERRIDES,
   };
   const added = db.write((tx) => {
-    if (bundled) snapshots.putBundled(tx, { sha256: bundled.sha256, body: bundled.body, at: clock.now() });
+    if (bundled)
+      snapshots.putBundled(tx, { sha256: bundled.sha256, body: bundled.body, at: clock.now() });
     snapshots.removeRemote(tx, storedRemote && !remote ? 'all' : 'inactive');
     return priceRules.syncCatalogue(tx, effectiveEntries(state).values());
   });
