@@ -1045,3 +1045,10 @@ skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do t
   `attachClient`, `detachClient`, `prepareShutdown`, `ready` and `fatal`.
 - `boot.progress` and the supervisor's progress-aware 30 s timer (§3.6, §4.1); `streams.ack` and
   the credit-based buffer (§5.7); the queued `requestPort()` before `ready` (§3.1).
+- Boot step 5 off the Core thread (§5.2, §3.6). The pre-migrate backup's `VACUUM INTO` and every
+  migration still run synchronously on the Core thread inside L02's `runMigrations`, so
+  `boot.progress` goes out at step boundaries only: `{ phase: 'backup' }` before the backup and
+  `{ phase: 'migrate', step, of }` as each migration starts. The 10 s repeat within one step is not
+  sent (no timer can fire while the thread is blocked), so a single backup or migration longer than
+  the supervisor's 30 s start timer still gets the Core killed. Moving the backup to a worker
+  connection needs L02's runner to expose it as its own step (L02 §5.4).

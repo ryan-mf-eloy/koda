@@ -8,7 +8,7 @@ import {
 } from '../kernel';
 import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
-import type { DataDirLock, Db, Migration } from '../db';
+import type { DataDirLock, Db } from '../db';
 import { applyPendingReplacement, storageLayout } from '../storage';
 import type { Agents } from '../agents';
 import type { ConversationsModule } from '../engine';
@@ -24,6 +24,7 @@ import {
 import { createLifecycle } from './lifecycle';
 import { accessLoaders, idOf } from './compose/access';
 import { late } from './compose/late';
+import { migrateWithProgress, pendingWork } from './compose/migrate-progress';
 import { buildAgents } from './compose/agents';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
@@ -95,36 +96,25 @@ export function openCore(
     const wiped = applyPendingReplacement(storageLayout(layout.root));
     db = openDb(layout.db, { clock, logger });
     const migrations = ports.migrations ?? MIGRATIONS;
-    const pending = pendingMigrations(db, migrations);
-    // Step 5 runs synchronously on this thread: one `boot.progress` when it starts (L01 §5.2).
-    if (pending > 0) ports.bootProgress?.({ phase: 'migrate', step: 0, of: pending });
-    const migrated = runMigrations(db, {
-      migrations,
-      appVersion,
-      clock,
-      logger,
-      backupDir: layout.preMigrateBackups,
-      dbFile: layout.db,
-      ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
-    });
+    const work = pendingWork(db, migrations, layout.db);
+    // Step 5 (L01 §5.2), with `boot.progress` for the backup and each migration step.
+    const migrated = migrateWithProgress(db, work, ports.bootProgress, (observed) =>
+      runMigrations(observed, {
+        migrations,
+        appVersion,
+        clock,
+        logger,
+        backupDir: layout.preMigrateBackups,
+        dbFile: layout.db,
+        ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
+      }),
+    );
     const opened = { appVersion, layout, lock, db, schemaHead: migrated.head, startedAt, wiped };
     return compose(config, ports, overrides, opened);
   } catch (error) {
     db?.close();
     lock?.release();
     throw asKodaError(error);
-  }
-}
-
-/** Migrations not yet applied; every one on a new database. */
-function pendingMigrations(db: Db, migrations: readonly Migration[]): number {
-  try {
-    const done = new Set(
-      db.conn.prepare('select id from schema_migrations').pluck().all() as string[],
-    );
-    return migrations.filter((m) => !done.has(m.id)).length;
-  } catch {
-    return migrations.length;
   }
 }
 
