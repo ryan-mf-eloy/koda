@@ -24,24 +24,48 @@ const grant = (path: string) => {
   return token;
 };
 
+/**
+ * Each case boots one or more Cores on a real temp data dir and runs export/import jobs: tens of
+ * milliseconds on Linux, seconds on a Windows runner (file I/O and the scanner), so these suites
+ * get an explicit timeout instead of the 5 s default.
+ */
+const SLOW = { timeout: 30_000 };
+
+/** Cores a case opened, closed before the temp dirs go: Windows cannot delete an open database. */
+const opened: { close(): void }[] = [];
+
+/** `t` with an idempotent `close`, closed in `afterEach` if the case did not get there. */
+function tracked<T extends { close(): void }>(t: T): T {
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    t.close();
+  };
+  opened.push({ close });
+  return { ...t, close };
+}
+
 function boot(dir: string) {
-  const t = openTestCore({}, dir, {
-    ports: {
-      clock: kernel.clock,
-      ids: kernel.ids,
-      hostBridge: fakeHostBridge({ 'os.confirm': () => ({ confirmed: true }) }),
-    },
-    storage: {
-      paths: {
-        redeem(token) {
-          const path = grants.get(token);
-          if (!path) throw new KodaError('path.grant_invalid');
-          return { path, kind: 'file' };
-        },
+  const t = tracked(
+    openTestCore({}, dir, {
+      ports: {
+        clock: kernel.clock,
+        ids: kernel.ids,
+        hostBridge: fakeHostBridge({ 'os.confirm': () => ({ confirmed: true }) }),
       },
-      osTmpDir: out.path,
-    },
-  });
+      storage: {
+        paths: {
+          redeem(token) {
+            const path = grants.get(token);
+            if (!path) throw new KodaError('path.grant_invalid');
+            return { path, kind: 'file' };
+          },
+        },
+        osTmpDir: out.path,
+      },
+    }),
+  );
   return { t, client: createInProcessClient(t.core) };
 }
 
@@ -67,6 +91,7 @@ beforeEach(() => {
   grants.clear();
 });
 afterEach(() => {
+  for (const t of opened.splice(0)) t.close();
   data.cleanup();
   out.cleanup();
 });
@@ -108,7 +133,7 @@ async function exportWithSecrets(): Promise<string> {
   return zip;
 }
 
-describe('export (L02 §5.10)', () => {
+describe('export (L02 §5.10)', SLOW, () => {
   it('L02 AC 11: the archive holds no vault key, secret ciphertext or device-local row', async () => {
     const zip = await exportWithSecrets();
     const bytes = readFileSync(zip);
@@ -197,7 +222,7 @@ const mutateManifest = (items: Item[], patch: (m: Record<string, unknown>) => vo
   manifest.bytes = Buffer.from(JSON.stringify(parsed));
 };
 
-describe('inspectImport (L02 §5.10)', () => {
+describe('inspectImport (L02 §5.10)', SLOW, () => {
   const cases: [string, (items: Item[]) => void, boolean, string][] = [
     [
       'a ../ entry',
@@ -335,7 +360,7 @@ describe('inspectImport (L02 §5.10)', () => {
   });
 });
 
-describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)', () => {
+describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)', SLOW, () => {
   const victim = () => join(out.path, 'authorized_keys');
 
   /** An exported archive whose database was edited to carry trust, keys and a queued export. */
