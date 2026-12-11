@@ -264,7 +264,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | usage_events, usage_cumulative, usage_hourly, usage_alert_rules, usage_alert_state                                                                                                                                                                            | L21 (`usage_hourly` projection)                           | ledger and alerts                                                                                        | `id` `use_`, `purpose`, `run_id`, `host_id` / …                                                                        |
 | sync_jobs                                                                                                                                                                                                                                                     | L22                                                       | what `StatusSnapshot.sync` summarises                                                                    | `id`, `kind`, `target_id`                                                                                              |
 | browser_profiles, computer_sessions                                                                                                                                                                                                                           | L23                                                       | browser profiles; computer-use sessions                                                                  | `id` `bpr_` / `id` `cus_`                                                                                              |
-| remote_devices, remote_pairings, remote_push_subscriptions, remote_blocks                                                                                                                                                                                     | L24                                                       | paired devices, pairing, push, lockouts                                                                  | `id` `dev_`, `token_hash`, `scopes`, `expires_at` / `id` `pai_` / …                                                    |
+| remote_devices, remote_pairings, remote_push_subscriptions, remote_blocks                                                                                                                                                                                     | L24                                                       | paired devices, pairing, push, lockouts                                                                  | `id` `dev_`, `public_key`, `scopes`, `state`, `expires_at` / `id` `pai_` / …                                                    |
 | hosts, host_forwards, host_sync, host_runs, host_installs, host_vault_index, host_delegations, host_home_calls                                                                                                                                                | L24b                                                      | SSH hosts, forwards, remote-core sync, dispatch outbox, autonomy installs, host vault index, delegations | `id` `hst_` / `id` `pfw_` / `host_id` / `run_id` / `automation_id` / `host_id`+`ref` / `call_id` / `host_id`+`call_id` |
 | link_state, link_tombstones, link_dedupe, link_installs, install_tombstones, host_vault, autonomy_state, deferred_home_calls, host_oauth_grants, worker_results                                                                                               | L24b (host Core database only, §2.7)                      | host side of the link, installs, host vault, autonomy, deferred home calls                               | see L24b §2.7                                                                                                          |
 | search_docs, search_fts, inbox_items, notification_log, search_titles_tri, needs_you                                                                                                                                                                          | L25                                                       | unified search; inbox; notifications sent                                                                | `rowid` INTEGER PK / `id` `inb_`, `kind` / `inbox_item_id`+`target`                                                    |
@@ -438,8 +438,9 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    MAC, a backup whose `vault_keys` this machine cannot unwrap — takes the foreign branch above (L03 §5.14 lifecycle, storage-secrets #4).
    If the anchor write fails, the replacement is aborted (the `any` row of the table);
 7. paired devices (restore only; storage-secrets #10): every `remote_devices` row of the backup
-   that is absent from the current database or revoked there is revoked in `koda.db.next` (reason
-   `restore`, L24), with its `remote_push_subscriptions`; when the current database cannot be read,
+   that is absent from the current database or revoked there is revoked in `koda.db.next`
+   (`state = 'revoked'`, `revoked_at` = sealing time, L24 §2.1; its key is refused at the next
+   handshake), with its `remote_push_subscriptions` deleted; when the current database cannot be read,
    every device of the backup is revoked; `remote_pairings` is emptied. The restore's native
    confirm states the count ("N devices will have to be paired again", key
    `storage.restore.devices_reset`), and `storage.lastImportReport.devicesRevoked` carries it;
@@ -708,14 +709,22 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   deleted. A crash at any point before the rename boots the old database; after it, the new one
   (core#20). The sealing step of §4.4 runs on the backup too: a backup taken at 03:00 holds the
   runs of 03:00, and they must not run again. Migrations then run at boot if the backup is older.
-  Covered guardrail rows follow L03 §5.14's lifecycle: when the restored rows' MACs are under a
-  vault key this machine cannot unwrap, the registry reset actions of `import.sanitize` (§5.10)
-  and L03's sealing step run in the sealing state (step 6 of §4.4: rows `unsigned`, `row_versions`
-  sealed empty, the anchor written with the `reset` marker; "Restore of a backup…" row); when they
-  verify under the current key,
-  the native confirm of the restore first lists the covered rows of the backup that allow more
-  than the current ones, and on Yes the sealing step re-signs them with new versions and advances
-  the anchor ("Restore on the same machine" row). Because `data.epoch` changes,
+  Covered guardrail rows follow L03 §5.14's lifecycle, chosen by one test made before the swap
+  (§4.4 step 6; storage-secrets #4). **Same-machine branch** — the vault is `unlocked`, the current
+  covered rows are readable and verified, and every covered row of the backup verifies under the
+  current key: the native confirm of the restore first lists the covered rows of the backup that
+  allow more than the current ones, and on Yes the sealing step re-versions and re-signs every
+  covered row of the backup and advances the anchor. **Foreign branch** — anything else, which
+  includes every restore chosen from a boot-failure dialog (failed migration, damaged database,
+  crash loop, database newer than the binary; L01 §4, §6, L29 §5.5), where the vault has not been
+  opened: the registry reset actions of `import.sanitize` (§5.10) and L03's sealing step run in the
+  sealing state (rows `unsigned`, `row_versions` sealed empty, the anchor written with the `reset`
+  marker). Its native confirm says "Permissions you granted (trusted folders, Always-allow rules,
+  acknowledgements) will have to be granted again" (key `storage.restore.permissions_reset`); the
+  reset rows are listed in `storage.lastImportReport` with `source = 'restore'`; narrower values
+  (ask rules, lower budgets and modes, a longer denylist, disabled tools) are kept and nothing is
+  reported as tampering. Either branch revokes the devices of §4.4 step 7 and states their count in
+  the confirm. Because `data.epoch` changes,
   every client drops its cache, cursors and pending commands (L01 §5.4, L30 §5.5).
 
 ### 5.9 Integrity checks
@@ -738,8 +747,10 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
 - The exported database is built in `tmp/` in three steps (core#36): `VACUUM INTO` a copy; open the
   copy with `PRAGMA secure_delete=ON` and empty these tables: `secrets`, `vault_keys`,
   `idempotency_keys`, `change_feed`, `processes`, `remote_devices`, `remote_pairings`,
-  `remote_push_subscriptions`, `secure_forms`, `device_settings`, `event_cursors`, and `jobs` except
-  `queued` rows with `portable = 1`; then `VACUUM` the copy again so no freed page keeps old
+  `remote_push_subscriptions`, `bridge_pairings`, `bridge_codes` (storage-secrets #6),
+  `secure_forms`, `device_settings`, `event_cursors`, and `jobs` except `queued` rows with
+  `portable = 1`, and delete the `kernel_meta` keys `guardrail.anchor`, `vault.unlockAttempts` and
+  `import.lastReport` (storage-secrets #14); then `VACUUM` the copy again so no freed page keeps old
   content. `secret://` references stay in place and resolve to "missing" after import, so providers,
   accounts, MCP env and hosts show "needs reconnect".
 - Before writing, the UI states that transcripts, memory and tool outputs may contain secrets the
@@ -811,16 +822,36 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     the archive's host installs belong to the machine that made them) and every
     `event_subscriptions` row (an archive's vendor hooks belong to the machine that registered
     them, L18 §2.3);
-  - record each changed row as `{ kind, id, labelKey }` for `storage.lastImportReport`.
+  - **hosts carry no trust** (hosts-a #8, storage-secrets #24; L24b §5.3 item 7): for every `hosts`
+    row of kind `ssh`, `host_key_confirmed_at = NULL` (the fingerprint is kept only to show
+    "previously trusted" in the trust dialog), `proxy_command_sha256 = NULL`,
+    `transport = 'ssh2'`, `agent_forwarding = 0`, `autonomy = 'off'` with `autonomy_ack_version`
+    and `autonomy_acked_at` NULL, `boot_service = 'none'`, `managed_runtimes = '{}'`,
+    `core_state = 'none'`, `core_version = NULL`, a fresh `namespace`, `link_block = 'needs_user'`;
+    delete every `host_forwards`, `host_sync`, `host_runs`, `host_vault_index`, `host_delegations`
+    and `host_home_calls` row; set every mirror session `detached` (`namespace_reset`);
+  - **nothing runs from the archive** (storage-secrets #6): delete every `runtime_installs` row
+    (L05 §2.1; detection rebuilds the table, and a user path is set again with
+    `runtimes.setPath`); delete every `bridge_pairings` and `bridge_codes` row (L18 §2; the report
+    says "pair again" for each bridge account that had one);
+  - record each changed row as `{ kind, id, labelKey }` for `storage.lastImportReport`, and every
+    `provider_connections` row with a non-null `base_url` in its `endpoints` list with the URL
+    (storage-secrets #24), so the report names each custom endpoint before a key is typed; the
+    report is written to `kernel_meta` `import.lastReport` in the sanitizing transaction.
 
   Each owner keeps the list of its columns in this step current (static test: every column named
   here exists; and every table carrying a `mac` or `perm_mac` column is in L03's registry, so a new
   covered table cannot be missed).
 
-- After the swap: blobs from the archive are added (union is safe because content-addressed),
-  workspace files are copied into the workspace folder only where the target path does not exist,
-  the Core restarts, and the first window shows the report of disabled items (inbox item
-  `storage.imported`).
+- Before the swap, in the `preparing` state of §4.4 (storage-secrets #9): blobs from the archive
+  are added through the write path of §5.6 (bytes re-hashed; an entry whose SHA-256 is not its id
+  rejects the archive; the union is safe because the store is content-addressed, and an aborted
+  import leaves row-less files that reconcile removes), and workspace files are copied into the
+  workspace folder only where the target path does not exist, never with an executable mode bit
+  (POSIX mode `0644` for files, `0755` for directories; storage-secrets #6). So a crash after the
+  rename boots a database whose blobs and files are all present.
+- After the swap the Core restarts and the first window shows the report of disabled items (inbox
+  item `storage.imported`).
 
 ### 5.11 Delete everything
 
@@ -832,7 +863,10 @@ the wipe. The command returns after step 8 and the Core restarts.
    child groups.
 2. Revoke every OAuth grant and device-flow token at its vendor: L15 `McpPort.revokeAll()` and L16
    `IntegrationsPort.revokeAll()`, 5 s per grant; this includes the grants authorised for hosts,
-   which L16 revokes from the desktop with the stored revoke secret (L16 §5.11, edge4#11).
+   which L16 revokes from the desktop with the stored revoke secret (L16 §5.11, edge4#11). Beside
+   them, L18 `EventsPort.unregisterAll()` deletes every vendor webhook Koda registered for an event
+   trigger (`event_subscriptions.registration = 'koda'` with a `vendor_hook_id`, R69) and every
+   chat-bridge webhook it set, 5 s each, each outcome in `results` (storage-secrets #21).
 3. Revoke every paired device (L24 `RemoteDevices.revokeAll()`).
 4. On every reachable SSH host, delete the host-side Koda data (`~/.koda/`) through L24b
    `HostsPort.wipeRemoteData()`, 10 s per host. **Unreachable hosts are owed, not forgotten**
@@ -851,7 +885,9 @@ the wipe. The command returns after step 8 and the Core restarts.
    directories.
 7. Close the DB and readers; delete every path whose wipe column in §5.1 says "deleted", including
    backups, `Crashpad/`, `crash/outbox/`, the MCP root with its managed runtimes `runtime/` (after step 2), `browser-profiles/`, `ms-playwright/`, caches, the run temp root and the updater
-   cache; truncate today's log.
+   cache; truncate today's log. On macOS, delete the guardrail anchor Keychain item of the old
+   `instance.id` through the bridge call `vault.anchorDelete` (L01 §3.6, L03 §5.14), its outcome in
+   `results` (storage-secrets #21).
 8. Create a fresh `koda.db` with a new `instance.id` and `data.epoch`; write the audit event
    `storage.wiped { results }`.
 9. Clear `localStorage` (including `koda.boot`) in every window (L30 §2.3) and reload windows to
@@ -866,10 +902,17 @@ The vault's wrapped key is inside the DB, so its deletion makes any leftover cip
 | ≥ 2 GiB                          | ok       | —                                                                                                        |
 | < 2 GiB                          | low      | inbox `storage.disk_low` once per day; status bar warning                                                |
 | < 500 MiB                        | full     | new blobs, ingestion, backups, exports and imports fail with `storage.disk_full`; runs continue          |
-| < 100 MiB                        | critical | DB read-only: commands fail with `db.readonly` except deletes, archive, settings and `storage.*` cleanup |
+| < 100 MiB                        | critical | DB read-only: commands fail with `db.readonly` except the commands that stop or narrow (below) |
 
 Checked every 60 s while runs are active, every 10 min otherwise, and before any write > 10 MiB.
 Leaving `critical` emits the event L06 uses to release runs held for `storage` (L00 §5.1).
+
+At `critical` the exempt set is "commands that stop or narrow" (storage-secrets #17): run stop and
+cancel (L06), the kill switch and every other narrowing (written to L03's overlay
+`guardrail_narrowings`, L09), an approval answered `deny`, pausing an agent or an automation (L10,
+L18), revocations, `vault.*`, deletes, archive, settings and `storage.*` cleanup (including
+`storage.deleteBackup`). Procedures declare membership in their metadata; `guardrails.engageKillSwitch`
+therefore never fails, not even here (L03 §5.14 item 1).
 
 Per-agent quota: `agents.storage_limit_bytes` (default 5 GiB per R8, `NULL` = unlimited, range
 100 MiB – 1 TiB) is owned by L10. `agent_storage_usage` is updated in the same transaction as the
@@ -894,7 +937,8 @@ Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, r
 | `SQLITE_CORRUPT` on read         | banner "Your data needs attention"                         | restore backup, or export what reads, delete, import |
 | Foreign process holds write lock | the command fails `db.busy` after 2 s                      | retried by the caller; logged                        |
 | Crash mid-blob-write             | nothing                                                    | temp file removed at boot                            |
-| Crash during restore/import      | nothing; the old data opens                                | `koda.db.next` deleted at boot (§4.4)                |
+| Crash during restore/import      | nothing; the old data opens before the rename, the new data with every blob present after it | `koda.db.next` deleted at boot (§4.4)                |
+| Restore chosen while the vault is not unlocked or the current database is unreadable | native confirm: permissions will have to be granted again; devices to pair again | the foreign branch of §5.8; the report lists the reset grants |
 | Blob missing/corrupt             | the attachment/artifact shows "file damaged"               | re-upload or regenerate; a rewrite repairs it        |
 | Reader worker crash              | the heavy query fails `core.internal` (retryable)          | pool respawns worker                                 |
 | Backup fails                     | inbox `storage.backup_failed`                              | retried next day; manual backup                      |
@@ -918,7 +962,16 @@ Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, r
   afterwards; the import dialog warns to import only archives the user made. Memory brought by
   "Add agents" is stored tainted until reviewed (§5.10).
 - Restore and import are crash-safe and change `data.epoch`, so no client keeps a cursor or an
-  idempotent result from the replaced timeline.
+  idempotent result from the replaced timeline. A restore never revives a device revoked since the
+  backup (§4.4 step 7) and never keeps a grant it cannot verify (§5.8 foreign branch).
+- An import runs nothing from the archive: no runtime install path, no executable bit on copied
+  files, no bridge pairing, no host trust state (§5.10). Residual: provider connections keep an
+  archive-chosen `base_url`; the import report names each before a key is typed.
+- `idempotency_keys` holds no result or input hash of a `sensitive` procedure, and other input
+  hashes are keyed per boot (§2.2), so neither the database nor a backup holds a secret, a
+  passphrase or a guessing oracle for one.
+- Import archives and export destinations are path grants (L03 §5.8), so a compromised renderer
+  cannot point them at a path the user did not pick.
 - `trusted_schema=OFF` and no runtime extension loading other than `sqlite-vec`.
 - Destructive commands are `local-only` with typed confirmation and audit events.
 
@@ -940,10 +993,10 @@ Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, r
 | UI                                                                     | Source                                                                                                                                                                                                                                                                                                                          |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Settings → Privacy & data → "Store conversations locally (path, size)" | `storage.stats` via L26 `app.storageStats` (`dataDir`, sum of sizes)                                                                                                                                                                                                                                                            |
-| "Export all data"                                                      | `storage.export` + `jobs.watch`; save dialog via `os.pickSave` (HostBridge, L01 §3.6)                                                                                                                                                                                                                                           |
+| "Export all data"                                                      | `storage.export` + `jobs.watch`; destination from the save dialog `os.pickSave` (HostBridge, L01 §3.6), passed as a path grant (L03 §5.8); L26 `app.chooseFolder('export')` is not used for it                                                                                                                                   |
 | "Delete all data"                                                      | `storage.wipe`; ConfirmDialog adds the "Also delete agent output folders" checkbox (UI change) and typed confirmation, then main's native confirm; onboarding shows the `results` list after the restart                                                                                                                        |
-| New rows (UI change)                                                   | "Daily backup" switch (`backup.auto`), "Backups" list (`storage.listBackups`) with Restore (`storage.restore`), "Back up now" (`storage.backup`), "Import data…" (`storage.inspectImport`, then a choice: "Replace everything" → `storage.import`, or "Add agents from this archive" with a checklist → `storage.importAgents`) |
-| After an import (UI change)                                            | dialog listing `storage.lastImportReport.disabled` with links to re-enable each item                                                                                                                                                                                                                                            |
+| New rows (UI change)                                                   | "Daily backup" switch (`backup.auto`), "Backups" list (`storage.listBackups`) with Restore (`storage.restore`) and Delete (`storage.deleteBackup`), "Back up now" (`storage.backup`), "Import data…" (`os.pickFiles` grant → `storage.inspectImport`, then a choice with its `archiveId`: "Replace everything" → `storage.import`, or "Add agents from this archive" with a checklist → `storage.importAgents`) |
+| After an import or a restore (UI change)                               | dialog listing `storage.lastImportReport.disabled` with links to re-enable each item, the custom provider endpoints (`endpoints`) and the number of devices to pair again                                                                                                                                                        |
 | Agent editor → Storage                                                 | `AgentStorage` from L10 using `agent_storage_usage`; "Clear cache" → `storage.clearCache`                                                                                                                                                                                                                                       |
 | Status bar                                                             | disk `low`/`full`/`critical` and DB `damaged` surface as warnings (L22)                                                                                                                                                                                                                                                         |
 | `StatusSnapshot.sync`                                                  | not a storage concept; redefined in L22                                                                                                                                                                                                                                                                                         |
@@ -973,7 +1026,7 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 10. `change_feed`, `idempotency_keys`, `events` and `jobs` are pruned per §5.7 (fake clock test).
 11. An export contains no rows in `secrets`, `vault_keys`, `remote_devices`, `remote_pairings`; a
     byte scan of the exported `koda.db` for a known secret ciphertext, a known `wrapped_key` and a
-    known device `token_hash` finds none of them.
+    known device `public_key` finds none of them.
 12. `storage.inspectImport` rejects entries with `../`, absolute paths, a symlink entry, a
     compression ratio over 100:1, a hash mismatch, an unknown schema head and an extra trigger in
     the archive's schema, writing nothing.
