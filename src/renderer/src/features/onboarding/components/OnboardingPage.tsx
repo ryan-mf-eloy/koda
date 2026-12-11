@@ -5,17 +5,19 @@ import { useNavigate } from 'react-router';
 import { Button } from '@/design-system/primitives';
 import { duration, ease } from '@/design-system/tokens';
 import type { MascotSpec } from '@/domain';
-import { services, useResource } from '@/services';
+import { newCommandKey, useQuery, type OutputOf } from '@/services';
 import { usePageTab } from '@/shared/layout';
 import { cn } from '@/shared/lib/cn';
 import { platform } from '@/shared/lib/platform';
 import { useReducedMotion } from '@/shared/preferences';
 import { initialOnboarding, LAST_STEP, onboardingReducer } from '../lib/onboarding-reducer';
+import { createTeam, completeOnboarding } from '../lib/onboarding-commands';
+import { useStarterText } from '../lib/use-starter-text';
+import { useVaultGate } from '../lib/use-vault-gate';
 import { DriftingBackdrop } from './DriftingBackdrop';
 import { ProgressDots } from './ProgressDots';
 import { StepBody } from './StepBody';
 
-const FIRST_CHAT = '/chat/launch';
 const fallbackHero: MascotSpec = { seed: 'nova', shape: 'circle', hue: 'honey', accessory: 'none' };
 
 const slide: Variants = {
@@ -35,19 +37,41 @@ export function OnboardingPage() {
   const navigate = useNavigate();
   const reduced = useReducedMotion();
   const [state, dispatch] = useReducer(onboardingReducer, initialOnboarding);
-  const [leaving, setLeaving] = useState(false);
-  const starters = useResource(() => services.onboarding.starterTeam(), []);
-  const agents = useResource(() => services.agents.list(), []);
-  const hero = agents.data?.find((agent) => agent.id === 'nova')?.mascot ?? fallbackHero;
+  /** Where `onboarding.complete` sends the user; set once it answers (L26 §5.9). */
+  const [landing, setLanding] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  const starters = useQuery('onboarding.starterTeam', {});
+  const vault = useVaultGate();
+  const text = useStarterText();
+  // One key per onboarding run: a repeat of createTeam updates this run's team (L10 §5.10).
+  const [runKey] = useState(newCommandKey);
+  const hero = starters.data?.[0]?.mascot ?? fallbackHero;
+  const leaving = landing !== null && !reduced;
 
-  const finish = () => (reduced ? void navigate(FIRST_CHAT) : setLeaving(true));
+  const finish = (skipped: boolean) => {
+    if (finishing) return;
+    setFinishing(true);
+    void completeOnboarding(skipped).then((path) => {
+      if (reduced) void navigate(path);
+      else setLanding(path);
+    });
+  };
+  const chooseTeam = (team: OutputOf<'onboarding.starterTeam'>) =>
+    void createTeam(
+      runKey,
+      team.map((starter) => ({
+        id: starter.id,
+        name: text.name(starter),
+        role: text.role(starter),
+      })),
+    );
 
   return (
     <motion.div
       className="relative flex h-full flex-col overflow-hidden bg-frame text-fg"
       animate={{ opacity: leaving ? 0 : 1 }}
       transition={{ duration: duration.slow, ease: ease.out }}
-      onAnimationComplete={() => leaving && void navigate(FIRST_CHAT)}
+      onAnimationComplete={() => (landing === null ? undefined : void navigate(landing))}
     >
       <DriftingBackdrop />
       {/* Off macOS the native caption buttons sit top-right; keep Skip clear of them. */}
@@ -58,7 +82,13 @@ export function OnboardingPage() {
         )}
       >
         {state.step < LAST_STEP ? (
-          <Button variant="ghost" size="sm" className="no-drag" onClick={finish}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="no-drag"
+            disabled={finishing}
+            onClick={() => finish(true)}
+          >
             {t('skip')}
           </Button>
         ) : null}
@@ -81,7 +111,9 @@ export function OnboardingPage() {
                   dispatch={dispatch}
                   hero={hero}
                   starters={starters.data}
-                  onFinish={finish}
+                  vault={vault}
+                  onTeamChosen={chooseTeam}
+                  onFinish={() => finish(false)}
                 />
               </motion.div>
             </AnimatePresence>

@@ -1,7 +1,9 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import type { Locale, Preferences, ThemePreference } from '@/domain';
 import { startupParam } from '@/shared/lib/platform';
+import { readBoot, writeBoot } from './boot-cache';
+import { preferencesFromSettings, preferencesToSettings } from './preferences-map';
+import { localOnlyWriter, type SettingsWriter, type SettingValues } from './values';
 
 export type ChatWidth = 'narrow' | 'comfortable' | 'wide';
 
@@ -17,8 +19,9 @@ export interface AppPreferences extends Preferences {
 
 export const fontSizeRange = { min: 12, max: 15, base: 13 } as const;
 
-const defaults: AppPreferences = {
-  theme: 'dark',
+/** The registry defaults (L26 §5.1) the window shows until `koda.boot` or the Core says more. */
+export const preferenceDefaults: AppPreferences = {
+  theme: 'system',
   density: 'comfortable',
   locale: 'en',
   reduceMotion: false,
@@ -33,7 +36,9 @@ const defaults: AppPreferences = {
 };
 
 interface PreferencesState extends AppPreferences {
+  /** Shows `patch` at once and writes it through `settings.set`; a failed write snaps back. */
   set: (patch: Partial<AppPreferences>) => void;
+  /** Back to the registry defaults (`settings.reset` of every key this store projects). */
   reset: () => void;
 }
 
@@ -46,24 +51,62 @@ function startupOverrides(): Partial<AppPreferences> {
   return overrides;
 }
 
-/** User preferences that drive presentation. Persisted locally. */
-export const usePreferences = create<PreferencesState>()(
-  persist(
-    (set) => ({
-      ...defaults,
-      set: (patch) => set(patch),
-      reset: () => set(defaults),
-    }),
-    {
-      name: 'koda.preferences',
-      merge: (persisted, current) => ({
-        ...current,
-        ...(persisted as Partial<AppPreferences>),
-        ...startupOverrides(),
-      }),
-    },
-  ),
-);
+let writer: SettingsWriter = localOnlyWriter;
+
+/** The fields of `patch` as they were in `before`. */
+function previousOf(
+  before: AppPreferences,
+  patch: Partial<AppPreferences>,
+): Partial<AppPreferences> {
+  return Object.fromEntries(
+    Object.keys(patch).map((field) => [field, before[field as keyof AppPreferences]]),
+  ) as Partial<AppPreferences>;
+}
+
+/**
+ * User preferences that drive presentation (L30 §5.9 row 32): a projection of `settings.all`
+ * (device keys plus the workspace notification keys). Nothing is persisted here; `koda.boot`
+ * mirrors the five first-paint values (L26 §2.4).
+ */
+export const usePreferences = create<PreferencesState>()((set, get) => ({
+  ...preferenceDefaults,
+  ...readBoot(),
+  ...startupOverrides(),
+  set: (patch) => {
+    const before = get();
+    const changes = preferencesToSettings(patch, before);
+    set(patch);
+    if (Object.keys(changes).length === 0) return;
+    writer.write(changes).catch(() => {
+      // The data layer rolled `settings.all` back (and the projection with it) when the entry was
+      // loaded; otherwise put back the fields this call changed, unless something newer did.
+      const now = get();
+      const revert = previousOf(before, patch);
+      const untouched = Object.fromEntries(
+        Object.entries(revert).filter(
+          ([field]) => now[field as keyof AppPreferences] === patch[field as keyof AppPreferences],
+        ),
+      );
+      set(untouched);
+    });
+  },
+  reset: () => {
+    void writer.reset(Object.keys(preferencesToSettings(preferenceDefaults, null))).catch(() => {});
+  },
+}));
+
+usePreferences.subscribe((state) => writeBoot(state));
+
+/** Connects the store to `settings.set` / `settings.reset` (the app does it at start-up). */
+export function connectPreferences(next: SettingsWriter | undefined): void {
+  writer = next ?? localOnlyWriter;
+}
+
+/** Projects a `settings.all` value into the store (the Core wins over `koda.boot`, L30 §5.8). */
+export function applyPreferenceSettings(values: SettingValues): void {
+  const next = preferencesFromSettings(values, usePreferences.getState());
+  if (Object.keys(next).length > 0) usePreferences.setState(next);
+}
 
 export function resolveTheme(theme: ThemePreference): 'dark' | 'light' {
   if (theme !== 'system') return theme;

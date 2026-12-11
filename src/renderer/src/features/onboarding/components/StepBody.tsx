@@ -1,7 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
-import type { MascotSpec, StarterAgent } from '@/domain';
+import type { MascotSpec } from '@/domain';
+import type { OutputOf } from '@/services';
 import type { OnboardingAction, OnboardingState } from '../lib/onboarding-reducer';
+import type { VaultGate } from '../lib/use-vault-gate';
 import { ConnectStep } from './ConnectStep';
 import { ReadyStep } from './ReadyStep';
 import { StepFooter } from './StepFooter';
@@ -14,14 +16,27 @@ export interface StepBodyProps {
   state: OnboardingState;
   dispatch: (action: OnboardingAction) => void;
   hero: MascotSpec;
-  starters: StarterAgent[] | undefined;
+  starters: Starter[] | undefined;
+  vault: VaultGate;
+  /** Leaving the team step forward (`onboarding.createTeam`, L26 §5.9). */
+  onTeamChosen: (team: Starter[]) => void;
   onFinish: () => void;
 }
 
 const TEST_MS = 900;
 
+type Starter = OutputOf<'onboarding.starterTeam'>[number];
+
 /** The current step's content plus its footer actions. */
-export function StepBody({ state, dispatch, hero, starters, onFinish }: StepBodyProps) {
+export function StepBody({
+  state,
+  dispatch,
+  hero,
+  starters,
+  vault,
+  onTeamChosen,
+  onFinish,
+}: StepBodyProps) {
   const { t } = useTranslation('onboarding');
   const next = () => dispatch({ type: 'next' });
   const back = () => dispatch({ type: 'back' });
@@ -50,14 +65,16 @@ export function StepBody({ state, dispatch, hero, starters, onFinish }: StepBody
       return (
         <>
           <div className="flex flex-1 flex-col p-8 pb-6">
-            <ConnectStep state={state} dispatch={dispatch} onTest={test} />
+            <ConnectStep state={state} dispatch={dispatch} onTest={test} vault={vault} />
           </div>
           <StepFooter
             onBack={back}
-            secondaryLabel={state.keyStatus === 'ok' ? undefined : t('connect.later')}
-            onSecondary={next}
+            secondaryLabel={
+              state.keyStatus === 'ok' || vault.state === 'later' ? undefined : t('connect.later')
+            }
+            onSecondary={vault.state === 'passphrase' ? vault.later : next}
             primaryLabel={t('continue')}
-            primaryDisabled={state.keyStatus !== 'ok'}
+            primaryDisabled={state.keyStatus !== 'ok' && vault.state !== 'later'}
             onPrimary={next}
           />
         </>
@@ -75,7 +92,10 @@ export function StepBody({ state, dispatch, hero, starters, onFinish }: StepBody
           <StepFooter
             onBack={back}
             primaryLabel={team.length ? t('team.continue', { count: team.length }) : t('team.skip')}
-            onPrimary={next}
+            onPrimary={() => {
+              onTeamChosen(team);
+              next();
+            }}
           />
         </>
       );

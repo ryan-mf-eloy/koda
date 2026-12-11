@@ -1,4 +1,5 @@
 import { test as base, type Page } from '@playwright/test';
+import { withDataLayerOptions } from './fixtures/options';
 
 export { expect, type Page } from '@playwright/test';
 
@@ -26,8 +27,11 @@ interface Options {
   live: 'on' | 'off';
 }
 
-/** Playwright's `test`, with every `page.goto` loading the app with the simulator off by default. */
-export const test = base.extend<Options>({
+/**
+ * Playwright's `test`, with every `page.goto` loading the app with the simulator off by default and
+ * the data-layer options of L30 §5.12 (`transport`, `seed`; `test.use({ seed: 'empty' })`).
+ */
+export const test = withDataLayerOptions(base).extend<Options>({
   live: ['off', { option: true }],
   page: async ({ page, live }, use) => {
     const goto = page.goto.bind(page);

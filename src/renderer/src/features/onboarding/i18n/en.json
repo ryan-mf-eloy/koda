@@ -25,6 +25,17 @@
     "detected": "Found Ollama with 3 local models.",
     "later": "I'll do this later"
   },
+  "vault": {
+    "title": "Choose a passphrase",
+    "description": "Koda can't use your system keychain. Choose a passphrase to protect your keys.",
+    "passphrase": "Passphrase",
+    "hint": "At least {{count}} characters.",
+    "confirm": "Confirm passphrase",
+    "tooShort": "Use at least {{count}} characters.",
+    "mismatch": "The passphrases don't match.",
+    "set": "Set passphrase"
+  },
+  "vault_later_permissions": "Until you choose a passphrase, Koda can't store keys or grant permissions such as trusting a folder, “Always allow” or raising a mode. You can choose one later in Settings.",
   "team": {
     "title": "Pick your first teammates",
     "description": "Start small. You can hire, tweak or retire agents anytime.",
@@ -63,13 +74,17 @@
     "description": "Change these whenever you like in Settings.",
     "theme": "Theme",
     "language": "Language",
-    "themes": { "dark": "Dark", "light": "Light", "system": "Match system" }
+    "themes": {
+      "dark": "Dark",
+      "light": "Light",
+      "system": "Match system"
+    }
   },
   "ready": {
     "title": "Your team is ready",
     "titleAlone": "You're all set",
-    "description_one": "Your teammate is waiting in #launch. Say hi.",
-    "description_other": "{{count}} teammates are waiting in #launch. Say hi.",
+    "description_one": "Your teammate is waiting for you. Say hi.",
+    "description_other": "{{count}} teammates are waiting for you. Say hi.",
     "descriptionAlone": "Add teammates whenever you're ready from the Agents page.",
     "open": "Open Koda"
   },

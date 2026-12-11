@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import type { PermissionMode } from '@/domain';
+import { localOnlyWriter, type SettingsWriter, type SettingValues } from '@/shared/preferences';
+import { settingsFromCore, settingsToCore } from './settings-map';
 
 /** Settings that are not presentation preferences (those live in `usePreferences`). */
 export interface SettingsValues {
@@ -21,19 +22,22 @@ export interface SettingsValues {
   worktreePath: string;
   draftPrs: boolean;
   coAuthor: boolean;
+  /** No registry key yet (L26 §5.6, L02): kept in memory for this window only. */
   storeLocally: boolean;
-  /** Rebound shortcuts by id; an empty array means unassigned. */
-  shortcutOverrides: Record<string, string[]>;
 }
 
+/**
+ * What the screen shows before `settings.all` arrives: the registry defaults (L26 §5.1). Paths
+ * stay empty rather than guessed: the Core resolves them against the real home folder.
+ */
 export const settingsDefaults: SettingsValues = {
-  launchAtLogin: true,
+  launchAtLogin: false,
   landingPage: 'last',
   confirmClose: true,
   permissionMode: 'ask',
-  workspaceFolder: '~/Koda',
+  workspaceFolder: '',
   dateFormat: 'auto',
-  timeFormat: '24h',
+  timeFormat: '12h',
   timezone: 'auto',
   doNotDisturb: false,
   dndFrom: '22:00',
@@ -41,41 +45,68 @@ export const settingsDefaults: SettingsValues = {
   badge: true,
   branchPrefix: 'koda/',
   autoFetch: '15m',
-  worktreePath: '~/Koda/worktrees',
+  worktreePath: '',
   draftPrs: true,
   coAuthor: true,
   storeLocally: true,
-  shortcutOverrides: {},
 };
 
 interface SettingsState extends SettingsValues {
+  /** False until the first `settings.all` value is projected. */
+  loaded: boolean;
   /** The row that changed last, for the "Saved" tick. */
   lastSaved?: { id: string; at: number };
+  /** Shows `patch` at once and writes it through `settings.set`; a failure snaps back. */
   update: (rowId: string, patch: Partial<SettingsValues>) => void;
   markSaved: (rowId: string) => void;
   clearSaved: (at: number) => void;
+  /** `settings.reset` of every key this store projects. */
   reset: () => void;
 }
 
-export const useSettingsStore = create<SettingsState>()(
-  persist(
-    (set) => ({
-      ...settingsDefaults,
-      update: (rowId, patch) => set({ ...patch, lastSaved: { id: rowId, at: Date.now() } }),
-      markSaved: (rowId) => set({ lastSaved: { id: rowId, at: Date.now() } }),
-      clearSaved: (at) => set((s) => (s.lastSaved?.at === at ? { lastSaved: undefined } : s)),
-      reset: () => set({ ...settingsDefaults, lastSaved: undefined }),
-    }),
-    {
-      name: 'koda.settings',
-      partialize: ({
-        lastSaved: _saved,
-        update: _u,
-        markSaved: _m,
-        clearSaved: _c,
-        reset: _r,
-        ...values
-      }) => values,
-    },
-  ),
-);
+let writer: SettingsWriter = localOnlyWriter;
+/** Distinguishes saves for the tick; not a time (L30: no clock reads in stores). */
+let saves = 0;
+
+/**
+ * Settings that are not presentation preferences (L30 §5.9 row 21): a projection of
+ * `settings.all` written with `settings.set`. Nothing is persisted; the legacy `koda.settings` key
+ * is imported once by `settings.importLegacy` and deleted (§5.10).
+ */
+export const useSettingsStore = create<SettingsState>()((set, get) => ({
+  ...settingsDefaults,
+  loaded: false,
+  update: (rowId, patch) => {
+    const before = get();
+    const changes = settingsToCore(patch, before);
+    set({ ...patch, lastSaved: { id: rowId, at: ++saves } });
+    if (Object.keys(changes).length === 0) return;
+    writer.write(changes).catch(() => {
+      const now = get();
+      const revert: Partial<SettingsValues> = {};
+      for (const field of Object.keys(patch) as (keyof SettingsValues)[]) {
+        if (now[field] === patch[field]) Object.assign(revert, { [field]: before[field] });
+      }
+      set({ ...revert, lastSaved: undefined });
+    });
+  },
+  markSaved: (rowId) => set({ lastSaved: { id: rowId, at: ++saves } }),
+  clearSaved: (at) => set((s) => (s.lastSaved?.at === at ? { lastSaved: undefined } : s)),
+  reset: () => {
+    set({ lastSaved: undefined });
+    void writer.reset(Object.keys(settingsToCore(settingsDefaults, null))).catch(() => {});
+  },
+}));
+
+/** Connects the store to `settings.set` / `settings.reset` (the app does it at start-up). */
+export function connectSettingsStore(next: SettingsWriter | undefined): void {
+  writer = next ?? localOnlyWriter;
+}
+
+/** Projects a `settings.all` value into the store. */
+export function applySettings(values: SettingValues): void {
+  const state = useSettingsStore.getState();
+  const next = settingsFromCore(values, state);
+  if (Object.keys(next).length > 0 || !state.loaded)
+    useSettingsStore.setState({ ...next, loaded: true });
+}

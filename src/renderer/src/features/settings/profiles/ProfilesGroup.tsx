@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { GitProfile, ID } from '@/domain';
 import { MascotLoader } from '@/design-system/mascots';
 import { Button, toast } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useQuery, useResource } from '@/services';
 import {
   assignedProfileId,
   assignments,
@@ -58,7 +58,7 @@ export function ProfilesGroup() {
   const store = useGitProfilesStore.getState;
   const integrations = useResource(() => services.integrations.list(), []);
   const repos = useResource(() => services.code.repos(), []);
-  const user = useResource(() => services.session.user(), []);
+  const user = useQuery('profile.get', {});
 
   const [editing, setEditing] = useState<Editing>();
   const [dialogOpen, setDialogOpen] = useState(false);

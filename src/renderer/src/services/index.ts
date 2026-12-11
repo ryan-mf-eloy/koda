@@ -11,6 +11,7 @@ export {
   BANNER_DELAY_MS,
   DataLayerProvider,
   SAVED_MS,
+  newCommandKey,
   prefetch,
   runCommand,
   seedCache,
@@ -35,7 +36,21 @@ export type { FrameHandler, StreamFrame } from './data/streams';
 export type { CommandPath, InputOf, OutputOf, QueryPath, StreamPath } from './procedures';
 export { KODA_TARGET, type KodaTarget } from './target';
 export { isLegacyUnavailable, legacyServices } from './legacy/adapters';
-export { importLegacySettings, LEGACY_KEYS } from './legacy/local-storage';
+export {
+  importLegacySettings,
+  LEGACY_KEYS,
+  type LegacyImportOutcome,
+} from './legacy/local-storage';
+export { coreEntityId, legacyEntityId, legacyRoute } from './legacy/fixture-ids';
+// The fuzzy scorer the Core ranks `search.query` with (L25 §5.1, §9), so local results agree.
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Zod-free contract module written for the renderer (see its header); not yet in the eslint.config.js value-import allow-list (requested from the coordinator).
+export {
+  fuzzyMatch,
+  splitByRanges,
+  wordPrefixMatch,
+  type MatchRange,
+  type TextSegment,
+} from '@koda/contracts/lib/fuzzy';
 export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
 
 /**

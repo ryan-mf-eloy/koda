@@ -1,50 +1,39 @@
 import { RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Shortcut } from '@/domain';
 import { Button, ConfirmDialog, SearchInput, toast } from '@/design-system/primitives';
 import { MascotLoader } from '@/design-system/mascots';
-import { services, useResource } from '@/services';
+import { ComingSoon } from '../components/ComingSoon';
 import { useSettingsSearch } from '../lib/search-context';
-import { useSettingsStore } from '../lib/settings-store';
-import { applyOverrides, filterShortcuts } from '../lib/shortcuts';
+import { filterShortcuts } from '../lib/shortcuts';
+import { resetShortcuts, setShortcut, useShortcuts } from '../lib/use-shortcuts';
 import { ShortcutRow } from '../shortcuts/ShortcutRow';
 
-const GROUPS: Shortcut['group'][] = ['general', 'navigation', 'chat', 'code'];
+/** Every group of the catalogue (`settings.shortcuts`), in the order the app uses them. */
+const GROUPS: Shortcut['group'][] = ['general', 'navigation', 'chat', 'code', 'global'];
 
 /** Searchable, rebindable keyboard shortcuts grouped like the app. */
 export function ShortcutsSection() {
   const { t } = useTranslation('settings');
   const search = useSettingsSearch();
-  const defaults = useResource(() => services.session.shortcuts(), []);
-  const overrides = useSettingsStore((s) => s.shortcutOverrides);
-  const update = useSettingsStore((s) => s.update);
+  const { status, shortcuts: all, overridden, error, retry } = useShortcuts();
   const [localQuery, setLocalQuery] = useState('');
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const searching = search.matches !== null;
   const query = searching ? search.query : localQuery;
 
-  const all = useMemo(
-    () => applyOverrides(defaults.data ?? [], overrides),
-    [defaults.data, overrides],
-  );
   const label = (s: Shortcut) => t(`shortcutLabels.${s.id}`, { defaultValue: s.label });
   const visible = filterShortcuts(all, query, label);
 
-  if (defaults.status !== 'ready') return <MascotLoader variant="inline" className="py-6" />;
+  if (status === 'unavailable') return <ComingSoon />;
+  if (status === 'error') return <ComingSoon errorKey={error ?? 'core.internal'} onRetry={retry} />;
+  if (status !== 'ready') return <MascotLoader variant="inline" className="py-6" />;
 
-  const assign = (id: string, keys: string[], unbind?: string) => {
-    const next = { ...overrides, [id]: keys };
-    if (unbind) next[unbind] = [];
-    update('shortcuts', { shortcutOverrides: next });
-  };
-
-  const resetOne = (id: string) => {
-    const next = { ...overrides };
-    delete next[id];
-    update('shortcuts', { shortcutOverrides: next });
-  };
+  const assign = (id: string, keys: string[], unbind?: string) =>
+    void setShortcut(id, keys, unbind).catch(() => undefined);
+  const resetOne = (id: string) => void setShortcut(id, null).catch(() => undefined);
 
   return (
     <div className="flex flex-col gap-5">
@@ -61,7 +50,7 @@ export function ShortcutsSection() {
           <Button
             variant="ghost"
             icon={<RotateCcw strokeWidth={1.75} className="size-4" />}
-            disabled={Object.keys(overrides).length === 0}
+            disabled={overridden.size === 0}
             onClick={() => setConfirmReset(true)}
           >
             {t('shortcuts.resetAll')}
@@ -88,7 +77,7 @@ export function ShortcutsSection() {
                   query={query}
                   all={all}
                   recording={recordingId === shortcut.id}
-                  overridden={overrides[shortcut.id] !== undefined}
+                  overridden={overridden.has(shortcut.id)}
                   onRecord={(on) => setRecordingId(on ? shortcut.id : null)}
                   onAssign={(keys, unbind) => assign(shortcut.id, keys, unbind)}
                   onReset={() => resetOne(shortcut.id)}
@@ -108,8 +97,10 @@ export function ShortcutsSection() {
         cancelLabel={t('common:actions.cancel')}
         tone="neutral"
         onConfirm={() => {
-          update('shortcuts', { shortcutOverrides: {} });
-          toast({ title: t('toasts.shortcutsReset'), tone: 'success' });
+          void resetShortcuts().then(
+            () => toast({ title: t('toasts.shortcutsReset'), tone: 'success' }),
+            () => undefined,
+          );
         }}
       />
     </div>

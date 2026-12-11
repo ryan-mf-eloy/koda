@@ -1,13 +1,17 @@
 import { useTranslation } from 'react-i18next';
 import { SegmentedControl } from '@/design-system/primitives';
 import type { Locale, ThemePreference } from '@/domain';
+import { runCommand } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { StepHeading } from './StepHeading';
 import { ThemeCard } from './ThemeCard';
 
 const THEMES: ThemePreference[] = ['dark', 'light', 'system'];
 
-/** Step 4: theme and language, applied live through preferences. */
+/**
+ * Step 4: theme and language, applied live through preferences (`settings.set`). Agents reply in
+ * the chosen language too (`agentLocale`, L26 §5.9).
+ */
 export function StyleStep() {
   const { t } = useTranslation('onboarding');
   const theme = usePreferences((state) => state.theme);
@@ -37,7 +41,10 @@ export function StyleStep() {
         <SegmentedControl<Locale>
           aria-label={t('style.language')}
           value={locale}
-          onValueChange={(value) => set({ locale: value })}
+          onValueChange={(value) => {
+            set({ locale: value });
+            void runCommand('settings.set', { key: 'agentLocale', value }).catch(() => undefined);
+          }}
           fullWidth
           options={[
             { value: 'en', label: 'English' },

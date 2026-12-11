@@ -225,6 +225,11 @@ export function runCommand<P extends CommandPath>(
   return getDataLayer().runCommand(path, input, options) as Promise<CommandValue<P>>;
 }
 
+/** A fresh idempotency key from the window's data layer (shared by a command's repeats). */
+export function newCommandKey(): string {
+  return getDataLayer().newKey();
+}
+
 export function prefetch<P extends QueryPath>(path: P, input: InputOf<P>): Promise<void> {
   return getDataLayer().cache.prefetch(path, input);
 }

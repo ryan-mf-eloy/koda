@@ -19,12 +19,15 @@ export const MOCK_IMPLEMENTED = {
   'streams.ack': '0.2',
   'streams.cancel': '0.2',
   'vault.status': '0.2',
+  'vault.setup': '0.2',
   'settings.all': '0.2',
   'settings.set': '0.2',
   'settings.reset': '0.2',
   'settings.importLegacy': '0.2',
   'settings.legacyReview': '0.2',
   'settings.dismissLegacyReview': '0.2',
+  'settings.shortcuts': '0.2',
+  'settings.setShortcut': '0.2',
   'profile.get': '0.2',
   'profile.update': '0.2',
   'onboarding.status': '0.2',
@@ -50,6 +53,7 @@ export const MOCK_IMPLEMENTED = {
   'conversations.archive': '0.2',
   'conversations.reopen': '0.2',
   'conversations.delete': '0.2',
+  'search.query': '0.2',
 } as const satisfies Partial<Record<ProcedurePath, string>>;
 
 export type MockPath = keyof typeof MOCK_IMPLEMENTED;

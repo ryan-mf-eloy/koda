@@ -10,8 +10,11 @@ import { createMockClient } from './client';
 import { MockFeed } from './feed';
 import { agentHandlers } from './handlers/agents';
 import { conversationHandlers } from './handlers/conversations';
+import { searchHandlers } from './handlers/search';
 import { settingsHandlers } from './handlers/settings';
 import { onboardingTeamHandlers } from './handlers/onboarding-team';
+import { shortcutHandlers } from './handlers/shortcuts';
+import { vaultHandlers } from './handlers/vault';
 import { newIdentity, systemHandlers, type MockIdentity } from './handlers/system';
 import type { MockHandlers } from './handlers/types';
 import { MockKernel } from './kernel';
@@ -69,11 +72,15 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   const state = new MockState(kernel, buildSeed(params.seed));
   if (params.theme) state.settings.set('theme', params.theme);
   if (params.locale) state.settings.set('locale', params.locale);
+  if (params.vault) state.vault = { state: params.vault, method: null };
   const feed = new MockFeed(kernel);
   const identity = newIdentity(options.instance ?? 1);
   const handlers: MockHandlers = {
     ...systemHandlers(identity),
     ...settingsHandlers,
+    ...shortcutHandlers,
+    ...searchHandlers,
+    ...vaultHandlers,
     ...agentHandlers,
     ...onboardingTeamHandlers,
     ...conversationHandlers,

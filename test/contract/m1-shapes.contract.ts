@@ -5,6 +5,7 @@ import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { LEGS, loadMockCore, type ContractBackend } from './transport';
 
 const KEY = '01JM0CK0000000000000000077';
+const RUN_KEY = '01JM0CK0000000000000000078';
 const UNKNOWN_AGENT = 'agt_01JM0CK00000000000000000ZZ';
 
 interface Outcome {
@@ -46,6 +47,11 @@ async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics
   await step('system.v1.version', () => client.system.v1.version({}));
   await step('system.v1.metrics', () => client.system.v1.metrics({}));
   await step('vault.status', () => client.vault.status({}));
+  // A passphrase works on both legs whatever the host's key store (a headless Linux real Core has
+  // none, so `safe-storage` would answer `vault.unavailable` there and succeed on the mock).
+  await step('vault.setup', () =>
+    client.vault.setup({ method: 'passphrase', passphrase: 'correct horse battery staple' }),
+  );
   const head = hello?.changeSeqHead ?? 0;
 
   const all = await step('settings.all', () => client.settings.all({}));
@@ -57,9 +63,20 @@ async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics
   );
   await step('settings.legacyReview', () => client.settings.legacyReview({}));
   await step('settings.dismissLegacyReview', () => client.settings.dismissLegacyReview({}));
+  await step('settings.shortcuts', () => client.settings.shortcuts({}));
+  await step('settings.setShortcut', () =>
+    client.settings.setShortcut({ id: 'new-tab', keys: ['mod', 'J'] }),
+  );
   await step('profile.get', () => client.profile.get({}));
   await step('profile.update', () => client.profile.update({ name: 'Ana Lima' }));
   await step('onboarding.status', () => client.onboarding.status({}));
+  await step('onboarding.starterTeam', () => client.onboarding.starterTeam({}));
+  await step('onboarding.createTeam', () =>
+    client.onboarding.createTeam({
+      starters: [{ id: 'lead', name: 'Starter lead', role: 'Coordinator' }],
+      idempotencyKey: RUN_KEY,
+    }),
+  );
   await step('onboarding.complete', () =>
     client.onboarding.complete({ skipped: true, idempotencyKey: KEY }),
   );
@@ -113,6 +130,7 @@ async function script(client: KodaClient): Promise<{ outcomes: Outcome[]; topics
     );
   }
   await step('conversations.list', () => client.conversations.list({}));
+  await step('search.query', () => client.search.query({ q: 'a' }));
 
   const topics: string[] = [];
   const feed = await step('feed.changes', () =>
@@ -179,7 +197,7 @@ for (const leg of LEGS) {
         'conversations.finish conversation.kind_unsupported',
         'agents.delete agent.confirm_mismatch',
       ]);
-      expect(result.topics).toEqual(['agents', 'conversations', 'profile', 'settings']);
+      expect(result.topics).toEqual(['agents', 'conversations', 'profile', 'settings', 'vault']);
     });
   });
 }

@@ -1,0 +1,32 @@
+import type { MessageRef } from '@/domain';
+import { i18n } from '@/shared/i18n';
+
+/**
+ * Renders a Core message key (L00 §4.5): an error code from the `errors` namespace,
+ * `<namespace>.<key>` of a loaded namespace (`common.offline_action_failed`), or a full key in
+ * `common`. An unknown key shows the generic internal-error text.
+ */
+export function translateMessage(ref: MessageRef): string {
+  const params = { ...(ref.params ?? {}) } as Record<string, unknown>;
+  if (i18n.exists(ref.key, { ns: 'errors' })) return i18n.t(ref.key, { ...params, ns: 'errors' });
+  const dot = ref.key.indexOf('.');
+  if (dot > 0) {
+    const ns = ref.key.slice(0, dot);
+    const key = ref.key.slice(dot + 1);
+    if (i18n.exists(key, { ns })) return i18n.t(key, { ...params, ns });
+  }
+  // Keys main shares with the renderer (`storage.confirm.*`, `shell.*`) live in `common`.
+  if (i18n.exists(ref.key, { ns: 'common' })) return i18n.t(ref.key, { ...params, ns: 'common' });
+  return i18n.t('core.internal', { ns: 'errors' });
+}
+
+/**
+ * The reason text an error's `params.reason` names (`settings.invalid_value`,
+ * `settings.precondition`), from the settings namespace; undefined when there is none.
+ */
+export function translateReason(ref: MessageRef): string | undefined {
+  const reason = ref.params?.['reason'];
+  if (typeof reason !== 'string') return undefined;
+  const key = `reasons.${reason}`;
+  return i18n.exists(key, { ns: 'settings' }) ? i18n.t(key, { ns: 'settings' }) : undefined;
+}

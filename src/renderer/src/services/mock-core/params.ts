@@ -13,6 +13,8 @@ export interface MockParams {
   /** `?theme=` and `?lang=`, written into the mock's settings. */
   theme?: 'dark' | 'light' | 'system';
   locale?: 'en' | 'pt-BR';
+  /** `?vault=`: the vault's state at start (onboarding's vault branch, L26 §4.1). */
+  vault?: 'uninitialized' | 'unavailable';
 }
 
 export const MOCK_MAX_LATENCY_MS = 5_000;
@@ -25,6 +27,7 @@ export function parseMockParams(params: URLSearchParams): MockParams {
     .filter(Boolean);
   const theme = params.get('theme');
   const lang = params.get('lang');
+  const vault = params.get('vault');
   return {
     live: params.get('live') !== 'off',
     seed: params.get('seed') === 'empty' ? 'empty' : 'default',
@@ -35,5 +38,6 @@ export function parseMockParams(params: URLSearchParams): MockParams {
     failCore: fail.includes('core'),
     ...(theme === 'dark' || theme === 'light' || theme === 'system' ? { theme } : {}),
     ...(lang === 'en' || lang === 'pt-BR' ? { locale: lang } : {}),
+    ...(vault === 'uninitialized' || vault === 'unavailable' ? { vault } : {}),
   };
 }

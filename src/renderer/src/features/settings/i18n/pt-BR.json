@@ -520,5 +520,19 @@
       "expired": "precisa entrar de novo",
       "error": "recusada"
     }
+  },
+  "chooseFolder": {
+    "workspace": "Escolha a pasta do espaço de trabalho",
+    "worktrees": "Escolha a pasta dos worktrees",
+    "projects": "Escolha a pasta dos projetos"
+  },
+  "reasons": {
+    "system": "O Koda não pode usar uma pasta do sistema.",
+    "data_dir": "O Koda não pode usar a própria pasta de dados.",
+    "agent_folder": "Esta pasta pertence a um agente.",
+    "not_writable": "O Koda não consegue gravar nesta pasta.",
+    "root": "O Koda não pode usar a pasta principal de um disco.",
+    "runs_active": "Espere os agentes terminarem o trabalho e tente de novo.",
+    "login_item": "Seu computador não deixou o Koda mudar isto. Confira os itens de login nas configurações do sistema."
   }
 }

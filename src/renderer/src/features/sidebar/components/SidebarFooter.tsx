@@ -1,13 +1,13 @@
 import { ChevronsUpDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useQuery } from '@/services';
 import { UserMenu } from './UserMenu';
 
 /** Bottom of the expanded sidebar: the user chip; workspace utilities live in its menu. */
 export function SidebarFooter() {
   const { t } = useTranslation('sidebar');
-  const user = useResource(() => services.session.user(), []);
+  const user = useQuery('profile.get', {});
 
   return (
     <div className="border-t border-line p-2">
@@ -21,7 +21,9 @@ export function SidebarFooter() {
             <Avatar name={user.data?.name ?? ' '} size="lg" hue={300} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm font-medium text-fg">{user.data?.name}</span>
-              <span className="truncate text-2xs text-fg-muted">{user.data?.email}</span>
+              {user.data?.email ? (
+                <span className="truncate text-2xs text-fg-muted">{user.data.email}</span>
+              ) : null}
             </span>
             <ChevronsUpDown strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
           </button>
