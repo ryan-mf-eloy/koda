@@ -133,3 +133,59 @@ describe('onboarding commands (L26 §5.9)', () => {
     expect(screen.getByTestId('where').textContent).toMatch(/^\/chat\//);
   });
 });
+
+describe('onboarding "Connect a model" outcomes (L26 §5.9)', () => {
+  /**
+   * The mock Core scripts what a key would do at the provider (M2 breakdown §3 R-a): `invalid` →
+   * the provider answers 401 (`provider.auth_failed`), `timeout` → no answer (`provider.timeout`).
+   */
+  async function testKey(key: string) {
+    start('live=off&seed=empty');
+    await toConnectStep();
+    await flush();
+    await user().click(screen.getByRole('button', { name: 'Anthropic' }));
+    await user().type(screen.getByLabelText(/connect\.keyLabel/), key);
+    await user().click(screen.getByRole('button', { name: 'connect.test' }));
+    await flush();
+  }
+
+  /** The key reached the Core only as `secrets.submitRequested`'s input (canary). */
+  function keyOnlyInSubmit(key: string) {
+    for (const call of harness.calls) {
+      if (call.path === 'secrets.submitRequested') continue;
+      expect(JSON.stringify(call.input) ?? '', call.path).not.toContain(key);
+    }
+    expect(harness.callsTo('secrets.submitRequested')).toHaveLength(1);
+  }
+
+  it('L26 AC 10: a 401 shows the key as invalid and saves nothing', async () => {
+    const key = 'sk-ant-invalid-CANARY0123456789';
+    await testKey(key);
+    expect(screen.getByText('connect.invalid')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'connect.retry' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/connect\.keyLabel/)).toHaveAttribute('aria-invalid', 'true');
+    expect(harness.callsTo('providers.addCredential')).toHaveLength(0);
+    keyOnlyInSubmit(key);
+  });
+
+  it('L26 AC 10: no answer (timeout) shows a connection error with Retry', async () => {
+    const key = 'sk-ant-timeout-CANARY0123456789';
+    await testKey(key);
+    expect(screen.getByText('connect.error')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'connect.retry' })).toBeInTheDocument();
+    expect(screen.queryByText('connect.invalid')).not.toBeInTheDocument();
+    expect(harness.callsTo('providers.addCredential')).toHaveLength(0);
+    const [test] = harness.callsTo('providers.test');
+    expect(test?.input).toMatchObject({ draft: { brand: 'anthropic', kind: 'api-key' } });
+    keyOnlyInSubmit(key);
+  });
+
+  it('L26 AC 10: a key the provider accepts connects the seeded row and counts its models', async () => {
+    const key = 'sk-ant-api03-CANARY0123456789';
+    await testKey(key);
+    expect(screen.getByText('connect.connected_models')).toBeInTheDocument();
+    const [added] = harness.callsTo('providers.addCredential');
+    expect(added?.input).toMatchObject({ kind: 'api-key' });
+    keyOnlyInSubmit(key);
+  });
+});
