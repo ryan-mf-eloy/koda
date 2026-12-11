@@ -511,7 +511,8 @@ Drain on quit: stop accepting new runs and triggers; ask runtimes to interrupt w
 that is in L08 §4.1's remote-effect set becomes `unknown`, never `cancelled` (L08 §4.1, L06 §6.2;
 core#7); one in the process set ends `cancelled` with `tool.terminated`. Then terminate child process groups (SIGTERM, 3 s, SIGKILL; Windows Job Object
 close); `wal_checkpoint(TRUNCATE)` with 2 s budget; set `boot.lastShutdown = clean`; release lock;
-exit 0. Default `deadlineMs` 15 000 for quit/update, 5 000 for OS shutdown.
+wait 100 ms so what the drain queued on the ports (stream `end` frames, the
+`system.leaveSafeMode` reply) is posted; exit 0. Default `deadlineMs` 15 000 for quit/update, 5 000 for OS shutdown.
 
 ### 5.6 Power, sleep and background
 
@@ -823,7 +824,8 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 | Dev-attach from another origin    | upgrade check                | nothing (dev only)                                         | connection refused, logged                                          |
 
 A utility process gets no event when `parentPort` closes: the Core treats a main that has sent
-nothing (not even a `ping`) for 3 ping intervals after `ready` as gone.
+nothing (not even a `ping`) for 3 ping intervals after `ready` as gone; the watch is off while
+the Core is `suspended` (§5.6) and re-armed by `resume`.
 
 ## 7. Security
 
