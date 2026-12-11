@@ -925,7 +925,8 @@ that the relay forwards only paths this Core announced, and the ingress limits),
 request bytes and headers over the room's channel to this listener, which runs every check of §4.3 itself (`reachability: 'relay'`). The
 switch states the risk (key `automations.relay_webhooks_risk`): the relay operator can read webhook
 bodies in transit, and while this computer is off the relay answers 503 so the vendor retries.
-Signatures are verified on the desktop, so the relay can neither forge nor alter a delivery.
+Signatures are verified on the desktop, so the relay can neither forge nor alter a delivery; a
+replayed one is caught by the timestamp window or the delivery-id reservation (§4.3).
 Two path families exist: `/hooks/<webhook_token>` for webhook triggers (one automation each) and
 `/events/<subscription_token>` for integration event subscriptions (§5.7, one per watched resource
 and receiver; the desktop's is shared by its triggers and task links). The Core announces its live
@@ -1044,16 +1045,23 @@ L16 §5.13 lists, per integration, the credential and the m5-verify facts (signa
 vector, retry window, retention, cursor field, version field); every vendor detail above is gated by
 that record.
 
-**Vendor version of an observation** (`event_items.vendor_version`, used by the item diff of
-§5.7.3): GitHub and GitLab use L20's ordering; Linear the issue's `updatedAt` (ms) together with the
-newest issue-history entry id; Jira the issue's `fields.updated` together with the highest
-`changelog` history id; ClickUp `date_updated`; PagerDuty the incident's `last_status_change_at`;
-Asana, Notion, Intercom, HubSpot and Shopify their modification timestamp; Sentry and the
-remaining sources give none for a status (`vendor_version` null), so their field-change keys are
-receiver-scoped (§5.7.3 step 2). The per-field **change version** used in dedup keys comes from the
-same records (§5.7.3). Sources whose events are only
-creations, messages or immutable vendor events (Slack, Gmail, Stripe, Discord, YouTube) have no item
-diff.
+**Vendor version of an observation** (`event_items.vendor_version`, used only to order
+observations in step 3.1 of §5.7.3): GitHub and GitLab use L20's ordering; Linear the issue's
+`updatedAt` (ms) together with the newest issue-history entry id; Jira the issue's `fields.updated`
+together with the highest `changelog` history id; ClickUp `date_updated`; PagerDuty the incident's
+`last_status_change_at`; Asana, Notion, Intercom, HubSpot and Shopify their modification timestamp;
+Sentry and the remaining sources give none (`vendor_version` null).
+
+The per-field **change version** used in shared dedup keys is narrower: only a vendor record of
+that one field change, the same on every receiver whenever it observes the item — Linear the
+issue-history entry id that set the field, Jira the `changelog` history id that set it, PagerDuty
+`last_status_change_at` (it changes only with the status). An item modification timestamp is not a
+change version: a later edit of any other field moves it, so two receivers that observe the same
+status change at different times would key it differently (automations #2). ClickUp, Asana,
+Notion, Intercom, HubSpot, Shopify, Sentry and the remaining sources therefore have no change
+version: their field-change keys are receiver-scoped and the hand-over compares them by value
+(§5.7.3 step 2, §5.13.3). Sources whose events are only creations, messages or immutable vendor
+events (Slack, Gmail, Stripe, Discord, YouTube) have no item diff.
 
 Integrations with no vendor event mechanism reachable by Koda (Figma, Docker, MongoDB and Redis,
 which are local MCP servers holding their own connection) get change detection through a schedule
@@ -1121,21 +1129,25 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
    | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
    | creation (`issue.created`, `issues.opened`, `message.received`, …)                                                 | `<item kind>:<vendor id>:created`                                                                                      |
    | message or comment (`comment.created`, Slack messages, `app_mention`)                                              | `msg:<container id>:<vendor message id>`                                                                               |
-   | change of a field (`issue.status_changed`, `issue.assigned`, regressed, resolved), source with a change version    | `<item kind>:<vendor id>:<field>:<change version>` (shared)                                                            |
-   | change of a field, source whose change version is null (Sentry and the remaining sources of §5.7.1's version list) | `<item kind>:<vendor id>:<field>:<receiver>:<change_seq>` (receiver-scoped; `receiver` = `desktop` or `host:<hst_id>`) |
+   | change of a field (`issue.status_changed`, `issue.assigned`, regressed, resolved), source with a change version (Linear, Jira, PagerDuty) | `<item kind>:<vendor id>:<field>:<change version>` (shared)                                                            |
+   | change of a field, source with no change version (every other source with an item diff, §5.7.1)                    | `<item kind>:<vendor id>:<field>:<receiver>:<change_seq>` (receiver-scoped; `receiver` = `desktop` or `host:<hst_id>`) |
    | Stripe events                                                                                                      | `evt:<Stripe event id>` (the same id in the API and the webhook)                                                       |
-   | forge events (GitHub, GitLab)                                                                                      | L20's dedup key (L20 §3.6)                                                                                             |
+   | forge events (GitHub, GitLab, Bitbucket)                                                                           | L20's dedup key, one suffix per event (the table of L20 §3.6)                                                          |
    | `issue.changed` (Linear, Jira; internal, read by L17's `task-sync`, any field)                                     | `issue:<vendor id>:changed:<vendor updatedAt>`                                                                         |
 
-   The **change version** of a field change is the vendor's own record of that change, the same on
-   every receiver (§5.7.1 names the version per source): Linear the id of the issue-history entry
-   that set the field, Jira the `changelog` history id that set it, PagerDuty
-   `last_status_change_at`, ClickUp `date_updated`, Asana, Notion, Intercom, HubSpot and Shopify
-   their modification timestamp. A webhook observation whose body lacks it (a Linear delivery carries
+   The **change version** of a field change is the vendor's own record of that one change, the same
+   on every receiver (§5.7.1): Linear the id of the issue-history entry that set the field, Jira the
+   `changelog` history id that set it, PagerDuty `last_status_change_at`. No item modification
+   timestamp is used as a change version. A webhook observation whose body lacks it (a Linear delivery carries
    `updatedFrom` but no history id) reads the item's history once through the poll API (counted in
    the poll budget) before the key is made. `change_seq` is a local counter of the receiver's own
    `event_items` row: it appears only in receiver-scoped keys, which are never copied to or merged
    into another receiver's `event_keys` (§5.13.2, §5.13.3).
+
+   **Caused by a run** (automations #6). A creation or message event whose vendor id has a
+   `vendor_writes` row (§2.3, §5.12) for the same source and account is stamped with that row: the
+   event's `chain_depth` = the row's `chain_depth` + 1, its payload carries `causedByRunId` and
+   `causedByAutomationId`, and the envelope carries `createdByKoda: true` (§5.7.4).
 
 3. **Item diff.** Change events are derived by comparing the observed fields (state, assignee,
    substatus) with the last stored ones in `event_items` (§2.3) inside the write transaction, in this
@@ -1153,29 +1165,40 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
       to the row. A vendor retry or a delayed webhook carrying an earlier state therefore never
       moves the item backwards.
    2. **No version to compare.** When the source gives none and a webhook observation differs from
-      a row stored by a poll less than one poll interval ago, the intake does not emit; it re-reads
-      the item through the poll API once (counted in the poll budget) and diffs that read instead.
+      the stored row, however and whenever that row was stored, the intake does not emit from the
+      delivery; it re-reads the item through the poll API once (counted in the poll budget) and
+      diffs that read instead, so a late or replayed delivery of an earlier state never moves the
+      row backwards or emits a change the item no longer has (automations #4).
    3. **Diff.** A change increments `change_seq`, stores the vendor version and yields one event;
       observing the same values again — the poll after the webhook, or a late webhook after the
       poll — yields nothing. Rapid A → B → A changes seen only by a poll yield no event; the webhook
       path sees each.
 4. `INSERT OR IGNORE` into `event_keys`; only when the row is new are the payload blob and
-   `integration.event_received` written, in the same transaction. GitHub and GitLab items are handed
-   to L20 (`EventSource.ingest`), which applies its own key and emits the forge events of §2.6.
+   `integration.event_received` written, in the same transaction. GitHub, GitLab and Bitbucket items
+   are handed to L20 (`EventSource.ingest`), which applies its own key and emits the forge events of
+   §2.6.
 5. The `triggers` consumer matches each event to enabled triggers the desktop may fire (§4.4) by
    `(source, account, name, scope)` and the filter (§5.6); `trigger_ref = 'ie:<source>:<dedup key>'`,
    unique per automation, so no occurrence runs an automation twice. An event is skipped for an
    automation when a host already handled it there (§5.13.3): its shared dedup key is a `key` row of
    `automation_handled_keys` for that automation, or, for a receiver-scoped key, a `value` row names
-   the same source, account, item, field and new value with the event's `occurredAt` at or before
-   that row's `through`.
+   the same source, account, item, field and new value and the desktop's previous stored
+   observation of the item (`event_items.updated_at` as it was before this diff; no stored row counts
+   as earlier) is at or before that row's `through`. A matching `value` row is deleted in the same transaction (consumed), so a
+   later change to the same value fires. The skip touches only that automation: the event itself is
+   stored and every other trigger and task link receives it. An event whose `causedByAutomationId`
+   is this automation is skipped `loop` (§5.12).
 
 #### 5.7.4 Payload shape and taint
 
 The envelope stored in the blob and read by `{{event}}`:
 `{ source, event, occurredAt, actor: { id, name? } | null, resource: { kind, id, key?, url? },
-thread: string | null, title?, url?, fields, raw }` (`thread` per source as listed in §5.8), where `raw` is the vendor object (≤ 1 MiB; larger is cut with a
-marker). `{{event.title}}`, `{{event.url}}` and `{{event.author}}` read `title`, `url` and
+thread: string | null, title?, url?, fields, createdByKoda, raw }` (`thread` per source as listed in
+§5.8), where `raw` is the vendor object (≤ 1 MiB; larger is cut with a marker). `occurredAt` is the
+vendor's time of the change where its record gives one (history entry, changelog, event or message
+time), else the time this receiver observed it; nothing compares it across receivers (§5.7.3 step
+5 uses the stored observation time instead). `createdByKoda` is true when the item was created by
+a Koda run (§5.7.3 step 2, `vendor_writes`). `{{event.title}}`, `{{event.url}}` and `{{event.author}}` read `title`, `url` and
 `actor.name`. Filter aliases (`label`, `status`, `assignee`, `channel`, `project`, `team`, `type`,
 `author`, …) are listed per event by `eventCatalog`; JSON Pointers address `raw`.
 
@@ -1208,7 +1231,10 @@ outside thread, never one shared by every sender: the thread id comes from the e
 GitHub and GitLab issue or PR, Sentry issue id, Stripe customer id, Discord channel and thread,
 WhatsApp sender; the key is `<acc_id>:<thread id>`. A webhook trigger has no account, so its key is
 `aut:<aut_id>` unless the trigger sets `thread_path` (a JSON Pointer into the body naming the
-sender or thread), then `aut:<aut_id>:<value>`. Runs in one thread see that thread's earlier turns and nothing else; they get
+sender or thread), then `aut:<aut_id>:<value>`. A Run now or test of such an automation that carries a payload is an
+external-instruction run too (§5.9): it uses the key its payload yields by the same rules, and
+`aut:<aut_id>:test` when the payload names no account and no `thread_path` value (automations #5).
+Runs in one thread see that thread's earlier turns and nothing else; they get
 no handoff note and `{{last_run}}` = `automation.never_ran`, so one stranger's request never sees
 another's result (core3#4). The L06 run has
 `trigger = 'automation'` or `'routine'` and `automation_run_id`; its ledger rows carry purpose
@@ -1227,8 +1253,10 @@ agent-written routine they are plain text, so a model cannot widen its own deleg
 `@/skill` preloads the skill (L12).
 
 **Handoff source and taint (R56, work3#5).** The previous run used for the handoff note and
-`{{last_run}}` is the newest ended run of this automation created at or after `handoff_after`; with
-none, there is no handoff note and `{{last_run}}` is `automation.never_ran`. Both are model output:
+`{{last_run}}` is the newest run of this automation created at or after `handoff_after` whose status
+is `success`, `failed`, or `skipped` with reason `no-update`, whose cause is not `test`, and that is
+not a `host-dup` row (`dup_of_run_id` null); other skips, cancelled runs and tests never replace
+it (automations #12). With none, there is no handoff note and `{{last_run}}` is `automation.never_ran`. Both are model output:
 they are always inserted inside untrusted-data delimiters, and when that run has `tainted = 1` the
 new run starts tainted under L09 §4.3 (taint follows text; L09 owns the rule). `automation_runs.tainted`
 is written from the session's taint state when the run ends. Because a run that starts tainted also
@@ -1270,12 +1298,15 @@ this document does not restate it. L18 sets on each run:
 | schedule, catch-up                            | `system`             | 1            | `owner`; `agent` for an agent-written routine (§5.15)                                     | the automation's              |
 | event                                         | `system`             | 1            | `owner`; `agent` for an agent-written routine; `external` when `payload_is_request = 1` ¹ | the event's                   |
 | webhook                                       | `webhook:<id>`       | 1            | `owner`; `agent` for an agent-written routine; `external` when `payload_is_request = 1` ¹ | the automation's              |
-| Run now, test (a user)                        | the calling user     | 1            | `owner`; `agent` for an agent-written routine                                             | the automation's              |
+| Run now, test (a user)                        | the calling user     | 1            | `owner`; `agent` for an agent-written routine; `external` when `payload_is_request = 1` and the run carries a payload (`test` of an event or webhook automation always does) ¹ | the automation's              |
 | `routine_run_now` (an agent)                  | `agent:<id>`         | 1            | `agent`                                                                                   | the calling run's + 1 (§5.15) |
 | event mirrored from a host                    | `system`             | 1            | `owner` (`payload_is_request` ignored)                                                    | the event's (§5.13)           |
 | any cause, fired by a host on its own (§5.13) | the cause row's      | 1            | the cause row's                                                                           | the cause row's               |
 
-¹ `external` wins over `agent`: with `payload_is_request = 1` the payload is the instruction, and an
+¹ `external` wins over `agent`: with `payload_is_request = 1` the payload is the instruction, whoever
+started the run, so a user's Run now or test re-runs a stranger's stored message with the same
+reduced surface as its real delivery (L09 §5.6.1: mode `ask`, no routine, task or delegation tools,
+the per-conversation file root), in the conversation of §5.8; an
 agent-written prompt in such a run is inserted inside untrusted-data delimiters like the payload
 (work4#1). `agent` holds for every cause of an agent-written routine until `confirmAuthor`.
 
@@ -1302,7 +1333,8 @@ network unless the agent's egress list allows it. While the kill switch is engag
 
 Per automation: `max_runs_per_hour` (default 20, 1–200). Workspace: 100 runs per hour across all
 automations and routines (10–300, setting `automations.maxRunsPerHour`, L26). Queue depth with
-overlap `queue`: 3 waiting runs; more are skipped (`overlap`). Rate-limited skips in one hour
+overlap `queue`: 3 waiting runs; more are skipped (`overlap`); catch-up runs of a scan are not
+counted (§5.2). Rate-limited skips in one hour
 collapse into one row with `trigger_ref = 'rate-limit:<hour start>'` and `missed_count`; event and
 webhook triggers refused while the kill switch is engaged collapse the same way into
 `trigger_ref = 'kill-switch:<hour start>'`, so a sender retrying a 503 neither floods the history
@@ -1323,7 +1355,22 @@ persisted.
 ### 5.12 Loops
 
 An automation never triggers on its own events. Events caused by automation runs carry
-`chain_depth + 1`; a trigger whose event has depth ≥ 3 is skipped (`loop`).
+`chain_depth + 1`; a trigger whose event has depth ≥ 3 is skipped (`loop`). An event caused by a
+run of the same automation (`koda` events by `automation_id`, external events by
+`causedByAutomationId`) is skipped (`loop`) for that automation at any depth.
+
+**Through the vendor** (automations #6). A run that creates a vendor item through an integration
+tool (a comment, a message, an issue, a post) leaves a `vendor_writes` row (§2.3): L16 passes
+`{ source, accountId, vendorItemId, runId }` from the tool result (L16 §5.9) on the Core that runs
+the call, and L18 adds the run's automation (null for a run of no automation) and its `chain_depth`
+in the transaction that records the tool result. For a run the desktop dispatched to a host, the
+desktop also writes the row from the run's mirrored tool result, which carries the same
+`vendorItemId`, so both intakes recognise the item. When that Core's intake later
+meets the item as a creation or message event (§5.7.3 step 2), the event carries the run's depth
++ 1 and `causedByAutomationId`, so an automation that answers in the thread it watches does not
+fire on its own answer, and a chain through vendors stops at depth 3 like an in-process chain.
+Rows are kept 30 days. Changes to existing items (status, assignee) are not recorded: their later
+changes may be anyone's.
 
 The depth of an automation run (`automation_runs.chain_depth`, copied to the L06 run's
 `chain_depth`) is: the automation's own `chain_depth` (0 when user-written, §5.15 when
@@ -1383,7 +1430,7 @@ envelope. L18 defines `AutomationSpecV1`'s content:
 | delegate targets | the agent ids an `@Agent` token in a user-written prompt makes `delegate` targets (L19 §5.4); L24b ships their templates (L24b §5.33.2)                                                                                                                                                                                                                             |
 | memory snapshot  | the agent's active, untainted agent-scope entries for offline `memory_search` (L11 §5.10)                                                                                                                                                                                                                                                                           |
 | knowledge copy   | only with `copyKnowledge` (L13 §5.10)                                                                                                                                                                                                                                                                                                                               |
-| intake seed      | for event triggers an `AutomationIntakeV1` (§5.13.3) built from the desktop's intake: the `event_polls` cursor and ETag, the `event_items` rows of the scope and the shared `event_keys` of the last 30 days (receiver-scoped keys are not copied, §5.7.3), from which the host's **own** intake starts; for the webhook path the host's own subscription (§5.13.3) |
+| intake seed      | for event triggers an `AutomationIntakeV1` (§5.13.3) built from the desktop's intake: the `event_polls` cursor and ETag, the `event_items` rows of the scope, and as `handled` `key` entries the shared `event_keys` of the last 30 days (receiver-scoped keys and `dlv:` reservations are not copied, §5.7.3), from which the host's **own** intake starts; the host stores those entries as `automation_handled_keys` of this automation, never in its `event_keys`, so another automation already installed there still receives them; for a webhook trigger the `delivery` entries of the desktop's `webhook_deliveries` rows within retention, written into the host's `webhook_deliveries`; for the webhook path the host's own subscription (§5.13.3) |
 
 The **desired state** (`installed`, `paused` with its reason, `removed`), the lease and the agent's
 pause and archive are not part of the definition and do not bump `rev`: they travel through the
@@ -1400,20 +1447,28 @@ to triggers:
 
 - **`AutomationIntakeV1`** (owned here; edge4#8, R82, work5#1): `{ automationId,
 lastScheduledAt, handled: ({ form: 'key', source, accountId, dedupKey, at } | { form: 'value',
-source, accountId, itemId, field, toValue, at })[] (≤ 30 days), cursors: { resource, cursor,
-etag?, vendorVersions }[], firedThrough }`. `handled` lists every event the host ran or filtered
-  for this automation: a shared dedup key (§5.7.3) in `key` form, and a field change of a source
-  whose keys are receiver-scoped in `value` form (its receiver-scoped key is never sent).
+source, accountId, itemId, field, toValue, at } | { form: 'delivery', deliveryId, outcome:
+'accepted' | 'filtered', at })[] (≤ 30 days; `delivery` entries within the scheme's
+`webhook_deliveries` retention), cursors: { resource, cursor, etag?, vendorVersions }[],
+firedThrough }`. `handled` lists every event the host ran or filtered for this automation: a
+  shared dedup key (§5.7.3) in `key` form, a field change of a source whose keys are
+  receiver-scoped in `value` form (its receiver-scoped key is never sent), and each webhook
+  delivery id the host's listener accepted or filtered for a webhook trigger in `delivery` form.
   `firedThrough` is the time up to which the host handled events for it: the moment it stopped the
   install. The desktop sends one at install (the seed above); the host returns its own in the
   reconcile answer whenever the desired state is `removed` or the desktop took over, and the
   desktop adopts it in the transaction that moves the record back to the desktop:
-  `last_scheduled_at = max(desktop, host)`, every `handled` entry into `automation_handled_keys`
-  (`through = firedThrough`), and the shared keys into its `event_keys` (`via = 'host'`) so its own
-  intake drops those events too. After that a desktop event is skipped for the automation when its
-  shared key was handled, or when a `value` entry names the same item, field and new value and the
-  event's `occurredAt` is at or before `firedThrough` (§5.7.3 step 5). Deferred home calls never
-  travel in it; they have their own replay step (§5.13.5).
+  `last_scheduled_at = max(desktop, host)`, every `key` and `value` entry into
+  `automation_handled_keys` (`through = firedThrough`), and every `delivery` entry into
+  `webhook_deliveries` (`expires_at` = its `at` + the scheme's retention) before the desktop token is
+  served again. Nothing is written into the desktop's `event_keys`: that row gates an event for every
+  desktop trigger and task link on the resource, and the desktop's intake may not yet have observed
+  what the host handled (automations #1). After that a desktop event is skipped for this automation
+  only, when its shared key was handled, or when a `value` entry names the same item, field and new
+  value and the desktop's previous stored observation of the item is at or before `firedThrough`
+  (the entry is consumed, §5.7.3 step 5); a delivery retried by the sender to the desktop URL
+  answers 200 duplicate (§4.3 step 7). Deferred home calls never travel in it; they have their own
+  replay step (§5.13.5).
 - **Missed runs across the hand-over.** The host applies §5.2 from `resume_after`; occurrences
   held while the install was unconfirmed are the host's to fire or skip, never the desktop's.
 - **Event intakes stay separate** (R82). While installed, the host polls and receives with its own
@@ -1428,7 +1483,10 @@ etag?, vendorVersions }[], firedThrough }`. `handled` lists every event the host
 - **Webhook triggers.** While installed, the trigger's URL is the host's (L24b §5.33.6,
   `autonomy_webhook_base`) with its own token; the desktop listener answers 404 for the desktop
   token. The desktop token is kept, so moving back needs no change at the sender when the user
-  points the sender at both URLs (the editor says so).
+  points the sender at both URLs (the editor says so). Because such a sender retries the 404s to the
+  desktop URL, the host's accepted and filtered delivery ids come back as `delivery` entries and
+  reserve those ids on the desktop before its token is live again, so a retry of a delivery the host
+  ran starts no second run (automations #3).
 - **"Take over now"** (L24b `hosts.takeOverAutomation`, dialog key
   `automations.force_takeover_risk`, which states that both sides may fire until the host
   reconnects, and that events and occurrences the host handled in the meantime are the host's):
@@ -1441,7 +1499,7 @@ etag?, vendorVersions }[], firedThrough }`. `handled` lists every event the host
   standing for the events only the host saw and for the schedule occurrences in that interval
   (`missed_from`, `missed_to`, and `missed_count` for a schedule); no missed-run policy (§5.2) applies to that interval
   (work5#5). The desktop may fire from the take-over on. At reconnect the host's
-  `AutomationIntakeV1` is merged as above;
+  `AutomationIntakeV1` is stored as above (never into `event_keys`);
   a synced host run whose `occurrence_key` equals a desktop run's is stored as a duplicate:
   `scheduled_at = null`, `local_occurrence = null`, `trigger_ref = 'host-dup:<arn>'`,
   `dup_of_run_id` = the desktop run, shown as "Also ran on <host>"; nothing is hidden or merged away.
@@ -1554,7 +1612,11 @@ message.
    conversation, and an outsider's are `external` in theirs. The run: principal `system`,
    `unattended = 1`, `instruction_source` `owner` for an owner pairing, `external` otherwise (L09
    §5.6.1 maps a chat-bridge message so; `external` then requires audience `anyone` and applies L09's
-   restrictions).
+   restrictions). A non-owner sender's message to an agent whose audience is not `anyone` starts
+   nothing: it is dropped and counted with reason `audience` (`bridge_drops`), and the drawer shows
+   the count with a link to the agent's audience setting; `bridge.startPairing { isOwner: false }`
+   already returns `hint: 'audience'` for such an agent, so the pairing dialog says so before a code
+   is shared (automations #17).
 3. **What the run sees of the chat.** Its history is its own conversation only. In a chat with more
    than one participant, the run's input also carries the chat's visible messages since this
    sender's previous message (at most 20, ≤ 8,000 chars), inside untrusted-data delimiters with each
@@ -1638,7 +1700,12 @@ host run, dispatched or fired by the host on its own.
 
 **Provenance.** `routine_create`, and a `routine_update` that changes the prompt or the schedule,
 are provenance writes: they set `author_kind = 'agent'`, `author_run_id` = the calling run,
-`origin_mode_cap` = its effective mode and `chain_depth` = its `chain_depth` + 1.
+`origin_mode_cap` = its effective mode and `chain_depth` = its `chain_depth` + 1. Provenance is
+monotonic (as for tasks, L17 §5.13): on a routine that already has `author_kind = 'agent'` a
+provenance write sets `origin_mode_cap` = the narrower of the current cap and the run's effective
+mode and `chain_depth` = the larger of the current depth and the run's depth + 1, so a clean run
+that reschedules a routine a tainted run wrote never widens its cap or lowers its depth; only
+`confirmAuthor` (below) clears them (automations #11).
 
 **Inbound triggers written by an agent** (R58, work4#1). A routine with an event or webhook
 trigger that an agent wrote, or whose trigger, filter or prompt an agent changed, is `paused` with
@@ -1711,10 +1778,10 @@ approval (`remote-with-approval`), because it changes a third-party system.
 | Run exceeds max time                                                 | L06 cancel; `failed` `automation.timeout`                                                                                                   | run row error                                                           |
 | Run held too long                                                    | L06 cancel; `failed` `automation.stalled`; counts toward auto-pause                                                                         | run row error, inbox `failed`                                           |
 | Agent paused                                                         | occurrences `skipped` (`agent-paused`), no runs                                                                                             | skip rows                                                               |
-| Kill switch engaged                                                  | occurrences and deliveries `skipped` (`kill-switch`, collapsed per hour); webhooks answered 503 without reserving the delivery id (§4.3)    | skip rows; the sender's retry runs on release                           |
+| Kill switch engaged                                                  | occurrences and deliveries `skipped` (`kill-switch`, collapsed per hour); webhook-trigger deliveries (`/hooks/`) answered 503 without reserving the delivery id; event-subscription deliveries (`/events/`) are stored and their triggers skipped like polled events (§4.3) | skip rows; the sender's retry runs on release                           |
 | Agent archived                                                       | its routines and the automations targeting it paused (`agent-archived`); restored on unarchive (§4.1)                                       | Paused tab with the reason                                              |
 | Destination conversation deleted                                     | delivered to inbox instead; destination reset                                                                                               |                                                                         |
-| Listener port in use                                                 | next 10 ports tried; if none, webhook automations show `reachability: 'local'` and `automation.listener_failed` is emitted (inbox `failed`) | inbox item                                                              |
+| Listener port in use                                                 | next 10 ports tried; if none, webhook automations show `reachability: 'local'` and `automation.listener_failed` is emitted (inbox `failed`). When `automations.webhookBaseUrl` is set and the bound port differs from `automations.webhookPort`, the tunnel still forwards to the old port: `automation.listener_failed { port, code: 'port_moved' }` is emitted and webhook automations show `reachability: 'local'` until the configured port binds again | inbox item                                                              |
 | Poll 401/403                                                         | L16 marks account; automations paused `integration`; L17 links `disconnected`                                                               | inbox `failed`                                                          |
 | Poll 5xx / network                                                   | backoff; no runs lost (watermark not advanced); `sync_jobs` row `failing`                                                                   | status bar sync item                                                    |
 | Desktop off while a host is up                                       | nothing fires, unless the automation runs on the host (R62, §5.13); missed policy on return                                                 | skip or catch-up rows                                                   |
@@ -1748,11 +1815,14 @@ approval (`remote-with-approval`), because it changes a third-party system.
   no signed timestamp.
 - The listener binds to loopback only; outside reach is opt-in through a tunnel the user sets up or
   through relay ingress with its risk stated (§5.5), never a non-loopback bind. Relayed deliveries
-  are verified here, so the relay can read but not forge them.
+  are verified here, so the relay can read and replay but not forge them; replays are caught by the
+  timestamp window or the delivery-id reservation (`webhook_deliveries`, `dlv:` rows, §4.3).
 - Integration events are third-party text whatever account wrote them (§5.7.4). Vendor signatures
   are verified with secrets held in the vault (L03), constant-time; schemes without a body
   signature (`gitlab`) are declared weaker in the UI and need both the URL token and the shared
-  token. Polling and webhook paths share one dedup table, so a replayed delivery cannot fire twice.
+  token. Polling and webhook paths share one dedup table and every delivery id is reserved (§4.3),
+  so a replayed delivery cannot fire twice, and a source with no version re-reads the item instead
+  of trusting a delivery that differs from the stored state (§5.7.3 step 3.2).
 - API credentials for event access are read-only where the vendor allows it; Koda-registered vendor
   hooks are created only by a user command (approval from a device) and only for the events in use.
 - Installing on a host copies credentials, a memory snapshot and optionally a knowledge copy to that
@@ -1780,7 +1850,8 @@ approval (`remote-with-approval`), because it changes a third-party system.
   at most 20 messages or 8,000 chars per chat, 24 h, deleted with the account, §5.14 rule 3); files
   the agent sends back go through L09 §5.6.4. Voice transcription sends audio to a provider only
   after the per-account opt-in that names it.
-- Hourly limits, the loop guard and the stall rule bound cost; budgets (L09) still apply per run.
+- Hourly limits, the loop guard (in process and through vendors, `vendor_writes`, §5.12) and the
+  stall rule bound cost; budgets (L09) still apply per run.
 - Taint follows text (R56): the handoff note and `{{last_run}}` are delimited model output, and a
   run seeded from a tainted run starts tainted, so a nightly routine that read injected mail cannot
   start the next night clean with that text in its instruction (§5.8).
@@ -1845,12 +1916,15 @@ and `authorRunId?`.
 2. Killing the Core after the `queued` row commits and restarting produces exactly one run for that
    occurrence.
 3. Two scheduler loops racing on the same occurrence create one row (unique key).
-4. After 3 days closed, `skip` records one summary row (`scheduled_at` null, `missed_from`,
-   `missed_to`, `missed_count`), `run-once` runs once, `catch-up(2)` runs two occurrences in order,
-   each with the rest in one summary row; repeating the scan inserts no second summary row.
-5. A `30 2 * * *` schedule in `America/New_York` fires at 03:00 on the spring-forward day and once
-   on the fall-back day (the second 02:30 hits the `local_occurrence` unique index); `15 * * * *`
-   fires twice in the repeated hour.
+4. After 3 days closed, with `overlap = skip` (the schedule default), `skip` records one summary row
+   (`scheduled_at` null, `missed_from`, `missed_to`, `missed_count`), `run-once` runs once,
+   `catch-up(2)` runs two occurrences and `catch-up(5)` five, in `scheduled_at` order one after
+   another with none skipped `overlap`, each with the rest in one summary row; the scan sets
+   `last_scheduled_at` to the newest listed occurrence, and repeating the scan (or a restart while
+   the catch-up runs are still pending) inserts no second summary row and no further run.
+5. A `30 2 * * *` schedule in `America/New_York` fires at 03:00 on the spring-forward day; a
+   `30 1 * * *` schedule fires once on the fall-back day (the second 01:30 hits the
+   `local_occurrence` unique index); `15 * * * *` fires twice in the repeated hour.
 6. Moving the fake wall clock back 2 hours does not refire past occurrences; forward 5 hours applies
    the missed policy.
 7. Overlap `skip` records a `skipped` `overlap` run while another runs; `queue` keeps at most 3
@@ -1875,13 +1949,20 @@ and `authorRunId?`.
     the same event creates none; the first poll after enabling creates none; the account's
     `sync_jobs` row exists while the trigger is enabled and is removed when it is disabled.
 16. A precheck exiting 1 records `skipped` `precheck` and makes no model call (fake provider call
-    count 0); exit 0 with an unchanged fingerprint and skip-if-unchanged records `unchanged`.
+    count 0); exit 0 with the same stdout as the last `success` run and skip-if-unchanged records
+    `unchanged`. When the run after a changed stdout fails, `last_fingerprint` is unchanged and the
+    next occurrence with the same stdout runs (not `unchanged`); after it ends `success` the next
+    one is `unchanged`. Saving `skipIfUnchanged` without a precheck fails
+    `automation.precheck_invalid`.
 17. A run whose final text starts with `[[no-update]]` is `skipped` `no-update` and delivers nothing.
 18. Every automation run is recorded with `unattended = 1` and the principal, instruction source and
     chain depth of the §5.9 table, and starts tainted exactly when L09 §5.14 says so: webhook and
     event runs start tainted; `automations.test` of a webhook automation (stored payload) and of an
     event automation (catalogue sample) start tainted; a schedule test and a Run now without a
-    payload start clean (work3#11).
+    payload start clean (work3#11). A test of a webhook automation with `payload_is_request = 1`
+    has `instruction_source = 'external'`, mode `ask`, the external file root
+    `<outputDir>/external/<cnv_id>/` and a conversation keyed `aut:<aut_id>:test` (no
+    `thread_path`), never `owner`.
 19. Destination `conversation` posts exactly one agent message; `none` posts nothing; a failure
     with destination `none` still creates an inbox `failed` item.
 20. Every event is persisted with a strictly increasing `seq`; a consumer crashed mid-batch resumes
@@ -2011,7 +2092,11 @@ and `authorRunId?`.
     marked tainted, and the next session turn in that conversation starts tainted (L06, L09 §4.3).
 57. Vendor version: a Linear webhook carrying an older `updatedAt` than the stored item, arriving
     after a poll saw the newer state, produces zero events; for a source with no version (Sentry)
-    the late delivery triggers exactly one re-read and the diff uses the re-read state.
+    the late delivery triggers exactly one re-read and the diff uses the re-read state. Webhook then
+    late webhook: Sentry's "unresolved" delivery is stored from a webhook, then a retry of the
+    earlier "resolved" delivery arrives; it is re-read (the item is still unresolved), emits nothing
+    and leaves the row unchanged, and the next reconcile poll emits no `issue.regressed`. A second
+    copy of any `/events/` delivery id answers 200 duplicate and stores nothing.
 58. Host receivers (R82): installing an event automation on a host creates a second
     `event_subscriptions` row with `receiver = host:<id>`; the desktop's row and cursor are
     unchanged, and uninstalling removes only the host row and its vendor hook.
@@ -2037,11 +2122,16 @@ and `authorRunId?`.
     installed on a fake host; the host, on webhooks, sees a Linear issue go A→B→A→B while the
     desktop's own intake polls and sees A→B; the desktop's key for that change equals the host's
     last one (history entry id). After uninstall the next status change on the desktop fires the
-    automation exactly once, and no later change of that issue is dropped by a merged key. For
-    Sentry (no change version) the host's keys are not merged into the desktop's `event_keys`; a
-    desktop event whose item, field and new value match a `value` entry and whose `occurredAt` is
-    before `firedThrough` is skipped, and a later change fires once. After "Take over now" a change
-    seen by both sides has the same key on both and fires once on the desktop.
+    automation exactly once, and no later change of that issue is dropped. ClickUp (no change
+    version): a task's status changes at T1 and the host, on webhooks, runs the automation; its
+    description is edited at T2; the desktop's poll first observes the task after T2; after the
+    hand-back the desktop's event (receiver-scoped key) matches the returned `value` entry, because
+    the desktop's previous stored observation of the task is before `firedThrough`, and is skipped
+    once; the entry is consumed and a later change of the status to the same value fires once.
+    Sentry (no change version): the same holds with the previous stored observation; a desktop
+    whose previous observation is after `firedThrough` fires. No host key ever appears in the
+    desktop's `event_keys`. After "Take over now" a Linear change seen by both sides has the same
+    key on both and fires once on the desktop.
 64. No stored row (work5#4): with the first poll having stored only a cursor, a Linear webhook for a
     never-seen issue whose `updatedFrom` names only `title` emits no status or assignee event and
     stores the row; one whose `updatedFrom` names `stateId` emits one `issue.status_changed`. For a
@@ -2051,6 +2141,54 @@ and `authorRunId?`.
 65. Agent edit of a paused inbound routine (work5#10): an event routine paused `user` (or
     `failures`) whose prompt an agent changes becomes paused `needs-confirmation`; "toggle on" then
     returns `automation.needs_confirmation`, and only `confirmAuthor` at `local-desktop` enables it.
+66. Hand-back leaves other consumers whole (automations #1): automation A on Linear team T is
+    installed on a fake host; automation B on `issue.created` of T and a two-way L17 task link on T
+    stay on the desktop. A is uninstalled while the host is unreachable; the host handles ten new
+    issues and their comments for A (some `filtered`); the host reconnects and hands back before the
+    desktop's poll has paged past those items. The poll then meets them: B fires once per issue, the
+    task link imports every comment, and A fires for none of them; the desktop's `event_keys` holds
+    only keys its own intake wrote (`via` never `host`).
+67. Webhook deliveries across the hand-over (automations #3): a delivery the host accepted for an
+    installed webhook automation, retried by the sender to the desktop URL after the uninstall
+    returned, answers 200 duplicate and starts no run; a new delivery id runs once.
+68. Vendor loop (automations #6): an automation on Linear `comment.created` that replies in the
+    issue's thread (fake Linear echoes the comment as a webhook and in the next poll) runs once;
+    the echoed event is stored with `createdByKoda: true` and `causedByAutomationId` = A, and a
+    second automation on the same team fires on it with `chain_depth` = A's run depth + 1.
+69. Local-only inputs (automations #8): `automations.create` or `update` carrying `precheck` from a
+    `device:` principal returns `rpc.forbidden` and stores nothing; `setEnabled { enabled: true }`
+    from a device on a row paused `import` returns `rpc.forbidden`, and from `local-desktop` enables
+    it; `setEnabled` from a device on a row paused `user` succeeds.
+70. Return scan (automations #9): an hourly `run-once` automation whose host's answer carries a
+    `lastScheduledAt` 5 hours old returns to the desktop; in the hand-back transaction the desktop
+    runs the latest missed occurrence once and writes one summary row for the other four.
+71. Toggle on re-checks every cause (automations #10): an automation paused `user` whose agent is
+    then deleted returns `automation.agent_missing` on "toggle on" and is recorded `agent-missing`;
+    one paused `user` whose event account then expires returns `integrations.account_expired` and
+    is recorded `integration`.
+72. Monotonic routine provenance (automations #11): a routine written by a tainted `ask` run at
+    depth 2 and later rescheduled by a clean `auto-edit` run at depth 0 keeps `origin_mode_cap =
+    ask` and `chain_depth = 3`; `confirmAuthor` clears both.
+73. Handoff source (automations #12): after a `success` run R1, a `skipped` (`unchanged`) run, a
+    test run and a `host-dup` row, the next run's handoff note and `{{last_run}}` come from R1; a
+    `skipped` (`no-update`) run after R1 becomes the source.
+74. Kill switch on subscriptions (automations #14): with the kill switch engaged, an `/events/`
+    delivery answers 202 and is stored, the L17 task link imports it, and each matching trigger
+    records one collapsed `skipped` (`kill-switch`) row; an `/hooks/` delivery still answers 503.
+75. Run outcome events (automations #15): a `success` run emits only `automation.run_finished`, a
+    `failed` run only `automation.run_failed` (one inbox `failed` item), a `skipped` (`overlap`)
+    run only `automation.run_skipped`, a `cancelled` run none of the three; a `webhook.received`
+    event queues no second run.
+76. Audience drop (automations #17): with the bound agent's audience `only-me`, a message from a
+    non-owner paired sender starts nothing and counts one `audience` drop with
+    `bridge.message_dropped { reason: 'audience' }`; `bridge.startPairing { isOwner: false }` returns
+    `hint: 'audience'`.
+77. Subscription throttling (automations #18): 600 deliveries in one minute to one `/events/` token
+    are all accepted; the 601st is 429 and sets `last_throttled_at`; a reconcile pass that then
+    finds the throttled events fires them once and does not count toward `failing`.
+78. Port moved (automations #19): with `webhookBaseUrl` set and the configured port taken, the
+    listener binds the next port, emits `automation.listener_failed { code: 'port_moved' }` and
+    webhook automations report `reachability: 'local'`.
 
 ## 11. Open contract additions
 

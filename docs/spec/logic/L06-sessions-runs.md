@@ -275,7 +275,7 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
 | `conversations.finish` / `archive` / `reopen` | `{ id, force? }`                                                                                                          | `Conversation`                                                                               | remote-allowed                                                                                                      | `conversation.busy`, `conversation.kind_unsupported`                                                                                                                                 |
 | `conversations.delete`                        | `{ id }`                                                                                                                  | `{ ok }`                                                                                     | local-only                                                                                                          | `conversation.busy`                                                                                                                                                                  |
 | `conversations.fork`                          | `{ fromMessageId, title? }`                                                                                               | `Conversation`                                                                               | remote-allowed                                                                                                      | `fork.invalid_point`                                                                                                                                                                 |
-| `conversations.switchModel`                   | `{ id, modelId, providerConnectionId, effort? }`                                                                          | `{ conversation, handoff: boolean }`                                                         | remote-allowed                                                                                                      | `model.unavailable`, `handoff.failed`                                                                                                                                                |
+| `conversations.switchModel`                   | `{ id, modelId, providerConnectionId, effort? }`                                                                          | `{ conversation, handoff: boolean }`                                                         | remote-allowed                                                                                                      | `model.unavailable`, `handoff.failed`, `guardrail.killed` (a switch that needs a handoff summary or a `window_change` compaction while the kill switch is engaged)                                                                                                                                               |
 | `conversations.export`                        | `{ id, format: 'markdown' }`                                                                                              | `{ path }`                                                                                   | local-only                                                                                                          | —                                                                                                                                                                                    |
 | `sessions.clear`                              | `{ conversationId }`                                                                                                      | `{ sessionId }`                                                                              | remote-allowed                                                                                                      | `conversation.busy`                                                                                                                                                                  |
 | `sessions.rewind`                             | `{ conversationId, toMessageId, files: 'restore' \| 'keep', force? }`                                                     | `{ sessionId, restoredPaths, composerText }`                                                 | remote-allowed; `accessFor` (L01 §3.2): `remote-with-approval` when `files = 'restore'`                             | `conversation.busy`, `rewind.invalid_point`, `rewind.no_checkpoint`, `rewind.conflict`                                                                                               |
@@ -441,7 +441,7 @@ Non-terminal: `queued`, `running`, `waiting_approval`, `waiting_input`, `paused`
 | 12a | `waiting_approval`                                | the approval expires                                                                                                                                                   | external runtime                                                                                                         | `interrupt('approval-expired')` (L05), then `held(approval-expired)`; the CLI's turn ends, its request is gone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | system                                                                                                        |
 | 12b | `waiting_input`                                   | the agent input expires (same expiry table, L08 §5.9)                                                                                                                  | —                                                                                                                        | as row 9 / 10, the tool returning `{ answered: false, reason: 'expired' }` (L08 §4.3); an unanswered question grants nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | system                                                                                                        |
 | 12c | `running`, `waiting_*`                            | an `outcome_unknown` approval of the run expires (unattended runs only, L09 §5.8.1)                                                                                    | —                                                                                                                        | `held(approval-expired)`; the call stays `unknown`. A `paused` or `interrupted` run is not moved: only the approval expires and the inbox offers Retry (core5#3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | system                                                                                                        |
-| 13  | `held(approval-expired)`                          | `approvals.retry` (L09) of an expired `tool`, `instructions.write`, `egress`, `limit` or `budget` approval                                                             | native runtime                                                                                                           | `decide` runs again for the call (L09 §5.8.2 item 4): `ask` → `waiting_approval` with a new pending approval built from the new reasons; `deny` → the denial is delivered and the run is `queued` (head). A second Retry while that approval is pending returns it instead of creating another. Retry of an expired `outcome_unknown` approval is not a run transition: L09 raises a new pending approval whatever the run's state and the run stays where it is (core5#3)                                                                                                                                                                                                                                                                                                                                                                                                                                       | user, device (as answering it)                                                                                |
+| 13  | `held(approval-expired)`                          | `approvals.retry` (L09) of an expired `tool`, `instructions.write`, `egress`, `limit` or `budget` approval                                                             | native runtime                                                                                                           | `decide` runs again for the call (L09 §5.8.2 item 6): `ask` → `waiting_approval` with a new pending approval built from the new reasons; `deny` → the denial is delivered and the run is `queued` (head). A second Retry while that approval is pending returns it instead of creating another. Retry of an expired `outcome_unknown` approval is not a run transition: L09 raises a new pending approval whatever the run's state and the run stays where it is (core5#3)                                                                                                                                                                                                                                                                                                                                                                                                                                       | user, device (as answering it)                                                                                |
 | 13a | `held(approval-expired)`                          | `approvals.retry`                                                                                                                                                      | external runtime                                                                                                         | as L09 §5.8.2 item 7 (core4#11, R76): kind `tool`/`instructions.write` → an in-memory, single-use grant bound to the run, tool, input hash and the approval's reason set, run → `queued`, the next turn's `TurnInput.preamble` says the user now allows that call; the identical repeat is allowed only if its `decide` result asks for no reason outside that set, else it asks; the grant lapses at turn end and is lost on restart (run held `approval-expired` again). `limit`/`budget` → `queued` and the same approval is raised again before the turn starts; `egress` → `queued`, re-raised at the next blocked connection; `outcome_unknown` → no run transition (row 13) | as answering the approval with `allow-once`: its `answerable_by`, and for a device scope `approve` (L09 §3.2) |
 | 14  | `held(approval-expired)`                          | `approvals.continueWithout` (L09)                                                                                                                                      | a `tool`, `instructions.write` or `egress` approval (an `outcome_unknown`, `limit` or `budget` approval: `approval.not_continuable`; there is no call to deny, L09 §5.8.2 item 6) | `queued` (head); native: the next model call receives the denial; external: the next turn's `TurnInput.preamble` carries the fixed "denied: approval expired" notice (L05)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | user, device                                                                                                  |
 | 15 | `running` | steer | runtime supports steer ∧ the steer may join the head (§5.5 "Steer": not from `device:*` into a head whose effective mode is above `auto-edit`) | `running` (message injected at next step boundary) | user, device |
@@ -712,17 +712,24 @@ while the kill switch is engaged.
   events and, for `inherit` sessions, the parents' ranges, current branch only) is re-appended to
   the new session from seq 1 with new `msg_` ids (`copiedFromId` kept), reactions included,
   `reply_to_id` remapped, blob references added (L14), and the compaction row effective at the fork
-  point copied (L07 §5.13); the source's `session_taint` is copied (L09 §4.3). Copying runs in
+  point copied (L07 §5.13); the source's `session_taint` is copied (L09 §4.3). For a source session
+  with `seed = 'handoff'` the predecessor's events (up to the handoff session's `parent_seq`, current
+  branch) are copied first, and the handoff summary is copied as an applied compaction row
+  (`trigger = 'inherited'`, `summary_blob` = the handoff summary blob) whose tail starts at the last
+  6 predecessor messages, so the fork's model sees what the source's saw (L07 §5.13). Copying runs in
   batches of 1,000 events between other writes (`copy_state = 'copying'`); runs enqueued meanwhile
   are not dispatched until `done`. The transcript shows the copied messages above a `forked-from`
   notice. Forking a `session`-kind conversation asks L20 to create a new worktree from the checkpoint
   tree of the run that produced the fork point (or the current tree when none exists). Title: source
   title + " (fork)" (`title_source = 'derived'`). Deleting or purging the source afterwards changes
   nothing in the fork.
-- **Rewind** (`sessions.rewind`): `toMessageId` must be a user message of the current branch. The
-  active session closes; a new session of the same conversation opens with `seed = 'inherit'`,
-  `parent_session_id` = the closed session and `parent_seq` = the last seq before that message (L07
-  §5.13 defines the effective compaction boundary). Messages from it on get `branch = 'rewound'` and
+- **Rewind** (`sessions.rewind`): `toMessageId` must be a user message of the current branch that
+  lies in the active session or in an ancestor of its `inherit` chain (its parent sessions up to
+  `parent_seq`, recursively); a target outside that chain (for example before a `/clear`, or only in
+  a predecessor) returns `rewind.invalid_point`. The active session closes; a new session of the
+  same conversation opens with `seed = 'inherit'`, `parent_session_id` = the session that holds the
+  target message (the closed one or that ancestor) and `parent_seq` = the last seq before the
+  message in that session (L07 §5.13 defines the effective compaction boundary). Messages from it on get `branch = 'rewound'` and
   show as one folded "Rewound · N messages" row. The rewound message's text returns as
   `composerText`. The new session copies `session_taint` (R56, L09 §4.3), as does every `inherit`
   session. With `files: 'restore'`, the working tree is restored per §5.13; with `keep`, files
@@ -730,7 +737,9 @@ while the kill switch is engaged.
 - **Clear** (`/clear`, "Clear conversation"): closes the active session and opens one with
   `seed = 'empty'`. The transcript shows only the active session's messages, preceded by a
   "Previous session · N messages" divider that loads the predecessor on demand. Nothing is deleted.
-- All three require no non-terminal run in the session (`conversation.busy`).
+- Rewind and clear require no non-terminal run in the session (`conversation.busy`). Fork does not:
+  its point is a `complete` message, which a running run cannot change, and the copy reads the
+  committed log.
 
 ### 5.7 Retry
 
@@ -750,13 +759,18 @@ message.
   `handoff.failed` and keeps the old model.
 - Different runtime (native ↔ CLI, or CLI ↔ CLI): a **handoff** session opens with `seed =
 'handoff'`, `parent_seq` = current last seq. A summary in L07's structured format (≤ 8,000 chars,
-  ledger purpose `handoff`) is generated by the `title`-role model (L04 §5.8) and stored in
+  ledger purpose `handoff`) is generated by the `title`-role model (L04 §5.8), limited to models
+  **reachable** from the session's current model (L04 §5.8, §5.9: a role model the user set
+  explicitly, or a fall-through model that is reachable; otherwise the session's own model when its
+  runtime qualifies for one-shot, else the degraded rule), and stored in
   `handoff_summary_blob`; the new runtime's first context is that summary plus the last 6 messages.
   The handoff session copies `session_taint` (R56, L09 §4.3); when the source was tainted, the
-  summary and the copied messages are wrapped as untrusted content (L07 §5.13; work3#5), because a
-  summary written from tainted text carries it.
-  When no role model is callable one-shot (only `cli` credentials, L05 §5.13), the handoff uses L04's
-  degraded rule: the last message, truncated to 8,000 chars. The transcript continues without a
+  summary is wrapped as untrusted content and the last 6 messages keep the envelopes they had (L07
+  §5.13 owns the rule; work3#5), because a summary written from tainted text carries it.
+  When no role model is callable one-shot (only `cli` credentials, L05 §5.13) or none is reachable,
+  the handoff uses L04's degraded rule: the last message, truncated to 8,000 chars. While the kill
+  switch is engaged no handoff call is made: `conversations.switchModel` across runtimes returns
+  `guardrail.killed` (L09 §5.16). The transcript continues without a
   divider; a `model-switched` notice offers "View handoff summary". L17 reuses the same handoff when
   a task is reassigned to an agent on another runtime.
 - A switch while a run is non-terminal applies to the next run. Effort applies to the next run.
@@ -798,8 +812,11 @@ conversation.
 
 Titles: `dm` = agent name. `channel` = given by the user. `session`, worker and automation
 conversations start as "New session" and get an auto title (≤ 60 chars, ledger purpose `title`)
-after the first agent reply, unless the user renamed it. With no callable title model (L05 §5.13),
-the title is the first 60 characters of the first user message (L04 degraded rule).
+after the first agent reply, unless the user renamed it. The title call uses the `title` role
+limited to models reachable from the session's model (L04 §5.8, as for the handoff, §5.8). With no
+callable or reachable title model (L05 §5.13), the title is the first 60 characters of the first
+user message (L04 degraded rule). While the kill switch is engaged no title call is made; the
+title is generated after release, at the next agent reply.
 
 **Delivered messages** (work4#2; the rule is L09 §4.3's). A message written into a conversation
 from another run — an automation's or routine's result in its destination conversation or the
@@ -885,9 +902,10 @@ answer wins across clients; later answers get that command's single "already ans
    `status = 'skipped'`, and a later `restore` to that run returns `rewind.no_checkpoint`. Untracked
    files L20 leaves out (its `skipped` list) are stored in `skipped_paths` and the rewind dialog
    names them.
-3. **Outside git**, every Koda file tool records a preimage of each path before its first write in
-   the run (`file_preimages`); changes made by shell commands outside git cannot be rewound, and the
-   rewind dialog says so.
+3. **Outside git**, the run's start checkpoint has `kind = 'preimage'` and every Koda file tool
+   records a preimage of each path before its first write in the run (`file_preimages`), and after
+   each write to that path updates the row's `after_sha256`; changes made by shell commands outside
+   git cannot be rewound, and the rewind dialog says so.
 4. **Restore.** Let C be the start checkpoint of the run the target message triggered and E the
    `end_tree_sha` of the latest run of the session that has one. Affected paths =
    `changedPaths(C.tree_sha, E)` (L20). Conflict = any affected path whose current content differs from E
@@ -895,6 +913,13 @@ answer wins across clients; later answers get that command's single "already ans
 paths, force })`, which sets each affected path to its content in C, deleting it when absent
    from C. Paths unknown to both C and E are never touched, so files
    the user created since are kept; ignored files are never touched.
+   **Preimage case** (`kind = 'preimage'`): let K be the start checkpoints of the target run and of
+   every later run of the session that has one. Affected paths = the union of `file_preimages.path`
+   over K. Each path is set to the preimage of the **earliest** checkpoint in K that has a row for it
+   (its blob and `mode`; deleted when `blob_id` is null). Conflict = a path whose current sha256 (or
+   absence) differs from the `after_sha256` of the **latest** checkpoint in K that has a row for it
+   (absent when that value is null) → `rewind.conflict` listing them, unless `force`. Paths in no
+   row are never touched. The same path checks as file tools apply (L09 §5.9).
 5. **Pruning.** Checkpoints are pruned after 14 days or beyond 200 per session, oldest first, in step
    with L20's ref pruning.
 
@@ -1022,7 +1047,8 @@ deleted message. Messages of mirror sessions are documents like any other (L25 �
 3. **External-runtime waits.** `waiting_approval` / `waiting_input` runs whose runtime is not
    `native` → `interrupted`; their open approval or input is closed `cancelled` with reason
    `core_restart`, and an inbox item says the run stopped at a question (row 34, core#6).
-4. **Classify open calls.** For each `tool_calls` row in `running` (L08; the only status read):
+4. **Classify open calls.** For each `tool_calls` row in `running` (L08; the only status read),
+   except the `delegate` call of a `held(home)` run, which stays as it is (§4.2):
    calls in L08 §4.1's remote-effect or process set (the Core died, so a shell or computer call's
    outcome is unknown too, R52) → `unknown` (`tool.unknown`, an `outcome_unknown` approval with its
    decision block and inbox item, §6.2); otherwise → `failed` with error `run.interrupted` and a synthetic result telling the
@@ -1075,7 +1101,7 @@ automatically, by `full-access` or by an "Always allow" rule.
 | ----------- | -------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `happened`  | It happened                | every call                          | `unknown → done` (`resolution = happened`); synthetic success result saying the user confirmed it happened                         |
 | `skip`      | It didn't happen / skip it | every call                          | `unknown → skipped`; synthetic result saying it did not run; a new attempt by the model is a new call that goes through guardrails |
-| `run_again` | Run it again               | `tool_calls.executor = 'koda'` only | `unknown → running`; executes again with the same `step_id` and idempotency key                                                    |
+| `run_again` | Run it again               | `tool_calls.executor = 'koda'` only, and only while the call's run is non-terminal (a cancelled run has no run to execute it in; answering it there fails `approval.invalid_answer`) | `unknown → running`; executes again with the same `step_id` and idempotency key                                                    |
 
 For calls executed inside an external runtime (`executor = 'runtime'`), Koda cannot re-execute the
 call and the CLI session was killed, so only `happened` and `skip` are offered; answering
@@ -1102,8 +1128,11 @@ What the run does (§4.1):
   item 7); continue-without is refused with `approval.not_continuable`. When the last unknown call
   is resolved the run follows row 19b. Attended runs' approvals never expire.
 - A **cancelled** run (stopped, or by `data.replaced`) is final: its unknown call's approval does
-  not block the session's queue, an answer is passed to the next run as a synthetic result (§5.5),
-  and an expiry changes nothing.
+  not block the session's queue and offers `happened` and `skip` only; until it is answered later
+  runs see the call with the fixed "outcome unknown … do not repeat it" result (L07 §5.1), an
+  answer is passed to the next run as a synthetic result (§5.5), and an expiry changes nothing.
+- A **steer** never supersedes an `outcome_unknown` approval: the run stays `waiting_approval`
+  and the steer message waits for the answer (row 16a).
 
 ### 6.3 Other failures
 
@@ -1131,10 +1160,12 @@ What the run does (§4.1):
   and results live in blobs, never inline secrets; `request_secret` values never reach the log
   (L03 Secure Form).
 - Messages from `webhook:*` or produced from untrusted tool output carry taint (L09); a steer from a
-  device is subject to the agent's `audience` (L09). Forks copy the source session's taint.
+  device is subject to the agent's `audience` (L09) and never joins a head run above `auto-edit`
+  (§5.5, row 16b), so the device cap of L09 §5.1 holds for steers. Forks copy the source session's
+  taint.
 - Rewind with file restore writes the user's files: remote-with-approval, never automatic, and it
   never deletes a path neither checkpoint knows (§5.13).
-- Unknown-outcome confirmations cannot be bypassed by any mode (§6.2).
+- Unknown-outcome confirmations cannot be bypassed by any mode (§6.2) nor by a steer (row 16a).
 - Process reaping checks `proc_start_time` so a reused pid of an unrelated program is never killed.
 - Export and conversation delete are local-only. Message deletion removes the content from the log,
   not only from the view (§5.16.1).
@@ -1168,7 +1199,7 @@ What the run does (§4.1):
 | `MessageToolbar` Retry                  | `runs.retry`                                                     | confirm dialog for non-last messages; version switcher on messages with versions                                                                                                                                                                                                                                                                          |
 | `HeaderActions` pin, clear, export      | `conversations.update`, `sessions.clear`, `conversations.export` | pin state from the conversation, not local state                                                                                                                                                                                                                                                                                                          |
 | `QueuedMessages`, `SendButton`          | queued runs, head run state                                      | Stop also shown for `paused`/`held`; ⌘↵ steer                                                                                                                                                                                                                                                                                                             |
-| New run states                          | `RunView`                                                        | status line and composer banner for `paused` (Resume), `held` (reason + time; budget: Raise budget / Stop; approval expired: Retry / Continue without / Stop), `interrupted` (Resume), queue paused after failure (Continue), unknown outcomes                                                                                                            |
+| New run states                          | `RunView`                                                        | status line and composer banner for `paused` (Resume), `held` (reason + time; budget: Raise budget / Stop; approval expired: Retry / Continue without (not for `limit`, `budget`, `outcome_unknown`) / Stop; usage limit: Retry), `interrupted` (Resume), queue paused after failure (Continue), unknown outcomes                                                                                                            |
 | Decision and form blocks                | §5.11.1                                                          | each block calls its one answering command; "Did this happen?" shows two or three options per §6.2                                                                                                                                                                                                                                                        |
 | `SystemMessage`                         | notices                                                          | new notice kinds (below) rendered translated                                                                                                                                                                                                                                                                                                              |
 | `error` block                           | run error                                                        | renders `message.key` instead of raw `title`/`detail`                                                                                                                                                                                                                                                                                                     |
@@ -1196,17 +1227,24 @@ Every criterion runs on `linux-ci` unless tagged (core#42).
    and starts within one scheduler pass after one of the two leaves `running`.
 3. Global, provider and host limits each produce `held(task-limit)` independently.
 4. A run in `waiting_approval` holds no slot; answering it with no free slot yields `held`.
-5. Every (state, event) pair not in §4.1 returns `run.invalid_transition`; every row of §4.1 is
-   exercised (table-driven test generated from the table).
+5. Every command for a (state, event) pair not in §4.1 returns `run.invalid_transition` and every
+   system event for such a pair changes nothing; every row of §4.1 is exercised, including the
+   guard conditions of row 2 (`copy_state = 'copying'`, a `running` compaction) (table-driven test
+   generated from the table).
 6. Steer during text streaming cuts the stream, completes the message as `steered`, appends the
    user message and continues the same `runId` in a new agent message.
 7. Steer during `waiting_approval` records the approval as denied with reason `superseded`; a
-   message sent with `delivery: 'queue'` does not.
+   message sent with `delivery: 'queue'` does not. A steer during `waiting_approval` on an
+   `outcome_unknown` approval leaves the approval `pending`, the call `unknown` and the run
+   `waiting_approval`, persists the steer message, and makes no model call until the approval is
+   answered; after `happened` the steer message is in the next model request (row 16a).
 8. Pause during a tool step leaves the step to finish, then the run is `paused`; resume puts it at
    the head of its queue.
 9. Stop kills the tool's process group within 3 s (SIGKILL fallback) and leaves the run `cancelled`
    with partial text kept. (`linux-ci`, `windows-ci`)
-10. After a `failed` run the next queued run does not start until `queue.continue` or a new send.
+10. After a `failed` attended run the next queued run does not start until `queue.continue` or a
+    new send. After a failed automation run the next firing of the same automation dispatches, and
+    after a failed bridge run the sender's next message is answered (`queue_state` stays `open`).
 11. No `delta` item is ever written to `session_events` (log scan after a scripted 10,000-token reply).
 12. After a completed message, exactly one `block_closed` per block and no `block_snapshot` remain;
     during streaming, snapshots are written every 500 ms (fake clock).
@@ -1230,10 +1268,15 @@ Every criterion runs on `linux-ci` unless tagged (core#42).
     `db.writeDurable` (spy), for a `read`-class call it does not.
 21. Rewind with `restore` returns the affected paths to the target checkpoint, leaves HEAD, branches,
     index and stash unchanged, leaves ignored files untouched, and keeps a file the user created
-    after the last run (temporary repo, 64-char SHA repo too).
+    after the last run (temporary repo, 64-char SHA repo too). Outside git (preimage checkpoints):
+    two files written by two runs (one created, one changed by the target run, both changed again by
+    the later run) return to their state before the target run (the created one deleted), and a
+    third file the user created is untouched.
 22. Rewind with `restore` when an affected path changed after the last run's end tree returns
     `rewind.conflict` listing it; with `force` it restores. A run whose checkpoint was skipped for
-    budget makes `restore` to it return `rewind.no_checkpoint`.
+    budget makes `restore` to it return `rewind.no_checkpoint`. Outside git, a user edit after the
+    last run to a path that run wrote (current sha256 ≠ its `after_sha256`) returns
+    `rewind.conflict` listing it; with `force` it restores.
 23. Fork creates a conversation whose transcript ends with the fork-point message and whose next run
     sees exactly the inherited history; after the source conversation is deleted and purged, the
     fork's `messages.list` and next-run context are unchanged.
@@ -1262,8 +1305,10 @@ Every criterion runs on `linux-ci` unless tagged (core#42).
 34. Reaching the step limit moves the run to `waiting_approval` with a `limit` approval; `continue`
     returns it to `running`, `stop` cancels it.
 35. Engaging the kill switch moves `running`, `waiting_*`, `queued` and `held` runs to `paused`
-    (`resume_to = queued`, `queue_ord` unchanged) within 1 s and cancels their pending approvals;
-    resume is refused while engaged; releasing it dispatches nothing until a run is resumed.
+    (`resume_to = queued`, `queue_ord` unchanged) within 1 s and cancels their pending approvals,
+    except `held(approval-expired)`, which keeps that `resume_to`, and `outcome_unknown`
+    approvals, which stay pending (criteria 64–65); resume is refused while engaged; releasing it
+    dispatches nothing until a run is resumed.
 36. A run crossing its run budget moves to `waiting_approval` with a `budget` approval; answering
     `extend` returns it to `running`, `stop` cancels it. A run crossing the agent-day budget is
     `held(budget)` with no approval and becomes `queued` when the fake clock rolls into the next day
@@ -1375,7 +1420,45 @@ autoCompact })` and `conversations.archive` each emit one bus `conversation.upda
     approval works while paused, and after the call is resolved its `resume_to` is `queued`; a run
     held by an expired `tool` approval returns to `held(approval-expired)` on resume after release
     and Retry, Continue without it and Stop are offered. In every scenario no run is `queued` or
-    `running` while the switch is engaged.
+    `running` while the switch is engaged. (d) While engaged, `approvals.retry` and
+    `approvals.continueWithout` of an expired `tool` approval return `guardrail.killed` and leave
+    the approval `expired` and the run `paused`; after release and resume both work.
+66. Device steer (L09 §5.1): a device's `sessions.send { delivery: 'steer' }` into a
+    desktop-started `full-access` head returns `queued_no_steer`, the head's pending approval stays
+    pending, and the queued run is device-initiated and decides `execute` as `auto-edit`; the same
+    steer into an `auto-edit` head is `steered`. `runs.promote` from a device behaves the same.
+67. Missing pairs (§4.1): a native run paused with `resume_to = waiting_approval` whose approval
+    expires stays `paused` with `resume_to = held(approval-expired)`, and Retry after resume raises a
+    new approval; an answer to a pending approval of an `interrupted` native run leaves it
+    `interrupted` and is applied when it is resumed (row 23a); a CLI child that exits while its run
+    is `waiting_approval` makes the run `interrupted` (request cancelled `core_restart`) and
+    auto-resumes; a second exit in the same run makes it `failed` with `runtime.process_exited`
+    (row 36a); rows 29 and 30 return a run held behind the head to its own `queue_ord`.
+68. Retry and continue (L09 §5.8.2 item 6): `approvals.retry` called twice on one expired `tool`
+    approval returns the same new pending approval; a Retry after the agent flag for the call's
+    class was turned off delivers the denial and queues the run instead of raising an approval;
+    `approvals.continueWithout` on an expired `limit` or `budget` approval returns
+    `approval.not_continuable`.
+69. Usage-limit hold with no reset (row 30a): a run held `usage-limit` with `hold_until` null after
+    `provider.billing` returns to `queued` on `runs.resume` and on a `providers.test` that sets its
+    credential `ok`; it does not move by itself.
+70. Unknown call of a cancelled run (§5.5): after Stop during a fake `send` call, the next queued
+    run's request carries that call with the fixed "outcome unknown … do not repeat it" result; the
+    approval offers `happened` and `skip` only (`run_again` → `approval.invalid_answer`); after
+    `skip`, the following run receives the skip's synthetic result.
+71. Fork, rewind and notices: forking a session while a run is `running` succeeds; a second rewind
+    to a message of the parent session opens a session whose `parent_session_id` is that parent and
+    a rewind to a message before a `/clear` returns `rewind.invalid_point`; forking a `handoff`
+    session gives a fork whose first request contains the handoff summary and the predecessor's last
+    6 messages; every notice (`member.joined`, `context.compacted`, `model.fallback`, `queue.paused`)
+    is its own `message.created` event and a projection rebuild reproduces it byte for byte.
+72. Slot lending (§5.4, L19 §5.3): with B's `taskLimit = 1`, a B run delegates to A and A's worker
+    delegates to B; the depth-2 B worker dispatches against the root B run's slot and the tree
+    completes with no run left `held`.
+73. Role calls (L04 §5.8): a session of a local-model agent with a cloud `chat` default and no
+    `title` role set makes no call to the cloud provider for its title or a runtime handoff (fake
+    provider capture); while the kill switch is engaged no title or handoff call is made and a
+    cross-runtime `conversations.switchModel` returns `guardrail.killed`.
 
 ## 11. Open contract additions
 
@@ -1394,8 +1477,18 @@ Round 7 (core5#3): the kill-switch invariant under §4.1, rows 12c, 13, 13a, 19a
 the `approval-expired` hold row of §4.2, §6.1 step 7 and §6.2 are aligned with L09 §4.1 and §5.16;
 criterion 65. `runtime.full_access_capped` is a session event (§3.4; L05 §5.14.3).
 
+Round 8 (review 06): sessions #1 (rows 16, 16a, §5.3 rule 3, §5.5, §6.2, §7, criterion 7), #2 (§5.3
+rule 4, criterion 10), #3 (§5.3 rule 8, with L07 §5.11 and L09 §5.6.1), #4 (§2.6 `after_sha256`,
+§5.13 items 3–4, criteria 21–22), #5 (rows 12, 23a, 36, 36a, the invariant, criterion 67), #6 (§5.5,
+§6.2, criterion 70), #8 (§3.2, §5.8, §5.10), #11 (§5.6, criterion 71), #12 (rows 29, 30), #13 (row
+2, §6.1 step 4), #14 (§3.4 "Notice messages"), #15 (§5.8), #16 (criteria 5, 35, the sentence under
+§4.1); guardrails #3 (row 16b, §5.3 rules 3 and 7, §5.5, §7, criterion 66) and #13 (rows 13, 14,
+criterion 68); agents-data #4 (§5.8, §5.10, criterion 73) and #7 (§4.2, row 30a, criterion 69);
+tasks-usage #4 (§5.4, criterion 72).
+
 ### Contracts (coordinator, at the owning milestone)
 
+- Round 8: column `file_preimages.after_sha256` (§2.6).
 - M3: error codes `run.user_stopped`, `run.external_session_required`, `conversation.read_only`
   (§3.5); column `conversations.external_thread_key` (§2.1); removal of `steps.origin` (core3#15);
   `accessFor` on the two procedures of §3.2 (L01 §3.2); `SessionView.notEnforced` (L05 §5.15).

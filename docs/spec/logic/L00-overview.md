@@ -4,7 +4,8 @@ This folder specifies **how Koda works** behind the screens described in `docs/s
 The plan that produced it is `docs/plan/logic-phase.pt-BR.md`; the research behind the choices is in
 `docs/research/`; the adversarial findings every document must satisfy are in
 `docs/plan/adversarial-review-01.md`, `adversarial-review-02-{core,edge,work}.md`,
-`adversarial-review-03-{core,edge,work}.md` and `adversarial-review-04-{core,edge,work}.md`; cross-document
+`adversarial-review-03-{core,edge,work}.md`, `adversarial-review-04-{core,edge,work}.md`,
+`adversarial-review-05-*.md` and `adversarial-review-06-*.md`; cross-document
 decisions are recorded in `RECONCILIATION.md` (this folder).
 
 L00 is the anchor: every other document uses its vocabulary, IDs, error model and template. When a
@@ -37,13 +38,14 @@ and the coordinator folds it back here.
 Renderer (sandboxed UI) ──MessagePort──┐
 Remote PWA (same UI)    ──WSS──────────┤→ Koda Core (Electron utilityProcess; plain Node, no Electron)
 Remote Core on an SSH host ──SSH chan──┘     ├─ worker threads: read-only DB queries, parsing, embeddings
-Main (thin supervisor)                        └─ children: MCP stdio servers, agent CLIs, git, shells/PTYs
+Main (thin supervisor)                        └─ children: MCP stdio servers, agent CLIs, git, shell commands
+  └─ forks pty-host (utility process: local PTYs; its port is handed to the Core, L01 §3.6, R46)
 ```
 
 | Process                       | Owns                                                                                                                        | Never does                                       |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| **Main** (`src/main`)         | windows, tray, menus, deep links, OS dialogs and notifications, `safeStorage`, updater, power blocker, supervising the Core | business logic, database access                  |
-| **Core** (`src/core`)         | database, vault, engine, scheduler, MCP, git, PTYs, remote server, all RPC handlers                                         | import `electron`; render UI                     |
+| **Main** (`src/main`)         | windows, tray, menus, deep links, OS dialogs and notifications, `safeStorage`, updater, power blocker, supervising the Core and the `pty-host` | business logic, database access                  |
+| **Core** (`src/core`)         | database, vault, engine, scheduler, MCP, git, terminal state (PTYs through the `pty-host` port), remote server, all RPC handlers                                         | import `electron`; render UI                     |
 | **Renderer** (`src/renderer`) | UI state, optimistic updates, presentation                                                                                  | touch Node APIs, hold secrets, own durable state |
 
 The Core also runs headless (`koda-core`) for remote hosts and for development against real data.
@@ -59,7 +61,7 @@ src/preload/     hands the Core MessagePort to the renderer
 src/renderer/src/services/transport/   transport selection: mock | ipc | ws (L30 §5.1)
 ```
 
-Core modules: `kernel db secrets providers runtimes engine tools guardrails memory knowledge skills
+Core modules: `kernel db secrets providers runtimes engine tools guardrails agents memory knowledge skills
 artifacts uploads mcp integrations work code usage computer remote hosts search inbox notifications
 settings status api`. A module imports only `contracts`, `core/kernel` and the **ports** of other
 modules; implementations are wired together in `core/api/compose.ts`.
@@ -77,9 +79,9 @@ modules; implementations are wired together in `core/api/compose.ts`.
   | Work          | `tsk_` task, `sub_` subtask, `tev_` task event, `wfs_` workflow state, `lbl_` label, `aut_` automation, `rtn_` routine, `arn_` automation run, `inb_` inbox item, `evt_` event, `tsl_` task source link, `tso_` task sync outbox entry, `evs_` event subscription |
   | Knowledge     | `skl_` skill, `mem_` memory, `ems_` embedding space, `kno_` knowledge item, `art_` artifact, `upl_` pending upload, `blb_` blob (= sha256)                                                                                                                        |
   | Providers     | `prv_` provider connection, `crd_` credential, `prr_` price rule, `acp_` ACP agent definition, `use_` usage event, `bud_` budget, `rul_` rule, `fac_` full-access acknowledgement (L05)                                                                           |
-  | Integrations  | `acc_` account, `iac_` integration activity, `mcp_` MCP server, `oac_` OAuth client, `ogr_` OAuth grant, `eli_` elicitation                                                                                                                                       |
+  | Integrations  | `acc_` account, `iac_` integration activity, `mcp_` MCP server, `oac_` OAuth client, `ogr_` OAuth grant, `eli_` elicitation, `ihg_` integration host grant (L16 §2.2)                                                                                                                                       |
   | Code          | `rep_` repo, `wtr_` worktree, `gpr_` Git profile, `trm_` terminal, `rvn_` review note, `pxp_` pipeline explanation                                                                                                                                                |
-  | Machines      | `hst_` host (`hst_local` = this machine), `pfw_` port forward, `dev_` paired device, `pai_` pairing, `bpr_` browser profile, `cus_` computer session                                                                                                              |
+  | Machines      | `hst_` host (`hst_local` = this machine), `hin_` host install (L24b §2.8), `pfw_` port forward, `dev_` paired device, `pai_` pairing, `bpr_` browser profile, `cus_` computer session                                                                                                              |
   | Kernel        | `sec_` secret, `vk_` vault key, `job_` durable job, `usr_` profile (`usr_local`)                                                                                                                                                                                  |
 
   Two identifiers have no prefix: the **instance id** (`kernel_meta` key `instance.id`, a bare
@@ -104,7 +106,7 @@ Every RPC call and every event carries a principal — who is asking:
 | `host:<hst_id>`    | another Core talking to this one (remote host link)                                                       |
 | `host:<namespace>` | on a host Core: the desktop Core of that namespace (L24b §3.2)                                            |
 | `webhook:<aut_id>` | an inbound webhook delivery to an automation; `webhook:<rtn_id>` for a routine (L18)                      |
-| `pairing`          | a device in the middle of pairing; may call only `remote.pairing.claim` and `remote.pairing.result` (L24) |
+| `pairing`          | a device in the middle of pairing; may call only the procedures whose metadata names it: `remote.pairing.claim`, `remote.pairing.registerWebauthn` and `remote.pairing.result` (L24 §3.1, L01 §5.9) |
 | `system`           | the Core itself (scheduler, recovery, sync)                                                               |
 | `agent:<agt_id>`   | an agent acting through a tool, within a run                                                              |
 
@@ -171,7 +173,8 @@ user's language preference (L26).
   `guardrails`, `memory:agent:<id>`, `memory:workspace`, `knowledge:<agentId>`,
   `artifacts:<agentId>`, `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`,
   `terminals`, `terminal:<id>`, `jobs:<sessionId>`, `hosts`, `host:<id>`, `devices`, `remote`,
-  `computer`, `settings`, `profile`, `usage`, `status`, `app`. A topic has one of three forms
+  `computer`, `settings`, `profile`, `usage`, `status`, `app`, `vault`. `vault` carries vault state,
+  the secrets list (labels and status, never values), trusted folders and image hosts (L03 §3). A topic has one of three forms
   (L01 §5.8): a collection (`agents`), an entity (`agent:<id>`) or a scoped topic
   (`memory:agent:<id>`, `knowledge:<agentId>`, `artifacts:<agentId>`, `jobs:<sessionId>`).
   Commands return `{ value, changeSeq }` so a client can ignore its own echo. Clients subscribe to
@@ -282,7 +285,7 @@ enumerable. Numbers are concrete (a default and its allowed range), never "confi
 | L00  | Overview, conventions, glossary                            | M0              |
 | L01  | Core process, lifecycle, IPC and change feed               | M0–M1           |
 | L02  | Storage: directories, database, blobs, migrations, backup  | M0–M1           |
-| L03  | Secrets and application security                           | M0–M1           |
+| L03  | Secrets and application security                           | M0–M1; row MAC M3 |
 | L04  | Providers, models and capabilities                         | M2, M6, M8      |
 | L05  | Agent runtimes (native and CLI)                            | M3, M6          |
 | L06  | Sessions, runs, queue and recovery                         | M3              |

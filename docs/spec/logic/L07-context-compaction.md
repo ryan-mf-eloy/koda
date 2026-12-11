@@ -94,13 +94,15 @@ text), `estimate`, `provider_count` (nullable; filled only when the model profil
 
 | Name                                    | Input                                    | Output                                               | Principal      | Errors                                                                                       |
 | --------------------------------------- | ---------------------------------------- | ---------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------- |
-| `context.compact`                       | `{ conversationId, focus? ≤ 500 chars }` | `{ compactionId, status: 'running' \| 'scheduled' }` | remote-allowed | `context.nothing_to_compact`, `context.compaction_running`, `context.unsupported_by_runtime` |
+| `context.compact`                       | `{ conversationId, focus? ≤ 500 chars }` | `{ compactionId, status: 'running' \| 'scheduled' }` | remote-allowed | `context.nothing_to_compact`, `context.compaction_running`, `context.unsupported_by_runtime`, `guardrail.killed` (kill switch engaged, L09 §5.16) |
 | `conversations.update({ autoCompact })` | L06 §3.2                                 | —                                                    | remote-allowed | `context.invalid_threshold`                                                                  |
 | `sessions.clear`                        | L06 §3.2                                 | —                                                    | remote-allowed | —                                                                                            |
 
-`scheduled` means a run is `running`; compaction happens at its next step boundary.
-`conversations.switchModel` (L06 §3.2) runs the `window_change` compaction of §4.1 before it
-commits.
+`scheduled` means a run is `running`; compaction happens at its next step boundary, or between
+runs when that run ends or is parked first (§4.1). `conversations.switchModel` (L06 §3.2) runs the
+`window_change` compaction of §4.1 before it commits. While the kill switch is engaged no
+compaction makes a model call: `context.compact`, and a `conversations.switchModel` that needs a
+`window_change` summary, return `guardrail.killed`.
 
 ### 3.3 Streams
 
@@ -133,6 +135,7 @@ Consumed: `run.state_changed`, `step.finished` (L06), `usage.recorded` (L21) for
 | `idle`                  | `context.compact` with no run `running`                                                                        | `running`                                                                  | user, device |
 | `idle`                  | `context.compact` while a run is `running`                                                                     | `scheduled`                                                                | user, device |
 | `scheduled`             | next step boundary of that run                                                                                 | `running`                                                                  | engine       |
+| `scheduled`             | the run ends, or is parked (`paused`, `held`, `interrupted`, `waiting_*`), before another step boundary         | `running` (between runs; holds the queue head, below)                      | engine       |
 | `idle`                  | `conversations.switchModel` to a smaller window, usage ≥ new threshold                                         | `running` (trigger `window_change`, summariser per §5.5); the switch waits | user, device |
 | `idle`                  | provider returns `provider.context_overflow` (L04)                                                             | `running` (trigger `overflow`)                                             | engine       |
 | `running`               | summary stored, boundary moved                                                                                 | `applied` → `idle`; a waiting model switch commits                         | engine       |
@@ -140,10 +143,12 @@ Consumed: `run.state_changed`, `step.finished` (L06), `usage.recorded` (L21) for
 | `running`               | summariser fails twice (trigger `window_change`)                                                               | `failed` → `idle`; the switch fails `handoff.failed`, old model kept       | engine       |
 | `running` / `scheduled` | `context.compact`                                                                                              | unchanged; `context.compaction_running`                                    | —            |
 | `running`               | run stopped                                                                                                    | `failed` (`context.cancelled`) → `idle`, boundary unchanged                | user         |
+| `running`               | the run leaves `running` for any reason other than completing the compaction (paused, held, interrupted, failed), or the kill switch is engaged (also for a compaction between runs) | `failed` (`context.cancelled`) → `idle`, boundary unchanged; the summariser call is aborted | engine, system |
+| `idle` / `scheduled`    | `context.compact` while the kill switch is engaged                                                             | unchanged; `guardrail.killed`                                              | —            |
 
 While `running`, the run stays in `running` (L06) and the work row shows a `think` step labelled
-`context.compacting`. A compaction between runs (manual, `window_change`) holds the session queue
-head until it ends.
+`context.compacting`. A compaction between runs (manual, `window_change`, or a `scheduled` one whose
+run ended first) holds the session queue head until it ends (L06 §4.1 row 2 guard).
 
 ## 5. Rules and limits
 
@@ -187,8 +192,9 @@ marked in `tainted_files` always taints, L09 §5.15; work5#3); the reply-to quot
 trigger payload of webhook and event runs.
 
 **External-instruction runs** (`runs.instruction_source = 'external'`, L09 §5.6.1; core3#4). For
-these runs the request omits section 6 (project instructions), section 8 except the skills the
-reply needs (L09 §5.6.4) and section 9 (sub-agents); section 12 holds only the delivering thread's
+these runs the request omits section 6 (project instructions) and section 9 (sub-agents), and
+section 8 is limited to the agent's own skills (L12 §3.3: the index, `skill_search`, `load_skill`
+and `read_skill_file` see only skills of scope `agent`); section 12 holds only the delivering thread's
 own session (L06 §5.3 rule 8). Memory and knowledge follow the agent's two opt-ins, both off by
 default, local-only and covered by `perm_mac` (L10 §2, R58):
 
@@ -211,7 +217,11 @@ roots are not mentioned.
 History conversion per provider (done by the native runtime adapter, L05): reasoning blocks from
 another provider are dropped; tool calls are re-keyed to the provider's id format; messages of
 other agents in a channel are presented as user-role text prefixed `[Name]:` (L19);
-`deleted` and `rewound` messages (L06) are excluded; `superseded` versions are excluded.
+`deleted` and `rewound` messages (L06) are excluded; `superseded` versions are excluded. A tool
+call whose `tool_calls.status` is `unknown` is sent with the fixed result "outcome unknown: the
+user has not confirmed whether this happened; do not repeat it" (an English template in
+`src/core/engine/prompts/`), so no call is ever sent unpaired; once the call is resolved, later
+runs send the resolution's synthetic result instead (L06 §5.5, §6.2).
 
 #### 5.1.1 Frozen turn context
 
@@ -331,9 +341,9 @@ runs per model profile (core#43). Layers run in order until the projected input 
 | Layer                       | When                                                                                                                                  | What                                                                                                                                                                                                                                  | Cost           |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | 1. Provider-native          | **per profile**: only when the profile sets `nativeCompaction` or `contextEditing` (L04; on per profile as soon as L04 sets the flag) | Koda passes the threshold; the provider compacts; the returned compaction item is stored in `native_item_blob` and sent on later calls as the provider requires                                                                       | provider-side  |
-| 2. Prune                    | always available                                                                                                                      | replace tool results and attachment contents older than the last 3 runs and larger than 1,000 tokens with a stub `[pruned: {tool} {target}, {n} tokens — read_tool_output ref={step}]`; drop reasoning blocks older than the last run | none           |
-| 3. Summarise and continue   | still above target                                                                                                                    | structured summary (§5.6) of history from the previous boundary to the tail start, plus re-injection (§5.7); boundary moves forward                                                                                                   | one model call |
-| 4. Truncate (fallback only) | layer 3 failed twice                                                                                                                  | drop the oldest messages after the boundary until under target; notice `context.truncated`                                                                                                                                            | none           |
+| 2. Prune                    | always available                                                                                                                      | replace tool results and attachment contents older than the last 3 runs and larger than 1,000 tokens with a stub: for a tool result `[pruned: {tool} {target}, {n} tokens — read_tool_output ref={step}]`, for an attachment `[pruned: {file name}, {n} tokens — read it again with the file tools]`; drop reasoning blocks older than the last run | none           |
+| 3. Summarise and continue   | still above target                                                                                                                    | structured summary (§5.6) whose input is the previous effective summary (if any) followed by the history from the previous boundary to the tail start, plus re-injection (§5.7); boundary moves forward; `compactions.tainted` = 1 when either input was tainted | one model call |
+| 4. Truncate (fallback only) | layer 3 failed twice                                                                                                                  | drop the oldest whole turns after the boundary until under target (a tool call and its result are never split); §5.7 items 1–4 are re-injected; notice `context.truncated`                                                          | none           |
 
 When layer 1 is enabled for a profile, layers 2–3 run only on overflow or when the provider is
 switched; a native item is never sent to another provider, so a switch triggers layer 3 over the
@@ -341,6 +351,13 @@ visible history since the last own boundary (L06 §5.8).
 
 **Tail**: the most recent messages totalling ≤ 20 % of the threshold, extended backwards to include
 at least the last complete user turn; a tool call and its result are never split.
+
+**When the target cannot be reached.** If the projected input is still above the threshold after
+layer 3, the re-injection items are dropped lowest priority first (§5.7, items 6 to 1), then the
+tail is shortened to the last user turn (whole turns; a call and its result stay together); if it
+still exceeds the window the run fails `context.window_exceeded` (§6). A compaction that would
+summarise nothing (no history between the effective boundary and the tail start) is not started, so
+the check before the next model call never loops.
 
 **Summary size**: `clamp(⌊0.08 · summarised tokens⌋, 1,000, 8,000)` tokens (the panel's "keeps ~8 %").
 
@@ -358,7 +375,9 @@ temperature default; ledger purpose `compaction`. Timeout 120 s. Two exceptions 
 
 ### 5.6 Summary format
 
-The summariser receives the range as a transcript and returns Markdown with exactly these headings,
+The summariser receives the previous effective summary (if any, as the first item) and the range
+as a transcript, so the new summary represents everything at or before its `boundary_seq`, and
+returns Markdown with exactly these headings,
 in this order (validated; missing headings → retry once):
 
 1. **Goal** — what the user wants, in their words where possible.
@@ -375,10 +394,10 @@ The summary enters section 11 as a user-role message
 tainted, the summary is additionally wrapped in an `untrusted_content` envelope and the session
 taint stays set (L09).
 
-### 5.7 Re-injection after a summary
+### 5.7 Re-injection after a summary or a truncation
 
-Added to section 11 after the summary, in this order, total ≤ 10,000 tokens (lowest priority
-dropped first):
+Added to section 11 after the summary (after a layer-4 truncation, items 1–4 only, at the start of
+section 11), in this order, total ≤ 10,000 tokens (lowest priority dropped first):
 
 | #   | Item                                                                       | Limit        |
 | --- | -------------------------------------------------------------------------- | ------------ |
@@ -440,7 +459,8 @@ runtime advertises (L05).
 CLI runtimes (`claude-cli`, `codex`, `copilot`, `acp`, L05) assemble and compact their own context.
 Koda contributes instructions, pinned memory, skills (materialised into the CLI's working root, L12)
 and tools through the `koda` bridge (L05 §5.6), which also relays MCP tools (L15); it does not
-insert summaries.
+insert summaries. For an external-instruction run each of these is reduced as the row
+"External-instruction runs" below says.
 
 | Concern                   | Behaviour                                                                                                                                                                                                                                             |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -451,6 +471,7 @@ insert summaries.
 | Usage                     | from runtime-reported usage events (L05): `used = input + cache read + cache write` of the last turn, `limit` from the runtime or the profile; categories `system` (Koda's injected parts, estimated) and `messages` (the rest); `source = 'runtime'` |
 | No usage reported         | `source = 'unknown'`, `categories = []`; the control shows "Context usage unavailable"                                                                                                                                                                |
 | Compaction notice         | when the runtime reports one, a `compacted` notice with `strategy = 'runtime'`                                                                                                                                                                        |
+| External-instruction runs | (`instruction_source = 'external'`, L09 §5.6.1; core5#5) the CLI session's `cwd` and only root passed to the CLI is `<outputDir>/external/<cnv_id>/` (L05 `runtime_sessions.cwd`: "worktree, agent output dir, or the per-thread folder of an external-instruction run"); L12 materialises into it only the agent's own skills (L12 §3.3); no project instruction file (`AGENTS.md`, `CLAUDE.md`, …) is copied or written there; pinned memory is what L11's provider returns for the run (empty at the defaults, §5.1); the `koda` bridge offers only the tools L09 §5.6.1 leaves; the catch-up block holds only the delivering thread's session. Where the runtime's column does not enforce the folder (`scope` or `denylist` `A`/`N`), the run is accepted only under L09 §5.6.1's runtime rule |
 
 #### 5.11.1 Catch-up injection
 
@@ -476,7 +497,8 @@ catch-up block to the turn input (`TurnInput.preamble`, L05 §3.1):
 1. Compaction, pruning, truncation and `/clear` never delete or alter the visible transcript; they
    change only what the model is sent. Every summary is stored and viewable.
 2. Compaction happens only at a step boundary with no tool call outstanding.
-3. Open decisions and forms, the plan, pinned memory and instructions survive every compaction.
+3. Open decisions and forms, the plan, pinned memory and instructions survive every compaction,
+   truncation included (§5.5 layer 4, §5.7).
 4. A compaction is idempotent per `(session_id, boundary_seq)`; a retry after a crash reuses or
    replaces the `running` row, never stacks two summaries of the same range.
 5. Taint survives compaction (§5.6).
@@ -497,7 +519,7 @@ A session's model-visible history depends on its `seed` (L06 §2.2):
 | `empty`   | its own events only                                                                                                                                                                                                                                                       |
 | `copy`    | its own events only: a fork's first session holds a copy of the inherited range (L06 §5.6). L06 also copies the applied compaction row effective at the fork point, with `boundary_seq`/`tail_from_seq` mapped into the fork session's seq space and `copied_from_id` set |
 | `inherit` | (rewind; same conversation) the parent session's history up to `parent_seq`, resolved recursively, followed by its own events                                                                                                                                             |
-| `handoff` | the handoff summary in section 11, the last 6 messages of the predecessor (L06 §5.8), then its own events                                                                                                                                                                 |
+| `handoff` | the handoff summary in section 11, the last 6 messages of the predecessor (L06 §5.8), then its own events. A fork of a `handoff` session copies the predecessor's events first and the handoff summary as an applied compaction row (`trigger = 'inherited'`) whose tail starts at those last 6 messages (L06 §5.6), so the fork's first request equals the source's |
 
 **Taint of seeded text** (R56; work3#5; L09 §4.3 owns the rule). A `copy`, `inherit` or `handoff`
 session copies the source's `session_taint` (L06 §2.2). When the source was tainted, the handoff
@@ -608,8 +630,9 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
     with `read_tool_output`.
 11. A summary has the six headings in order; a missing heading causes one retry.
 12. Summary length falls within `clamp(8 % of summarised, 1,000, 8,000)` (fake summariser obeys).
-13. After compaction, open decisions/forms, the plan and the first user message are present in
-    section 11.
+13. After compaction, and also after a forced layer-4 truncation, open decisions/forms, the plan and
+    the first user message are present in section 11; after a truncation no request contains a tool
+    call without its result.
 14. The visible transcript (`messages.list`) is identical before and after compaction, truncation
     and pruning.
 15. Compacting a tainted range yields a summary wrapped as untrusted and the session stays tainted.
@@ -618,7 +641,12 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
 18. With a test profile that enables layer 1, switching from a provider with a native compaction
     item to another provider runs layer 3 and never sends the foreign item; with shipped profiles no
     request carries native compaction or context-editing parameters.
-19. Manual `/compact` during a running run returns `scheduled` and runs at the next step boundary.
+19. Manual `/compact` during a running run returns `scheduled` and runs at the next step boundary;
+    when the run instead ends during its last step, the compaction runs between runs (holding the
+    queue head) and a later `context.compact` does not return `context.compaction_running` once it
+    has ended. A run paused mid-compaction ends the compaction `failed (context.cancelled)` with the
+    boundary unchanged. While the kill switch is engaged `context.compact` returns
+    `guardrail.killed`, and engaging it during a compaction between runs aborts the summariser call.
 20. On a CLI runtime without compact support, `/compact` is absent from `chat.slashCommands` and
     `context.compact` returns `context.unsupported_by_runtime`.
 21. A CLI runtime's reported usage produces `source = 'runtime'`; no report produces
@@ -657,7 +685,10 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
     `pinned-and-recall` also the recalled agent memory; with `external_knowledge = 1` also the
     snippet; the workspace memory string and `AGENTS.md` never appear; an internal run of the same
     agent contains all of them. The Files section of that external run names
-    `<outputDir>/external/<cnv_id>/` and no other storage root (core5#5).
+    `<outputDir>/external/<cnv_id>/` and no other storage root (core5#5); the skills index lists the
+    agent's own skill and not a global one. CLI case (fake ACP adapter, runtime acknowledged per
+    L09 §5.6.1): the CLI session of the external run has `cwd` = `<outputDir>/external/<cnv_id>/`,
+    and that folder holds no skill outside the agent's own skills and no `AGENTS.md`/`CLAUDE.md`.
 34. Seeded taint (R56): a handoff from a tainted session sends the handoff summary inside an
     `untrusted_content` envelope; from an untainted session it is not wrapped. An automation run
     whose previous run was tainted carries `{{last_run}}` text inside an envelope.
@@ -668,6 +699,17 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
 36. Marked knowledge (work5#3): a knowledge chunk of a file listed in `tainted_files` is inside an
     `untrusted_content` envelope in section 13 and the session becomes `tainted`, whatever the
     item's origin; the same chunk after the file is unmarked does not taint.
+37. Second compaction (fake summariser that concatenates its input): a fact present only before the
+    first boundary is present in the request after the second compaction; a tainted first summary
+    makes the second compaction row `tainted = 1`.
+38. Unknown call in history: after a run is stopped during a fake `send` call, the next run's
+    request pairs that call with the fixed "outcome unknown … do not repeat it" result; after the
+    call is resolved `skip`, the following run's request carries the skip's synthetic result.
+39. Target not reachable: on a 32,000-token window with sections 1–9 at 19,000 tokens, a compaction
+    after layer 3 drops re-injection items lowest priority first and then shortens the tail; when
+    the input still exceeds the window the run fails `context.window_exceeded`; a session with
+    nothing between the boundary and the tail start starts no compaction.
+40. A pruned attachment's stub names the file and says to read it again with the file tools.
 
 ## 11. Open contract additions
 
@@ -678,4 +720,9 @@ criterion 33), L24b (host runs use the full fallback chain, §5.14), L26 (the ca
 fixed, §5.11; the ranged value L26 §11 cites is L08 §5.4's, now marked fixed there), and L11
 (imported and external-run entries `tainted = 1`, reviewed through `reviewed_at`, L11 §5.5 and
 §5.11; core4#13). Round 7: the external-instruction output folder (§5.1, §5.2, criterion 33;
-core5#5) and marked-file knowledge taint (§5.1, criterion 36; work5#3) follow L09. Nothing is open.
+core5#5) and marked-file knowledge taint (§5.1, criterion 36; work5#3) follow L09. Round 8 (review
+06): sessions #3 (§5.11 row "External-instruction runs", criterion 33), #6 (§5.1 "History
+conversion", criterion 38), #7 (§5.5 layer 3, §5.6, criterion 37), #8 (§3.2, §4.1, criterion 19),
+#9 (§5.5 layers 2 and 4, §5.7, §5.12 item 3, criteria 13 and 40), #10 (§5.5 "When the target cannot
+be reached", criterion 39), #11 (§5.13 `handoff` row), #13 (§4.1 queue head); agents-data #5 (§5.1,
+§5.11, criterion 33; L12 §3.3 owns the rule). Nothing is open.

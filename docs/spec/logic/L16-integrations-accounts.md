@@ -99,7 +99,8 @@ one L08 `tool_definitions` row per exposed tool (`origin = 'integration'`, class
 resolved as in §5.5). The first matching `toolPolicy` row applies; tools without
 one get L15 §5.7 classes plus their scope's `riskClasses`.
 
-`AuthMethod` is one of `{ type: 'oauth-mcp' }` (L15 discovery; CIMD → pre-registered → DCR),
+`AuthMethod` is one of `{ type: 'oauth-mcp' }` (L15 discovery; client registration in L15 §5.8's
+order: pre-registered → CIMD → DCR → BYO),
 `{ type: 'device', clientId, scopes }`, `{ type: 'oauth-pkce', clientId, authorizeUrl, tokenUrl }`,
 `{ type: 'byo-oauth', guideUrl, manifest? }`, `{ type: 'token', header, prefix, guideUrl }`,
 `{ type: 'secret-url' }`, `{ type: 'connection-string', envKey }`, `{ type: 'cli', binary: 'gh' |
@@ -191,8 +192,10 @@ reported owed, and revoked at the vendor even when the host is gone.
 | Column                     | Type    | Null | Notes                                                                                                                                                                                                                    |
 | -------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `id`                       | TEXT PK | no   | `ihg_<ulid>`                                                                                                                                                                                                             |
-| `account_id`               | TEXT    | no   | FK ON DELETE RESTRICT (disconnect first revokes, §5.7)                                                                                                                                                                   |
-| `host_id`                  | TEXT    | no   | FK `hosts.id` ON DELETE RESTRICT; `UNIQUE(account_id, host_id) WHERE status <> 'revoked'`                                                                                                                                |
+| `account_id`               | TEXT    | yes  | FK ON DELETE SET NULL; null only on a `revoke_owed` row that outlived its account's disconnect (§5.7)                                                                                                                  |
+| `integration_id`           | TEXT    | no   | catalogue id, denormalised at insert (the row may outlive the account)                                                                                                                                                   |
+| `account_label`            | TEXT    | no   | `name · handle` of the account, denormalised at insert, shown in `HostOwedView` after the account is gone                                                                                                               |
+| `host_id`                  | TEXT    | no   | FK `hosts.id` ON DELETE RESTRICT; `UNIQUE(account_id, host_id) WHERE status <> 'revoked' AND account_id IS NOT NULL`                                                                                                     |
 | `kind`                     | TEXT    | no   | `oauth-grant` \| `copy`                                                                                                                                                                                                  |
 | `vault_ref`                | TEXT    | no   | the host-vault ref (L24b `host_vault_index.ref`)                                                                                                                                                                         |
 | `revoke_secret_ref`        | TEXT    | yes  | `oauth-grant` only: `secret://…` holding the grant's **initial** refresh token (and the client registration it was issued to); used only for the owed first push and for revocation                                      |
@@ -200,7 +203,8 @@ reported owed, and revoked at the vendor even when the host is gone.
 | `status`                   | TEXT    | no   | `push_owed` \| `active` \| `needs_reauthorize` \| `revoke_owed` \| `revoked`                                                                                                                                             |
 | `created_at`, `updated_at` | INTEGER | no   |                                                                                                                                                                                                                          |
 
-The credential value itself is never in this table: a `copy` is the account's own secret pushed
+A row that reaches `revoked` after its account was disconnected is deleted; rows of a live account
+keep `revoked` for audit until the account goes. The credential value itself is never in this table: a `copy` is the account's own secret pushed
 from the vault; an `oauth-grant`'s live refresh token exists only in the host vault, and the desktop
 keeps only the initial one under `revoke_secret_ref`.
 
@@ -233,6 +237,8 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 | `integrations.setAllowOnHosts`   | `{ id, accountId, allow: boolean }` (§5.11; turning it on shows the risk text first)                                                                                                                                                                                                                                           | `Integration`                                                                   | local-only                                                                                                                                                              | `integrations.not_found`                                                           |
 | `integrations.setApiCredential`  | `{ id, accountId, secretFormId \| null }` (§5.13; null removes it)                                                                                                                                                                                                                                                             | `{ ok, apiScopes }`                                                             | local-only                                                                                                                                                              | `integrations.api_credential_invalid`, `integrations.api_credential_wrong_account` |
 | `integrations.authorizeHost`     | `{ id, accountId, hostId }` (§5.11; opens a connect flow whose grant is recorded in `integration_host_grants` and pushed to the host vault; also the re-authorisation of a `needs_reauthorize` row)                                                                                                                            | `{ flowId }`                                                                    | local-only                                                                                                                                                              | `integrations.host_grant_unsupported`, `host.autonomy_not_installed`               |
+| `integrations.revokeHostGrant`   | `{ id, accountId, grantId }` (§5.11 "Revocation" for one host grant; the drawer's "Hosts" row Revoke)                                                                                                                                                                                                                        | `Integration`                                                                   | local-only                                                                                                                                                              | `integrations.account_not_found`, `integrations.host_grant_not_found`             |
+| `integrations.confirmHostGrantRevoked` | `{ grantId }` (the user confirms a `manual` revocation at the vendor; `revoke_owed` → `revoked`)                                                                                                                                                                                                                  | `{ ok }`                                                                        | local-only                                                                                                                                                              | `integrations.host_grant_not_found`                                                |
 | `integrations.checkAccount`      | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | account view (runs the identity probe)                                          | remote-allowed                                                                                                                                                          |                                                                                    |
 
 ### 3.3 Streams
@@ -289,6 +295,8 @@ batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.f
 | `connected`         | enabling a scope whose OAuth scope is not granted                        | `expired` (`missing_scope`)                        | system                                            |
 | `connected`         | 403 with SSO-required, suspension, org removed                           | `error`                                            | system                                            |
 | `connected`         | known `expires_at` within 7 days                                         | `connected` + reason `token_expiring` (inbox once) | system                                            |
+| `connected`         | 3 consecutive transport failures of the vendor MCP server or API          | `error` (`unreachable`, no inbox item)             | system                                            |
+| `error` (`unreachable`) | a successful call or probe (§5.6)                                    | `connected`                                        | system                                            |
 | `expired` / `error` | reconnect flow completes with the same `external_id`                     | `connected`                                        | local-desktop                                     |
 | `expired` / `error` | `checkAccount` succeeds (e.g. SSO authorised in browser)                 | `connected`                                        | any allowed principal                             |
 | any                 | disconnect                                                               | removed (revocation §5.7)                          | local-desktop / device after desktop confirmation |
@@ -303,12 +311,14 @@ batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.f
 | `awaiting-user`    | callback / device grant approved                                     | `exchanging` → `probing-identity`                                     |
 | `awaiting-user`    | denied / expired (device code lifetime, or 10 min) / cancel          | `failed` / `failed` / `cancelled`                                     |
 | `probing-identity` | identity ok, new `external_id` (new/add)                             | `completed`                                                           |
-| `probing-identity` | identity ok, `external_id` already connected (new/add)               | `failed` `integrations.account_exists` (token revoked if just minted) |
+| `probing-identity` | identity ok, `external_id` already connected (new/add)               | `completed` with the existing `accountId`: the new credential is adopted by that account as a reconnect would (old credential replaced and discarded, not revoked); nothing is revoked; the success step says the account was already connected (`integrations.account_exists` as a notice) |
 | `probing-identity` | reconnect, `external_id` differs                                     | `failed` `integrations.account_mismatch` (token discarded)            |
 | `probing-identity` | identity `ask`                                                       | `needs-name` → `completed` after `nameAccount`                        |
 | `probing-identity` | probe fails (401/403/network)                                        | `failed` with the mapped error                                        |
 
-Only one flow per integration at a time; a second `startConnect` cancels the first. For
+Only one flow per integration at a time; a second `startConnect` cancels the first (its stream ends
+`cancelled`). Nothing is revoked on a duplicate because some vendors revoke every grant of a client
+for a user when any one of its tokens is revoked (§11 Spikes). For
 `remote-mcp` and `local-mcp` entries, `probing-identity` also performs L15's tool preview (one start
 and `tools/list`); that first list, filtered by the enabled scopes, is approved as part of the
 connect and is shown on the success step (L15 §4.1 bootstrap).
@@ -321,6 +331,13 @@ connect and is shown on the success step (L15 §4.1 bootstrap).
 `cli` is available only when the binary exists and `gh auth token --hostname <h>` /
 `glab config get token --host <h>` exits 0; `device` requires the catalogue client id; `byo-oauth`
 is always available and shows the guide. The dialog preselects the first available method.
+
+**URLs handed to the OS browser.** A device-flow `verification_uri` (and `verification_uri_complete`),
+an `oauth-pkce`/`byo-oauth`/`authorize-token` authorization URL, and every action link the drawer
+opens from vendor data (SSO URL of §5.6, revoke links) must pass the external-URL scheme allow-list
+owned by L03 §5.12 (`https:`; `http:` only on a loopback host) before the Core puts it in a view or
+passes it to `os.openExternal`; one that fails ends the flow `failed` with `net.blocked_scheme`
+(device flow) or is shown as plain text without a link. Main applies the same list again (L01 §3.6).
 
 ### 5.2 Catalogue: auth path per integration
 
@@ -397,7 +414,7 @@ M7 for the chat bridges); a row whose milestone has not arrived is listed with t
 | WhatsApp                         | B    | native connector `whatsapp` on the WhatsApp Business Cloud API (`graph.facebook.com`)                                                                                                                                                                                                                    | **system-user access token** (`token`) of the user's own Meta app and WhatsApp Business account, plus the phone number id and the app secret (for webhook signatures), all in the Secure Form                                                                                                                                                                                                                                                                                                                                                                                              | the user's own Meta app                                                                                                                                                                                                                            | system-user tokens chosen "never expire" do not; others per their expiry, read at probe                                                                                                                                                                                             | token deleted; guide opens Business settings → System users                                                                                                                                                             | m5-verify    |
 | Postgres                         | N    | native connector `postgres` (wire protocol from the Core, TLS)                                                                                                                                                                                                                                           | `connection-string` into the vault; TLS `verify-full` by default, `require`/`disable` only as a per-account opt-in naming the risk (`integrations.postgres_tls_risk`); loopback hosts default to `disable`                                                                                                                                                                                                                                                                                                                                                                                 | none                                                                                                                                                                                                                                               | no expiry; auth failure → `expired`                                                                                                                                                                                                                                                 | secret deleted                                                                                                                                                                                                          | —            |
 | Bitbucket                        | N    | native forge connector `bitbucket` (L20 `GitProvider 'bitbucket'`) on `api.bitbucket.org/2.0`; Atlassian's remote MCP becomes path 1 if the spike finds it serves Bitbucket                                                                                                                              | 1. `oauth-mcp` (same Atlassian server as Jira) if found; 2. `byo-oauth`: the user's Bitbucket OAuth consumer with callback `KODA_OAUTH_REDIRECTS[0]`; 3. **API token** with the scopes the guide lists (`token`, sent as Basic with the account email)                                                                                                                                                                                                                                                                                                                                     | the user's own consumer                                                                                                                                                                                                                            | OAuth access token per AS, refreshed; API token: the expiry the user chose, read at probe                                                                                                                                                                                           | OAuth: token deleted, consumer page link; API token: opens Atlassian account security                                                                                                                                   | m5-verify    |
-| Trello                           | N    | native connector `trello` on `api.trello.com/1`                                                                                                                                                                                                                                                          | 1. `authorize-token` with **Koda's API key** (a public identifier; the user authorises on trello.com, the token returns to the loopback page; expiry "never" or "30days" as the user picks); 2. the user's own key and token (`authorize-token` with `keyOwner: 'byo'`)                                                                                                                                                                                                                                                                                                                    | Koda maintainers create one Trello Power-Up key with the loopback origins allowed                                                                                                                                                                  | as chosen at authorisation                                                                                                                                                                                                                                                          | `DELETE /1/tokens/<token>`                                                                                                                                                                                              | m5-verify    |
+| Trello                           | N    | native connector `trello` on `api.trello.com/1`                                                                                                                                                                                                                                                          | 1. `authorize-token` with **Koda's API key** (a public identifier; the user authorises on trello.com, which shows the token, and pastes it into the Secure Form with the guide, as the `token` method; expiry "never" or "30days" as the user picks; a return to Koda's L15 loopback listener is used only if the m5-verify spike records one that carries a query parameter and a `state` equivalent); 2. the user's own key and token (`authorize-token` with `keyOwner: 'byo'`)                                                                                                                                                                                                                                                                                                                    | Koda maintainers create one Trello Power-Up key with the loopback origins allowed                                                                                                                                                                  | as chosen at authorisation                                                                                                                                                                                                                                                          | `DELETE /1/tokens/<token>`                                                                                                                                                                                              | m5-verify    |
 | Dropbox                          | N    | native connector `dropbox` on `api.dropboxapi.com` / `content.dropboxapi.com`; a Dropbox-hosted MCP with DCR/CIMD becomes path 1 if found                                                                                                                                                                | 1. `oauth-mcp` if found; 2. `oauth-pkce` with **Koda's Dropbox app** (public client, no secret, `token_access_type=offline`); 3. `byo-oauth` with the user's own app                                                                                                                                                                                                                                                                                                                                                                                                                       | Koda maintainers register the app and apply for production status (a development-status app has a user cap set by Dropbox)                                                                                                                         | access token ~4 h, refreshed                                                                                                                                                                                                                                                        | `POST /2/auth/token/revoke`                                                                                                                                                                                             | m5-verify    |
 | Microsoft (OneDrive, SharePoint) | N    | native connector `microsoft` on Microsoft Graph (`graph.microsoft.com/v1.0`); a Microsoft-hosted MCP with DCR/CIMD becomes path 1 if the spike finds one                                                                                                                                                 | 1. `oauth-mcp` if found; 2. `oauth-pkce` with **Koda's multi-tenant Entra app** once registered and publisher-verified; 3. `byo-oauth`: the user's own Entra app registration (public client, loopback redirects `KODA_OAUTH_REDIRECTS`, delegated `Files.Read.All`, `Sites.Read.All`, `offline_access`), guided step by step; the guide states that a work tenant may require administrator consent and links the consent request page. Until path 2 exists, `knowledge.sources` reports `needs: 'byo-app'` (L13)                                                                         | Koda maintainers register the app; a tenant administrator can block user consent, which is the tenant's policy                                                                                                                                     | access token ~1 h, refreshed                                                                                                                                                                                                                                                        | token deleted; guide links the app's "My Apps" removal page                                                                                                                                                             | m5-verify    |
 | Zoom                             | N    | native connector `zoom` on `api.zoom.us/v2`; a Zoom-hosted MCP with DCR/CIMD becomes path 1 if found                                                                                                                                                                                                     | 1. `oauth-mcp` if found; 2. `byo-oauth`: the user's own unpublished general app (usable on the user's own account without Zoom's review), PKCE plus its secret in the vault; 3. `client-credentials`: an account's Server-to-Server app (admin)                                                                                                                                                                                                                                                                                                                                            | the user's own app                                                                                                                                                                                                                                 | access token 1 h; user app: refresh token; S2S: minted again from the stored credentials                                                                                                                                                                                            | user app: `POST /oauth/revoke`; S2S: credentials deleted, guide links the app page                                                                                                                                      | m5-verify    |
@@ -455,7 +472,8 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
 
 - Each account has its own credential (grant or secret ref) and its own client instance: one
   octokit/gitbeaker instance or one MCP client connection per account. OAuth client registrations
-  (L15 `mcp_oauth_clients`) are shared per issuer; tokens never are.
+  (L15 `mcp_oauth_clients`) are shared as L15 §5.8 binds them (catalogue clients per bound
+  resource, DCR clients per server origin); tokens never are.
 - Exactly one default per integration while any account exists (partial unique index). The first
   account is the default; removing the default promotes the first `connected` account by
   `connected_at`, else the oldest. Order: default first, then oldest (same as `lib/accounts.ts`).
@@ -486,11 +504,17 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
   accounts `expired` with reason `missing_scope`; the dialog opens in reconnect mode for the default
   one; the new authorization requests the union of enabled scopes.
 - Access mapping: `read` exposes tools of enabled scopes with `access: 'read'`; `write` exposes all
-  enabled scopes' tools. Risk classes = L15 §5.7 ∪ the scope's `riskClasses` ∪ the matching
+  enabled scopes' tools. A vendor tool matched by no catalogue scope's `tools` patterns is exposed to
+  no agent (deny by default, L00 principle 7) and is listed in the drawer as "not covered by a
+  permission"; a later catalogue release can assign it. Risk classes = L15 §5.7 ∪ the scope's `riskClasses` ∪ the matching
   `toolPolicy.classes` (minus `write` when `toolPolicy.readOnly`); `risky` scopes add `send` at
   least. `askFirst = true` makes L09 return `ask` for every non-`read` tool call through this
   integration by this agent; `askFirst = false` defers to the agent's mode.
 - Defaults: a newly allowed agent gets `read`, `askFirst = true`.
+- External-instruction runs (L09 §5.6.1 owns the rule): the delivering account's **read tools** are
+  its exposed tools whose resolved classes are a subset of `{ read, network }`; L09 exposes them to
+  such a run but asks on every call (`external_read`), and exposes its `replyTool` under L09 §5.6.4.
+  No catalogue flag changes that set.
 - Tool changes: integration servers are created with `auto_accept_tool_changes = 1` (L15 §5.6), so
   vendor description edits that do not add risk classes are accepted and logged. New tools and
   class-raising changes wait for review, with at most one batched inbox item per integration per
@@ -512,11 +536,23 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
 
 ### 5.7 Disconnect
 
-Per account, in order: stop its MCP connections and client instance; revoke per §5.2 (failures are
-logged as an activity row, never block); revoke its host grants per §5.11 (at the vendor, whether or
-not the host is reachable); delete its secrets (`secrets.deleteOwned`, L03) and grant
-row; delete its agent links
-and activity; reassign default (§5.4); emit `integration.account_removed`. Git profiles that point
+Per account, in order:
+
+1. Stop its MCP connections and client instance.
+2. Revoke its own credential per §5.2 (failures are logged as an activity row, never block).
+3. Revoke each of its host grants at the vendor per §5.11 "Revocation", whether or not the host is
+   reachable: with `revocation = 'endpoint'` the row becomes `revoked` (and is deleted with the
+   account below); with `manual` or a failed endpoint call it becomes `revoke_owed` and is kept with
+   `account_id` set to null when the account row goes, shown in L24b's `HostOwedView` with its
+   `account_label` and the vendor's revoke link until `integrations.confirmHostGrantRevoked`. The
+   host's own vault delete is owed separately (`hostlink.vault.delete`, L24b) and never delays this.
+4. Before the account row is deleted, in the same transaction, call the task-sync port of L17
+   (`taskSync.onAccountRemoving(accountId)`, L17 §5.10.7) so linked tasks are unlinked and their
+   unsent outbox rows are recorded as `dropped` before the cascade.
+5. Delete its secrets (`secrets.deleteOwned`, L03), its `integration_host_grants` rows in
+   `revoked`, its agent links and activity, then the account row (`revoke_owed` host-grant rows
+   survive through `ON DELETE SET NULL`).
+6. Reassign the default (§5.4) and emit `integration.account_removed`. Git profiles that point
 at it keep the id and show the "needs sign-in" warning (L20). When the last account goes, every
 `integration_grants` row of the integration becomes `off` (the UI's `syncAccess`). Disconnect all
 repeats this for each account.
@@ -541,11 +577,19 @@ end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with
 `#412`); native connectors use specific keys (`integration.activity.pr_opened`, `…pushed`,
 `…review_submitted`, `…job_rerun`). System rows: `connected`, `refresh_failed`, `revoked`.
 
+**Items a run creates at the vendor.** When an integration tool call creates a vendor item (a
+comment, message, issue, post or reply), its result names the item: the native connector returns
+`{ vendorItemId }` from the vendor's response, and for MCP tools the catalogue's `toolPolicy`
+row names the result field that holds it (`createdIdPath`, a JSON pointer into the structured
+result; absent → no id is reported). L16 passes `{ source, accountId, vendorItemId, runId }` to
+L18's loop-guard record (L18 §5.12, §5.7.3), which recognises the same item when the vendor later
+reports it as an event, so an automation never retriggers itself through the vendor.
+
 ### 5.10 Limits
 
 | Item                         | Value                                                            |
 | ---------------------------- | ---------------------------------------------------------------- |
-| Accounts per integration     | 10                                                               |
+| Accounts per integration     | 10; an 11th connect fails `integrations.limit_reached`           |
 | Concurrent connect flows     | 1 per integration, 3 in total                                    |
 | Device code polling          | the service's `interval` (min 5 s), slowed by 5 s on `slow_down` |
 | Browser flow timeout         | 10 min                                                           |
@@ -623,7 +667,8 @@ link. After the first push the host refreshes the grant itself and the desktop n
   `revoke_secret_ref` token (RFC 7009 `token_type_hint=refresh_token`), which the m5-verify record
   confirms revokes the whole family for that vendor; with `manual` the dialog shows the vendor's
   revoke link (as for GitHub OAuth App tokens, §5.7) and the row stays `revoke_owed` until the user
-  confirms. The host also deletes its vault entry when reachable (`hostlink.vault.delete`, owed).
+  confirms with `integrations.confirmHostGrantRevoked`. One grant is revoked on its own with
+  `integrations.revokeHostGrant` (drawer "Hosts" row). The host also deletes its vault entry when reachable (`hostlink.vault.delete`, owed).
   Then `revoke_secret_ref` is deleted and the row becomes `revoked`. A host that is offline or
   abandoned does not delay the vendor-side revocation. A `copy` cannot be revoked by Koda: the
   dialog lists it with the vendor's rotation link (L24b `HostOwedView`).
@@ -783,12 +828,12 @@ m5-verify record must hold.
 | SQL with two statements, unparsable, or not read-only on `query` | tool error `integrations.sql_multiple_statements` / `integrations.sql_unparsable` / `integrations.sql_not_read_only` naming the offending node; nothing sent to the server                                                                                  | model rewrites the call                |
 | Host grant not pushed (link down after the token exchange)       | account drawer "Waiting to reach <host>"                                                                                                                                                                                                                    | pushed at the next link (owed)         |
 | Host vault re-keyed or lost                                      | inbox "Authorize <account> for <host> again" (`needs_reauthorize`)                                                                                                                                                                                          | user runs `authorizeHost`              |
-| Same account added twice                                         | `integrations.account_exists` naming the handle                                                                                                                                                                                                             | —                                      |
+| Same account added twice                                         | the flow completes on the existing account (new credential adopted as a reconnect, nothing revoked); notice `integrations.account_exists` naming the handle                                                                                                   | —                                      |
 | Reconnect signed in as someone else                              | `integrations.account_mismatch`                                                                                                                                                                                                                             | user retries with the right account    |
 | Refresh fails                                                    | account `expired`, row "Reconnect", side panel line, inbox item; runs needing it are `waiting_input` (§5.6)                                                                                                                                                 | after reconnect                        |
 | Entry failed verification at release                             | listed with `verification: 'failed'`; connect shows `integrations.unverified_notice` first, then proceeds on the row's next verified path or the user's choice                                                                                              | next release                           |
 | Vendor changed auth after release                                | discovery, registration or token exchange no longer matches the entry's path (e.g. DCR/CIMD gone, PRM missing, endpoint 404): account `error` with `vendor_auth_changed`; the connect dialog offers "Add as MCP server" (L15 user-added server, BYO client) | next release with a corrected entry    |
-| Vendor MCP down                                                  | account stays `connected`; tool calls fail with `mcp.*`; row shows nothing until 3 consecutive failures, then `error`                                                                                                                                       | automatic recovery on the next success |
+| Vendor MCP down                                                  | account stays `connected`; tool calls fail with `mcp.*`; row shows nothing until 3 consecutive failures, then `error` (`unreachable`, §4.1, no inbox item)                                                                                                 | automatic recovery on the next success |
 | Revocation fails on disconnect                                   | account removed anyway; activity row `revoke_failed` with the link to revoke manually                                                                                                                                                                       | —                                      |
 | Second agent on a bridge account                                 | `integrations.bridge_single_agent`; the drawer offers a second bot account instead (the bridge talks to one agent per bot, L18 §5.14)                                                                                                                       | —                                      |
 | Vault unreadable (L03)                                           | every account `error` with `secrets_unreadable`; recovery flow is L03's                                                                                                                                                                                     | —                                      |
@@ -798,7 +843,8 @@ m5-verify record must hold.
 | Discord Gateway drop                                             | resumed with session id and sequence; after 5 failed resumes a fresh identify, missed messages fetched from the channel history since the last seen id                                                                                                      | automatic                              |
 | Postgres connection lost during `LISTEN`                         | reconnects with backoff; notifications sent meanwhile are lost (stated on the trigger)                                                                                                                                                                      | automatic                              |
 | Host grant refused by the vendor (no second grant)               | `integrations.host_grant_unsupported`; the dialog offers the copy option with its risk text                                                                                                                                                                 | user                                   |
-| Revoking a host grant while the host is offline                  | row stays `active` with a pending revocation; done at the next link or by forget (L24b §5.23); listed in the wipe result                                                                                                                                    | automatic                              |
+| Revoking a host grant while the host is offline                  | vendor-side revocation runs at once (§5.11); only the host's vault delete is owed (`hostlink.vault.delete`, L24b), done at the next link or by forget (L24b §5.23); listed in the wipe result                                                                 | automatic                              |
+| Disconnect with a `manual` host grant                            | account removed; one `revoke_owed` row remains in "Hosts owed" with the vendor's revoke link until `confirmHostGrantRevoked`                                                                                                                                 | user                                   |
 | Vendor credential lacks a permission a feature needs             | `integrations.scope_missing` naming the missing scope (§5.13); the drawer links the integration's permission guide                                                                                                                                          | user grants it, then retries           |
 | No connected account for the requested integration               | `integrations.not_connected` (L13 browse, L17 import); the caller offers to connect one                                                                                                                                                                     | —                                      |
 | Feature needs the REST API credential and none is stored         | `integrations.api_credential_required` (L17 auto-import, L18 event triggers, §5.13); the drawer opens the API credential form                                                                                                                               | —                                      |
@@ -827,6 +873,7 @@ m5-verify record must hold.
 | Webhook bodies from vendors                         | signatures verified by L18 with the secret this account stores; parsed with Zod                                                                                                                                                                                                                                                                                                                                                                  |
 | Slack manifest over-scoping                         | the manifest requests only the scopes of the catalogue entry; the guide shows them                                                                                                                                                                                                                                                                                                                                                               |
 | Malicious avatars / remote content                  | avatars proxied once into blobs; no remote URL rendered                                                                                                                                                                                                                                                                                                                                                                                          |
+| Vendor-supplied URL opened by the OS (`file:`, a protocol handler)| device-flow `verification_uri`, authorization URLs and drawer action links must pass the L03 §5.12 external-URL allow-list; main re-checks (§5.1)                                                                                                                                                                                                                                                                                                |
 
 ## 8. Performance
 
@@ -864,7 +911,9 @@ UI changes required:
    "Add MCP server"; an entry with `verification: 'failed'` shows the notice before connect; the
    Webhooks card (`kind: 'link'`) opens the automation trigger editor and shows the trigger count.
 6. Account drawer: "API key for events" row (`setApiCredential`, §5.13) with the guide link;
-   "Hosts" row listing `integration_host_grants` with Revoke; the region picker for Intercom and
+   "Hosts" row listing `integration_host_grants` with Revoke (`revokeHostGrant`) and, for a
+   `revoke_owed` row with a manual link, "I revoked it" (`confirmHostGrantRevoked`); tools not
+   covered by any permission are listed as such (§5.5); the region picker for Intercom and
    Datadog; the Postgres TLS opt-in with its risk text.
 7. "Request it" opens the project's GitHub issue form in the browser (no RPC).
 8. `IntegrationActivity.agentId` becomes optional (`agentId?: ID`).
@@ -886,8 +935,10 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
    `m5-verify` entry that ships has an `evidence` file. `linux-ci`
 2. `integrations.list` returns summaries equal to `lib/accounts.ts#summarize` for the same accounts
    (shared fixture test). `linux-ci`
-3. Adding a second account with the same `external_id` fails with `integrations.account_exists`
-   and the just-minted token is revoked (fake AS records the revocation). `linux-ci`
+3. Adding a second account with the same `external_id` completes on the existing account: the
+   flow returns that `accountId`, the new credential replaces the old one, the notice
+   `integrations.account_exists` is shown, no second row exists, and the fake AS records no
+   revocation. `linux-ci`
 4. Reconnect with a different identity fails with `integrations.account_mismatch`; the account keeps
    its id, default flag and agent links on success. `linux-ci`
 5. Removing the default account promotes the oldest `connected` account; the partial unique index
@@ -917,7 +968,9 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
     principal fail with `rpc.forbidden` (`reason: 'local_only'`); narrowing ones succeed. `linux-ci`
 16. A connect of an MCP entry approves the previewed tool list; a later vendor description change
     that adds no risk class is auto-accepted and logged; a new tool stays hidden and two such
-    changes on one day produce one inbox item. `linux-ci`
+    changes on one day produce one inbox item. A vendor tool that matches no catalogue scope pattern
+    is in no agent's tool list, even with `write`, and the drawer lists it as "not covered by a
+    permission". `linux-ci`
 17. A fake vendor that drops DCR after connect turns the account `error` with
     `vendor_auth_changed`, and the dialog offers "Add as MCP server". `linux-ci`
 18. `getForgeCredential` returns the token for the account's forge host and `null` for any other
@@ -969,7 +1022,11 @@ RETURNING *) SELECT * FROM x`, `COPY t TO PROGRAM 'id'`, `SELECT … FOR UPDATE`
     pushed once at the next link; refreshing on the desktop and on the host afterwards both succeed;
     disconnect revokes both at the fake AS with the host unreachable; a host reporting
     `host_key_mismatch` moves the row to `needs_reauthorize` and nothing is re-pushed; a vendor
-    marked `manual` shows the revoke link and stays `revoke_owed` until confirmed. `linux-ci` (M10)
+    marked `manual` shows the revoke link and stays `revoke_owed` until confirmed. Disconnecting an
+    account with an offline host and a `manual` vendor removes the account row and leaves exactly
+    one `revoke_owed` row (`account_id` null, `account_label` set) with the revoke link;
+    `confirmHostGrantRevoked` deletes it; an `endpoint` grant's row is gone after the disconnect.
+    `revokeHostGrant` revokes one grant and leaves the account's other host grants. `linux-ci` (M10)
 32. Discord bridge against a fake Gateway: a paired sender's message reaches the bound agent, an
     unpaired one is dropped and counted, and after a forced disconnect the session resumes with the
     last sequence. WhatsApp bridge: a webhook body with a wrong `X-Hub-Signature-256` is rejected;
@@ -985,6 +1042,23 @@ RETURNING *) SELECT * FROM x`, `COPY t TO PROGRAM 'id'`, `SELECT … FOR UPDATE`
     context and start no turn for the unpaired ones; a buffered message older than 24 h is gone;
     deleting the account deletes the buffer; pairing a group shows the privacy-mode notice.
     `linux-ci`
+36. Scheme allow-list: a fake device-flow server whose `verification_uri` is `file:///tmp/x` (or
+    `javascript:…`) ends the flow `failed` with `net.blocked_scheme`, and the fake main receives no
+    `os.openExternal`; an `https:` URI is shown as "Open <host>". `linux-ci`
+37. Account health: an idle token account is probed once per 6 h (fake clock) and on a 401; a known
+    `expires_at` 6 days ahead sets `token_expiring` with one inbox item; GitHub
+    `X-GitHub-SSO: required` sets `error`/`sso_required` and a later successful `checkAccount`
+    returns it to `connected`; three consecutive transport failures set `error`/`unreachable` with
+    no inbox item and the next successful call returns it to `connected`. `linux-ci`
+38. Flow and account limits: a second `startConnect` for the same integration ends the first flow's
+    stream `cancelled`; an 11th account of one integration fails with `integrations.limit_reached`.
+    `linux-ci`
+39. `setAllowOnHosts(true)` returns the `integrations.host_token_risk` text for confirmation before
+    anything is stored, and no copy is pushed to an autonomous host before that confirmation.
+    `linux-ci` (M10)
+40. A Linear `comment.created` created by a run's `create_comment` tool call is reported to L18 with
+    its `vendorItemId` (fake Linear server), so an automation that replies in the thread runs once
+    (L18 §10). `linux-ci`
 
 ## 11. Open contract additions
 
@@ -999,8 +1073,14 @@ and L20 (Bitbucket forge, L20 §5.7) are satisfied there. Partly declined (edge3
 tokens live ≤ 2 h, not ≤ 1 h, because GitLab's OAuth access tokens, the only expiring native tokens
 Koda holds, live 2 h and cannot be requested shorter; the token is never written on the host and is
 refreshed on the desktop (§5.11). Round 6 (core4#4, #12, work4 #9): `reply_in_place`, `suppressPreview`,
-the `integration_grants` registry entry, the m5-verify facts and the error codes are applied. Nothing
-is open.
+the `integration_grants` registry entry, the m5-verify facts and the error codes are applied.
+
+Open (round 8): L00 §4.1 Integrations row adds `ihg_` (integration host grant); L03 §5.12 owns the
+external-URL scheme allow-list used in §5.1 and L01 §3.6 applies it; L17 §5.10.7 provides
+`taskSync.onAccountRemoving(accountId)` called by §5.7 step 4; L18 §5.12 / §5.7.3 accept the
+`{ source, accountId, vendorItemId, runId }` records of §5.9; L24b `HostOwedView` shows `revoke_owed`
+rows whose account is gone (by `account_label`); L02 §2.3 notes the `integration_host_grants`
+column changes.
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -1020,6 +1100,11 @@ is open.
   `integrations.region_unsupported`; keys `integrations.unverified_notice`,
   `integrations.postgres_tls_risk`; dependencies for the Postgres wire client and the Discord
   Gateway client (one maintained package each, chosen at M6).
+- Round 8: procedures `integrations.revokeHostGrant` and `integrations.confirmHostGrantRevoked`
+  (local-only); error codes `integrations.host_grant_not_found`, `integrations.limit_reached`; `integration_host_grants`
+  `integration_id`, `account_label` and nullable `account_id`; catalogue `toolPolicy.createdIdPath`;
+  native connector results `vendorItemId`; `integrations.account_exists` becomes a notice key on a
+  completed flow.
 - Round 6: `integration_grants.reply_in_place` and `setAgentAccess` input `replyInPlace` (key
   `guardrails.reply_in_place_risk`); catalogue `toolPolicy.suppressPreview`; the
   `integration_host_grants` columns of §2.2 and `IntegrationAccount.hostGrants[]` as
@@ -1041,8 +1126,10 @@ is open.
 
 - **m5-verify, host grants (edge4#11):** per vendor with an `oauth-grant` row in §5.11, whether
   revoking the initial (superseded) refresh token at the revocation endpoint revokes the whole token
-  family; the answer sets `revocation` (`endpoint` or `manual` with the vendor's revoke URL). Owner:
-  L16 spike.
+  family, and whether revoking one grant revokes sibling grants of the same client and user (the
+  desktop's own grant); where it does, the host grant's `revocation` is `manual`, so removing a host
+  install never disconnects the desktop. The answer sets `revocation` (`endpoint` or `manual` with
+  the vendor's revoke URL). Owner: L16 spike.
 - **M0 spike (`m5-verify`):** record the exact search and fetch tool names of the Notion and
   Confluence MCP servers that L13 §5.1 calls, and the native read operations and fields of the
   `google` Drive, `dropbox` and `microsoft` connectors (§5.12), in

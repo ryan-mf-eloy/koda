@@ -104,7 +104,7 @@ code; a test greps). The two derived columns are rewritten only by the time-zone
 delta survives a Core restart (§5.2). Updated in the same transaction as the row it produced; rows
 untouched for 7 days are deleted.
 
-### 2.3 `usage_hourly` (projection; rebuildable from `usage_events`)
+### 2.3 `usage_hourly` (projection; rebuildable from `usage_events` for buckets inside raw retention, §5.7)
 
 Maintained in the same transaction as each insert. Primary key: `(local_bucket, provider_id,
 credential_id, model_id, agent_id, project_id, source, purpose)` with nulls stored as `''`.
@@ -166,7 +166,8 @@ has no budget command.
 | `dailySpend(from, to)`                                            | L09, §5.5                         | per local day `{ day, billedMicro, equivalentMicro }`                                                                                                                                                     |
 
 **Domain events.** Persisted (catalogue L18 §2.6): `usage_alert.triggered { providerId,
-credentialId, windowKey, used, threshold }`. Bus-only: `usage.recorded { usageEventId, runId?,
+credentialId, windowKey, used, threshold }` and `usage.mirror_flagged { hostId, runId, usageEventId,
+reason: model_not_in_bundle·cost_mismatch }` (§5.12). Bus-only: `usage.recorded { usageEventId, runId?,
 rootRunId?, agentId?, billedMicro, equivalentMicro }`, coalesced to the `usage` change topic at most
 once per second. L21 emits no budget events (L09 owns `budget.warned` and `budget.exceeded`).
 Consumed: `runtime.usage_reported` (L05), engine step completion (L06), `usage_window.updated` and
@@ -200,7 +201,7 @@ windows fire independently.
 | `purpose`              | Emitted by                                                                   | Attribution                                                                          |
 | ---------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `chat`                 | each step of an agent run in a conversation, task or channel (L06, L17, L19) | agent, conversation, session, run tree, step, task, project                          |
-| `sub-agent`            | worker and delegate runs (L19)                                               | the worker agent and run; `parent_run_id`, `root_run_id`; root's task and automation |
+| `sub-agent`            | `channel_assign` and `delegate` worker runs (L19 §5.8; a `mention` worker answering a user is `chat`) | the worker agent and run; `parent_run_id`, `root_run_id`; root's task and automation |
 | `automation`           | automation and routine runs (L18)                                            | as `chat`, plus `automation_id`, `automation_run_id`                                 |
 | `routing`              | the workspace lead's routing run for "Let {lead} decide" (L17)               | lead agent, run, task                                                                |
 | `review`               | reviewer runs (L20)                                                          | as `chat`                                                                            |
@@ -319,16 +320,20 @@ persisted evaluation state, the pre-call estimate formula and the hold, approval
 
 For each money component c ∈ {billed, equivalent} the basis of L09's workspace-month budget uses:
 `projected_c = spent_c + rate_c × remainingDays`, where `spent_c` is month-to-date, `rate_c` = spend
-of the last `min(7, elapsedDays)` local days ÷ that many days (today counts as the elapsed fraction
-of the day), and `remainingDays` = remaining days of the month including the remainder of today.
-With no spend, `projected_c = 0`. Components are never added.
+of the last `min(7, elapsedDays)` local days ÷ `max(1, min(7, elapsedDays))` (today counts as the
+elapsed fraction of the day, and the divisor is at least 1 day), and `remainingDays` = remaining
+days of the month including the remainder of today. While less than one local day of the month has
+elapsed, `projected_c` is `null` (shown as "not enough data", key `reports.projection_not_enough_data`),
+so the first call of the month never projects a month of it. With no spend, `projected_c = 0`.
+Components are never added.
 
 ### 5.6 Time and buckets
 
 - The workspace time zone is the setting `timezone` (L26; `auto` = the OS zone). `local_bucket`
   and `local_weekday` are computed at insert with it.
 - Changing the zone rewrites the two derived columns and rebuilds `usage_hourly` in a background job
-  (batches of 10,000 rows); reports show `MascotLoader` until it finishes.
+  (batches of 10,000 rows) for buckets at or after the raw retention cut-off only; frozen rows
+  (§5.7) keep the zone they were written in. Reports show `MascotLoader` until it finishes.
 - A DST fall-back hour maps both clock hours to one bucket; spring-forward has no bucket for the
   missing hour. Both are accepted and tested.
 - Ranges (now = clock time, `B(t)` = local bucket of t):
@@ -340,7 +345,10 @@ With no spend, `projected_c = 0`. Components are never added.
 
 Raw `usage_events` older than 400 days (range 90–3650, setting `usage.retentionDays`, L26) are
 deleted after their `usage_hourly` rows are confirmed present; `usage_hourly` is kept forever
-(~100 bytes per row). Reports never need raw rows older than 180 days except Export and
+(~100 bytes per row). `usage_hourly` rows whose bucket is older than the raw retention cut-off are
+**frozen**: the nightly drift check (invariant 6), the from-scratch rebuild and the time-zone
+rebuild cover only buckets at or after the cut-off, never delete or rewrite a frozen row, and frozen
+rows keep the zone they were written in (tasks-usage #12). Reports never need raw rows older than 180 days except Export and
 `usage.costOf`, which state the cut-off (`truncated`).
 
 ### 5.8 Estimates
@@ -376,7 +384,7 @@ SUM(unpriced) AS unpriced, SUM(estimated) AS estimated
 ```
 
 `billedUsd` = `billed / 1e6`, or `null` when `api_rows > 0 AND billed_priced_rows = 0`; likewise
-`equivalentUsd`.
+`equivalentUsd` (the **null rule**; every aggregate below applies it, per bucket for series points).
 
 #### 5.9.1 `totals`
 
@@ -397,8 +405,8 @@ points for empty buckets, ascending.
 | `inputTokens`          | `input`                                                          |
 | `outputTokens`         | `output`                                                         |
 | `cachedTokens`         | `cached`                                                         |
-| `billedUsd`            | `billed / 1e6`                                                   |
-| `equivalentUsd`        | `equivalent / 1e6`                                               |
+| `billedUsd`            | `billed / 1e6`, with the null rule of §5.9 applied per bucket (a bucket whose only API rows are unpriced is `null`, not 0) |
+| `equivalentUsd`        | `equivalent / 1e6`, null rule per bucket                         |
 | `requests`             | `requests`                                                       |
 | `billedByProvider`     | `billed` grouped additionally by `provider_id` (`''` → `device`) |
 | `equivalentByProvider` | `equivalent` grouped additionally by `provider_id`               |
@@ -525,7 +533,8 @@ byModel.c = Σ byAgent.c = Σ byProject.c` exactly, compared in micro-USD before
 4. `Σ heatmap raw counts = totals.requests`.
 5. For each `purpose`: `SUM(billed_micro)`, `SUM(equivalent_micro)` and `COUNT(*)` from raw
    `usage_events` equal the sums of `usage_hourly` for that purpose (projection is faithful).
-6. `usage_hourly` rebuilt from scratch equals the incrementally maintained table.
+6. `usage_hourly` rebuilt from scratch equals the incrementally maintained table for every bucket
+   at or after the raw retention cut-off; frozen rows (§5.7) are outside the check.
 7. `totals.billed = SUM(cost_micro) WHERE source = 'api'` and `totals.equivalent = SUM(cost_micro)
 WHERE source = 'subscription'` over the range (raw).
 8. Applying a filter gives the same result as computing the report from only the rows matching it
@@ -554,8 +563,9 @@ desktop's mirror session (L24b run bundle). The desktop receives them through th
 and calls `mirror(hostId, rows)`:
 
 1. Each row is Zod-validated (`MirroredUsageRow`: the fact columns of §2.1; token counts are
-   integers 0–10⁹; ids well-formed). Invalid rows are rejected with `usage.mirror_invalid` and
-   logged; the rest of the batch continues.
+   integers 0–10⁹; ids well-formed). A row whose `idempotency_key`'s first segment is not its own
+   `run_id` is invalid too. Invalid rows are rejected with `usage.mirror_invalid` and logged; the
+   rest of the batch continues.
 2. A row is accepted only if its `run_id` belongs to a session mirrored from that host
    (`sessions.host_id = hostId`, L06), whatever the host run's kind: dispatched, worker or
    autonomous (an installed automation's run, whose mirror L24b §5.33.9 creates at sync before the
@@ -571,7 +581,9 @@ and calls `mirror(hostId, rows)`:
    money was spent and the report must show it) with `mirror_flag = 'model_not_in_bundle'`, and
    `usage.mirror_flagged` raises an inbox notice naming the host and model, because a host calling a
    model the desktop did not send is either a bug or a compromised host.
-3. `origin = 'host'`, `host_id` forced to `hostId`. `MirroredUsageRow` carries the host's
+3. `origin = 'host'`, `host_id` forced to `hostId`, and the stored `idempotency_key` is
+   `host:<hst_id>:<key>`, so a host key can never equal the key of a local row and make a later
+   local `record` look like a replay (tasks-usage #13). `MirroredUsageRow` carries the host's
    `cost_source`, its `cost_micro` (the provider-reported cost when `cost_source = 'provider'`),
    `image_count`, `tool_fees_json` and the `price_rule_id`/`price_rule_version` the host used
    (work4#19). The desktop then computes its own value `C` by §5.3 steps 1–3 with the rule the row
@@ -586,8 +598,9 @@ and calls `mirror(hostId, rows)`:
    - `none`: `C` when a rule exists, else `null`.
      So a call that ran on a host shows the same billed amount as the same call run locally.
      `local_bucket`/`local_weekday` are computed by the desktop.
-4. `INSERT … ON CONFLICT(id) DO NOTHING` (and the `idempotency_key` uniqueness) makes delivery
-   at-least-once safe: a row pulled twice is stored once.
+4. `INSERT … ON CONFLICT DO NOTHING` on both unique columns (`id` and `idempotency_key`) makes
+   delivery at-least-once safe: a row pulled twice is stored once, and a key collision under a
+   different id is ignored rather than raised.
 
 While the desktop is off or the link is down, host rows wait on the host and appear in reports when
 they arrive; `spend` returns them from then on (§5.4). Rows of autonomous runs also count against
@@ -608,7 +621,7 @@ of L24b §5.16's rule that every id in mirrored data belongs to that host's mirr
 | Cumulative report goes backwards                            | §5.2: estimated `partial` row                                                                                                         |
 | Invalid or foreign mirrored row                             | rejected with `usage.mirror_invalid`; logged with the host id; other rows of the batch are stored                                     |
 | Report query > 5 s                                          | cancelled; `usage.report_timeout` (retryable); UI shows the error state with Retry                                                    |
-| Projection drift detected (invariant 6 run nightly at idle) | rebuild `usage_hourly`; log once                                                                                                      |
+| Projection drift detected (invariant 6 run nightly at idle) | rebuild `usage_hourly` for buckets at or after the raw retention cut-off (frozen rows untouched, §5.7); log once                      |
 | Time-zone rebuild interrupted                               | resumes from the last committed batch at boot                                                                                         |
 | Alert state lost (DB restored from backup)                  | a window above its threshold fires once more for the current period                                                                   |
 
@@ -755,12 +768,30 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
     locally; the same row with a provider cost 3× the computation is stored with that cost,
     `mirror_flag = 'cost_mismatch'`, and one `usage.mirror_flagged`; a `computed` row is
     recomputed with the rule id it names, image and tool fees included.
+31. Frozen buckets (tasks-usage #12): with `usage.retentionDays = 90` and a fake clock 120 days on,
+    the raw rows of day 1 are deleted, their `usage_hourly` rows stay; the nightly drift check
+    reports no drift and deletes nothing; a time-zone change rewrites only buckets inside the
+    retention window, and a report over day 1 returns the same totals before and after.
+32. Mirrored keys (tasks-usage #13): a host row whose `idempotency_key` begins with a local run's
+    id is rejected `usage.mirror_invalid`; an accepted host row is stored with key
+    `host:<hst_id>:<key>`, and a later local `record` with the host's original key is stored, not
+    ignored; a host row whose key equals a stored row's key under a different `id` is ignored
+    without an error.
+33. Honest figures (tasks-usage #14): a 24h series whose only API rows in one bucket are unpriced
+    has `billedUsd = null` at that point; five minutes into the month, one $1 call gives
+    `projected = null`; at 00:00 on the 2nd with $2 spent on the 1st, the divisor is 1 day;
+    `usage.mirror_flagged` is listed among L21's persisted events (§3).
 
 ## 11. Open contract additions
 
 Every request made of this document is applied: R1, R3, R5, R22, R29 (ledger part), the requests
 of L02, L05, L06, L07, L09 (including `budgets` and the §5.13 bases), L10, L11, L14, L17, L18, L19,
 L20, L25 and L26.
+
+Round 8 (review 06): tasks-usage #12 (§2.3, §5.6, §5.7, §5.10 invariant 6, §6, AC 31), #13 (§5.12
+rules 1, 3, 4, AC 32), #14 (§3, §5.1, §5.5, §5.9, §5.9.2, AC 33; L19 §5.8 records `mention` workers
+as `chat`). L24b §5.17 should say that the desktop stores a mirrored row's key prefixed
+`host:<hst_id>:` (it inserts "with the same `id` and `idempotency_key`" today).
 
 Round 6 requests answered by L24b: §5.17 there clamps committed spend at zero (§5.12) and its
 mirrored ledger rows carry the fields `MirroredUsageRow` gains below.
@@ -772,3 +803,6 @@ mirrored ledger rows carry the fields `MirroredUsageRow` gains below.
   purpose `ocr` (L13 §5.2.1); `MirroredUsageRow` gains `fallbackHop`, `costSource`, `costMicro`,
   `imageCount`, `toolFees`, `priceRuleId`, `priceRuleVersion`; `usage.mirror_flagged` gains
   `reason`.
+- Round 8 (review 06): message key `reports.projection_not_enough_data` (en, pt-BR); the stored
+  `idempotency_key` of a mirrored row is `host:<hst_id>:<key>` (§5.12; no type change, the host
+  sends its own key).

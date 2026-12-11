@@ -101,9 +101,22 @@ was over the 50 MB versioning cap, §5.6, so no copy exists), `size_bytes`, `con
 An `UploadRef` is held by an `upload` ref for 24 h; sending the message, adding knowledge or
 saving a skill file converts it into the owner's ref.
 
-`blobs.url` checks that the principal can see an owner of the blob (a message in a conversation it
-can read, an artifact of a visible agent) and returns L02's `koda-blob://<id>` (with the derivative
-as a query parameter). Every DTO that carries an image or file source uses that same form for every
+`blobs.url` checks that the principal can see an owner of the blob and returns L02's
+`koda-blob://<id>` (with the derivative as a query parameter). **Visibility** is stated per owner
+kind (L02 §2.2), and a principal other than `local-desktop` may read a blob only through an owner
+kind with a rule in this table; a blob whose only refs are of other kinds (tool results, session
+blobs, exports and the other kinds of L06, L07, L08, L16, L18, L20) is `blob.forbidden` for it:
+
+| `owner_kind`                   | A principal may read the blob when                                               |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| `attachment`, `audio_block`    | it can read the conversation holding the message (L06)                           |
+| `artifact_version`             | it can see the artifact's agent (L10), and the artifact is not `deleted`         |
+| `upload`                       | it is the principal that created the pending upload                              |
+| `knowledge_item`               | it can see the item's agent                                                      |
+| `skill_file`, `template_skill` | it can see the skill (L12 `skills.get`) or the template (L10 `agents.templates`) |
+| `derivative`                   | it may read the source blob by a row above                                       |
+
+`local-desktop` reads any blob that has at least one ref. Every DTO that carries an image or file source uses that same form for every
 principal. The desktop renderer loads it through the protocol handler (L03). A paired device has no
 such protocol and there is no HTTPS blob route (edge#23): the PWA's resolver (L30) parses the id and
 reads the bytes over the encrypted `/rpc` channel with `blobs.read` (owned here, R43: chunked,
@@ -202,11 +215,15 @@ L02 §4.1. This module only adds and removes refs as in §2.
 ### 5.1 Blob store
 
 - **Write and GC** are L02 §5.6: streamed hash, dedupe by path, refs in the owner's transaction,
-  24 h grace after the last ref, weekly orphan sweep.
+  24 h grace after the last ref (except version blobs released by pruning, §5.6 step 5), weekly
+  orphan sweep.
 - **Refs:** every owner kind in §2 adds and removes refs in its own transactions. A weekly
   reconciliation job (`blobs.reconcile`, L02 `jobs`) rebuilds the expected reference set from the
   owner tables, inserts missing refs and deletes refs whose owner no longer exists, before L02's
-  sweep runs.
+  sweep runs. Each owner kind of L02 §2.2, this module's and every other module's, registers a
+  resolver in `blob-owners.ts` (`(ownerId) → exists`, and the expected refs of its table); the job
+  never deletes, and never inserts, a ref of a kind that has no resolver, so a module that has not
+  registered one cannot lose its tool results or session blobs to GC.
 - **Derivatives** unused for 30 days (no read recorded) drop their `derivative` ref and are
   recomputed on demand.
 - **Quotas:** the disk states of L02 §5.12 apply (`storage.disk_full` below 500 MiB free). In
@@ -240,18 +257,18 @@ auto-opened.
 
 At context assembly (L07 asks, this module answers), each attachment becomes one of:
 
-| Attachment                | Model capability (L04 profile)            | Sent as                                                                                                                                                                             |
-| ------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Image                     | vision                                    | `model-image` derivative: long edge ≤ 2 048 px, ≤ 5 MB, JPEG q85 (PNG when transparent), EXIF stripped, auto-rotated; ≤ 20 images per request (older ones become text placeholders) |
-| Image                     | no vision                                 | text placeholder `[image <name>, <w>×<h>]`; the composer warns before sending (§9)                                                                                                  |
-| PDF                       | native PDF input, ≤ 100 pages and ≤ 32 MB | the PDF                                                                                                                                                                             |
-| PDF                       | otherwise                                 | `pdf-text` derivative (L13 converter), up to 20 000 tokens inline, then a note that `read_attachment` reads more pages                                                              |
-| Audio                     | audio input                               | the audio (≤ 25 MB)                                                                                                                                                                 |
-| Audio                     | no audio input, transcription available   | `transcript` derivative as text                                                                                                                                                     |
-| Audio                     | neither                                   | placeholder `[audio <name>, <duration>]`                                                                                                                                            |
-| DOCX/PPTX/XLSX/ODF, HTML  | any                                       | Markdown via the L13 converters, ≤ 20 000 tokens inline                                                                                                                             |
-| Text, code, CSV, JSON     | any                                       | inline text ≤ 100 000 chars, then truncated with a `read_attachment` note                                                                                                           |
-| Video, archives, binaries | any                                       | placeholder with name, type and size                                                                                                                                                |
+| Attachment                | Model capability (L04 profile)            | Sent as                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Image                     | vision                                    | `model-image` derivative: long edge ≤ 2 048 px, ≤ 5 MB, JPEG q85 (PNG when transparent), EXIF stripped, auto-rotated; ≤ 20 images per request (older ones become text placeholders)                                                                                                                                                                                                                                                                    |
+| Image                     | no vision                                 | text placeholder `[image <name>, <w>×<h>]`; the composer warns before sending (§9)                                                                                                                                                                                                                                                                                                                                                                     |
+| PDF                       | native PDF input, ≤ 100 pages and ≤ 32 MB | the PDF                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| PDF                       | otherwise                                 | `pdf-text` derivative (L13 converter), up to 20 000 tokens inline, then a note that `read_attachment` reads more pages                                                                                                                                                                                                                                                                                                                                 |
+| Audio                     | audio input                               | the audio (≤ 25 MB)                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Audio                     | no audio input, transcription available   | `transcript` derivative as text, computed only when the transcription model (`voice.capabilities.via`, as for dictation, §5.5) is reachable from the session's model (L04 §5.9, §5.8 "Boundary for one-shot calls"), or when the user chose it for this attachment with the chip's "Transcribe with {provider}" (an explicit act at the composer, as dictation is); otherwise the placeholder row below applies and the composer warning of §9 says so |
+| Audio                     | neither                                   | placeholder `[audio <name>, <duration>]`                                                                                                                                                                                                                                                                                                                                                                                                               |
+| DOCX/PPTX/XLSX/ODF, HTML  | any                                       | Markdown via the L13 converters, ≤ 20 000 tokens inline                                                                                                                                                                                                                                                                                                                                                                                                |
+| Text, code, CSV, JSON     | any                                       | inline text ≤ 100 000 chars, then truncated with a `read_attachment` note                                                                                                                                                                                                                                                                                                                                                                              |
+| Video, archives, binaries | any                                       | placeholder with name, type and size                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Derivatives are computed once per `(blob, kind, params)` in a worker and cached as blobs. Images use
 `sharp` (prebuilt libvips). The original blob is always kept; the display rendition
@@ -318,7 +335,9 @@ on the desktop (the provider credential is here).
 
 **External-instruction runs** (core5#5, L09 §5.6.1). Their files live in
 `<outputDir>/external/<cnv_id>/` and are registered by the rules above with origin that
-conversation; they are the agent's artifacts like any other (Artifacts section, quota). A file the
+conversation when that conversation's run wrote them; a file in that folder not written by that
+conversation's run (one the owner moved or copied there) has no origin, as any file the user
+places; they are the agent's artifacts like any other (Artifacts section, quota). A file the
 owner wants such a run to send to an outside sender is moved or copied into that folder; the run
 cannot read the rest of the output folder.
 
@@ -332,21 +351,41 @@ as untracked bytes, and `artifact.deleted { reason: 'untracked' }` is emitted. `
 Registration (`create_artifact`, write tools, CLI-runtime scan after each run, watcher, rescan):
 
 1. Stat, sniff type (§5.8), apply the rules above, hash.
-2. Existing `present` row with the same path: if the hash changed, new version.
-3. Else, a `missing` row with the same `file_key` or `content_hash`: path updated, `present`.
+2. Existing `present` row with the same path: if the hash changed, new version (at most one per
+   artifact per 60 s for changes found by the watcher or a scan, §5.7).
+3. Else, a `missing` row: matched by `file_key` only when it went `missing` inside the 5 s move
+   window of §5.7 (file systems reuse inode numbers, so an older `file_key` match is ignored);
+   otherwise by `content_hash` only. A match gets its path updated and becomes `present`.
 4. Else, new row: origin from the run (task wins over conversation; label from the task key or the
    conversation's display name at that time), or none for files placed by the user.
+   **Taint mark** (agents-data #2, L09 §5.15 effect 5). When the CLI-runtime scan after a run
+   attributes a new or changed file to that run (`run_id` set at registration) and the run is
+   tainted, L14 records the file through L09's marking port (`Taint.markFile(runId, realpath,
+sha256, hostId?)`) in the same pass, as Koda's file tools do for native writes. So a file an
+   agent CLI wrote after reading untrusted content carries the same `tainted_files` mark (L13 §5.2
+   step 5).
 5. Version: a file ≤ 50 MB is copied into a blob (dedupe) and an `artifact_versions` row added;
    a larger file gets a version row with `blob_id` NULL (no copy, so it cannot be restored).
    `author` is `agent` when written by a tool/run, `external` when found by the watcher, `user`
    for rename or restore. Up to 20 versions and 500 MB of version blobs per artifact; the oldest
-   beyond those are dropped (version 1 is kept while under the byte cap).
+   beyond those are dropped (version 1 is kept while under the byte cap). A version blob whose only
+   reference was a version dropped by either cap is deleted by the same pass, without L02 §5.6's
+   24 h grace (the exception L02 §5.6 states for `artifact_version` refs released by pruning). The
+   copy is skipped, with `blob_id` NULL, when `storage.assertQuota` (L02 §5.12) refuses its bytes;
+   the version row still records size and hash.
 
 ### 5.7 Reconciliation outside Koda
 
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive
   watching on macOS, Windows and Linux), events debounced 500 ms per path; events under ignored
-  paths (§5.6 rule 2) are dropped before any stat or hash. When the watcher cannot start or fails
+  paths (§5.6 rule 2) are dropped before any stat or hash.
+- **Version rate** (agents-data #6). A change found by the watcher or a scan records at most one
+  version per artifact per 60 s: the first change in a window opens it; later changes inside the
+  window update `size_bytes`, `content_hash` and `mtime_ms` only (a `size + mtime` stat, hashed
+  once when the window closes), and the version is taken from the file's state when the window
+  closes. Tool writes (`create_artifact`, native write tools) keep one version per call. A file
+  rewritten every second for an hour therefore yields at most 60 versions, of which at most 20
+  stay, and their dropped blobs are deleted at once (§5.6 step 5). When the watcher cannot start or fails
   (for example the Linux inotify watch limit, `ENOSPC`), the folder falls back to scans every
   10 min and the Artifacts section says live updates are off.
 - **Scans:** full scan at boot, every 6 h, on `artifacts.rescan`, and when the Artifacts section opens
@@ -354,11 +393,12 @@ Registration (`create_artifact`, write tools, CLI-runtime scan after each run, w
 - **Moves:** a disappearance followed within 5 s by an appearance with the same `file_key` (or same
   hash when the filesystem has no stable id) is a move; inside the folder the row keeps its id and
   versions. A move out of the folder becomes `missing`.
-- **Deletes outside Koda:** `missing`; if the file reappears within 30 days it is reattached;
+- **Deletes outside Koda:** `missing`; if the file reappears within 30 days it is reattached (by
+  §5.6 step 3: `file_key` only inside the 5 s move window, otherwise the same `content_hash`);
   after 30 days the row is purged.
 - **Output folder changed** (L10 §5.5): the old folder's watcher stops; artifacts there stay
   `present` with their old paths and are rescanned on demand; new files in the old folder are no
-  longer tracked.
+  longer tracked. They can still be opened and revealed (§5.10).
 
 ### 5.8 Type, source and preview converters
 
@@ -375,7 +415,7 @@ Registration (`create_artifact`, write tools, CLI-runtime scan after each run, w
 | `chart`    | `*.chart.json` (Koda chart spec written by `create_artifact` type `chart`)                                                                                                               | plain     | `image`         | validated `{ title?, labels (≤ 200), series (≤ 12, values numbers) }` → `{ labels, series }`                                                                                                                                                                       |
 
 Google shortcut files (`.gdoc`, `.gsheet`, `.gslides`) hold only a URL: their content is `null`
-and "Open" opens that URL in the browser (Google Drive has no connector, L13 §5.1).
+and "Open" opens that URL in the browser.
 Converters run in the ingest worker with a 10 s timeout and a 50 MB input cap;
 over either, the result is `null` and the viewer shows its "can't preview" state with Download.
 Results are cached per `(artifact, version, purpose)`; `thumbnail` returns the trimmed variant (first
@@ -384,8 +424,14 @@ page, first 30 rows × 12 columns, first slide, first 40 lines).
 ### 5.9 HTML pages in opaque-origin frames
 
 `artifacts.frameUrl` returns `koda-artifact://<token>/<entry>` where `token` (128-bit random) maps
-for 10 minutes to the artifact version's directory snapshot. The protocol handler (registered by
-main, L03) serves only files inside that directory (no `..`, realpath checked), with headers:
+for 10 minutes to the artifact version's directory snapshot. **The snapshot** is the entry file's
+version blob (the `version` requested, else the current one) plus the files currently on disk under
+the entry file's directory that pass §5.6 rule 2 (not hidden, not ignored, not temp), at most 2 000
+files, listed when the token is minted; `version` selects the entry file only, the other files are
+read as they are on disk at mint time and served from that list only. For an entry file directly
+in the output folder the snapshot excludes `external/` (L09 §5.6.1), so a page cannot load what
+external senders' conversations hold. The protocol handler (registered by main, L03) serves only
+files of that list (no `..`, realpath checked), with headers:
 
 ```
 Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' koda-artifact:;
@@ -398,7 +444,11 @@ X-Content-Type-Options: nosniff
 The viewer embeds it as `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer">` — no
 `allow-same-origin`, `allow-top-navigation`, `allow-popups` or `allow-forms` — so the page has an
 opaque origin, cannot reach the network, the app, cookies or storage, and cannot navigate the
-window (finding 16). Thumbnails never run the page; they use the extracted blocks.
+window (finding 16). Because CSP does not govern WebRTC or DNS hints, the `koda-artifact:` handler
+prepends L03 §5.10's frame bootstrap (exported beside `ARTIFACT_CSP`) to every HTML entry it serves,
+and the device document below carries the same bootstrap first; L03 §5.8's renderer-session rows
+(no proxy reachable, no non-proxied UDP) cover the frame as well (storage-secrets #7). Thumbnails
+never run the page; they use the extracted blocks.
 
 **On devices** (residual round 5 #8; L24 §5.12, L30 §5.13). A device has no `koda-artifact:`
 protocol, so `artifacts.content { purpose: 'viewer' }` for a `page` artifact and a `device:`
@@ -416,10 +466,21 @@ the result is cached as a derivative (`page-inline`, §2).
 
 ### 5.10 Open, reveal, rename, delete
 
-- `open` / `reveal`: the Core verifies the path is still inside the agent's output folder or an
-  extra folder and the file's hash matches the row (else `artifact.path_forbidden` or rescans), then
-  asks main to `shell.openPath` / `showItemInFolder`. Files flagged executable are revealed, never
-  opened.
+- `open` / `reveal`: the Core verifies the path is still inside the agent's output folder, an
+  extra folder, or the folder the artifact was registered in when that folder's realpath is
+  unchanged and not denylisted (an output folder the agent used before, §5.7), and that the file's
+  hash matches the row (else `artifact.path_forbidden` or rescans). `reveal` then asks main for
+  `os.showItemInFolder`. **`open`** asks main for `os.openPath` (L01 §3.6) only when the
+  artifact's type is `sheet`, `pdf`, `document`, `slides`, `image` (not `svg`), `chart` or `markdown`, or its
+  extension is `txt`, `csv`, `tsv`, `json`, `yaml`, `yml`, `toml` or `xml`, **and** the file has
+  no shebang and its sniffed MIME is not an executable one (§5.2). Every other file — any other
+  `code` artifact (`.js`, `.py`, `.rb`, `.php`, `.sh`, `.ps1` …, which the OS may run by file
+  association, for example Windows Script Host for `.js`), and anything with a shebang or an
+  executable MIME — is revealed in its folder instead (`os.showItemInFolder`); the viewer still
+  shows the code. The test reads the artifact row and the file's first bytes, not
+  `message_attachments.flags`, which artifacts do not have. A **`page`** opens in the browser only
+  after L03's link confirmation, with the line "This page runs outside Koda, with network access"
+  (key `artifacts.open_page_outside`); inside Koda it stays in the frame of §5.9.
 - `rename`: new basename validated (1–255 bytes UTF-8, no path separators, no control chars, no
   trailing dot or space, not a Windows reserved name), renamed in place; `artifact.name_taken` if the
   target exists.
@@ -430,8 +491,11 @@ the result is cached as a derivative (`page-inline`, §2).
   rows become `deleted`; storage drops by their size; the response returns `freedBytes` for the
   confirmation toast.
 - `restore` (Undo, and any time within 30 days): writes the last version blob back to the original
-  path (fails `artifact.restore_conflict` if a different file is there, `artifact.no_version_copy`
-  if that version has no blob), row `present`.
+  path; when that version has no blob (over the 50 MB cap) and the file is in the data dir's
+  `trash/artifacts/<art_id>/` (headless Core), it moves that file back instead. It fails
+  `artifact.restore_conflict` if a different file is at the path, and `artifact.no_version_copy`
+  when neither copy exists; on the desktop that error's message says the file may still be in the
+  OS trash. Row `present`.
 
 ### 5.11 Bridge attachments (work4#7, R80)
 
@@ -477,7 +541,8 @@ it sends back:
 ## 7. Security
 
 - **Rendered content (finding 16):** HTML artifacts only in the sandboxed opaque-origin frame of
-  §5.9, on the desktop only; devices get the extracted blocks. Images reach the desktop renderer
+  §5.9 on the desktop, and on devices in the opaque-origin `srcdoc` frame of §5.9 "On devices",
+  with the residual L24 §7 states; "Open" outside Koda only after a confirmation (§5.10). Images reach the desktop renderer
   only through `koda-blob://` / `koda-artifact://` tokens bound to the visible owner and reach
   devices only as bytes over the authenticated `/rpc` channel (L24); SVG is rasterised, never
   inlined.
@@ -487,7 +552,9 @@ it sends back:
 - **Parsing hostile files** happens in workers with timeouts and heap caps; `sharp` runs with
   `limitInputPixels` = 50 MP; zip-based formats are read with entry and ratio limits (≤ 2 000
   entries, ratio ≤ 100).
-- **Executables** are never run or auto-opened.
+- **Executables** are never run or auto-opened, and "Open" never hands a script or any file the OS
+  may execute by association to the OS handler: only the document types and extensions listed in
+  §5.10 are opened, the rest are revealed.
 - **Privacy:** EXIF (including GPS) is stripped from images sent to models; dictation audio goes
   only to the provider the user connected and is deleted after transcription.
 - Blobs and artifacts are plaintext at rest (declared in L03).
@@ -505,20 +572,20 @@ it sends back:
 
 ## 9. UI mapping
 
-| Screen / type                                                                     | Fed by                                                                | UI change required                                                                                                                                                                                                                                                                                |
-| --------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Composer attachments (`filesToAttachments`, object URLs)                          | `uploads.fromPaths` (desktop), `uploads.begin/append/commit` (remote) | chips show upload progress and errors; `MessageAttachment.url` becomes a `koda-blob://` URL; warning "This model can't see images/PDFs; they will be sent as text" when §5.4 degrades                                                                                                             |
-| Voice button and recording bar                                                    | `voice.capabilities`, `voice.transcribe`                              | button shown disabled with the connect link when `dictation` is false; the simulated envelope is replaced by real input levels                                                                                                                                                                    |
-| `AudioBlock`                                                                      | `audio` block with `blobId`                                           | plays the blob instead of a timer                                                                                                                                                                                                                                                                 |
-| "Read aloud" (new, message `⋯`)                                                   | `voice.speak`                                                         | shown disabled with the connect link when `speech` is false                                                                                                                                                                                                                                       |
-| Artifacts section, toolbar, bulk delete                                           | `artifacts.list`, `delete`, `restore`, `track`                        | list paged; `queryArtifacts` refines the loaded page; Undo calls `restore`; "Live updates off" note when the watcher fell back to scans                                                                                                                                                           |
-| Remote client (PWA) images, attachments, downloads                                | `blobs.read` (L24) through the L30 resolver                           | `koda-blob://` sources resolved to object URLs; a `page` artifact renders in L30's opaque-origin `srcdoc` frame (L24 §5.12, L30 §5.13) from the single inlined document of §5.9 (entry file plus the snapshot files it references, within the limits; the rest listed as "open on your computer") |
-| Thumbnails (`ArtifactThumbnail`) and viewer                                       | `artifacts.content { purpose }`                                       | `image` content gains `src`; `ImageView`/`ImageArt` draw the real image and use `hue` only as a placeholder tint                                                                                                                                                                                  |
-| `WebPageView`                                                                     | `artifacts.frameUrl`                                                  | renders the sandboxed iframe inside the browser frame; blocks remain the fallback                                                                                                                                                                                                                 |
-| `PdfView`                                                                         | `pdf` content                                                         | — (page images via pdf.js are a later improvement, not required)                                                                                                                                                                                                                                  |
-| Viewer actions: open, reveal, download, rename, delete, open in conversation/task | commands in §3.3; `originPath`                                        | —                                                                                                                                                                                                                                                                                                 |
-| `artifact` chat block                                                             | `artifacts.get`                                                       | —                                                                                                                                                                                                                                                                                                 |
-| Storage section artifacts number                                                  | L10 §5.7                                                              | —                                                                                                                                                                                                                                                                                                 |
+| Screen / type                                                                     | Fed by                                                                | UI change required                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Composer attachments (`filesToAttachments`, object URLs)                          | `uploads.fromPaths` (desktop), `uploads.begin/append/commit` (remote) | chips show upload progress and errors; `MessageAttachment.url` becomes a `koda-blob://` URL; warning "This model can't see images/PDFs; they will be sent as text" when §5.4 degrades, and "This model can't hear audio; it gets the file name only" with "Transcribe with {provider}" when an audio attachment falls to the placeholder because the transcription model is not reachable (§5.4) |
+| Voice button and recording bar                                                    | `voice.capabilities`, `voice.transcribe`                              | button shown disabled with the connect link when `dictation` is false; the simulated envelope is replaced by real input levels                                                                                                                                                                                                                                                                   |
+| `AudioBlock`                                                                      | `audio` block with `blobId`                                           | plays the blob instead of a timer                                                                                                                                                                                                                                                                                                                                                                |
+| "Read aloud" (new, message `⋯`)                                                   | `voice.speak`                                                         | shown disabled with the connect link when `speech` is false                                                                                                                                                                                                                                                                                                                                      |
+| Artifacts section, toolbar, bulk delete                                           | `artifacts.list`, `delete`, `restore`, `track`                        | list paged; `queryArtifacts` refines the loaded page; Undo calls `restore`; "Live updates off" note when the watcher fell back to scans                                                                                                                                                                                                                                                          |
+| Remote client (PWA) images, attachments, downloads                                | `blobs.read` (L24) through the L30 resolver                           | `koda-blob://` sources resolved to object URLs; a `page` artifact renders in L30's opaque-origin `srcdoc` frame (L24 §5.12, L30 §5.13) from the single inlined document of §5.9 (entry file plus the snapshot files it references, within the limits; the rest listed as "open on your computer")                                                                                                |
+| Thumbnails (`ArtifactThumbnail`) and viewer                                       | `artifacts.content { purpose }`                                       | `image` content gains `src`; `ImageView`/`ImageArt` draw the real image and use `hue` only as a placeholder tint                                                                                                                                                                                                                                                                                 |
+| `WebPageView`                                                                     | `artifacts.frameUrl`                                                  | renders the sandboxed iframe inside the browser frame; blocks remain the fallback                                                                                                                                                                                                                                                                                                                |
+| `PdfView`                                                                         | `pdf` content                                                         | — (page images via pdf.js are a later improvement, not required)                                                                                                                                                                                                                                                                                                                                 |
+| Viewer actions: open, reveal, download, rename, delete, open in conversation/task | commands in §3.3; `originPath`                                        | —                                                                                                                                                                                                                                                                                                                                                                                                |
+| `artifact` chat block                                                             | `artifacts.get`                                                       | —                                                                                                                                                                                                                                                                                                                                                                                                |
+| Storage section artifacts number                                                  | L10 §5.7                                                              | —                                                                                                                                                                                                                                                                                                                                                                                                |
 
 `Artifact` keeps its fields; the view adds `currentVersion` and `versions` count.
 
@@ -583,7 +650,8 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 26. Device page render: for a `device:` principal, `artifacts.content { purpose: 'viewer' }` of a
     page with `index.html`, `style.css`, `app.js` and `logo.png` returns one document with all
     four inlined and `omitted = []`; a 6 MB video referenced by it is listed in `omitted`; a
-    reference to `../secret.txt` is neither inlined nor read.
+    reference to `../secret.txt` is neither inlined nor read; the document starts with L03 §5.10's
+    frame bootstrap, and a page that creates an `RTCPeerConnection` finds no constructor.
 27. Bridge attachments: an inbound 150 MB file is replaced by a notice and stores nothing; a photo
     is stored on the bound agent and counted in its storage; a voice note with the opt-in off is
     attached as audio with `bridge.voice_not_transcribed` and makes no transcription call; with it
@@ -593,6 +661,35 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
     external-instruction run in conversation C writes under `<outputDir>/external/<C>/` and
     registers an artifact with origin C; an artifact the owner's own run wrote at the top of the
     output folder is not listed or readable from that run.
+29. Visibility (§3.1): for a `device:` principal, `blobs.url` and `blobs.read` of a blob whose only
+    ref is a tool-result kind (L08) or a message in a conversation the device cannot read return
+    `blob.forbidden`; an attachment of a readable conversation is returned. `blobs.reconcile` with a
+    ref of a kind that has no resolver in `blob-owners.ts` leaves it in place.
+30. `restore` of a deleted artifact onto a path now taken by a different file fails
+    `artifact.restore_conflict` and changes neither file; on a headless Core a deleted 60 MB
+    artifact (no version blob) is restored from `trash/artifacts/<art_id>/`.
+31. Open (§5.10, bridge spy): Open on a `.js` and on a `.py` artifact calls `os.showItemInFolder`
+    and never `os.openPath`; on a `.txt` file starting with `#!/bin/sh` it reveals; on a `.pdf` it
+    calls `os.openPath`; on a `page` it shows the link confirmation first. After the agent's output
+    folder changes, Open on an artifact in the former folder still works.
+32. Version rate (§5.7): 600 external rewrites of a 1 MB tracked file in 10 minutes (fake clock)
+    leave at most 11 versions and at most 20 version blobs on disk, with no blob kept for the 24 h
+    grace after its version was pruned; `create_artifact` called twice within 60 s makes two
+    versions. With the agent at `full`, a changed file gets a version row with `blob_id` NULL.
+33. Reattach (§5.6 step 3): a tracked file deleted outside Koda and, 10 min later, a new unrelated
+    file at another path that receives the same `file_key` (fault injection) creates a new
+    artifact; the `missing` row keeps its id, versions and origin.
+34. CLI taint mark (§5.6): a tainted fake-CLI run writes `notes.md` (no Koda file tool); the scan
+    after the run registers it with the run's `run_id` and L09's `Taint.fileMark` for its realpath
+    and sha256 is true; an untainted run's file gets no mark.
+35. Page snapshot (§5.9): for a page at the top of the output folder, the frame serves a sibling
+    `style.css` and refuses `external/<cnv>/x.txt` and a hidden `.env`; on a device the inliner
+    omits them too. A file the owner copies into `external/<C>/` has no origin.
+36. Transcript boundary (§5.4): for a session on a local model without audio input, with only a
+    cloud transcription model connected and not chosen in Settings, an audio attachment reaches the
+    model as the placeholder and no transcription call is made; after the user clicks the chip's
+    "Transcribe with {provider}", the `transcript` derivative is sent; with a transcription model on
+    the session's own connection, it is sent without the click.
 
 ## 11. Open contract additions
 
@@ -608,3 +705,6 @@ Round 6 requests answered by their owners: L30 §5.13 reads the device page docu
   `ArtifactContent` image gains `src`, and kind `page` `{ blobId, omitted }` for devices;
   `Artifact` gains `currentVersion`; derivative kind `page-inline`; message key
   `artifacts.page_files_on_computer`.
+- Review 06: message key `artifacts.open_page_outside` ("This page runs outside Koda, with network
+  access") and the composer audio warning (§9) in both languages; the error message of
+  `artifact.no_version_copy` names the OS trash on the desktop.

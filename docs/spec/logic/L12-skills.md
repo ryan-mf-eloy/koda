@@ -21,19 +21,19 @@ section, the creation Abilities step, template skill seeding, the `skills` categ
 
 **`skills`**
 
-| Column                      | Type                             | Null | Default    | Notes                                                                                                                                                  |
-| --------------------------- | -------------------------------- | ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                        | TEXT PK                          | no   |            | `skl_<ulid>`; built-ins use `skl_builtin_<name>` (stable across installs)                                                                              |
-| `name`                      | TEXT                             | no   |            | slug, §5.2                                                                                                                                             |
-| `scope`                     | TEXT                             | no   |            | `built-in` \| `global` \| `agent`                                                                                                                      |
-| `agent_id`                  | TEXT FK→agents ON DELETE CASCADE | yes  |            | required iff `scope = 'agent'`                                                                                                                         |
-| `source`                    | TEXT                             | no   |            | `built-in` \| `custom` \| `imported`                                                                                                                   |
-| `current_version`           | INTEGER                          | no   | 1          |                                                                                                                                                        |
-| `scripts_trusted`           | INTEGER                          | no   | 0          | built-in: 1; created by the user at `local-desktop`: 1; created from a device, by an agent, by import or from an external edit: 0 until trusted (§4.2) |
-| `state`                     | TEXT                             | no   | `'active'` | `active` \| `pending` (awaiting approval) \| `deleted`                                                                                                 |
-| `deleted_at`                | INTEGER                          | yes  |            | tombstone for Undo (24 h)                                                                                                                              |
-| `origin`                    | TEXT JSON                        | yes  |            | `{ kind: 'import', file } \| { kind: 'copy', from } \| { kind: 'agent', runId }`                                                                       |
-| `created_at` / `updated_at` | INTEGER                          | no   |            |                                                                                                                                                        |
+| Column                      | Type                             | Null | Default    | Notes                                                                                                                                                                                                             |
+| --------------------------- | -------------------------------- | ---- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                        | TEXT PK                          | no   |            | `skl_<ulid>`; built-ins use `skl_builtin_<name>` (stable across installs)                                                                                                                                         |
+| `name`                      | TEXT                             | no   |            | slug, §5.2                                                                                                                                                                                                        |
+| `scope`                     | TEXT                             | no   |            | `built-in` \| `global` \| `agent`                                                                                                                                                                                 |
+| `agent_id`                  | TEXT FK→agents ON DELETE CASCADE | yes  |            | required iff `scope = 'agent'`                                                                                                                                                                                    |
+| `source`                    | TEXT                             | no   |            | `built-in` \| `custom` \| `imported`                                                                                                                                                                              |
+| `current_version`           | INTEGER                          | no   | 1          |                                                                                                                                                                                                                   |
+| `scripts_trusted`           | INTEGER                          | no   | 0          | built-in: 1; created by the user at `local-desktop`: 1; created from a device, by an agent, by import or from an external edit: 0 until trusted (§4.2); a copy carries its source version's value (§4.2 "Copies") |
+| `state`                     | TEXT                             | no   | `'active'` | `active` \| `pending` (awaiting approval) \| `deleted`                                                                                                                                                            |
+| `deleted_at`                | INTEGER                          | yes  |            | tombstone for Undo (24 h)                                                                                                                                                                                         |
+| `origin`                    | TEXT JSON                        | yes  |            | `{ kind: 'import', file } \| { kind: 'copy', from } \| { kind: 'agent', runId }`                                                                                                                                  |
+| `created_at` / `updated_at` | INTEGER                          | no   |            |                                                                                                                                                                                                                   |
 
 Name uniqueness is enforced by the Core (§5.2) because it spans scopes; index
 `ix_skills_name (name, state)` and `ix_skills_agent (agent_id, state)`.
@@ -87,21 +87,21 @@ and folders exist only as materialised copies (§5.6).
 
 ### 3.2 Commands
 
-| Name                               | Input                                                                        | Output                                          | Principal      | Errors                                                                           |
-| ---------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- | -------------- | -------------------------------------------------------------------------------- |
-| `skills.create`                    | `{ form: SkillForm, files?: UploadRef[] }`                                   | `Skill`                                         | remote-allowed | `skill.invalid`, `skill.name_taken`, `skill.limit_reached`                       |
-| `skills.update`                    | `{ id, baseVersion, form, files? }`                                          | `Skill` (new version)                           | remote-allowed | `skill.not_found`, `skill.built_in_read_only`, `db.conflict`, `skill.name_taken` |
-| `skills.restoreVersion`            | `{ id, version }`                                                            | `Skill` (new version copying it)                | remote-allowed | `skill.not_found`                                                                |
-| `skills.move`                      | `{ id, placement: { scope: 'global' } \| { scope: 'agent', agentId } }`      | `Skill`                                         | remote-allowed | `skill.name_taken`, `skill.built_in_read_only`                                   |
-| `skills.copy`                      | `{ id, placement, title, suffix }`                                           | `Skill`                                         | remote-allowed | `skill.limit_reached`                                                            |
-| `skills.duplicate`                 | `{ id }`                                                                     | `Skill`                                         | remote-allowed | `skill.limit_reached`                                                            |
-| `skills.delete` / `skills.restore` | `{ id }`                                                                     | ok                                              | remote-allowed | `skill.built_in_read_only`, `skill.not_found`                                    |
-| `skills.setEnabled`                | `{ agentId, skillId, enabled }`                                              | ok                                              | remote-allowed | `skill.not_library`                                                              |
-| `skills.trustScripts`              | `{ id, version }`                                                            | `Skill`                                         | local-only     | `skill.not_found`                                                                |
-| `skills.export`                    | `{ ids: ID[] }` (≤ 50)                                                       | `{ path }` (zip written via main's save dialog) | local-only     | `export.write_failed`                                                            |
-| `skills.importStage`               | `{ path }` (zip or folder)                                                   | `SkillImportReview`                             | local-only     | `import.invalid`, `import.unsafe_path`, `import.too_large`                       |
-| `skills.importCommit`              | `{ importId, picks: { name, placement, rename?, trustScripts: boolean }[] }` | `Skill[]`                                       | local-only     | `import.expired`, `skill.name_taken`                                             |
-| `skills.resolveExternalEdit`       | `{ skillId, root, accept: boolean }`                                         | `Skill`                                         | local-only     | —                                                                                |
+| Name                               | Input                                                                                                                                                           | Output                                          | Principal      | Errors                                                                           |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | -------------- | -------------------------------------------------------------------------------- |
+| `skills.create`                    | `{ form: SkillForm, files?: UploadRef[] }`                                                                                                                      | `Skill`                                         | remote-allowed | `skill.invalid`, `skill.name_taken`, `skill.limit_reached`                       |
+| `skills.update`                    | `{ id, baseVersion, form, files? }`                                                                                                                             | `Skill` (new version)                           | remote-allowed | `skill.not_found`, `skill.built_in_read_only`, `db.conflict`, `skill.name_taken` |
+| `skills.restoreVersion`            | `{ id, version }`                                                                                                                                               | `Skill` (new version copying it)                | remote-allowed | `skill.not_found`                                                                |
+| `skills.move`                      | `{ id, placement: { scope: 'global' } \| { scope: 'agent', agentId } }`                                                                                         | `Skill`                                         | remote-allowed | `skill.name_taken`, `skill.built_in_read_only`                                   |
+| `skills.copy`                      | `{ id, placement, title, suffix }`                                                                                                                              | `Skill`                                         | remote-allowed | `skill.limit_reached`                                                            |
+| `skills.duplicate`                 | `{ id }`                                                                                                                                                        | `Skill`                                         | remote-allowed | `skill.limit_reached`                                                            |
+| `skills.delete` / `skills.restore` | `{ id }`                                                                                                                                                        | ok                                              | remote-allowed | `skill.built_in_read_only`, `skill.not_found`                                    |
+| `skills.setEnabled`                | `{ agentId, skillId, enabled }`                                                                                                                                 | ok                                              | remote-allowed | `skill.not_library`                                                              |
+| `skills.trustScripts`              | `{ id, version }`                                                                                                                                               | `Skill`                                         | local-only     | `skill.not_found`                                                                |
+| `skills.export`                    | `{ ids: ID[] }` (≤ 50)                                                                                                                                          | `{ path }` (zip written via main's save dialog) | local-only     | `export.write_failed`                                                            |
+| `skills.importStage`               | `{ grant }`: a path grant (L03 §5.8) for the zip or folder the user picked (the Core opens main's dialog and mints it) or dropped; a plain path is not accepted | `SkillImportReview`                             | local-only     | `import.invalid`, `import.unsafe_path`, `import.too_large`, `path.grant_invalid` |
+| `skills.importCommit`              | `{ importId, picks: { name, placement, rename?, trustScripts: boolean }[] }`                                                                                    | `Skill[]`                                       | local-only     | `import.expired`, `skill.name_taken`                                             |
+| `skills.resolveExternalEdit`       | `{ skillId, root, accept: boolean }`                                                                                                                            | `Skill`                                         | local-only     | —                                                                                |
 
 `SkillForm` is `features/agents/lib/skills.ts` `SkillForm`; its validation (`validateSkillForm`,
 `validateSkillName`, `isNameTaken`) moves to `src/contracts/skills` and runs on both sides.
@@ -118,6 +118,16 @@ paired device cannot plant a script that agents then run on the desktop (work#16
 | `skill_search`    | `{ query, limit≤10 = 5 }`                                                                                                 | `{ name, title, description, available }[]`                           | `read`  |
 | `create_skill`    | `{ name, title, description, instructions, tools?: ID[], files?: { path, text }[], scope?: 'agent'\|'global' = 'agent' }` | `{ id, status: 'created'\|'pending_approval'\|'deferred' }`           | `write` |
 | `revise_skill`    | `{ name, note, title?, description?, instructions?, tools?, files? }`                                                     | `{ version, status: 'created'\|'pending_approval'\|'deferred' }`      | `write` |
+
+**Runs whose instruction comes from outside** (L09 §5.6.1, agents-data #5). For a run whose
+instruction source is `external`, the effective skills are the agent's own skills (scope `agent`)
+only: the index (§5.3), `skill_search`, `load_skill` and `read_skill_file` see nothing else, and
+`load_skill` or `read_skill_file` of a library (built-in or global) skill fails
+`skill.not_available`. On a CLI runtime only those skills are materialised, into that run's own
+root (§5.6). An owner who wants such a run to use a library skill copies it to the agent
+(`skills.copy`); the `audience = anyone` dialog says so (`agents.audience_anyone_skills`, L10
+§5.5.1). Global skills hold the owner's own playbooks and reference files, which a stranger's
+message must not be able to read.
 
 For a run whose instruction source is `external` (L09 §5.6), `create_skill` and `revise_skill` are
 offered and always ask (`skill.write`, details flag `external`) in every mode; no rule or "Always
@@ -175,7 +185,13 @@ proposed version as `pending` in the approval payload; approve appends it as the
 | `trusted`    | —                                       | `untrusted`                                                                                                                                                                                        | `trusted`                                  | `trusted`                        |
 
 Trust covers every file of the version, because a file not classified as a script (`helper.txt`)
-can still be run with `sh helper.txt` (work#16). The flag only decides what is materialised
+can still be run with `sh helper.txt` (work#16).
+
+**Copies.** A copy (`skills.copy`, `skills.duplicate`, an agent duplicate's own skills (L10 §5.3), a
+template's skill snapshot (L10 §5.8) and an agent created from it) carries the source version's
+`scripts_trusted`, `author` and `tainted`; a copy made by a principal other than `local-desktop`
+is `untrusted`. `skills.move` keeps the skill and its trust. So copying an imported, untrusted
+skill at the desktop does not make it "created by the user": nobody trusted files they did not see. The flag only decides what is materialised
 (§5.6); whether a command may run at all is L09's shell guardrail and sandbox, not this flag.
 
 ## 5. Rules and limits
@@ -226,7 +242,8 @@ skills stay listed in the UI with "Needs <tool>" and are left out of the prompt 
 
 1. **Index** (always in context, placement and budget by L07 §5.8): one line per available
    effective skill, `- <name>: <description>`, ordered own skills first, then global, then
-   built-in, each by name. Past L07's budget (4 000 tokens or 3 % of the window) the index keeps the
+   built-in, each by name. For an external-instruction run the effective skills are the agent's
+   own only (§3.3). Past L07's budget (4 000 tokens or 3 % of the window) the index keeps the
    30 skills the agent used most recently, the rest are deferred, and the agent gets `skill_search`
    (`DeferredContext` `skills`).
 2. **Load:** `load_skill` returns the instructions and the file list. Loaded instructions stay in the
@@ -258,7 +275,8 @@ copy as a new version.
 
 Every agent write records `author = agent`, `run_id`, `tainted`, `note`, appears in the run's `work`
 block as a tool call, and adds a `tool` activity entry (L10 §5.6.4). Limits: 10 skill writes per run,
-50 per agent per day. Files given inline are text only (≤ 256 KB each, ≤ 20 per call).
+50 per agent per day; a write past either fails with tool error `skill.limit_reached` and creates
+nothing. Files given inline are text only (≤ 256 KB each, ≤ 20 per call).
 
 ### 5.6 Materialising skills for agent CLIs
 
@@ -271,7 +289,10 @@ runtime process starts the Core writes the effective, available skills of the ag
 | `codex`, `copilot`, `acp` | `.agents/skills/koda-<name>/`      |
 
 The working root is the session's worktree for coding sessions and the agent's output folder
-otherwise (L05). Several sessions of one agent can share a root (every non-coding session uses the
+otherwise (L05), except for an external-instruction run, whose root is its per-conversation folder
+`<outputDir>/external/<cnv_id>/` (L05 `runtime_sessions.cwd`, L07 §5.11, L09 §5.6.1): there only the
+agent's own available skills are materialised (§3.3), so no library skill and no folder of the
+owner's other runs is on that root. Several sessions of one agent can share a root (every non-coding session uses the
 output folder), so materialisations belong to the root, not to a session (work#17). Rules:
 
 - **Lifetime.** On CLI process start the Core writes (or reuses) the folder for each effective
@@ -279,8 +300,8 @@ output folder), so materialisations belong to the root, not to a session (work#1
   "Session end" means the CLI process exited. At `ref_count = 0` the folder is removed. At boot,
   every row is reset to 0 and its folder removed (no CLI process survives a Core restart, L05).
 - When a different skill already holds `koda-<name>` in that root (two agents with same-named own
-  skills working in one root), the later one is not written for that process and the chat shows
-  the `skills.materialize_failed` notice.
+  skills working in one root), the later one is not written for that process, the holder's folder
+  is left unchanged, and the chat shows the `skills.materialize_failed` notice.
 - The `koda-` prefix avoids clobbering the user's own skills; a folder that exists without a
   `skill_materializations` row is never touched.
 - In a git worktree, `.claude/skills/koda-*` and `.agents/skills/koda-*` are appended to
@@ -325,13 +346,16 @@ Home-directory skill folders (`~/.claude/skills`, `~/.agents/skills`) are never 
 | Sizes       | ≤ 20 MB uncompressed total, ≤ 5 MB per file, `SKILL.md` ≤ 256 KB, ratio ≤ 100 per entry                                      | `import.too_large`   |
 | Names       | case-insensitive duplicate paths rejected; `SKILL.md` frontmatter valid; `name` equals folder (a `koda-` prefix is stripped) | `import.invalid`     |
 
-`SkillImportReview` per skill: name, title, description, rendered instructions, file list with
-sizes, each **script** flagged (in `scripts/`, executable bit, shebang, or extension `sh bash zsh
+`SkillImportReview` per skill: name, title, description, instructions as **source text** (never
+rendered: rendered Markdown hides HTML comments the model still reads), the list of every file —
+each text file with its full text available in the review, each binary with its size and sha256 —
+with each **script** flagged (in `scripts/`, executable bit, shebang, or extension `sh bash zsh
 fish ps1 bat cmd py rb pl js mjs cjs ts php exe dll so dylib`), required tools, name clash with a
 suggested rename, and whether Koda's secret matcher (L03) found a stored secret value. Commit
 creates skills with `source = 'imported'`, `author = import`; scripts stay untrusted unless the
-pick says `trustScripts: true` (the review shows each script's full text before that box can be
-ticked).
+pick says `trustScripts: true`. The box is enabled only after every file of that skill was listed
+as above, because trust materialises every file, not only scripts (§4.2). L10 §5.9's
+`trustScripts` and the editor's "Trust" dialog (`skills.trustScripts`, §9) follow the same rule.
 
 ### 5.8 Library limits
 
@@ -392,17 +416,17 @@ the library original to that agent's `disabledSkills` in the same transaction.
 
 ## 9. UI mapping
 
-| Screen / store                                                       | Fed by                                                                      | UI change required                                                                                                                 |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `skills-store`                                                       | `skills.list`, create/update/delete/move/copy with optimistic update        | `newSkillId` removed; ids from the Core                                                                                            |
-| Skill library page, filters, side panel counts and "recently edited" | `skills.list`, `skills.usage`                                               | —                                                                                                                                  |
-| Skill editor drawer                                                  | `skills.get`, `skills.update` (with `baseVersion`), files via uploads (L14) | new: version list with author and Restore; "Scripts disabled — Trust" banner (desktop only); "Needs <tool>" chips when unavailable |
-| Built-in read view                                                   | `skills.get`                                                                | —                                                                                                                                  |
-| Editor Skills section switches                                       | `skills.setEnabled` or the Save bar patch (L10)                             | unavailable skills show "Needs <tool>"                                                                                             |
-| Library `⋯` menu                                                     | `skills.export`; header "Import"                                            | new: Export…, Import with review dialog                                                                                            |
-| Inbox                                                                | `skill.external_edit_detected`, `skill.write` approvals                     | new inbox kinds (L25)                                                                                                              |
-| `ContextUsage.skills`, `deferred.skills`                             | L07 from §5.3                                                               | —                                                                                                                                  |
-| Creation and templates (`seedSkills`)                                | `skills.create` for each own skill inside `agents.create`                   | —                                                                                                                                  |
+| Screen / store                                                       | Fed by                                                                      | UI change required                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `skills-store`                                                       | `skills.list`, create/update/delete/move/copy with optimistic update        | `newSkillId` removed; ids from the Core                                                                                                                                                                                                                                                 |
+| Skill library page, filters, side panel counts and "recently edited" | `skills.list`, `skills.usage`                                               | —                                                                                                                                                                                                                                                                                       |
+| Skill editor drawer                                                  | `skills.get`, `skills.update` (with `baseVersion`), files via uploads (L14) | new: version list with author and Restore; "Scripts disabled — Trust" banner (desktop only), whose dialog lists every file of the version (text in full, binaries with size and sha256, instructions as source) before "Trust" is enabled (§5.7); "Needs <tool>" chips when unavailable |
+| Built-in read view                                                   | `skills.get`                                                                | —                                                                                                                                                                                                                                                                                       |
+| Editor Skills section switches                                       | `skills.setEnabled` or the Save bar patch (L10)                             | unavailable skills show "Needs <tool>"                                                                                                                                                                                                                                                  |
+| Library `⋯` menu                                                     | `skills.export`; header "Import"                                            | new: Export…, Import with review dialog                                                                                                                                                                                                                                                 |
+| Inbox                                                                | `skill.external_edit_detected`, `skill.write` approvals                     | new inbox kinds (L25)                                                                                                                                                                                                                                                                   |
+| `ContextUsage.skills`, `deferred.skills`                             | L07 from §5.3                                                               | —                                                                                                                                                                                                                                                                                       |
+| Creation and templates (`seedSkills`)                                | `skills.create` for each own skill inside `agents.create`                   | —                                                                                                                                                                                                                                                                                       |
 
 ## 10. Acceptance criteria
 
@@ -456,6 +480,26 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
     recorded by a tainted or external-instruction host run asks (`skill.write` approval with the
     recorded taint sources) and the approved skill is `tainted = 1`, whatever the desktop-known
     taint of the run (R77).
+21. External-instruction skills (§3.3): an external-instruction run of an agent with one own skill
+    and one global skill has only the own skill in its index; `skill_search` does not return the
+    global one; `load_skill` and `read_skill_file` on the global one fail `skill.not_available`;
+    on a fake CLI adapter only the own skill is materialised, under
+    `<outputDir>/external/<cnv_id>/`.
+22. Write limits (§5.5): the 11th skill write of one run and the 51st of one agent in one day
+    (fake clock) fail with `skill.limit_reached` and create nothing; the next day's first write succeeds.
+23. Pruning (§5.4): saving version 101 prunes the oldest version except version 1 and releases the
+    blob refs only it held; version 1 stays readable.
+24. Same-named skills on one root (§5.6): two agents with own skills named `report` start fake-CLI
+    processes on one root; the second gets no `koda-report` folder of its own, the first's folder is
+    unchanged, and the second's chat shows `skills.materialize_failed`.
+25. Copies (§4.2): `skills.copy` at `local-desktop` of an imported untrusted skill creates an
+    untrusted copy with `author = import` and the source's `tainted`; copying a trusted skill
+    keeps it trusted at `local-desktop` and makes it untrusted from a `device:` principal; an agent
+    duplicate and a template's "Use" carry the same values.
+26. Trust review (§5.7): the import review of a skill holding `SKILL.md` with an HTML comment,
+    `helper.txt` and a PNG shows the comment in the source text, the full text of `helper.txt` and
+    the PNG's size and sha256; `skills.importStage({ path })` returns `import.invalid` and a valid
+    grant stages the zip.
 
 ## 11. Open contract additions
 
@@ -471,3 +515,6 @@ recorded caller provenance of a deferred write, L24b §5.19, round 6), L08
 ### Contracts (coordinator, at the owning milestone)
 
 - Views (R18): `Skill` gains `version`, `scriptsTrusted`, `available`, `missingTools`.
+- Review 06: `skills.importStage` input `{ grant }` instead of `{ path }`, error
+  `path.grant_invalid`; `SkillImportReview` file entries carry `text` (text files) or
+  `{ sizeBytes, sha256 }` (binaries) and instructions as source text.

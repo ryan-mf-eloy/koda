@@ -60,6 +60,8 @@ One row per user message that starts work in a multi-agent conversation.
 | `auto_assignments`         | INTEGER | no   | count of `channel_assign` calls (§5.3)             |
 | `transferred`              | INTEGER | no   | 1 after a `channel_transfer` (one per request)     |
 | `state`                    | TEXT    | no   | `open·settled·cancelled`                           |
+| `followup_run_id`          | TEXT    | yes  | the lead follow-up run of the current round (§5.2) |
+| `followup_round`           | INTEGER | no   | follow-up rounds queued so far; default 0 (§5.2)   |
 | `created_at`, `settled_at` | INTEGER |      |                                                    |
 
 ### 2.3 `workers`
@@ -88,7 +90,7 @@ controls need.
 | `block_message_id`        | TEXT    | yes  | message holding its `worker` block; null for `mention`                                   |
 | `block_index`             | INTEGER | yes  | null for `mention`                                                                       |
 | `synthesize`              | INTEGER | no   | 1 when the lead wants the result back                                                    |
-| `lender_run_id`           | TEXT    | yes  | the blocked caller whose slots it uses (§5.3)                                            |
+| `lender_run_id`           | TEXT    | yes  | the blocked ancestor whose `taskLimit` slot it uses: the nearest ancestor run of the same agent blocked on this worker's branch (§5.3); null when it holds its own |
 | `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended (§5.4); default 0            |
 | `deferred_call_id`        | TEXT    | yes  | the host's `callId` when the worker came from a deferred `delegate` (§5.4)               |
 | `started_at`, `ended_at`  | INTEGER |      |                                                                                          |
@@ -172,11 +174,15 @@ block).
 | `stopped`                    | Continue (optional text)                                  | `running` (`update`); new run in the same session                                  | user                |
 | `running`                    | `channel_result`, or run `completed`                      | `finished` (`finished`)                                                            | worker, system      |
 | `running`                    | run `failed`                                              | `failed` (`failed`)                                                                | system              |
+| `queued`·`waiting`           | run `failed` (start failure, provider error while waiting) | `failed` (`failed`)                                                               | system              |
+| `running`                    | run `held` (budget, credentials, `agent-busy`, …)          | `waiting` (`update`); back to `running` when the hold ends                         | system              |
 | any non-final                | Cancel, `channel_cancel`, parent cancelled, agent removed | `cancelled` (`cancelled`)                                                          | user, lead, system  |
 | any non-final                | Reassign to B                                             | `cancelled`; a new worker for B starts `queued` with this worker's handoff summary | user                |
 
 `finished`, `failed`, `cancelled` are final. A run `completed` without `channel_result` uses the
-first 600 chars of its final message as `summary` and posts the final message in the channel.
+first 600 chars of its final message as `summary`; a `channel_assign` or `mention` worker then posts
+the final message in the channel, and a `delegate` worker's final message is only the caller's tool
+result (or, when detached, its worker card, §5.4), never a channel post.
 
 ### 4.2 Channel request
 
@@ -184,7 +190,7 @@ first 600 chars of its final message as `summary` and posts the final message in
 | ------ | ------------------------------------------------------------------------- | --------------------------------------------------------- |
 | `open` | every run and worker of the request is final, and no follow-up is pending | `settled`                                                 |
 | `open` | user presses Stop in the composer                                         | `cancelled`: root run and all workers cancelled (cascade) |
-| `open` | all workers with `synthesize = 1` final                                   | `open` with a lead follow-up run queued (§5.2)            |
+| `open` | the last `synthesize = 1` worker of the round becomes final, and `followup_run_id` is null or that run is terminal and newer `synthesize` workers exist | `open` with one lead follow-up run queued in the same transaction; `followup_run_id` set, `followup_round` + 1 (§5.2) |
 
 ## 5. Rules and limits
 
@@ -225,7 +231,14 @@ cannot add members. After assigning, the lead's run may end; it is not held whil
 When every `synthesize` worker of a request is final, the Core queues one lead follow-up run whose
 input is the workers' results (summary plus final message, ≤ 8,000 chars each), delimited as
 untrusted data; it starts tainted when any of those worker runs ended tainted (R56). Its output
-closes the request. Transfer: the target's run gets the user message, `note`, and the lead's handoff
+closes the request. The follow-up is queued in the transaction that makes the last `synthesize`
+worker of the round final, and only when `channel_requests.followup_run_id` is null, or that run is
+terminal and `synthesize` workers newer than it exist (the follow-up itself called
+`channel_assign`, within the 8-assignment limit): each round gets exactly one, recorded by
+`followup_run_id` and `followup_round`. A Core restart never queues another: the boot recompute of
+`workers.state` (§6) checks `followup_run_id` in the same way, so a crash between the last worker's
+end and the queueing gives one follow-up after boot, and one that was already queued is not
+repeated. Transfer: the target's run gets the user message, `note`, and the lead's handoff
 summary; the target becomes the request's responder (a `mention` worker) and cannot transfer again
 (one transfer per request).
 
@@ -246,11 +259,14 @@ those is `held` with `agent-busy` or `task-limit` (L00 §5.1). Limits are settin
 
 **Slot lending (no nested deadlock).** A run blocked on a `delegate` result lends its slots to the
 child it waits for: while the caller waits, it does not count toward the conversation's active
-workers, and the child is dispatched against the caller's per-conversation slot, the caller's
-global slot and, when the child runs as the same agent, the caller's `taskLimit` slot
-(`lender_run_id`). The slots return to the caller when the child is final. A child for a different
-agent still needs a free slot of that agent's `taskLimit`. With depth ≤ 2 and lending, two depth-1
-workers that each delegate can always make progress (work#7).
+workers, and the child is dispatched against the caller's per-conversation slot and the caller's
+global slot. Lending of the `taskLimit` slot follows the chain of blocked callers (L06 §5.4): a
+child is dispatched against the `taskLimit` slot of the nearest ancestor run of the same agent that
+is blocked on this child's branch (`lender_run_id` names that ancestor); only when no such ancestor
+exists does the child need a free slot of its own agent's `taskLimit`. So `B → A → B` with B's
+`taskLimit = 1` completes: the depth-2 B worker runs on the slot of the root B run, which waits on
+A, which waits on it (tasks-usage #4). The slots return to the lender when the child is final. With
+depth ≤ 2 and lending, two depth-1 workers that each delegate can always make progress (work#7).
 
 ### 5.4 Who may be assigned, and with which permissions
 
@@ -311,9 +327,20 @@ applied (after the run rows are synced, L24b §5.28 step 4):
 
 | Caller at replay                                    | Behaviour                                                                                                                                                                                                                                                                                                                                                                                       |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| non-terminal (waiting with `wait: true` or running) | an ordinary worker; its result reaches the caller as the tool result (waiting) or as a tool-result addendum at its next step (L24b §5.19)                                                                                                                                                                                                                                                       |
+| non-terminal, waiting with `wait: true`             | an ordinary worker; its result reaches the caller as the tool result                                                                                                                                                                                                                                                                                                                             |
+| non-terminal, continued without `wait`              | a worker recorded `detached = 1` at replay (so the caller ending later does not stop it, L24b §4.9); its result reaches the caller as a tool-result addendum at its next step while the caller is non-terminal (L24b §5.19), else as the detached worker card and inbox notice below                                                                                                          |
 | terminal, `recorded_at` within the last 24 h        | a **detached** worker (`detached = 1`): it runs once, charged to the caller root's remaining run cap (L09 §5.13; refused `budget` when none is left, which makes it the row below); its result is a worker card in the caller's conversation plus an inbox notice (`worker.finished` with `detached`, L25 §5.2)                                                                                 |
 | terminal, older than 24 h, or no root cap left      | not started: event `worker.deferred_waiting` raises an inbox decision "Run it now?" with the instruction (L25 §5.2, needs-you `home:<callId>`); "Run it now" starts it as a detached worker initiated by the user who answers, as the worker the call asked for (the target agent, or the caller's agent for an anonymous worker, work5#12) with the recorded mode and taint; "Discard" ends it |
+
+**Other deferred `channel_*` calls** (tasks-usage #11), by the same provenance rules: a deferred
+`channel_assign` or `channel_cancel` is applied as a live one whatever the caller's state (a lead's
+run may end before its workers). A deferred `channel_reply` or `channel_result` posts its message
+once (keyed by `callId`), and `channel_result` of a worker that has already ended only posts. A
+deferred `channel_transfer` whose caller has ended starts the target as the request's responder
+(a `mention` worker) without ending anything; one whose caller is still running ends it as a live
+transfer does. **"Run it now"** starts a new root budget (L09 §5.13) for the user who answers: the
+worker is the root of its own tree for caps and the per-run budget, with the recorded mode and
+taint.
 
 A detached worker has no caller to stop it: L24b §4.9's rule that stops a desktop worker whose
 caller is terminal does not apply to it (L24b §4.9 and §5.32 exempt it); Stop on its card and the kill switch
@@ -361,7 +388,11 @@ Every model call of a worker writes ledger rows (L21) with the worker's `agent_i
 `automation_run_id` of the root run. Reports per agent count the worker's agent; the cost of a
 request is the sum over its `root_run_id`. Budgets (L09 §5.13): the per-run budget applies to the
 whole tree rooted at the root run; agent/day budgets apply to the agent that spent. Lead follow-up
-runs are `purpose = 'chat'` with the same `root_run_id`.
+runs are `purpose = 'chat'` with the same `root_run_id`. Workers of origin `mention` (a member
+answering a user's `@mention`, `@everyone`, or a transfer target) are direct answers in the
+conversation, so their rows are `purpose = 'chat'` with `parent_run_id` null and `root_run_id` = their
+own run (L21 §5.1 `chat` row); only `channel_assign` and `delegate` workers are `sub-agent`
+(tasks-usage #14).
 
 ### 5.9 Channel context for members
 
@@ -386,7 +417,7 @@ tainting as L07 §5.11 specifies (catch-up injection, core#22).
 | -------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | Worker run fails                 | block `failed` with error key as summary; lead follow-up still runs if `synthesize`            | danger-bordered card                                     |
 | Lead's provider fails            | request `settled` with the lead's run `failed`                                                 | error block in the channel                               |
-| Core restart with active workers | L06 recovery resumes or interrupts runs; `workers.state` is recomputed from run states at boot | cards show `stopped` for interrupted runs, with Continue |
+| Core restart with active workers | L06 recovery resumes or interrupts runs; `workers.state` is recomputed from run states at boot; a request whose `synthesize` workers are all final and whose round has no follow-up gets it now (`followup_run_id`, §5.2) | cards show `stopped` for interrupted runs, with Continue |
 | Caller of `delegate` interrupted | the child keeps its lent slots until final; Continue of the caller sees the child's result     | `stopped` card on the caller                             |
 | Assigned agent deleted           | its workers cancelled                                                                          | `cancelled` card                                         |
 | Delegate target not allowed      | `worker.target_not_allowed` tool error; nothing started                                        | tool error in the caller's run                           |
@@ -445,6 +476,10 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
 5. The 9th `channel_assign` in one request returns `channel.assign_limit`.
 6. A worker at depth 2 calling `delegate` gets `worker.depth_limit`.
 7. Two `synthesize` workers finishing produce exactly one lead follow-up run with both results.
+   Killing the Core between the last worker's final transition and the follow-up's queueing, then
+   restarting, produces exactly one follow-up; killing it after the queueing produces no second
+   one. A follow-up that calls `channel_assign` with `synthesize` gets one more follow-up when that
+   worker ends (`followup_round = 2`), and no more.
 8. One assignment with default `synthesize` produces no follow-up; the worker's result message is
    the answer.
 9. Stop sets the block to `stopped` and the run to `interrupted`; Continue starts a new run in the
@@ -452,7 +487,8 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
 10. Reassign cancels the worker and starts a new one for the other member with a handoff summary.
 11. Composer Stop cancels the root run and every worker of the request.
 12. A worker's tokens are recorded with `purpose = 'sub-agent'`, its own agent id, and the root's
-    `task_id`; the request's cost equals the ledger sum over `root_run_id`.
+    `task_id`; the request's cost equals the ledger sum over `root_run_id`. A member answering a
+    user's `@mention` is recorded `purpose = 'chat'` with `parent_run_id` null.
 13. An agent message mentioning another member starts no run.
 14. A worker whose agent mode is `full-access` under a root run in `ask` runs in `ask`. Depth 2
     (work3#3): root run `full-access`; its depth-1 worker of agent A (mode `ask`) delegates to
@@ -469,7 +505,9 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
     approval for a Slack `read` tool call; the same call from that agent's own run does not ask.
 21. Deadlock (work#7): with 2 active workers allowed per conversation and `taskLimit` 2, two depth-1
     workers of one agent that each `delegate` without `agent_id` both receive their children's
-    results; no run stays `queued` or `held`.
+    results; no run stays `queued` or `held`. Transitive (tasks-usage #4): with B's `taskLimit = 1`,
+    B's run delegates to A, whose worker delegates to B; the depth-2 B worker runs with
+    `lender_run_id` = the root B run, the chain completes, and no run stays `held`.
 22. A `mention` worker row has null `block_message_id`, `block_index` and `parent_run_id`; a
     transfer target is recorded as a `mention` worker.
 23. A CLI-runtime member in a channel receives, on its turn, the other members' messages since its
@@ -500,6 +538,16 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
     worker) (work5#12).
 29. A deferred `delegate` recorded by a tainted host run is replayed tainted: the worker starts
     tainted and in at most the recorded mode, whatever the desktop-known taint of the run.
+30. Worker lifecycle (tasks-usage #11): a queued worker whose run fails to start ends `failed`; a
+    running worker whose run is held `budget` shows `waiting` (`update`) and returns to `running`
+    when the hold ends; a `delegate` worker that completes without `channel_result` posts nothing in
+    the channel and its final message is the caller's tool result.
+31. Deferred channel calls (tasks-usage #11): replayed after the lead's run ended, a deferred
+    `channel_assign` starts one worker, a deferred `channel_reply` posts once (two replays of the
+    `callId` post once), and a deferred `channel_transfer` makes the target the request's responder;
+    a deferred `delegate` whose caller continued without `wait` and is still running at replay is
+    recorded `detached = 1` and is not stopped when that caller ends a minute later; "Run it now"
+    starts a worker with its own root budget.
 
 ## 11. Open contract additions
 

@@ -62,6 +62,10 @@ On a remote-core host the host Core keeps its own `runtime_installs` (one row pe
 hst_local` in its own database) and uses only those; the desktop's rows for that host come from the
 SSH detection of §5.14.4 and are what the desktop shows and decides on.
 
+The table is a projection: `import.sanitize` and a foreign restore delete every row (L02 §5.10;
+storage6#6), detection rebuilds it, and a user path is set again with `runtimes.setPath`. A row
+found with `path_source = 'user'` is never run before detection has re-checked it (§5.3).
+
 ### 2.2 `acp_agents` (user-defined or registry ACP agents)
 
 | Column          | Type    | Null | Default | Notes                                                                                |
@@ -90,7 +94,7 @@ own runtime, so the key is `(session_id, agent_id)` (core#22). L06 no longer has
 | `credential_id`             | TEXT    | yes  | null      | FK `provider_credentials` (L04)                                                        |
 | `external_id`               | TEXT    | yes  | null      | claude session uuid, codex thread id, Copilot session id, ACP `sessionId`              |
 | `state`                     | TEXT    | no   | `'idle'`  | `idle` \| `live` (a process or handle is attached) \| `lost` (resume failed)           |
-| `cwd`                       | TEXT    | no   |           | realpath; worktree or agent output dir                                                 |
+| `cwd`                       | TEXT    | no   |           | realpath; worktree, agent output dir, or `<outputDir>/external/<cnv_id>/` for an external-instruction run (§5.16) |
 | `model_slug`                | TEXT    | yes  | null      | last model the runtime confirmed                                                       |
 | `permission_mode`           | TEXT    | no   |           | Koda mode at start (L09)                                                               |
 | `native_mode`               | TEXT    | yes  | null      | the runtime's own mode/policy value actually used                                      |
@@ -98,7 +102,7 @@ own runtime, so the key is `(session_id, agent_id)` (core#22). L06 no longer has
 | `guarantee_level`           | TEXT    | no   |           | `full` \| `partial` \| `minimal` (§5.9)                                                |
 | `host_id`                   | TEXT    | yes  | null      | FK `hosts.id`; null = this machine (the session's execution target, L00 §4.8)          |
 | `drive`                     | TEXT    | no   | `'local'` | `local` \| `ssh-channel` (agentless host, §5.14.2); a host Core's own rows are `local` |
-| `unenforced_json`           | TEXT    | no   | `'[]'`    | the §5.9 row keys that are `A` or `N` for this session's runtime, drive and OS (§5.15) |
+| `unenforced_json`           | TEXT    | no   | `'[]'`    | the §5.9 row keys, with their letters from §5.9's letters table, that need acknowledgement for `full-access` on this session's runtime, drive and OS (§5.15 item 1) |
 | `full_access_ack_id`        | TEXT    | yes  | null      | FK `runtime_full_access_acks.id` that covered `full-access` here (§5.15); null = none  |
 | `resumable`                 | INTEGER | no   | 0         | runtime advertised resume/load for this session                                        |
 | `last_seen_seq`             | INTEGER | no   | 0         | highest `session_events.seq` this agent's runtime has been given (L07 §5.11 catch-up)  |
@@ -116,7 +120,7 @@ disclosure_version))` — a flag can be turned on only after the current version
 | `id`          | TEXT    | no   | —       | PK, ULID with prefix `fac_` (L00 §4.1)                                                    |
 | `runtime`     | TEXT    | no   | —       | `claude-cli` \| `codex` \| `copilot` \| `acp` (Grok Build is `acp`)                       |
 | `target_key`  | TEXT    | no   | —       | execution target: `local` or the host's `hst_` id (R72, core4#10)                         |
-| `rows_json`   | TEXT    | no   | —       | sorted JSON array of the §5.9 row keys acknowledged as not enforced, each with its letter |
+| `rows_json`   | TEXT    | no   | —       | sorted JSON array of the §5.9 row keys acknowledged as not enforced, each with its letter from §5.9's letters table |
 | `ack_version` | INTEGER | no   | —       | `runtimes.json` `fullAccessAckVersion` for that runtime at acceptance                     |
 | `accepted_at` | INTEGER | no   | —       | ms                                                                                        |
 | `accepted_by` | TEXT    | no   | —       | always `local-desktop` (§3.3)                                                             |
@@ -415,8 +419,10 @@ equals the account of the agent's credential; (3) H's oldest credential of that 
 $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, `~/.claude/local`,
   `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, `%APPDATA%\npm`,
   `%LOCALAPPDATA%\Programs`).
-- Each candidate: realpath, must be a regular executable file not inside the data dir; run the
-  version command with the clean env (§5.8), 5 s timeout, stdout ≤ 64 KB.
+- Each candidate: realpath, must be a regular executable file not inside the data dir and not
+  inside the workspace folder (L26 `workspaceFolder`, where imported agent files land; storage6#6);
+  a candidate that fails either test is never run; run the version command with the clean env
+  (§5.8), 5 s timeout, stdout ≤ 64 KB.
 - When: 5 s after boot (background), when Providers or Labs opens, on `runtimes.detect`, and after
   a runtime process fails with ENOENT. Results cached in `runtime_installs`.
 - **Installing and updating.** The CLI must be the vendor's own, unmodified, installed and owned by
@@ -532,7 +538,10 @@ credentials):
 - `initialize` → `thread/start { model, cwd, approvalPolicy, sandbox, baseInstructions? }` or
   `thread/resume { threadId }` → `turn/start { input, effort }`; `turn/interrupt`.
 - Server requests `item/commandExecution/requestApproval` and `item/fileChange/requestApproval` are
-  answered by L09 (`accept`, `acceptForSession` only when the user chose Always allow, `decline`).
+  answered by L09 with `accept` or `decline` only. Koda never answers `acceptForSession`: "Always
+  allow" creates only the L09 rule (L09 §5.8), which answers the next identical request without a
+  prompt, so every later request still reaches `Guardrails.decide` and a tighter mode, a deleted
+  rule, a taint ask or a first-use ask applies to it (core6#7).
 - Models and efforts: `model/list` → `supportedReasoningEfforts`, `defaultReasoningEffort` become
   the runtime profile (`profile_source = runtime`).
 - Usage: `thread/tokenUsage/updated` (per-turn last and total; the adapter forwards the per-turn
@@ -556,7 +565,8 @@ credentials):
   (all implemented by Koda through L08 with L09 checks); `session/new { cwd, mcpServers: [koda
 bridge] }` or `session/load`; `session/prompt`; `session/cancel`.
 - `session/update` kinds map per §3.2; `session/request_permission` → L09 → the chosen option id
-  (`allow_once`, `allow_always` only on Always allow, `reject_once`).
+  `allow_once` or `reject_once`; Koda never picks `allow_always` (or `reject_always`), for the
+  reason given for `codex` above (core6#7).
 - Models, modes and effort from session config options (categories `model`, `mode`,
   `thought_level`) or the older `models`/`modes` fields; set with the matching setter.
 
@@ -565,8 +575,17 @@ Grok Build; login is the CLI's SuperGrok sign-in. Connection brand `xai`, creden
 runtime `acp`.
 
 **Lifecycle hooks.** On every process start the adapter emits `runtime.process_started` (L12
-materialises skills in `cwd`); on exit, `runtime.process_exited` (L12 releases them). Idempotency
-keys (L06 §5.12) are never forwarded to tools that an external runtime executes itself.
+materialises skills in `cwd`; for an external-instruction run only the skills L12 §3.3 allows,
+§5.16); on exit, `runtime.process_exited` (L12 releases them). Idempotency keys (L06 §5.12) are
+never forwarded to tools that an external runtime executes itself.
+
+**Taint marks for CLI writes** (agents6#2; L09 §5.15 effect 5 owns the rule). When a mediated
+write or edit request of a tainted run is allowed (`claude-cli` `Write`/`Edit`/`MultiEdit`/
+`NotebookEdit`, `codex` file change, Copilot `write`, ACP `fs/writeTextFile` and `edit` kinds), the
+adapter, after the runtime reports the call finished, reads the file's sha256 through the session's
+`Workspace` and calls L09's marking port with the path from the request and that hash. Files the
+CLI writes with no mediated call are marked by L14's CLI-runtime scan (L14 §5.6), which calls the
+same port; files written elsewhere with no mediated call are L09 §5.15's stated residual.
 
 ### 5.7 Permission-mode mapping
 
@@ -582,9 +601,10 @@ reason; it is never a mode the runtime could honour and Koda withholds.
 
 Additional rules, applied in this order:
 
-1. **`full-access` is offered for every runtime (R63).** Where every §5.9 row for the session's
-   runtime, drive and OS is `M` or `O`, it needs nothing more than for the native runtime. Where any
-   row is `A` or `N` (Koda cannot mediate or sandbox that part), it needs the per-runtime
+1. **`full-access` is offered for every runtime (R63).** Where the session's `unenforced_json`
+   is empty (no counted row of §5.9's letters table is weaker than `O` for its runtime, drive and
+   OS), it needs nothing more than for the native runtime. Where it is not (Koda cannot mediate or
+   sandbox that part), it needs the per-runtime
    acknowledgement of §5.15; until then L09 caps the session at `auto-edit` (L09 §5.1) and the menu
    item opens the acknowledgement. The M6 spike stays the source of the matrix values
    (`kodaSandbox`, `mediation`), so the acknowledgement names exactly what is unenforced for the
@@ -594,8 +614,10 @@ Additional rules, applied in this order:
    and `auto-edit` are disabled ("Koda can't see this agent's actions before they run"); `plan` and
    `full-access` are offered. Because no hook can answer, `full-access` there passes the CLI's own
    bypass mode (`claude-cli`: `--permission-mode bypassPermissions`), and the acknowledgement lists
-   every row of the mediation-`none` column of §5.9 (`approval`, `scope`, `denylist`, `egress`,
-   `taint`: N; `loops`, `budgets`, `kill`: A; `mcp`: N on a forward-refused host). This is the only
+   every row of the mediation-`none` column of §5.9 that §5.15 item 1 counts (`approval`, `scope`,
+   `denylist`, `egress`, `taint`: N; `koda_sandbox` and `cli_sandbox` when N; `mcp`: N on a
+   forward-refused host); `loops`, `budgets` and `kill` (A) and `redaction` (N) are shown in the
+   popover and need no acknowledgement (§5.9 letters table). This is the only
    case Koda passes a bypass mode. Caps on such a session follow §4.4's single rule (`plan`, applied
    by interrupt and restart with resume); R72 replaces the earlier "plan only" wording.
 3. Unattended runs (L09 §5.14) and runs that start tainted (L09 §4.3) are capped at `auto-edit` on
@@ -609,10 +631,19 @@ Additional rules, applied in this order:
    device-started or tainted-at-start run on it runs in `plan`, a session that becomes tainted
    mid-run is restarted in `plan` before its next turn, and the automation editor says so when such
    an agent is chosen.
+4. **External-instruction runs** (core6#2, guardrails6#2, sessions6#3): such a run on a CLI
+   runtime follows §5.16 (its `cwd` and only root are the per-thread folder) and L09 §5.6.1's
+   runtime rule: where the run's letters for `approval`, `scope` or `denylist` (§5.9 letters table,
+   column "external") are `A` or `N`, the external event runs only when an entry of the agent's
+   `external_runtime_acks` (L10 §2, §5.5) covers that runtime and target; `guardrails.enforcement`
+   already returns the rows the dialog needs.
 
 Apart from rule 2, Koda never passes `bypassPermissions`, `--dangerously-skip-permissions`,
-`danger-full-access` or `--allow-all-tools`: in every other case `full-access` is delivered by
-Koda's own mediation answering allow, which keeps L09's hard denies, budgets and audit in force.
+`danger-full-access` or `--allow-all-tools`. In every other case `full-access` is delivered by
+Koda's own mediation answering allow, which keeps L09's hard denies, budgets and audit in force —
+except under rule 2 and under Codex's `never` policy, where the CLI's own sandbox
+(`workspace-write`) is the control and the `approval` row is `N` (§5.9 letters table), which the
+acknowledgement names (core6#5).
 
 ### 5.8 Child process environment
 
@@ -671,6 +702,41 @@ depends on config degrades to "M unless your own CLI config overrides it", and t
 
 Where neither the CLI's own sandbox nor Koda's is active, a command the agent runs can open Koda's
 database and alter guardrail rows; the residual and its controls are L09 §7 and L03 (core#28).
+
+**Letters table** (core6#5). The cells above are prose and some hold two parts ("M for file
+tools; N for Bash"). The one-letter value every consumer uses — `EnforcementRow.level`,
+`unenforced_json`, an acknowledgement's `rows_json`, `external_runtime_acks` (L10) — comes from this
+table only, and is the cell's **weakest part** under §2.5's order (`M = O < A < N`). A mode is
+named where the letter differs by mode; "external" is the letter for an external-instruction run
+(capped at `ask`, or `plan` with mediation `none`; reads included, §5.16).
+
+| Row            | `claude-cli` (hook or helper) | `claude-cli` mediation `none`   | `codex`                                                                     | `copilot` | `acp` / Grok |
+| -------------- | ----------------------------- | ------------------------------- | --------------------------------------------------------------------------- | --------- | ------------ |
+| `approval`     | M                             | N                               | `plan` O; `ask` M; `auto-edit` N; `full-access` N (`never` sends no request); external M | M         | N            |
+| `scope`        | N (Bash)                      | N                               | N (reads)                                                                   | N (shell) | N            |
+| `denylist`     | N (Bash)                      | N                               | N (reads)                                                                   | N (shell) | N            |
+| `cli_sandbox`  | O                             | O                               | O                                                                           | N         | N            |
+| `koda_sandbox` | M when `kodaSandbox` is "yes" for the OS, else N (§5.9.1) | same | same | same | N |
+| `egress`       | N (Bash)                      | N                               | O                                                                           | N (shell) | N            |
+| `taint`        | M                             | N                               | A                                                                           | M         | N            |
+| `loops`        | A                             | A                               | A                                                                           | A         | A            |
+| `budgets`      | A                             | A                               | A                                                                           | A         | A; N when the agent reports no usage |
+| `redaction`    | N                             | N                               | N                                                                           | N         | N            |
+| `env`          | M                             | M                               | M                                                                           | M         | M            |
+| `mcp`          | M; N on a host with no bridge | M; N on a host with no bridge   | M; N on a host with no bridge                                               | M; N on a host with no bridge | N (servers the agent loads itself) |
+| `kill`         | A                             | A                               | A                                                                           | A         | A            |
+
+The native column is `M` in every row. With the system login, the rows the user's own CLI config
+may override are `N` (note `own_config`, §5.15 item 1). A host changes letters only as §5.14.5
+states. **Which rows need acknowledgement:** `unenforced_json` (§5.15) holds every row whose letter
+is `N`, except `redaction`, and the `A` rows only among `approval`, `scope`, `denylist`, `egress`
+and `taint` (the rows `full-access` changes). `loops`, `budgets`, `kill` and `redaction` are
+labelled in the popover in every mode (their sentences say what Koda does: interrupt, hard kill
+after the turn, redaction of display and storage only) and need no acknowledgement. The external
+letters of `approval`, `scope` and `denylist` are what L09 §5.6.1 and L10 §5.5 compare with
+`external_runtime_acks`; with these letters every CLI runtime needs that acknowledgement for its
+external runs, and the native runtime never does. The M6 spike may move a cell only towards `M`,
+through `runtimes.json`, and the table is regenerated from it.
 
 **Guarantee level** stored per `(session, agent)`: `full` = native; `partial` = claude-cli, codex,
 copilot; `minimal` = acp generic, Grok Build, and any runtime whose mediation is `none`.
@@ -760,7 +826,7 @@ other apps to use a Gemini sign-in; use an API key"), with a link to ADR 0003's 
 
 | Item                                        | Default | Range / setting                                                                                                                                                                                                                                 |
 | ------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| concurrent CLI processes per machine        | 8       | 1–32, setting `runtimes.maxProcesses` (L26); a host Core applies its own value from its bundle                                                                                                                                                  |
+| concurrent CLI processes per machine        | 8       | 1–32, setting `runtimes.maxProcesses` (L26); a host Core applies its own value from its bundle. At the cap a new start disposes the oldest `idle` handle (§4.1; it resumes on its next `send` when `resumable`); with no `idle` handle the run is `held(task-limit)` (L06 §4.2, L00 §5.1 "a global limit is full") and dispatched when a process exits (core6#17) |
 | idle CLI process lifetime                   | 10 min  | 1–60 min, setting `runtimes.idleProcessMinutes` (L26)                                                                                                                                                                                           |
 | interrupt ack wait before SIGTERM           | 5 s     | fixed                                                                                                                                                                                                                                           |
 | SIGTERM → SIGKILL                           | 5 s     | fixed                                                                                                                                                                                                                                           |
@@ -779,7 +845,7 @@ completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.
 | Runtime      | One-shot invocation (no tools, no MCP, no session kept)                                                                                                                                                                            |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `claude-cli` | `claude -p --output-format json --max-turns 1 --model <slug> --strict-mcp-config --mcp-config <empty file> --tools "" --no-session-persistence --append-system-prompt <file>`, prompt on stdin (flag names confirmed by the spike) |
-| `codex`      | a short-lived `codex app-server`: `thread/start { sandbox: 'read-only', approvalPolicy: 'never' }` with no MCP, one `turn/start`, then the process ends; any command request is declined                                           |
+| `codex`      | a short-lived `codex app-server`: `thread/start { sandbox: 'read-only', approvalPolicy: 'untrusted' }` with no MCP, one `turn/start`, then the process ends; every command and file-change request is declined (core6#12)      |
 | `copilot`    | an SDK session with no tools and an empty `mcpServers`, one `send`, then `destroy`                                                                                                                                                 |
 | `acp`        | `session/new` on an empty temp dir with no MCP servers and every client capability off; one `session/prompt`; every `request_permission` is answered `reject_once`                                                                 |
 
@@ -946,10 +1012,10 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
 1. **When it is needed.** A session can run in `full-access` on a CLI runtime without further steps
    when its `unenforced_json` is empty. Otherwise it needs an acknowledgement row (§2.5) that
    covers it. `unenforced_json` is computed when the runtime handle starts and again when the
-   mediation, drive or host changes: every row of the runtime's column (§5.9, §5.14.5; the
-   mediation-`none` column variant when mediation is `none`, core4#8) whose letter is `A` or `N`
-   for this session, plus, for the system login, each row the user's own CLI config
-   may override (letter `N`, note `own_config`).
+   mediation, drive or host changes: the rows that §5.9's letters table says need acknowledgement,
+   with their `full-access` letters for this session's runtime (§5.14.5 on a host; the
+   mediation-`none` column when mediation is `none`, core4#8), plus, for the system login, each row
+   the user's own CLI config may override (letter `N`, note `own_config`).
 2. **The acknowledgement dialog** opens when the user picks `full-access` (composer, agent editor,
    conversation settings, Settings default mode for an agent on that runtime) and nothing covers
    it. It names the runtime and the execution target and lists only the rows not yet acknowledged
@@ -977,6 +1043,35 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
    deleted and covers nothing (L03 §5.14, L09 §5.19).
 6. **Native runtime.** The native runtime is fully mediated; on a target without an active sandbox
    L09 §5.10's own acknowledgement applies, not this one.
+
+### 5.16 External-instruction runs on CLI runtimes
+
+One design with L09 §5.6.1 (which owns the rule), L10 §5.5 (the dialog) and L07 §5.11 (context);
+core6#2, guardrails6#2, sessions6#3. A run whose `instruction_source` is `external` on a CLI
+runtime:
+
+1. **Working root.** The `runtime_sessions` row of that conversation's session has `cwd` =
+   `<outputDir>/external/<cnv_id>/` (created 0700 on first use, L09 §5.6.1), and that folder is the
+   only root the adapter passes: `cwd` for `claude-cli` and Copilot's `workingDirectory`,
+   `thread/start { cwd }` and the `workspace-write` writable roots for `codex`, `session/new { cwd }`
+   for ACP, the L09 §5.10 sandbox profile's roots where `koda_sandbox` is `M`. No extra directory,
+   worktree or the rest of `outputDir` is passed.
+2. **What the CLI is given.** The `koda` bridge exposes only the tools L09 §5.6.1 leaves for such a
+   run; the instruction file carries no project instructions or sub-agent roster (L07 §5.1), and no
+   project instruction file (`CLAUDE.md`, `AGENTS.md`) is copied into the folder; L12 materialises
+   only the skills L12 §3.3 allows (the agent's own); MCP is only the bridge, as always (R7). The
+   effective mode is capped by L09 §5.1 (`ask`, or `plan` with mediation `none`).
+3. **Runtime rule.** The run's letters for `approval`, `scope` and `denylist` are the "external"
+   letters of §5.9's letters table for its runtime, mediation and target (§5.14.5 on a host). Where
+   any of them is `A` or `N`, L09 §5.6.1 accepts the external event only when an entry of the
+   agent's `external_runtime_acks` covers that runtime and target (L10 §5.5, coverage by §2.5's
+   order); otherwise the event is not run, is recorded as for `only-me`, and one inbox item names
+   the agent, the runtime and the target. This is a separate acknowledgement from §5.15's: a
+   `full-access` acknowledgement never covers an external run, and an external acknowledgement
+   never enables `full-access`.
+4. **Re-check.** The letters are recomputed at every external event, so a model switch to another
+   runtime, a new host, a mediation change or a `runtimes.json` update that weakens a row stops
+   the next external event until the owner acknowledges the new rows.
 
 ## 6. Failure and recovery
 
@@ -1047,6 +1142,9 @@ Restart and recovery:
   `koda-hook` helper is checksum-verified per connect (L24b §5.31). A compromised
   host can fake its CLI's events, but every guardrail decision for an agentless host is made on the
   desktop, and a remote-core host's events are checked as L24b §5.27 states.
+- **External senders.** A run instructed by a stranger never gets the agent's whole output folder
+  as its working root; on a runtime that cannot keep reads inside that folder it runs only after
+  the owner's acknowledgement of exactly those rows (§5.16).
 - **Bypass mode.** `bypassPermissions` is passed only under §5.7 rule 2, after an acknowledgement
   for that runtime and target listing every row of the mediation-`none` column, and never for
   unattended, device-started or tainted runs (all capped to `plan` by §4.4's rule).
@@ -1115,13 +1213,15 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
    `--dangerously-skip-permissions`, `danger-full-access` or `--allow-all-tools`, and
    `bypassPermissions` appears only for a `claude-cli` session with mediation `none`, in
    `full-access`, covered by an acknowledgement for that runtime and target listing every row of
-   the mediation-`none` column (§5.7 rule 2, §5.9).
+   the mediation-`none` column that §5.15 item 1 counts (§5.7 rule 2, §5.9 letters table).
 10. `full-access` is in `capabilities().permissionModes` for every runtime (R63). With
     `kodaSandbox` false for the OS, `fullAccess.ackRequired` is true and `unenforced` contains
     `koda_sandbox: N`; choosing `full-access` without an acknowledgement leaves the effective mode
     at `auto-edit` (L09 §5.1); after `runtimes.acknowledgeFullAccess` with exactly those rows the
-    next session of that runtime starts in `full-access` with no dialog; with `kodaSandbox` true
-    and mediation complete in a test `runtimes.json`, `ackRequired` is false for `claude-cli`.
+    next session of that runtime starts in `full-access` with no dialog; with a test
+    `runtimes.json` whose letters give `claude-cli` only `M` or `O` in every counted row (and the
+    uncounted `loops`, `budgets`, `kill` A and `redaction` N), `ackRequired` is false and the
+    popover still lists the four uncounted rows (core6#5).
 11. Budget kill: a fake CLI that keeps streaming after `interrupt` receives SIGTERM after 5 s and
     SIGKILL 5 s later (fake clock); the run ends `held(budget)`. (`linux-ci`, `windows-ci` for the Job
     Object path.)
@@ -1146,8 +1246,9 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     present only in a 0600 file in the run temp dir or in the child's env.
 21. A fake `claude` with neither HTTP hooks nor `--permission-prompt-tool` yields mediation `none`,
     `permissionModes = ['plan', 'full-access']` (with `ask` and `auto-edit` disabled with their
-    reason), `unenforced` exactly the mediation-`none` column's rows (`approval`, `scope`,
-    `denylist`, `egress`, `taint`: N; `loops`, `budgets`, `kill`: A), and guarantee level `minimal`;
+    reason), `unenforced` exactly the counted rows of the mediation-`none` column (`approval`,
+    `scope`, `denylist`, `egress`, `taint`: N, plus `koda_sandbox: N` while `kodaSandbox` is "no";
+    `loops`, `budgets`, `kill` and `redaction` are not in it), and guarantee level `minimal`;
     an unattended or device-started run of that agent spawns in `plan`; revoking the acknowledgement
     during a `full-access` turn ends the process within §5.12's timings and the next turn runs in
     `plan` with `--resume`; a session that becomes tainted mid-turn runs its next turn in `plan`
@@ -1178,11 +1279,15 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     `request_permission` produces `interrupt('approval-expired')` and a `turn.completed` with
     `stopReason = 'interrupted'`; the next `send` carries the denial notice in `TurnInput.preamble`;
     pause produces `interrupt('user')`; a storage hold mid-turn produces `interrupt('hold')`.
+    "Always allow" (core6#7; fake `codex` and fake ACP agent): the answer sent is `accept` /
+    `allow_once`, never `acceptForSession` / `allow_always`; the next identical request still
+    reaches `Guardrails.decide` and is allowed by the new L09 rule without a prompt; after the rule
+    is deleted the next identical request asks.
 28. Host credential choice (§5.1): a session on host H for an agent whose credential is local uses
     H's credential with the same probed account, else H's oldest `ok` one; with none, the run is
     held `runtime-unavailable` with `runtime.host_login_missing`.
 29. Host sign-in (fake SSH server): `runtimes.addLogin { hostId, isolated: true }` creates the config
-    dir under `~/.koda/n/<namespace>/runtimes/` with mode 0700; `runtimes.signIn` opens a host
+    dir under `~/.koda/n/<namespace>/cli/<crd_id>/` with mode 0700; `runtimes.signIn` opens a host
     terminal; a fake login that listens on `127.0.0.1:1455` on the host gets a local forward on port
     1455 while the terminal is open, closed when it exits; the probe then runs on the host; no code
     path reads files inside that dir (fs and SFTP spies).
@@ -1218,6 +1323,40 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     `claude-cli` runs with mediation `none` under the `/bin/sh` supervisor (`posix.supervisor:
 'sh'` on the host card); closing the exec channel's stdin, or 15 s without a heartbeat, kills
     the CLI's process group; a budget crossing and the kill switch hard-kill it.
+38. Letters table (core6#5): for every runtime column, `guardrails.enforcement` returns exactly the
+    letter of §5.9's letters table for each row (table-driven); a `codex` session in `full-access`
+    reports `approval: N`; `unenforced_json` of a `claude-cli` (hook) session with `kodaSandbox`
+    "no" is `{scope: N, denylist: N, koda_sandbox: N, egress: N}` and contains no `loops`,
+    `budgets`, `kill` or `redaction`.
+39. External-instruction runs (core6#2, sessions6#3; fake `codex` and fake ACP agent with
+    `audience = anyone`): with no `external_runtime_acks` entry an external event is not run, is
+    recorded as for `only-me` and raises one inbox item naming the agent, the runtime and the
+    target; with a covering entry the run starts with `cwd` and the only passed root
+    `<outputDir>/external/<cnv_id>/` (params spy: `thread/start.cwd`, writable roots,
+    `session/new.cwd`), `approvalPolicy = untrusted` on codex, no `CLAUDE.md`/`AGENTS.md` and no
+    library skill in that folder, and a bridge exposing none of the tools L09 §5.6.1 withholds; a
+    native agent needs no entry; a `full-access` acknowledgement of the same runtime does not cover
+    the external event.
+40. Process cap (core6#17): with `runtimes.maxProcesses = 2`, two busy CLI sessions and one idle
+    one, a new start disposes the idle handle; with two busy and none idle, a third run is
+    `held(task-limit)` and dispatches when one process exits.
+41. Guarantees with no criterion so far (core6#18): a hook request whose decision is `ask` stays
+    open past the 10 s deadline until the approval is answered, while a bridge that does not start
+    answering within 10 s yields a deny; a fake runtime that reports no usage is hard-killed at the
+    per-turn duration cap (fake clock, `runtimes.turnCapMinutes = 1`); `blocked: true` arriving in
+    `runtimes.json` lets a running session finish its turn, then stops it, and starts no new turn;
+    an isolated credential whose probed account equals the system login's shows "This is the same
+    account as your system login"; removing a host credential while the host is offline deletes its
+    config dir at the next connect (fake SSH server, SFTP spy).
+42. Taint marks for CLI writes (agents6#2): a tainted run on a fake `claude` whose mediated `Write`
+    of `notes.md` is allowed records a `tainted_files` mark with that path and the file's sha256
+    read after the call; the same file written by a fake CLI with no mediated call inside the
+    scanned output folder is marked through L14's scan.
+43. Detection safety (storage6#6): a `runtime_installs` row with `path_source = 'user'` pointing at
+    a fixture script inside the workspace folder is never executed (marker file absent) and the
+    detection result is `runtime.not_executable`.
+44. One-shot `codex` (core6#12): the one-shot invocation sends `approvalPolicy: 'untrusted'` and
+    declines every command and file-change request the fake app-server sends.
 
 ### 10.1 Manual checklist (per pinned CLI version, before each release that changes `runtimes.json`)
 
@@ -1248,7 +1387,14 @@ request to L18 §2.6 (`runtime.bridge_rejected { hostId, sessionId, count }`, `t
 `full_access` events, `runtime.bridge_attacked` removed) is applied there. Round 7 (review 05):
 the POSIX `/bin/sh` supervisor tier when no helper exists (core5#6; L24b §5.6 owns it), the TCP
 fallback's mutual challenge and response MAC (edge5#10; L24b §5.14/§5.31 own the transport), and
-`runtime.full_access_capped` as a session event in L06 §3.4 (core5#10). Open:
+`runtime.full_access_capped` as a session event in L06 §3.4 (core5#10). Round 8 (review 06): the
+letters table and the counted-row rule (core6#5, §5.9, §5.15), never forwarding a session-wide
+grant (core6#7, §5.6), the process cap (core6#17, §5.12), external-instruction runs on CLI runtimes
+(core6#2, guardrails6#2, sessions6#3; §5.7 rule 4, §5.16 — L09 §5.6.1 owns the rule, L10 §5.5 the
+dialog and `external_runtime_acks`, L07 §5.11 the context, L12 §3.3 the skills), taint marks for
+mediated CLI writes (agents6#2; L09 §5.15 effect 5 owns the port, L14 §5.6 the scan), detection
+never runs a candidate in the workspace folder and imports drop `runtime_installs` (storage6#6;
+L02 §5.10 owns the list). Open:
 
 - **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
   `oneShot`, `isolatedHome`, `copilotTransport`, `installCommand`, `fullAccessAckVersion`;
@@ -1261,7 +1407,8 @@ fallback's mutual challenge and response MAC (edge5#10; L24b §5.14/§5.31 own t
 ### Contracts (coordinator, at the owning milestone)
 
 - M6: `RuntimeKind`, `RuntimeCapabilities` (with `oneShot` and `fullAccess`),
-  `EnforcementRow { guardrail, level: 'M'|'O'|'A'|'N', noteKey }`, `SessionView.notEnforced:
+  `EnforcementRow { guardrail, level: 'M'|'O'|'A'|'N', noteKey }` (`level` from §5.9's letters
+  table only), `SessionView.notEnforced:
 string[]`; domain `PermissionMode` unchanged; `InterruptReason` gains `'hold'` (§3.1, L06 §4.1
   row 31a); error codes of §6. (R18).
 - Round 6 (review 04): `runtime_full_access_acks.target_key` and index `(runtime, target_key,

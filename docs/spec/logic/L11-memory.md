@@ -188,12 +188,15 @@ expire.
 
 ### 4.2 Embedding space
 
-| From \ Event        | `setEmbeddingModel` (user)             | backfill complete (system) | backfill fails 3× (system)       | over-threshold rebuild or budget reached (system) | `resumeEmbedding` (user) | newer space activated                 |
-| ------------------- | -------------------------------------- | -------------------------- | -------------------------------- | ------------------------------------------------- | ------------------------ | ------------------------------------- |
-| none                | `building`                             | —                          | —                                | —                                                 | —                        | —                                     |
-| `building`          | old `building` dropped, new `building` | `active`                   | dropped; previous stays `active` | `building` (paused: `confirm` \| `budget`)        | —                        | —                                     |
-| `building` (paused) | old `building` dropped, new `building` | —                          | —                                | —                                                 | `building`               | —                                     |
-| `active`            | (new space `building`)                 | —                          | —                                | —                                                 | —                        | `retired` (tables dropped after 24 h) |
+| From \ Event        | `setEmbeddingModel` (user)             | `setEmbeddingModel { kind: 'none' }` (user) | backfill complete (system) | backfill fails 3× (system)       | over-threshold rebuild or budget reached (system) | `resumeEmbedding` (user) | newer space activated                 |
+| ------------------- | -------------------------------------- | ------------------------------------------- | -------------------------- | -------------------------------- | ------------------------------------------------- | ------------------------ | ------------------------------------- |
+| none                | `building`                             | none (nothing to do)                        | —                          | —                                | —                                                 | —                        | —                                     |
+| `building`          | old `building` dropped, new `building` | dropped                                     | `active`                   | dropped; previous stays `active` | `building` (paused: `confirm` \| `budget`)        | —                        | —                                     |
+| `building` (paused) | old `building` dropped, new `building` | dropped                                     | —                          | —                                | —                                                 | `building`               | —                                     |
+| `active`            | (new space `building`)                 | `retired` (tables dropped after 24 h)       | —                          | —                                | —                                                 | —                        | `retired` (tables dropped after 24 h) |
+
+With `kind: 'none'` no space is active afterwards: retrieval runs in `text-only` mode (§5.6), and the
+near-duplicate check of §5.2 step 4 does not run.
 
 The local download is not a space state: no space exists until the user accepts it (§5.9).
 
@@ -240,7 +243,10 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
 
    3a. **Pin request** (R67). With `pin: true` the decision is always ask (`memory.write`, details
    flag `pin = true`), in every scope, mode and taint state, and no rule or "Always allow" covers it
-   (L09 offers Allow once / Deny only). Approved: the entry becomes `active` and `pinned = 1`.
+   (L09 offers Allow once / Deny only). Approved: the entry becomes `active` and `pinned = 1`,
+   unless the scope already holds 20 pinned entries (§5.1) when the approval is answered: then the
+   answer returns `memory.pin_limit`, the entry becomes `active` with `pinned = 0`, and the
+   `memory` block and the decision card say "Saved, not pinned: 20 pinned already".
    Denied or expired: a new entry stays `rejected`; for a duplicate of step 2 (an existing unpinned
    entry), the request concerns that entry, and denial leaves it as it was.
 
@@ -248,7 +254,8 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
    `remember` and `forget_memory` (`memory.write` / `memory.delete`, details flag `external`), in
    any scope and mode; no rule or "Always allow" covers it, and the entry is `tainted = 1`.
 
-4. Near-duplicate check when an embedding space is active: cosine ≥ 0.92 against active entries of
+4. Only for a write step 3 allowed (no ask): a write that asked (tainted, exposed, workspace, pin
+   or external) always becomes its own entry when approved, and never updates another. Near-duplicate check when an embedding space is active: cosine ≥ 0.92 against active entries of
    the same scope, agent and kind. If the match is `source = 'agent'`, untainted and not pinned,
    the write **updates** that entry (old text to `memory_revisions`, `changed_by = agent`) and
    returns `updated`. If the match is user-authored, or pinned (the user approved that text as
@@ -339,15 +346,19 @@ agent that has ≥ 50 active unpinned agent-authored entries changed since its l
    pinned, tainted and workspace entries are never changed by consolidation.
 2. Cluster by cosine ≥ 0.85 (greedy, max cluster size 8). Without an active space, cluster only by
    identical normalised titles.
-3. For each cluster of ≥ 2, call the workspace `fast` model (`ModelDefaults.fast`, L04) with a fixed
-   prompt asking for one merged `{title, content, kind}` or `keep-all`. The call is recorded in the
+3. For each cluster of ≥ 2, call the model `resolveRole('fast', { forModelId: <the agent's model> })`
+   returns (L04 §5.8 "Boundary for one-shot calls": the `fast` model the user set explicitly, else
+   only a model reachable from the agent's own model, else the agent's model when it qualifies for
+   one-shot) with a fixed prompt asking for one merged `{title, content, kind}` or `keep-all`. So
+   an agent's memory goes to no provider the agent's model chain does not reach unless the user
+   chose that provider for `fast` (§5.9). The call is recorded in the
    ledger with `purpose = 'memory-consolidation'` (L21) and counts toward the workspace budget.
 4. Apply: the newest entry becomes the survivor (revision saved), the others are deleted with
    revisions kept 30 days so `restoreRevision` on the survivor can bring text back.
 5. Entries with `use_count = 0`, older than 180 days, are listed to the user as "stale" in the
    Memory section; they are not deleted automatically.
 
-Consolidation is skipped when L04's `resolveRole('fast')` returns `null` (no model callable
+Consolidation is skipped when L04's `resolveRole('fast', { forModelId })` returns `null` (no model callable
 one-shot, e.g. a user with only CLI subscriptions; L04 §5.8, work#26), the agent's memory is
 disabled, or the workspace setting `memory.consolidation` is off (default on, L26). The skip is
 shown in the Memory section ("Consolidation needs a model Koda can call directly"). Max 20 model
@@ -359,8 +370,7 @@ those calls exactly as for a local run of the same agent: the §5.2 rules and ap
 provenance points at the desktop's mirror session and message, and `tainted` comes from the host
 run (a host run is tainted whenever the same run would be locally; L24b mirrors its taint). For
 consolidation and forgetting, entries from mirrored sessions are entries of that agent like any
-other: untainted ones are §5.7 candidates, tainted ones stay excluded, and forgetting a
-conversation (§5.8) covers its mirror sessions.
+other: untainted ones are §5.7 candidates and tainted ones stay excluded.
 
 ### 5.8 Forget and clear
 
@@ -592,6 +602,19 @@ unless tagged otherwise (core#42).
     `memory.reviewImported` from a device is refused.
 32. A legacy `active` entry with `tainted = 1` and `reviewed_at` null that is recalled taints the run
     and appears inside untrusted-data delimiters; after "Mark reviewed" it does neither.
+33. Pin at the limit (§5.2 step 3a): with 20 pinned agent entries, approving a `remember { pin: true }`
+    returns `memory.pin_limit` in the approval answer, and the entry is `active` with `pinned = 0`;
+    the `memory` block says it was not pinned.
+34. Near-duplicate after an ask (§5.2 step 4): a tainted run's `remember` whose text is a
+    near-duplicate (fake cosine 0.95) of an untainted agent entry creates a `pending` entry; once
+    approved it is a separate `active`, `tainted = 1` entry, and the matched entry's text,
+    `tainted = 0` and revisions are unchanged.
+35. `setEmbeddingModel { kind: 'none' }` with an `active` space retires it (tables dropped after
+    24 h, fake clock) and `embeddingStatus.mode` becomes `text-only`; with a `building` space it
+    drops that space and leaves no `active` one.
+36. Consolidation boundary (§5.7 step 3, L04 §5.8): for an agent on a local Ollama model with a
+    cloud `chat` default and `fast` unset, consolidation calls the Ollama model and never the cloud
+    fake; with `fast` set explicitly to the cloud model it calls the cloud model.
 
 ## 11. Open contract additions
 
@@ -602,7 +625,8 @@ pin request and every memory write of an external-instruction run always ask, L0
 memory per `external_memory`, L09 §5.6.1), L07 (assembly per `external_memory`, L07 §5.1).
 
 Round 6 requests answered by their owners: L09 §5.15 lists memory entries with `tainted = 1` and
-`reviewed_at` null as a taint source (§5.5); L02 §5.10 imports memory through §5.11.
+`reviewed_at` null as a taint source (§5.5); Add agents (`storage.importAgents`, L02 §5.10) imports
+memory through §5.11, and Replace keeps the archive's memory as it is.
 
 ### Contracts (coordinator, at the owning milestone)
 

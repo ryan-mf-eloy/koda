@@ -32,9 +32,9 @@ All tables in `koda.db` (L02). IDs and times per L00 §4.1.
 | Column         | Type    | Null | Default                 | Notes                                                                                                                    |
 | -------------- | ------- | ---- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `id`           | TEXT    | no   | —                       | PK, `bpr_`                                                                                                               |
-| `name`         | TEXT    | no   | —                       | unique (case-insensitive), 1–60 chars                                                                                    |
+| `name`         | TEXT    | no   | —                       | unique (case-insensitive) per `IFNULL(host_id,'')`, 1–60 chars                                                           |
 | `kind`         | TEXT    | no   | —                       | `shared` \| `agent` \| `named`                                                                                           |
-| `agent_id`     | TEXT    | yes  | NULL                    | FK `agents.id` ON DELETE CASCADE; set only for `kind='agent'`; unique                                                    |
+| `agent_id`     | TEXT    | yes  | NULL                    | FK `agents.id` ON DELETE CASCADE; set only for `kind='agent'`; unique per `IFNULL(host_id,'')`                          |
 | `dir`          | TEXT    | no   | —                       | absolute path `userData/browser-profiles/<id>`                                                                           |
 | `engine`       | TEXT    | no   | `'playwright-chromium'` | `playwright-chromium` \| `chrome` \| `msedge`                                                                            |
 | `size_bytes`   | INTEGER | no   | 0                       | refreshed on context close                                                                                               |
@@ -42,7 +42,10 @@ All tables in `koda.db` (L02). IDs and times per L00 §4.1.
 | `last_used_at` | INTEGER | yes  | NULL                    |                                                                                                                          |
 | `host_id`      | TEXT    | yes  | NULL                    | FK `hosts.id` ON DELETE CASCADE; set for a profile that lives on a remote-core host (§5.11); `dir` is then the host path |
 
-Index: `UNIQUE(kind) WHERE kind='shared'` (exactly one shared profile, seeded at first boot).
+Indexes: `UNIQUE(agent_id, IFNULL(host_id,'')) WHERE kind='agent'`, `UNIQUE(kind, IFNULL(host_id,''))
+WHERE kind='shared'` (exactly one shared profile per machine: the desktop's seeded at first boot, a
+host's created at that host's first browser use), `UNIQUE(lower(name), IFNULL(host_id,''))`. An
+agent that runs on the desktop and on a host has one `agent` profile on each.
 
 ### 2.2 `computer_sessions`
 
@@ -62,7 +65,7 @@ One row per contiguous use of a browser context or the desktop by one run.
 | `input_backend`    | TEXT    | yes  | NULL         | desktop only: the `InputDriver` used (§5.4, §5.11)                                                                                                            |
 | `state`            | TEXT    | no   | `'starting'` | §4.1                                                                                                                                                          |
 | `end_reason`       | TEXT    | yes  | NULL         | `completed` \| `stopped_by_user` \| `hotkey` \| `user_input` \| `timeout` \| `action_limit` \| `failed` \| `run_ended`                                        |
-| `ask_every_action` | INTEGER | no   | 0            | 1 when the run is tainted (at start or later, L09 §5.15): every `pointer`/`keyboard` action asks (§5.5)                                                       |
+| `ask_every_action` | INTEGER | no   | 0            | 1 when the run is tainted by a source other than this session's own observation (at start or later, L09 §5.15): every `pointer`/`keyboard` action asks (§5.5) |
 | `grants`           | TEXT    | no   | `'[]'`       | JSON array of action classes granted "for this session" (§5.5); emptied when `ask_every_action` becomes 1                                                     |
 | `action_count`     | INTEGER | no   | 0            |                                                                                                                                                               |
 | `frame_count`      | INTEGER | no   | 0            | screenshots stored                                                                                                                                            |
@@ -108,7 +111,9 @@ defaults and ranges. The browser's 1,000-action limit per session is fixed. The 
 | `computer.status`              | query   | `{}` → `{ browser: {enabled, engineInstalled, installing?: {pct}}, desktop: {enabled, experimental: true, platformSupport, permissions: {screen, accessibility}, hotkeyRegistered}, live: ComputerSessionView[] }` | remote-allowed                        | —                                                       |
 | `computer.sessions.list`       | query   | `{ conversationId?, runId?, cursor? }` → page of `ComputerSessionView`                                                                                                                                             | remote-allowed                        | —                                                       |
 | `computer.sessions.frames`     | query   | `{ computerSessionId, cursor? }` → page of `{ n, at, action, frame: blb_ }`                                                                                                                                        | remote-allowed (scope `observe`, L24) | `computer.not_found`                                    |
-| `computer.live`                | stream  | `{ computerSessionId }` → `{ frame: blb_, at }` at ≤ 2 fps                                                                                                                                                         | remote-allowed (scope `observe`)      | `computer.not_found`, `computer.ended`                  |
+| `computer.live`                | stream  | `{ computerSessionId }` → `{ frame: blb_, at }` at ≤ 2 fps; sends nothing while the session is `taken_over`                                                                                                       | remote-allowed (scope `observe`)      | `computer.not_found`, `computer.ended`                  |
+| `computer.takeover.view`       | stream  | `{ computerSessionId }` → `{ jpeg: bytes, at, widthPx, heightPx }` (CDP screencast of the taken-over page, §5.8); never stored, logged or mirrored                                                                 | local-only                            | `computer.not_taken_over`                               |
+| `computer.takeover.input`      | command | `{ computerSessionId, inputId, event: { kind: 'mouse' \| 'key' \| 'wheel', … } }` → `{ ok }` (forwarded as CDP `Input.dispatch*`); never stored, logged or mirrored                                              | local-only                            | `computer.not_taken_over`                               |
 | `computer.stop`                | command | `{ computerSessionId? }` (absent = stop all) → `{ stopped: number }`                                                                                                                                               | remote-allowed                        | —                                                       |
 | `computer.takeover.done`       | command | `{ computerSessionId }` → `ComputerSessionView`                                                                                                                                                                    | remote-allowed                        | `computer.not_taken_over`                               |
 | `computer.resume`              | command | `{ computerSessionId }` (after a pause) → view                                                                                                                                                                     | local-only                            | `computer.not_paused`                                   |
@@ -118,7 +123,7 @@ defaults and ranges. The browser's 1,000-action limit per session is fixed. The 
 | `browser.profiles.list`        | query   | `{}` → `BrowserProfileView[]`                                                                                                                                                                                      | remote-allowed                        | —                                                       |
 | `browser.profiles.create`      | command | `{ name }` → view                                                                                                                                                                                                  | local-only                            | `browser.profile_name_taken`                            |
 | `browser.profiles.rename`      | command | `{ id, name }` → view                                                                                                                                                                                              | local-only                            | `browser.profile_name_taken`, `browser.profile_builtin` |
-| `browser.profiles.clearData`   | command | `{ id }` → view                                                                                                                                                                                                    | local-only                            | `browser.profile_in_use`                                |
+| `browser.profiles.clearData`   | command | `{ id }` → view (refused while any context uses the profile)                                                                                                                                                      | local-only                            | `browser.profile_in_use`                                |
 | `browser.profiles.delete`      | command | `{ id }` → `{ ok }`                                                                                                                                                                                                | local-only                            | `browser.profile_in_use`, `browser.profile_builtin`     |
 
 Frames are blob ids. The desktop renderer shows them through `koda-frame:` (L01 bridge
@@ -131,7 +136,7 @@ Browser tools (driver `playwright`):
 
 | Tool                                                                                                                | Action class |
 | ------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `browser_open { url, profile? }`, `browser_back {}`                                                                 | `navigate`   |
+| `browser_open { url }`, `browser_back {}`                                                                           | `navigate`   |
 | `browser_snapshot {}` → ARIA snapshot with element refs                                                             | `observe`    |
 | `browser_screenshot { fullPage? }`                                                                                  | `observe`    |
 | `browser_extract { ref? }` → Markdown                                                                               | `observe`    |
@@ -144,7 +149,9 @@ Browser tools (driver `playwright`):
 | `browser_take_over { reason }`                                                                                      | `takeover`   |
 
 Risk classes of every tool are L08 §5.10's (the tool catalogue owns them); the action class above
-drives §5.5's approvals.
+drives §5.5's approvals. No browser tool takes a profile: the profile of a browser session is the
+agent's `browserProfile` setting (§5.2), resolved by the Core at the session's first browser tool,
+so a model can never choose another profile's sign-ins.
 
 Desktop tools: when the active model profile has `computerUse` set (L04), the provider-native
 tool is declared (`computer_toolset_20260801` for Claude 5.x; `{ type: 'computer' }` on the OpenAI
@@ -162,7 +169,7 @@ Emitted: `computer.session_started`, `computer.session_ended`, `computer.takeove
 `computer.takeover_ended`, `computer.permission_missing`, `computer.user_input_detected`,
 `browser.profile_changed`. Consumed: `run.cancelled`, `run.paused`, `run.completed`, `run.failed`
 (end the computer session), `approval.resolved` (L09), `session.tainted` (L09; sets
-`ask_every_action`), `agent.deleted` (delete its agent profile). Names follow the L18 §2.6
+`ask_every_action` unless its only source is this computer session, §4.1), `agent.deleted` (delete its agent profile). Names follow the L18 §2.6
 catalogue.
 
 ## 4. State machines
@@ -178,8 +185,10 @@ catalogue.
 | `paused`            | —        | rejected | —                   | —          | —                             | same      | —                    | —               | —                                | `active` | `ended`         | `ended`           | `ended`     | —       |
 
 `—` means the event cannot occur in that state and is ignored; "rejected" means the agent's tool
-call returns `computer.taken_over` or `computer.paused`; "same" means the state does not change but
-`ask_every_action` becomes 1 and `grants` is emptied.
+call returns `computer.taken_over` or `computer.paused`; "same" means the state does not change;
+when the taint's source is not this session itself (source other than
+`{ kind: 'computer', ref: <this cus_> }`), `ask_every_action` becomes 1 and `grants` is emptied. The
+session's own observations (§5.1) taint the run but leave `ask_every_action` at 0 (§5.5).
 
 Triggers: `action`, `needs_approval`, `takeover_requested`, `limit`, `error` — the Core (on the
 agent's tool call); `approved`/`denied` — the answering principal (L09, first answer wins);
@@ -204,7 +213,16 @@ leaves the state unchanged.
 
 - Library: `playwright` 1.66.0, imported only inside `core/computer`. The Core launches the browser
   with `chromium.launchPersistentContext(profile.dir, { headless, channel?, viewport: 1280×800,
-acceptDownloads: true, downloadsPath: <agent output dir>/downloads })`.
+acceptDownloads: true, downloadsPath: userData/browser-downloads/<context id>/ })` — a Core temp
+  directory per context, emptied when the context closes and at boot.
+- **Downloads.** Only a `browser_download` call saves a file. The Core waits for the download that
+  call starts, checks its size against L14's per-file cap (larger → cancelled,
+  `browser.download_too_large`), moves it from the context's temp directory into the **calling run's**
+  file root (`<agent output dir>/downloads/`, or for an external-instruction run the R90 root
+  `<outputDir>/external/<cnv_id>/downloads/`), creates the artifact, and records `path + sha256` in
+  L09's `tainted_files` (L09 §5.15 effect 5), because the bytes come from a page. A download no tool
+  call asked for (started by a page script or a navigation) is cancelled and leaves no file. Runs
+  sharing a context therefore each receive their own downloads.
 - Engine: Playwright's Chromium is **not** in the installer (L29 §5.1); it is downloaded on first
   use into `userData/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`) with progress shown in chat and
   Settings. Reason: it adds ~170 MB per platform to every download for a feature many users never
@@ -229,7 +247,8 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
 - ≤ 3 contexts open at once across the app. A fourth run needing a different profile is held with
   reason `computer-busy` until one closes.
 - A context closes after setting `computer.browser.contextIdleMinutes` with no action from any run,
-  and on app quit.
+  and on app quit. A context with a session in `taken_over` or `awaiting_approval` is not idle (the
+  person is using it or deciding), so the timer starts only after that session leaves those states.
 - The browser process is spawned in its own process group and registered in the pid table (L01) so
   boot reaps orphans; its pid is also reported to main so the stop path can kill it (§5.7).
 - **Network guard (edge3#21).** All browser traffic goes through a Koda loopback proxy, a
@@ -251,13 +270,19 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   - WebRTC (edge4#17): the browser is launched with
     `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` and
     `--webrtc-ip-handling-policy=disable_non_proxied_udp`; for the `chrome` and `msedge` channels,
-    whose user policy can override command-line flags, Koda also sets the enterprise policy
-    `WebRtcIPHandling = disable_non_proxied_udp` (and `WebRtcUdpPortRange` empty) in the profile's
-    managed-policy file for that launch. ICE then gathers no host or server-reflexive candidate and
+    whose user policy can override command-line flags, Koda also writes the profile preference
+    `webrtc.ip_handling_policy = "disable_non_proxied_udp"` (and an empty
+    `webrtc.udp_port_range`) into the profile's `Preferences` file before each launch, beside the
+    switches; managed policy is machine-level and needs administrator rights, so Koda does not
+    use it (m8-verify: that Chrome and Edge honour the preference with the switch, recorded per
+    channel in the M8 spike). ICE then gathers no host or server-reflexive candidate and
     sends media and data only over a proxied TCP TURN relay, which reaches the proxy like any other
     connection and is subject to the same address rule. **No UDP leaves the browser.** The same
     flags and policy apply to host browsers (§5.11).
-- Page content is untrusted (L09 taint): any `observe` result taints the run.
+- Content shown by a computer session is untrusted (L09 taint): any `observe` result taints the
+  run — browser snapshots, screenshots and extracts, and desktop `screenshot` and `zoom` — with
+  source `{ kind: 'computer', ref: <cus_id> }` (L09 §5.15, L08 §5.10 `taint` on these rows). A
+  desktop screenshot can show a mail client or a web page, so it taints exactly as a page does.
 
 ### 5.2 Profiles
 
@@ -270,8 +295,10 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
 The agent setting is `browserProfile: 'shared' | 'own' | <bpr_id>`, default `own` (L10). Reason
 for `own`: a sign-in made during one agent's take-over would otherwise serve every agent and
 bypass that agent's integration grants (L16). Choosing `shared` or a named profile shows "Sign-ins
-in this profile can be used by every agent that uses it". Clearing data deletes the folder and
-recreates it empty; cookies and sign-ins are lost.
+in this profile can be used by every agent that uses it". The Core opens a browser session in the
+profile this setting names; no tool argument can choose another (§3.2). Clearing data deletes the
+folder and recreates it empty; cookies and sign-ins are lost. A profile with an open context cannot
+be cleared or deleted (`browser.profile_in_use`).
 
 ### 5.3 Screenshots and coordinate scaling
 
@@ -330,10 +357,13 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   RemoteDesktop (GNOME, KDE Plasma; m8-verify per desktop, recorded in
   `docs/research/spikes/wayland-portal.md`). Where it does not, the user may turn on the `uinput`
   opt-in: Koda's driver writes to `/dev/uinput`, which needs the user in a group with access to it
-  (the card shows the udev rule to install); the card states that `uinput` input reaches every
-  window, including the lock screen prompt. Self-target rule on Wayland: Koda cannot read other
-  windows' positions, but it knows its own (Electron reports them), so the rule is unchanged; the
-  indicator stays on top where the compositor honours `alwaysOnTop` and otherwise is replaced by
+  (the card shows the udev rule to install); the card states, with message key
+  `computer.desktop.uinput_warning`, that `uinput` input reaches every window, including the lock
+  screen prompt, and the opt-in is stored only after the user confirms that statement. Self-target
+  rule on Wayland: a Wayland client is not told the global position of its own surfaces, so Koda's
+  window bounds are unknown in the stream's space and the geometric check of §5.7 cannot run; the
+  injected-input check of §5.7 is the control there (m8-verify: the portal's event timing, recorded
+  in the Wayland spike). The indicator stays on top where the compositor honours `alwaysOnTop` and otherwise is replaced by
   the compositor's own "screen is being shared" indicator plus Koda's tray icon (stated on the
   card).
 - **Stale macOS grants (edge3#22).** On the unsigned track (ad-hoc signature, L29 §5.4) every update
@@ -364,15 +394,24 @@ Decided by L09 with these computer-specific inputs:
 | session start          | no prompt                                                                                                  | **always asks**, in every mode including `full-access` | n/a (one approval starts it)                              |
 | `observe`              | allow                                                                                                      | allow after start                                      | —                                                         |
 | `navigate`             | per L09 `network` and egress                                                                               | n/a                                                    | yes                                                       |
-| `pointer`, `keyboard`  | ask on first use per registrable domain, unless mode is `auto-edit`/`full-access` and the run is untainted | ask on first use                                       | yes (browser: per domain); never while `ask_every_action` |
+| `pointer`, `keyboard`  | ask on first use per registrable domain, in every mode (the run always carries its own page taint, so the untainted shortcut of the mode never applies) | ask on first use                                       | yes (browser: per domain); never while `ask_every_action` |
 | `credential`, `upload` | always ask                                                                                                 | n/a                                                    | no                                                        |
 | `system`               | n/a                                                                                                        | always ask                                             | no                                                        |
-| `download`             | allow into the output dir                                                                                  | n/a                                                    | —                                                         |
+| `download`             | allow into the calling run's file root, marked tainted (§5.1 "Downloads")                                  | n/a                                                    | —                                                         |
 
-Tainted runs: a run tainted before the start can open a desktop session only with
-`ask_every_action = 1` (every `pointer` and `keyboard` action asks, Allow once / Deny, as L09 step
-11 requires); the start approval states it. A session whose run becomes tainted switches to the same
-mode at once (§4.1 `tainted`).
+Tainted runs (L09 §5.2 step 14 owns the rule): a computer session's own observations (§5.1) taint
+its run with source `{ kind: 'computer', ref: <cus_id> }`. L09 step 14 does not ask a
+`computer`-class call of a computer session when every taint source of the run is that session's
+own observation; the table above then applies (so a browser session asks once per registrable
+domain and may offer "Allow for this session"). Any other taint source (a `web_fetch`, an
+integration result, another session, an external instruction) sets `ask_every_action = 1`: every
+`pointer` and `keyboard` action asks, Allow once / Deny, with no session grant, as L09 step 14
+requires. The Core checks the run's taint sources (L09 §5.15) before each `pointer` and `keyboard`
+action, so a source added later switches the session at once (§4.1 `tainted`). A run already
+tainted by another source before a desktop session starts opens it only with
+`ask_every_action = 1`; the start approval states it. Escalated actions (word list below →
+`send`/`spend`/`publish`/`delete`), `credential`, `upload` and `system` are unaffected by the
+exception: they ask every time.
 
 Escalation: before a `pointer` or `keyboard` action the target's accessible name and role (browser)
 are matched against a word list per locale (en, pt-BR: _buy, pay, order, purchase, checkout,
@@ -383,7 +422,8 @@ best-effort filter, shown in the UI as such; it is not a security boundary. On d
 reliable accessible name, so `pointer` and `keyboard` keep their first-use approval and the agent's
 flags are shown in the start approval.
 
-Unattended runs (L09 §5.14) may use the browser in a capped mode (every `pointer`/`keyboard` asks)
+Unattended runs (L09 §5.14) may use the browser in a capped mode (every `pointer`/`keyboard` asks,
+whatever the taint source, as `ask_every_action = 1`)
 and may **not** start desktop sessions (`computer.unattended_denied`). Desktop session start
 approvals are answerable only by `local-desktop` (L09 `answerableBy`): a person must be at the
 screen that will move. Every other computer approval follows L24's per-procedure policy.
@@ -428,7 +468,16 @@ self-target rule (§5.7), not asked.
   which one, if any, has keyboard focus, on each change. A `pointer` action whose target point lies
   inside a Koda window's bounds is refused; a `keyboard` action is refused while a Koda window has
   keyboard focus (that window is its target). Both return `computer.self_target`. Koda being the
-  frontmost application does not by itself refuse anything.
+  frontmost application does not by itself refuse anything. Where main cannot report bounds
+  (Wayland, §5.4), the geometric check is skipped and the injected-input check below is the control.
+- **Injected-input check (every platform).** The driver records the time of every event it injects
+  (keyboard-detection bullet below). Before the approval panel's renderer, or any Koda window during
+  a live desktop session, calls `approvals.answer` for a click on an answer button, it asks main
+  (`computer.wasInjected { at }`, L01 bridge), and main asks the driver whether a driver
+  pointer-button event was injected within 100 ms of that click. If so, the answer is refused with
+  `approval.injected_input`, nothing is answered and the card stays pending. This needs no window
+  geometry, so it holds on Wayland and with the `uinput` opt-in; combined with pointer-only answer
+  buttons (§5.5) no injected event can answer an approval.
 - **Approval panel during desktop sessions (R54, edge3#20).** Main shows, updates and hides it on
   the Core's L01 bridge calls `computer.approvalPanel.show { sessionId, displayId, approvalIds }`,
   `computer.approvalPanel.update { approvalIds }` and `computer.approvalPanel.hide { sessionId }`.
@@ -467,11 +516,18 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
 1. The agent calls `browser_take_over` (or the Core triggers it when the page shows a
    CAPTCHA, passkey or SSO prompt detected by ARIA role/text heuristics).
 2. Session → `taken_over`; run → `waiting_input`; chat shows the card (reason, URL, "Show browser",
-   **I'm done**, "Stop"); an inbox needs-you item is created; the browser window is raised (headed)
-   or relaunched headed with the same profile (headless).
+   **I'm done**, "Stop"); an inbox needs-you item is created. A headed browser window is raised; a
+   headless browser, local or on a host (§5.11), is never relaunched (that would drop session
+   cookies, the page that needed the person and other runs' pages on the profile): the card opens
+   the **live view** — the page's CDP `Page.startScreencast` frames on `computer.takeover.view` and
+   the user's clicks, keys and wheel on `computer.takeover.input`, forwarded as CDP
+   `Input.dispatch*` events. Both are `local-only`, so a paired device can end a take-over
+   ("I'm done", "Stop") but never type into the page.
 3. All agent tool calls for that session are rejected with `computer.taken_over` while taken over.
 4. **I'm done** captures a fresh snapshot and screenshot, appends `computer.takeover_ended`, and
-   resumes the run with a tool result `{ takenOverMs, url }`. Nothing the user typed is recorded.
+   resumes the run with a tool result `{ takenOverMs, url }`. Nothing the user typed is recorded:
+   take-over frames and input events are never stored as blobs, logged, written to the session log
+   or mirrored, and `computer.live` sends nothing while the session is `taken_over`.
 5. Take-over expires after setting `computer.browser.takeOverMinutes` → session `ended`
    (`timeout`), run held `approval-expired` with an inbox item (L09 expiry semantics).
 
@@ -492,13 +548,19 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   (`browser_snapshot`, `browser_extract`, tab titles and URLs in `browser_tabs`) passes the L03
   redactor primed with the resolved username, password and every TOTP code filled, for the life of
   the page (until it closes or navigates to another origin). Matches become `[filled:<field>]`.
-- Every fill asks (Allow once / Deny); "Always allow" is offered only per credential × origin.
+- Every fill asks (Allow once / Deny); no "Always allow" or session grant is offered, matching
+  §5.5 (`credential`: always ask), L09 step 14 and the host rule (§5.11).
+- **No read-back through the clipboard.** While a page holds a filled value, `browser_press` chords
+  for copy and cut (`Control/Meta+C`, `Control/Meta+X`, `Control/Meta+Insert`, `Shift+Delete`) and
+  `browser_select`/drag gestures that start on a filled element are refused on that page with
+  `browser.filled_page_copy`, until it closes or navigates to another origin.
 
 ### 5.10 Recording and retention
 
 - Each action stores at most two frames (before, after); `observe` actions store one. Per session
-  cap: 500 MB; above it, every second older frame is dropped (thinning) and the event keeps its
-  record with `frame: null`.
+  cap: 500 MB; above it, every second older frame's blob is released (thinning). The event is not
+  rewritten (the log is append-only, L00 principle 3): its frame reference then resolves as "no
+  longer kept", as for a frame released by retention.
 - Frames older than the retention setting (`computer.frames.retentionDays`, L26) are released by a
   daily job (L02 GC).
 - The replay is the ordered `computer.action` events; no video is encoded.
@@ -541,9 +603,11 @@ permissions }`).
      grant through the Core. A grant that goes stale anyway (unsigned track, `koda-desk` hash
      changed) is detected by the §5.4 self-test as on the desktop.
 - **Take-over of a host browser.** A headless host browser cannot be handed to a person at that
-  machine, so take-over opens a **live view** in the desktop's take-over card: the host streams
-  CDP `Page.startScreencast` frames over the host link and the card forwards the user's clicks and
-  keys as CDP `Input.dispatch*` events; "I'm done" ends it as in §5.8. A headed host browser also
+  machine, so take-over opens the **live view** of §5.8 in the desktop's take-over card: the host
+  streams CDP `Page.startScreencast` frames over the host link (`hostlink.computer.screencast`,
+  JPEG chunks only, never a stored blob) to `computer.takeover.view`, and `computer.takeover.input`
+  forwards the user's clicks and keys as CDP `Input.dispatch*` events (`hostlink.computer.input`);
+  "I'm done" ends it as in §5.8. Neither is logged on either side. A headed host browser also
   accepts take-over on the host's own screen.
 - **Vault fill on hosts (edge4#5, R79).** `browser_fill_secret` on a remote-core host needs the
   value on the host. The host can request only a fill of a `login` entry the run's bundle grants,
@@ -587,23 +651,29 @@ permissions }`).
 | Agent clicks inside a Koda window or types while one has focus | tool error `computer.self_target` to the model                                                                                                                              | the agent waits or asks the user; nothing is clicked or typed                                                                          |
 | Hotkey taken                                                   | Settings row warning; desktop start refused                                                                                                                                 | user rebinds                                                                                                                           |
 | Display change                                                 | session `paused`                                                                                                                                                            | Resume or Stop                                                                                                                         |
-| Core crash mid-session                                         | on boot (L06 recovery) open sessions are set `ended/failed`; pending `pointer`/`keyboard`/`credential` calls are "outcome unknown" and require confirmation, never replayed | main runs `releaseAll()` on the next driver start                                                                                      |
+| Core crash mid-session                                         | on boot (L06 recovery) open sessions are set `ended/failed`; pending `pointer`/`keyboard`/`credential` calls are "outcome unknown" and require confirmation, never replayed | when the Core exits with a live desktop session, main runs steps 1–2 of the §5.7 stop path at once (kill the driver, `releaseAll()` from a fresh one), so no key stays held |
 | Model returns out-of-bounds coordinates 3 times in a row       | session ends `failed`                                                                                                                                                       | run continues without computer use                                                                                                     |
+| Approval answer click coincides with an injected click         | `approval.injected_input`; the card stays pending                                                                                                                           | the user clicks again (§5.7)                                                                                                           |
+| Page starts a download no tool asked for                       | nothing; the download is cancelled                                                                                                                                          | the agent calls `browser_download` (§5.1)                                                                                              |
+| Download larger than the L14 per-file cap                      | tool error `browser.download_too_large`                                                                                                                                     | none                                                                                                                                   |
 
 ## 7. Security
 
 | Threat                                                               | Control                                                                                                                                                                                                                                                                           |
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Desktop use is full access to the user's account                     | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; tainted runs ask every action; indicator, stop path, limits                                                                                                                 |
-| Prompt injection from a web page drives clicks or purchases          | taint (L09), per-domain first-use approval, escalation word list, agent flags, unattended cap                                                                                                                                                                                     |
+| Prompt injection from a web page drives clicks or purchases          | taint (L09); per-domain first-use approval while the run's only taint is the session's own page, every action asks once any other source taints it (§5.5); escalation word list, agent flags, unattended cap                                                                    |
+| Desktop screenshot carries injected text                             | desktop `screenshot`/`zoom` taint the run like a page (§5.1), so every non-computer sensitive call of the run asks (L09 step 14)                                                                                                                                                  |
+| Downloaded file read later as trusted                                | only `browser_download` saves, into the calling run's root, recorded in `tainted_files`; page-initiated downloads cancelled (§5.1)                                                                                                                                                 |
+| Model picks another profile's sign-ins                               | no tool takes a profile; the agent's setting decides (§3.2, §5.2)                                                                                                                                                                                                                 |
 | Phishing page or hostile iframe receives a vault credential          | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                                                                                                         |
-| Filled credential read back from the DOM                             | redactor primed with the filled values over every `observe` output (§5.9)                                                                                                                                                                                                         |
-| Secrets leak through screenshots                                     | masking of filled fields; password inputs are already masked by the browser; frames never leave the machine except to the model provider that ran the action                                                                                                                      |
+| Filled credential read back from the DOM or the clipboard            | redactor primed with the filled values over every `observe` output; copy/cut chords and drags from filled elements refused (§5.9)                                                                                                                                                 |
+| Secrets leak through screenshots                                     | masking of filled fields; password inputs are already masked by the browser; frames leave the machine only to the model provider that ran the action, to paired devices with scope `observe` (`computer.live`, `computer.sessions.frames`, L24) and, for host sessions, from the host to the desktop mirror (§5.11); take-over frames never leave the take-over view (§5.8) |
 | One agent uses another agent's sign-ins                              | per-agent browser profile by default (§5.2)                                                                                                                                                                                                                                       |
 | Agent operates the desktop without the user knowing                  | session-start approval local-only; indicator always visible and excluded from capture (macOS, Windows); tray state                                                                                                                                                                |
 | User cannot stop it                                                  | global hotkey required to start; stop path in main that does not depend on the Core (§5.7); indicator Stop; mouse-movement pause; `computer.stop` from paired devices                                                                                                             |
 | Agent quits apps or locks the screen                                 | `system` class always asks                                                                                                                                                                                                                                                        |
-| Agent clicks or presses a key on Koda's own approval                 | self-target rule refuses pointer actions inside any Koda window (the approval panel included) and keyboard actions while a Koda window has focus; approvals appear in a non-activating panel; approval buttons take only pointer clicks during desktop sessions (§5.5, §5.7, R54) |
+| Agent clicks or presses a key on Koda's own approval                 | self-target rule refuses pointer actions inside any Koda window (the approval panel included) and keyboard actions while a Koda window has focus; the injected-input check refuses an answer click that coincides with an injected click, on every platform including Wayland; approvals appear in a non-activating panel; approval buttons take only pointer clicks during desktop sessions (§5.5, §5.7, R54) |
 | Linux X11: no content protection                                     | the indicator and Koda windows appear in captures sent to the model; the self-target rule is the control; documented in the Experimental notice                                                                                                                                   |
 | Browser reaches the LAN, local admin panels or Koda's own servers    | every connection (HTTP, CONNECT, WebSocket, worker, redirect) goes through the Koda proxy, which applies the address rule at connect time; service workers blocked; QUIC off; Koda's loopback ports always refused (§5.1)                                                         |
 | DNS rebinding between Koda's resolution and the browser's connection | closed: the proxy resolves and connects to the same address it checks (§5.1)                                                                                                                                                                                                      |
@@ -665,7 +735,10 @@ Criteria without a tag run on `linux-ci` (L28 §1).
    origin is in the list.
 8. After a scenario that fills a canary username, password and TOTP, `browser_snapshot` and
    `browser_extract` of that page contain none of them, and the DB, logs, events, blobs and provider
-   request recordings contain no occurrence of the canary (L28 I2).
+   request recordings contain no occurrence of the canary (L28 I2). On that page `browser_press`
+   with `Control+A` then `Control+C` (or `Meta+C`) in the filled field returns
+   `browser.filled_page_copy` and the clipboard of the context holds no canary; every fill asked
+   Allow once / Deny with no "Always allow" option.
 9. A take-over rejects agent tool calls with `computer.taken_over`; `computer.takeover.done`
    resumes the run with a tool result; an unanswered take-over after 30 min holds the run
    `approval-expired`.
@@ -678,8 +751,10 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     `computer.unattended_denied`.
 13. Two runs needing different profiles with 3 contexts open: the fourth is held `computer-busy`
     and starts when one context closes.
-14. Every `computer.action` event references frames that exist in the blob store; after retention
-    elapses (fake clock) the frames are released and the events remain.
+14. Every `computer.action` event references frames that exist in the blob store or were released
+    by thinning or retention (and then resolve as "no longer kept"); after retention elapses (fake
+    clock) the frames are released and the events remain unchanged. A session whose frames pass
+    500 MB releases every second older frame's blob and no event row is rewritten.
 15. On Linux with `XDG_SESSION_TYPE=wayland` and a fake portal on the session bus,
     `platformSupport` is `wayland-portal`; a session start calls `SelectDevices` and `Start`, a
     click becomes `NotifyPointerMotionAbsolute` + `NotifyPointerButton` with the §5.3 coordinates,
@@ -692,9 +767,12 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     approval panel included) and a `key` while a Koda window has keyboard focus return
     `computer.self_target` and the driver receives no input call; with Koda frontmost but the click
     target outside every Koda window and no Koda window focused, the click is delivered (R54).
-18. A run tainted before a desktop session starts gets `ask_every_action = 1`: every `pointer`
-    action produces an approval without "Allow for this session"; a `session.tainted` event during
-    an untainted session empties `grants` and has the same effect.
+18. A run tainted by a `web_fetch` before a desktop session starts gets `ask_every_action = 1`:
+    every `pointer` action produces an approval without "Allow for this session"; a taint from
+    another source during a session empties `grants` and has the same effect. A browser run whose
+    only taint is its own page gets one approval per registrable domain (a second click on the same
+    domain after "Allow for this session" does not ask); the same run after a `web_fetch` of another
+    site asks on every click.
 19. A `type` call with 120 characters reaches the fake driver as 3 calls of ≤ 50 characters, and a
     stop between chunks prevents the remaining chunks.
 20. Two agents with default settings use two different `agent` profiles; a cookie set in one is
@@ -721,6 +799,8 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     start returns `computer.permission_stale`, and a passing self-test clears it (edge3#22).
 26. Changing `computer.desktop.maxActions` to 10 ends a desktop session after the 10th action with
     `limit`; `computer.browser.takeOverMinutes = 5` expires a take-over after 5 min (fake clock).
+    With `contextIdleMinutes = 10` and a 30-minute take-over, the context is still open after
+    20 minutes of take-over and closes 10 minutes after "I'm done" with no further action.
 
 27. Keyboard detection: with the fake driver's last-input clock advanced while no injected event
     is pending, the next action pauses the session with `user_input`; advancing it only inside
@@ -736,7 +816,10 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 30. WebRTC (edge4#17): a fixture page that creates an `RTCPeerConnection` and a data channel to a
     peer on `127.0.0.1` (and to a LAN fixture address) gathers no `host` or `srflx` candidate, the
     UDP fixture listener receives no packet and the connection never reaches `connected`; the
-    launch arguments of a host browser carry the same two flags. `linux-ci`
+    launch arguments of a host browser carry the same two flags. Run per engine available on the
+    runner (`playwright-chromium` always; `chrome`/`msedge` where installed), and for those two the
+    profile's `Preferences` holds `webrtc.ip_handling_policy = disable_non_proxied_udp` before
+    launch. `linux-ci`
 31. Vault fill on a remote-core host (with L24b §10 #34 and #84): the desktop fill approval shows the host and
     the checked origin; the values reach the host only after it is allowed; a `frameOrigin` that
     does not match the entry is denied with `browser.credential_origin_mismatch` and nothing is
@@ -749,6 +832,38 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     `koda-desk` socket connection without the per-start token is closed; manual (L28 M10) — after a
     Koda update that does not change the `koda-desk` hash, Screen Recording and Accessibility still
     work on the host and a shell command started by an agent cannot capture the screen.
+33. Profile choice: the `browser_open` tool schema has no profile field; an agent with setting
+    `own` that passes `profile: 'shared'` gets a schema validation error and its session uses its
+    own profile; the shared profile's cookie is absent from its pages.
+34. Desktop screenshots taint: after a desktop `screenshot`, a `send`-class integration call of the
+    same run in `full-access` asks with reason `tainted_sensitive`; the session's next `pointer`
+    action is still decided by §5.5 (first-use grant), not asked on every action.
+35. Downloads: a file saved by `browser_download` lands in the calling run's root, has an artifact
+    and a `tainted_files` row, and a later clean session that reads it with `read_file` becomes
+    tainted; two agents on the shared profile each get their download in their own output dir; an
+    external-instruction run's download lands under `external/<cnv_id>/downloads/`; a page-initiated
+    download (script click, no tool call) leaves no file; a file above the L14 cap returns
+    `browser.download_too_large`.
+36. Injected-input check: with the fake main reporting no window bounds (Wayland), an injected
+    driver click on the approval panel's Allow button does not answer the approval
+    (`approval.injected_input`, card pending); a user click 500 ms after the last injected event
+    answers it.
+37. Take-over of a headless local browser opens the live view (no relaunch; the page and its cookies
+    are unchanged afterwards); `computer.takeover.input` from a `device:` principal gets
+    `rpc.forbidden`; while `taken_over`, `computer.live` emits no frame and no take-over frame or
+    input event appears in the blob store, logs or session log.
+38. Host profiles: an agent with sessions on the desktop and on a host has two `agent` profiles;
+    a host's shared profile is created at its first browser use while the desktop's shared profile
+    exists.
+39. Core crash: with a fake driver holding `Shift` down, killing the Core makes main kill the
+    driver and a fresh driver receive `releaseAll()` before any Core restart; after restart the
+    pending `pointer` call is "outcome unknown" and is not replayed.
+40. Further guarantees: `browser_upload` and a `system` chord ask every time and never offer "Allow
+    for this session"; `browser.profiles.delete` and `clearData` on a profile with an open context
+    return `browser.profile_in_use`; three consecutive out-of-bounds coordinates end the session
+    `failed`; `computer.stop` from a paired `device:` principal ends a live desktop session; turning
+    on the `uinput` opt-in shows `computer.desktop.uinput_warning` and stores nothing until it is
+    confirmed.
 
 ## 11. Open contract additions
 
@@ -757,10 +872,22 @@ names `computer.approvalPanel.show/update/hide` and the panel's `local-desktop` 
 §11 item 2 (§3.2 has no risk-class column and links L08 §5.10). The requests to L01 (bridge
 messages, L01 §3.6), L09 (browser-context listener, L09 §5.11), L24b (`display` in the probe,
 `koda-desk`, live view, one-fill vault values) and L29 (`koda-desk` builds, L29 §5.2) are satisfied
-there. Nothing is open.
+there.
+
+Open (round 8): L08 §5.10 drops `profile` from `browser_open` and adds `taint` to the `computer`
+row's observations (`screenshot`, `zoom`); L09 §5.2 step 14 gains the exception "not asked when
+every taint source of the run is that computer session's own observation" and §5.15 lists desktop
+screenshots and `browser_download` (effect 5 reads "file tools and `browser_download`"); L01 §3.6
+adds `computer.wasInjected` and main runs the stop path steps 1–2 when the Core exits with a live
+desktop session; L24b §3.2 `hostlink.computer.screencast` carries JPEG chunks only (no
+`frameBlobId`).
 
 ### Contracts (coordinator, at the owning milestone)
 
+- Round 8: procedures `computer.takeover.view` (stream) and `computer.takeover.input` (both
+  local-only); error codes `approval.injected_input`, `browser.download_too_large`,
+  `browser.filled_page_copy`; message key `computer.desktop.uinput_warning`; L01 bridge call
+  `computer.wasInjected { at }` → `{ injected }`; `browser_open` loses `profile`.
 - Error codes `computer.permission_stale`, `computer.secret_not_on_host`; `stale` in the permission
   value union; `platformSupport` values `wayland-portal`, `wayland-no-portal` (retire
   `wayland-unsupported`); setting key `computer.desktop.uinputOptIn` (in the L26 registry) in
