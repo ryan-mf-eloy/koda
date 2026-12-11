@@ -45,10 +45,18 @@ export async function countCallSites(): Promise<Map<string, number>> {
   return counts;
 }
 
+/**
+ * Code-unit order, the same on every machine. `localeCompare` follows the ICU collation of the
+ * runner's locale, so two systems could break a tie differently and disagree on the list.
+ */
+export function byCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /** Most call sites first (ties by name), then the current list's other entries, ten in all. */
 export function topCommands(counts: Map<string, number>, current: readonly string[]): string[] {
   const counted = [...counts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .sort((a, b) => b[1] - a[1] || byCodeUnits(a[0], b[0]))
     .map(([path]) => path);
   const rest = current.filter((path) => !counted.includes(path));
   return [...counted, ...rest].slice(0, SIZE);
