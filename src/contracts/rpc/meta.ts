@@ -1,6 +1,7 @@
 import type { ProcedureMeta } from '../procedure-meta';
 import { agentsMeta, onboardingTeamMeta } from './agents';
 import { conversationsMeta } from './conversations';
+import { providersMeta } from './providers';
 import { searchMeta } from './search';
 import { settingsMeta } from './settings';
 import { storageMeta } from './storage';
@@ -75,6 +76,7 @@ export const meta = {
   ...settingsMeta,
   ...searchMeta,
   ...storageMeta,
+  ...providersMeta,
 } as const satisfies Record<string, ProcedureMeta>;
 
 export type ProcedurePath = keyof typeof meta;

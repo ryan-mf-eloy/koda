@@ -6,6 +6,7 @@ import type * as z from 'zod';
 import type {
   Clock,
   CoreConfig,
+  DomainBus,
   EventBus,
   IdGenerator,
   KernelEvents,
@@ -170,6 +171,8 @@ export interface Kernel {
   logger: Logger;
   db: Db;
   bus: EventBus<KernelEvents>;
+  /** Bus-only domain events of the catalogue (M2 breakdown §2.3); producers emit after commit. */
+  domainBus: DomainBus;
   meta: KernelMeta;
   events: EventStore;
   feed: ChangeFeed;

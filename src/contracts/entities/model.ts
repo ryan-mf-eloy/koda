@@ -42,7 +42,13 @@ export const ModelTierSchema = z.enum(MODEL_TIERS);
 export type ModelTier = z.infer<typeof ModelTierSchema>;
 
 /** L04 §2.3 `profile_source`. */
-export const PROFILE_SOURCES = ['catalogue', 'runtime', 'local-server', 'inferred', 'override'] as const;
+export const PROFILE_SOURCES = [
+  'catalogue',
+  'runtime',
+  'local-server',
+  'inferred',
+  'override',
+] as const;
 export const ProfileSourceSchema = z.enum(PROFILE_SOURCES);
 export type ProfileSource = z.infer<typeof ProfileSourceSchema>;
 
@@ -81,73 +87,92 @@ export type NativeEffort = z.infer<typeof NativeEffortSchema>;
 const ContextTokens = z.number().int().min(0).max(100_000_000);
 const PlainText = z.string().max(2_000);
 
+/** Strictly ascending on the ladder (no repeats). */
 const ascending = (levels: readonly EffortLevel[]) =>
-  levels.every((level, i) => i === 0 || EFFORT_LEVELS.indexOf(levels[i - 1] as EffortLevel) < EFFORT_LEVELS.indexOf(level));
-
-/** L04 §2.6 `ModelProfile`, every field. */
-export const ModelProfileSchema = z
-  .strictObject({
-    slug: ModelSlugSchema,
-    name: z.string().min(1).max(200),
-    family: z.string().min(1).max(64),
-    description: PlainText.optional(),
-    kind: ModelKindSchema,
-    tier: ModelTierSchema,
-    input: z.array(z.enum(['text', 'image', 'audio', 'video', 'pdf'])).max(5),
-    output: z.array(z.enum(['text', 'image', 'audio'])).max(3),
-    pdfLimits: z
-      .strictObject({
-        maxPages: z.number().int().min(1).max(100_000),
-        maxBytes: z.number().int().min(1),
-      })
-      .optional(),
-    embedding: z
-      .strictObject({
-        dimensions: z.number().int().min(1).max(65_536),
-        queryPrefix: z.string().max(200).optional(),
-        documentPrefix: z.string().max(200).optional(),
-        recallFloor: z.number().min(-1).max(1),
-        vectorOnlyFloor: z.number().min(-1).max(1),
-      })
-      .optional(),
-    tools: z.boolean(),
-    structuredOutput: z.boolean(),
-    code: z.boolean(),
-    contextWindow: ContextTokens,
-    maxOutput: ContextTokens,
-    maxInput: ContextTokens.optional(),
-    promptCaching: z.enum(['none', 'automatic', 'explicit']),
-    cacheTtls: z.array(z.enum(['5m', '1h'])).max(2),
-    nativeCompaction: z.enum(['anthropic', 'openai']).nullable(),
-    contextEditing: z.boolean(),
-    nativeToolSearch: z.boolean(),
-    tokenCountEndpoint: z.boolean(),
-    webSearch: z.boolean(),
-    computerUse: z.enum(['anthropic', 'openai', 'google']).nullable(),
-    computerUseTool: z.string().min(1).max(64).optional(),
-    computerUseScreenshot: z
-      .strictObject({
-        maxW: z.number().int().min(1).max(16_384),
-        maxH: z.number().int().min(1).max(16_384),
-        maxPixels: z.number().int().min(1),
-      })
-      .optional(),
-    efforts: z.array(EffortLevelSchema).max(EFFORT_LEVELS.length).refine(ascending, 'efforts must be ascending'),
-    defaultEffort: EffortLevelSchema.nullable(),
-    effortMap: z.partialRecord(EffortLevelSchema, NativeEffortSchema),
-    runtime: ModelRuntimeSchema,
-    knowledgeCutoff: z.string().max(32).optional(),
-    releasedAt: z.string().max(32).optional(),
-    deprecated: z.boolean(),
-    openWeights: z.boolean(),
-  })
-  .refine((p) => (p.efforts.length === 0) === (p.defaultEffort === null), {
-    message: 'defaultEffort is null iff efforts is empty',
-  })
-  .refine((p) => p.defaultEffort === null || p.efforts.includes(p.defaultEffort), {
-    message: 'defaultEffort must be one of efforts',
+  levels.every((level, i) => {
+    const prev = levels[i - 1];
+    return prev === undefined || EFFORT_LEVELS.indexOf(prev) < EFFORT_LEVELS.indexOf(level);
   });
+
+/** L04 §2.6 `ModelProfile`, every field, without the cross-field rules (extend this one). */
+export const ModelProfileObjectSchema = z.strictObject({
+  slug: ModelSlugSchema,
+  name: z.string().min(1).max(200),
+  family: z.string().min(1).max(64),
+  description: PlainText.optional(),
+  kind: ModelKindSchema,
+  tier: ModelTierSchema,
+  input: z.array(z.enum(['text', 'image', 'audio', 'video', 'pdf'])).max(5),
+  output: z.array(z.enum(['text', 'image', 'audio'])).max(3),
+  pdfLimits: z
+    .strictObject({
+      maxPages: z.number().int().min(1).max(100_000),
+      maxBytes: z.number().int().min(1),
+    })
+    .optional(),
+  embedding: z
+    .strictObject({
+      dimensions: z.number().int().min(1).max(65_536),
+      queryPrefix: z.string().max(200).optional(),
+      documentPrefix: z.string().max(200).optional(),
+      recallFloor: z.number().min(-1).max(1),
+      vectorOnlyFloor: z.number().min(-1).max(1),
+    })
+    .optional(),
+  tools: z.boolean(),
+  structuredOutput: z.boolean(),
+  code: z.boolean(),
+  contextWindow: ContextTokens,
+  maxOutput: ContextTokens,
+  maxInput: ContextTokens.optional(),
+  promptCaching: z.enum(['none', 'automatic', 'explicit']),
+  cacheTtls: z.array(z.enum(['5m', '1h'])).max(2),
+  nativeCompaction: z.enum(['anthropic', 'openai']).nullable(),
+  contextEditing: z.boolean(),
+  nativeToolSearch: z.boolean(),
+  tokenCountEndpoint: z.boolean(),
+  webSearch: z.boolean(),
+  computerUse: z.enum(['anthropic', 'openai', 'google']).nullable(),
+  computerUseTool: z.string().min(1).max(64).optional(),
+  computerUseScreenshot: z
+    .strictObject({
+      maxW: z.number().int().min(1).max(16_384),
+      maxH: z.number().int().min(1).max(16_384),
+      maxPixels: z.number().int().min(1),
+    })
+    .optional(),
+  efforts: z
+    .array(EffortLevelSchema)
+    .max(EFFORT_LEVELS.length)
+    .refine(ascending, 'efforts must be ascending'),
+  defaultEffort: EffortLevelSchema.nullable(),
+  effortMap: z.partialRecord(EffortLevelSchema, NativeEffortSchema),
+  runtime: ModelRuntimeSchema,
+  knowledgeCutoff: z.string().max(32).optional(),
+  releasedAt: z.string().max(32).optional(),
+  deprecated: z.boolean(),
+  openWeights: z.boolean(),
+});
+
+/** The cross-field rules of §2.6: `defaultEffort` is null iff `efforts` is empty, else one of them. */
+export function isEffortConsistent(p: {
+  efforts: readonly EffortLevel[];
+  defaultEffort: EffortLevel | null;
+}): boolean {
+  if (p.efforts.length === 0) return p.defaultEffort === null;
+  return p.defaultEffort !== null && p.efforts.includes(p.defaultEffort);
+}
+
+/** L04 §2.6 `ModelProfile` with its rules: what `models.profile_json` must parse as. */
+export const ModelProfileSchema = ModelProfileObjectSchema.refine(isEffortConsistent, {
+  message: 'defaultEffort must be null iff efforts is empty, else one of efforts',
+});
 export type ModelProfile = z.infer<typeof ModelProfileSchema>;
+
+/** The profile field names, for per-field sources (L04 §5.3) and override patches. */
+export const MODEL_PROFILE_FIELDS = Object.keys(
+  ModelProfileObjectSchema.shape,
+) as readonly (keyof ModelProfile)[];
 
 /** L04 §5.8 roles. `fast` and `title` are one-shot roles. */
 export const ROLES = ['chat', 'coding', 'fast', 'title'] as const;

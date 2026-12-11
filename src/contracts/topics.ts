@@ -93,6 +93,13 @@ export const M1_TOPIC_COLLECTIONS: readonly TopicCollection[] = [
   'inbox',
 ];
 
+/**
+ * The collections M2 producers add (M2 breakdown §2.3): `providers` (every L04 command; usage
+ * windows coalesced to one change per second, L04 §8) and `usage` (`usage.recorded`, coalesced to
+ * one change per second, L21 §3).
+ */
+export const M2_TOPIC_COLLECTIONS: readonly TopicCollection[] = ['providers', 'usage'];
+
 export type ParsedTopic =
   | { form: 'collection'; collection: TopicCollection }
   | { form: 'entity'; collection: TopicCollection; entityId: string }

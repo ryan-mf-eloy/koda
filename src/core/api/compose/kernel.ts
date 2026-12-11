@@ -1,7 +1,7 @@
 import type { Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import { createEventBus, type CoreConfig, type KernelEvents } from '../../kernel';
+import { createDomainBus, createEventBus, type CoreConfig, type KernelEvents } from '../../kernel';
 import {
   createChangeFeed,
   createEventStore,
@@ -22,6 +22,9 @@ export function buildKernel(
   const { db, appVersion, schemaHead } = opened;
   const bus = createEventBus<KernelEvents>((error, name) =>
     logger.error('event handler failed', { event: String(name), error }),
+  );
+  const domainBus = createDomainBus((error, name) =>
+    logger.error('domain event handler failed', { event: name, error }),
   );
   const meta = createKernelMeta({ db, clock });
   const events = createEventStore({ db, clock, ids });
@@ -55,6 +58,7 @@ export function buildKernel(
     logger,
     db,
     bus,
+    domainBus,
     meta,
     events,
     feed,

@@ -9,10 +9,21 @@ export interface Clock {
   now(): number;
   /** Runs `fn` once after `ms`; returns a function that cancels it. */
   setTimer(ms: number, fn: () => void): CancelTimer;
+  /**
+   * The machine's IANA time zone (`Europe/Lisbon`), for local-day buckets and "today" (L21 §2.1
+   * `local_bucket`; M2 breakdown §6 Q20). The `timezone` setting, when set, wins over it.
+   */
+  zone(): string;
+}
+
+/** The zone the host reports, `UTC` when it reports none. */
+function hostZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
 export const realClock: Clock = {
   now: () => Date.now(),
+  zone: hostZone,
   setTimer(ms, fn) {
     const handle = setTimeout(fn, ms);
     return () => clearTimeout(handle);
@@ -35,13 +46,24 @@ export class FakeClock implements Clock {
   private current: number;
   private timers = new Set<PendingTimer>();
   private order = 0;
+  private currentZone: string;
 
-  constructor(start = Date.UTC(2026, 0, 1)) {
+  constructor(start = Date.UTC(2026, 0, 1), zone = 'UTC') {
     this.current = start;
+    this.currentZone = zone;
   }
 
   now(): number {
     return this.current;
+  }
+
+  zone(): string {
+    return this.currentZone;
+  }
+
+  /** Moves the machine to another time zone (a traveller's laptop, L21 §5.3). */
+  setZone(zone: string): void {
+    this.currentZone = zone;
   }
 
   setTimer(ms: number, fn: () => void): CancelTimer {

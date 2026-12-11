@@ -32,7 +32,14 @@ export const UsagePurposeSchema = z.enum(USAGE_PURPOSES);
 export type UsagePurpose = z.infer<typeof UsagePurposeSchema>;
 
 /** L21 §2.1 `runtime`. */
-export const USAGE_RUNTIMES = ['native', 'claude-cli', 'codex', 'copilot', 'acp', 'embedder'] as const;
+export const USAGE_RUNTIMES = [
+  'native',
+  'claude-cli',
+  'codex',
+  'copilot',
+  'acp',
+  'embedder',
+] as const;
 export const UsageRuntimeSchema = z.enum(USAGE_RUNTIMES);
 export type UsageRuntime = z.infer<typeof UsageRuntimeSchema>;
 

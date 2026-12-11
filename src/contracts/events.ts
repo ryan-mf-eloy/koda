@@ -5,7 +5,7 @@ import { ErrorCodeSchema } from './schemas/error';
 import { PrincipalSchema } from './schemas/principal';
 
 /**
- * Domain events of the M1 producers (L18 §2.6 is the single catalogue; L00 §4.6). Names are
+ * Domain events of the M1 and M2 producers (L18 §2.6 is the single catalogue; L00 §4.6). Names are
  * `<entity>.<past-tense>`; `events.emit` refuses a name that is not here. `stored: true` events
  * are written to `events` (durable consumers may read them); `stored: false` ones only go on the
  * in-process bus after commit. Payloads hold ids, enums, numbers and message keys, never prose and
@@ -32,6 +32,11 @@ const MessageKey = z.string().min(1).max(200);
 const Label = z.string().max(200);
 const AgentId = idSchema('agt');
 const ConversationId = idSchema('cnv');
+
+const ProviderId = idSchema('prv');
+const CredentialId = idSchema('crd');
+/** A model id `<prv_id>:<slug>` (L04 §2.3); events carry ids, never URLs or bodies. */
+const ModelRef = z.string().min(1).max(256);
 
 const AgentPayload = z.strictObject({ agentId: AgentId });
 const At = z.strictObject({ at: IsoTime });
@@ -389,6 +394,118 @@ export const EVENT_CATALOGUE = {
     stored: false,
     audit: false,
     payload: z.strictObject({ templateId: idSchema('tpl') }),
+  },
+
+  // L04 §3 (M2). Persisted rows are in the L18 §2.6 catalogue; the rest are bus-only.
+  'provider.credential_failed': {
+    producer: 'L04 §3',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({
+      providerId: ProviderId,
+      credentialId: CredentialId,
+      code: ErrorCodeSchema,
+    }),
+  },
+  'provider.defaults_changed': {
+    producer: 'L04 §3, §5.8',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({
+      role: z.enum(['chat', 'coding', 'fast', 'title']),
+      /** null when the role was unset (first connect, breakdown §6 Q2). */
+      fromModelId: ModelRef.nullable(),
+      /** null when a `fast` or `title` default was cleared (§5.8). */
+      toModelId: ModelRef.nullable(),
+    }),
+  },
+  'usage.limit_reached': {
+    producer: 'L04 §3, §5.11',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({
+      providerId: ProviderId,
+      credentialId: CredentialId,
+      windowKey: z.string().min(1).max(32).optional(),
+      resetsAt: IsoTime.optional(),
+    }),
+  },
+  'provider.connected': {
+    producer: 'L04 §3',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({ providerId: ProviderId }),
+  },
+  'provider.disconnected': {
+    producer: 'L04 §3',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({ providerId: ProviderId }),
+  },
+  'provider.models_synced': {
+    producer: 'L04 §3, §5.4',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({
+      providerId: ProviderId,
+      added: Count,
+      removed: Count,
+      updated: Count,
+    }),
+  },
+  'catalogue.refreshed': {
+    producer: 'L04 §3, §5.3',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({
+      source: z.enum(['bundled', 'remote']),
+      changedModels: Count,
+      newPriceVersions: Count,
+    }),
+  },
+  'price_rule.added': {
+    producer: 'L04 §3, §2.5',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({ priceRuleId: idSchema('prr'), version: z.number().int().min(1) }),
+  },
+  'usage_window.updated': {
+    producer: 'L04 §3, §5.11',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({
+      credentialId: CredentialId,
+      windowKey: z.string().min(1).max(32),
+      /** 0–1; null = the report carried no value (unknown stays unknown). */
+      used: z.number().min(0).max(1).nullable(),
+      resetsAt: IsoTime.nullable(),
+    }),
+  },
+  'usage_window.reset': {
+    producer: 'L04 §3, §4.3',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({
+      credentialId: CredentialId,
+      windowKey: z.string().min(1).max(32),
+      peakUsed: z.number().min(0).max(1).nullable(),
+    }),
+  },
+
+  // L21 §3 (M2: the write side)
+  'usage.recorded': {
+    producer: 'L21 §3',
+    stored: false,
+    audit: false,
+    payload: z.strictObject({
+      usageEventId: idSchema('use'),
+      runId: z.string().max(64).optional(),
+      rootRunId: z.string().max(64).optional(),
+      agentId: AgentId.optional(),
+      /** micro-USD; null when an `api` row is unpriced (L21 §2.1 generated columns). */
+      billedMicro: z.number().int().min(0).nullable(),
+      equivalentMicro: z.number().int().min(0).nullable(),
+    }),
   },
 
   // L25 §3.4 (inbox shell: no item producers until M7)

@@ -149,7 +149,14 @@ export const UsageWindowViewSchema = z.strictObject({
 });
 export type UsageWindowView = z.infer<typeof UsageWindowViewSchema>;
 
-export const MODEL_CAPABILITIES = ['vision', 'tools', 'reasoning', 'audio', 'code', 'fast'] as const;
+export const MODEL_CAPABILITIES = [
+  'vision',
+  'tools',
+  'reasoning',
+  'audio',
+  'code',
+  'fast',
+] as const;
 
 /** L04 §9 `Model` view with §9.1 item 3. Prices in USD per MTok; `null` = unknown, 0 for local. */
 export const ModelViewSchema = z.strictObject({

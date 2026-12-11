@@ -79,8 +79,41 @@ export const ERROR_CATALOGUE = {
   'conversation.kind_unsupported': { retryable: false },
   /** A run is active (L06 §3); thrown from M3, declared now for the M1 procedure comments. */
   'conversation.busy': { retryable: false },
-  // L04 (declared at M1 for `agents.*`/`conversations.*` comments; thrown from M2)
+  // L04 §6 (R17: L04 is the catalogue entry of every `provider.*` code). `model.unavailable` is
+  // Koda's own check before a call; `provider.model_unavailable` is the vendor's refusal.
   'model.unavailable': { retryable: false },
+  'provider.rate_limited': { retryable: true },
+  'provider.overloaded': { retryable: true },
+  'provider.timeout': { retryable: true },
+  'provider.unreachable': { retryable: true },
+  'provider.local_unreachable': { retryable: true },
+  /** Retried once (L04 §6 "yes (once)"); the retry loop caps it, the code is retryable. */
+  'provider.bad_response': { retryable: true },
+  'provider.auth_failed': { retryable: false },
+  'provider.billing': { retryable: false },
+  'provider.usage_limit': { retryable: false },
+  'provider.invalid_url': { retryable: false },
+  'provider.insecure_url': { retryable: false },
+  'provider.model_unavailable': { retryable: false },
+  /** `providers.profile`/`modelUsage`/`setModelEnabled` for an unknown model id (L04 §3). */
+  'provider.model_not_found': { retryable: false },
+  'provider.context_overflow': { retryable: false },
+  'provider.content_filtered': { retryable: false },
+  'provider.no_model': { retryable: false },
+  /** L04 §6 leaves the column "—"; not retryable (breakdown §2.3, R99). */
+  'provider.catalogue_invalid': { retryable: false },
+  'provider.pull_failed': { retryable: false },
+  'provider.subscription_unsupported': { retryable: false },
+  'provider.plan_invalid': { retryable: false },
+  'provider.name_taken': { retryable: false },
+  'provider.label_taken': { retryable: false },
+  'provider.not_found': { retryable: false },
+  'provider.not_removable': { retryable: false },
+  'provider.in_use': { retryable: false },
+  'provider.override_invalid': { retryable: false },
+  'provider.not_local': { retryable: false },
+  /** A §5.12 cap (connections, credentials, enabled models); `params.limit` names it (R99). */
+  'provider.limit_reached': { retryable: false },
   // L10 §3
   'agent.not_found': { retryable: false },
   'agent.invalid': { retryable: false },

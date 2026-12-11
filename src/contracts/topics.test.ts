@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { KodaError } from './errors';
 import {
   M1_TOPIC_COLLECTIONS,
+  M2_TOPIC_COLLECTIONS,
   TOPIC_COLLECTIONS,
   entityTopic,
   isValidTopic,
@@ -65,6 +66,7 @@ describe('topics (L01 §5.8)', () => {
   it('knows the M1 collections and every collection once', () => {
     expect(new Set(TOPIC_COLLECTIONS).size).toBe(TOPIC_COLLECTIONS.length);
     for (const c of M1_TOPIC_COLLECTIONS) expect(TOPIC_COLLECTIONS).toContain(c);
+    for (const c of M2_TOPIC_COLLECTIONS) expect(TOPIC_COLLECTIONS).toContain(c);
     expect(isValidTopic('agent:agt_1')).toBe(true);
     expect(isValidTopic('conversation:cnv_1')).toBe(true);
   });

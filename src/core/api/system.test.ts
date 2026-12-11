@@ -280,6 +280,9 @@ describe('contract shape (L01 §3.2, §5.10)', () => {
           settings: undefined,
           conversations: undefined,
           search: undefined,
+          catalogue: undefined,
+          providers: undefined,
+          modelPolicy: undefined,
         }),
         { context: { principal: 'local-desktop', clientId: 'x' } },
       );

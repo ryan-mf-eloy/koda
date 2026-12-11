@@ -213,7 +213,8 @@ export const BRANDS: Readonly<Record<ProviderBrandName, BrandInfo>> = {
     probePath: null,
     auth: 'none',
     extraHeaders: {},
-    supportsSubscription: true,
+    /** An ACP agent is its own runtime, not a vendor subscription (L04 §5.1: anthropic, openai, xai, copilot). */
+    supportsSubscription: false,
     keyHintPrefixes: [],
     seeded: false,
   },
@@ -261,13 +262,12 @@ export const CATALOGUE_URL = 'https://models.dev/api.json';
  */
 export const COMPILED_EGRESS_HOSTS: readonly string[] = [
   ...new Set(
-    [
-      ...PROVIDER_BRANDS.map((brand) => BRANDS[brand].defaultBaseUrl),
-      CATALOGUE_URL,
-    ].flatMap((url) => {
-      if (url === null) return [];
-      const host = new URL(url).hostname;
-      return host === '127.0.0.1' ? [] : [host];
-    }),
+    [...PROVIDER_BRANDS.map((brand) => BRANDS[brand].defaultBaseUrl), CATALOGUE_URL].flatMap(
+      (url) => {
+        if (url === null) return [];
+        const host = new URL(url).hostname;
+        return host === '127.0.0.1' ? [] : [host];
+      },
+    ),
   ),
 ];

@@ -79,6 +79,10 @@ const agentCmd = { ...c, entity: byId('agents') };
 const templateCmd = { ...c, entity: byId('templates') };
 const conversationCmd = { ...c, entity: byId('conversations') };
 const vaultCmd = { ...c, entity: one('vault', 'vault') };
+const providerTopics = { ...q, topics: fixed('providers') };
+const byConnection = (input: Record<string, unknown>) => `providers/${str(input['connectionId'])}`;
+const defaultsCmd = { ...c, entity: one('providers', '+defaults') };
+const catalogueCmd = { ...c, entity: one('providers', '+catalogue') };
 const settingCmd = {
   ...c,
   entity: (input: Record<string, unknown>) => `settings/${str(input['key'])}`,
@@ -195,6 +199,36 @@ export const PROCEDURES: Table = {
   'storage.clearCache': c,
   'jobs.watch': s,
   'app.storageStats': q,
+  'providers.list': providerTopics,
+  'providers.models': providerTopics,
+  'providers.catalogue': providerTopics,
+  'providers.profile': providerTopics,
+  'providers.resolveEffort': providerTopics,
+  'providers.defaults': providerTopics,
+  'providers.modelUsage': { ...q, topics: fixed('providers', 'agents') },
+  'providers.addConnection': { ...c, entity: one('providers', '+create') },
+  'providers.updateConnection': { ...c, entity: byId('providers') },
+  'providers.removeConnection': { ...c, entity: byId('providers') },
+  'providers.addCredential': { ...c, entity: byConnection },
+  'providers.updateCredential': { ...c, entity: byId('providers') },
+  'providers.setDefaultCredential': { ...c, entity: byConnection },
+  'providers.removeCredential': { ...c, entity: byId('providers') },
+  'providers.test': c,
+  'providers.syncModels': { ...c, entity: byConnection },
+  'providers.setModelEnabled': {
+    ...c,
+    entity: (input) => `providers/${str(input['modelId'])}`,
+  },
+  'providers.discoverLocal': c,
+  'providers.pullModel': c,
+  'providers.pullProgress': s,
+  'providers.refreshUsage': { ...c, entity: byConnection },
+  'providers.setDefault': defaultsCmd,
+  'providers.setFallback': defaultsCmd,
+  'providers.setDefaultEffort': defaultsCmd,
+  'providers.setModelOverride': catalogueCmd,
+  'providers.setPriceOverride': catalogueCmd,
+  'providers.refreshCatalogue': catalogueCmd,
 };
 
 export const PROCEDURE_PATHS = Object.keys(PROCEDURES) as ProcedurePath[];

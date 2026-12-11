@@ -127,7 +127,7 @@ export function openCore(
   }
 }
 
-/** Wires the modules in the M1 breakdown §2.5 order, then the API and the `Core` object. */
+/** Wires the modules in the M1 and M2 breakdown §2.5 order, then the API and the `Core` object. */
 function compose(
   config: CoreConfig,
   ports: CorePorts,
@@ -162,6 +162,23 @@ function compose(
   searchLate.set(search);
   bootStorage(k, storage);
 
+  // --- M2 (breakdown §2.5), one block per module in this order; each lands with its package. ---
+  // 1. kernel: `k.domainBus` (bus-only events of the catalogue), built in `buildKernel`.
+  // 2. catalogue (package A, `compose/catalogue.ts`): bundled snapshot from `resources/`,
+  //    `CatalogueFetch` from provider-net (late), `Jobs` from storage, settings reader.
+  // 3. usage (package F, `compose/usage.ts`): `PriceRules` from catalogue, `timezone`, clock.
+  // 4. provider-net (package D, `compose/provider-net.ts`): `SecretStore` from secrets,
+  //    `UsageRecorder` from usage, the egress allow-list (compiled hosts + user base URLs, late).
+  // 5. providers (package B, `compose/providers.ts`): catalogue, provider-net, secrets, `Jobs`,
+  //    `AgentModelRefs` from agents, `DefaultsHooks` from model-policy (late). Boot work (not in
+  //    safe mode): seed brand rows, first discovery probe, OpenRouter poll, stale-sync.
+  // 6. model-policy (package C, `compose/model-policy.ts`): providers directory, catalogue
+  //    profiles, `AgentModelRefs`; then swap agents' `catalog: unknownModels` for its
+  //    `ModelCatalog` and inject `ModelCrossing` (agents) and `ModelCheck` (engine).
+  // 7. api: the three facades below and the `providers.setDefault` access loader.
+  // 8. storage: providers' `ImportSanitizer` contribution (L02 AC 41).
+  // --- end M2 ---
+
   const lifecycle = createLifecycle();
   const f = overrides.facades;
   const api = buildApi(k, {
@@ -172,6 +189,10 @@ function compose(
       settings: f?.settings ?? settings,
       conversations: f?.conversations ?? engine.service,
       search: f?.search ?? { search, inbox },
+      // M2 step 7: replaced by the modules' facades as packages A, B and C land.
+      catalogue: f?.catalogue,
+      providers: f?.providers,
+      modelPolicy: f?.modelPolicy,
     },
     settings,
     guards: {
@@ -181,6 +202,9 @@ function compose(
           const id = idOf(input);
           return Promise.resolve(id === undefined ? undefined : engine.service.updateAccessRow(id));
         },
+        // M2 step 7 (package C): model-policy's `DefaultsAccessRow` loader. Until it lands, no row
+        // is loaded and `setDefault`'s `accessFor` fails closed (`local-only`).
+        'providers.setDefault': () => Promise.resolve(undefined),
       }),
       disk: storage.diskGuard,
     },

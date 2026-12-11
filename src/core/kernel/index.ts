@@ -22,6 +22,13 @@ export {
 } from './logger';
 export { createEventBus, type EventBus, type Handler, type KernelEvents } from './event-bus';
 export {
+  createDomainBus,
+  isBusEventName,
+  type BusEventName,
+  type DomainBus,
+  type DomainEvents,
+} from './domain-bus';
+export {
   EXIT_CODES,
   KodaError,
   asKodaError,

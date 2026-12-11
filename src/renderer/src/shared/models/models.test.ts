@@ -29,9 +29,12 @@ describe('@/shared/models', () => {
   it('names effort levels and the ends of the scale', async () => {
     await act(() => i18n.changeLanguage('pt-BR'));
     expect(renderHook(() => useEffortLabels()).result.current).toEqual({
+      none: 'Nenhum',
+      minimal: 'Mínimo',
       low: 'Baixo',
       medium: 'Médio',
       high: 'Alto',
+      xhigh: 'Extra alto',
       max: 'Máximo',
     });
     expect(renderHook(() => useEffortEnds()).result.current).toEqual({

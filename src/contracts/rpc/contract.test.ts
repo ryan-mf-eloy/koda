@@ -53,7 +53,7 @@ describe('contract', () => {
     }
   });
 
-  it('has the M1 procedure count per namespace (m1-work-breakdown §2.2)', () => {
+  it('has the M1 and M2 procedure count per namespace (m1/m2-work-breakdown §2.2)', () => {
     expect(countBy(paths)).toEqual({
       system: 9,
       feed: 1,
@@ -72,7 +72,8 @@ describe('contract', () => {
       inbox: 7,
       storage: 15,
       jobs: 1,
+      providers: 27,
     });
-    expect(paths).toHaveLength(107);
+    expect(paths).toHaveLength(134);
   });
 });

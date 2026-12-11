@@ -1,5 +1,8 @@
 import { agentsRoutes, type AgentsFacade } from './routes/agents';
+import { catalogueRoutes, type CatalogueFacade } from './routes/catalogue';
 import { conversationsRoutes, type ConversationsFacade } from './routes/conversations';
+import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
+import { providersRoutes, type ProvidersFacade } from './routes/providers';
 import { searchRoutes, type SearchFacade } from './routes/search';
 import { secretsRoutes, type SecretsFacade } from './routes/secrets';
 import { settingsRoutes, type SettingsFacade } from './routes/settings';
@@ -15,6 +18,10 @@ export interface ModuleFacades {
   settings: SettingsFacade | undefined;
   conversations: ConversationsFacade | undefined;
   search: SearchFacade | undefined;
+  /** M2 (breakdown §2.5): three facades merged under the `providers` namespace. */
+  catalogue: CatalogueFacade | undefined;
+  providers: ProvidersFacade | undefined;
+  modelPolicy: ModelPolicyFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -25,7 +32,7 @@ export interface RouterDeps extends ModuleFacades {
 /**
  * Implements the contract by assembling `routes/<module>.ts` (one per work package, M1 breakdown
  * §2.5). Handlers live in the routes files; this file only merges the namespaces two packages
- * share (`onboarding`, `app`).
+ * share (`onboarding`, `app`, `providers`).
  */
 export function createRouter(deps: RouterDeps) {
   const os = createImplementer();
@@ -36,6 +43,11 @@ export function createRouter(deps: RouterDeps) {
   const settings = settingsRoutes(os, deps.settings);
   const conversations = conversationsRoutes(os, deps.conversations);
   const search = searchRoutes(os, deps.search);
+  const providers = {
+    ...catalogueRoutes(os, deps.catalogue),
+    ...providersRoutes(os, deps.providers),
+    ...modelPolicyRoutes(os, deps.modelPolicy),
+  };
   return os.router({
     ...system,
     ...secrets,
@@ -48,6 +60,7 @@ export function createRouter(deps: RouterDeps) {
     ...search,
     storage: storage.storage,
     jobs: storage.jobs,
+    providers,
   });
 }
 

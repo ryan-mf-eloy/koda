@@ -29,7 +29,7 @@ scenario names a CI job of §5.5's "Runs in" column or of L29 §5.7 (`ssh` conta
 or `windows-ci` by its runner.
 
 **Verification markers (round 8).** A vendor or OS behaviour a document assumes but cannot prove
-in CI is tagged `m<N>-verify` (`m5-verify`, `m6-verify`, `m8-verify`, `m10-verify`) or "verify at
+in CI is tagged `m<N>-verify` (`m2-verify`, `m5-verify`, `m6-verify`, `m8-verify`, `m10-verify`) or "verify at
 M<N>", naming the milestone that owns it. These are not environment tags: `spec:coverage` lists
 every marker with its document and line, and the milestone close gate (§5.9) requires, for each
 marker of that milestone, a recorded check (a test against the real vendor or OS, a `[network]`

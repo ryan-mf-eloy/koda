@@ -6,6 +6,7 @@ import type {
 import type * as z from 'zod';
 import { agentsContract, onboardingTeamContract } from './agents';
 import { conversationsContract } from './conversations';
+import { providersContract } from './providers';
 import * as feed from './feed';
 import { searchContract } from './search';
 import { settingsContract } from './settings';
@@ -14,7 +15,7 @@ import * as system from './system';
 import { vaultContract } from './vault';
 
 /**
- * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 procedure at its final path. Contract-first:
+ * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 and M2 procedure at its final path. Contract-first:
  * the Core implements it (`core/api/router.ts`), clients get their types from it. Renderer code
  * imports **types only** from this folder, so Zod never reaches the renderer bundle.
  *
@@ -45,6 +46,7 @@ export const contract = {
   ...searchContract,
   storage: storageContract.storage,
   jobs: storageContract.jobs,
+  providers: providersContract,
 };
 
 export type KodaContract = typeof contract;

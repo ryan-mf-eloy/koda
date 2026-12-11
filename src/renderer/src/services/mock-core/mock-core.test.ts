@@ -34,7 +34,7 @@ describe('mock Core (L30 §5.2)', () => {
   it('carries the sentinel and advertises exactly the implemented procedures', async () => {
     expect(KODA_MOCK_CORE_SENTINEL).toMatch(/^KODA_MOCK_CORE_SENTINEL/);
     const hello = await core().client.system.hello({
-      contractVersion: '0.2.0',
+      contractVersion: '0.3.0',
       client: { kind: 'dev', version: '0' },
     });
     expect(hello.capabilities).toEqual(mockCapabilities());

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FakeClock, toIso } from './clock';
+import { FakeClock, realClock, toIso } from './clock';
 
 describe('FakeClock', () => {
   it('only moves when advanced and fires due timers in order', () => {
@@ -23,5 +23,20 @@ describe('FakeClock', () => {
 
   it('formats ISO-8601', () => {
     expect(toIso(Date.UTC(2026, 11, 11, 10, 0, 0))).toBe('2026-12-11T10:00:00.000Z');
+  });
+});
+
+describe('Clock.zone (M2 breakdown §6 Q20)', () => {
+  it('FakeClock reports UTC by default and the zone it is given or moved to', () => {
+    expect(new FakeClock().zone()).toBe('UTC');
+    const clock = new FakeClock(0, 'America/Sao_Paulo');
+    expect(clock.zone()).toBe('America/Sao_Paulo');
+    clock.setZone('Asia/Tokyo');
+    expect(clock.zone()).toBe('Asia/Tokyo');
+  });
+
+  it('realClock reports a zone Intl accepts', () => {
+    const zone = realClock.zone();
+    expect(() => new Intl.DateTimeFormat('en', { timeZone: zone })).not.toThrow();
   });
 });
