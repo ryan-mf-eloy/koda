@@ -1059,13 +1059,14 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     item; an `agents` row edited by a foreign connection to `perm_mode = 'full-access'`,
     `perm_send = 1`, `perm_mac = 'unsigned'` boots, after unlock, as `ask` and `perm_send = 0`,
     signed, with one `row_mac.invalid` audit event carrying the found values and every effective
-    mode capped at `ask` until review; an `unsigned` `guardrail_rules` or `runtime_full_access_acks`
-    row is deleted at unlock; `agents.update` raising a mode while the vault is `locked` fails
+    mode capped at `ask` until review; an `unsigned` `allow` rule or `runtime_full_access_acks`
+    row outside the reset case is deleted at unlock (an `ask` rule is kept and signed, core5#11); `agents.update` raising a mode while the vault is `locked` fails
     `vault.locked`, and lowering it succeeds and is signed at unlock; importing an archive whose
     `guardrail_rules` contain an allow rule and whose `integration_grants` say `write`,
     `ask_first = 0` yields no rule, default grants and, after unlock, valid MACs on the defaults
     only with no cap; restoring a backup made on another machine behaves as the import;
-    `vault.reset` leaves covered rows at defaults, not re-signed as found.
+    `vault.reset` applies the registry's reset actions (grants deleted, defaults or the narrower
+    found values kept) and never re-signs a row as found.
 31. Host vault (R62): enabling autonomy on a fake host creates `vault.key` with mode 0600; an entry
     written under ref A does not decrypt when its row is copied to ref B or another namespace; a run
     of automation X gets an entry scoped to X and not one scoped only to Y; making the key file

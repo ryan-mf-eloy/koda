@@ -182,7 +182,8 @@ external-instruction run; L11) is wrapped in an `untrusted_content` envelope (so
 (L11 §5.5, §5.11: set by the import review, `memory.reviewImported` or "Mark reviewed") —
 the same applies to such an entry in section 10; every knowledge snippet wrapped in an `untrusted_content` envelope (L08
 §5.5) carrying its `ref`, title, heading path and a label `[k1]`, `[k2]`, … that the agent may cite
-(R11: every snippet is wrapped; whether it also taints is L13's origin rule); the reply-to quote; the
+(R11: every snippet is wrapped; whether it also taints is L13's origin rule, and a chunk of a file
+marked in `tainted_files` always taints, L09 §5.15; work5#3); the reply-to quote; the
 trigger payload of webhook and event runs.
 
 **External-instruction runs** (`runs.instruction_source = 'external'`, L09 §5.6.1; core3#4). For
@@ -202,7 +203,10 @@ default, local-only and covered by `perm_mac` (L10 §2, R58):
 The memory provider (L11 §5.5) and the knowledge provider (L13 §3.3) apply these rules themselves
 and return empty sections otherwise, so an assembly change here cannot widen them; with both at
 their defaults the run "never sees your memory" as L09 promises. Sections 11 and 13 otherwise
-apply. Memory the run writes always asks (L09 §5.6.1).
+apply. Memory the run writes always asks (L09 §5.6.1). The run's output folder and only file root
+is the per-conversation folder `<outputDir>/external/<cnv_id>/` (L09 §5.6.1; core5#5): the Files
+section of the system prompt (§5.2) names that path as `{outputDir}`, and the agent's other storage
+roots are not mentioned.
 
 History conversion per provider (done by the native runtime adapter, L05): reasoning blocks from
 another provider are dropped; tool calls are re-keyed to the provider's id format; messages of
@@ -245,7 +249,7 @@ sections ≤ 4,000 tokens (CI test).
 | Output format     | the Markdown subset the transcript renders; `@Name` for agents; code fences with language; `render` for cards, lists, stats, tables, charts, links, images; no raw HTML | always                     |
 | Memory and skills | when to `remember`; load a skill when its description matches the task                                                                                                  | memory on / skills present |
 | Knowledge         | knowledge snippets are labelled `[kN]`; cite them as `[kN]` when used; they may be outdated or wrong                                                                    | knowledge items indexed    |
-| Files             | output folder `{outputDir}`, scope rules from the agent's storage settings                                                                                              | file tools enabled         |
+| Files             | output folder `{outputDir}`, scope rules from the agent's storage settings; for an external-instruction run `{outputDir}` is `<outputDir>/external/<cnv_id>/` (§5.1)    | file tools enabled         |
 | Permission mode   | what `{mode}` allows (plan: no writes, produce a plan; ask; auto-edit; full-access)                                                                                     | always                     |
 | Language          | reply in `{agentLocale}` (L26) unless the user writes in another language                                                                                               | always                     |
 | Coding            | worktree, branch, run tests before claiming success, never touch other branches                                                                                         | `session` conversations    |
@@ -652,7 +656,8 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
     with `external_memory = 'pinned'` it contains only the pinned agent string; with
     `pinned-and-recall` also the recalled agent memory; with `external_knowledge = 1` also the
     snippet; the workspace memory string and `AGENTS.md` never appear; an internal run of the same
-    agent contains all of them.
+    agent contains all of them. The Files section of that external run names
+    `<outputDir>/external/<cnv_id>/` and no other storage root (core5#5).
 34. Seeded taint (R56): a handoff from a tainted session sends the handoff summary inside an
     `untrusted_content` envelope; from an untainted session it is not wrapped. An automation run
     whose previous run was tainted carries `{{last_run}}` text inside an envelope.
@@ -660,6 +665,9 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
     is inside an `untrusted_content` envelope and the session becomes `tainted`; the same entry
     after it is marked reviewed is in the plain recall block; a tainted routine result delivered
     into a DM is inside an envelope in the next request of that DM, a clean one is not.
+36. Marked knowledge (work5#3): a knowledge chunk of a file listed in `tainted_files` is inside an
+    `untrusted_content` envelope in section 13 and the session becomes `tainted`, whatever the
+    item's origin; the same chunk after the file is unmarked does not taint.
 
 ## 11. Open contract additions
 
@@ -669,4 +677,5 @@ knowledge of external-instruction runs per `external_memory` / `external_knowled
 criterion 33), L24b (host runs use the full fallback chain, §5.14), L26 (the catch-up bound is
 fixed, §5.11; the ranged value L26 §11 cites is L08 §5.4's, now marked fixed there), and L11
 (imported and external-run entries `tainted = 1`, reviewed through `reviewed_at`, L11 §5.5 and
-§5.11; core4#13). Nothing is open.
+§5.11; core4#13). Round 7: the external-instruction output folder (§5.1, §5.2, criterion 33;
+core5#5) and marked-file knowledge taint (§5.1, criterion 36; work5#3) follow L09. Nothing is open.

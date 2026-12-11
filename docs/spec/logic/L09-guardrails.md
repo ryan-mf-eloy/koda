@@ -497,8 +497,13 @@ request is the consent. Both keep `instruction_source = agent` with its taint an
 
 External-instruction runs: effective mode capped at `ask`; tainted from the start; not exposed:
 routine tools, delegation, task tools, `request_secret`, `browser_fill_secret`, `computer`, every
-integration tool except the delivering account's read and reply tools; file roots reduced to
-`outputDir` (extra dirs and worktrees dropped); the request carries no project instructions or
+integration tool except the delivering account's read and reply tools; file roots reduced to a
+per-thread subfolder `<outputDir>/external/<cnv_id>/`, read and write, created on first use (the
+rest of `outputDir`, extra dirs and worktrees dropped; core5#5) — the system prompt's `{outputDir}`
+is that path (L07 §5.2) and artifact tools list only artifacts of that conversation (L14), so the
+run still writes and attaches files (§5.6.4) but never reads what the owner's runs produced; an
+owner who wants the agent to share other files with external senders moves or copies them into
+that folder, which the `audience = anyone` dialog says; the request carries no project instructions or
 sub-agent roster, and its history is only the delivering thread's own session (L07 §5.1
 "External-instruction runs", L06 §5.3 rule 8; core3#4). Memory, knowledge and skill writes follow
 the agent's opt-ins (L10 §2, set only at `local-desktop` after the statements
@@ -559,7 +564,11 @@ policy (work3#1):
    root run: its routing start runs as the user in `routing_principal` (attended as that
    principal), tainted, with the assignee's mode capped at `auto-edit`. Inbound sync of a link only
    sets `origin_tainted = 1`; it never lowers `chain_depth` nor widens `origin_mode_cap` (L17 keeps
-   the max and min of old and new).
+   the max and min of old and new). **Provenance is monotonic** (work5#2): no write by an agent or
+   by sync ever clears taint, widens the cap or lowers the depth of a task. An agent run R's
+   `task_create`, `task_update` or reassignment sets `origin_tainted` = max(current, R's taint),
+   `origin_mode_cap` = min(current when set, R's effective mode) and `chain_depth` = max(current,
+   depth(R) + 1) (L17 §5.13 owns the columns).
 3. Such a system start is refused when the task's `chain_depth` > setting `guardrails.tasks.maxChainDepth`
    (2, range 1–3) or when `origin_root_run_id` already caused
    setting `guardrails.tasks.maxSystemStartsPerRootRun` (5, range 0–20) system-started task runs; the task
@@ -611,9 +620,8 @@ the mode or rules.
 
 Ask wins: any matching `ask` rule asks, whatever allow rules say. Rules scoped to an agent, an
 automation and global rules are evaluated together. `rule.too_broad` refuses: host `*`, path globs
-covering `/`, `~`, or a drive root, and `command` rules with `rest: 'any'` for wrapper programs
-(`sudo env xargs nice nohup timeout time watch npx bunx pnpm(dlx) uvx sh bash zsh fish pwsh
-powershell python node perl ruby deno bun git`).
+covering `/`, `~`, or a drive root, and `command` rules with `rest: 'any'` for a program in
+`WRAPPERS` (§5.7.2).
 
 "Always allow" proposes the narrowest rule: `command` → program + first positional argument with
 `rest: 'any'` (`npm test …`; wrappers get the full argv with `rest: 'none'`); file write → `path`
@@ -628,8 +636,9 @@ backslash escapes, and leading `NAME=value` assignments. A command line is **opa
 command substitution (`$(…)`, backticks), process substitution, here-documents, subshells or
 groups (`( )`, `{ }`), function definitions, `eval`, `exec`, `source`, `.`, a variable or glob in
 program position, `sh|bash|zsh -c`, or an assignment to `PATH LD_* DYLD_* NODE_OPTIONS PYTHONPATH
-BASH_ENV ENV PROMPT_COMMAND IFS GIT_*`. Lines for a `win32` target are parsed by the PowerShell
-tokenizer below, never by the POSIX one.
+BASH_ENV ENV PROMPT_COMMAND IFS GIT_*`, or a command-string wrapper (below) anywhere in program
+position. Lines for a `win32` target are parsed by the PowerShell tokenizer below, never by the
+POSIX one.
 
 **PowerShell lines** (`win32` targets; core4#18). The tokenizer follows the PowerShell grammar's
 command-argument mode for a single pipeline-free command: words are separated by whitespace;
@@ -638,7 +647,7 @@ only when they contain no `` ` `` and no `$` (otherwise the line is opaque), wit
 quote. A line is **opaque** if, outside a literal string, it contains any of ``; | & $ ( ) @ { } ` ``,
 a newline or carriage return, `>`, `<`, `#`, `,`, the token `--%`, or a parameter token that is a
 case-insensitive prefix of `-EncodedCommand` of length ≥ 2 (`-e`, `-en`, `-enc`, …, also with `/`),
-or if its command word is not a literal name or path. Program matching on `win32` is
+or if its command word is not a literal name or path or is a command-string wrapper (below). Program matching on `win32` is
 case-insensitive, strips one trailing `.exe`, `.cmd`, `.bat` or `.ps1`, and resolves the fixed
 built-in alias table (compiled in, pinned from the default aliases of Windows PowerShell 5.1 and
 PowerShell 7: e.g. `ri rm rmdir del erase rd` → `Remove-Item`, `iex` → `Invoke-Expression`, `iwr
@@ -649,11 +658,25 @@ against the cmdlet's known parameters where the alias table lists them (`-r` →
 `-Force`), otherwise literally. The POSIX read-only table (§5.7.3) does not apply to PowerShell
 lines: they are always `execute`.
 
+**Wrappers (core5#4).** One compiled list, `WRAPPERS` (`core/guardrails/argv/wrappers.ts`), used for
+three things and nowhere else:
+
+| Group                   | Programs (after §5.7.2 normalisation; `win32` aliases resolved)                                                                                                                                                                                                                         | Use                                                                                                                                                                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| command-string wrappers | `sh bash zsh fish` with `-c`; `cmd` with `/c` or `/k`; `powershell pwsh` with `-Command`, `-c` or `-File` (any unique prefix, also with `/`); `wsl` with `-e`, `--exec` or `--`; `Invoke-Expression` (`iex`), `Invoke-Command` (`icm`), `Start-Process` (`saps`, `start` on `win32`) | the line is **opaque** (above), and `too_broad`                                                                                                                                                                                                                                             |
+| unwrapping wrappers     | `sudo env xargs nice nohup timeout time watch` (POSIX); `forfiles` and `cmd`'s `start` (`win32`)                                                                                                                                                                                       | the wrapper's own options are skipped with its compiled option table (which options take a value) and the rest is re-parsed as the **inner command**; `ask` rules, step 20 and the §5.7.4 table are matched against the inner command as well as the line; where the inner command cannot be located (an unknown option, a command string) the line is opaque; and `too_broad` |
+| other wrappers          | `npx bunx pnpm pnpx dlx uvx python node perl ruby deno bun git`                                                                                                                                                                                                                         | `too_broad` only; matched as written                                                                                                                                                                                                                                                        |
+
+Allow rules are unchanged: every simple command must match an allow rule as written, so `timeout 60
+npm test` needs a rule for `timeout` itself. An `ask` rule also matches an opaque line that contains
+its `program` as a word (after alias resolution), as the §5.7.4 table does, so `bash -c "git push"`
+still asks under an `ask` rule for `git push`.
+
 Matching: `argv[0]` must equal the rule's `program` (a bare name matches only bare names; a path
 matches only that exact realpath; on `win32` after the case, extension and alias normalisation
 below); `argv[1..n]` must equal `args` token by token; `rest` decides
 whether more tokens may follow. A line is allowed by rules only if it is not opaque, **every**
-simple command matches an allow rule, no ask rule matches any of them, and every redirection target
+simple command matches an allow rule, no ask rule matches any of them or their inner commands, and every redirection target
 is inside write roots and outside every `.git` directory. So `npm test; rm -rf ~` never matches
 `npm test`.
 
@@ -694,11 +717,14 @@ Without an active sandbox every shell command is `execute`.
 #### 5.7.4 Dangerous patterns (step 21)
 
 Matched after the parsing and alias resolution of §5.7.2 (so `GIT.EXE push --force` and `ri -r -fo
-C:\x` match). An opaque line that contains one of these program names is treated as matching.
+C:\x` match), against every simple command and every inner command of an unwrapping wrapper
+(`timeout 5 git push --force`, `sudo rm -rf /`, `xargs rm -rf`). An opaque line that contains one of
+these program names (or an alias of one) is treated as matching, so `powershell -c "ri -r -fo
+C:\x"` and `cmd /c "del /s /q C:\x & curl …"` ask.
 
 | Pattern                              | POSIX form                                                                      | PowerShell form (`win32`)                                                                |
 | ------------------------------------ | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| recursive delete outside/at a root   | `rm` with `-r`/`-R`/`--recursive` on a path outside write roots or equal to one | `Remove-Item -Recurse` (with or without `-Force`) on such a path; `rd /s`, `rmdir /s`    |
+| recursive delete outside/at a root   | `rm` with `-r`/`-R`/`--recursive` on a path outside write roots or equal to one | `Remove-Item -Recurse` (with or without `-Force`) on such a path; `rd /s`, `rmdir /s`, `del /s`, `erase /s` |
 | history rewrite / remote delete      | `git push` with `--force`/`-f`/`--force-with-lease` or `--delete`/`:branch`     | same `git` forms                                                                         |
 | discard work                         | `git reset --hard`; `git clean -f`                                              | same `git` forms                                                                         |
 | recursive permission change          | `chmod -R`, `chown -R`                                                          | `icacls … /T`, `takeown /R`                                                              |
@@ -1090,6 +1116,10 @@ present in the automation's own instruction text, attachments only files this ru
   `read_tool_output`/`job_output` pages of a result that was untrusted;
 - webhook and event payloads; messages from external-instruction principals;
 - files read outside every root; files with a `tainted_files` mark whose sha256 still matches;
+- **knowledge chunks of marked files** (work5#3): a chunk of a file whose path and sha256 match a
+  `tainted_files` mark, whatever the item's origin or `force_taint` (L13 stores the file
+  `tainted = 1` at ingest and re-index, re-evaluated each time and cleared with the mark;
+  `guardrails.clearFileTaint` is the way to clear it);
 - knowledge snippets from items whose origin is `url`, `git` (remote or local-path repositories) or
   `connector`, and any item with `force_taint` on (L13; R11);
 - posts in a channel by a tainted session; results of tainted child sessions; MCP prompts and
@@ -1109,7 +1139,8 @@ present in the automation's own instruction text, attachments only files this ru
   the edited text.
 
 **Exposure sources** (→ `exposed`, work#15): knowledge snippets from files and folders the user
-added from their own disk without `force_taint`, and attachments the user uploaded. They do not make
+added from their own disk without `force_taint` and without a `tainted_files` mark, and attachments
+the user uploaded. They do not make
 sensitive classes ask, but persistent writes do (step 15).
 
 Not sources: the user's messages, files inside roots (unless marked), memory entries with
@@ -1298,7 +1329,15 @@ guardrail policy they implement.
   (`on: 'desktop'`, L19, L24b §5.32) starts tainted the same way. An `ask` creates a **desktop**
   approval (not a copy of a host one) and the call parks up to the approval's expiry (§5.8.1)
   plus `call_timeout_ms`; nothing executes before the answer. The host's own decision only gates
-  whether the host sends the call. L24b §5.19 is the transport.
+  whether the host sends the call. The call is decided for the **calling** run's agent (`runId`;
+  `rootRunId` only counts fan-out and budgets; work5#13). L24b §5.19 is the transport.
+- **Link loss during a call** (edge5#3). A `home.*` call sent before the link dropped is not
+  failed: the desktop keeps its approval answerable and stores its result; the host repeats the
+  call with the same `callId` first after reconnect and gets the stored result or re-attaches to
+  the parked approval, so the effect happens once. `host.home_unreachable` applies only to calls
+  first made while not linked. If the run's own limits end the wait, L08 §4.1 settles the call as
+  outcome unknown for classes outside `read` ("Did this happen?"), never as an automatic retry
+  under a new `callId`.
 - **Deferred home writes** (R77; L24b §5.19). A write deferred while the link was down is decided
   at replay with the stricter of the state recorded at call time on the host (`taint`,
   `instructionSource`, `mode`, `chainDepth`) and the desktop's current state, and is always
@@ -1392,7 +1431,7 @@ Message keys are `error.<code>` (L00 §4.5). Documents that return these codes l
 | Spoofed approvals in model text                                            | approval blocks are created only by the Core with `apr_` ids; agent questions use `dec_` ids and cannot grant anything; UI marks approvals as "Permission request"                                                                                                                                                                                                                                                                         |
 | Approval fatigue                                                           | narrow proposed rules; reply in place; automation recipient rules; spend and tainted asks never become rules                                                                                                                                                                                                                                                                                                                               |
 | Exfiltration through link previews and attachments of pre-authorised sends | while tainted a recipient-rule send is pre-authorised only with free URLs and files the run wrote, no-preview option set (§5.2 step 10a); reply in place: verbatim URLs and own artifacts only (§5.6.4)                                                                                                                                                                                                                                    | a vendor without a no-preview option still unfurls URLs that were free   |
-| Rule evasion on Windows through aliases, case or PowerShell syntax         | PowerShell tokenizer, opaque set, case/extension/alias normalisation, PowerShell dangerous patterns (§5.7.2, §5.7.4)                                                                                                                                                                                                                                                                                                                       | aliases the user defines in a profile (Koda runs `-NoProfile`, L08 §5.7) |
+| Rule evasion through aliases, case, PowerShell syntax or wrapper programs  | PowerShell tokenizer, opaque set, case/extension/alias normalisation, `WRAPPERS` opacity and unwrapping, PowerShell dangerous patterns (§5.7.2, §5.7.4)                                                                                                                                                                                                                                                                                                                       | aliases the user defines in a profile (Koda runs `-NoProfile`, L08 §5.7) |
 | Imported or externally written memory as trusted context                   | stored `tainted = 1`, unpinned; recall taints the session until reviewed (§5.15)                                                                                                                                                                                                                                                                                                                                                           | —                                                                        |
 | Stolen or compromised paired device                                        | `remote_call` and `outcome_unknown` answerable only at the desktop (or the calling device with biometric verification); device "Always allow" only proposes a rule; devices cannot release the kill switch                                                                                                                                                                                                                                 |
 | Confused deputy through delegation                                         | targets limited to conversation members; child mode ≤ parent and ≤ target; taint inherited; borrowed integration access asks                                                                                                                                                                                                                                                                                                               |
@@ -1449,8 +1488,9 @@ UI changes required (R18):
    rule, and hide "Always allow" when not offered.
 4. Audience copy: "Workspace" → "My agents" ("Other agents can hand it work and mention it in
    channels"); "Anyone with the link" → "Anyone who messages it" ("People who reach it through a
-   connected app can give it work. It never sees your memory, knowledge or files outside its output
-   folder. It can reply to them where they wrote; anything else waits for your approval.").
+   connected app can give it work. It never sees your memory, knowledge or files: each conversation
+   gets its own folder inside the agent's output folder, and you move files there to share them. It
+   can reply to them where they wrote; anything else waits for your approval.").
    The "Acme workspace" text is removed (no multi-user workspaces).
 5. "Can spend money" description adds "Koda asks every time."
 6. Unenforced-guarantee labels for CLI agents (L05 §5.9) and unsandboxed targets (Permissions
@@ -1522,8 +1562,11 @@ namespaces for `bwrap`.
     parent's and ≤ the target's; `delegate` to an agent that is not a conversation member is denied
     `audience`; a worker reading an integration the caller has no grant for asks `grant_borrowed`.
 25. `[linux-ci]` An `anyone` agent's external-instruction run with the default opt-ins (§5.6.1)
-    cannot see `memory_search`, `knowledge_search` or files outside `outputDir`, and its assembled request contains no pinned workspace memory string
-    (core3#4). Fixture: the grant has `ask_first = 1` and `reply_in_place = 1` (core4#4): its
+    cannot see `memory_search`, `knowledge_search` or files outside `<outputDir>/external/<cnv_id>/`,
+    and its assembled request contains no pinned workspace memory string (core3#4); a file under
+    `outputDir` written by an owner run is not readable from it (`read_file` outside read roots
+    asks `mode_ask`, a shell read is outside the sandbox) and `{outputDir}` in its system prompt is
+    the subfolder (core5#5). Fixture: the grant has `ask_first = 1` and `reply_in_place = 1` (core4#4): its
     reply in the same thread on the delivering account is allowed without an approval (step 10a);
     a reply attaching a file this run wrote under `outputDir` is allowed, one attaching any other
     file or posting to another channel asks; the 11th reply in a run asks. With
@@ -1574,9 +1617,10 @@ namespaces for `bwrap`.
     `sort --random-source=f a` as `execute`; `cat "$PWD/.env"`, `cat ${HOME}/p/.env`,
     `cat ~/p/.env` and `cat .{env,}` are `execute` (non-literal arguments, core3#14); `grep -r foo
 .` in a root containing `.env` asks `sensitive_file`.
-37. `[linux-ci]` A rule row inserted directly into the database without a valid `mac`, or with
-    `mac = 'unsigned'`, is deleted at the next load or unlock, never signed, and listed by
-    `guardrails.state.integrity` with its found values (core4#1). Deleting an `ask` rule row
+37. `[linux-ci]` An `allow` rule row inserted directly into the database without a valid `mac`, or
+    with `mac = 'unsigned'`, is deleted at the next load or unlock, never signed, and listed by
+    `guardrails.state.integrity.resets` with its found values (core4#1); an `ask` rule inserted the
+    same way is kept and signed (core5#11). Deleting an `ask` rule row
     directly is detected through `row_versions` and caps every effective mode at `ask` until
     `reviewIntegrity`; writing back a previously valid allow rule (old bytes and old MAC) after it
     was deleted is detected as inserted/replayed and deleted (core4#2); a `budgets` row with a bad
@@ -1715,10 +1759,48 @@ namespaces for `bwrap`.
 66. `[linux-ci]` Imported tasks (work4#13): a routing start of a task imported by sync runs as the
     `routing_principal`, tainted, capped at `auto-edit`; an inbound sync of the link afterwards
     leaves a higher `chain_depth` and a lower `origin_mode_cap` unchanged.
-67. `[linux-ci]` Locked vault (R74): while locked, engaging the kill switch succeeds and is signed at
-    unlock; creating an allow rule or setting `allowUnsandboxed` on fails `vault.locked`; a
-    `guardrail_state` row whose epoch is older than the anchor's (a copied earlier state) is
-    treated as failing every covered table.
+67. `[linux-ci]` Locked vault (R74, core5#1): while locked, engaging the kill switch succeeds,
+    writes a `guardrail_narrowings` row and no covered row, and denies `killed` at once; after a
+    Core restart it is still engaged before unlock, and after unlock it is signed with every rule
+    still present and no integrity report (L03 §10 #42); releasing it while locked fails
+    `vault.locked`; creating an allow rule, creating an `ask` rule or setting `allowUnsandboxed` on
+    fails `vault.locked`; a `guardrail_state` row whose epoch is older than the anchor's (a copied
+    earlier state), or one set to `unsigned` without the anchor's `reset` marker, is treated as
+    failing every covered table (grant rows deleted, `ask` rules kept, modes capped at `ask`).
+68. `[linux-ci]` `always-allow` while locked (core5#9): answering a `tool` approval `always-allow`
+    with the vault locked runs the call once, returns `ruleCreated: false`, writes no
+    `guardrail_rules` row, and the next identical call asks again.
+69. `[linux-ci]` Integrity surface (core5#10): `guardrails.state.integrity` has exactly the keys
+    `reviewPending`, `resets` and `anchorUnconfirmed`; after a reset `resets` lists the row with its
+    found values, and `anchorUnconfirmed` is `null` while the anchor is confirmed.
+70. `[linux-ci]` Uncovered inputs (core5#8): deleting a tainted session's `session_taint` row with a
+    foreign connection while the Core runs leaves the session `tainted` for that process (the next
+    `send` still asks `tainted_sensitive`); inserting a `run_budget_extensions` row with a foreign
+    connection does not raise the run's budget in that process.
+71. `[linux-ci]` `unsandboxed_targets` as a `default` table (core5#7): a fresh `win32` database
+    decides the local target as allowed without any row and its first unlock reports nothing;
+    turning `allowUnsandboxed` off while locked is accepted as a narrowing (an overlay row) and
+    applies at once; a signed `local` row with `allow_unsandboxed = 0` that a
+    foreign connection deletes is reported `deleted` and caps every mode at `ask`.
+72. `[linux-ci]` Wrappers (core5#4): `timeout 5 git push --force` matches an `ask` rule for `git
+    push` and asks `dangerous_command`; `sudo rm -rf /`, `nice rm -rf ~/x` and `env git push -f`
+    ask the same way in `full-access`; `timeout --unknown-opt 5 rm x` is opaque; an allow rule for
+    `npm test` does not allow `timeout 60 npm test`. On a `win32` target `powershell -c "ri -r -fo
+    C:\x"` and `cmd /c "del /s C:\x"` are opaque and ask `dangerous_command`; "Always allow" on `cmd
+    /c dir` proposes the full argv with `rest: 'none'`, and a `cmd` rule with `rest: 'any'` fails
+    `rule.too_broad`.
+73. `[linux-ci]` Monotonic task provenance (work5#2): a clean `full-access` run edits only the title
+    of an imported task (`origin_tainted = 1`, cap `auto-edit`); the task keeps `origin_tainted = 1`
+    and the cap, and the next run on it starts tainted and capped at `auto-edit`; a clean run
+    reassigning a task a tainted run wrote leaves its taint and depth unchanged.
+74. `[linux-ci]` Marked knowledge (work5#3): a tainted run writes `notes.md` into a folder that is a
+    `local-folder` knowledge item; after sync a run that receives a chunk of it (search or
+    auto-injection) is `tainted`, not only `exposed`, and its `send` asks `tainted_sensitive`; after
+    `guardrails.clearFileTaint` and a re-index the chunk only exposes.
+75. `[linux-ci]` Host home calls at link loss (edge5#3; fake host link): the desktop keeps the
+    approval of a parked `home.mcp.call` answerable after the link drops, executes the call once on
+    Allow, and answers the host's repeat with the same `callId` from the stored result without a
+    second approval.
 
 ## 11. Open contract additions
 
@@ -1747,6 +1829,18 @@ always asks, flag `global`, step 16), L06 (fork of imported history starts taint
    file send), L24b §5.19, §5.23 and §3.2 (the desktop decides every `home.*` call; deferred rows
    store the call-time provenance; `home.mcp.call` timeout = approval expiry + `call_timeout_ms`;
    `hosts.forget` deletes the host's `unsandboxed_targets` row).
+5. **Round 7 (review 05).** core5#1 and #11 (§5.19, with L03 §5.14 and L02 §4.4/§5.10: reset
+   marker, `ask` rules and narrower budgets kept, `row_versions` never rebuilt, writes while locked
+   go to `guardrail_narrowings`); core5#2 (§5.19 covered rows include L08 `tool_definitions`);
+   core5#3 (§4.1 retry rows, §5.8.1, §5.16, with L06 §4.1); core5#4 (§5.7.1, §5.7.2 `WRAPPERS`,
+   §5.7.4); core5#5 (§5.6.1 per-conversation folder); core5#7 (§2.4 `unsandboxed_targets` as a
+   `default` table); core5#8 (§5.19 uncovered decision inputs, §7); core5#9 (§5.8.2 item 5);
+   core5#10 (§3.1 integrity shape); work5#2 (§5.6.3); work5#3 (§5.15); work5#13 and edge5#3
+   (§5.20). Criteria 25, 32, 37, 67 updated, 68–75 added. Requests to other owners from this round:
+   L17 §5.13 and §3.4 (monotonic provenance; host task tools use the calling run's agent), L13
+   (per-file taint of marked files at ingest), L14 (external runs list only their conversation's
+   artifacts), L10 (the `audience = anyone` dialog names the per-conversation folder), L24b §5.19
+   (an in-flight home call is repeated with the same `callId` after reconnect).
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -1758,6 +1852,7 @@ always asks, flag `global`, step 16), L06 (fork of imported history starts taint
   (`resets`, `reviewPending`, `anchorUnconfirmed`) and per-target `sandbox`.
 - Schema (M7): table `unsandboxed_targets`; `guardrail_state` columns `epoch`, `row_versions`,
   `review_pending` (replacing `row_counts` and `allow_unsandboxed`/`unsandboxed_ack_at`);
+  table `guardrail_narrowings` (L03 §2); `tool_definitions.mac` (L08 §2.1);
   `approvals.retry_grant_json` removed (grant in memory, core4#11).
 - Strings: `guardrails.reply_in_place_risk`; the PowerShell alias table is compiled in
   (`core/guardrails/argv/pwsh-aliases.ts`), not a contract.

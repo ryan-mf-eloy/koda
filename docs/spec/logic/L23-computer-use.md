@@ -560,8 +560,10 @@ permissions }`).
   5. the host keeps the values in memory only, for §5.9's redactor, until the page navigates to
      another origin or closes, then zeroes them; the desktop primes its own redactor with the same
      values, so snapshots of that page pulled into the desktop mirror show `[filled:<field>]`.
-     Entries without the switch, and any fill while the link is down, make the tool return
-     `computer.secret_not_on_host` and offer a take-over instead.
+     Entries without the switch, and any fill first requested while the link is down, make the
+     tool return `computer.secret_not_on_host` and offer a take-over instead; a fill in flight when
+     the link drops is repeated with the same `callId` after reconnect, and its values are sent at
+     most once (L24b §5.19).
 - **Approvals, recording and limits** are the desktop's: action classes of §5.5 evaluated by the
   host's L09 copy with proxied approvals (L24b §5.11), frames stored on the host and mirrored as
   blobs (L24b §5.16), the same per-session limits. One desktop session per host at a time.

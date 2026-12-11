@@ -37,7 +37,9 @@ All tables live in `koda.db` (L02). `tool_calls` is the source of truth for tool
 ### 2.1 `tool_definitions` — every tool the Core knows
 
 Native rows are upserted at boot from code; MCP rows are written by L15 (one per consented tool of
-an enabled server, from `mcp_tools`) and integration rows by L16.
+an enabled server, from `mcp_tools`) and integration rows by L16. The upsert never touches the
+covered columns `classes_override` and `enabled`; a new row is inserted at their defaults (NULL, 1)
+and, while the vault is locked, is `unsigned` until the next unlock signs it (L03 §5.14 item 1).
 
 | Column              | Type    | Null | Default  | Notes                                                                                                                                                                                  |
 | ------------------- | ------- | ---- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -63,6 +65,7 @@ an enabled server, from `mcp_tools`) and integration rows by L16.
 | `definition_hash`   | TEXT    | no   | —        | sha256 of name+description+schemas; L15 re-consent and cache key                                                                                                                       |
 | `token_estimate`    | INTEGER | no   | —        | Tokens the definition costs in context (L07)                                                                                                                                           |
 | `updated_at`        | INTEGER | no   | —        | UTC ms                                                                                                                                                                                 |
+| `mac`               | TEXT    | no   | —        | Row MAC over `classes_override` and `enabled` (L03 §5.14, kind `default`: NULL / 1; narrower = more effective classes, disabled; core5#2)                                              |
 
 Indexes: `(origin, origin_ref)`. FTS5 table `tool_definitions_fts(name, description)` for tool
 search, kept in sync by triggers.
@@ -177,13 +180,14 @@ Projections: `ToolCall` and `work` blocks (L06 message projection), `AgentActivi
 
 | Name                | Input                                                 | Output               | Principal      | Errors                                                                        |
 | ------------------- | ----------------------------------------------------- | -------------------- | -------------- | ----------------------------------------------------------------------------- |
-| `tools.setOverride` | `{ name, enabled?, classes?, deferred? }`             | `ToolDefinitionView` | local-only     | `tool.not_found`, `tool.override_narrows_native`                              |
+| `tools.setOverride` | `{ name, enabled?, classes?, deferred? }`             | `ToolDefinitionView` | local-only     | `tool.not_found`, `tool.override_narrows_native`, `vault.locked` (a widening while locked; a narrowing goes to L03's overlay) |
 | `shellJobs.kill`    | `{ jobId }`                                           | `{ ok }`             | remote-allowed | `tool.job_not_found`                                                          |
 | `toolInputs.answer` | `{ requestId, optionId? \| values? }` (`frm_`/`dec_`) | `{ ok }`             | remote-allowed | `tool.input_not_pending`, `tool.input_invalid`, `tool.input_already_answered` |
 
 `tools.setOverride` may add classes to any tool and may remove classes only from `mcp`/`integration`
 tools whose classes came from defaults rather than a catalogue or annotation declaration (L15 §5.7,
-L16), never from native tools. Three commands answer a chat block, one per block family:
+L16), never from native tools. The same rule is applied again when classes are read (§5.3 step 3),
+so a stored override that breaks it has no effect, whoever wrote it (core5#2). Three commands answer a chat block, one per block family:
 `toolInputs.answer` for `ask_user`/`request_decision` (`frm_`/`dec_` ids), `approvals.answer` (L09)
 for approvals (`apr_` ids, including "Did this happen?"), and `secrets.submitRequested` (L03) for
 `request_secret` forms (`sfm_` ids). There is no generic `blocks.answer`.
@@ -246,6 +250,7 @@ running call finishes (bounded by its timeout) and the steer message is appended
 | `running`           | abort or timeout of a call **in the process set**                                                       | `cancelled` (`tool.terminated`, output so far, partial-effect notice) | user, system            |
 | `running`           | abort of any other call                                                                                 | `cancelled`                                                           | user, system            |
 | `running`           | Core death detected at boot (L06 §6.1 reads `status = 'running'` only)                                  | `unknown` (either set) or `failed` (others)                           | system                  |
+| `running`           | a host run's `home.*` call sent before the link dropped: the wait is ended by the run's own limits (timeout, stop, kill switch, wall time) before the repeat with the same `callId` returns (§5.10 "Host runs"; edge5#3) | `unknown` when its classes include anything outside `read`; otherwise `failed` (`host.home_unreachable`) | system (host Core) |
 | `unknown`           | `outcome_unknown` approval answered `happened`                                                          | `done` (`resolution = happened`; synthetic success result)            | `local-desktop` (L09)   |
 | `unknown`           | answered `run_again` (only `executor = koda`)                                                           | `running` (same `step_id` and idempotency key)                        | `local-desktop`         |
 | `unknown`           | answered `skip`                                                                                         | `skipped` (synthetic "did not happen" result)                         | `local-desktop`         |
@@ -354,8 +359,14 @@ For each call the model emits in a step (`executor = koda`):
 1. Resolve the name. Unknown → result `tool.not_found` with up to 5 closest exposed names.
 2. Validate input with Zod. Invalid → result `tool.invalid_input` with the issues (the model may
    retry; the call counts towards loop limits, L09 §5.12).
-3. Compute effective classes (static, dynamic, then `classes_override`), `unknown_class`, canonical
-   args (keys sorted, paths realpath-resolved) and `args_digest`.
+3. Compute effective classes, `unknown_class`, canonical args (keys sorted, paths realpath-resolved)
+   and `args_digest`. Effective classes come from one function, `effectiveClasses(def, input)`,
+   that applies §3.2's rule at read time (core5#2): the declared classes (static, or dynamic for
+   this input) of a native tool, and every class an MCP or integration tool got from a catalogue or
+   annotation declaration, can only be added to (`effective = declared ∪ override`); removal by
+   `classes_override` is honoured only for default-derived classes of `mcp`/`integration` tools.
+   `taints` and `persistence` of native rows come from code, never from the row. The decision
+   cache, `tools.list.effectiveClasses` and exposure (§5.1) all call this function.
 4. Ask guardrails (`Guardrails.decide`, L09 §5.2). `deny` → result `guardrail.denied` with the
    reason code; `ask` with a blocking kind → the approval is created (L09 §5.8.2), the call is
    `awaiting_approval`, and other calls of the step continue; `ask` with a non-blocking kind → the
@@ -418,7 +429,7 @@ What taints:
 | web, browser, MCP, integrations, forge reads, CI logs                       | always                                                                                                                     |
 | `shell` (foreground or job)                                                 | when the egress proxy saw a connection from its process group (L09 §5.11), or it ran without an active sandbox (L09 §5.10) |
 | `read_tool_output`, `job_output`                                            | when the source call or job was `untrusted`: the page is re-wrapped with the source's `source`/`origin`                    |
-| `knowledge_search`                                                          | per snippet: items of origin `url`, `git` (remote or local-path repos) or `connector`, or with `force_taint` (L13; R11)    |
+| `knowledge_search`                                                          | per snippet: items of origin `url`, `git` (remote or local-path repos) or `connector`, or with `force_taint`, and chunks of files carrying a matching `tainted_files` mark (L13; R11; work5#3) |
 | `read_file`                                                                 | files outside every scope root; files with a matching `tainted_files` mark (L09 §5.15)                                     |
 | `web_fetch` of a loopback port owned by the session's own shell job (§5.10) | no                                                                                                                         |
 
@@ -534,7 +545,7 @@ secrets travel on stdin only, never through a shell parser.
 | `moveToTrash`                                             | recoverable for `tools.trashRetentionDays`                                           | L24b §5.30               | —                                                                            |
 | `search`                                                  | same output shape as ripgrep                                                         | L24b §5.30               | —                                                                            |
 | `exec`, `spawn` (pipes)                                   | own process tree; abort kills the whole tree; pid-reuse guarded                      | L24b §5.30               | tree kill by `taskkill /T` (`treeKill: 'taskkill'`)                          |
-| `spawn({ streaming: true })`                              | pipes end to end; killed within 15 s of link loss (L24b §5.6 heartbeat)              | L24b §5.30               | `treeKill: 'taskkill'`                                                       |
+| `spawn({ streaming: true })`                              | pipes end to end; killed within 15 s of link loss (L24b §5.6 heartbeat); on a POSIX host always under a supervisor, `koda-hook supervise` or the `/bin/sh` supervisor (capability `posix.supervisor`), never started without one (core5#6) | L24b §5.30               | `treeKill: 'taskkill'`                                                       |
 | `spawn` with `pty`                                        | a terminal; durable across link loss where the target supports it (L20)              | L24b §5.30               | not durable (`durableTerminals: false`, L20 `lost`)                          |
 | `watch`                                                   | events for changes under the root; `WatchHandle.mode` says how                       | L24b §5.30               | `watch: 'polling'`                                                           |
 | `listListeningPorts`, `forward`                           | as the signatures above                                                              | L24b §5.30               | —                                                                            |
@@ -773,9 +784,17 @@ tool is exposed as locally. Tools whose data lives on the desktop call it throug
 through home on the next `load_skill`), routine tools, and `delegate`/`channel_*` (L24b §5.32, L19
 §5.4: the worker runs on the host by default, or on the desktop with `on: 'desktop'`). Each such
 call carries `{ rootRunId, runId, callId }`; `callId` is its idempotency key; the desktop decides it
-with its own `decide` for the root run's agent, as tainted whatever the host reports (L09 §5.20;
-R79, edge4#4, edge4#12); an `ask` is a desktop approval and the call waits for it. While the Core link is down (L18 §5.13.5, L24b
-§5.19):
+with its own `decide` for the calling run's agent (`runId`; `rootRunId` is used only for the
+fan-out count and budgets; work5#13), as tainted whatever the host reports (L09 §5.20; R79,
+edge4#4, edge4#12); an `ask` is a desktop approval and the call waits for it. **A call already sent
+when the link drops is not failed** (edge5#3; L24b §5.19 owns the transport): the host keeps the
+tool call `running` and repeats it with the same `callId` as the first item after the reconnect
+sequence, receiving the stored result or re-attaching to the parked approval; the desktop keeps
+the approval answerable and stores the result for that repeat, so the effect happens once. If the
+run's own limits end the wait (its timeout, stop, the kill switch, wall time), §4.1 settles the
+call: a call outside `read` becomes `unknown` and asks "Did this happen?"; it is never retried
+automatically under a new `callId`. The table below applies only to calls first made while the
+link is down (L18 §5.13.5, L24b §5.19):
 
 | Tools                                                                                                             | Result while the link is down                                                                                                                                                                                              |
 | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1042,7 +1061,11 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
 17. The projector maps each tool to the `ToolCall.kind` in §9.1 and groups steps into `work` blocks
     with correct `durationSeconds` and `status`.
 18. MCP tools get the L15 §5.7 classes; `tools.setOverride` can narrow default classes of an MCP tool
-    but returns `tool.override_narrows_native` for native tools.
+    but returns `tool.override_narrows_native` for native tools. A `tool_definitions` row edited by a
+    foreign connection to `classes_override = '[]'` on `shell` still decides as `execute` (the
+    effective-class function ignores the removal, and the row's MAC failure resets the override);
+    `gmail__send` with an override of `["read","network"]` still decides with `send`; an import
+    carrying overrides boots with none (L02 §5.10; core5#2).
 19. No registered tool can modify agent permissions, mode, grants, rules, egress or budgets (static
     test over the registry's write targets).
 20. At most 8 read-only calls of one step run concurrently; writes run serially in emission order.
@@ -1113,6 +1136,20 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
 37. `Workspace.watch` returns a handle whose `mode` is `polling` and `pollIntervalMs` equals the
     setting `hosts.watchPollSeconds` × 1000 on a fake agentless host without `inotifywait`, and
     `native` with `null` on `LocalWorkspace`.
+38. Link drop during a home approval (edge5#3; fake host link): a host run's `home.mcp.call` for a
+    `send` tool parks on a desktop approval; the link drops; the user approves on the desktop; the
+    tool runs once and its result is stored; after reconnect the host repeats the call with the
+    same `callId` and receives that result — one execution, no second approval. The same with the
+    run stopped before reconnect leaves the host's call `unknown` with an `outcome_unknown`
+    approval, and no call with a new `callId` is made. A `home.memory.write` whose reply is lost is
+    repeated with the same `callId` and applied once.
+39. Calling run's agent (work5#13): on a fake host, a worker of agent B under a root run of agent A
+    calls `task_update { assignee }` on a task assigned to B; the desktop decides it as B (allowed),
+    and the same call on a task assigned to A is refused; `task_comment` is authored by B.
+40. Streaming supervisor (core5#6): on a fake POSIX host whose probe reports no `koda-hook` build,
+    `spawn({ streaming: true })` runs under the `/bin/sh` supervisor (script spy) and the host card
+    shows `posix.supervisor: 'sh'`; with neither supervisor available the spawn fails and nothing is
+    started.
 
 ## 11. Open contract additions
 
@@ -1125,12 +1162,22 @@ Requests other documents made of this one are applied: L11, L12, L17, L18, L19 a
 PowerShell detection) are satisfied there, and so are round 6's: L28 §5.4 runs the `Workspace`
 contract suite of §5.7 against every implementation and both Windows tiers (core4#17, R75); L24b
 §5.19 delivers a replayed outcome to a non-terminal run and turns a denied or failed replay into
-the needs-you item `host.deferred_needs_user` (L25 §5.2, core4#16).
+the needs-you item `host.deferred_needs_user` (L25 §5.2, core4#16). Round 7 (review 05): the
+effective-class function and the `tool_definitions` registry entry (core5#2, §5.3, §2.1), the
+in-flight home call at link loss (edge5#3, §4.1, §5.10; L24b §5.19 owns the transport), the
+calling run's agent for home calls (work5#13), and the POSIX streaming supervisor link (core5#6,
+§5.7; L24b §5.6 owns it).
+
+- **Declined in part — core5#2 fix item 2's `enabled = 1`.** `import.sanitize` resets
+  `classes_override` but keeps a tool the archive disabled as disabled: the same finding's item 3
+  defines disabled as the narrower value, and setting `enabled = 1` would widen on import, which L02
+  §5.10 forbids. Owner of a different rule: coordinator.
 
 ### Contracts (coordinator, at the owning milestone)
 
 - M3: `FormField.kind = 'secret'`, `koda-blob://` sources and the placeholder state (§9.3); error
   code `tool.terminated` (§4.1, R52); `remember.pin`; `create_skill.scope`.
+- M7: `tool_definitions.mac` (§2.1); `vault.locked` on `tools.setOverride`.
 - M10: `SpawnOpts.streaming`, `WatchHandle`; `delegate.on`, `delegate.wait`; the `'deferred'`
   and `'deferred_full'` statuses in the result schemas of the tools of §5.10 "Host runs";
   `Workspace.capabilities.windows?: WindowsCaps` (L24b §5.30).

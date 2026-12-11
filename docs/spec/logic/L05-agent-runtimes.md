@@ -822,9 +822,11 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
 
 1. **Spawn under the supervisor.** The adapter builds the same argv and environment as locally
    (§5.6, §5.8) and calls `Workspace.spawn(argv, { streaming: true, cwd, env })`. The CLI runs
-   under L24b §5.31's supervisor (`koda-hook supervise`; Windows per L24b §5.30), which kills the
-   whole process group on stdin EOF or after 15 s without the desktop's heartbeat, so the CLI never
-   outlives the link. The CLI's stdin and stdout (stream-json, JSON-RPC or ACP) are the exec
+   under a supervisor of L24b §5.6 — on POSIX tier 1 `koda-hook supervise`, tier 2 the `/bin/sh`
+   supervisor inside the stdin script (capability `posix.supervisor`, core5#6); on Windows per L24b
+   §5.30 — which kills the whole process group on stdin EOF or after 15 s without the desktop's
+   heartbeat, so the CLI never outlives the link. A streaming spawn never starts without one of
+   them. The CLI's stdin and stdout (stream-json, JSON-RPC or ACP) are the exec
    channel's pipes; the `processes` row carries `host_id` and the group id the supervisor reports.
    Per-run files (token file, MCP config, settings, appended prompt) are written by the stdin script
    under `umask 077` into `rts/<prc_id>/` before the CLI starts, never over SFTP.
@@ -832,9 +834,12 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
    process's bridge instance (no desktop listener is opened); the CLI gets a stdio MCP entry
    `koda-hook mcp --socket <path>` and, for `claude-cli`, the hook command `koda-hook --socket
 <path>` (mediation `helper` over the socket). Fallback, where sshd refuses stream-local but
-   allows TCP forwarding: a `tcpip-forward` of `127.0.0.1:0`, with every call (request and
-   response) carrying a per-call HMAC over a single-use bridge nonce and the body under the
-   per-process key in the 0600 token file, and the desktop checking that the call arrived on the
+   allows TCP forwarding: a `tcpip-forward` of `127.0.0.1:0` on which `koda-hook` and the bridge
+   first run L24b §5.14's mutual challenge under `bridgeKey`, the per-process key in the 0600 token
+   file (one protocol for both TCP fallbacks; edge5#10): `koda-hook` sends a call body only after the
+   bridge's proof verifies, every call (request and response) then carries a per-call HMAC over a
+   single-use nonce and the body, `koda-hook` verifies the MAC on every response and fails closed
+   (a missing or bad response MAC is a deny), and the desktop checks that the call arrived on the
    forward it requested; no bearer token crosses that port. `bridgeTokenVia` only decides how the
    key reaches `koda-hook` (environment through the stdin script, or the token file).
 3. **Rejected calls never stop a session** (core4#6). A bad MAC, stale nonce or malformed body is
@@ -850,7 +855,10 @@ sessionId, count }` is written at most once a minute per session. The session is
    (`cliHelper: false`, L24b §5.30) → no bridge on that host: `claude-cli` runs with mediation
    `none` (`runtime.helper_unavailable` in the session's mediation reason), and every runtime runs
    without Koda tools and relayed MCP tools (row `mcp: N`), as in step 6; `codex` and ACP keep their
-   channel-borne approvals.
+   channel-borne approvals. The CLI is still supervised: without `koda-hook` a POSIX host uses the
+   `/bin/sh` supervisor (step 1, `posix.supervisor: 'sh'`, shown on the host card), so the rows
+   `budgets` and `kill` keep their supervisor guarantee (§5.9, §5.14.5) and the CLI never outlives
+   the link (core5#6).
 5. **Codex, Copilot, ACP.** Approval requests of `codex` and ACP `request_permission` travel on the
    channel itself, so mediation is the local one. ACP client capabilities (`fs/*`, `terminal`) are
    served by L08 against the session's `SshWorkspace` with L09's host path checks. Copilot reaches
@@ -881,8 +889,9 @@ null, permissionMode, fullAccessAckId?, ackRows? }`. It carries no CLI token: th
   host from the host's last probe and `runtimes.json` pin (§5.14.5) and refuses to send a
   `full-access` bundle that no acknowledgement covers (the run is capped at `auto-edit`, L09 §5.1).
   The host recomputes the set from what it detects at spawn; when the bundle's `ackRows` do not
-  cover it under §2.5's coverage order (same key, letter ≥) it caps the session by §4.4's rule and records `runtime.full_access_capped`
-  in the mirrored log, and the desktop asks for the difference the next time the user picks
+  cover it under §2.5's coverage order (same key, letter ≥) it caps the session by §4.4's rule and records the session event `runtime.full_access_capped
+  { runId, runtime, targetKey, unenforced }` (L06 §3.4; not a domain event, core5#10) in the
+  mirrored log, and the desktop asks for the difference the next time the user picks
   `full-access` there.
 
 #### 5.14.4 Detection and probe on hosts
@@ -1197,6 +1206,14 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     exits.
 35. ACP isolated home: an isolated ACP credential spawns with `HOME` and the `XDG_*` variables set
     to its dir and nothing else added; the system login spawns without them.
+36. TCP bridge fallback (edge5#10; fake SSH server refusing stream-local forwarding): `koda-hook`
+    sends no call body before the bridge's §5.14 challenge proof verifies under `bridgeKey`; a fake
+    listener on the forwarded port that cannot prove the key receives no body; a response with a
+    missing or wrong MAC is treated as `deny`.
+37. No helper build (core5#6; fake POSIX host whose probe finds no `koda-hook` for its platform):
+    `claude-cli` runs with mediation `none` under the `/bin/sh` supervisor (`posix.supervisor:
+    'sh'` on the host card); closing the exec channel's stdin, or 15 s without a heartbeat, kills
+    the CLI's process group; a budget crossing and the kill switch hard-kill it.
 
 ### 10.1 Manual checklist (per pinned CLI version, before each release that changes `runtimes.json`)
 
@@ -1224,7 +1241,10 @@ Requests satisfied by L04 (`provider_credentials.host_id` and the per-machine lo
 L26 §5.1) and L29 (`koda-hook` for every host platform, L29 §5.2) were removed; R34 is replaced by
 R59 (§5.14). L12's request (the skill directory each CLI reads) is in the M6 spike below. Round 6's
 request to L18 §2.6 (`runtime.bridge_rejected { hostId, sessionId, count }`, `targetKey` on the
-`full_access` events, `runtime.bridge_attacked` removed) is applied there. Open:
+`full_access` events, `runtime.bridge_attacked` removed) is applied there. Round 7 (review 05):
+the POSIX `/bin/sh` supervisor tier when no helper exists (core5#6; L24b §5.6 owns it), the TCP
+fallback's mutual challenge and response MAC (edge5#10; L24b §5.14/§5.31 own the transport), and
+`runtime.full_access_capped` as a session event in L06 §3.4 (core5#10). Open:
 
 - **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
   `oneShot`, `isolatedHome`, `copilotTransport`, `installCommand`, `fullAccessAckVersion`;
