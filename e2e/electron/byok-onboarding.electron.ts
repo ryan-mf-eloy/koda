@@ -1,0 +1,129 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import {
+  defaultRoutes,
+  startFakeProviderServer,
+  type FakeProviderServer,
+  type FakeRoute,
+} from '../../test/fake-provider-http';
+import { launch, mainWindow, rpc } from './launch';
+
+/**
+ * M2 exit gate "BYOK works on its own" through onboarding (ADR 0003 rule 4; L26 §5.9; L04 §5.4,
+ * §5.8): a fresh data dir, the test build pointing every brand at the fake provider server, and the
+ * real renderer's onboarding: an OpenAI key typed on "Connect a model" is tested and connected, its
+ * catalogue models sync, the first flagship becomes `defaults.chat`, and the starter team is
+ * created on that model with `modelStatus: 'ok'`. No CLI or subscription path is touched. Main's
+ * test-build RPC port only sets up the vault (no keychain on the CI display) and reads state back.
+ */
+
+const KEY = 'sk-proj-E2EONBOARDCANARY-0123456789ABCDEF';
+
+/** Two current OpenAI models of the bundled catalogue, so the first sync enables them (§5.4). */
+const KNOWN_OPENAI: FakeRoute = (r) =>
+  r.method === 'GET' && r.path.split('?')[0] === '/v1/models'
+    ? {
+        status: 200,
+        json: {
+          object: 'list',
+          data: [
+            { id: 'gpt-5.5', object: 'model', created: 0, owned_by: 'openai' },
+            { id: 'gpt-5.4-mini', object: 'model', created: 0, owned_by: 'openai' },
+          ],
+        },
+      }
+    : undefined;
+
+interface Agent {
+  id: string;
+  name: string;
+  providerId: string | null;
+  modelId: string | null;
+  modelStatus: string;
+}
+
+let app: ElectronApplication;
+let page: Page;
+let server: FakeProviderServer;
+let dataDir: string;
+
+function filesUnder(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    const stat = statSync(path);
+    if (stat.isDirectory()) return filesUnder(path);
+    return stat.isFile() ? [path] : [];
+  });
+}
+
+test.beforeAll(async () => {
+  server = await startFakeProviderServer([KNOWN_OPENAI, ...defaultRoutes]);
+  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-onboard-'));
+  app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
+  page = await mainWindow(app);
+});
+
+test.afterAll(async () => {
+  await app?.close();
+  await server?.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('BYOK through onboarding: key, sync, chat default, starter team on that model', async () => {
+  test.setTimeout(120_000);
+  // Harness only: with no keychain on the test display, the passphrase card would come first.
+  const vault = await rpc<{ state: string }>(app, 'vault.status');
+  if (vault.state !== 'unlocked') {
+    await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: 'correct horse battery' });
+  }
+  await expect.poll(() => page.url(), { timeout: 15_000 }).toMatch(/#\/welcome/);
+  await page.getByRole('button', { name: 'Get started' }).click();
+
+  // Step 2: OpenAI, the key, Test (Secure Form → draft test → addCredential on the seeded row).
+  await page.getByRole('button', { name: 'OpenAI' }).click();
+  await page.getByLabel('OpenAI API key').fill(KEY);
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(page.getByText('Connected · 2 models')).toBeVisible({ timeout: 20_000 });
+
+  // The first connect enabled the catalogue models and made the flagship the chat default.
+  const openai = (await rpc<{ id: string; brand: string; status: string }[]>(app, 'providers.list'))
+    .filter((p) => p.brand === 'openai')
+    .at(0);
+  if (!openai) throw new Error('no openai row');
+  await expect
+    .poll(async () => (await rpc<{ chat: string | null }>(app, 'providers.defaults')).chat, {
+      timeout: 20_000,
+    })
+    .toBe(`${openai.id}:gpt-5.5`);
+
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with 3 teammates' }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Open Koda' }).click();
+  await expect.poll(() => page.url(), { timeout: 15_000 }).not.toMatch(/#\/welcome/);
+
+  // The starter team runs on the chat default, and every member's model is usable.
+  const agents = (await rpc<{ items: Agent[] }>(app, 'agents.list', {})).items;
+  expect(agents.length).toBeGreaterThanOrEqual(3);
+  for (const agent of agents) {
+    expect(agent, agent.name).toMatchObject({
+      providerId: openai.id,
+      modelId: `${openai.id}:gpt-5.5`,
+      modelStatus: 'ok',
+    });
+  }
+
+  // No CLI or subscription credential exists, and the key never sits in clear in the data dir.
+  const rows = await rpc<{ credentials: { kind: string }[] }[]>(app, 'providers.list');
+  expect(rows.flatMap((p) => p.credentials.map((c) => c.kind))).toEqual(['api-key']);
+  for (const request of server.requests) {
+    const { authorization, ...rest } = request.headers;
+    expect(JSON.stringify([request.path, request.body, rest])).not.toContain(KEY);
+    if (authorization !== undefined) expect(authorization).toBe(`Bearer ${KEY}`);
+  }
+  for (const file of filesUnder(dataDir)) {
+    expect(readFileSync(file).includes(Buffer.from(KEY)), file).toBe(false);
+  }
+});
