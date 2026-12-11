@@ -4,6 +4,8 @@
  */
 export const CORE_PORT_CHANNEL = 'koda:core-port';
 export const CORE_PORT_REQUEST_CHANNEL = 'koda:core-port-request';
+/** "Quit Koda" from the renderer (the preload's `quit()`), answered by main's quit gate (L01 §5.5). */
+export const QUIT_REQUEST_CHANNEL = 'koda:quit-request';
 
 /** Payload sent with the port: main → preload over IPC, then preload → page with `postMessage`. */
 export interface CorePortMessage {

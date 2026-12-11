@@ -43,7 +43,6 @@ export {
 } from './legacy/local-storage';
 export { coreEntityId, legacyEntityId, legacyRoute } from './legacy/fixture-ids';
 // The fuzzy scorer the Core ranks `search.query` with (L25 §5.1, §9), so local results agree.
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Zod-free contract module written for the renderer (see its header); not yet in the eslint.config.js value-import allow-list (requested from the coordinator).
 export {
   fuzzyMatch,
   splitByRanges,

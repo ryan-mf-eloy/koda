@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import {
   CORE_PORT_CHANNEL,
   CORE_PORT_REQUEST_CHANNEL,
+  QUIT_REQUEST_CHANNEL,
   type CorePortMessage,
 } from '@koda/contracts/desktop-ipc';
 import type { KodaBridge } from './api';
@@ -18,12 +19,6 @@ ipcRenderer.on(CORE_PORT_CHANNEL, (event, meta: CorePortMessage) => {
   };
   window.postMessage(message, window.location.origin, event.ports);
 });
-
-/**
- * "Quit Koda" (L01 §5.5). The same literal is in `main/index.ts`; it belongs in
- * `@koda/contracts/desktop-ipc` beside the port channels (requested from the coordinator).
- */
-const QUIT_REQUEST_CHANNEL = 'koda:quit-request';
 
 const bridge: KodaBridge = {
   platform: process.platform,

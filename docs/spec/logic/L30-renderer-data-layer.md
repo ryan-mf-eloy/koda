@@ -592,7 +592,8 @@ ESLint (`eslint.config.js`):
    `domain` → `domain`, `contracts`; `services` → `services`, `mocks`, `domain`, `contracts`.
    `@typescript-eslint/no-restricted-imports`: every `@koda/contracts` path is type-only
    (`allowTypeImports: true`) except the Zod-free value-import list `@koda/contracts/meta`,
-   `errors`, `topics`, `version`, `desktop-ipc` and `legacy-settings`; plain ban on `zod`,
+   `errors`, `topics`, `version`, `desktop-ipc`, `legacy-settings`, `shortcuts` and `lib/fuzzy`;
+   plain ban on `zod`,
    `@orpc/server` and `@koda/contracts/host-bridge`; `@orpc/*` is type-only except the
    `@orpc/client` runtime under `services/transport/**`.
 4. `no-restricted-imports` in features keeps banning `@/mocks`. The mock Core is its own

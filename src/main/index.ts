@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron';
-import { CORE_PORT_REQUEST_CHANNEL } from '@koda/contracts/desktop-ipc';
+import { CORE_PORT_REQUEST_CHANNEL, QUIT_REQUEST_CHANNEL } from '@koda/contracts/desktop-ipc';
 import { CoreSupervisor } from './core-supervisor';
 import { askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
@@ -10,12 +10,6 @@ import { decideQuit, holdOsShutdown, type QuitTrigger } from './quit-gate';
 import { claimSingleInstance } from './single-instance';
 import { mainStrings, type MainStrings } from './strings';
 import { createMainWindow } from './window';
-
-/**
- * "Quit Koda" from the renderer (the preload's `quit()`). The same literal is in
- * `preload/index.ts`; it belongs in `@koda/contracts/desktop-ipc` (requested from the coordinator).
- */
-const QUIT_REQUEST_CHANNEL = 'koda:quit-request';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;

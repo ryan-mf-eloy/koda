@@ -211,7 +211,7 @@ export const renameTemplate = oc
 /** `agents.deleteTemplate` (soft delete) — errors: `template.not_found`. */
 export const deleteTemplate = oc.input(commandInput({ id: TemplateIdSchema })).output(OkResult);
 
-/** `agents.restoreTemplate` (within 24 h) — errors: `template.not_found`. */
+/** `agents.restoreTemplate` (within 24 h) — errors: `template.not_found`, `template.limit_reached`. */
 export const restoreTemplate = oc.input(commandInput({ id: TemplateIdSchema })).output(OkResult);
 
 export const agentsContract = {

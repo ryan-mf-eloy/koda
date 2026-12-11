@@ -182,6 +182,8 @@ const CONTRACT_VALUE_IMPORTS = [
   'version',
   'desktop-ipc',
   'legacy-settings',
+  'shortcuts',
+  'lib/fuzzy',
 ];
 
 /**

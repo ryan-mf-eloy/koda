@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
@@ -25,6 +26,18 @@ async function rulesFired(path: string, code: string): Promise<string[]> {
     .filter((rule) => RESTRICTED.includes(rule));
 }
 
+/** The Zod-free contract modules the renderer may import as values (eslint.config.js). */
+const VALUE_IMPORTS = [
+  'meta',
+  'errors',
+  'topics',
+  'version',
+  'desktop-ipc',
+  'legacy-settings',
+  'shortcuts',
+  'lib/fuzzy',
+];
+
 const FEATURE = 'src/renderer/src/features/agents/lint-fixture.ts';
 const DATA = 'src/renderer/src/services/data/lint-fixture.ts';
 const TRANSPORT = 'src/renderer/src/services/transport/lint-fixture.ts';
@@ -50,7 +63,7 @@ describe('renderer import rules (L30 §5.12)', () => {
   });
 
   it('only the listed contract files are value imports', async () => {
-    for (const name of ['meta', 'errors', 'topics', 'version', 'desktop-ipc', 'legacy-settings']) {
+    for (const name of VALUE_IMPORTS) {
       expect(
         await rulesFired(DATA, `import * as m from '@koda/contracts/${name}';\nvoid m;`),
         name,
@@ -68,6 +81,16 @@ describe('renderer import rules (L30 §5.12)', () => {
         await rulesFired(DATA, `import * as m from '@koda/contracts${name}';\nvoid m;`),
         name,
       ).not.toEqual([]);
+    }
+  });
+
+  it('no value-import contract module imports zod or oRPC as a value', () => {
+    for (const name of VALUE_IMPORTS) {
+      const source = readFileSync(resolve(ROOT, `src/contracts/${name}.ts`), 'utf8');
+      const runtime = source
+        .split('\n')
+        .filter((line) => /^import (?!type ).* from '(zod|@orpc\/[^']+)'/.test(line));
+      expect(runtime, name).toEqual([]);
     }
   });
 

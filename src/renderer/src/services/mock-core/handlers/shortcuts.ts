@@ -1,4 +1,3 @@
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Zod-free contract module written for the renderer (see its header); not yet in the eslint.config.js value-import allow-list (requested from the coordinator).
 import {
   SHORTCUT_CATALOGUE,
   shortcutBindingProblem,

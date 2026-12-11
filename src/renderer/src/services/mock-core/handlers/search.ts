@@ -1,4 +1,3 @@
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Zod-free contract module written for the renderer (see its header); not yet in the eslint.config.js value-import allow-list (requested from the coordinator).
 import { fuzzyMatch, wordPrefixMatch } from '@koda/contracts/lib/fuzzy';
 import type { Agent } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
