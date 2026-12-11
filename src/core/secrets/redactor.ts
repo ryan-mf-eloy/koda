@@ -1,0 +1,149 @@
+import { Buffer } from 'node:buffer';
+import type { SecretKind } from '@koda/contracts/entities/vault';
+import { AhoCorasick, selectNonOverlapping } from './aho-corasick';
+import { primableValues } from './login-value';
+import { applyPatterns, matchesPattern, patternSpans } from './redaction-patterns';
+import type { RedactResult, RedactorStream, SecretRedactor } from './ports';
+
+/**
+ * The redactor (L03 §5.6). Layer 1: an Aho-Corasick automaton over every known value of 8+
+ * characters and its base64 and URL-encoded forms, replaced by `[secret:<label>]`. Layer 2: token
+ * patterns (`redaction-patterns.ts`). Values live only inside this object; it is not a boundary
+ * (§5.4, §5.5 are), only a second layer.
+ */
+
+/** Values shorter than this are not primed (too many false hits). */
+export const MIN_PRIMED_LENGTH = 8;
+/** Stream hold-back floor, so layer-2 tokens split across chunks are caught too. */
+const MIN_HOLD_BACK = 256;
+const MAX_DEPTH = 8;
+
+interface Entry {
+  label: string;
+  values: string[];
+}
+
+interface Needle {
+  text: string;
+  label: string;
+}
+
+/** The value and the encoded forms a tool might print instead. */
+function forms(value: string): string[] {
+  const out = new Set([value]);
+  const utf8 = Buffer.from(value, 'utf8');
+  out.add(utf8.toString('base64').replace(/=+$/, ''));
+  out.add(utf8.toString('base64url'));
+  out.add(encodeURIComponent(value));
+  return [...out].filter((v) => v.length >= MIN_PRIMED_LENGTH);
+}
+
+/** `[secret:<label>]` with the label made safe to sit inside brackets. */
+function marker(label: string): string {
+  return `[secret:${label.replace(/[[\]\n\r]/g, ' ').slice(0, 80)}]`;
+}
+
+export function createRedactor(): SecretRedactor {
+  const entries = new Map<string, Entry>();
+  let needles: Needle[] = [];
+  let automaton: AhoCorasick | null = null;
+  let longest = 0;
+
+  const invalidate = () => {
+    automaton = null;
+  };
+
+  const build = (): AhoCorasick => {
+    if (automaton) return automaton;
+    needles = [];
+    for (const entry of entries.values()) {
+      for (const value of entry.values) {
+        for (const form of forms(value)) needles.push({ text: form, label: entry.label });
+      }
+    }
+    longest = needles.reduce((max, n) => Math.max(max, n.text.length), 0);
+    automaton = new AhoCorasick(needles.map((n) => n.text));
+    return automaton;
+  };
+
+  const exactMatches = (text: string) => selectNonOverlapping(build().findAll(text));
+
+  const redactExact = (text: string): RedactResult => {
+    const matches = exactMatches(text);
+    if (matches.length === 0) return { text, hits: 0 };
+    let out = '';
+    let cursor = 0;
+    for (const match of matches) {
+      out += text.slice(cursor, match.start) + marker(needles[match.pattern]?.label ?? 'secret');
+      cursor = match.end;
+    }
+    return { text: out + text.slice(cursor), hits: matches.length };
+  };
+
+  const redact = (text: string): RedactResult => {
+    const exact = redactExact(text);
+    const patterns = applyPatterns(exact.text);
+    return { text: patterns.text, hits: exact.hits + patterns.hits };
+  };
+
+  const redactDeep = (value: unknown, depth: number): unknown => {
+    if (typeof value === 'string') return redact(value).text;
+    if (depth > MAX_DEPTH || typeof value !== 'object' || value === null) return value;
+    if (Array.isArray(value)) return value.map((v) => redactDeep(v, depth + 1));
+    if (value instanceof Error) {
+      return { name: value.name, message: redact(value.message).text };
+    }
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v, depth + 1)]));
+  };
+
+  const set = (key: string, label: string, values: readonly string[]) => {
+    const kept = values.filter((v) => v.length >= MIN_PRIMED_LENGTH);
+    if (kept.length === 0) entries.delete(key);
+    else entries.set(key, { label, values: kept });
+    invalidate();
+  };
+
+  const holdBack = (): number => {
+    build();
+    return Math.max(longest, MIN_HOLD_BACK) - 1;
+  };
+
+  const stream = (): RedactorStream => {
+    let carry = '';
+    return {
+      push(chunk) {
+        const buffer = carry + chunk;
+        let cut = Math.max(0, buffer.length - holdBack());
+        const spans = [...exactMatches(buffer), ...patternSpans(buffer)].sort(
+          (a, b) => b.start - a.start,
+        );
+        for (const span of spans) {
+          if (span.start < cut && span.end > cut) cut = span.start;
+        }
+        carry = buffer.slice(cut);
+        return redact(buffer.slice(0, cut)).text;
+      },
+      end() {
+        const rest = redact(carry).text;
+        carry = '';
+        return rest;
+      },
+    };
+  };
+
+  return {
+    redact,
+    redactValue: <T>(value: T) => redactDeep(value, 0) as T,
+    stream,
+    containsSecret: (text) => exactMatches(text).length > 0 || matchesPattern(text),
+    prime: (scopeId, values, label = 'secret') => set(`scope:${scopeId}`, label, values),
+    release: (scopeId) => set(`scope:${scopeId}`, '', []),
+    addSecret: (secretId, label, kind: SecretKind, value) =>
+      set(`sec:${secretId}`, label, primableValues(kind, value)),
+    removeSecret: (secretId) => set(`sec:${secretId}`, '', []),
+    maxSecretLength: () => {
+      build();
+      return longest;
+    },
+  };
+}
