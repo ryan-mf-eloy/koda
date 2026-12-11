@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CreationForm } from '@koda/contracts/entities/agent';
+import { LocaleSchema } from '@koda/contracts/entities/settings';
 import type { Principal } from '@koda/contracts/principal';
 import {
   MIGRATIONS,
@@ -116,6 +117,8 @@ export interface HarnessOptions {
   grants?: IntegrationGrants;
   /** Real paths trusted as folders (L03 §5.13). */
   trusted?: Set<string>;
+  /** `process.platform` the folder rules assume (case folding on darwin and win32). */
+  platform?: string;
 }
 
 export function agentsHarness(options: HarnessOptions = {}) {
@@ -157,8 +160,15 @@ export function agentsHarness(options: HarnessOptions = {}) {
     ids: kernel.ids,
     logger: kernel.logger,
     dataDir,
-    fs: nodeAgentFs(() => Promise.resolve(home)),
-    settings: settingsOverDb({ db, feed, settings: rawSettings, clock: kernel.clock }),
+    fs: nodeAgentFs(() => Promise.resolve(home), options.platform ?? 'linux'),
+    settings: settingsOverDb({
+      db,
+      feed,
+      settings: rawSettings,
+      clock: kernel.clock,
+      // The fake L26: a stored row, else `en` (no pinned first-run locale in this harness).
+      agentLocale: () => LocaleSchema.catch('en').parse(rawSettings.get('agentLocale')),
+    }),
     conversations: conversations.port,
     runs,
     catalog: options.catalog ?? unknownModels,

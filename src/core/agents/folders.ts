@@ -51,19 +51,46 @@ function expandHome(path: string, home: string): string {
   return path;
 }
 
+/** `inner` is `outer` or inside it, case-folded when the file system is. */
+function within(fs: AgentFs, inner: string, outer: string): boolean {
+  return fs.caseInsensitive
+    ? isInside(inner.toLowerCase(), outer.toLowerCase())
+    : isInside(inner, outer);
+}
+
+/** `a` and `b` overlap: one is the other or inside it. */
+function overlaps(fs: AgentFs, a: string, b: string): boolean {
+  return within(fs, a, b) || within(fs, b, a);
+}
+
+/** `<workspace>/agents`, the parent of default output folders (§5.2); awaited before a write. */
+export async function agentsRoot(deps: FolderDeps): Promise<string> {
+  return join(await workspaceRoot(deps), 'agents');
+}
+
 /**
- * §5.2 default output folder `<workspace>/agents/<slug>`: `-2`, `-3`… is appended while the folder
- * is owned by another agent (its output or an extra folder) or exists and is not empty.
+ * §5.2 default output folder `<root>/<slug>`: `-2`, `-3`… is appended while the folder is inside
+ * or an ancestor of a folder another agent owns (its output or an extra folder), or exists and is
+ * not empty. Synchronous, so callers pick it inside the write transaction with `owned` read
+ * there. An owned folder that contains `root` itself cannot be escaped by a suffix and is not
+ * considered (checkDir refuses such a folder, §5.5).
  */
-export async function defaultOutputDir(
+export function pickOutputDir(
   deps: FolderDeps,
+  root: string,
   name: string,
   owned: readonly string[],
-): Promise<string> {
-  const base = join(await workspaceRoot(deps), 'agents', slugOf(name));
-  const ownedReal = new Set(owned.map((p) => deps.fs.resolve(p)));
-  const taken = (path: string) =>
-    ownedReal.has(deps.fs.resolve(path)) || (deps.fs.exists(path) && !deps.fs.isEmptyDir(path));
+): string {
+  const { fs } = deps;
+  const base = join(root, slugOf(name));
+  const rootReal = fs.resolve(root);
+  const ownedReal = owned.map((p) => fs.resolve(p)).filter((p) => !within(fs, rootReal, p));
+  const taken = (path: string) => {
+    const real = fs.resolve(path);
+    return (
+      ownedReal.some((o) => overlaps(fs, real, o)) || (fs.exists(path) && !fs.isEmptyDir(path))
+    );
+  };
   let candidate = base;
   for (let n = 2; taken(candidate); n += 1) candidate = `${base}-${n}`;
   return candidate;
@@ -78,34 +105,50 @@ function invalidDir(reason: DirReason, field: string): KodaError {
 /**
  * §5.5: accepts an output or extra folder and returns its stored form (absolute, `~` expanded,
  * real path of the nearest existing ancestor). `others` are the folders of the other agents.
- * Fails `storage.invalid_dir` (`params.reason`) or `folder.untrusted`.
+ * Refused (`dirForbidden`): a root, the home directory, a denied folder, anything inside or an
+ * ancestor of one, of another agent's folder, or of `<workspace>/agents` (so the workspace folder
+ * itself). Fails `storage.invalid_dir` (`params.reason`) or `folder.untrusted`.
  */
 export async function checkDir(
   deps: FolderDeps,
   input: { path: string; access: 'read' | 'write'; field: string },
   others: readonly string[],
 ): Promise<string> {
-  const home = await deps.fs.homeDir();
+  const { fs } = deps;
+  const home = await fs.homeDir();
   const expanded = expandHome(input.path.trim(), home);
   if (!isAbsolute(expanded)) throw invalidDir('dirInvalid', input.field);
-  const real = deps.fs.resolve(expanded);
-  const realHome = deps.fs.resolve(home);
-  if (real === parse(real).root || real === realHome) throw invalidDir('dirForbidden', input.field);
-  const denied = [
-    deps.fs.resolve(deps.dataDir),
-    ...HOME_DENYLIST.map((d) => deps.fs.resolve(join(home, d))),
-  ];
-  if (denied.some((d) => isInside(real, d))) throw invalidDir('dirForbidden', input.field);
-  for (const other of others) {
-    const otherReal = deps.fs.resolve(other);
-    if (isInside(real, otherReal) || isInside(otherReal, real)) {
-      throw invalidDir('dirForbidden', input.field);
-    }
+  const real = fs.resolve(expanded);
+  const realHome = fs.resolve(home);
+  if (real === parse(real).root || within(fs, realHome, real)) {
+    throw invalidDir('dirForbidden', input.field);
   }
-  if (!deps.fs.accessible(real, input.access)) throw invalidDir('dirNotWritable', input.field);
-  const workspace = deps.fs.resolve(await workspaceRoot(deps));
-  if (!isInside(real, workspace) && !(await deps.trust.isTrusted(real))) {
+  const workspace = fs.resolve(await workspaceRoot(deps));
+  const forbidden = [
+    fs.resolve(deps.dataDir),
+    ...HOME_DENYLIST.map((d) => fs.resolve(join(home, d))),
+    ...others.map((o) => fs.resolve(o)),
+  ];
+  if (forbidden.some((d) => overlaps(fs, real, d))) throw invalidDir('dirForbidden', input.field);
+  if (within(fs, join(workspace, 'agents'), real)) throw invalidDir('dirForbidden', input.field);
+  if (!fs.accessible(real, input.access)) throw invalidDir('dirNotWritable', input.field);
+  if (!within(fs, real, workspace) && !(await deps.trust.isTrusted(real))) {
     throw new KodaError('folder.untrusted', { params: { field: input.field } });
   }
   return real;
+}
+
+/**
+ * The part of `checkDir` that depends on other agents, for the re-check inside the write
+ * transaction: `real` (a stored form) may not overlap any of `others`.
+ */
+export function assertApart(
+  deps: FolderDeps,
+  real: string,
+  others: readonly string[],
+  field: string,
+): void {
+  if (others.some((o) => overlaps(deps.fs, real, deps.fs.resolve(o)))) {
+    throw invalidDir('dirForbidden', field);
+  }
 }

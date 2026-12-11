@@ -94,6 +94,8 @@ export interface AgentDirectory {
   firstAgent(): Promise<string | null>;
   /** Absolute output folders of every agent (§5.8: a workspace folder may not be inside one). */
   outputFolders(): Promise<readonly string[]>;
+  /** Ids of the non-archived agents (L10 §5.11: the only valid `workspace.leadAgentId` values). */
+  liveAgents(): Promise<readonly string[]>;
 }
 
 /** L06: the DM with an agent, created or reused (`cnv_` id). */

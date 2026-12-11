@@ -33,11 +33,18 @@ export function buildAgents(
     ids: k.ids,
     logger: k.logger,
     dataDir: k.opened.layout.root,
-    fs: nodeAgentFs(() => ports.osUser.info().then((user) => user.homeDir)),
-    // Reads stay on the settings table (sync, registry-validated); the lead goes through L26's
-    // setter inside the agents transaction (§5.11).
+    fs: nodeAgentFs(() => ports.osUser.info().then((user) => user.homeDir), ports.runtime.platform),
+    // Sync reads stay on the settings table (registry-validated); `agentLocale` goes through L26
+    // (its default is the pinned first-run locale) and the lead through L26's setter inside the
+    // agents transaction (§5.11).
     settings: {
-      ...settingsOverDb({ db: k.db, feed: k.feed, settings: k.settings, clock: k.clock }),
+      ...settingsOverDb({
+        db: k.db,
+        feed: k.feed,
+        settings: k.settings,
+        clock: k.clock,
+        agentLocale: () => deps.settings.settings.get('agentLocale'),
+      }),
       setLeadAgentId: (tx, agentId, principal) =>
         deps.settings.setLeadAgentId(tx, agentId, principal),
     },
@@ -55,6 +62,10 @@ export function buildAgents(
     skills: noSkills, // M4
     grants: noGrants, // M5
   });
-  agents.recover().catch((error: unknown) => k.logger.error('agents recovery failed', { error }));
+  // Boot recovery (delete cascades, template purge, missing output folders) does not run in safe
+  // mode (L01 §5.3): a cascade that crashed the Core is not replayed until a normal start.
+  if (!k.config.safeMode) {
+    agents.recover().catch((error: unknown) => k.logger.error('agents recovery failed', { error }));
+  }
   return agents;
 }

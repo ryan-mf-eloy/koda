@@ -17,7 +17,7 @@ import {
   type AgentsContext,
 } from './context';
 import { validationContext } from './create';
-import { checkDir } from './folders';
+import { assertApart, checkDir } from './folders';
 import { writeInstructions } from './instructions';
 import type { CallContext } from './ports';
 import type { AgentColumns, AgentRow } from './store';
@@ -25,14 +25,35 @@ import { agentOf, permissionsOf } from './view';
 
 /** `agents.update` (L10 §3.2): one transaction, `db.conflict` on a stale `rev`. */
 
+/** The model fields of a patch, read leniently (the access loader sees the raw input). */
+export interface ModelPatch {
+  providerId?: unknown;
+  modelId?: unknown;
+  credentialId?: unknown;
+}
+
+/**
+ * Until L04 (M2) can tell a crossing hop (L04 §5.9), any real change of provider, model or
+ * credential counts as one, so a device's model change needs approval (§3.2, fails closed).
+ */
+function changesModel(row: AgentRow, patch: ModelPatch | undefined): boolean {
+  if (!patch) return false;
+  const differs = (value: unknown, stored: string | null) =>
+    value !== undefined && value !== stored;
+  return (
+    differs(patch.providerId, row.provider_id) ||
+    differs(patch.modelId, row.model_id) ||
+    differs(patch.credentialId, row.credential_id)
+  );
+}
+
 /** The stored row `accessFor` of `agents.update` needs (contract `AgentAccessRow`). */
-export function accessRowOf(ctx: AgentsContext, row: AgentRow): AgentAccessRow {
+export function accessRowOf(ctx: AgentsContext, row: AgentRow, patch?: ModelPatch): AgentAccessRow {
   return {
     permissions: permissionsOf(row),
     fallbackAllowCrossing: row.fallback_allow_crossing === 1,
     tools: ctx.grants.list(row.id),
-    // L04 §5.9 crossing needs the provider catalogue (M2): never a crossing in M1.
-    modelChangeCrosses: false,
+    modelChangeCrosses: changesModel(row, patch),
   };
 }
 
@@ -139,6 +160,13 @@ export async function update(
     // Re-read under the write lock: the folder checks above awaited.
     const row = requireAgent(ctx, id);
     if (row.rev !== input.rev) throw new KodaError('db.conflict');
+    // The folder checks awaited: another agent may have taken an overlapping folder since.
+    const others = otherAgentDirs(ctx, id);
+    if (folders.outputDir !== undefined) {
+      assertApart(ctx.folders, folders.outputDir, others, 'outputDir');
+    }
+    for (const dir of folders.extraDirs ?? [])
+      assertApart(ctx.folders, dir.path, others, 'extraDirs');
     const columns = columnsOf(patch);
     if (folders.outputDir !== undefined) columns.output_dir = folders.outputDir;
     if (folders.extraDirs) ctx.store.replaceExtraDirs(id, folders.extraDirs, ctx.clock.now());

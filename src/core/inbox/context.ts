@@ -9,6 +9,8 @@ export interface InboxDeps {
   clock: Clock;
   ids: IdGenerator;
   bus: InboxEvents;
+  /** L01 §5.3 safe mode: the wake timer is not armed (lists filter by time alone). */
+  safeMode?: boolean;
 }
 
 export interface InboxContext extends InboxDeps {

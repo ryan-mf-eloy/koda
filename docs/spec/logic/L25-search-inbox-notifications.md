@@ -43,15 +43,18 @@ Inbox badge (02), Settings → Notifications (13), OS notification centre, dock/
 
 UNIQUE `(kind, entity_id)`; index `(kind, updated_at DESC)`, `(parent_id)`. FTS5 options:
 `tokenize = 'unicode61 remove_diacritics 2'`, `prefix = '2 3'`, columns `title, body, keywords`.
-A second FTS5 table `search_titles_tri` (`tokenize = 'trigram'`) over `title` only serves infix
-matches of 3+ characters. Both are derived and can be rebuilt (`search.rebuild`).
+A second FTS5 table `search_titles_tri` (`tokenize = 'trigram remove_diacritics 1'`, so infixes fold
+accents like words do; migration `20261214000800_search_trigram_fold`) over `title` only serves
+infix matches of 3+ characters. Both are derived and can be rebuilt (`search.rebuild`).
 
 What feeds each kind: the `search` consumer reads the stored L18 events below and fetches the
 text through the owner's read port `SearchSource.document(kind, entityId) → { title, body,
 keywords, parentId?, hidden, updatedAt } | null` (`null` = the entity is gone: remove the row).
 Owners implement it in `core/api/compose.ts`: L06 (conversation, message), L10 (agent, L10 §3.5),
 L14 (artifact, L14 §3.3), L17 (task), L18 (automation), L20 (repo, pull_request). Indexing never
-reads another module's tables.
+reads another module's tables. A document that reads another kind's entity (a conversation's keywords
+hold its lead agent's name) is re-read when that entity changes: the source lists such entities
+through `SearchSource.dependents(topic, entityId)`.
 
 | Kind         | Title                         | Body                                                    | Keywords                         | Source events (L18 §2.6)                          | Removed on                                     |
 | ------------ | ----------------------------- | ------------------------------------------------------- | -------------------------------- | ------------------------------------------------- | ---------------------------------------------- |
@@ -400,7 +403,8 @@ Until the needs-you projection exists (M7), needs-you = unread `decision` and `r
 a decision counts as pending while it has a `needs_you_key` and no resolved option. An item that
 wakes (or is unsnoozed) keeps its past `snoozed_until`; awake means `snoozed_until` is null or not
 after now. When the earliest snooze ends, a Core timer appends an `inbox` invalidation to the
-change feed and emits `inbox.changed`.
+change feed and emits `inbox.changed`. In safe mode (L01 §5.3) the timer is not armed: lists and
+counts still filter by time, so a woken item appears at the next read; search indexing runs.
 
 ### 5.5 Coalescing
 

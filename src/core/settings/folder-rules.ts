@@ -1,10 +1,11 @@
-import { accessSync, constants, statSync } from 'node:fs';
-import { dirname, posix, resolve, win32 } from 'node:path';
+import { accessSync, constants, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 
 /**
  * L26 §5.8: where a workspace folder (and `git.worktreePath`, `git.projectsFolder`) may point.
  * The path must be absolute, exist or be creatable, be writable, and not be the data dir, a
- * system directory or another agent's output folder (nor inside one of them).
+ * system directory or another agent's output folder (nor inside one of them). On this machine,
+ * paths are also compared after `realpath` of their nearest existing ancestor (symlinks).
  */
 
 const POSIX_SYSTEM = [
@@ -49,6 +50,26 @@ function within(platform: string, child: string, parent: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !api.isAbsolute(rel));
 }
 
+/**
+ * `realpath` of the nearest existing ancestor joined with the rest, so a symlink cannot stand in
+ * for the folder it points to. Only meaningful on this machine's platform.
+ */
+function realish(path: string): string {
+  const rest: string[] = [];
+  let current = path;
+  for (;;) {
+    try {
+      const real = realpathSync.native(current);
+      return rest.length === 0 ? real : join(real, ...rest.reverse());
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return path;
+      rest.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
 /** The nearest existing ancestor (or the path itself) is a writable directory. */
 function writable(path: string): boolean {
   let current = resolve(path);
@@ -73,10 +94,14 @@ export function folderProblem(path: string, ctx: FolderRuleContext): FolderProbl
   if (!api.isAbsolute(path)) return 'not_absolute';
   const resolved = api.resolve(path);
   if (resolved === api.parse(resolved).root) return 'root';
+  const local = ctx.platform === process.platform;
+  const real = (p: string) => (local ? realish(api.resolve(p)) : api.resolve(p));
+  const candidates = local ? [resolved, real(resolved)] : [resolved];
+  const inside = (dir: string) => candidates.some((c) => within(ctx.platform, c, dir));
   const system = ctx.platform === 'win32' ? WINDOWS_SYSTEM : POSIX_SYSTEM;
-  if (system.some((dir) => within(ctx.platform, resolved, dir))) return 'system';
-  if (within(ctx.platform, resolved, ctx.dataDir)) return 'data_dir';
-  if (ctx.outputFolders.some((dir) => within(ctx.platform, resolved, dir))) return 'agent_folder';
-  if (ctx.platform === process.platform && !writable(resolved)) return 'not_writable';
+  if (system.some(inside)) return 'system';
+  if (inside(ctx.dataDir) || inside(real(ctx.dataDir))) return 'data_dir';
+  if (ctx.outputFolders.some((dir) => inside(dir) || inside(real(dir)))) return 'agent_folder';
+  if (local && !writable(resolved)) return 'not_writable';
   return null;
 }

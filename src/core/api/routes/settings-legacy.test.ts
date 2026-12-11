@@ -74,6 +74,21 @@ describe('shortcuts (§5.4)', () => {
     expect(list.find((s) => s.id === 'send')?.defaultKeys.other).toEqual(['mod', 'enter']);
     expect(list.find((s) => s.id === 'newline')?.defaultKeys.other).toEqual(['enter']);
   });
+
+  it('compares with the swapped defaults: binding a swapped default stores no override and conflicts follow them', async () => {
+    const local = open();
+    await local.settings.set({ key: 'sendWith', value: 'mod-enter' });
+    const send = await local.settings.setShortcut({ id: 'send', keys: ['mod', 'enter'] });
+    expect(send.value.shortcut.keys).toBeNull();
+    expect((await local.settings.all({})).device['shortcuts.overrides']).toEqual({});
+    const clash = await failure(
+      local.settings.setShortcut({ id: 'attach', keys: ['mod', 'enter'] }),
+    );
+    expect(clash).toMatchObject({
+      code: 'shortcut.conflict',
+      messageRef: { params: { conflicts: 'send' } },
+    });
+  });
 });
 
 describe('settings.importLegacy (L30 §5.10.1)', () => {
@@ -161,5 +176,18 @@ describe('settings.importLegacy (L30 §5.10.1)', () => {
     await expect.poll(async () => (await local.settings.all({})).device.density).toBe('compact');
     const repeat = await local.settings.importLegacy({ preferences: { density: 'comfortable' } });
     expect(repeat.value.alreadyImported).toBe(true);
+  });
+
+  it('L01 §5.3: in safe mode the UI-phase import does not run; the login item is still read', async () => {
+    const host = fakeHostBridge({
+      'legacy.readUiSettings': () => ({
+        preferences: JSON.stringify({ state: { density: 'compact' }, version: 0 }),
+        origin: 'file://',
+      }),
+      'os.getLoginItem': () => ({ openAtLogin: null }),
+    });
+    t = openTestCore({ safeMode: true }, undefined, { ports: { hostBridge: host } });
+    await expect.poll(() => host.calls.map((c) => c.method)).toContain('os.getLoginItem');
+    expect(host.calls.map((c) => c.method)).not.toContain('legacy.readUiSettings');
   });
 });

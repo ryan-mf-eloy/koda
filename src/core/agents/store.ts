@@ -164,7 +164,9 @@ export function createAgentStore(db: Db) {
   );
   const names = c.prepare("select id, name from agents where state != 'deleting'");
   const firstCreated = c
-    .prepare("select id from agents where state != 'deleting' order by created_at, id limit 1")
+    .prepare(
+      "select id from agents where state in ('active', 'paused') order by created_at, id limit 1",
+    )
     .pluck();
   const outputDirs = c
     .prepare("select output_dir from agents where state != 'deleting' order by sort_key, id")

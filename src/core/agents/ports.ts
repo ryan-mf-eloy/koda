@@ -121,7 +121,7 @@ export interface AgentDirectory {
   /** Ids of non-archived agents, in team order. */
   activeIds(): string[];
   tombstone(id: string): AgentTombstoneRef | null;
-  /** The first agent created (any state but deleting), or null with none (L26 first run). */
+  /** The first non-archived agent created, or null with none (L26 first-run landing). */
   firstCreated(): string | null;
   /** Output folders of every agent but the deleting ones (L26 §5.8 folder rules). */
   outputFolders(): string[];
@@ -211,7 +211,8 @@ export interface IntegrationGrants {
 /** The L26 settings this module reads, and the lead it writes in its own transactions (§5.11). */
 export interface AgentSettings {
   permissionMode(): PermissionMode;
-  agentLocale(): Locale;
+  /** L26 `agentLocale` (its default is the pinned first-run locale, so it may be async). */
+  agentLocale(): MaybePromise<Locale>;
   /** `workspaceFolder` when set, else null (= `~/Koda`). */
   workspaceFolder(): string | null;
   /** Raw `workspace.leadAgentId` value. */
@@ -222,6 +223,8 @@ export interface AgentSettings {
 /** File system outside the data dir (output folders, §5.2, §5.5). */
 export interface AgentFs {
   homeDir(): Promise<string>;
+  /** True on file systems that ignore case (macOS, Windows): paths compare case-folded. */
+  readonly caseInsensitive: boolean;
   /** `realpath` of the nearest existing ancestor, joined with the rest of the path. */
   resolve(absolutePath: string): string;
   exists(path: string): boolean;

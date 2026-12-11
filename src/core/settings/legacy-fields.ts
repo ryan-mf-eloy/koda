@@ -100,6 +100,7 @@ export function legacyShortcuts(state: ImportState, settings: Record<string, unk
   const owner = deviceOwner('local-desktop');
   const before = readValue(state.ctx.store, state.base, 'shortcuts.overrides', owner);
   const platform = shortcutPlatform(state.ctx.platform);
+  const sendWith = readValue(state.ctx.store, state.base, 'sendWith', owner);
   let overrides: Record<string, string[]> = { ...before };
   for (const [id, keys] of entries) {
     const key = `shortcutOverrides.${id}`.slice(0, 128);
@@ -107,7 +108,7 @@ export function legacyShortcuts(state: ImportState, settings: Record<string, unk
       if (!Array.isArray(keys) || !keys.every((k): k is string => typeof k === 'string')) {
         throw new KodaError('shortcut.invalid');
       }
-      overrides = bindShortcut(overrides, { id, keys }, platform).overrides;
+      overrides = bindShortcut(overrides, { id, keys }, platform, sendWith).overrides;
     } catch (error) {
       if (!isKodaError(error)) throw error;
       state.skipped.push({ key, reason: 'invalid' });

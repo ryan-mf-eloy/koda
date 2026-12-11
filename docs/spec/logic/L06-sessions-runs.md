@@ -1063,7 +1063,9 @@ deleted message. Messages of mirror sessions are documents like any other (L25 ย
 
 M1: the `conversation` source also declares the change-feed topic it writes (`conversations`) and
 lists its live ids (`entityIds()`) so search can rebuild (L25 ยง2.1); keywords are the tag and the
-lead agent's name, and `updatedAt` falls back to `updated_at` before the first message.
+lead agent's name, and `updatedAt` falls back to `updated_at` before the first message. Because
+the keywords read the lead's name, the source names as `dependents('agents', agentId)` the live
+conversations that agent leads, so an `agents` feed row (a rename) re-reads them too.
 
 ## 6. Failure and recovery
 

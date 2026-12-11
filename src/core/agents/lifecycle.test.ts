@@ -1,3 +1,5 @@
+import { existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
 import { DEVICE, LOCAL, agentsHarness, validForm, type AgentsHarness } from './testing';
@@ -73,6 +75,19 @@ describe('lifecycle (L10 §4.1)', () => {
     expect(lead()).toBeNull();
   });
 
+  it('L10 §5.11: archiving or deleting an agent clears a stored lead that names no live agent', async () => {
+    h = agentsHarness();
+    await newAgent('Nova');
+    const rune = await newAgent('Rune');
+    const sam = await newAgent('Sam');
+    h.settings.set('workspace.leadAgentId', 'agt_01JF0000000000000000000ZZZ', 'local-desktop');
+    await h.service.archive({ id: rune.id }, LOCAL);
+    expect(lead()).toBeNull();
+    h.settings.set('workspace.leadAgentId', rune.id, 'local-desktop'); // archived
+    await h.service.delete({ id: sam.id, confirmName: 'Sam' }, LOCAL);
+    expect(lead()).toBeNull();
+  });
+
   it('L10 AC 10: delete with a wrong confirmName is agent.confirm_mismatch (trimmed, case-sensitive)', async () => {
     h = agentsHarness();
     const { id } = await newAgent('Rune');
@@ -106,6 +121,42 @@ describe('lifecycle (L10 §4.1)', () => {
     await h.restart().recover();
     expect(h.db.conn.prepare('select count(*) from agents').pluck().get()).toBe(0);
     expect(h.agents.directory.tombstone(id)).not.toBeNull();
+  });
+
+  it('a failing cascade at boot does not stop the next one', async () => {
+    h = agentsHarness();
+    const a = await newAgent('Ada');
+    const b = await newAgent('Bob');
+    h.db.write(() =>
+      h.db.conn.prepare("update agents set state = 'deleting' where id in (?, ?)").run(a.id, b.id),
+    );
+    const failing = h.deps.conversations.deleteDms;
+    h.deps.conversations.deleteDms = (id) => {
+      if (id === a.id) throw new Error('dm store unavailable');
+      return failing(id);
+    };
+    await h.restart().recover();
+    expect(h.agents.directory.tombstone(b.id)).not.toBeNull();
+    expect(h.agents.directory.tombstone(a.id)).toBeNull();
+  });
+
+  it('creates a missing output folder at boot when its parent exists (§6)', async () => {
+    h = agentsHarness();
+    const { storage } = await newAgent('Rune');
+    rmSync(storage.outputDir, { recursive: true });
+    const gone = join(h.home, 'Gone', 'out');
+    h.db.write(() =>
+      h.db.conn.prepare('update agents set output_dir = ? where name = ?').run(gone, 'Rune'),
+    );
+    await h.restart().recover();
+    expect(existsSync(gone)).toBe(false);
+    h.db.write(() =>
+      h.db.conn
+        .prepare('update agents set output_dir = ? where name = ?')
+        .run(storage.outputDir, 'Rune'),
+    );
+    await h.restart().recover();
+    expect(existsSync(storage.outputDir)).toBe(true);
   });
 
   it('reorders the non-archived agents; a partial list is agent.invalid', async () => {

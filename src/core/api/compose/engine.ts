@@ -68,7 +68,15 @@ export function buildSearch(k: Kernel, deps: { agents: Agents; engine: Conversat
   });
   search.register(deps.engine.searchSource);
   search.start();
-  const inbox = createInbox({ db: k.db, feed: k.feed, clock: k.clock, ids: k.ids, bus: k.bus });
+  // L01 §5.3: search indexing runs in safe mode; the inbox wake timer is not armed.
+  const inbox = createInbox({
+    db: k.db,
+    feed: k.feed,
+    clock: k.clock,
+    ids: k.ids,
+    bus: k.bus,
+    safeMode: k.config.safeMode,
+  });
   inbox.start();
   k.bus.on('core.stopping', () => {
     search.stop();

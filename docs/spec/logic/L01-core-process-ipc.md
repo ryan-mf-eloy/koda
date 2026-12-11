@@ -461,7 +461,10 @@ Started with `--safe-mode` by main after a crash loop or by `koda-core serve --s
 Disabled: scheduler and automations (the L02 job runner arms no timer: it runs jobs only when a
 manual command enqueues one, and recurring maintenance is not scheduled; the Secure Form sweep
 timer is not armed either, expired forms being refused when claimed), routine triggers, webhook listener, MCP autostart, integration
-sync, remote server, auto-resume of interrupted runs, knowledge ingestion. Enabled: all queries,
+sync, remote server, auto-resume of interrupted runs, knowledge ingestion. Also off in M1: the
+inbox wake timer (L25 §5.4; lists still filter by time), the UI-phase settings import (L26 §5.9)
+and L10's boot recovery (delete cascades, template purge, missing output folders); search indexing
+does run. Enabled: all queries,
 manual commands, export, backup restore, diagnostics. `system.hello` returns `safeMode: true`; the
 renderer shows a persistent banner (key `shell.safe_mode`) with **Restart normally**, **Export
 diagnostics** and, when the crash loop started after an update, the L29 link to the previous

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
@@ -153,6 +153,13 @@ describe('workspace folder (§5.8)', () => {
     expect(host.calls.filter((c) => c.method === 'os.setLoginItem')).toHaveLength(1);
   });
 
+  it('the boot login-item sync never rejects (a failing bootstrap is logged)', async () => {
+    const host = fakeHostBridge({ 'os.getLoginItem': () => ({ openAtLogin: false }) });
+    const osUser = { info: () => Promise.reject(new Error('no passwd entry')) };
+    const { service } = setup({ host, osUser });
+    await expect(service.syncLoginItem()).resolves.toBeUndefined();
+  });
+
   it('L26 AC 28: the data dir, / and an agent output folder are refused', async () => {
     const home = tempDir();
     cleanups.push(home.cleanup);
@@ -167,6 +174,23 @@ describe('workspace folder (§5.8)', () => {
     const ok = join(home.path, 'Elsewhere', 'Koda');
     await service.set({ key: 'workspaceFolder', value: ok }, 'local-desktop');
     expect(await service.settings.get('workspaceFolder')).toBe(ok);
+  });
+
+  it('L26 §5.8: a symlink to the data dir or to an agent folder is refused like the folder itself', async () => {
+    const home = tempDir();
+    cleanups.push(home.cleanup);
+    const agentFolder = join(home.path, 'agents', 'rune');
+    mkdirSync(agentFolder, { recursive: true });
+    const { service, dir } = setup({
+      agents: { ...NO_AGENTS, outputFolders: () => Promise.resolve([agentFolder]) },
+    });
+    mkdirSync(join(dir, 'data'), { recursive: true });
+    symlinkSync(join(dir, 'data'), join(home.path, 'to-data'));
+    symlinkSync(agentFolder, join(home.path, 'to-rune'));
+    for (const value of [join(home.path, 'to-data', 'ws'), join(home.path, 'to-rune')]) {
+      const error = await failure(service.set({ key: 'workspaceFolder', value }, 'local-desktop'));
+      expect(error.code, value).toBe('settings.invalid_value');
+    }
   });
 
   it('refuses a folder under a file (not creatable)', async () => {
@@ -278,5 +302,48 @@ describe('defaults from the machine (§5.1)', () => {
       )
       .run();
     expect((await service.all('local-desktop')).device.fontSize).toBe(13);
+  });
+});
+
+describe('workspace lead (L10 §5.11)', () => {
+  const lead = 'agt_01JF0000000000000000000AAA';
+  const other = 'agt_01JF0000000000000000000BBB';
+  const live = (ids: string[]) =>
+    setup({ agents: { ...NO_AGENTS, liveAgents: () => Promise.resolve(ids) } });
+
+  it('settings.set accepts only a non-archived agent as the lead', async () => {
+    const { service } = live([lead, other]);
+    await service.set({ key: 'workspace.leadAgentId', value: other }, 'local-desktop');
+    expect(await service.settings.get('workspace.leadAgentId')).toBe(other);
+    const unknown = 'agt_01JF0000000000000000000CCC';
+    const error = await failure(
+      service.set({ key: 'workspace.leadAgentId', value: unknown }, 'local-desktop'),
+    );
+    expect(error.code).toBe('settings.invalid_value');
+    expect(await service.settings.get('workspace.leadAgentId')).toBe(other);
+  });
+
+  it('settings.set and settings.reset cannot clear the lead while a non-archived agent exists', async () => {
+    const { service } = live([lead]);
+    await service.set({ key: 'workspace.leadAgentId', value: lead }, 'local-desktop');
+    const cleared = await failure(
+      service.set({ key: 'workspace.leadAgentId', value: null }, 'local-desktop'),
+    );
+    expect(cleared.code).toBe('settings.invalid_value');
+    const reset = await failure(
+      service.reset({ keys: ['workspace.leadAgentId'] }, 'local-desktop'),
+    );
+    expect(reset.code).toBe('settings.invalid_value');
+    expect(await service.settings.get('workspace.leadAgentId')).toBe(lead);
+  });
+
+  it('with no agents, null is the only lead', async () => {
+    const { service } = live([]);
+    await service.reset({ keys: ['workspace.leadAgentId'] }, 'local-desktop');
+    expect(await service.settings.get('workspace.leadAgentId')).toBeNull();
+    const error = await failure(
+      service.set({ key: 'workspace.leadAgentId', value: lead }, 'local-desktop'),
+    );
+    expect(error.code).toBe('settings.invalid_value');
   });
 });

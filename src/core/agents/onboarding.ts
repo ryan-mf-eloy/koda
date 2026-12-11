@@ -13,7 +13,7 @@ import {
   takenNames,
   type AgentsContext,
 } from './context';
-import { defaultOutputDir } from './folders';
+import { agentsRoot, pickOutputDir } from './folders';
 import { defaultPermissions, insertAgent } from './insert';
 import { uniqueName } from './names';
 import type { CallContext } from './ports';
@@ -40,15 +40,15 @@ function recorded(ctx: AgentsContext, run: string): Map<string, string> {
   );
 }
 
-/** Names and folders of the starters this call creates (clashes get ` 2`, §5.10). */
-async function plan(ctx: AgentsContext, input: Input, existing: Map<string, string>) {
+/** Names and folders of the starters this call creates (clashes get ` 2`, §5.10); in the tx. */
+function plan(ctx: AgentsContext, root: string, input: Input, existing: Map<string, string>) {
   const taken = takenNames(ctx);
   const owned = otherAgentDirs(ctx);
   const planned: Planned[] = [];
   for (const s of input.starters) {
     if (existing.has(s.id)) continue;
     const name = uniqueName(s.name.trim().normalize('NFC'), taken);
-    const outputDir = await defaultOutputDir(ctx.folders, name, owned);
+    const outputDir = pickOutputDir(ctx.folders, root, name, owned);
     taken.push(name);
     owned.push(outputDir);
     planned.push({ starterId: s.id, name, role: s.role, outputDir });
@@ -81,21 +81,24 @@ export async function createTeam(ctx: AgentsContext, input: Input, call: CallCon
     input.providerId && input.modelId
       ? { providerId: input.providerId, modelId: input.modelId }
       : ctx.catalog.defaultChat();
-  const existing = recorded(ctx, run);
-  const planned = await plan(ctx, input, existing);
-  const selected = new Set<string>(input.starters.map((s) => s.id));
-  const deselected = [...existing].filter(([starter]) => !selected.has(starter));
-  const reactivated = [...existing].filter(
-    ([starter, id]) => selected.has(starter) && ctx.store.get(id)?.state === 'archived',
-  );
-  const live = (id: string) => ctx.store.get(id)?.state !== 'archived';
-  assertRoomForAgents(
-    ctx,
-    planned.length + reactivated.length - deselected.filter(([, id]) => live(id)).length,
-  );
-  const locale = ctx.settings.agentLocale();
+  const locale = await ctx.settings.agentLocale();
+  const root = await agentsRoot(ctx.folders);
 
-  const changeSeq = ctx.db.write((tx) => {
+  // Everything below reads under the write lock, so a repeat of the run that started while this
+  // one awaited sees what this one recorded (idempotent, §5.10).
+  const { changeSeq, planned, existing } = ctx.db.write((tx) => {
+    const existing = recorded(ctx, run);
+    const planned = plan(ctx, root, input, existing);
+    const selected = new Set<string>(input.starters.map((s) => s.id));
+    const deselected = [...existing].filter(([starter]) => !selected.has(starter));
+    const reactivated = [...existing].filter(
+      ([starter, id]) => selected.has(starter) && ctx.store.get(id)?.state === 'archived',
+    );
+    const live = (id: string) => ctx.store.get(id)?.state !== 'archived';
+    assertRoomForAgents(
+      ctx,
+      planned.length + reactivated.length - deselected.filter(([, id]) => live(id)).length,
+    );
     for (const [, id] of deselected) {
       if (ctx.settings.leadAgentId() === id) ctx.settings.setLeadAgentId(tx, null, call.principal);
       setState(ctx, tx, id, true, call);
@@ -138,7 +141,7 @@ export async function createTeam(ctx: AgentsContext, input: Input, call: CallCon
       const pick = lead ?? first;
       if (pick) ctx.settings.setLeadAgentId(tx, pick, call.principal);
     }
-    return ctx.feed.head();
+    return { changeSeq: ctx.feed.head(), planned, existing };
   });
 
   for (const p of planned) ensureOutputDir(ctx, p.outputDir);

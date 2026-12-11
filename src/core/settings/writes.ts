@@ -80,8 +80,35 @@ export function planWrite(
 
 const changed = (plan: PlannedWrite) => canonical(plan.value) !== canonical(plan.previous);
 
-/** §5.8 folder rules and the "no active run" precondition for a workspace-folder change. */
+const LEAD_KEY = 'workspace.leadAgentId';
+
+/**
+ * L10 §5.11: the lead is a non-archived agent, and null only while there is none (the agents
+ * module clears it when the last one goes). `settings.reset` of the key is checked the same way.
+ */
+async function checkLead(ctx: SettingsContext, plans: readonly PlannedWrite[]) {
+  const plan = plans.find((p) => p.key === LEAD_KEY && changed(p));
+  if (!plan) return;
+  const live = await ctx.agents.liveAgents();
+  const problem =
+    plan.value === null
+      ? live.length > 0
+        ? 'lead_required'
+        : null
+      : live.includes(String(plan.value))
+        ? null
+        : 'not_an_agent';
+  if (problem) {
+    throw new KodaError('settings.invalid_value', {
+      params: { key: LEAD_KEY, reason: problem },
+      detail: `lead: ${problem}`,
+    });
+  }
+}
+
+/** §5.8 folder rules, the "no active run" precondition and the L10 §5.11 lead rule. */
 export async function checkState(ctx: SettingsContext, plans: readonly PlannedWrite[]) {
+  await checkLead(ctx, plans);
   const folders = plans.filter((p) => FOLDER_KEYS.has(p.key) && changed(p));
   if (folders.length === 0) return;
   const outputFolders = await ctx.agents.outputFolders();

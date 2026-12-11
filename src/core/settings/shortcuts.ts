@@ -44,7 +44,10 @@ function view(spec: ShortcutSpec, overrides: Overrides, sendWith: string): Short
     id: spec.id,
     group: spec.group,
     labelKey: spec.labelKey,
-    defaultKeys: defaultsFor(spec, sendWith),
+    defaultKeys: {
+      mac: [...defaultsFor(spec, sendWith).mac],
+      other: [...defaultsFor(spec, sendWith).other],
+    },
     context: spec.context,
     scope: spec.scope,
     keys: Object.hasOwn(overrides, spec.id) ? [...(overrides[spec.id] ?? [])] : null,
@@ -77,6 +80,7 @@ export function bindShortcut(
   overrides: Readonly<Overrides>,
   input: { id: string; keys: readonly string[] | null; replace?: boolean | undefined },
   platform: ShortcutPlatform,
+  sendWith: string,
 ): { overrides: Overrides; conflicts: string[] } {
   const spec = shortcutSpec(input.id);
   if (!spec) throw new KodaError('shortcut.invalid', { params: { id: input.id } });
@@ -88,17 +92,26 @@ export function bindShortcut(
   const keys = [...input.keys];
   const problem = shortcutBindingProblem(spec, keys, platform);
   if (problem) throw new KodaError(problem, { params: { id: spec.id } });
-  const conflicts = shortcutConflicts(spec.id, keys, next, platform);
+  // Conflicts are judged on effective keys: swapped defaults count as if they were overrides.
+  const effective: Overrides = { ...next };
+  for (const other of SHORTCUT_CATALOGUE) {
+    const swapped = defaultsFor(other, sendWith)[platform];
+    if (!Object.hasOwn(effective, other.id) && swapped !== other.defaultKeys[platform]) {
+      effective[other.id] = [...swapped];
+    }
+  }
+  const conflicts = shortcutConflicts(spec.id, keys, effective, platform);
   if (conflicts.length > 0 && input.replace !== true) {
     throw new KodaError('shortcut.conflict', {
       params: { id: spec.id, conflicts: conflicts.join(',') },
     });
   }
   for (const other of conflicts) next[other] = [];
+  const defaults = defaultsFor(spec, sendWith)[platform];
   const isDefault =
     keys.length > 0 &&
-    spec.defaultKeys[platform].length > 0 &&
-    normalizeKeys(keys, platform) === normalizeKeys(spec.defaultKeys[platform], platform);
+    defaults.length > 0 &&
+    normalizeKeys(keys, platform) === normalizeKeys(defaults, platform);
   if (isDefault) delete next[spec.id];
   else next[spec.id] = keys;
   return { overrides: next, conflicts };
@@ -111,7 +124,7 @@ export async function setShortcut(
 ): Promise<CommandResult<{ shortcut: Shortcut; conflicts: string[] }>> {
   const { base, overrides, sendWith } = await current(ctx, principal);
   const platform = shortcutPlatform(ctx.platform);
-  const bound = bindShortcut(overrides, input, platform);
+  const bound = bindShortcut(overrides, input, platform, sendWith);
   const plan = planWrite(ctx, base, 'shortcuts.overrides', bound.overrides, principal);
   const changeSeq = await applyWrites(ctx, [plan], principal);
   const spec = shortcutSpec(input.id);

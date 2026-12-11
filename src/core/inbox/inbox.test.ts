@@ -186,6 +186,25 @@ describe('snooze (L25 §3.2, §4.1)', () => {
     expect(emitted).toEqual([{ name: 'inbox.changed', payload: { unread: 1 } }]);
   });
 
+  it('in safe mode arms no wake timer; the lists still hide and return items by time alone', () => {
+    inbox.stop();
+    inbox = createInbox({
+      ...t,
+      safeMode: true,
+      bus: { emit: (name, payload) => emitted.push({ name, payload }) },
+    });
+    inbox.start();
+    const id = add('mention');
+    inbox.snooze(id, new Date(t.clock.now() + HOUR).toISOString());
+    expect(all()).toEqual([]);
+    const head = t.feed.head();
+    emitted.length = 0;
+    t.clock.advance(HOUR);
+    expect(t.feed.head()).toBe(head);
+    expect(emitted).toEqual([]);
+    expect(ids(all())).toEqual([id]);
+  });
+
   it('defaults to 3 hours, enforces 15 minutes to 7 days and unknown ids', () => {
     const id = add('mention');
     const now = t.clock.now();

@@ -122,17 +122,22 @@ export function listTemplates(ctx: AgentsContext): AgentTemplate[] {
 }
 
 /** Inserts a template inside `tx`; a taken name gets ` 2`, ` 3`… (§5.8). Returns its id. */
+/** §5.8: at most `templatesMax` live templates (a save or a restore adds one). */
+function assertRoomForTemplate(ctx: AgentsContext): void {
+  const count = ctx.db.conn
+    .prepare('select count(*) from agent_templates where deleted_at is null')
+    .pluck()
+    .get() as number;
+  if (count >= AGENT_LIMITS.templatesMax) throw new KodaError('template.limit_reached');
+}
+
 export function insertTemplate(
   ctx: AgentsContext,
   tx: WriteTx,
   name: string,
   values: TemplateValues,
 ): string {
-  const count = ctx.db.conn
-    .prepare('select count(*) from agent_templates where deleted_at is null')
-    .pluck()
-    .get() as number;
-  if (count >= AGENT_LIMITS.templatesMax) throw new KodaError('template.limit_reached');
+  assertRoomForTemplate(ctx);
   const unique = uniqueName(name.trim().normalize('NFC'), liveNames(ctx), {
     max: AGENT_LIMITS.templateNameMax,
   });
@@ -218,6 +223,7 @@ export function restoreTemplate(ctx: AgentsContext, id: string) {
   return ctx.db.write((tx) => {
     const row = rowOf(ctx, id);
     if (!row || row.deleted_at === null) throw new KodaError('template.not_found');
+    assertRoomForTemplate(ctx);
     const name = uniqueName(row.name, liveNames(ctx, id), { max: AGENT_LIMITS.templateNameMax });
     ctx.db.conn
       .prepare('update agent_templates set deleted_at = null, name = ?, name_key = ? where id = ?')

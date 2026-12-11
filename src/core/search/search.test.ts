@@ -127,6 +127,15 @@ describe('search.query ranking (L25 §5.1)', () => {
     expect(body?.ranges).toEqual([]);
   });
 
+  it('folds accents in trigram infix matches, both ways', () => {
+    conversations.put(cnv(1), { title: 'Relatório trimestral' });
+    conversations.put(cnv(2), { title: 'Relatorio anual' });
+    expect(titles('latorio').sort()).toEqual(['Relatorio anual', 'Relatório trimestral']);
+    expect(titles('latório').sort()).toEqual(['Relatorio anual', 'Relatório trimestral']);
+    // A decomposed accent (NFD input) folds the same way.
+    expect(titles('lato\u0301rio').sort()).toEqual(['Relatorio anual', 'Relatório trimestral']);
+  });
+
   it('ranks recent above old with the recency decay', () => {
     conversations.put(cnv(1), { title: 'Budget', updatedAt: t.clock.now() - 400 * DAY });
     conversations.put(cnv(2), { title: 'Budget', updatedAt: t.clock.now() - DAY });

@@ -11,6 +11,7 @@ export const NO_AGENTS: AgentDirectory = {
   workspaceLead: () => Promise.resolve(null),
   firstAgent: () => Promise.resolve(null),
   outputFolders: () => Promise.resolve([]),
+  liveAgents: () => Promise.resolve([]),
 };
 
 /** Never reached while there are no agents (a DM needs an agent). */

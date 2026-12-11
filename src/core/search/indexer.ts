@@ -6,7 +6,8 @@ import type { SearchSource } from './ports';
 /**
  * Keeps `search_docs` in step with its sources (L25 §2.1). M1 follows the change feed: every
  * `(topic, entityId)` row of a registered source's collection re-reads that entity's document
- * (a delete row finds `null` and removes it), in a write right after the command's commit. The
+ * (a delete row finds `null` and removes it), and so does every entity a source names as its
+ * `dependents` of that row, in a write right after the command's commit. The
  * position is `kernel_meta` `search.cursor`; a cursor the feed no longer holds, or a change in the
  * registered kinds (`search.kinds`), rebuilds the index from the sources.
  */
@@ -80,8 +81,18 @@ export function createIndexer(deps: IndexerDeps): Indexer {
   const apply = (rows: readonly ChangeRow[], to: number) => {
     const byTopic = new Map(deps.sources().map((source) => [source.topic, source]));
     const work = rows.flatMap((row) => {
-      const source = byTopic.get(row.topic);
-      return source && row.entityId !== null ? [{ source, entityId: row.entityId }] : [];
+      const { entityId } = row;
+      if (entityId === null) return [];
+      const own = byTopic.get(row.topic);
+      const direct = own ? [{ source: own, entityId }] : [];
+      const dependent = deps
+        .sources()
+        .flatMap((source) =>
+          source.dependents
+            ? [...source.dependents(row.topic, entityId)].map((id) => ({ source, entityId: id }))
+            : [],
+        );
+      return [...direct, ...dependent];
     });
     // Rows of other collections only move the in-memory position; persisting it is not needed:
     // after a restart those rows are read again and still match nothing.

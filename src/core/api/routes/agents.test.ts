@@ -5,7 +5,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import { tempDir } from '../../kernel/testing';
 import { createInProcessClient } from '../client';
-import { fakeOsUser, openTestCore } from '../testing';
+import { fakeHostBridge, fakeOsUser, openTestCore, type TestCoreOptions } from '../testing';
 
 /** `agents.*` through the composed Core: routes, interceptor, access checks, boot sidebar. */
 
@@ -36,10 +36,10 @@ afterEach(() => {
   home?.cleanup();
 });
 
-function core(scopes: DeviceScope[] = []) {
+function core(scopes: DeviceScope[] = [], ports: TestCoreOptions['ports'] = {}) {
   home = tempDir('koda-agents-home-');
   t = openTestCore({}, undefined, {
-    ports: { osUser: fakeOsUser({ homeDir: home.path }) },
+    ports: { osUser: fakeOsUser({ homeDir: home.path }), ...ports },
     guards: { scopes: { scopesOf: () => scopes } },
   });
   return {
@@ -114,6 +114,63 @@ describe('agents over RPC', () => {
     expect(limits.messageRef.params).toEqual({ reason: 'approval' });
   });
 
+  it('L10 AC 31: a device patch that changes the model needs approval until L04 can tell a crossing', async () => {
+    const { local, device } = core(['read', 'manage']);
+    const { value } = await local.agents.create({ form: validForm() });
+    for (const patch of [
+      { modelId: 'model-b' },
+      { providerId: 'prv_01JF0000000000000000000001' },
+      { credentialId: 'crd_01JF0000000000000000000000' },
+    ]) {
+      const error = await failure(device.agents.update({ id: value.id, rev: 1, patch }));
+      expect(error, JSON.stringify(patch)).toMatchObject({
+        code: 'rpc.forbidden',
+        messageRef: { params: { reason: 'approval' } },
+      });
+    }
+    // The same model is no change at all.
+    const same = await device.agents.update({
+      id: value.id,
+      rev: 1,
+      patch: { modelId: 'model-a' },
+    });
+    expect(same.value.rev).toBe(2);
+  });
+
+  it('L01 §5.3: an interrupted delete cascade is not resumed in safe mode, and is after a normal start', async () => {
+    const data = tempDir('koda-agents-data-');
+    home = tempDir('koda-agents-home-');
+    const ports = { osUser: fakeOsUser({ homeDir: home.path }) };
+    const reopen = (safeMode: boolean, clockStart: number) => {
+      const opened = openTestCore({ safeMode }, data.path, { ports, clockStart });
+      t = opened;
+      return opened;
+    };
+    try {
+      const first = reopen(false, Date.UTC(2026, 0, 1));
+      const { value } = await createInProcessClient(first.core).agents.create({
+        form: validForm(),
+      });
+      first.core.db.write((tx) =>
+        tx.conn.prepare("update agents set state = 'deleting' where id = ?").run(value.id),
+      );
+      first.close();
+      const safe = reopen(true, Date.UTC(2026, 0, 2));
+      const stateIn = (core: typeof safe) => () =>
+        core.core.db.conn.prepare('select state from agents where id = ?').pluck().get(value.id);
+      // Let any boot recovery run to completion before looking.
+      for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+      expect(stateIn(safe)()).toBe('deleting');
+      safe.close();
+      const normal = reopen(false, Date.UTC(2026, 0, 3));
+      await expect.poll(stateIn(normal)).toBeUndefined();
+    } finally {
+      t?.close();
+      t = undefined;
+      data.cleanup();
+    }
+  });
+
   it('onboarding.createTeam requires its idempotencyKey; onboarding.* is local-only', async () => {
     const { local, device } = core(['read', 'manage']);
     const missing = await failure(
@@ -128,5 +185,18 @@ describe('agents over RPC', () => {
       idempotencyKey: '01JF0000000000000000000AAB',
     });
     expect(team.value[0]).toMatchObject({ name: 'Nova', modelStatus: 'missing' });
+  });
+
+  it('seeds the starter team in the pinned first-run agent language when no agentLocale row exists', async () => {
+    const hostBridge = fakeHostBridge({
+      'os.environment': () => ({ systemLanguages: ['pt-BR'], reducedMotion: false }),
+    });
+    const { local } = core([], { hostBridge });
+    expect((await local.settings.all({})).workspace.agentLocale).toBe('pt-BR');
+    const team = await local.onboarding.createTeam({
+      starters: [{ id: 'lead', name: 'Nova', role: 'Lead' }],
+      idempotencyKey: '01JF0000000000000000000AAC',
+    });
+    expect(team.value[0]?.description).toMatch(/^Planeja o trabalho/);
   });
 });
