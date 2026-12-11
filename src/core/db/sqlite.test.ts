@@ -1,5 +1,7 @@
 import { statSync } from 'node:fs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+import { Worker } from 'node:worker_threads';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb } from './testing';
 
 let t: ReturnType<typeof migratedTestDb>;
@@ -14,7 +16,7 @@ describe('writer connection', () => {
     expect(p('journal_mode')).toBe('wal');
     expect(p('synchronous')).toBe(1);
     expect(p('foreign_keys')).toBe(1);
-    expect(p('busy_timeout')).toBe(0);
+    expect(p('busy_timeout')).toBe(2_000);
     expect(p('temp_store')).toBe(2);
     expect(p('cache_size')).toBe(-65536);
     expect(p('trusted_schema')).toBe(0);
@@ -50,4 +52,71 @@ describe('writer connection', () => {
     ).toThrow();
     expect(calls).toEqual(['committed']);
   });
+});
+
+/** Holds `BEGIN IMMEDIATE` on `file` from another thread (a foreign connection) for `ms`. */
+function holdWriteLock(file: string, ms: number): Promise<{ worker: Worker; done: Promise<void> }> {
+  const source = `
+    const { workerData, parentPort } = require('node:worker_threads');
+    const Database = require(workerData.driver);
+    const conn = new Database(workerData.file);
+    conn.exec('BEGIN IMMEDIATE');
+    parentPort.postMessage('locked');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workerData.ms);
+    conn.exec('COMMIT');
+    conn.close();
+    parentPort.postMessage('released');
+  `;
+  const worker = new Worker(source, {
+    eval: true,
+    workerData: { file, ms, driver: createRequire(import.meta.url).resolve('better-sqlite3') },
+  });
+  const done = new Promise<void>((resolve) =>
+    worker.on('message', (m) => m === 'released' && resolve()),
+  );
+  return new Promise((resolve) =>
+    worker.on('message', (m) => m === 'locked' && resolve({ worker, done })),
+  );
+}
+
+describe('durability and contention (L02 §5.2, §5.3)', () => {
+  it('L02 AC 23: writeDurable runs its transaction only with synchronous=FULL', () => {
+    const spy = vi.spyOn(t.db.conn, 'pragma');
+    t.db.writeDurable(({ conn }) =>
+      conn.prepare("insert into kernel_meta values ('d', '1', 0)").run(),
+    );
+    expect(spy.mock.calls.map((c) => c[0])).toEqual(['synchronous = FULL', 'synchronous = NORMAL']);
+    spy.mockClear();
+    t.db.write(({ conn }) => conn.prepare("insert into kernel_meta values ('e', '1', 0)").run());
+    expect(spy).not.toHaveBeenCalled();
+    expect(t.db.conn.pragma('synchronous', { simple: true })).toBe(1);
+  });
+
+  it('writeBatches commits every row in batches and yields between them', async () => {
+    const rows = Array.from({ length: 1_200 }, (_, i) => i);
+    const n = await t.db.writeBatches(
+      rows,
+      ({ conn }, i) => conn.prepare('insert into kernel_meta values (?, ?, 0)').run(`k${i}`, '1'),
+      { size: 500 },
+    );
+    expect(n).toBe(1_200);
+    expect(t.db.conn.prepare('select count(*) from kernel_meta').pluck().get()).toBe(1_200);
+  });
+
+  it('L02 AC 24: a foreign write lock held 1 s delays a command, which then succeeds', async () => {
+    const { done } = await holdWriteLock(t.file, 1_000);
+    t.db.write(({ conn }) => conn.prepare("insert into kernel_meta values ('w', '1', 0)").run());
+    await done;
+    expect(
+      t.db.conn.prepare("select count(*) from kernel_meta where key = 'w'").pluck().get(),
+    ).toBe(1);
+  }, 10_000);
+
+  it('L02 AC 24: a foreign write lock held 3 s fails the command with db.busy', async () => {
+    const { done } = await holdWriteLock(t.file, 3_000);
+    expect(() =>
+      t.db.write(({ conn }) => conn.prepare("insert into kernel_meta values ('x', '1', 0)").run()),
+    ).toThrow(expect.objectContaining({ code: 'db.busy' }));
+    await done;
+  }, 10_000);
 });

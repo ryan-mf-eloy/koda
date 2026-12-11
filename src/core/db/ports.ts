@@ -16,7 +16,27 @@ export interface Db {
   readonly conn: Database.Database;
   /** Runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not be async. */
   write<T>(fn: (tx: WriteTx) => T): T;
+  /**
+   * `write` with `synchronous=FULL` for this one transaction (L02 §5.3 durability): its commit is
+   * on disk when it returns. Only for the unknown-outcome tool calls of L08 §4.1.
+   */
+  writeDurable<T>(fn: (tx: WriteTx) => T): T;
+  /**
+   * Bulk writes (L02 §5.3): commits `rows` in batches of `size` (default 500), closing a batch
+   * early past `budgetMs` (default 5), and yields to the event loop between batches. Resolves
+   * with the number of rows written.
+   */
+  writeBatches<R>(
+    rows: readonly R[],
+    fn: (tx: WriteTx, row: R) => void,
+    options?: WriteBatchesOptions,
+  ): Promise<number>;
   close(): void;
+}
+
+export interface WriteBatchesOptions {
+  size?: number;
+  budgetMs?: number;
 }
 
 export interface ChangeEntry {
