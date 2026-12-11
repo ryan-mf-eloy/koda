@@ -26,6 +26,7 @@ import { accessLoaders, idOf } from './compose/access';
 import { late } from './compose/late';
 import { bootProgressOf } from './compose/migrate-progress';
 import { buildAgents } from './compose/agents';
+import { buildCatalogue } from './compose/catalogue';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
@@ -165,7 +166,12 @@ function compose(
   // --- M2 (breakdown §2.5), one block per module in this order; each lands with its package. ---
   // 1. kernel: `k.domainBus` (bus-only events of the catalogue), built in `buildKernel`.
   // 2. catalogue (package A, `compose/catalogue.ts`): bundled snapshot from `resources/`,
-  //    `CatalogueFetch` from provider-net (late), `Jobs` from storage, settings reader.
+  //    `CatalogueFetch` from provider-net (late), settings reader. The background refresh is a
+  //    clock timer (boot + 60 s, L04 §5.3), never started in safe mode (L01 §5.3).
+  // --- catalogue (package A) ---
+  const catalogue = buildCatalogue(k, { settings });
+  if (!k.config.safeMode) catalogue.start();
+  // --- end catalogue ---
   // 3. usage (package F, `compose/usage.ts`): `PriceRules` from catalogue, `timezone`, clock.
   // 4. provider-net (package D, `compose/provider-net.ts`): `SecretStore` from secrets,
   //    `UsageRecorder` from usage, the egress allow-list (compiled hosts + user base URLs, late).
@@ -190,7 +196,7 @@ function compose(
       conversations: f?.conversations ?? engine.service,
       search: f?.search ?? { search, inbox },
       // M2 step 7: replaced by the modules' facades as packages A, B and C land.
-      catalogue: f?.catalogue,
+      catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers,
       modelPolicy: f?.modelPolicy,
     },
@@ -219,7 +225,10 @@ function compose(
     info: identity.info,
     hello: identity.hello,
     // Drops the data key from memory and stops the Secure Form sweep (L03 §4.1).
-    closeModules: () => secrets.close(),
+    closeModules: () => {
+      catalogue.stop();
+      secrets.close();
+    },
   });
   abandonHooks.set(core, abandon);
   vaults.set(core, secrets.vault);

@@ -6,7 +6,7 @@ import { openTestCore } from '../testing';
 
 /**
  * The M2 freeze (breakdown §2.5): every `providers.*` procedure is routed, answers `rpc.not_found`
- * until its package lands, and is not advertised in `capabilities`.
+ * until its package lands, and is not advertised in `capabilities`. Landed: package A (catalogue).
  */
 
 let t: ReturnType<typeof openTestCore>;
@@ -27,23 +27,33 @@ async function failure(call: Promise<unknown>) {
 }
 
 const PROVIDER_PATHS = Object.keys(meta).filter((p) => p.startsWith('providers.'));
+/** Package A's six procedures (`routes/catalogue.ts`), served since the catalogue landed. */
+const CATALOGUE_PATHS = [
+  'providers.catalogue',
+  'providers.profile',
+  'providers.resolveEffort',
+  'providers.setModelOverride',
+  'providers.setPriceOverride',
+  'providers.refreshCatalogue',
+];
 
 describe('providers.* stubs', () => {
-  it('advertises none of the 27 procedures', async () => {
+  it('advertises only the procedures of landed packages', async () => {
     expect(PROVIDER_PATHS).toHaveLength(27);
     const { hello } = await client.system.boot({});
-    expect(hello.capabilities.filter((c) => c.startsWith('providers.'))).toEqual([]);
+    const served = hello.capabilities
+      .filter((c) => c.startsWith('providers.'))
+      .map((c) => c.slice(0, c.indexOf('@')));
+    expect(served.sort()).toEqual([...CATALOGUE_PATHS].sort());
   });
 
   it('answers rpc.not_found for queries and commands with valid input', async () => {
     const calls: Promise<unknown>[] = [
       client.providers.list({}),
       client.providers.models({}),
-      client.providers.catalogue({ brand: 'anthropic' }),
       client.providers.defaults({}),
       client.providers.addConnection({ kind: 'custom', name: 'Mine' }),
       client.providers.setDefaultEffort({ effort: 'high' }),
-      client.providers.refreshCatalogue({}),
     ];
     for (const call of calls) expect((await failure(call)).code).toBe('rpc.not_found');
   });
